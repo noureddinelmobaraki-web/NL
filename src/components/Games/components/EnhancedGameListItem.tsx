@@ -10,6 +10,8 @@
 import { useState } from 'react';
 import { Star } from 'lucide-react';
 import type { UnifiedGameItem } from '../types/games.types';
+import { buildNlUrl } from '../../../utils/nlRouter';
+import { SmartLink } from '../../common/SmartLink';
 
 export interface EnhancedGameListItemProps {
   game: UnifiedGameItem;
@@ -33,19 +35,14 @@ export function EnhancedGameListItem({
 
   return (
     <li>
-      <div
-        role="button"
-        tabIndex={0}
-        className={`nl-game-item${isSelected ? ' is-selected' : ''}`}
-        aria-current={isSelected ? 'true' : undefined}
-        onClick={() => onSelect(game.id)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelect(game.id);
-          }
-        }}
-      >
+      <div className={`nl-game-item relative${isSelected ? ' is-selected' : ''}`}>
+        <SmartLink
+          href={buildNlUrl({ page: 'games', itemId: game.id })}
+          onNavigate={() => onSelect(game.id)}
+          aria-label={game.title}
+          aria-current={isSelected ? 'true' : undefined}
+          className="absolute inset-0 z-[1] rounded-[inherit]"
+        />
         <img
           className="nl-game-thumb"
           src={imgSrc}
@@ -70,7 +67,7 @@ export function EnhancedGameListItem({
         <button
           type="button"
           data-compact-touch="true"
-          className={`nl-game-fav${isFavorite ? ' is-fav' : ''}`}
+          className={`nl-game-fav relative z-[2]${isFavorite ? ' is-fav' : ''}`}
           onClick={(e) => onToggleFavorite(game.id, e)}
           aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
           title={isFavorite ? 'Saved' : 'Save game'}

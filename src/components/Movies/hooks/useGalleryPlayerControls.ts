@@ -10,6 +10,7 @@ import {
   clockReset,
 } from "../../../features/cinema/player/playbackClock";
 import { tmdbLang } from "../../../utils/lang";
+import { historyLayerManager } from "../../../context/historyLayerManager";
 import {
   TMDB_BASE_URL,
   fetchWithCache,
@@ -476,11 +477,22 @@ export function useGalleryPlayerControls({
     setSeasonEpisodes([]);
     setDetailServersOpen(shouldAutoStart);
     setSelectedActor(null);
-    if (selectedItemId === null) return;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedItemId]);
+
+  useEffect(() => {
+    if (selectedItemId === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (document.fullscreenElement) return;
         if (isCssFullscreen) {
           setIsCssFullscreen(false);
+        } else if (historyLayerManager.hasActiveLayerAbove(30)) {
+          // Let open server/episodes/subtitles popover handle Escape first
+          return;
+        } else if (isWatchingInGallery) {
+          persistCurrentProgress();
+          setIsWatchingInGallery(false);
         } else if (selectedActor) {
           setSelectedActor(null);
         } else {
@@ -491,8 +503,17 @@ export function useGalleryPlayerControls({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedItemId]);
+  }, [
+    selectedItemId,
+    isCssFullscreen,
+    setIsCssFullscreen,
+    isWatchingInGallery,
+    setIsWatchingInGallery,
+    selectedActor,
+    setSelectedActor,
+    persistCurrentProgress,
+    setSelectedItemId,
+  ]);
 
   useEffect(() => {
     if (!detailedItem || detailedItem.mediaType !== "tv") {

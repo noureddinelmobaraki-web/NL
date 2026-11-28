@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
 import { useViewportSize } from '../../hooks/useViewportSize';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import type { LiquidGlassAlbum } from '../liquid-glass/albumsData';
 import { FisheyeMeshViewport } from '../liquid-glass/stages/SunAlbumsStage/FisheyeMeshViewport';
 import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
@@ -103,7 +105,51 @@ export const SharatPage: React.FC = () => {
     }
   }, [activeTrack, navigateTo]);
 
-  useBackToClose(Boolean(activeTrack), () => setActiveTrack(null));
+  const closeActiveTrack = useCallback(() => setActiveTrack(null), []);
+  useBackToClose(Boolean(activeTrack), closeActiveTrack, {
+    priority: 25,
+    layerId: 'nl-sharat-player',
+  });
+
+  useOverlayPageFrame({
+    onClose: () => navigateTo('home'),
+    isInnerLayerOpen: () => Boolean(activeTrack),
+  });
+
+  useEffect(() => {
+    if (!activeTrack) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setActiveTrack(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeTrack]);
+
+  const pendingDeepLinkIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = parseNlLocation();
+    if (parsed.page === 'sharat' && parsed.itemId) {
+      pendingDeepLinkIdRef.current = parsed.itemId;
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingDeepLinkIdRef.current;
+    if (!targetId || catalogTracks.length === 0) return;
+    const matched = catalogTracks.find((t) => t.id === targetId);
+    if (matched) {
+      pendingDeepLinkIdRef.current = null;
+      setActiveTrack(matched);
+    }
+  }, [catalogTracks]);
+
+  useEffect(() => {
+    if (pendingDeepLinkIdRef.current) return;
+    syncCleanUrl({ page: 'sharat', itemId: activeTrack?.id }, 'replace');
+  }, [activeTrack]);
 
   return (
     <div

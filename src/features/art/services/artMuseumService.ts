@@ -9,8 +9,7 @@ import {
   fetchSmithsonianNgaOpenverse,
   fetchWikimediaCommonsArtworks,
   fetchOpenverseArtworks,
-  fetchConceptIllustrationArtworks,
-  fetchPicsumGalleryPieces,
+  isValidArtPiece,
 } from './museumApisClient';
 
 const galleryCache = new Map<string, ArtMuseumPiece[]>();
@@ -18,18 +17,31 @@ const galleryCache = new Map<string, ArtMuseumPiece[]>();
 function deduplicateArtworks(items: ArtMuseumPiece[]): ArtMuseumPiece[] {
   const seen = new Set<string>();
   return items.filter((item) => {
-    if (!item.imageUrl || seen.has(item.id)) return false;
+    if (!isValidArtPiece(item) || seen.has(item.id)) return false;
     seen.add(item.id);
     return true;
   });
 }
 
+async function settleBatches(
+  tasks: Array<Promise<ArtMuseumPiece[]>>,
+): Promise<ArtMuseumPiece[]> {
+  const settled = await Promise.allSettled(tasks);
+  const out: ArtMuseumPiece[] = [];
+  for (const entry of settled) {
+    if (entry.status === 'fulfilled' && Array.isArray(entry.value)) {
+      out.push(...entry.value);
+    }
+  }
+  return out;
+}
+
 /**
  * Fast Incremental Museum Loader:
- * - On initial load (`page === 1`), fetches ONLY 2 ultra-fast IIIF sources (Chicago + V&A, 14 items total)
- *   so the initial grid renders in < 400ms instead of waiting for 9 concurrent museum APIs (~250 items).
- * - On subsequent scroll pages (`page = 2, 3, 4...`), rotates through the remaining museum vaults
- *   in lightweight batches of 12–16 items per scroll step.
+ * - On initial load (`page === 1`), fetches 2 ultra-fast native IIIF sources (Chicago + V&A)
+ *   so the initial grid renders in < 400ms.
+ * - Uses Promise.allSettled across every bucket so a single timed-out museum never stalls a batch.
+ * - On subsequent scroll pages (`page = 2, 3, 4...`), rotates through verified museum vaults only.
  */
 export async function fetchUnifiedArtGallery(
   category: string,
@@ -44,35 +56,31 @@ export async function fetchUnifiedArtGallery(
 
   const q = searchQuery.trim();
   const apiRound = Math.max(1, Math.ceil(page / 4));
-  const bucket = (page - 1) % 4; // 0 = fast initial pair, 1 = Cleveland+Picsum/LOC, 2 = Met+IA-Met, 3 = Smithsonian+Wiki+Openverse
+  const bucket = (page - 1) % 4; // 0 = fast initial pair, 1 = Cleveland+Wiki/LOC, 2 = Met+IA-Met, 3 = Smithsonian+Wiki+Openverse
 
   if (q.length > 0) {
     let batch: ArtMuseumPiece[] = [];
     if (bucket === 0) {
-      const [chicago, vam] = await Promise.all([
+      batch = await settleBatches([
         fetchChicagoArtworks(q, 8, apiRound),
         fetchVamMuseumArtworks(q, apiRound),
       ]);
-      batch = [...chicago, ...vam];
     } else if (bucket === 1) {
-      const [cleveland, loc] = await Promise.all([
+      batch = await settleBatches([
         fetchClevelandArtworks(q, 8, apiRound),
         fetchLocPrintsAndPhotographs(q, apiRound),
       ]);
-      batch = [...cleveland, ...loc];
     } else if (bucket === 2) {
-      const [met, iaMet] = await Promise.all([
+      batch = await settleBatches([
         fetchMetMuseumArtworks(q, apiRound),
         fetchArchiveMetGalleryArtworks(q, apiRound),
       ]);
-      batch = [...met, ...iaMet];
     } else {
-      const [smithsonian, wiki, openverse] = await Promise.all([
+      batch = await settleBatches([
         fetchSmithsonianNgaOpenverse(q, apiRound),
         fetchWikimediaCommonsArtworks(q, apiRound),
         fetchOpenverseArtworks(q, apiRound),
       ]);
-      batch = [...smithsonian, ...wiki, ...openverse];
     }
     const combined = deduplicateArtworks(batch);
     if (combined.length > 0) {
@@ -86,134 +94,110 @@ export async function fetchUnifiedArtGallery(
   switch (category) {
     case 'paintings': {
       if (bucket === 0) {
-        const [chicago, vam] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('oil painting masterpiece impressionism', 8, apiRound),
           fetchVamMuseumArtworks('oil painting Turner Constable', apiRound),
         ]);
-        results = [...chicago, ...vam];
       } else if (bucket === 1) {
-        const [cleveland, wiki] = await Promise.all([
+        results = await settleBatches([
           fetchClevelandArtworks('oil on canvas painting', 8, apiRound),
           fetchWikimediaCommonsArtworks('Featured pictures of paintings', apiRound),
         ]);
-        results = [...cleveland, ...wiki];
       } else if (bucket === 2) {
-        const [met, iaMet] = await Promise.all([
+        results = await settleBatches([
           fetchMetMuseumArtworks('Van Gogh Monet Rembrandt Vermeer Cezanne', apiRound),
           fetchArchiveMetGalleryArtworks('painting', apiRound),
         ]);
-        results = [...met, ...iaMet];
       } else {
-        const [smithsonian, openverse] = await Promise.all([
+        results = await settleBatches([
           fetchSmithsonianNgaOpenverse('oil painting masterpiece', apiRound),
           fetchOpenverseArtworks('fine art oil painting', apiRound),
         ]);
-        results = [...smithsonian, ...openverse];
       }
       break;
     }
 
     case 'photography': {
       if (bucket === 0) {
-        const [chicagoPhotos, picsumPhotos] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('photograph landscape portrait', 8, apiRound),
-          fetchPicsumGalleryPieces(apiRound, 8),
+          fetchLocPrintsAndPhotographs('fine art photography landscape', apiRound),
         ]);
-        results = [...chicagoPhotos, ...picsumPhotos];
       } else if (bucket === 1) {
-        const [clevelandPhotos, locPhotos] = await Promise.all([
+        results = await settleBatches([
           fetchClevelandArtworks('photograph', 8, apiRound),
           fetchLocPrintsAndPhotographs('historic photograph landscape', apiRound),
         ]);
-        results = [...clevelandPhotos, ...locPhotos];
       } else {
-        const [wikiPhotos, openversePhotos] = await Promise.all([
+        results = await settleBatches([
           fetchWikimediaCommonsArtworks('Featured pictures of landscapes photography', apiRound),
           fetchOpenverseArtworks('fine art photography landscape', apiRound),
         ]);
-        results = [...wikiPhotos, ...openversePhotos];
       }
-      break;
-    }
-
-    case 'picsum': {
-      const [p1, wikiPhotos] = await Promise.all([
-        fetchPicsumGalleryPieces(page, 10),
-        fetchWikimediaCommonsArtworks('Featured pictures of nature architecture', page),
-      ]);
-      results = [...p1, ...wikiPhotos];
       break;
     }
 
     case 'japanese': {
       if (bucket === 0) {
-        const [chicagoJp, vamJp] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('Hokusai Hiroshige ukiyo-e woodblock print', 8, apiRound),
           fetchVamMuseumArtworks('Japanese woodblock print ukiyo-e', apiRound),
         ]);
-        results = [...chicagoJp, ...vamJp];
       } else {
-        const [clevelandJp, metJp, wikiJp] = await Promise.all([
+        results = await settleBatches([
           fetchClevelandArtworks('Japanese woodblock print Edo', 6, apiRound),
           fetchMetMuseumArtworks('Hokusai Hiroshige Utamaro Japanese print', apiRound),
           fetchWikimediaCommonsArtworks('Ukiyo-e Hokusai Hiroshige', apiRound),
         ]);
-        results = [...clevelandJp, ...metJp, ...wikiJp];
       }
       break;
     }
 
     case 'illustrations': {
       if (bucket === 0) {
-        const [chicagoPrints, vamIll] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('watercolor illustration drawing poster', 8, apiRound),
           fetchVamMuseumArtworks('illustration poster design', apiRound),
         ]);
-        results = [...chicagoPrints, ...vamIll];
       } else {
-        const [concepts, locPosters] = await Promise.all([
-          fetchConceptIllustrationArtworks(apiRound),
+        results = await settleBatches([
           fetchLocPrintsAndPhotographs('vintage poster illustration', apiRound),
+          fetchWikimediaCommonsArtworks('Featured pictures of illustrations drawings', apiRound),
+          fetchChicagoArtworks('drawing print etching illustration', 8, apiRound),
         ]);
-        results = [...concepts, ...locPosters];
       }
       break;
     }
 
     case 'sculpture': {
       if (bucket === 0) {
-        const [chicagoSculpt, vamSculpt] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('marble bronze sculpture statue', 8, apiRound),
           fetchVamMuseumArtworks('marble sculpture statue', apiRound),
         ]);
-        results = [...chicagoSculpt, ...vamSculpt];
       } else {
-        const [clevelandSculpt, metSculpt, iaMetSculpt, wikiSculpt] =
-          await Promise.all([
-            fetchClevelandArtworks('sculpture marble bronze', 6, apiRound),
-            fetchMetMuseumArtworks('Greek Roman Renaissance marble sculpture', apiRound),
-            fetchArchiveMetGalleryArtworks('sculpture', apiRound),
-            fetchWikimediaCommonsArtworks('Featured pictures of sculptures', apiRound),
-          ]);
-        results = [...clevelandSculpt, ...metSculpt, ...iaMetSculpt, ...wikiSculpt];
+        results = await settleBatches([
+          fetchClevelandArtworks('sculpture marble bronze', 6, apiRound),
+          fetchMetMuseumArtworks('Greek Roman Renaissance marble sculpture', apiRound),
+          fetchArchiveMetGalleryArtworks('sculpture', apiRound),
+          fetchWikimediaCommonsArtworks('Featured pictures of sculptures', apiRound),
+        ]);
       }
       break;
     }
 
     case 'manuscripts': {
       if (bucket === 0) {
-        const [chicagoMs, vamMs] = await Promise.all([
+        results = await settleBatches([
           fetchChicagoArtworks('manuscript calligraphy miniature', 8, apiRound),
           fetchVamMuseumArtworks('illuminated manuscript calligraphy', apiRound),
         ]);
-        results = [...chicagoMs, ...vamMs];
       } else {
-        const [clevelandMs, metMs, wikiMs] = await Promise.all([
+        results = await settleBatches([
           fetchClevelandArtworks('illuminated manuscript calligraphy', 6, apiRound),
           fetchMetMuseumArtworks('Islamic calligraphy illuminated manuscript', apiRound),
           fetchWikimediaCommonsArtworks('Illuminated manuscripts calligraphy', apiRound),
         ]);
-        results = [...clevelandMs, ...metMs, ...wikiMs];
       }
       break;
     }
@@ -221,31 +205,27 @@ export async function fetchUnifiedArtGallery(
     case 'all':
     default: {
       if (bucket === 0) {
-        // Page 1: Only 2 ultra-fast IIIF sources (14 artworks total -> < 400ms render)
-        const [chicago, vam] = await Promise.all([
+        // Page 1: 2 ultra-fast native IIIF sources
+        results = await settleBatches([
           fetchChicagoArtworks('impressionism masterpiece painting', 8, apiRound),
           fetchVamMuseumArtworks('painting renaissance baroque', apiRound),
         ]);
-        results = [...chicago, ...vam];
       } else if (bucket === 1) {
-        const [cleveland, picsum] = await Promise.all([
+        results = await settleBatches([
           fetchClevelandArtworks('painting masterpiece', 8, apiRound),
-          fetchPicsumGalleryPieces(apiRound, 6),
+          fetchWikimediaCommonsArtworks('Featured pictures of paintings', apiRound),
         ]);
-        results = [...cleveland, ...picsum];
       } else if (bucket === 2) {
-        const [met, iaMet, loc] = await Promise.all([
+        results = await settleBatches([
           fetchMetMuseumArtworks('Monet Van Gogh Vermeer', apiRound),
           fetchArchiveMetGalleryArtworks('', apiRound),
           fetchLocPrintsAndPhotographs('masterpiece fine art print', apiRound),
         ]);
-        results = [...met, ...iaMet, ...loc];
       } else {
-        const [smithsonian, wiki] = await Promise.all([
+        results = await settleBatches([
           fetchSmithsonianNgaOpenverse('painting portrait landscape', apiRound),
           fetchWikimediaCommonsArtworks('Featured pictures of paintings', apiRound),
         ]);
-        results = [...smithsonian, ...wiki];
       }
       break;
     }
@@ -253,7 +233,13 @@ export async function fetchUnifiedArtGallery(
 
   const finalItems = deduplicateArtworks(results);
   if (finalItems.length === 0) {
-    return fetchPicsumGalleryPieces(page, 12);
+    const fallbackItems = deduplicateArtworks(
+      await fetchChicagoArtworks('masterpiece painting', 10, page),
+    );
+    if (fallbackItems.length > 0) {
+      galleryCache.set(cacheKey, fallbackItems);
+    }
+    return fallbackItems;
   }
   galleryCache.set(cacheKey, finalItems);
   return finalItems;
@@ -279,10 +265,7 @@ export function getMuseumBadgeLabel(source: MuseumSourceId): string {
       return 'Wikimedia Commons Featured';
     case 'openverse':
       return 'Openverse Global Commons';
-    case 'concept-art':
-      return 'Digital Concept & Anime Studio';
-    case 'picsum':
     default:
-      return 'High-Resolution Lens Archive';
+      return 'World Museum Archive';
   }
 }

@@ -9,6 +9,8 @@ import { Headphones, Play } from 'lucide-react';
 import { getBookArtisticPalette, type AudiobookItem } from '../../../booksAudioService';
 import { DualActionPill } from '../../../shared/DualActionPill';
 import type { AudiobookProgressRecord } from '../hooks/useListeningProgress';
+import { buildNlUrl } from '../../../../../utils/nlRouter';
+import { SmartLink } from '../../../../../components/common/SmartLink';
 
 export interface AudiobookCardProps {
   item: AudiobookItem;
@@ -35,18 +37,11 @@ export const AudiobookCard: React.FC<AudiobookCardProps> = ({
       className="lg-audiobook-unit"
       style={{ '--card-idx': index % 24 } as React.CSSProperties}
     >
-      <div
-        className="lg-audiobook-poster-frame"
-        onClick={() => onOpen(item, true)}
-        role="button"
-        tabIndex={0}
+      <SmartLink
+        href={buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'audiobooks', itemId: item.id })}
+        className="lg-audiobook-poster-frame block no-underline"
+        onNavigate={() => onOpen(item, true)}
         aria-label={`Listen to ${item.title}`}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen(item, true);
-          }
-        }}
       >
         {item.coverUrl ? (
           <img
@@ -91,7 +86,7 @@ export const AudiobookCard: React.FC<AudiobookCardProps> = ({
             Ch. {savedRec.chapterIndex + 1}
           </span>
         )}
-      </div>
+      </SmartLink>
 
       <div
         className="lg-track-tube lg-audiobook-info-capsule"

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { m } from 'framer-motion';
 import { spring } from '../../motion/tokens';
+import { buildNlUrl } from '../../utils/nlRouter';
+import { SmartLink } from '../common/SmartLink';
 
 interface MeButtonProps {
   onClick: () => void;
@@ -8,10 +10,10 @@ interface MeButtonProps {
 }
 
 export function MeButton({ onClick, imageUrl }: MeButtonProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLAnchorElement>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMouseMove = (e: React.MouseEvent<HTMLAnchorElement>) => {
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -40,12 +42,13 @@ export function MeButton({ onClick, imageUrl }: MeButtonProps) {
       />
 
       {/* 3D tilt interactive container */}
-      <div
+      <SmartLink
         ref={containerRef}
+        href={buildNlUrl({ page: 'home' })}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
-        onClick={onClick}
-        className="relative z-10 cursor-pointer group"
+        onNavigate={onClick}
+        className="relative z-10 cursor-pointer group block no-underline"
         style={{ perspective: 1000 }}
       >
         <m.div
@@ -70,7 +73,7 @@ export function MeButton({ onClick, imageUrl }: MeButtonProps) {
           {/* Liquid highlight gloss overlay */}
           <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent pointer-events-none" />
         </m.div>
-      </div>
+      </SmartLink>
     </div>
   );
 }

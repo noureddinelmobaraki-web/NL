@@ -14,6 +14,10 @@ import { reportWebVitals } from './utils/vitals';
 import { isAutomatedEnv } from './utils/env';
 import { initSentry } from './utils/sentry';
 import i18n, { applyDirection } from './i18n';
+import { restoreSpaRedirectFromQuery } from './utils/nlRouter';
+
+// Restore clean SPA path from GitHub Pages 404.html redirect (?__p=...) synchronously before React mounts
+restoreSpaRedirectFromQuery();
 
 // Dynamic preconnect to Supabase endpoint
 try {

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import { Headphones, Play, Music, Film, Tv, Sparkles, ArrowLeft, LucideIcon } from 'lucide-react';
 import { Branch, LeafItem } from './launcher.config';
+import { getUrlForOpenHandler } from './graph.config';
+import { buildNlUrl, isModifiedClick } from '../../utils/nlRouter';
 import { spring } from '../../motion/tokens';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 
@@ -114,6 +116,34 @@ export function TwoLevelCluster({ label, tagline, branches, onItemClick }: TwoLe
               <div className="grid grid-cols-2 gap-3 w-full">
                 {activeBranch?.items.map((item) => {
                   const LeafIcon = iconMap[item.icon] || Music;
+                  const href =
+                    item.action.kind === 'open'
+                      ? getUrlForOpenHandler(item.action.handler)
+                      : item.action.kind === 'me'
+                        ? buildNlUrl({ page: 'home' })
+                        : null;
+                  if (href) {
+                    return (
+                      <m.a
+                        key={item.id}
+                        href={href}
+                        whileHover={{ translateY: -3, scale: 1.02 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={(e) => {
+                          if (isModifiedClick(e)) return;
+                          e.preventDefault();
+                          setGenieOriginFromElement(e.currentTarget);
+                          onItemClick(e as unknown as React.MouseEvent<HTMLButtonElement>, item);
+                        }}
+                        className="nl-launcher-tile nl-launcher-glass hover:bg-white/15 no-underline"
+                      >
+                        <div className="nl-launcher-tile-icon">
+                          <LeafIcon size={24} />
+                        </div>
+                        <span>{item.label}</span>
+                      </m.a>
+                    );
+                  }
                   return (
                     <m.button
                       key={item.id}

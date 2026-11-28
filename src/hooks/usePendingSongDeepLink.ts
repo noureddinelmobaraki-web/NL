@@ -1,9 +1,15 @@
 import { useEffect, useRef } from 'react';
+import { parseNlLocation } from '../utils/nlRouter';
 
 const PENDING_SONG_KEY = 'nl:pending-song';
 
 export function readPendingSong(): string | null {
   try {
+    const parsed = parseNlLocation();
+    if (parsed.page === 'music' && parsed.itemId) {
+      sessionStorage.setItem(PENDING_SONG_KEY, parsed.itemId);
+      return parsed.itemId;
+    }
     const p = new URLSearchParams(window.location.search).get('song');
     if (p && p.startsWith('fv-')) {
       sessionStorage.setItem(PENDING_SONG_KEY, p);

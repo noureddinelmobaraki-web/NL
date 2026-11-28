@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, Star, Users } from 'lucide-react';
+import { useBackToClose } from '../../hooks/useBackToClose';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { SmartLink } from '../../components/common/SmartLink';
 import { AvatarFrame } from '../account/components/AvatarFrame';
 import { RoleBadgeChips } from '../account/roleBadge';
 import { useAccountsDirectory } from './useAccountsDirectory';
@@ -11,7 +15,37 @@ import './accounts-aero.css';
 
 export default function AccountsPage({ onClose }: { onClose: () => void }) {
   const { rows, loading, error, search, setSearch, reload } = useAccountsDirectory();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(() => {
+    const parsed = parseNlLocation();
+    return parsed.page === 'accounts' && parsed.itemId ? parsed.itemId : null;
+  });
+
+  const closeProfile = useCallback(() => setOpenId(null), []);
+  useBackToClose(Boolean(openId), closeProfile, {
+    priority: 25,
+    layerId: 'nl-accounts-profile',
+  });
+
+  useOverlayPageFrame({
+    onClose,
+    isInnerLayerOpen: () => Boolean(openId),
+  });
+
+  useEffect(() => {
+    if (!openId) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpenId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [openId]);
+
+  useEffect(() => {
+    syncCleanUrl({ page: 'accounts', itemId: openId ?? undefined }, 'replace');
+  }, [openId]);
 
   return createPortal(
     <div className="nl-accounts" dir="rtl">
@@ -33,7 +67,12 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="nl-accounts__grid">
           {rows.map((u) => (
-            <button type="button" key={u.id} className="nl-acc-card nl-acct-card" onClick={() => setOpenId(u.id)}>
+            <SmartLink
+              key={u.id}
+              href={buildNlUrl({ page: 'accounts', itemId: u.id })}
+              className="nl-acc-card nl-acct-card no-underline"
+              onNavigate={() => setOpenId(u.id)}
+            >
               <AvatarFrame frame={u.frame} size={72}>
                 {u.avatar_url
                   ? <img src={u.avatar_url} alt="" />
@@ -44,12 +83,12 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
               <span className={`nl-acc-card__stars${u.starred_by_me ? ' is-on' : ''}`}>
                 <Star size={13} fill={u.starred_by_me ? 'currentColor' : 'none'} /> {u.star_count}
               </span>
-            </button>
+            </SmartLink>
           ))}
         </div>
       )}
 
-      {openId && <PublicProfilePanel id={openId} onClose={() => setOpenId(null)} onChanged={reload} />}
+      {openId && <PublicProfilePanel id={openId} onClose={closeProfile} onChanged={reload} />}
     </div>,
     document.body,
   );

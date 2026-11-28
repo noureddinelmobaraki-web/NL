@@ -25,7 +25,6 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
-import { useBackToClose } from '../../../../hooks/useBackToClose';
 import { useIsPhone, useIsTouch } from '../../../../hooks/useMediaQuery';
 import { isLowEndDevice, prefersReducedMotion } from '../../../../utils/perf';
 import {
@@ -49,6 +48,7 @@ import { ResumeStrip } from './components/ResumeStrip';
 import { useAudiobookPlayer } from './hooks/useAudiobookPlayer';
 import { useAudiobooksCatalog } from './hooks/useAudiobooksCatalog';
 import { useListeningProgress } from './hooks/useListeningProgress';
+import { useAudiobookRouteSync } from './hooks/useAudiobookRouteSync';
 
 export interface AudiobooksStageProps {
   externalMuted: boolean;
@@ -185,7 +185,12 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
     }
   }, [selectedBook, player, onBackToOrbs]);
 
-  useBackToClose(Boolean(selectedBook), handleBackNavigation);
+  useAudiobookRouteSync({
+    audiobooks,
+    selectedBook,
+    openAudiobook,
+    handleBackNavigation,
+  });
 
   const triggerSwitchToWrittenBook = useCallback(
     async (item: AudiobookItem, e?: React.MouseEvent) => {

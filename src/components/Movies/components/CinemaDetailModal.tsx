@@ -19,6 +19,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { m, AnimatePresence } from "framer-motion";
+import { useBackToClose } from "../../../hooks/useBackToClose";
 import { GlassVectorIcon } from "../../shared/icons";
 import { EyeLoader } from "../EyeLoader";
 import { ServerBranchesInline } from "../MovieSourcesModal";
@@ -86,6 +87,27 @@ export function CinemaDetailModal({
   handleSelectActor,
   playerStageProps,
 }: CinemaDetailModalProps) {
+  // Level 2 Back (priority 20): Detail Modal -> Catalog Page
+  useBackToClose(
+    selectedItemId !== null,
+    () => {
+      persistCurrentProgress();
+      setIsWatchingInGallery(false);
+      setSelectedItemId(null);
+    },
+    { priority: 20, layerId: "nl-cinema-detail-modal" },
+  );
+
+  // Level 3 Back (priority 30): Active Player -> Detail Modal (stays on detail card)
+  useBackToClose(
+    selectedItemId !== null && isWatchingInGallery,
+    () => {
+      persistCurrentProgress();
+      setIsWatchingInGallery(false);
+    },
+    { priority: 30, layerId: "nl-cinema-player-stage" },
+  );
+
   return (
     <AnimatePresence>
       {selectedItemId !== null && (
@@ -98,7 +120,16 @@ export function CinemaDetailModal({
               : "bg-black/75 backdrop-blur-xl"
           }`}
         >
-          <div onClick={() => setSelectedItemId(null)} className="absolute inset-0 z-0 cursor-zoom-out" />
+          <div
+            onClick={() => {
+              if (isWatchingInGallery) return;
+              persistCurrentProgress();
+              setSelectedItemId(null);
+            }}
+            className={`absolute inset-0 z-0 ${
+              isWatchingInGallery ? "cursor-default" : "cursor-zoom-out"
+            }`}
+          />
           {isLoadingDetails || !detailedItem ? (
             <div className="relative z-10 flex items-center justify-center p-8">
               <EyeLoader />

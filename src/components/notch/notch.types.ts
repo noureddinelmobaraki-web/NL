@@ -30,6 +30,7 @@ export interface SwitcherDest {
   label: string;
   title?: string;
   ariaLabel?: string;
+  href?: string;
   icon: ReactNode;
   isActive: boolean;
   onClick: () => void;

@@ -1,7 +1,82 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { fetchUnifiedArtGallery } from '../services/artMuseumService';
-import { fetchPicsumGalleryPieces } from '../services/museumApisClient';
+
+const MAX_PREWARM_CACHE = 250;
+const PREWARM_CONCURRENCY = 4;
+const PREWARM_BATCH_SIZE = 8;
+
+const prewarmedUrls = new Set<string>();
+const prewarmQueue: string[] = [];
+let activePrewarmCount = 0;
+
+function evictOldestPrewarmEntries(): void {
+  while (prewarmedUrls.size > MAX_PREWARM_CACHE) {
+    const oldest = prewarmedUrls.values().next().value;
+    if (oldest === undefined) break;
+    prewarmedUrls.delete(oldest);
+  }
+}
+
+function pumpPrewarmQueue(): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+
+  while (activePrewarmCount < PREWARM_CONCURRENCY && prewarmQueue.length > 0) {
+    const url = prewarmQueue.shift();
+    if (!url) continue;
+
+    activePrewarmCount += 1;
+    const img = new Image();
+    img.decoding = 'async';
+    const done = () => {
+      img.onload = null;
+      img.onerror = null;
+      activePrewarmCount = Math.max(0, activePrewarmCount - 1);
+      pumpPrewarmQueue();
+    };
+    img.onload = done;
+    img.onerror = done;
+    img.src = url;
+  }
+}
+
+/**
+ * Schedules lightweight idle pre-warming of upcoming grid thumbnails into the browser's
+ * HTTP cache using a bounded 250-URL registry and max 4 concurrent Image requests.
+ */
+export function prewarmThumbnails(urls: string[]): void {
+  if (typeof window === 'undefined' || urls.length === 0) return;
+
+  let added = 0;
+  for (const raw of urls) {
+    const url = (raw || '').trim();
+    if (!url || prewarmedUrls.has(url)) continue;
+    prewarmedUrls.add(url);
+    prewarmQueue.push(url);
+    added += 1;
+    if (added >= PREWARM_BATCH_SIZE) break;
+  }
+
+  if (added === 0) return;
+  evictOldestPrewarmEntries();
+
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    win.requestIdleCallback(() => pumpPrewarmQueue(), { timeout: 600 });
+  } else {
+    window.setTimeout(() => pumpPrewarmQueue(), 120);
+  }
+}
+
+function prewarmItems(items: ArtMuseumPiece[]): void {
+  const urls = items
+    .slice(0, PREWARM_BATCH_SIZE)
+    .map((item) => item.thumbnailUrl || item.imageUrl)
+    .filter(Boolean);
+  prewarmThumbnails(urls);
+}
 
 export function useArtMuseumCatalog(initialGenre = 'all') {
   const [genre, setGenre] = useState<string>(initialGenre);
@@ -12,37 +87,63 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
   const [rawItems, setRawItems] = useState<ArtMuseumPiece[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
-  const [page, setPage] = useState<number>(1);
   const [selectedArtwork, setSelectedArtwork] = useState<ArtMuseumPiece | null>(
     null,
   );
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [showSavedOnly, setShowSavedOnly] = useState<boolean>(false);
 
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const isFetchingMoreRef = useRef<boolean>(false);
+  const pageRef = useRef<number>(1);
+  const requestVersionRef = useRef<number>(0);
+
   const loadCatalog = useCallback(async (g: string, q: string) => {
+    const reqVersion = ++requestVersionRef.current;
+    isFetchingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
-    setPage(1);
-    let initialItems: ArtMuseumPiece[] = [];
+    pageRef.current = 1;
+    seenIdsRef.current.clear();
+
     try {
-      initialItems = await fetchUnifiedArtGallery(g, q, 1);
-      setRawItems(initialItems);
+      const initialItems = await fetchUnifiedArtGallery(g, q, 1);
+      if (reqVersion !== requestVersionRef.current) return;
+
+      const freshInitial: ArtMuseumPiece[] = [];
+      for (const item of initialItems) {
+        if (!seenIdsRef.current.has(item.id)) {
+          seenIdsRef.current.add(item.id);
+          freshInitial.push(item);
+        }
+      }
+      setRawItems(freshInitial);
+      prewarmItems(freshInitial.slice(4));
     } catch {
-      initialItems = await fetchPicsumGalleryPieces(1, 14);
-      setRawItems(initialItems);
+      if (reqVersion !== requestVersionRef.current) return;
+      setRawItems([]);
     } finally {
-      setLoading(false);
+      if (reqVersion === requestVersionRef.current) {
+        setLoading(false);
+      }
     }
 
-    // Immediately prefetch page 2 in the background so 24+ museum artworks are ready without manual loadMore
+    // Immediately prefetch page 2 in the background so upcoming artworks are ready before scroll
     try {
       const page2Items = await fetchUnifiedArtGallery(g, q, 2);
-      if (page2Items.length > 0) {
-        setRawItems((prev) => {
-          const seen = new Set(prev.map((p) => p.id));
-          const uniqueMore = page2Items.filter((p) => !seen.has(p.id));
-          return [...prev, ...uniqueMore];
-        });
-        setPage(2);
+      if (reqVersion !== requestVersionRef.current) return;
+
+      const uniqueMore: ArtMuseumPiece[] = [];
+      for (const item of page2Items) {
+        if (!seenIdsRef.current.has(item.id)) {
+          seenIdsRef.current.add(item.id);
+          uniqueMore.push(item);
+        }
+      }
+      if (uniqueMore.length > 0) {
+        setRawItems((prev) => [...prev, ...uniqueMore]);
+        pageRef.current = 2;
+        prewarmItems(uniqueMore);
       }
     } catch {
       // ignore background prefetch errors
@@ -50,37 +151,51 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
   }, []);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore) return;
-    let targetPage = page + 1;
+    if (isFetchingMoreRef.current) return;
+    const reqVersion = requestVersionRef.current;
+    isFetchingMoreRef.current = true;
     setLoadingMore(true);
+
+    let targetPage = pageRef.current + 1;
     try {
       const more = await fetchUnifiedArtGallery(genre, query, targetPage);
-      const seenSnapshot = new Set(rawItems.map((p) => p.id));
-      const uniqueBatch = more.filter((p) => !seenSnapshot.has(p.id));
+      if (reqVersion !== requestVersionRef.current) return;
+
+      const uniqueBatch: ArtMuseumPiece[] = [];
+      for (const item of more) {
+        if (!seenIdsRef.current.has(item.id)) {
+          seenIdsRef.current.add(item.id);
+          uniqueBatch.push(item);
+        }
+      }
 
       // Chain next page automatically if deduplication yielded fewer than 8 new items
       if (uniqueBatch.length < 8) {
         targetPage += 1;
         const extra = await fetchUnifiedArtGallery(genre, query, targetPage);
+        if (reqVersion !== requestVersionRef.current) return;
+
         for (const item of extra) {
-          if (!seenSnapshot.has(item.id) && !uniqueBatch.some((u) => u.id === item.id)) {
+          if (!seenIdsRef.current.has(item.id)) {
+            seenIdsRef.current.add(item.id);
             uniqueBatch.push(item);
           }
         }
       }
 
+      pageRef.current = targetPage;
+
       if (uniqueBatch.length > 0) {
-        setRawItems((prev) => {
-          const seen = new Set(prev.map((p) => p.id));
-          const fresh = uniqueBatch.filter((p) => !seen.has(p.id));
-          return [...prev, ...fresh];
-        });
+        setRawItems((prev) => [...prev, ...uniqueBatch]);
+        prewarmItems(uniqueBatch);
       }
-      setPage(targetPage);
     } finally {
-      setLoadingMore(false);
+      if (reqVersion === requestVersionRef.current) {
+        isFetchingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
-  }, [genre, loadingMore, page, query, rawItems]);
+  }, [genre, query]);
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -119,9 +234,9 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
           return (
             d.includes('202') ||
             d.includes('201') ||
-            d.includes('معاصر') ||
-            item.source === 'picsum' ||
-            item.source === 'concept-art'
+            d.includes('200') ||
+            d.includes('contemporary') ||
+            d.includes('معاصر')
           );
         }
         if (eraFilter === 'modern') {

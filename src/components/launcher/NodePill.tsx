@@ -26,6 +26,7 @@ import { spring } from '../../motion/tokens';
 import { getGlassTierRevealSpec } from './launcherRevealSequence';
 import type { MotionProfileName } from '../../quality/motion/motionProfile.types';
 import type { GlassTier } from './glass/useGlassTier';
+import { isModifiedClick } from '../../utils/nlRouter';
 
 const LUCIDE: Record<string, LucideIcon> = {
   sun: Sun,
@@ -216,7 +217,8 @@ const NodeVideoBackdrop = memo(function NodeVideoBackdrop({
 
 interface NodePillProps {
   placed: PlacedNode;
-  onClick: (event: React.MouseEvent<HTMLButtonElement>, placed: PlacedNode) => void;
+  href?: string | null;
+  onClick: (event: React.MouseEvent<HTMLElement>, placed: PlacedNode) => void;
   onIntent: (placed: PlacedNode) => void;
   motionProfile: MotionProfileName;
   glassTier?: GlassTier;
@@ -225,13 +227,14 @@ interface NodePillProps {
 
 export const NodePill = memo(function NodePill({
   placed,
+  href = null,
   onClick,
   onIntent,
   motionProfile,
   glassTier,
   siblingIndex = 0,
 }: NodePillProps) {
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const buttonRef = useRef<HTMLElement | null>(null);
   const resolvedTier: GlassTier =
     glassTier ??
     (motionProfile === 'reduced' ? 'lite' : motionProfile === 'balanced' ? 'frost' : 'liquid');
@@ -349,6 +352,97 @@ export const NodePill = memo(function NodePill({
   const initialScaleX = isChildDroplet && resolvedTier === 'liquid' ? 1.06 : 1;
   const animateScaleX = isChildDroplet && resolvedTier === 'liquid' ? [1.06, 1.06, 1] : 1;
 
+  const content = (
+    <>
+      {node.bgVideo ? (
+        <NodeVideoBackdrop
+          src={node.bgVideo}
+          poster={node.iconMobile ?? node.icon}
+          shouldPlay={shouldPlay}
+          isLiteOrReduced={isLiteOrReduced}
+        />
+      ) : null}
+      <span className="nl-node-ico">
+        <NodeIcon
+          icon={node.icon}
+          iconMobile={node.iconMobile}
+          label={node.label}
+          eager={level === 0}
+        />
+      </span>
+      {compact ? null : (
+        <span className="nl-node-text">
+          <span className="nl-node-label">{node.label}</span>
+          {level === 0 && node.tagline ? (
+            <span className="nl-node-tag">{node.tagline}</span>
+          ) : null}
+        </span>
+      )}
+      {hasChildren && !compact ? (
+        <ChevronRight
+          className="nl-node-caret"
+          size={level === 0 ? 16 : 14}
+          aria-hidden="true"
+        />
+      ) : null}
+    </>
+  );
+
+  const sharedMotionProps = {
+    'data-node-id': node.id,
+    style: { '--nl-sib': siblingIndex } as unknown as MotionStyle,
+    initial: {
+      opacity: initialOpacity,
+      scale: initialScale,
+      scaleX: initialScaleX,
+      x: fromX,
+      y: fromY,
+    },
+    animate: {
+      opacity: targetOpacity,
+      scale: targetScale,
+      scaleX: animateScaleX,
+      x: 0,
+      y: 0,
+    },
+    exit: {
+      opacity: 0,
+      scale: isChildDroplet ? 0.6 : 0.88,
+      scaleX: 1,
+      x: fromX,
+      y: fromY,
+      transition: exitTransition,
+    },
+    transition: branchTransition,
+    whileHover: whileHoverProps,
+    whileTap: whileTapProps,
+    onAnimationStart: handleAnimationStart,
+    onAnimationComplete: handleAnimationComplete,
+    onMouseEnter: () => {
+      onIntent(placed);
+      if (hasBgVideo) setIsInteracting(true);
+    },
+    onMouseLeave: () => {
+      if (hasBgVideo) setIsInteracting(false);
+    },
+    onFocus: () => {
+      if (hasBgVideo) setIsInteracting(true);
+    },
+    onBlur: () => {
+      if (hasBgVideo) setIsInteracting(false);
+    },
+    onPointerDown: () => {
+      onIntent(placed);
+      if (hasBgVideo) setIsInteracting(true);
+    },
+    onPointerUp: () => {
+      if (hasBgVideo) setIsInteracting(false);
+    },
+    onPointerCancel: () => {
+      if (hasBgVideo) setIsInteracting(false);
+    },
+  };
+
   return (
     <m.div
       className="nl-node-anchor"
@@ -357,97 +451,36 @@ export const NodePill = memo(function NodePill({
       transition={anchorTransition}
       transformTemplate={(_transform, generated) => `${generated} translate(-50%, -50%)`}
     >
-      <m.button
-        ref={buttonRef}
-        type="button"
-        className={className}
-        data-node-id={node.id}
-        style={{ '--nl-sib': siblingIndex } as unknown as MotionStyle}
-        initial={{
-          opacity: initialOpacity,
-          scale: initialScale,
-          scaleX: initialScaleX,
-          x: fromX,
-          y: fromY,
-        }}
-        animate={{
-          opacity: targetOpacity,
-          scale: targetScale,
-          scaleX: animateScaleX,
-          x: 0,
-          y: 0,
-        }}
-        exit={{
-          opacity: 0,
-          scale: isChildDroplet ? 0.6 : 0.88,
-          scaleX: 1,
-          x: fromX,
-          y: fromY,
-          transition: exitTransition,
-        }}
-        transition={branchTransition}
-        whileHover={whileHoverProps}
-        whileTap={whileTapProps}
-        onAnimationStart={handleAnimationStart}
-        onAnimationComplete={handleAnimationComplete}
-        onMouseEnter={() => {
-          onIntent(placed);
-          if (hasBgVideo) setIsInteracting(true);
-        }}
-        onMouseLeave={() => {
-          if (hasBgVideo) setIsInteracting(false);
-        }}
-        onFocus={() => {
-          if (hasBgVideo) setIsInteracting(true);
-        }}
-        onBlur={() => {
-          if (hasBgVideo) setIsInteracting(false);
-        }}
-        onPointerDown={() => {
-          onIntent(placed);
-          if (hasBgVideo) setIsInteracting(true);
-        }}
-        onPointerUp={() => {
-          if (hasBgVideo) setIsInteracting(false);
-        }}
-        onPointerCancel={() => {
-          if (hasBgVideo) setIsInteracting(false);
-        }}
-        onClick={(event) => onClick(event, placed)}
-        aria-expanded={hasChildren ? active : undefined}
-      >
-        {node.bgVideo ? (
-          <NodeVideoBackdrop
-            src={node.bgVideo}
-            poster={node.iconMobile ?? node.icon}
-            shouldPlay={shouldPlay}
-            isLiteOrReduced={isLiteOrReduced}
-          />
-        ) : null}
-        <span className="nl-node-ico">
-          <NodeIcon
-            icon={node.icon}
-            iconMobile={node.iconMobile}
-            label={node.label}
-            eager={level === 0}
-          />
-        </span>
-        {compact ? null : (
-          <span className="nl-node-text">
-            <span className="nl-node-label">{node.label}</span>
-            {level === 0 && node.tagline ? (
-              <span className="nl-node-tag">{node.tagline}</span>
-            ) : null}
-          </span>
-        )}
-        {hasChildren && !compact ? (
-          <ChevronRight
-            className="nl-node-caret"
-            size={level === 0 ? 16 : 14}
-            aria-hidden="true"
-          />
-        ) : null}
-      </m.button>
+      {href && !hasChildren ? (
+        <m.a
+          ref={(el) => {
+            buttonRef.current = el;
+          }}
+          href={href}
+          className={`${className} no-underline`}
+          {...sharedMotionProps}
+          onClick={(event) => {
+            if (isModifiedClick(event)) return;
+            event.preventDefault();
+            onClick(event, placed);
+          }}
+        >
+          {content}
+        </m.a>
+      ) : (
+        <m.button
+          ref={(el) => {
+            buttonRef.current = el;
+          }}
+          type="button"
+          className={className}
+          {...sharedMotionProps}
+          onClick={(event) => onClick(event, placed)}
+          aria-expanded={hasChildren ? active : undefined}
+        >
+          {content}
+        </m.button>
+      )}
     </m.div>
   );
 });

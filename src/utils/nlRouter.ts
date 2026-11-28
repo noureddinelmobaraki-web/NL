@@ -1,0 +1,640 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Universal Clean URL Router for the NL Platform (GitHub Pages `/NL/` SPA).
+ * Owns all canonical URL parsing, building, legacy query backward-compatibility,
+ * and synchronous GitHub Pages 404 redirect restoration.
+ */
+
+import type React from 'react';
+import type { CinemaTab, PageId } from '../context/navigationController';
+import type { ArtTabId } from '../features/art/types/art.types';
+import type { LiquidGlassMode } from '../features/liquid-glass/stages/orbs/useQuadLensWebGL';
+
+export const VALID_ROUTE_ROOTS = [
+  'movies',
+  'series',
+  'anime',
+  'cartoon',
+  'sharat',
+  'noir',
+  'commercials',
+  'art',
+  'magazines',
+  'tv',
+  'games',
+  'music',
+  'portal',
+  'liquid-glass',
+  'books',
+  'audiobooks',
+  'albums',
+  'videos',
+  'retro',
+  'xp',
+  'accounts',
+  'portrait',
+] as const;
+
+export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
+
+export interface ParsedNlRoute {
+  page: PageId;
+  cinemaTab?: CinemaTab;
+  liquidGlassMode?: LiquidGlassMode;
+  artTab?: ArtTabId;
+  itemId?: string;
+  season?: number;
+  episode?: number;
+  watching?: boolean;
+  /** True when the URL used legacy `?view=...` or `?id=...` query parameters and should be canonicalized. */
+  isLegacyQuery?: boolean;
+}
+
+/** Returns base path without trailing slash (e.g. `"/NL"` or `""`). */
+export function getBasePath(): string {
+  const raw =
+    (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/NL/';
+  return raw.replace(/\/+$/, '');
+}
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function parsePositiveInt(raw?: string | null): number | undefined {
+  if (!raw) return undefined;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function stripBaseFromPathname(pathname: string): string {
+  const base = getBasePath();
+  if (base) {
+    if (pathname === base || pathname === `${base}/`) {
+      return '/';
+    }
+    if (pathname.startsWith(`${base}/`)) {
+      return pathname.slice(base.length);
+    }
+    // Case-insensitive match for `/nl/...` when base is `/NL`
+    if (pathname.toLowerCase().startsWith(`${base.toLowerCase()}/`)) {
+      return pathname.slice(base.length);
+    }
+    if (pathname.toLowerCase() === base.toLowerCase()) {
+      return '/';
+    }
+  }
+  return pathname || '/';
+}
+
+const LEGACY_VIEW_MAP: Record<
+  string,
+  Pick<ParsedNlRoute, 'page' | 'cinemaTab' | 'liquidGlassMode' | 'artTab'>
+> = {
+  home: { page: 'home' },
+  games: { page: 'games' },
+  movies: { page: 'cinema', cinemaTab: 'movies' },
+  cinema: { page: 'cinema', cinemaTab: 'movies' },
+  series: { page: 'cinema', cinemaTab: 'series' },
+  anime: { page: 'anime' },
+  cartoon: { page: 'cartoon' },
+  sharat: { page: 'sharat' },
+  noir: { page: 'noir' },
+  commercials: { page: 'commercials' },
+  art: { page: 'art', artTab: 'photos' },
+  magazines: { page: 'magazines' },
+  tv: { page: 'tv' },
+  nltv: { page: 'tv' },
+  retro: { page: 'retro' },
+  xp: { page: 'xp' },
+  music: { page: 'music' },
+  accounts: { page: 'accounts' },
+  portrait: { page: 'portrait' },
+  portal: { page: 'liquidGlass', liquidGlassMode: 'orbs' },
+  'liquid-glass': { page: 'liquidGlass', liquidGlassMode: 'orbs' },
+  liquidglass: { page: 'liquidGlass', liquidGlassMode: 'orbs' },
+  books: { page: 'liquidGlass', liquidGlassMode: 'books' },
+  audiobooks: { page: 'liquidGlass', liquidGlassMode: 'audiobooks' },
+  albums: { page: 'liquidGlass', liquidGlassMode: 'sun' },
+  videos: { page: 'liquidGlass', liquidGlassMode: 'video' },
+};
+
+function parseArtTab(raw?: string | null): ArtTabId {
+  if (raw === 'drawings' || raw === 'avatars' || raw === 'photos') return raw;
+  return 'photos';
+}
+
+function parseLiquidStage(raw?: string | null): LiquidGlassMode | undefined {
+  if (
+    raw === 'orbs' ||
+    raw === 'video' ||
+    raw === 'sun' ||
+    raw === 'books' ||
+    raw === 'audiobooks'
+  ) {
+    return raw;
+  }
+  if (raw === 'albums') return 'sun';
+  if (raw === 'videos') return 'video';
+  return undefined;
+}
+
+/**
+ * Parse any clean `/NL/...` pathname or legacy `?view=...` query URL into a strongly typed `ParsedNlRoute`.
+ */
+export function parseNlLocation(
+  loc?: Pick<Location, 'pathname' | 'search' | 'hash'>,
+): ParsedNlRoute {
+  if (typeof window === 'undefined' && !loc) {
+    return { page: 'home' };
+  }
+  const target = loc ?? window.location;
+  const relativePath = stripBaseFromPathname(target.pathname || '/');
+  const segs = relativePath
+    .split('/')
+    .filter(Boolean)
+    .map((s) => safeDecode(s));
+  const params = new URLSearchParams(target.search || '');
+
+  // 1. Clean path parsing
+  if (segs.length > 0) {
+    const root = segs[0].toLowerCase();
+
+    if (root === 'movies') {
+      const itemId = segs[1] || params.get('id') || params.get('movie') || undefined;
+      const watching = segs[2]?.toLowerCase() === 'watch';
+      const isLegacyQuery = Boolean(!segs[1] && (params.has('id') || params.has('movie')));
+      return {
+        page: 'cinema',
+        cinemaTab: 'movies',
+        itemId,
+        watching,
+        isLegacyQuery,
+      };
+    }
+
+    if (root === 'series') {
+      const itemId = segs[1] || params.get('id') || params.get('series') || undefined;
+      let season: number | undefined;
+      let episode: number | undefined;
+      let watching = false;
+      if (segs[2]?.toLowerCase() === 's' && segs[3]) {
+        season = parsePositiveInt(segs[3]);
+        if (segs[4]?.toLowerCase() === 'e' && segs[5]) {
+          episode = parsePositiveInt(segs[5]);
+          watching = segs[6]?.toLowerCase() === 'watch';
+        } else if (segs[4]?.toLowerCase() === 'watch') {
+          watching = true;
+        }
+      } else if (segs[2]?.toLowerCase() === 'watch') {
+        watching = true;
+      }
+      if (!season) season = parsePositiveInt(params.get('s'));
+      if (!episode) episode = parsePositiveInt(params.get('e'));
+      return {
+        page: 'cinema',
+        cinemaTab: 'series',
+        itemId,
+        season,
+        episode,
+        watching,
+        isLegacyQuery: Boolean(params.has('id') || params.has('s') || params.has('e')),
+      };
+    }
+
+    if (root === 'anime') {
+      const itemId = segs[1] || params.get('animeId') || undefined;
+      let episode: number | undefined;
+      let watching = false;
+      if (segs[2]?.toLowerCase() === 'e' && segs[3]) {
+        episode = parsePositiveInt(segs[3]);
+        watching = segs[4]?.toLowerCase() === 'watch';
+      } else if (segs[2]?.toLowerCase() === 'watch') {
+        watching = true;
+      }
+      if (!episode) episode = parsePositiveInt(params.get('ep'));
+      return {
+        page: 'anime',
+        itemId,
+        episode,
+        watching,
+        isLegacyQuery: Boolean(params.has('animeId') || params.has('ep')),
+      };
+    }
+
+    if (root === 'cartoon') {
+      const itemId = segs[1] || params.get('id') || undefined;
+      let episode: number | undefined;
+      let watching = false;
+      if (segs[2]?.toLowerCase() === 'e' && segs[3]) {
+        episode = parsePositiveInt(segs[3]);
+        watching = segs[4]?.toLowerCase() === 'watch';
+      } else if (segs[2]?.toLowerCase() === 'watch') {
+        watching = true;
+      }
+      if (!episode) episode = parsePositiveInt(params.get('ep'));
+      return {
+        page: 'cartoon',
+        itemId,
+        episode,
+        watching,
+        isLegacyQuery: Boolean(params.has('id') || params.has('ep')),
+      };
+    }
+
+    if (root === 'sharat') {
+      return { page: 'sharat', itemId: segs[1] || undefined };
+    }
+
+    if (root === 'noir') {
+      return {
+        page: 'noir',
+        itemId: segs[1] || undefined,
+        watching: segs[2]?.toLowerCase() === 'watch',
+      };
+    }
+
+    if (root === 'commercials') {
+      return { page: 'commercials', itemId: segs[1] || undefined };
+    }
+
+    if (root === 'art') {
+      const sub = segs[1]?.toLowerCase();
+      if (sub === 'piece' && segs[2]) {
+        return {
+          page: 'art',
+          artTab: 'photos',
+          itemId: segs[2],
+        };
+      }
+      return {
+        page: 'art',
+        artTab: parseArtTab(sub || params.get('tab')),
+        isLegacyQuery: Boolean(!sub && params.has('tab')),
+      };
+    }
+
+    if (root === 'magazines') {
+      return { page: 'magazines', itemId: segs[1] || undefined };
+    }
+
+    if (root === 'tv') {
+      return { page: 'tv', itemId: segs[1] || undefined };
+    }
+
+    if (root === 'games') {
+      return { page: 'games', itemId: segs[1] || undefined };
+    }
+
+    if (root === 'music') {
+      return {
+        page: 'music',
+        itemId: segs[1] || params.get('song') || undefined,
+        isLegacyQuery: Boolean(!segs[1] && params.has('song')),
+      };
+    }
+
+    if (root === 'portal' || root === 'liquid-glass') {
+      const legacyStage = parseLiquidStage(params.get('stage'));
+      return {
+        page: 'liquidGlass',
+        liquidGlassMode: legacyStage || 'orbs',
+        isLegacyQuery: root === 'liquid-glass' || Boolean(legacyStage),
+      };
+    }
+
+    if (root === 'books') {
+      return {
+        page: 'liquidGlass',
+        liquidGlassMode: 'books',
+        itemId: segs[1] || undefined,
+      };
+    }
+
+    if (root === 'audiobooks') {
+      return {
+        page: 'liquidGlass',
+        liquidGlassMode: 'audiobooks',
+        itemId: segs[1] || undefined,
+      };
+    }
+
+    if (root === 'albums') {
+      return {
+        page: 'liquidGlass',
+        liquidGlassMode: 'sun',
+        itemId: segs[1] || undefined,
+      };
+    }
+
+    if (root === 'videos') {
+      return {
+        page: 'liquidGlass',
+        liquidGlassMode: 'video',
+      };
+    }
+
+    if (root === 'retro') return { page: 'retro' };
+    if (root === 'xp') return { page: 'xp' };
+    if (root === 'accounts') {
+      return { page: 'accounts', itemId: segs[1] || undefined };
+    }
+    if (root === 'portrait') return { page: 'portrait' };
+  }
+
+  // 2. Legacy query-parameter resolution (100% backward compatible)
+  const rawView = (params.get('view') || '').toLowerCase();
+  if (rawView && LEGACY_VIEW_MAP[rawView]) {
+    const mapped = { ...LEGACY_VIEW_MAP[rawView] };
+    const result: ParsedNlRoute = { ...mapped, isLegacyQuery: true };
+
+    if (result.page === 'art') {
+      result.artTab = parseArtTab(params.get('tab'));
+      const piece = params.get('piece');
+      if (piece) result.itemId = piece;
+    } else if (result.page === 'liquidGlass') {
+      const stage = parseLiquidStage(params.get('stage'));
+      if (stage) result.liquidGlassMode = stage;
+      const itemId =
+        params.get('book') || params.get('audiobook') || params.get('album') || params.get('id');
+      if (itemId) result.itemId = itemId;
+    } else if (result.page === 'cinema') {
+      const legacyType = params.get('type');
+      if (legacyType === 'tv' || legacyType === 'series') {
+        result.cinemaTab = 'series';
+      } else if (legacyType === 'movie') {
+        result.cinemaTab = 'movies';
+      }
+      const id = params.get('id') || params.get('movie') || params.get('series');
+      if (id) result.itemId = id;
+      result.season = parsePositiveInt(params.get('s'));
+      result.episode = parsePositiveInt(params.get('e'));
+    } else if (result.page === 'anime') {
+      const animeId = params.get('animeId') || params.get('id');
+      if (animeId) result.itemId = animeId;
+      result.episode = parsePositiveInt(params.get('ep'));
+    } else if (result.page === 'music') {
+      const song = params.get('song');
+      if (song) result.itemId = song;
+    } else {
+      const id = params.get('id') || params.get('game') || params.get('account');
+      if (id) result.itemId = id;
+    }
+    return result;
+  }
+
+  // Direct legacy item params without `?view=`
+  const songParam = params.get('song');
+  if (songParam) {
+    return { page: 'music', itemId: songParam, isLegacyQuery: true };
+  }
+
+  const animeIdParam = params.get('animeId');
+  if (animeIdParam) {
+    return {
+      page: 'anime',
+      itemId: animeIdParam,
+      episode: parsePositiveInt(params.get('ep')),
+      isLegacyQuery: true,
+    };
+  }
+
+  const movieParam = params.get('movie');
+  if (movieParam) {
+    return {
+      page: 'cinema',
+      cinemaTab: 'movies',
+      itemId: movieParam,
+      isLegacyQuery: true,
+    };
+  }
+
+  const idParam = params.get('id');
+  const typeParam = params.get('type');
+  if (idParam && (typeParam === 'movie' || typeParam === 'tv')) {
+    return {
+      page: 'cinema',
+      cinemaTab: typeParam === 'tv' ? 'series' : 'movies',
+      itemId: idParam,
+      season: parsePositiveInt(params.get('s')),
+      episode: parsePositiveInt(params.get('e')),
+      isLegacyQuery: true,
+    };
+  }
+
+  // Legacy boolean flag params (`?movies=1`, `?music=1`, etc.)
+  const booleanChecks: Array<[string, ParsedNlRoute]> = [
+    ['movies', { page: 'cinema', cinemaTab: 'movies', isLegacyQuery: true }],
+    ['series', { page: 'cinema', cinemaTab: 'series', isLegacyQuery: true }],
+    ['music', { page: 'music', isLegacyQuery: true }],
+    ['games', { page: 'games', isLegacyQuery: true }],
+    ['anime', { page: 'anime', isLegacyQuery: true }],
+    ['cartoon', { page: 'cartoon', isLegacyQuery: true }],
+    ['sharat', { page: 'sharat', isLegacyQuery: true }],
+    ['noir', { page: 'noir', isLegacyQuery: true }],
+    ['commercials', { page: 'commercials', isLegacyQuery: true }],
+    ['art', { page: 'art', artTab: parseArtTab(params.get('tab')), isLegacyQuery: true }],
+    ['magazines', { page: 'magazines', isLegacyQuery: true }],
+    ['tv', { page: 'tv', isLegacyQuery: true }],
+    ['books', { page: 'liquidGlass', liquidGlassMode: 'books', isLegacyQuery: true }],
+    ['audiobooks', { page: 'liquidGlass', liquidGlassMode: 'audiobooks', isLegacyQuery: true }],
+    ['albums', { page: 'liquidGlass', liquidGlassMode: 'sun', isLegacyQuery: true }],
+    ['retro', { page: 'retro', isLegacyQuery: true }],
+    ['xp', { page: 'xp', isLegacyQuery: true }],
+    ['accounts', { page: 'accounts', isLegacyQuery: true }],
+    ['portrait', { page: 'portrait', isLegacyQuery: true }],
+  ];
+  for (const [key, route] of booleanChecks) {
+    if (params.has(key)) {
+      return route;
+    }
+  }
+
+  return { page: 'home' };
+}
+
+/**
+ * Build a clean canonical URL under `${BASE}/...` for any NL route or deep link.
+ */
+export function buildNlUrl(route: Partial<ParsedNlRoute>): string {
+  const base = getBasePath();
+  const rootPrefix = base ? `${base}/` : '/';
+  const page = route.page || 'home';
+
+  if (page === 'home') {
+    return rootPrefix;
+  }
+
+  if (page === 'cinema') {
+    const isSeries = route.cinemaTab === 'series';
+    const section = isSeries ? 'series' : 'movies';
+    let path = `${rootPrefix}${section}`;
+    if (route.itemId) {
+      path += `/${encodeURIComponent(String(route.itemId))}`;
+      if (isSeries && route.season && route.episode) {
+        path += `/s/${route.season}/e/${route.episode}`;
+      }
+      if (route.watching) {
+        path += '/watch';
+      }
+    }
+    return path;
+  }
+
+  if (page === 'anime' || page === 'cartoon') {
+    let path = `${rootPrefix}${page}`;
+    if (route.itemId) {
+      path += `/${encodeURIComponent(String(route.itemId))}`;
+      if (route.episode && route.episode > 0) {
+        path += `/e/${route.episode}`;
+      }
+      if (route.watching) {
+        path += '/watch';
+      }
+    }
+    return path;
+  }
+
+  if (page === 'noir') {
+    let path = `${rootPrefix}noir`;
+    if (route.itemId) {
+      path += `/${encodeURIComponent(String(route.itemId))}`;
+      if (route.watching) {
+        path += '/watch';
+      }
+    }
+    return path;
+  }
+
+  if (page === 'art') {
+    if (route.itemId) {
+      return `${rootPrefix}art/piece/${encodeURIComponent(String(route.itemId))}`;
+    }
+    const tab = route.artTab || 'photos';
+    return `${rootPrefix}art/${tab}`;
+  }
+
+  if (page === 'liquidGlass') {
+    const mode = route.liquidGlassMode || 'orbs';
+    if (mode === 'books') {
+      return route.itemId
+        ? `${rootPrefix}books/${encodeURIComponent(String(route.itemId))}`
+        : `${rootPrefix}books`;
+    }
+    if (mode === 'audiobooks') {
+      return route.itemId
+        ? `${rootPrefix}audiobooks/${encodeURIComponent(String(route.itemId))}`
+        : `${rootPrefix}audiobooks`;
+    }
+    if (mode === 'sun') {
+      return route.itemId
+        ? `${rootPrefix}albums/${encodeURIComponent(String(route.itemId))}`
+        : `${rootPrefix}albums`;
+    }
+    if (mode === 'video') {
+      return `${rootPrefix}videos`;
+    }
+    return `${rootPrefix}portal`;
+  }
+
+  // Standard sections with optional itemId: sharat, commercials, magazines, tv, games, music, accounts
+  const directSections: Partial<Record<PageId, string>> = {
+    sharat: 'sharat',
+    commercials: 'commercials',
+    magazines: 'magazines',
+    tv: 'tv',
+    games: 'games',
+    music: 'music',
+    retro: 'retro',
+    xp: 'xp',
+    accounts: 'accounts',
+    portrait: 'portrait',
+  };
+
+  const slug = directSections[page];
+  if (!slug) return rootPrefix;
+
+  if (route.itemId) {
+    return `${rootPrefix}${slug}/${encodeURIComponent(String(route.itemId))}`;
+  }
+  return `${rootPrefix}${slug}`;
+}
+
+/**
+ * Returns true if the mouse event is a modified click intended to open in a new tab/window
+ * (middle-click, Ctrl+Click, Cmd+Click, Shift+Click, Alt+Click).
+ */
+export function isModifiedClick(
+  e: Pick<React.MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'button'>,
+): boolean {
+  return Boolean(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0);
+}
+
+/**
+ * Synchronously restores clean SPA paths redirected by `public/404.html` (`?__p=...`)
+ * before React mounts. Validates same-origin safety to prevent open redirects.
+ */
+export function restoreSpaRedirectFromQuery(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const redirected = params.get('__p');
+    if (!redirected) return;
+
+    const trimmed = redirected.trim();
+    // Reject protocol-relative or external URLs
+    if (
+      !trimmed ||
+      trimmed.startsWith('//') ||
+      /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)
+    ) {
+      return;
+    }
+
+    const base = getBasePath();
+    const normalizedSub = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    const targetUrl = `${base}${normalizedSub}`;
+
+    // Verify same-origin via URL constructor before calling replaceState
+    const resolved = new URL(targetUrl, window.location.origin);
+    if (resolved.origin !== window.location.origin) return;
+
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${resolved.pathname}${resolved.search}${resolved.hash}`,
+    );
+  } catch {
+    // Ignore malformed query restoration
+  }
+}
+
+/**
+ * Updates browser address bar to the canonical URL while preserving `window.history.state`
+ * (crucial so active layer sentinel IDs in `historyLayerManager` are never clobbered).
+ */
+export function syncCleanUrl(
+  route: Partial<ParsedNlRoute>,
+  mode: 'push' | 'replace' = 'replace',
+): string {
+  const target = buildNlUrl(route);
+  if (typeof window === 'undefined') return target;
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current === target) return target;
+  try {
+    if (mode === 'push') {
+      window.history.pushState(null, '', target);
+    } else {
+      window.history.replaceState(window.history.state, '', target);
+    }
+  } catch {
+    // Ignore restricted history API contexts
+  }
+  return target;
+}

@@ -6,6 +6,7 @@ import { itemVariants } from './appConstants';
 import { useTranslation } from 'react-i18next';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 import { useAppContext } from '../../context/AppContext';
+import { buildNlUrl } from '../../utils/nlRouter';
 
 interface AppNavGridProps {
   resolvedTheme: string;
@@ -81,6 +82,7 @@ export function AppNavGrid({
           index={4}
           icon={Gamepad2} 
           label={t('nav.games').toUpperCase()} 
+          href={buildNlUrl({ page: 'games' })}
           onClick={(e) => {
             setGenieOriginFromElement(e.currentTarget);
             openGames();
@@ -97,6 +99,7 @@ export function AppNavGrid({
           index={5}
           icon={Clapperboard} 
           label={moviesSeriesLabel.toUpperCase()} 
+          href={buildNlUrl({ page: 'cinema', cinemaTab: 'movies' })}
           onClick={(e) => {
             setGenieOriginFromElement(e.currentTarget);
             openMovies();
@@ -113,6 +116,7 @@ export function AppNavGrid({
           index={6}
           icon={Users}
           label={(i18n.exists('nav.accounts') ? t('nav.accounts') : 'Accounts').toUpperCase()}
+          href={buildNlUrl({ page: 'accounts' })}
           onClick={(e) => { setGenieOriginFromElement(e.currentTarget); openAccounts(); }}
           onMouseEnter={() => { import('../../features/accounts/AccountsPage').catch(() => {}); }}
           onPointerDown={() => { import('../../features/accounts/AccountsPage').catch(() => {}); }}
@@ -122,6 +126,7 @@ export function AppNavGrid({
           index={7}
           icon={Tv} 
           label={t('nav.nltv').toUpperCase()} 
+          href={buildNlUrl({ page: 'tv' })}
           onClick={(e) => {
             setGenieOriginFromElement(e.currentTarget);
             openTv();
@@ -138,6 +143,7 @@ export function AppNavGrid({
           index={8}
           icon={Monitor} 
           label={t('xp.nav').toUpperCase()} 
+          href={buildNlUrl({ page: 'xp' })}
           onClick={(e) => {
             setGenieOriginFromElement(e.currentTarget);
             openXp();
@@ -154,6 +160,7 @@ export function AppNavGrid({
           index={9}
           icon={AudioLines} 
           label={t('nav.music').toUpperCase()} 
+          href={buildNlUrl({ page: 'music' })}
           onClick={(e) => {
             setGenieOriginFromElement(e.currentTarget);
             openMusic();

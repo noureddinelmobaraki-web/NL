@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { ArtTabId } from './types/art.types';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { CatalogShell } from '../liquid-glass/shared/CatalogShell';
 import { GlassTopBar } from '../liquid-glass/shared/GlassTopBar';
 import { GenreNav } from '../liquid-glass/shared/GenreNav';
@@ -32,6 +34,42 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
 }) => {
   const initialGenre = initialTab === 'photos' ? 'all' : 'paintings';
   const catalog = useArtMuseumCatalog(initialGenre);
+
+  const pendingPieceIdRef = useRef<string | null>(
+    (() => {
+      const parsed = parseNlLocation();
+      return parsed.page === 'art' && parsed.itemId ? parsed.itemId : null;
+    })(),
+  );
+
+  useOverlayPageFrame({
+    onClose,
+    isInnerLayerOpen: () => Boolean(catalog.selectedArtwork),
+  });
+
+  // Hydrate deep-linked piece (/NL/art/piece/:pieceId) as artworks arrive
+  useEffect(() => {
+    const targetId = pendingPieceIdRef.current;
+    if (!targetId || catalog.artworks.length === 0) return;
+    const hit = catalog.artworks.find((a) => a.id === targetId);
+    if (hit) {
+      pendingPieceIdRef.current = null;
+      catalog.setSelectedArtwork(hit);
+    }
+  }, [catalog.artworks, catalog.setSelectedArtwork]);
+
+  // Synchronize clean URL (/NL/art/piece/:pieceId vs /NL/art/:tab)
+  useEffect(() => {
+    if (pendingPieceIdRef.current) return;
+    if (catalog.selectedArtwork) {
+      syncCleanUrl(
+        { page: 'art', artTab: initialTab, itemId: catalog.selectedArtwork.id },
+        'replace',
+      );
+    } else {
+      syncCleanUrl({ page: 'art', artTab: initialTab }, 'replace');
+    }
+  }, [catalog.selectedArtwork, initialTab]);
 
   return createPortal(
     <div

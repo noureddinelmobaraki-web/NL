@@ -1,6 +1,10 @@
 // src/features/search/SearchOverlay.tsx
 import React, { useEffect, useState, useCallback } from 'react'
 import { X } from 'lucide-react'
+import { useBackToClose } from '../../hooks/useBackToClose'
+import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter'
+import { SmartLink } from '../../components/common/SmartLink'
+import { useAppContext } from '../../context/AppContext'
 import { runSearch, ensureIndex, type SearchRecord } from './searchEngine'
 
 const wrap: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 9999, background: '#080a14', color: '#e8eaf0', overflowY: 'auto', padding: 20, direction: 'rtl' }
@@ -22,13 +26,63 @@ function syncUrl(q: string) {
   const p = new URLSearchParams(window.location.search)
   if (q) p.set('q', q); else p.delete('q')
   const qs = p.toString()
-  window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''))
+  window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? '?' + qs : ''))
+}
+
+function resolveSearchHref(h: SearchRecord): { href: string; isInternal: boolean } {
+  if (!h.link) return { href: buildNlUrl({ page: 'home' }), isInternal: true }
+  if (/^https?:\/\//i.test(h.link)) {
+    try {
+      const parsedUrl = new URL(h.link)
+      if (parsedUrl.origin === window.location.origin) {
+        const route = parseNlLocation(parsedUrl)
+        return { href: buildNlUrl(route), isInternal: true }
+      }
+      return { href: h.link, isInternal: false }
+    } catch {
+      return { href: h.link, isInternal: false }
+    }
+  }
+  try {
+    const resolved = new URL(h.link, window.location.href)
+    const route = parseNlLocation(resolved)
+    if (h.t === 'game' && h.id) {
+      return { href: buildNlUrl({ page: 'games', itemId: String(h.id) }), isInternal: true }
+    }
+    if ((h.t === 'song' || h.t === 'library') && h.id) {
+      return { href: buildNlUrl({ page: 'music', itemId: String(h.id) }), isInternal: true }
+    }
+    return { href: buildNlUrl(route), isInternal: true }
+  } catch {
+    return { href: h.link, isInternal: false }
+  }
 }
 
 export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
+  const { navigateTo, openLiquidGlass, openArt } = useAppContext()
   const [q, setQ] = useState<string>(currentQ())
   const [hits, setHits] = useState<SearchRecord[]>([])
   const [loading, setLoading] = useState<boolean>(false)
+
+  const handleClose = useCallback(() => {
+    onClose?.()
+  }, [onClose])
+
+  useBackToClose(Boolean(onClose), handleClose, {
+    priority: 35,
+    layerId: 'nl-global-search',
+  })
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && onClose) {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [onClose])
 
   const doSearch = useCallback((term: string) => {
     setLoading(true)
@@ -42,6 +96,36 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
     return () => clearTimeout(id)
   }, [q, doSearch])
 
+  const handleOpenInternal = useCallback(
+    (href: string) => {
+      try {
+        const resolved = new URL(href, window.location.origin)
+        const route = parseNlLocation(resolved)
+        onClose?.()
+        if (route.page === 'music' && route.itemId) {
+          try {
+            sessionStorage.setItem('nl:pending-song', route.itemId)
+          } catch {
+            // ignore storage errors
+          }
+        }
+        if (route.page === 'liquidGlass') {
+          openLiquidGlass(route.liquidGlassMode || 'orbs')
+        } else if (route.page === 'art') {
+          openArt(route.artTab || 'photos')
+        } else {
+          navigateTo(route.page, route.cinemaTab)
+        }
+        if (route.itemId) {
+          syncCleanUrl(route, 'replace')
+        }
+      } catch {
+        window.location.href = href
+      }
+    },
+    [navigateTo, onClose, openArt, openLiquidGlass],
+  )
+
   return (
     <div style={wrap} role="dialog" aria-label="بحث NL">
       <div style={box}>
@@ -51,16 +135,36 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
         </div>
         {loading ? <p>جارٍ البحث…</p> : null}
         {!loading && q && hits.length === 0 ? <p>لا نتائج لـ«{q}».</p> : null}
-        {hits.map((h) => (
-          <a key={h.t + ':' + h.id} href={h.link} style={rowStyle}>
-            {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
-            <span>
-              <strong>{h.title}</strong>
-              {h.artist ? <span style={artistStyle}> — {h.artist}</span> : null}
-            </span>
-            <span style={badgeStyle}>{LABEL[h.t] || h.t}</span>
-          </a>
-        ))}
+        {hits.map((h) => {
+          const { href, isInternal } = resolveSearchHref(h)
+          if (isInternal) {
+            return (
+              <SmartLink
+                key={h.t + ':' + h.id}
+                href={href}
+                style={rowStyle}
+                onNavigate={() => handleOpenInternal(href)}
+              >
+                {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
+                <span>
+                  <strong>{h.title}</strong>
+                  {h.artist ? <span style={artistStyle}> — {h.artist}</span> : null}
+                </span>
+                <span style={badgeStyle}>{LABEL[h.t] || h.t}</span>
+              </SmartLink>
+            )
+          }
+          return (
+            <a key={h.t + ':' + h.id} href={href} style={rowStyle} target="_blank" rel="noopener noreferrer">
+              {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
+              <span>
+                <strong>{h.title}</strong>
+                {h.artist ? <span style={artistStyle}> — {h.artist}</span> : null}
+              </span>
+              <span style={badgeStyle}>{LABEL[h.t] || h.t}</span>
+            </a>
+          )
+        })}
       </div>
     </div>
   )

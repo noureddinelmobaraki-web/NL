@@ -98,21 +98,30 @@ export function CinemaHeroBanner({
 
   const renderCarouselDots = () =>
     slideshowSlidesLength > 1 && !heroServersOpen ? (
-      <div className="ms-1 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md max-w-full overflow-x-auto no-scrollbar">
-        {slideshowSlides.map((slide, idx) => (
-          <button
-            key={slide.id}
-            type="button"
-            data-compact-touch="true"
-            onClick={() => setHeroIndex(idx)}
-            aria-label={`Slide ${idx + 1}`}
-            className={`nl-dot-btn shrink-0 h-1.5 rounded-full transition-all cursor-pointer ${
-              idx === heroIndex
-                ? "w-6 bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]"
-                : "w-1.5 bg-white/40 hover:bg-white/70"
-            }`}
-          />
-        ))}
+      <div
+        className={`nl-hero-dots-pill ${
+          isMobile ? "mx-auto" : "ms-1 overflow-x-auto no-scrollbar"
+        } flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md max-w-full`}
+      >
+        {slideshowSlides.map((slide, idx) => {
+          const isActive = idx === heroIndex;
+          return (
+            <button
+              key={slide.id}
+              type="button"
+              data-compact-touch="true"
+              data-no-min="true"
+              data-active={isActive ? "true" : "false"}
+              onClick={() => setHeroIndex(idx)}
+              aria-label={`Slide ${idx + 1}`}
+              className={`nl-dot-btn shrink-0 h-1.5 rounded-full transition-all cursor-pointer ${
+                isActive
+                  ? "w-6 bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]"
+                  : "w-1.5 bg-white/40 hover:bg-white/70"
+              }`}
+            />
+          );
+        })}
       </div>
     ) : null;
 

@@ -8,6 +8,30 @@ import {
   type CinemaItem,
   type Media,
 } from "./moviesDataClient";
+import { buildNlUrl } from "../../utils/nlRouter";
+import { SmartLink } from "../common/SmartLink";
+
+function buildCinemaCardUrl(item: CinemaItem, watching = false): string {
+  const itemId = String(item.id);
+  if (item.hub === "anime") {
+    return buildNlUrl({ page: "anime", itemId, watching });
+  }
+  if (item.hub === "cartoon") {
+    return buildNlUrl({ page: "cartoon", itemId, watching });
+  }
+  if (item.hub === "noir") {
+    return buildNlUrl({ page: "noir", itemId, watching });
+  }
+  if (item.hub === "commercials") {
+    return buildNlUrl({ page: "commercials", itemId });
+  }
+  return buildNlUrl({
+    page: "cinema",
+    cinemaTab: item.mediaType === "tv" ? "series" : "movies",
+    itemId,
+    watching,
+  });
+}
 
 function buildDynamicSvgPosterFallback(title: string, year?: string | number): string {
   const safeTitle = (title || "NL Cinema")
@@ -101,25 +125,24 @@ export const MoviePosterCard = React.memo(
       item.backdropPath,
     );
 
+    const detailHref = buildCinemaCardUrl(item, false);
+    const watchHref = buildCinemaCardUrl(item, true);
+
     return (
       <div
         ref={cardRef}
-        role="button"
-        tabIndex={0}
-        aria-label={item.title}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onClick={() => setSelectedItemId(item.id, item.mediaType)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setSelectedItemId(item.id, item.mediaType);
-          }
-        }}
         className={`nl-poster relative w-[116px] sm:w-[154px] md:w-[176px] aspect-[2/3] overflow-hidden cursor-pointer select-none flex-shrink-0 snap-start ${
           isZoomed ? "nl-poster--hovered" : ""
         }`}
       >
+        <SmartLink
+          href={detailHref}
+          aria-label={item.title}
+          onNavigate={() => setSelectedItemId(item.id, item.mediaType)}
+          className="absolute inset-0 z-[15] rounded-[inherit]"
+        />
         {/* Top-left Favorite Heart Badge */}
         {isFavorite && (
           <span
@@ -250,7 +273,7 @@ export const MoviePosterCard = React.memo(
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               transition={{ duration: 0.18, ease: "easeOut" }}
-              className="nl-poster__glass-drawer flex flex-col gap-1"
+              className="nl-poster__glass-drawer relative z-30 flex flex-col gap-1"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between gap-1">
@@ -268,29 +291,25 @@ export const MoviePosterCard = React.memo(
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 {onQuickWatch && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onQuickWatch(item);
-                    }}
-                    className="lg-cinema-primary-pill flex-1 py-1 px-2 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center gap-1 cursor-pointer"
+                  <SmartLink
+                    href={watchHref}
+                    onClick={(e) => e.stopPropagation()}
+                    onNavigate={() => onQuickWatch(item)}
+                    className="lg-cinema-primary-pill flex-1 py-1 px-2 rounded-full text-[9px] font-extrabold text-white flex items-center justify-center gap-1 cursor-pointer no-underline"
                   >
                     <Play size={9.5} className="fill-current" />
                     <span>{t("movies.meta.watchNow") || "Watch"}</span>
-                  </button>
+                  </SmartLink>
                 )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedItemId(item.id, item.mediaType);
-                  }}
-                  className="lg-cinema-action-pill py-1 px-2 rounded-full text-[9px] font-bold text-white flex items-center justify-center gap-1 cursor-pointer"
+                <SmartLink
+                  href={detailHref}
+                  onClick={(e) => e.stopPropagation()}
+                  onNavigate={() => setSelectedItemId(item.id, item.mediaType)}
+                  className="lg-cinema-action-pill py-1 px-2 rounded-full text-[9px] font-bold text-white flex items-center justify-center gap-1 cursor-pointer no-underline"
                   title={t("movies.meta.moreInfo") || "Details"}
                 >
                   <Info size={9.5} />
-                </button>
+                </SmartLink>
               </div>
             </m.div>
           )}

@@ -1,9 +1,12 @@
-import { useState, useEffect, type MouseEvent } from "react";
+import { useState, useEffect, useCallback, type MouseEvent } from "react";
 import { useDeviceType } from "../hooks/useDeviceType";
 import { Home, Music2, Camera, Aperture, Pause, Play, Gamepad2, Film, Monitor, AudioLines, Users, LayoutGrid, X } from 'lucide-react';
 import { useTranslation } from "react-i18next";
 import { setGenieOriginFromElement } from "../transitions/genieOrigin";
 import { useAppContext } from '../context/AppContext';
+import { useBackToClose } from '../hooks/useBackToClose';
+import { buildNlUrl } from '../utils/nlRouter';
+import { SmartLink } from './common/SmartLink';
 
 interface MobileNavBarProps {
   currentPage: string;
@@ -16,6 +19,7 @@ interface NavTabItem {
   id: string;
   Icon: typeof Home;
   label: string;
+  href?: string;
   isGames?: boolean;
   isMovies?: boolean;
   isXp?: boolean;
@@ -36,8 +40,14 @@ export const MobileNavBar = ({
   const { openGames, openMovies, openXp, openMusic, openAccounts } = useAppContext();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
+  const closeMore = useCallback(() => setIsMoreOpen(false), []);
+  useBackToClose(isMoreOpen, closeMore, {
+    priority: 35,
+    layerId: 'nl-mobile-more-sheet',
+  });
+
   useEffect(() => {
-    if (!isMoreOpen) return;
+    if (!isMoreOpen) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsMoreOpen(false);
     };
@@ -58,11 +68,12 @@ export const MobileNavBar = ({
         : 'More';
 
   const primaryTabs: NavTabItem[] = [
-    { id: 'home', Icon: Home, label: t('nav.home') },
+    { id: 'home', Icon: Home, label: t('nav.home'), href: buildNlUrl({ page: 'home' }) },
     { id: 'songs', Icon: Music2, label: t('nav.songs') },
     {
       id: 'movies',
       Icon: Film,
+      href: buildNlUrl({ page: 'cinema', cinemaTab: 'movies' }),
       label: i18n.exists('nav.movies_and_series')
         ? t('nav.movies_and_series')
         : i18n.exists('nav.movies') && i18n.exists('nav.series')
@@ -70,7 +81,7 @@ export const MobileNavBar = ({
           : 'Movies & Series',
       isMovies: true,
     },
-    { id: 'music', Icon: AudioLines, label: t('nav.music'), isMusic: true },
+    { id: 'music', Icon: AudioLines, label: t('nav.music'), href: buildNlUrl({ page: 'music' }), isMusic: true },
     {
       id: 'music-toggle',
       Icon: MusicIcon,
@@ -81,13 +92,14 @@ export const MobileNavBar = ({
   ];
 
   const secondaryTabs: NavTabItem[] = [
-    { id: 'games', Icon: Gamepad2, label: t('nav.games'), isGames: true },
+    { id: 'games', Icon: Gamepad2, label: t('nav.games'), href: buildNlUrl({ page: 'games' }), isGames: true },
     { id: 'mebit', Icon: Camera, label: t('nav.mebit') },
     { id: 'lens', Icon: Aperture, label: t('nav.lens') },
-    { id: 'xp', Icon: Monitor, label: t('xp.nav'), isXp: true },
+    { id: 'xp', Icon: Monitor, label: t('xp.nav'), href: buildNlUrl({ page: 'xp' }), isXp: true },
     {
       id: 'accounts',
       Icon: Users,
+      href: buildNlUrl({ page: 'accounts' }),
       label: i18n.exists('nav.accounts') ? t('nav.accounts') : 'Accounts',
       isAccounts: true,
     },
@@ -95,7 +107,7 @@ export const MobileNavBar = ({
 
   const isSecondaryActive = secondaryTabs.some((tab) => tab.id === currentPage);
 
-  const handleTabActivate = (tab: NavTabItem, e: MouseEvent<HTMLButtonElement>) => {
+  const handleTabActivate = (tab: NavTabItem, e: MouseEvent<HTMLElement>) => {
     setGenieOriginFromElement(e.currentTarget);
     if (tab.isMore) {
       setIsMoreOpen((prev) => !prev);
@@ -141,17 +153,32 @@ export const MobileNavBar = ({
             <div className="grid grid-cols-3 gap-2.5">
               {secondaryTabs.map((tab) => {
                 const isActive = currentPage === tab.id;
+                const cls = `min-h-[64px] min-w-[48px] flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2.5 text-xs font-medium transition-colors no-underline ${
+                  isActive
+                    ? 'border-cyan-400/50 bg-cyan-500/15 text-white'
+                    : 'border-white/10 bg-white/5 text-white/85 hover:bg-white/10'
+                }`;
+                if (tab.href) {
+                  return (
+                    <SmartLink
+                      key={tab.id}
+                      href={tab.href}
+                      onNavigate={(e) => handleTabActivate(tab, e)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cls}
+                    >
+                      <tab.Icon size={20} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+                      <span className="truncate max-w-full">{tab.label}</span>
+                    </SmartLink>
+                  );
+                }
                 return (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={(e) => handleTabActivate(tab, e)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`min-h-[64px] min-w-[48px] flex flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-2.5 text-xs font-medium transition-colors ${
-                      isActive
-                        ? 'border-cyan-400/50 bg-cyan-500/15 text-white'
-                        : 'border-white/10 bg-white/5 text-white/85 hover:bg-white/10'
-                    }`}
+                    className={cls}
                   >
                     <tab.Icon size={20} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
                     <span className="truncate max-w-full">{tab.label}</span>
@@ -167,6 +194,24 @@ export const MobileNavBar = ({
         <div className="nl-bottom-nav__rail">
           {primaryTabs.map((tab) => {
             const isActive = tab.isMore ? isMoreOpen || isSecondaryActive : currentPage === tab.id;
+            const cls = `nl-bottom-nav__item min-h-[48px] min-w-[48px] no-underline ${isActive ? 'is-active' : ''} ${tab.isAction ? 'is-music-toggle' : ''}`;
+            if (tab.href) {
+              return (
+                <SmartLink
+                  key={tab.id}
+                  href={tab.href}
+                  onNavigate={(e) => handleTabActivate(tab, e)}
+                  aria-current={isActive ? 'page' : undefined}
+                  aria-label={tab.label}
+                  className={cls}
+                >
+                  <div className="nl-bottom-nav__icon">
+                    <tab.Icon size={isActive ? 20 : 19} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />
+                  </div>
+                  <span className="nl-bottom-nav__label">{tab.label}</span>
+                </SmartLink>
+              );
+            }
             return (
               <button
                 key={tab.id}
@@ -175,7 +220,7 @@ export const MobileNavBar = ({
                 aria-current={isActive && !tab.isMore ? 'page' : undefined}
                 aria-expanded={tab.isMore ? isMoreOpen : undefined}
                 aria-label={tab.label}
-                className={`nl-bottom-nav__item min-h-[48px] min-w-[48px] ${isActive ? 'is-active' : ''} ${tab.isAction ? 'is-music-toggle' : ''}`}
+                className={cls}
               >
                 <div className="nl-bottom-nav__icon">
                   <tab.Icon size={isActive ? 20 : 19} strokeWidth={isActive ? 2.25 : 1.75} aria-hidden="true" />

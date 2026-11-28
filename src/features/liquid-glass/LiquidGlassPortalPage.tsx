@@ -10,6 +10,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { historyLayerManager } from '../../context/historyLayerManager';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { useLiquidGlassAudio } from './useLiquidGlassAudio';
 import { EARTH_TEXTURE_DATA_URI, SUN_TEXTURE_DATA_URI } from './sunTexture';
 import { SunAlbumsStage } from './stages/SunAlbumsStage/SunAlbumsStage';
@@ -210,7 +212,23 @@ export default function LiquidGlassPortalPage({
     onVideoAudioActiveChange?.(false);
   }, [onVideoAudioActiveChange, persistStageMode]);
 
-  useBackToClose(mode !== 'orbs', handleReturnToOrbs);
+  useBackToClose(mode !== 'orbs', handleReturnToOrbs, {
+    priority: 15,
+    layerId: 'nl-lg-substage',
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const current = parseNlLocation();
+    if (
+      current.page === 'liquidGlass' &&
+      current.liquidGlassMode === mode &&
+      current.itemId
+    ) {
+      return; // Preserve deep-linked book/audiobook/album item URL until stage hydrates it
+    }
+    syncCleanUrl({ page: 'liquidGlass', liquidGlassMode: mode }, 'replace');
+  }, [mode]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -244,6 +262,7 @@ export default function LiquidGlassPortalPage({
     if (typeof window === 'undefined') return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (historyLayerManager.hasActiveLayerAbove(15)) return;
         if (mode !== 'orbs') {
           handleReturnToOrbs();
         } else {

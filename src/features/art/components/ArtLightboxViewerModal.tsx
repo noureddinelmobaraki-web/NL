@@ -1,13 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   X,
   ZoomIn,
   ZoomOut,
   Download,
   ExternalLink,
+  Loader2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { ArtMuseumPiece } from '../types/art.types';
+import { useBackToClose } from '../../../hooks/useBackToClose';
 import { getMuseumBadgeLabel } from '../services/artMuseumService';
+import { downloadArtworkDirect } from '../services/artDownloadHelper';
+import { artAmbientAudioController } from '../services/artAmbientAudioController';
 
 export interface ArtLightboxViewerModalProps {
   artwork: ArtMuseumPiece | null;
@@ -16,7 +22,8 @@ export interface ArtLightboxViewerModalProps {
 
 /**
  * 100% Fullscreen Edge-to-Edge Museum Lightbox (`fixed inset-0 z-[10500] w-screen h-[100dvh] bg-black/95`)
- * with interactive wheel-zoom (1x to 4x), double-click toggle zoom (1x / 2.25x), pointer drag-to-pan,
+ * with instant thumbnail preview -> progressive full-HD upgrade, direct Blob download,
+ * interactive wheel-zoom (1x to 4x), double-click toggle zoom (1x / 2.25x), pointer drag-to-pan,
  * and windowless floating golden typography (`#f5d061`) that auto-fades after 2.2s of pointer inactivity.
  */
 export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
@@ -27,8 +34,38 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [hudVisible, setHudVisible] = useState(true);
+  const [activeSrc, setActiveSrc] = useState<string>('');
+  const [isUpgradingHd, setIsUpgradingHd] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+
   const idleTimerRef = useRef<number | null>(null);
-  const dragOriginRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
+  const dragOriginRef = useRef<{
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
+
+  const isAmbientMuted = useSyncExternalStore(
+    artAmbientAudioController.subscribe,
+    artAmbientAudioController.isMuted,
+    () => false,
+  );
+
+  const artworkId = artwork?.id ?? null;
+
+  useEffect(() => {
+    if (!artworkId) return;
+    artAmbientAudioController.openSession();
+    return () => {
+      artAmbientAudioController.closeSession();
+    };
+  }, [artworkId]);
+
+  useBackToClose(Boolean(artwork), onClose, {
+    priority: 25,
+    layerId: 'nl-art-lightbox',
+  });
 
   const wakeHud = () => {
     setHudVisible(true);
@@ -45,6 +82,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
+    setIsDownloading(false);
     wakeHud();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -56,6 +94,60 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     };
   }, [artwork, onClose]);
 
+  // Progressive HD upgrade: display cached grid thumbnail immediately (0ms),
+  // then decode highResUrl in the background and swap seamlessly without resetting zoom/pan.
+  useEffect(() => {
+    if (!artwork) {
+      setActiveSrc('');
+      setIsUpgradingHd(false);
+      return;
+    }
+
+    const thumbSrc = artwork.thumbnailUrl || artwork.imageUrl;
+    const fullSrc = artwork.highResUrl || artwork.imageUrl;
+
+    setActiveSrc(thumbSrc);
+
+    if (!fullSrc || fullSrc === thumbSrc) {
+      setIsUpgradingHd(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsUpgradingHd(true);
+
+    const loadCandidate = (candidateUrl: string, fallbackUrl?: string) => {
+      const hdImg = new Image();
+      hdImg.decoding = 'async';
+      hdImg.onload = () => {
+        const decodePromise =
+          typeof hdImg.decode === 'function'
+            ? hdImg.decode().catch(() => {})
+            : Promise.resolve();
+        void decodePromise.then(() => {
+          if (cancelled) return;
+          setActiveSrc(candidateUrl);
+          setIsUpgradingHd(false);
+        });
+      };
+      hdImg.onerror = () => {
+        if (cancelled) return;
+        if (fallbackUrl && fallbackUrl !== candidateUrl && fallbackUrl !== thumbSrc) {
+          loadCandidate(fallbackUrl);
+        } else {
+          setIsUpgradingHd(false);
+        }
+      };
+      hdImg.src = candidateUrl;
+    };
+
+    loadCandidate(fullSrc, artwork.imageUrl);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [artwork]);
+
   useEffect(() => {
     if (zoom <= 1) {
       setPan({ x: 0, y: 0 });
@@ -63,6 +155,17 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   }, [zoom]);
 
   if (!artwork) return null;
+
+  const handleDownload = async () => {
+    if (isDownloading) return;
+    wakeHud();
+    setIsDownloading(true);
+    try {
+      await downloadArtworkDirect(artwork);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const handleWheel = (e: React.WheelEvent) => {
     e.stopPropagation();
@@ -122,6 +225,8 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     }
   };
 
+  const displaySrc = activeSrc || artwork.thumbnailUrl || artwork.imageUrl;
+
   return (
     <div
       className="fixed inset-0 z-[10500] w-screen h-[100dvh] bg-black/95 flex items-center justify-center overflow-hidden select-none"
@@ -132,9 +237,20 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
         if (!isDragging) onClose();
       }}
     >
+      {/* Discreet Progressive HD Upgrade Pill */}
+      <div
+        className={`fixed top-5 left-6 z-20 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 border border-[#f5d061]/35 text-[11px] font-semibold text-[#f5d061] backdrop-blur-md transition-opacity duration-300 ${
+          isUpgradingHd ? 'opacity-100' : 'opacity-0'
+        }`}
+        aria-live="polite"
+      >
+        <Loader2 size={12} className="animate-spin" />
+        <span>Loading Full HD...</span>
+      </div>
+
       {/* Edge-to-Edge Fullscreen High-Res Canvas with Wheel-Zoom & Drag-to-Pan */}
       <img
-        src={artwork.highResUrl || artwork.imageUrl}
+        src={displaySrc}
         alt={artwork.title}
         draggable={false}
         onClick={(e) => {
@@ -147,7 +263,11 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         className={`max-w-[96vw] max-h-[94dvh] w-auto h-auto object-contain ${
-          isDragging ? 'cursor-grabbing' : zoom > 1 ? 'cursor-grab transition-transform duration-150' : 'cursor-zoom-in transition-transform duration-300'
+          isDragging
+            ? 'cursor-grabbing'
+            : zoom > 1
+              ? 'cursor-grab transition-transform duration-150'
+              : 'cursor-zoom-in transition-transform duration-300'
         }`}
         style={{
           transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
@@ -161,6 +281,27 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
           hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            wakeHud();
+            artAmbientAudioController.toggleMute();
+          }}
+          aria-label={
+            isAmbientMuted
+              ? 'Unmute ambient gallery audio'
+              : 'Mute ambient gallery audio'
+          }
+          aria-pressed={isAmbientMuted}
+          className={`h-10 w-10 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border transition cursor-pointer flex items-center justify-center ${
+            isAmbientMuted
+              ? 'text-white/60 border-white/20'
+              : 'text-[#f5d061] border-[#f5d061]/35'
+          }`}
+        >
+          {isAmbientMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+        </button>
         <button
           type="button"
           onClick={() => setZoom((z) => Math.min(4, +(z + 0.35).toFixed(2)))}
@@ -177,17 +318,25 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
         >
           <ZoomOut size={18} />
         </button>
-        <a
-          href={artwork.highResUrl || artwork.imageUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          download
+        <button
+          type="button"
+          onClick={handleDownload}
+          disabled={isDownloading}
           aria-label="Download High-Res Masterpiece"
-          className="nl-glass-download-capsule"
+          className="nl-glass-download-capsule cursor-pointer disabled:opacity-65"
         >
-          <Download size={14} className="nl-glass-download-icon" />
-          <span>Download CC0</span>
-        </a>
+          {isDownloading ? (
+            <>
+              <Loader2 size={14} className="animate-spin" />
+              <span>Downloading...</span>
+            </>
+          ) : (
+            <>
+              <Download size={14} className="nl-glass-download-icon" />
+              <span>Download CC0</span>
+            </>
+          )}
+        </button>
         {artwork.externalUrl && (
           <a
             href={artwork.externalUrl}

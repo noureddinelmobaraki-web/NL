@@ -43,6 +43,7 @@ export interface UseCinemaScrollHeaderOptions {
   setSelectedSeason: (v: number) => void;
   selectedEpisode: number;
   setSelectedEpisode: (v: number) => void;
+  isWatchingInGallery: boolean;
   deepLinkSeRef: MutableRefObject<{ itemId: number; s?: number; e?: number } | null>;
   preselectedProgressItemIdRef: MutableRefObject<number | null>;
   autoStartWatchRef: MutableRefObject<boolean>;
@@ -74,6 +75,7 @@ export function useCinemaScrollHeader({
   setSelectedSeason,
   selectedEpisode,
   setSelectedEpisode,
+  isWatchingInGallery,
   deepLinkSeRef,
   preselectedProgressItemIdRef,
   autoStartWatchRef,
@@ -135,8 +137,10 @@ export function useCinemaScrollHeader({
     setActiveTab,
     selectedSeason,
     selectedEpisode,
+    isWatchingInGallery,
     setSelectedItemId,
     deepLinkSeRef,
+    autoStartWatchRef,
   });
 
   const prevActiveTabRef = useRef(activeTab);

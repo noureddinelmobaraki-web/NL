@@ -1,6 +1,7 @@
 import type React from "react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { CinemaItem, Media } from "../moviesDataClient";
+import { parseNlLocation, syncCleanUrl } from "../../../utils/nlRouter";
 
 export interface UseCinemaDeepLinkArgs {
   selectedItemId: number | null;
@@ -10,12 +11,14 @@ export interface UseCinemaDeepLinkArgs {
   setActiveTab: React.Dispatch<React.SetStateAction<"movies" | "series">>;
   selectedSeason: number;
   selectedEpisode: number;
+  isWatchingInGallery: boolean;
   setSelectedItemId: (id: number | null, mediaType?: Media) => void;
   deepLinkSeRef: React.MutableRefObject<{
     itemId: number;
     s?: number;
     e?: number;
   } | null>;
+  autoStartWatchRef: React.MutableRefObject<boolean>;
 }
 
 export function useCinemaDeepLink({
@@ -26,68 +29,70 @@ export function useCinemaDeepLink({
   setActiveTab,
   selectedSeason,
   selectedEpisode,
+  isWatchingInGallery,
   setSelectedItemId,
   deepLinkSeRef,
+  autoStartWatchRef,
 }: UseCinemaDeepLinkArgs): void {
-  // Read deep-link parameters (?id=&type=movie|tv&s=&e=) on mount
+  const hydratedRef = useRef(false);
+
+  // Hydrate deep-link route (/NL/movies/:id(/watch) or /NL/series/:id/s/:s/e/:e(/watch) or legacy ?id=&type=)
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const params = new URLSearchParams(window.location.search);
-      const idNum = Number(params.get("id"));
-      if (Number.isFinite(idNum) && idNum > 0) {
-        const rawType = params.get("type");
-        const mediaType: Media =
-          rawType === "tv" || params.get("view") === "series" ? "tv" : "movie";
-        const sNum = Number(params.get("s"));
-        const eNum = Number(params.get("e"));
-        if (mediaType === "tv" && (sNum > 0 || eNum > 0)) {
-          deepLinkSeRef.current = {
-            itemId: idNum,
-            s: sNum > 0 ? sNum : 1,
-            e: eNum > 0 ? eNum : 1,
-          };
+      const parsed = parseNlLocation();
+      if (parsed.page === "cinema" && parsed.itemId) {
+        const idNum = Number(parsed.itemId);
+        if (Number.isFinite(idNum) && idNum > 0) {
+          const mediaType: Media = parsed.cinemaTab === "series" ? "tv" : "movie";
+          if (mediaType === "tv" && (parsed.season || parsed.episode)) {
+            deepLinkSeRef.current = {
+              itemId: idNum,
+              s: parsed.season && parsed.season > 0 ? parsed.season : 1,
+              e: parsed.episode && parsed.episode > 0 ? parsed.episode : 1,
+            };
+          }
+          if (parsed.watching) {
+            autoStartWatchRef.current = true;
+          }
+          setActiveTab(mediaType === "tv" ? "series" : "movies");
+          setSelectedItemId(idNum, mediaType);
         }
-        setActiveTab(mediaType === "tv" ? "series" : "movies");
-        setSelectedItemId(idNum, mediaType);
       }
     } catch {
       // ignore URL errors
+    } finally {
+      hydratedRef.current = true;
     }
-  }, [deepLinkSeRef, setActiveTab, setSelectedItemId]);
+  }, [autoStartWatchRef, deepLinkSeRef, setActiveTab, setSelectedItemId]);
 
-  // Keep deep-link URL parameters (&id=&type=&s=&e=) synchronized when opening/closing a title
+  // Synchronize canonical clean URL while preserving window.history.state sentinel IDs
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const url = new URL(window.location.href);
-      if (selectedItemId !== null) {
-        const effType: Media =
-          detailedItem?.mediaType ??
-          selectedMediaType ??
-          (activeTab === "series" ? "tv" : "movie");
-        url.searchParams.set("id", String(selectedItemId));
-        url.searchParams.set("type", effType);
-        if (effType === "tv") {
-          url.searchParams.set("s", String(selectedSeason));
-          url.searchParams.set("e", String(selectedEpisode));
-        } else {
-          url.searchParams.delete("s");
-          url.searchParams.delete("e");
-        }
-      } else {
-        url.searchParams.delete("id");
-        url.searchParams.delete("type");
-        url.searchParams.delete("s");
-        url.searchParams.delete("e");
-      }
-      window.history.replaceState(
-        window.history.state,
-        "",
-        url.pathname + url.search + url.hash,
+    if (typeof window === "undefined" || !hydratedRef.current) return;
+    if (selectedItemId !== null) {
+      const effType: Media =
+        detailedItem?.mediaType ??
+        selectedMediaType ??
+        (activeTab === "series" ? "tv" : "movie");
+      syncCleanUrl(
+        {
+          page: "cinema",
+          cinemaTab: effType === "tv" ? "series" : "movies",
+          itemId: String(selectedItemId),
+          season: effType === "tv" ? selectedSeason : undefined,
+          episode: effType === "tv" ? selectedEpisode : undefined,
+          watching: isWatchingInGallery,
+        },
+        "replace",
       );
-    } catch {
-      // ignore history errors
+    } else {
+      syncCleanUrl(
+        {
+          page: "cinema",
+          cinemaTab: activeTab,
+        },
+        "replace",
+      );
     }
   }, [
     selectedItemId,
@@ -96,5 +101,6 @@ export function useCinemaDeepLink({
     activeTab,
     selectedSeason,
     selectedEpisode,
+    isWatchingInGallery,
   ]);
 }

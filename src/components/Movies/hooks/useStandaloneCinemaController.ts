@@ -26,6 +26,8 @@ import { useHeroTrailer } from "./useHeroTrailer";
 import { useServerFailover } from "./useServerFailover";
 import { useStreamExtractor } from "./useStreamExtractor";
 import { usePlayerBridgeSync } from "./usePlayerBridgeSync";
+import { historyLayerManager } from "../../../context/historyLayerManager";
+import { parseNlLocation, syncCleanUrl } from "../../../utils/nlRouter";
 
 export interface UseStandaloneCinemaControllerOptions {
   items: CinemaItem[];
@@ -101,6 +103,29 @@ export function useStandaloneCinemaController({
 
   const detailDialogRef = useFocusTrap(selectedItemId !== null && !!detailedItem);
 
+  const pendingDeepLinkRef = useRef<{
+    itemId: string;
+    episode?: number;
+    watching?: boolean;
+  } | null>(null);
+  const deepLinkHydratedRef = useRef(false);
+
+  if (!deepLinkHydratedRef.current) {
+    deepLinkHydratedRef.current = true;
+    const parsed = parseNlLocation();
+    if (
+      (hub === "anime" || hub === "cartoon" || hub === "noir") &&
+      parsed.page === hub &&
+      parsed.itemId
+    ) {
+      pendingDeepLinkRef.current = {
+        itemId: parsed.itemId,
+        episode: parsed.episode,
+        watching: parsed.watching,
+      };
+    }
+  }
+
   const setSelectedItemId = useCallback(
     (id: number | null, _mediaType?: Media) => {
       if (id === null) {
@@ -118,6 +143,54 @@ export function useStandaloneCinemaController({
     },
     [items]
   );
+
+  // Hydrate deep-linked item once items arrive
+  useEffect(() => {
+    const pending = pendingDeepLinkRef.current;
+    if (!pending || items.length === 0) return;
+    const targetNum = Number(pending.itemId);
+    const matched =
+      items.find(
+        (it) =>
+          (Number.isFinite(targetNum) && it.id === targetNum) ||
+          String(it.id) === pending.itemId ||
+          String(it.malId || "") === pending.itemId ||
+          String(it.anilistId || "") === pending.itemId ||
+          it.archiveIds?.includes(pending.itemId),
+      ) || null;
+    if (!matched) return;
+    pendingDeepLinkRef.current = null;
+    setSelectedItemIdState(matched.id);
+    setDetailedItem(matched);
+    setIsLoadingDetails(false);
+    if (pending.episode && pending.episode > 0) {
+      setSelectedEpisode(pending.episode);
+    }
+    if (pending.watching) {
+      setIsPlayerLoading(true);
+      setIsWatchingInGallery(true);
+    }
+  }, [items]);
+
+  // Keep clean canonical URL synchronized (/NL/anime/:id(/e/:ep)(/watch), /NL/cartoon/..., /NL/noir/...)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (hub !== "anime" && hub !== "cartoon" && hub !== "noir") return;
+    if (pendingDeepLinkRef.current) return; // Don't clobber deep-link before items hydrate
+    if (selectedItemId !== null) {
+      syncCleanUrl(
+        {
+          page: hub,
+          itemId: String(selectedItemId),
+          episode: hub === "noir" ? undefined : selectedEpisode,
+          watching: isWatchingInGallery,
+        },
+        "replace",
+      );
+    } else {
+      syncCleanUrl({ page: hub }, "replace");
+    }
+  }, [hub, selectedItemId, selectedEpisode, isWatchingInGallery]);
 
   useEffect(() => {
     if (!detailedItem) {
@@ -407,6 +480,36 @@ export function useStandaloneCinemaController({
       rawStartGalleryWatchSession,
     ]
   );
+
+  // Step-by-step Escape handling for standalone cinema hubs (Anime, Cartoon, Noir)
+  useEffect(() => {
+    if (selectedItemId === null) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.fullscreenElement) return;
+      if (isCssFullscreen) {
+        setIsCssFullscreen(false);
+      } else if (historyLayerManager.hasActiveLayerAbove(30)) {
+        return;
+      } else if (isWatchingInGallery) {
+        bridge.persistCurrentProgress();
+        setIsWatchingInGallery(false);
+      } else if (selectedActor) {
+        setSelectedActor(null);
+      } else {
+        bridge.persistCurrentProgress();
+        setSelectedItemId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    selectedItemId,
+    isCssFullscreen,
+    isWatchingInGallery,
+    selectedActor,
+    bridge,
+    setSelectedItemId,
+  ]);
 
   useEffect(() => {
     const onFsChange = () => {

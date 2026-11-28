@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Search } from 'lucide-react';
 import { useBackToClose } from '../../../../hooks/useBackToClose';
+import { parseNlLocation, syncCleanUrl } from '../../../../utils/nlRouter';
 import type { LiquidGlassAlbum } from '../../albumsData';
 import { getCachedAlbumsSync, loadAlbums } from '../../services/albums';
 import {
@@ -134,7 +135,40 @@ export const SunAlbumsStage = React.memo(function SunAlbumsStage({
     }
   }, [selectedAlbum, onBackToOrbs, onAudioActiveChange]);
 
-  useBackToClose(Boolean(selectedAlbum), handleBackNavigation);
+  useBackToClose(Boolean(selectedAlbum), handleBackNavigation, {
+    priority: 25,
+    layerId: 'nl-albums-player',
+  });
+
+  const pendingDeepLinkIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = parseNlLocation();
+    if (parsed.page === 'liquidGlass' && parsed.liquidGlassMode === 'sun' && parsed.itemId) {
+      pendingDeepLinkIdRef.current = parsed.itemId;
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingDeepLinkIdRef.current;
+    if (!targetId || curatedAlbums.length === 0) return;
+    const matched = curatedAlbums.find((a) => a.id === targetId);
+    if (matched) {
+      pendingDeepLinkIdRef.current = null;
+      handleSelectAlbum(matched);
+    }
+  }, [curatedAlbums, handleSelectAlbum]);
+
+  useEffect(() => {
+    if (pendingDeepLinkIdRef.current) return;
+    syncCleanUrl(
+      {
+        page: 'liquidGlass',
+        liquidGlassMode: 'sun',
+        itemId: selectedAlbum?.id,
+      },
+      'replace',
+    );
+  }, [selectedAlbum]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

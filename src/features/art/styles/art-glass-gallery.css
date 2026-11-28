@@ -6,71 +6,57 @@
 .art-dual-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.25rem;
+  gap: 20px;
   width: 100%;
   padding: 0.5rem 0.25rem 2.5rem;
 }
 
-@media (max-width: 767px) {
-  .art-dual-grid {
-    display: block;
-    columns: 2;
-    column-gap: 10px;
-    padding: 0.35rem 0.2rem 6rem;
-  }
+.art-virtual-grid {
+  width: 100%;
+  padding: 0.5rem 0.25rem 1.5rem;
+}
 
-  .art-glass-large-card,
-  .art-skeleton-card {
-    break-inside: avoid;
-    margin-bottom: 10px;
-    border-radius: 1.05rem;
-  }
-
-  .art-glass-large-card__frame {
-    aspect-ratio: auto;
-    min-height: 118px;
-    max-height: 280px;
-  }
-
-  .art-glass-large-card__img {
-    height: auto;
-    max-height: 280px;
-    object-fit: cover;
-  }
+.art-virtual-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .art-glass-large-card {
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
   border-radius: 1.35rem;
   overflow: hidden;
   background: linear-gradient(
-    145deg,
-    rgba(255, 255, 255, 0.22) 0%,
-    rgba(255, 255, 255, 0.1) 100%
+    150deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(15, 23, 42, 0.62) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow:
-    0 18px 42px -12px rgba(8, 15, 32, 0.38),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.42);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
+    0 10px 26px -10px rgba(8, 15, 32, 0.45),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.3);
+  contain: layout paint style;
   transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.28s ease,
-    box-shadow 0.32s ease;
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease,
+    box-shadow 0.28s ease;
   cursor: pointer;
   text-align: right;
+  box-sizing: border-box;
 }
 
 .art-glass-large-card:hover {
-  transform: translateY(-5px) scale(1.01);
-  border-color: rgba(255, 255, 255, 0.58);
+  transform: translateY(-4px) scale(1.008);
+  border-color: rgba(255, 255, 255, 0.52);
   box-shadow:
-    0 24px 52px -12px rgba(8, 15, 32, 0.48),
-    0 0 28px -6px rgba(125, 211, 252, 0.38),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.5);
+    0 18px 38px -12px rgba(8, 15, 32, 0.54),
+    0 0 22px -6px rgba(125, 211, 252, 0.32),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
 }
 
 .art-glass-large-card__frame {
@@ -78,29 +64,36 @@
   width: 100%;
   aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  flex-shrink: 0;
 }
 
 .art-glass-large-card__img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  display: block;
+  transition:
+    opacity 0.2s ease,
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .art-glass-large-card:hover .art-glass-large-card__img {
-  transform: scale(1.06);
+  transform: scale(1.05);
 }
 
 .art-glass-large-card__caption {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.9rem 1.05rem 1.05rem;
+  justify-content: center;
+  height: 54px;
+  flex-shrink: 0;
+  padding: 0 1.05rem;
+  box-sizing: border-box;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.1) 0%,
-    rgba(15, 23, 42, 0.22) 100%
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(15, 23, 42, 0.26) 100%
   );
 }
 
@@ -117,9 +110,41 @@
 }
 
 @media (max-width: 767px) {
-  .art-glass-large-card__caption {
-    padding: 0.6rem 0.68rem 0.72rem;
+  .art-dual-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 0.35rem 0.2rem 2rem;
   }
+
+  .art-virtual-grid {
+    padding: 0.35rem 0.2rem 1.5rem;
+  }
+
+  .art-virtual-row {
+    column-gap: 10px;
+  }
+
+  .art-glass-large-card,
+  .art-skeleton-card {
+    border-radius: 1.05rem;
+  }
+
+  .art-glass-large-card__frame {
+    aspect-ratio: 4 / 5;
+  }
+
+  .art-glass-large-card__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .art-glass-large-card__caption {
+    height: 44px;
+    padding: 0 0.68rem;
+  }
+
   .art-glass-large-card__title {
     font-size: 0.8rem;
   }
@@ -129,11 +154,21 @@
 .art-skeleton-card {
   border-radius: 1.35rem;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(18px);
-  height: 310px;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(15, 23, 42, 0.5) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  contain: layout paint style;
+  aspect-ratio: 4 / 3.55;
   animation: artPulse 1.6s ease-in-out infinite;
+}
+
+@media (max-width: 767px) {
+  .art-skeleton-card {
+    aspect-ratio: 4 / 5.75;
+  }
 }
 
 @keyframes artPulse {

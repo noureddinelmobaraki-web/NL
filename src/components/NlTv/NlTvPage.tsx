@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { X, Tv, HelpCircle } from "lucide-react";
 import { AnimatePresence, m } from "framer-motion";
@@ -10,6 +11,8 @@ import { AnimatePresence, m } from "framer-motion";
 import { useIdle } from "../../hooks/useIdle";
 import { useDocumentMeta } from "../../hooks/useDocumentMeta";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useBackToClose } from "../../hooks/useBackToClose";
+import { parseNlLocation, syncCleanUrl } from "../../utils/nlRouter";
 
 import { TvStatic } from "./TvStatic";
 import { TvPlayer } from "./TvPlayer";
@@ -126,6 +129,50 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
     setChannels,
     onClose,
   });
+
+  const handleCloseChannel = useCallback(() => {
+    setSelectedChannel(null);
+    setIsPlaying(false);
+  }, [setSelectedChannel, setIsPlaying]);
+
+  const handleCloseCountry = useCallback(() => {
+    setSelectedCountry(null);
+    setChannels([]);
+  }, [setSelectedCountry, setChannels]);
+
+  useBackToClose(Boolean(selectedChannel), handleCloseChannel, {
+    priority: 25,
+    layerId: "nl-tv-channel",
+  });
+
+  useBackToClose(Boolean(selectedCountry) && !selectedChannel, handleCloseCountry, {
+    priority: 20,
+    layerId: "nl-tv-country",
+  });
+
+  const pendingChannelIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = parseNlLocation();
+    if (parsed.page === "tv" && parsed.itemId) {
+      pendingChannelIdRef.current = parsed.itemId;
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingChannelIdRef.current;
+    if (!targetId) return;
+    const pool = [...channels, ...categoryChannels, ...stremioChannels];
+    const matched = pool.find((c) => c.id === targetId);
+    if (matched) {
+      pendingChannelIdRef.current = null;
+      handleSelectChannel(matched);
+    }
+  }, [channels, categoryChannels, stremioChannels, handleSelectChannel]);
+
+  useEffect(() => {
+    if (pendingChannelIdRef.current) return;
+    syncCleanUrl({ page: "tv", itemId: selectedChannel?.id }, "replace");
+  }, [selectedChannel]);
 
   const isPhoneViewport = useMediaQuery("(max-width: 639px)");
 

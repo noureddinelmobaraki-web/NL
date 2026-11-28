@@ -46,12 +46,6 @@ export interface CinemaWatchTarget {
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const IMDB_MEMORY_CACHE: Record<string, string> = {};
 
-export const TIP_BG_URL =
-  'https://cdn.jsdelivr.net/gh/noureddinelmobaraki-web/nl-audio-cdn@main/tip.webp';
-
-export const EXACT_TIP_MESSAGE =
-  ' جرب  سيرفرفات بعض المرات قدر ميكونش واحد فيهم خدام  و من الافضل تفرج ب متصفح brave باش  تمنع كل الاعلانات تلقائيا ';
-
 export function extractImdbId(imdbId?: string): string {
   return extractValidImdbId(imdbId);
 }

@@ -8,6 +8,8 @@
 //   - A full URL  -> rendered as <img> (frutiger-aero CDN glass icons).
 //   - 'lucide:xxx' -> rendered as a lucide-react glyph fallback.
 
+import { buildNlUrl } from "../../utils/nlRouter";
+
 export type OpenHandler =
   | "openMusic"
   | "openMovies"
@@ -35,6 +37,59 @@ export type NodeAction =
   | { kind: "me" } // enter personal page, default theme (midnight)
   | { kind: "theme"; theme: "light" | "dark" | "bit" | "lite" } // enter personal page with a skin
   | { kind: "branch" }; // expandable only (no direct navigation)
+
+export function getUrlForOpenHandler(handler: OpenHandler): string {
+  switch (handler) {
+    case "openMusic":
+      return buildNlUrl({ page: "music" });
+    case "openMovies":
+      return buildNlUrl({ page: "cinema", cinemaTab: "movies" });
+    case "openTv":
+      return buildNlUrl({ page: "tv" });
+    case "openAnime":
+      return buildNlUrl({ page: "anime" });
+    case "openCartoon":
+      return buildNlUrl({ page: "cartoon" });
+    case "openSharat":
+      return buildNlUrl({ page: "sharat" });
+    case "openNoir":
+      return buildNlUrl({ page: "noir" });
+    case "openCommercials":
+      return buildNlUrl({ page: "commercials" });
+    case "openXp":
+      return buildNlUrl({ page: "xp" });
+    case "openRetro":
+      return buildNlUrl({ page: "retro" });
+    case "openGames":
+      return buildNlUrl({ page: "games" });
+    case "openAccounts":
+      return buildNlUrl({ page: "accounts" });
+    case "openLiquidBooks":
+      return buildNlUrl({ page: "liquidGlass", liquidGlassMode: "books" });
+    case "openLiquidAudiobooks":
+      return buildNlUrl({ page: "liquidGlass", liquidGlassMode: "audiobooks" });
+    case "openLiquidAlbums":
+      return buildNlUrl({ page: "liquidGlass", liquidGlassMode: "sun" });
+    case "openLiquidX":
+      return buildNlUrl({ page: "liquidGlass", liquidGlassMode: "video" });
+    case "openArtPhotos":
+      return buildNlUrl({ page: "art", artTab: "photos" });
+    case "openArtDrawings":
+      return buildNlUrl({ page: "art", artTab: "drawings" });
+    case "openArtAvatars":
+      return buildNlUrl({ page: "art", artTab: "avatars" });
+    case "openMagazines":
+      return buildNlUrl({ page: "magazines" });
+  }
+}
+
+export function getUrlForNodeAction(action: NodeAction): string | null {
+  if (action.kind === "open") return getUrlForOpenHandler(action.handler);
+  if (action.kind === "me" || action.kind === "theme") {
+    return buildNlUrl({ page: "home" });
+  }
+  return null;
+}
 
 export interface GraphNode {
   id: string;

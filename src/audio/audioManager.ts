@@ -7,7 +7,6 @@ import {
   fadeVolume,
   getAudioPriority,
   getFadeDurationForSource,
-  NP_LABELS,
   RICH_NP,
   waitForCanPlay,
   withTimeout,
@@ -101,26 +100,20 @@ class AudioManager {
     this.activeSubscribers.forEach((cb) => { try { cb(); } catch { /* ignore */ } });
   }
 
-  /** ينشر تحكّمًا عالميًا في النوتش لأي مصدر شغّال ليس له ناشر غنيّ. */
+  /**
+   * Dynamic Island strictly surfaces user-played music ('song' / 'album') published by their own players.
+   * Generic page/section ambient audio channels (movies, series, games, tv, lens, bg, etc.)
+   * continue playing/pausing via audioManager without ever publishing to nowPlayingBus.
+   */
   private syncNowPlaying(source: AudioSource | null): void {
-    if (source && source !== 'bg' && !RICH_NP.has(source)) {
-      const songExt = this.externals.get('song');
-      if (songExt && songExt.isPlaying()) return;
-      const label = NP_LABELS[source] ?? source;
-      nowPlayingBus.publish({
-        source,
-        title: label,
-        isPlaying: true,
-        controls: {
-          toggle: () => { if (this.isSourceActive(source)) this.pause(source); else void (this.play as any)(source); },
-          stop: () => { this.stop(source); },
-        },
-      });
-      return;
-    }
-    if (!source) {
-      const cur = nowPlayingBus.get();
-      if (cur && !RICH_NP.has(cur.source)) nowPlayingBus.clear(cur.source);
+    const cur = nowPlayingBus.get();
+    if (!cur) return;
+
+    const isAllowedMusicSource = cur.source === 'song' || cur.source === 'album';
+    if (!isAllowedMusicSource && !RICH_NP.has(cur.source)) {
+      if (!source || !RICH_NP.has(source)) {
+        nowPlayingBus.clear(cur.source);
+      }
     }
   }
 

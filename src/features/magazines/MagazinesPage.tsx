@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
@@ -21,6 +21,8 @@ import {
 import type { BookItem, BookResolveResult } from '../liquid-glass/services/types';
 import { useIsTouch } from '../../hooks/useMediaQuery';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { GlassTopBar } from '../liquid-glass/shared/GlassTopBar';
 import { FilterControls } from '../liquid-glass/shared/FilterControls';
 import { GenreNav } from '../liquid-glass/shared/GenreNav';
@@ -105,7 +107,44 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
     setSelectedMagazine(null);
   }, []);
 
-  useBackToClose(Boolean(selectedMagazine), closeMagazineReader);
+  useBackToClose(Boolean(selectedMagazine), closeMagazineReader, {
+    priority: 25,
+    layerId: 'nl-magazines-reader',
+  });
+
+  useOverlayPageFrame({
+    onClose,
+    isInnerLayerOpen: () => Boolean(selectedMagazine),
+  });
+
+  const pendingDeepLinkIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = parseNlLocation();
+    if (parsed.page === 'magazines' && parsed.itemId) {
+      pendingDeepLinkIdRef.current = parsed.itemId;
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingDeepLinkIdRef.current;
+    if (!targetId || catalog.magazines.length === 0) return;
+    const matched = catalog.magazines.find((m) => m.id === targetId);
+    if (matched) {
+      pendingDeepLinkIdRef.current = null;
+      void openMagazineReader(matched);
+    }
+  }, [catalog.magazines, openMagazineReader]);
+
+  useEffect(() => {
+    if (pendingDeepLinkIdRef.current) return;
+    syncCleanUrl(
+      {
+        page: 'magazines',
+        itemId: selectedMagazine?.id,
+      },
+      'replace',
+    );
+  }, [selectedMagazine]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -273,6 +312,7 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
                   savedIds={bookmarks.savedIds}
                   probedAudioMap={{}}
                   canSwitchToAudiobook={false}
+                  isMagazine
                   onOpenReader={(m) => void openMagazineReader(m)}
                   onToggleBookmark={bookmarks.toggleBookmark}
                   onSwitchToAudiobook={() => {}}

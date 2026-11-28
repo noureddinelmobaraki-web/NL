@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { fetchUnifiedArtGallery } from '../services/artMuseumService';
-import { fetchPicsumGalleryPieces } from '../services/museumApisClient';
 
 export function useArtGalleryFeed(activeCategory: string, searchQuery: string) {
   const [items, setItems] = useState<ArtMuseumPiece[]>([]);
@@ -16,8 +15,7 @@ export function useArtGalleryFeed(activeCategory: string, searchQuery: string) {
       const data = await fetchUnifiedArtGallery(category, query, 1);
       setItems(data);
     } catch {
-      const fallback = await fetchPicsumGalleryPieces(1, 30);
-      setItems(fallback);
+      setItems([]);
     } finally {
       setLoading(false);
     }

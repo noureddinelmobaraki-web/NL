@@ -5,56 +5,8 @@ import { ActiveSong } from '../types';
 import { isAutomatedEnv } from '../utils/env';
 import { audioManager } from '../audio/audioManager';
 import { navReducer, initialNavState, type PageId, type CinemaTab } from './navigationController';
-
-// [History] تعيين الصفحة <-> معامل ?view=
-const VIEW_TO_NAV: Record<string, { page: PageId; cinemaTab?: CinemaTab }> = {
-  games:    { page: 'games' },
-  movies:   { page: 'cinema', cinemaTab: 'movies' },
-  series:   { page: 'cinema', cinemaTab: 'series' },
-  anime:    { page: 'anime' },
-  cartoon:  { page: 'cartoon' },
-  sharat:   { page: 'sharat' },
-  noir:     { page: 'noir' },
-  commercials: { page: 'commercials' },
-  art:       { page: 'art' },
-  magazines: { page: 'magazines' },
-  tv:        { page: 'tv' },
-  retro:     { page: 'retro' },
-  xp:        { page: 'xp' },
-  music:     { page: 'music' },
-  accounts:  { page: 'accounts' },
-  portrait:  { page: 'portrait' },
-  liquidGlass: { page: 'liquidGlass' },
-};
-
-function navToView(page: PageId, cinemaTab: CinemaTab): string {
-  if (page === 'home') return 'home';
-  if (page === 'cinema') return cinemaTab === 'series' ? 'series' : 'movies';
-  return page;
-}
-
-function buildViewUrl(view: string): string {
-  const url = new URL(window.location.href);
-  if (view === 'home') url.searchParams.delete('view');
-  else url.searchParams.set('view', view);
-  return url.pathname + url.search + url.hash;
-}
-
-function resolveInitialViewFromUrl(): string {
-  if (typeof window === 'undefined') return 'home';
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const explicitView = params.get('view');
-    if (explicitView && VIEW_TO_NAV[explicitView]) return explicitView;
-    for (const legacyKey of ['movies', 'series', 'music', 'games', 'anime', 'cartoon', 'noir'] as const) {
-      const val = params.get(legacyKey);
-      if (val === '1' || val === 'true') return legacyKey;
-    }
-  } catch {
-    // ignore URL parse issues
-  }
-  return 'home';
-}
+import { historyLayerManager } from './historyLayerManager';
+import { buildNlUrl, parseNlLocation, type ParsedNlRoute } from '../utils/nlRouter';
 
 interface AppContextType {
   theme: Theme;
@@ -80,12 +32,7 @@ interface AppContextType {
   /** true حين تكون لعبة مختارة وقيد التشغيل (selectedId !== null) */
   isGameActive: boolean;
   setGameActive: (v: boolean) => void;
-  /**
-   * تُسجّل GamesPage دالة تعود للقائمة (setSelectedId(null)).
-   * تستخدمها GlassModeSwitcher لزر "إغلاق اللعبة".
-   */
   registerGameBack: (fn: () => void) => void;
-  /** يُستدعى من GlassModeSwitcher لإغلاق اللعبة والعودة للقائمة */
   callGameBack: () => void;
   // ── الأفلام ──────────────────────────────────────────────────────
   isMoviesOpen: boolean;
@@ -178,46 +125,75 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+const VALID_LIQUID_MODES = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
+type LiquidMode = (typeof VALID_LIQUID_MODES)[number];
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const initialPrefs = loadPrefs();
+  const initialRouteRef = useRef<ParsedNlRoute | null>(null);
+  if (initialRouteRef.current === null) {
+    initialRouteRef.current = parseNlLocation();
+  }
+  const initialRoute = initialRouteRef.current;
 
   const [theme, setTheme] = useState<Theme>(initialPrefs.theme);
   const [audioIntent, setAudioIntent] = useState<AudioIntent>(initialPrefs.audioIntent);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [activeSong, setActiveSong] = useState<ActiveSong | null>(null);
   const isAutomatedCtx = isAutomatedEnv();
-  const initialUrlView = resolveInitialViewFromUrl();
-  const initialMappedNav = VIEW_TO_NAV[initialUrlView];
-  const [loaded, setLoaded] = useState(isAutomatedCtx || Boolean(initialMappedNav));
+  const [loaded, setLoaded] = useState(isAutomatedCtx || initialRoute.page !== 'home');
   const [currentPage, setCurrentPage] = useState('home');
 
-  const isPopStateNavRef = useRef(false); // true فقط أثناء معالجة popstate
+  const isPopStateNavRef = useRef(false);
 
   const [nav, dispatch] = useReducer(
     navReducer,
-    initialMappedNav
+    initialRoute.page !== 'home'
       ? {
-          activePage: initialMappedNav.page,
-          cinemaTab: initialMappedNav.cinemaTab ?? 'movies',
+          activePage: initialRoute.page,
+          cinemaTab: initialRoute.cinemaTab ?? 'movies',
           transitioning: false,
         }
       : initialNavState,
   );
 
-  const isGamesOpen   = nav.activePage === 'games';
-  const isMoviesOpen  = nav.activePage === 'cinema' && nav.cinemaTab === 'movies';
-  const isSeriesOpen  = nav.activePage === 'cinema' && nav.cinemaTab === 'series';
-  const isAnimeOpen   = nav.activePage === 'anime';
+  const [liquidGlassMode, setLiquidGlassMode] = useState<LiquidMode>(() => {
+    if (initialRoute.page === 'liquidGlass' && initialRoute.liquidGlassMode) {
+      return initialRoute.liquidGlassMode;
+    }
+    if (typeof window === 'undefined') return 'orbs';
+    try {
+      const stored = window.sessionStorage.getItem('nl_lg_initial_mode');
+      if (stored && (VALID_LIQUID_MODES as readonly string[]).includes(stored)) {
+        return stored as LiquidMode;
+      }
+    } catch {
+      /* ignore */
+    }
+    return 'orbs';
+  });
+
+  const [artTab, setArtTabState] = useState<'photos' | 'drawings' | 'avatars'>(() => {
+    if (initialRoute.page === 'art' && initialRoute.artTab) {
+      return initialRoute.artTab;
+    }
+    return 'photos';
+  });
+
+  const isGamesOpen = nav.activePage === 'games';
+  const isMoviesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'movies';
+  const isSeriesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'series';
+  const isAnimeOpen = nav.activePage === 'anime';
   const isCartoonOpen = nav.activePage === 'cartoon';
-  const isSharatOpen  = nav.activePage === 'sharat';
-  const isNoirOpen    = nav.activePage === 'noir';
+  const isSharatOpen = nav.activePage === 'sharat';
+  const isNoirOpen = nav.activePage === 'noir';
   const isCommercialsOpen = nav.activePage === 'commercials';
-  const isArtOpen     = nav.activePage === 'art';
+  const isArtOpen = nav.activePage === 'art';
   const isMagazinesOpen = nav.activePage === 'magazines';
-  const isTvOpen      = nav.activePage === 'tv';
-  const isRetroOpen   = nav.activePage === 'retro';
-  const isXpOpen      = nav.activePage === 'xp';
-  const isMusicOpen   = nav.activePage === 'music';
+  const isTvOpen = nav.activePage === 'tv';
+  const isRetroOpen = nav.activePage === 'retro';
+  const isXpOpen = nav.activePage === 'xp';
+  const isMusicOpen = nav.activePage === 'music';
   const isAccountsOpen = nav.activePage === 'accounts';
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
@@ -243,7 +219,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerGameBack = useCallback((fn: () => void) => {
     gameBackRef.current = fn;
   }, []);
-
   const callGameBack = useCallback(() => {
     gameBackRef.current?.();
   }, []);
@@ -251,7 +226,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerMovieBack = useCallback((fn: () => void) => {
     movieBackRef.current = fn;
   }, []);
-
   const callMovieBack = useCallback(() => {
     movieBackRef.current?.();
   }, []);
@@ -259,7 +233,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerSeriesBack = useCallback((fn: () => void) => {
     seriesBackRef.current = fn;
   }, []);
-
   const callSeriesBack = useCallback(() => {
     seriesBackRef.current?.();
   }, []);
@@ -267,7 +240,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerAnimeBack = useCallback((fn: () => void) => {
     animeBackRef.current = fn;
   }, []);
-
   const callAnimeBack = useCallback(() => {
     animeBackRef.current?.();
   }, []);
@@ -275,7 +247,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerCartoonBack = useCallback((fn: () => void) => {
     cartoonBackRef.current = fn;
   }, []);
-
   const callCartoonBack = useCallback(() => {
     cartoonBackRef.current?.();
   }, []);
@@ -283,55 +254,106 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const registerTvBack = useCallback((fn: () => void) => {
     tvBackRef.current = fn;
   }, []);
-
   const callTvBack = useCallback(() => {
     tvBackRef.current?.();
   }, []);
 
-  const prevPageRef = useRef<PageId>('home');
+  const prevPageRef = useRef<PageId>(initialRoute.page);
 
-  const navigateTo = useCallback((page: PageId, cinemaTab?: CinemaTab) => {
-    dispatch({ type: 'NAVIGATE', page, cinemaTab });
-
-    // [History] سجّل إدخالًا حتى يعمل زر العودة داخل الموقع
-    if (typeof window === 'undefined') return;
-    if (isPopStateNavRef.current) return; // لا تُعد الدفع أثناء الرجوع
-    const view = navToView(page, cinemaTab ?? 'movies');
-    const currentView = (window.history.state && window.history.state.nlView) || null;
-    if (currentView === view) return; // تجنّب إدخالات مكرّرة
+  const pushRouteUrl = useCallback((route: Partial<ParsedNlRoute>) => {
+    if (typeof window === 'undefined' || isPopStateNavRef.current) return;
+    const targetUrl = buildNlUrl(route);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl === targetUrl) return;
     try {
-      window.history.pushState({ nlView: view }, '', buildViewUrl(view));
-    } catch (e) { /* تجاهل — لا تكسر التنقّل */ }
+      window.history.pushState({ nlRoute: targetUrl }, '', targetUrl);
+    } catch {
+      // Ignore restricted history API contexts
+    }
   }, []);
+
+  const navigateWithRoute = useCallback(
+    (
+      page: PageId,
+      cinemaTab?: CinemaTab,
+      overrides?: { liquidGlassMode?: LiquidMode; artTab?: 'photos' | 'drawings' | 'avatars' },
+    ) => {
+      if (!isPopStateNavRef.current) {
+        historyLayerManager.clearAllLayersForRouteChange();
+      }
+      if (page !== 'home') {
+        setLoaded(true);
+      }
+      dispatch({ type: 'NAVIGATE', page, cinemaTab });
+
+      const nextRoute: Partial<ParsedNlRoute> = {
+        page,
+        cinemaTab: page === 'cinema' ? cinemaTab ?? 'movies' : undefined,
+        liquidGlassMode: page === 'liquidGlass' ? overrides?.liquidGlassMode ?? liquidGlassMode : undefined,
+        artTab: page === 'art' ? overrides?.artTab ?? artTab : undefined,
+      };
+      pushRouteUrl(nextRoute);
+    },
+    [liquidGlassMode, artTab, pushRouteUrl],
+  );
+
+  const navigateTo = useCallback(
+    (page: PageId, cinemaTab?: CinemaTab) => {
+      navigateWithRoute(page, cinemaTab);
+    },
+    [navigateWithRoute],
+  );
 
   useEffect(() => {
     const page = nav.activePage;
     const prev = prevPageRef.current;
     if (page === prev) return;
 
-    // مغادرة الصفحة السابقة: حرّر الـ suppressor + أوقف قناتها + صفّر مراجع back
-    if (prev === 'games')   { gameBackRef.current = null; setGameActive(false); try { audioManager.releaseBg('games_mode'); } catch {} }
-    if (prev === 'cinema')  { movieBackRef.current = null; setMovieActive(false); seriesBackRef.current = null; setSeriesActive(false); try { audioManager.releaseBg('movies_mode'); audioManager.releaseBg('series_mode'); } catch {} }
-    if (prev === 'anime')   { animeBackRef.current = null; setAnimeActive(false); try { audioManager.releaseBg('anime_mode'); } catch {} }
-    if (prev === 'cartoon') { cartoonBackRef.current = null; setCartoonActive(false); try { audioManager.releaseBg('cartoon_mode'); } catch {} }
-    if (prev === 'sharat')  { try { audioManager.releaseBg('sharat_mode'); } catch {} }
-    if (prev === 'noir')    { try { audioManager.releaseBg('noir_mode'); } catch {} }
+    if (prev === 'games') {
+      gameBackRef.current = null;
+      setGameActive(false);
+      try { audioManager.releaseBg('games_mode'); } catch {}
+    }
+    if (prev === 'cinema') {
+      movieBackRef.current = null;
+      setMovieActive(false);
+      seriesBackRef.current = null;
+      setSeriesActive(false);
+      try { audioManager.releaseBg('movies_mode'); audioManager.releaseBg('series_mode'); } catch {}
+    }
+    if (prev === 'anime') {
+      animeBackRef.current = null;
+      setAnimeActive(false);
+      try { audioManager.releaseBg('anime_mode'); } catch {}
+    }
+    if (prev === 'cartoon') {
+      cartoonBackRef.current = null;
+      setCartoonActive(false);
+      try { audioManager.releaseBg('cartoon_mode'); } catch {}
+    }
+    if (prev === 'sharat') { try { audioManager.releaseBg('sharat_mode'); } catch {} }
+    if (prev === 'noir') { try { audioManager.releaseBg('noir_mode'); } catch {} }
     if (prev === 'commercials') { try { audioManager.releaseBg('commercials_mode'); } catch {} }
-    if (prev === 'tv')      { tvBackRef.current = null; setTvActive(false); try { audioManager.releaseBg('tv_mode'); audioManager.stop('tv'); } catch {} }
-    if (prev === 'retro')   { try { audioManager.releaseBg('retro_mode'); audioManager.stop('retro'); } catch {} }
-    if (prev === 'xp')      { try { audioManager.releaseBg('xp_mode'); audioManager.stop('xp'); } catch {} }
-    if (prev === 'music')   { try { audioManager.releaseBg('music_mode'); } catch {} }
-    if (prev === 'accounts') { /* no audio channel */ }
+    if (prev === 'tv') {
+      tvBackRef.current = null;
+      setTvActive(false);
+      try { audioManager.releaseBg('tv_mode'); audioManager.stop('tv'); } catch {}
+    }
+    if (prev === 'retro') { try { audioManager.releaseBg('retro_mode'); audioManager.stop('retro'); } catch {} }
+    if (prev === 'xp') { try { audioManager.releaseBg('xp_mode'); audioManager.stop('xp'); } catch {} }
+    if (prev === 'music') { try { audioManager.releaseBg('music_mode'); } catch {} }
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
 
-    // دخول صفحة جديدة: أوقف موسيقى الثيم (bg) + علّقها
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
-      const reason = page === 'cinema'
-        ? (nav.cinemaTab === 'series' ? 'series_mode' : 'movies_mode')
-        : `${page}_mode`;
+      const reason =
+        page === 'cinema'
+          ? nav.cinemaTab === 'series'
+            ? 'series_mode'
+            : 'movies_mode'
+          : `${page}_mode`;
       try { audioManager.suppressBg(reason); } catch {}
     }
 
@@ -340,111 +362,117 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const endTransition = useCallback(() => dispatch({ type: 'TRANSITION_END' }), []);
 
-  // [History] تهيئة أولية: اقرأ ?view= (أو المعاملات القديمة) قبل كتابة nlView: 'home'
+  // Canonicalize legacy ?view= / ?id= / ?song= query URLs on initial mount without pushing a new entry
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.history.state && window.history.state.nlView) return; // سبقت التهيئة
-    const resolvedView = resolveInitialViewFromUrl();
-    const mapped = VIEW_TO_NAV[resolvedView];
-    if (mapped) {
-      setLoaded(true);
-      dispatch({ type: 'NAVIGATE', page: mapped.page, cinemaTab: mapped.cinemaTab });
+    const parsed = initialRouteRef.current ?? parseNlLocation();
+    const canonicalUrl = buildNlUrl(parsed);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (parsed.isLegacyQuery || currentUrl !== canonicalUrl) {
+      try {
+        window.history.replaceState(
+          {
+            ...(typeof window.history.state === 'object' && window.history.state !== null
+              ? window.history.state
+              : {}),
+            nlRoute: canonicalUrl,
+          },
+          '',
+          canonicalUrl,
+        );
+      } catch {
+        /* ignore */
+      }
     }
-    try {
-      window.history.replaceState(
-        { nlView: mapped ? resolvedView : 'home' },
-        '',
-        mapped ? buildViewUrl(resolvedView) : window.location.href,
-      );
-    } catch (e) { /* تجاهل */ }
   }, []);
 
-  // [History] زر العودة/التقدّم في المتصفّح
+  // Register route-level popstate fallback with historyLayerManager (fires ONLY when modal stack is empty)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onPopState = (e: PopStateEvent) => {
-      const state = e.state as { nlView?: string } | null;
-      const view = (state && state.nlView)
-        || new URLSearchParams(window.location.search).get('view')
-        || 'home';
-      const map = VIEW_TO_NAV[view];
+    if (typeof window === 'undefined') return undefined;
+    return historyLayerManager.setRoutePopHandler(() => {
+      const parsed = parseNlLocation(window.location);
       isPopStateNavRef.current = true;
-      endTransition(); // حرّر قفل transitioning أولًا حتى لا يُتجاهل NAVIGATE
-      if (map) navigateTo(map.page, map.cinemaTab);
-      else navigateTo('home');
-      setTimeout(() => { isPopStateNavRef.current = false; }, 0);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [navigateTo, endTransition]);
+      endTransition();
+      if (parsed.page === 'liquidGlass' && parsed.liquidGlassMode) {
+        setLiquidGlassMode(parsed.liquidGlassMode);
+        try {
+          if (parsed.liquidGlassMode !== 'orbs') {
+            window.sessionStorage.setItem('nl_lg_initial_mode', parsed.liquidGlassMode);
+          } else {
+            window.sessionStorage.removeItem('nl_lg_initial_mode');
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      if (parsed.page === 'art' && parsed.artTab) {
+        setArtTabState(parsed.artTab);
+      }
+      if (parsed.page !== 'home') {
+        setLoaded(true);
+      }
+      dispatch({ type: 'NAVIGATE', page: parsed.page, cinemaTab: parsed.cinemaTab });
+      window.setTimeout(() => {
+        isPopStateNavRef.current = false;
+      }, 0);
+    });
+  }, [endTransition]);
 
   useEffect(() => {
-    if (!nav.transitioning) return;
-    const t = setTimeout(() => dispatch({ type: 'TRANSITION_END' }), 500); // fallback أمان
+    if (!nav.transitioning) return undefined;
+    const t = setTimeout(() => dispatch({ type: 'TRANSITION_END' }), 500);
     return () => clearTimeout(t);
   }, [nav.transitioning]);
 
-  const openGames   = useCallback(() => navigateTo('games'), [navigateTo]);
-  const closeGames  = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openMovies  = useCallback(() => navigateTo('cinema', 'movies'), [navigateTo]);
-  const closeMovies = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openSeries  = useCallback(() => navigateTo('cinema', 'series'), [navigateTo]);
-  const closeSeries = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openAnime   = useCallback(() => navigateTo('anime'), [navigateTo]);
-  const closeAnime  = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openCartoon  = useCallback(() => navigateTo('cartoon'), [navigateTo]);
-  const closeCartoon = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openSharat   = useCallback(() => navigateTo('sharat'), [navigateTo]);
-  const closeSharat  = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openNoir     = useCallback(() => navigateTo('noir'), [navigateTo]);
-  const closeNoir    = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openCommercials = useCallback(() => navigateTo('commercials'), [navigateTo]);
-  const closeCommercials = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openTv      = useCallback(() => navigateTo('tv'), [navigateTo]);
-  const closeTv     = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openRetro   = useCallback(() => navigateTo('retro'), [navigateTo]);
-  const closeRetro  = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openXp      = useCallback(() => navigateTo('xp'), [navigateTo]);
-  const closeXp     = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openMusic   = useCallback(() => navigateTo('music'), [navigateTo]);
-  const closeMusic  = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openAccounts  = useCallback(() => navigateTo('accounts'), [navigateTo]);
-  const closeAccounts = useCallback(() => navigateTo('home'), [navigateTo]);
-  const openPortrait  = useCallback(() => navigateTo('portrait'), [navigateTo]);
-  const closePortrait = useCallback(() => navigateTo('home'), [navigateTo]);
-  const [liquidGlassMode, setLiquidGlassMode] = useState<'orbs' | 'video' | 'sun' | 'books' | 'audiobooks'>(() => {
-    if (typeof window === 'undefined') return 'orbs';
-    try {
-      const validModes = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
-      const stageParam = new URLSearchParams(window.location.search).get('stage');
-      if (stageParam && (validModes as readonly string[]).includes(stageParam)) {
-        return stageParam as 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks';
+  const openGames = useCallback(() => navigateWithRoute('games'), [navigateWithRoute]);
+  const closeGames = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openMovies = useCallback(() => navigateWithRoute('cinema', 'movies'), [navigateWithRoute]);
+  const closeMovies = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openSeries = useCallback(() => navigateWithRoute('cinema', 'series'), [navigateWithRoute]);
+  const closeSeries = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openAnime = useCallback(() => navigateWithRoute('anime'), [navigateWithRoute]);
+  const closeAnime = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openCartoon = useCallback(() => navigateWithRoute('cartoon'), [navigateWithRoute]);
+  const closeCartoon = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openSharat = useCallback(() => navigateWithRoute('sharat'), [navigateWithRoute]);
+  const closeSharat = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openNoir = useCallback(() => navigateWithRoute('noir'), [navigateWithRoute]);
+  const closeNoir = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openCommercials = useCallback(() => navigateWithRoute('commercials'), [navigateWithRoute]);
+  const closeCommercials = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openTv = useCallback(() => navigateWithRoute('tv'), [navigateWithRoute]);
+  const closeTv = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openRetro = useCallback(() => navigateWithRoute('retro'), [navigateWithRoute]);
+  const closeRetro = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openXp = useCallback(() => navigateWithRoute('xp'), [navigateWithRoute]);
+  const closeXp = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openMusic = useCallback(() => navigateWithRoute('music'), [navigateWithRoute]);
+  const closeMusic = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openAccounts = useCallback(() => navigateWithRoute('accounts'), [navigateWithRoute]);
+  const closeAccounts = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openPortrait = useCallback(() => navigateWithRoute('portrait'), [navigateWithRoute]);
+  const closePortrait = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openLiquidGlass = useCallback(
+    (mode?: LiquidMode | unknown) => {
+      const resolvedMode: LiquidMode =
+        typeof mode === 'string' && (VALID_LIQUID_MODES as readonly string[]).includes(mode)
+          ? (mode as LiquidMode)
+          : 'orbs';
+      try {
+        if (typeof window !== 'undefined') {
+          if (resolvedMode === 'orbs') window.sessionStorage.removeItem('nl_lg_initial_mode');
+          else window.sessionStorage.setItem('nl_lg_initial_mode', resolvedMode);
+        }
+      } catch {
+        /* ignore */
       }
-      const stored = window.sessionStorage.getItem('nl_lg_initial_mode');
-      if (stored && (validModes as readonly string[]).includes(stored)) {
-        return stored as 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks';
-      }
-    } catch {
-      /* ignore */
-    }
-    return 'orbs';
-  });
-  const openLiquidGlass  = useCallback((mode?: 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks' | unknown) => {
-    const validModes = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
-    const resolvedMode =
-      typeof mode === 'string' && (validModes as readonly string[]).includes(mode)
-        ? (mode as 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks')
-        : 'orbs';
-    try {
-      if (typeof window !== 'undefined') {
-        window.sessionStorage.setItem('nl_lg_initial_mode', resolvedMode);
-      }
-    } catch {
-      /* ignore */
-    }
-    setLiquidGlassMode(resolvedMode);
-    navigateTo('liquidGlass');
-  }, [navigateTo]);
+      setLiquidGlassMode(resolvedMode);
+      navigateWithRoute('liquidGlass', undefined, { liquidGlassMode: resolvedMode });
+    },
+    [navigateWithRoute],
+  );
+
   const closeLiquidGlass = useCallback(() => {
     try {
       if (typeof window !== 'undefined') {
@@ -454,52 +482,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
     setLiquidGlassMode('orbs');
-    navigateTo('home');
-  }, [navigateTo]);
+    navigateWithRoute('home');
+  }, [navigateWithRoute]);
 
-  const [artTab, setArtTab] = useState<'photos' | 'drawings' | 'avatars'>(() => {
-    if (typeof window === 'undefined') return 'photos';
-    try {
-      const tab = new URLSearchParams(window.location.search).get('tab');
-      if (tab === 'photos' || tab === 'drawings' || tab === 'avatars') {
-        return tab;
+  const setArtTab = useCallback(
+    (tab: 'photos' | 'drawings' | 'avatars') => {
+      setArtTabState(tab);
+      if (nav.activePage === 'art') {
+        pushRouteUrl({ page: 'art', artTab: tab });
       }
-    } catch {
-      /* ignore */
-    }
-    return 'photos';
-  });
+    },
+    [nav.activePage, pushRouteUrl],
+  );
 
   const openArt = useCallback(
     (tab: 'photos' | 'drawings' | 'avatars' = 'photos') => {
-      setArtTab(tab);
-      navigateTo('art');
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set('view', 'art');
-        url.searchParams.set('tab', tab);
-        window.history.replaceState({ nlView: 'art' }, '', url.pathname + url.search + url.hash);
-      } catch {
-        /* ignore */
-      }
+      setArtTabState(tab);
+      navigateWithRoute('art', undefined, { artTab: tab });
     },
-    [navigateTo],
+    [navigateWithRoute],
   );
 
   const closeArt = useCallback(() => {
-    navigateTo('home');
-  }, [navigateTo]);
+    navigateWithRoute('home');
+  }, [navigateWithRoute]);
 
-  const openMagazines = useCallback(() => navigateTo('magazines'), [navigateTo]);
-  const closeMagazines = useCallback(() => navigateTo('home'), [navigateTo]);
+  const openMagazines = useCallback(() => navigateWithRoute('magazines'), [navigateWithRoute]);
+  const closeMagazines = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
   const returnToWelcome = useCallback(() => {
-    gameBackRef.current = null;    setGameActive(false);
-    movieBackRef.current = null;   setMovieActive(false);
-    seriesBackRef.current = null;  setSeriesActive(false);
-    animeBackRef.current = null;   setAnimeActive(false);
-    cartoonBackRef.current = null; setCartoonActive(false);
-    tvBackRef.current = null;      setTvActive(false);
+    historyLayerManager.clearAllLayersForRouteChange();
+    gameBackRef.current = null;
+    setGameActive(false);
+    movieBackRef.current = null;
+    setMovieActive(false);
+    seriesBackRef.current = null;
+    setSeriesActive(false);
+    animeBackRef.current = null;
+    setAnimeActive(false);
+    cartoonBackRef.current = null;
+    setCartoonActive(false);
+    tvBackRef.current = null;
+    setTvActive(false);
     try {
       if (typeof window !== 'undefined') {
         window.sessionStorage.removeItem('nl_lg_initial_mode');
@@ -511,17 +535,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'RESET' });
     prevPageRef.current = 'home';
     try {
-      ['bg','song','lens','mebit','video','intro','games','movies','series','tv','retro','xp','portrait','liquidGlass'].forEach(
-        (s) => audioManager.stop(s as any),
-      );
+      [
+        'bg', 'song', 'lens', 'mebit', 'video', 'intro', 'games', 'movies',
+        'series', 'tv', 'retro', 'xp', 'portrait', 'liquidGlass',
+      ].forEach((s) => audioManager.stop(s as any));
     } catch {}
     setLoaded(false);
 
-    // [History] أعد ضبط السجلّ إلى الجذر (دون إضافة إدخال)
     if (typeof window !== 'undefined') {
+      const homeUrl = buildNlUrl({ page: 'home' });
       try {
-        window.history.replaceState({ nlView: 'home' }, '', import.meta.env.BASE_URL);
-      } catch (e) { /* تجاهل */ }
+        window.history.replaceState({ nlRoute: homeUrl }, '', homeUrl);
+      } catch {
+        /* ignore */
+      }
     }
   }, []);
 
@@ -566,87 +593,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isMagazinesOpen, openMagazines, closeMagazines,
     }),
     [
-      theme,
-      audioIntent,
-      ambientColor,
-      activeSong,
-      loaded,
-      currentPage,
-      returnToWelcome,
-      navigateTo,
-      endTransition,
-      nav.transitioning,
-      isGamesOpen,
-      openGames,
-      closeGames,
-      isGameActive,
-      registerGameBack,
-      callGameBack,
-      isMoviesOpen,
-      openMovies,
-      closeMovies,
-      isMovieActive,
-      registerMovieBack,
-      callMovieBack,
-      isSeriesOpen,
-      openSeries,
-      closeSeries,
-      isSeriesActive,
-      registerSeriesBack,
-      callSeriesBack,
-      isAnimeOpen,
-      openAnime,
-      closeAnime,
-      isAnimeActive,
-      registerAnimeBack,
-      callAnimeBack,
-      isCartoonOpen,
-      openCartoon,
-      closeCartoon,
-      isCartoonActive,
-      registerCartoonBack,
-      callCartoonBack,
-      isSharatOpen,
-      openSharat,
-      closeSharat,
-      isNoirOpen,
-      openNoir,
-      closeNoir,
-      isCommercialsOpen,
-      openCommercials,
-      closeCommercials,
-      isTvOpen,
-      openTv,
-      closeTv,
-      isTvActive,
-      registerTvBack,
-      callTvBack,
-      isRetroOpen,
-      openRetro,
-      closeRetro,
-      isXpOpen,
-      openXp,
-      closeXp,
-      isMusicOpen,
-      openMusic,
-      closeMusic,
-      isAccountsOpen,
-      openAccounts,
-      closeAccounts,
-      isPortraitOpen,
-      openPortrait,
-      closePortrait,
-      isLiquidGlassOpen,
-      liquidGlassMode,
-      openLiquidGlass,
-      closeLiquidGlass,
-      isArtOpen,
-      artTab,
-      openArt,
-      closeArt,
-      isMagazinesOpen,
-      openMagazines,
-      closeMagazines,
+      theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
+      returnToWelcome, navigateTo, endTransition, nav.transitioning,
+      isGamesOpen, openGames, closeGames, isGameActive, registerGameBack, callGameBack,
+      isMoviesOpen, openMovies, closeMovies, isMovieActive, registerMovieBack, callMovieBack,
+      isSeriesOpen, openSeries, closeSeries, isSeriesActive, registerSeriesBack, callSeriesBack,
+      isAnimeOpen, openAnime, closeAnime, isAnimeActive, registerAnimeBack, callAnimeBack,
+      isCartoonOpen, openCartoon, closeCartoon, isCartoonActive, registerCartoonBack, callCartoonBack,
+      isSharatOpen, openSharat, closeSharat,
+      isNoirOpen, openNoir, closeNoir,
+      isCommercialsOpen, openCommercials, closeCommercials,
+      isTvOpen, openTv, closeTv, isTvActive, registerTvBack, callTvBack,
+      isRetroOpen, openRetro, closeRetro,
+      isXpOpen, openXp, closeXp,
+      isMusicOpen, openMusic, closeMusic,
+      isAccountsOpen, openAccounts, closeAccounts,
+      isPortraitOpen, openPortrait, closePortrait,
+      isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
+      isArtOpen, artTab, setArtTab, openArt, closeArt,
+      isMagazinesOpen, openMagazines, closeMagazines,
     ],
   );
 
@@ -664,4 +629,3 @@ export function useAppContext() {
   }
   return context;
 }
-

@@ -28,6 +28,7 @@ import {
 } from '../../booksAudioService';
 import { useIsTouch } from '../../../../hooks/useMediaQuery';
 import { useBackToClose } from '../../../../hooks/useBackToClose';
+import { parseNlLocation, syncCleanUrl } from '../../../../utils/nlRouter';
 import { GlassTopBar } from '../../shared/GlassTopBar';
 import { FilterControls } from '../../shared/FilterControls';
 import { GenreNav } from '../../shared/GenreNav';
@@ -132,8 +133,41 @@ export const BooksStage: React.FC<BooksStageProps> = ({
     setSelectedBook(null);
   }, []);
 
-  // Bind Android/Mobile hardware Back button to close the book reader first
-  useBackToClose(Boolean(selectedBook), closeBookReader);
+  // Bind Android/Mobile hardware Back button to close the book reader first (above substage priority 15)
+  useBackToClose(Boolean(selectedBook), closeBookReader, {
+    priority: 25,
+    layerId: 'nl-books-reader',
+  });
+
+  const pendingDeepLinkIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = parseNlLocation();
+    if (parsed.page === 'liquidGlass' && parsed.liquidGlassMode === 'books' && parsed.itemId) {
+      pendingDeepLinkIdRef.current = parsed.itemId;
+    }
+  }, []);
+
+  useEffect(() => {
+    const targetId = pendingDeepLinkIdRef.current;
+    if (!targetId || catalog.books.length === 0) return;
+    const matched = catalog.books.find((b) => b.id === targetId);
+    if (matched) {
+      pendingDeepLinkIdRef.current = null;
+      void openBookReader(matched);
+    }
+  }, [catalog.books, openBookReader]);
+
+  useEffect(() => {
+    if (pendingDeepLinkIdRef.current) return;
+    syncCleanUrl(
+      {
+        page: 'liquidGlass',
+        liquidGlassMode: 'books',
+        itemId: selectedBook?.id,
+      },
+      'replace',
+    );
+  }, [selectedBook]);
 
   const openedInitialRef = useRef<string | null>(null);
   useEffect(() => {

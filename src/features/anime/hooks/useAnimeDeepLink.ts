@@ -2,11 +2,12 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Smart Hook: Synchronizes Anime selection & episode number with URL parameters (?view=anime&animeId=...&ep=...)
+ * Synchronizes Anime selection & episode number with clean URL routes (`/NL/anime/:id/e/:ep`).
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { AnimeItem } from '../types/anime.types';
+import { parseNlLocation, syncCleanUrl } from '../../../utils/nlRouter';
 
 export function useAnimeDeepLink({
   selectedAnime,
@@ -17,35 +18,32 @@ export function useAnimeDeepLink({
   selectedEpisode: number;
   onSelectFromUrl: (animeIdParam: string, epParam: number) => void;
 }) {
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const animeIdParam = params.get('animeId');
-      const epParam = Number(params.get('ep')) || 1;
-      if (animeIdParam) {
-        onSelectFromUrl(animeIdParam, Math.max(1, epParam));
-      }
-    } catch {
-      // ignore URL parsing errors
-    }
-  }, [onSelectFromUrl]);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      const url = new URL(window.location.href);
-      if (selectedAnime) {
-        const key = String(selectedAnime.malId || selectedAnime.anilistId || selectedAnime.id);
-        url.searchParams.set('animeId', key);
-        url.searchParams.set('ep', String(selectedEpisode));
-      } else {
-        url.searchParams.delete('animeId');
-        url.searchParams.delete('ep');
+      const parsed = parseNlLocation();
+      if (parsed.page === 'anime' && parsed.itemId) {
+        onSelectFromUrl(parsed.itemId, Math.max(1, parsed.episode || 1));
       }
-      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     } catch {
-      // ignore
+      // ignore URL parsing errors
+    } finally {
+      hydratedRef.current = true;
+    }
+  }, [onSelectFromUrl]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hydratedRef.current) return;
+    if (selectedAnime) {
+      const key = String(selectedAnime.malId || selectedAnime.anilistId || selectedAnime.id);
+      syncCleanUrl(
+        { page: 'anime', itemId: key, episode: selectedEpisode > 0 ? selectedEpisode : undefined },
+        'replace',
+      );
+    } else {
+      syncCleanUrl({ page: 'anime' }, 'replace');
     }
   }, [selectedAnime, selectedEpisode]);
 }

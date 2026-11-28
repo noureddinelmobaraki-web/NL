@@ -5,6 +5,8 @@
 
 import { useCallback, useEffect } from 'react';
 import { useAppContext } from '../../../context/AppContext';
+import { historyLayerManager } from '../../../context/historyLayerManager';
+import { useBackToClose } from '../../../hooks/useBackToClose';
 import { useGamesMusic } from './useGamesMusic';
 
 export interface UseGamesPageLifecycleOptions {
@@ -49,12 +51,23 @@ export function useGamesPageLifecycle({
     };
   }, []);
 
+  // Register active game with centralized Back stack so browser/Android Back returns to game list
+  const closeActiveGame = useCallback(() => setSelectedId(null), [setSelectedId]);
+  useBackToClose(Boolean(selectedId), closeActiveGame, {
+    priority: 25,
+    layerId: 'nl-games-active',
+  });
+
   // Esc: رجوع من لعبة → قائمة، أو إغلاق الصفحة
   const handleEsc = useCallback(
     (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.fullscreenElement) return;
-      if (isTouch && selectedId) setSelectedId(null);
-      else onClose();
+      if (historyLayerManager.hasActiveLayerAbove(25)) return;
+      if (selectedId) {
+        setSelectedId(null);
+      } else if (!isTouch || !selectedId) {
+        onClose();
+      }
     },
     [onClose, isTouch, selectedId, setSelectedId]
   );

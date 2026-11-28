@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { useMusicStore } from './store/musicStore';
 import { useHotkeys } from './hooks/useHotkeys';
 import { useSongDeepLink } from './hooks/useSongDeepLink';
@@ -24,6 +25,11 @@ export default function MusicPage() {
 
   const [isMobile, setIsMobile] = useState(false);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const closeNowPlaying = useCallback(() => setNowPlayingOpen(false), []);
+  useBackToClose(isMobile && nowPlayingOpen, closeNowPlaying, {
+    priority: 25,
+    layerId: 'nl-music-now-playing',
+  });
 
   useEffect(() => {
     // تحديد ما إذا كان الجهاز محمولاً بناءً على عرض الشاشة

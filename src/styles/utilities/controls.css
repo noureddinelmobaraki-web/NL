@@ -183,12 +183,6 @@
   .desktop-only {
     display: none !important;
   }
-
-  /* Bigger tap targets */
-  button {
-    min-height: 44px;
-    min-width: 44px;
-  }
 }
 
 @media (min-width: 768px) {
@@ -203,8 +197,8 @@
 /* Global mobile min touch targets */
 @media (max-width: 767px) {
   /* Global tap targets */
-  button:not([data-no-min]),
-  a[role="button"]:not([data-no-min]) {
+  button:not([data-no-min]):not([data-compact-touch]):not(.nl-dot-btn),
+  a[role="button"]:not([data-no-min]):not([data-compact-touch]):not(.nl-dot-btn) {
     min-height: 44px;
     min-width: 44px;
   }

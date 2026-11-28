@@ -6,6 +6,7 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { getBookArtisticPalette } from '../services/types';
+import { SmartLink } from '../../../components/common/SmartLink';
 
 export interface GlassPosterProps {
   title: string;
@@ -18,6 +19,7 @@ export interface GlassPosterProps {
   fallbackClassName: string;
   onActivate: () => void;
   ariaLabel: string;
+  href?: string;
   children?: React.ReactNode;
 }
 
@@ -32,6 +34,7 @@ export const GlassPoster: React.FC<GlassPosterProps> = ({
   fallbackClassName,
   onActivate,
   ariaLabel,
+  href,
   children,
 }) => {
   const [c1, c2, c3] = getBookArtisticPalette(title + author);
@@ -39,17 +42,30 @@ export const GlassPoster: React.FC<GlassPosterProps> = ({
   return (
     <div
       className={frameClassName}
-      onClick={onActivate}
-      role="button"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onActivate();
-        }
-      }}
+      {...(href
+        ? {}
+        : {
+            onClick: onActivate,
+            role: 'button' as const,
+            tabIndex: 0,
+            'aria-label': ariaLabel,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onActivate();
+              }
+            },
+          })}
     >
+      {href ? (
+        <SmartLink
+          href={href}
+          onNavigate={onActivate}
+          aria-label={ariaLabel}
+          className="absolute inset-0 z-[2] rounded-[inherit]"
+        />
+      ) : null}
+
       {coverUrl ? (
         <img
           src={coverUrl}

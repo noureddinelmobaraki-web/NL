@@ -3,6 +3,7 @@ import { m, AnimatePresence } from 'framer-motion';
 import { Palette, Compass, ChevronDown } from 'lucide-react';
 import type { SwitcherMode, SwitcherDest, SwitcherBranch } from './notch.types';
 import type { Theme } from '../../utils/userPrefs';
+import { SmartLink } from '../common/SmartLink';
 
 const springExpand = {
   type: 'spring' as const,
@@ -86,24 +87,45 @@ function SwitcherPanelBase({ modes, destinations, theme, reduceMotion, isMobile,
             </span>
           </header>
           <div className="notch-cc__dest-grid" role="group" aria-label="Destinations">
-            {destinations.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                role="menuitem"
-                className={`notch-cc__dest-tile ${d.isActive ? 'is-active' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  d.onClick();
-                }}
-                aria-label={d.ariaLabel ?? d.label}
-                title={d.title ?? d.label}
-              >
-                <span className="notch-tile__lum" aria-hidden="true" />
-                <span className="notch-cc__dest-orb">{d.icon}</span>
-                <span className="notch-cc__dest-label">{d.label}</span>
-              </button>
-            ))}
+            {destinations.map((d) =>
+              d.href ? (
+                <SmartLink
+                  key={d.id}
+                  href={d.href}
+                  role="menuitem"
+                  className={`notch-cc__dest-tile no-underline ${d.isActive ? 'is-active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                  }}
+                  onNavigate={() => {
+                    d.onClick();
+                  }}
+                  aria-label={d.ariaLabel ?? d.label}
+                  title={d.title ?? d.label}
+                >
+                  <span className="notch-tile__lum" aria-hidden="true" />
+                  <span className="notch-cc__dest-orb">{d.icon}</span>
+                  <span className="notch-cc__dest-label">{d.label}</span>
+                </SmartLink>
+              ) : (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="menuitem"
+                  className={`notch-cc__dest-tile ${d.isActive ? 'is-active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    d.onClick();
+                  }}
+                  aria-label={d.ariaLabel ?? d.label}
+                  title={d.title ?? d.label}
+                >
+                  <span className="notch-tile__lum" aria-hidden="true" />
+                  <span className="notch-cc__dest-orb">{d.icon}</span>
+                  <span className="notch-cc__dest-label">{d.label}</span>
+                </button>
+              ),
+            )}
           </div>
         </section>
       </div>
@@ -170,21 +192,42 @@ function SwitcherPanelBase({ modes, destinations, theme, reduceMotion, isMobile,
                             </button>
                           );
                         })
-                      : destinations.map((d) => (
-                          <button
-                            key={d.id}
-                            type="button"
-                            role="menuitem"
-                            className={`notch-tree__leaf ${d.isActive ? 'is-active' : ''}`}
-                            onClick={(e) => { e.stopPropagation(); d.onClick(); }}
-                            aria-label={d.ariaLabel ?? d.label}
-                            title={d.title ?? d.label}
-                          >
-                            <span className="notch-tile__lum" aria-hidden="true" />
-                            <span className="notch-tree__ico">{d.icon}</span>
-                            <span className="notch-tree__label">{d.label}</span>
-                          </button>
-                        ))}
+                      : destinations.map((d) =>
+                          d.href ? (
+                            <SmartLink
+                              key={d.id}
+                              href={d.href}
+                              role="menuitem"
+                              className={`notch-tree__leaf no-underline ${d.isActive ? 'is-active' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                              }}
+                              onNavigate={() => {
+                                d.onClick();
+                              }}
+                              aria-label={d.ariaLabel ?? d.label}
+                              title={d.title ?? d.label}
+                            >
+                              <span className="notch-tile__lum" aria-hidden="true" />
+                              <span className="notch-tree__ico">{d.icon}</span>
+                              <span className="notch-tree__label">{d.label}</span>
+                            </SmartLink>
+                          ) : (
+                            <button
+                              key={d.id}
+                              type="button"
+                              role="menuitem"
+                              className={`notch-tree__leaf ${d.isActive ? 'is-active' : ''}`}
+                              onClick={(e) => { e.stopPropagation(); d.onClick(); }}
+                              aria-label={d.ariaLabel ?? d.label}
+                              title={d.title ?? d.label}
+                            >
+                              <span className="notch-tile__lum" aria-hidden="true" />
+                              <span className="notch-tree__ico">{d.icon}</span>
+                              <span className="notch-tree__label">{d.label}</span>
+                            </button>
+                          ),
+                        )}
                   </div>
                 </m.div>
               )}

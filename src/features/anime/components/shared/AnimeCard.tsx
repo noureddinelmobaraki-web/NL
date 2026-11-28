@@ -6,6 +6,8 @@
 import React, { useState } from 'react';
 import { Play, Star, Sparkles } from 'lucide-react';
 import type { AnimeItem } from '../../types/anime.types';
+import { buildNlUrl } from '../../../../utils/nlRouter';
+import { SmartLink } from '../../../../components/common/SmartLink';
 
 interface AnimeCardProps {
   item: AnimeItem;
@@ -22,20 +24,18 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const displayTitle = item.titleAr || item.title;
+  const routeItemId = String(item.malId || item.anilistId || item.id);
+  const cardHref = buildNlUrl({ page: 'anime', itemId: routeItemId });
+  const watchHref = buildNlUrl({ page: 'anime', itemId: routeItemId, watching: true });
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onSelect(item)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(item);
-        }
-      }}
-      className="group relative flex flex-col rounded-2xl overflow-hidden bg-slate-900/65 border border-white/10 hover:border-red-500/45 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-    >
+    <div className="group relative flex flex-col rounded-2xl overflow-hidden bg-slate-900/65 border border-white/10 hover:border-red-500/45 transition-all duration-200 cursor-pointer focus-within:ring-2 focus-within:ring-red-500">
+      <SmartLink
+        href={cardHref}
+        aria-label={displayTitle}
+        onNavigate={() => onSelect(item)}
+        className="absolute inset-0 z-10 rounded-2xl"
+      />
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-slate-950">
         {!imgFailed && item.posterUrl ? (
           <img
@@ -60,17 +60,15 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({
 
         {/* Hover Quick Play Button */}
         {onQuickPlay && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickPlay(item);
-            }}
+          <SmartLink
+            href={watchHref}
+            onClick={(e) => e.stopPropagation()}
+            onNavigate={() => onQuickPlay(item)}
             aria-label={`تشغيل ${displayTitle}`}
-            className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-lg hover:bg-red-500"
+            className="absolute inset-0 z-20 m-auto w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-lg hover:bg-red-500 no-underline"
           >
             <Play size={18} className="fill-current ml-0.5" />
-          </button>
+          </SmartLink>
         )}
 
         {/* Bottom Scrim Info */}

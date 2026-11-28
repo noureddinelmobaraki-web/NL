@@ -1,71 +1,92 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { ImageOff } from 'lucide-react';
 import type { ArtMuseumPiece } from '../types/art.types';
+import { buildNlUrl } from '../../../utils/nlRouter';
+import { SmartLink } from '../../../components/common/SmartLink';
 
 export interface ArtGlassLargeCardProps {
   item: ArtMuseumPiece;
   onSelect: (item: ArtMuseumPiece) => void;
+  priority?: boolean;
 }
 
 /**
- * Displays ONLY the lightweight 400px thumbnail and the title below it.
- * Uses an IntersectionObserver (`rootMargin: '800px 0px'`) to unmount offscreen
- * `<img />` elements and prevent RAM bloat during deep gallery browsing.
+ * Lightweight, memoized museum artwork card inside the virtualized 2-column grid.
+ * Virtualized row mounting/unmounting handles offscreen memory reclamation with zero
+ * per-card IntersectionObservers and zero layout shift.
  */
-export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = ({
-  item,
-  onSelect,
-}) => {
-  const [imgError, setImgError] = useState(false);
-  const [isNearViewport, setIsNearViewport] = useState(true);
-  const cardRef = useRef<HTMLButtonElement | null>(null);
+export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
+  ({ item, onSelect, priority = false }) => {
+    const initialSrc = item.thumbnailUrl || item.imageUrl;
+    const [currentSrc, setCurrentSrc] = useState(initialSrc);
+    const [isLoaded, setIsLoaded] = useState(false);
+    const [hasFailed, setHasFailed] = useState(false);
+    const imgRef = useRef<HTMLImageElement | null>(null);
 
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    useEffect(() => {
+      setCurrentSrc(initialSrc);
+      setHasFailed(false);
+      setIsLoaded(false);
+    }, [item.id, initialSrc]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          setIsNearViewport(entry.isIntersecting);
-        }
-      },
-      { rootMargin: '800px 0px' },
+    useEffect(() => {
+      const img = imgRef.current;
+      if (img && img.complete && img.naturalWidth > 0) {
+        setIsLoaded(true);
+      }
+    }, [currentSrc]);
+
+    const handleError = () => {
+      if (currentSrc !== item.imageUrl && item.imageUrl) {
+        setIsLoaded(false);
+        setCurrentSrc(item.imageUrl);
+        return;
+      }
+      setHasFailed(true);
+    };
+
+    return (
+      <SmartLink
+        href={buildNlUrl({ page: 'art', itemId: item.id })}
+        onNavigate={() => onSelect(item)}
+        className="art-glass-large-card group h-full no-underline"
+        aria-label={item.title}
+      >
+        <div className="art-glass-large-card__frame bg-white/[0.04]">
+          {hasFailed ? (
+            <div
+              className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900/75 to-slate-800/60 text-white/45 px-4 text-center"
+              aria-hidden="true"
+            >
+              <ImageOff className="w-7 h-7 opacity-70" />
+              <span className="text-[11px] font-medium tracking-wide line-clamp-1">
+                {item.sourceLabel}
+              </span>
+            </div>
+          ) : (
+            <img
+              ref={imgRef}
+              src={currentSrc}
+              alt={item.title}
+              loading={priority ? 'eager' : 'lazy'}
+              fetchPriority={priority ? 'high' : 'auto'}
+              decoding="async"
+              onLoad={() => setIsLoaded(true)}
+              onError={handleError}
+              className={`art-glass-large-card__img transition-opacity duration-200 ${
+                isLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+          <span className="lg-main-glass__sheen pointer-events-none" />
+        </div>
+
+        <div className="art-glass-large-card__caption">
+          <h3 className="art-glass-large-card__title">{item.title}</h3>
+        </div>
+      </SmartLink>
     );
+  },
+);
 
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  if (imgError) return null;
-
-  return (
-    <button
-      ref={cardRef}
-      type="button"
-      onClick={() => onSelect(item)}
-      className="art-glass-large-card group"
-      aria-label={item.title}
-    >
-      <div className="art-glass-large-card__frame min-h-[260px]">
-        {isNearViewport ? (
-          <img
-            src={item.thumbnailUrl || item.imageUrl}
-            alt={item.title}
-            loading="lazy"
-            decoding="async"
-            onError={() => setImgError(true)}
-            className="art-glass-large-card__img"
-          />
-        ) : (
-          <div className="w-full h-[260px] bg-white/[0.03]" aria-hidden="true" />
-        )}
-        <span className="lg-main-glass__sheen pointer-events-none" />
-      </div>
-
-      <div className="art-glass-large-card__caption">
-        <h3 className="art-glass-large-card__title">{item.title}</h3>
-      </div>
-    </button>
-  );
-};
+ArtGlassLargeCard.displayName = 'ArtGlassLargeCard';

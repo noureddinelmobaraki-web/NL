@@ -2,57 +2,51 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * useOverlayPageFrame — Shared lifecycle for full-screen overlay pages:
- * body scroll lock + Escape-to-close (guarded) + hardware Back-to-close.
+ * Shared page-frame lifecycle hook for full-screen overlay hubs (Anime, Cartoon, Noir, etc.).
+ * Handles body scroll lock and Escape-key dismissal while respecting active inner layers
+ * registered with `historyLayerManager` so Escape / Back never bypass inner modals or players.
+ *
+ * Top-level browser Back for route pages is owned by `AppContext` via `historyLayerManager`'s
+ * route fallback once the inner layer stack is empty.
  */
+
 import { useEffect, useRef } from 'react';
-import { useBackToClose } from './useBackToClose';
+import { historyLayerManager } from '../context/historyLayerManager';
 
 export interface UseOverlayPageFrameOptions {
   onClose?: () => void;
-  /** Return true when an inner layer (modal/player/lightbox) is open,
-   *  so Escape/Back is left to that layer instead of closing the page. */
+  /** Return true when a nested modal, player, or dialog is open so Esc does not close the outer hub. */
   isInnerLayerOpen?: () => boolean;
-  lockBodyScroll?: boolean;
 }
 
 export function useOverlayPageFrame({
   onClose,
   isInnerLayerOpen,
-  lockBodyScroll = true,
-}: UseOverlayPageFrameOptions) {
+}: UseOverlayPageFrameOptions): void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const innerRef = useRef(isInnerLayerOpen);
-  innerRef.current = isInnerLayerOpen;
+
+  const isInnerOpenRef = useRef(isInnerLayerOpen);
+  isInnerOpenRef.current = isInnerLayerOpen;
 
   useEffect(() => {
-    document.body.classList.add('nl-cinema-active');
-    if (!lockBodyScroll) {
-      return () => {
-        document.body.classList.remove('nl-cinema-active');
-      };
-    }
-    const prev = document.body.style.overflow;
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = prev;
-      document.body.classList.remove('nl-cinema-active');
+      document.body.style.overflow = prevOverflow;
     };
-  }, [lockBodyScroll]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (innerRef.current?.()) return;
-      onCloseRef.current?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useBackToClose(Boolean(onClose), () => {
-    if (innerRef.current?.()) return;
-    onCloseRef.current?.();
-  });
+  useEffect(() => {
+    if (!onCloseRef.current) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.fullscreenElement) return;
+      if (historyLayerManager.hasActiveLayerAbove(10)) return;
+      if (isInnerOpenRef.current?.()) return;
+      onCloseRef.current?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 }

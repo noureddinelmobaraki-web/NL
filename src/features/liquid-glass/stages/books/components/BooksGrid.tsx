@@ -7,6 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { BookOpen, RefreshCw } from 'lucide-react';
 import type { AudiobookItem, BookItem } from '../../../services/types';
 import { getInstantAudiobookMatchForBook } from '../../../booksAudioService';
+import { buildNlUrl } from '../../../../../utils/nlRouter';
 import { BookCard } from './BookCard';
 
 export interface BooksGridProps {
@@ -17,6 +18,7 @@ export interface BooksGridProps {
   savedIds: Set<string>;
   probedAudioMap: Record<string, AudiobookItem>;
   canSwitchToAudiobook: boolean;
+  isMagazine?: boolean;
   onOpenReader: (book: BookItem) => void;
   onToggleBookmark: (book: BookItem, e: React.MouseEvent) => void;
   onSwitchToAudiobook: (book: BookItem, e: React.MouseEvent) => void;
@@ -32,6 +34,7 @@ export const BooksGrid: React.FC<BooksGridProps> = ({
   savedIds,
   probedAudioMap,
   canSwitchToAudiobook,
+  isMagazine = false,
   onOpenReader,
   onToggleBookmark,
   onSwitchToAudiobook,
@@ -116,11 +119,16 @@ export const BooksGrid: React.FC<BooksGridProps> = ({
           const matchedAudio = probedAudioMap[book.id] || instantAudio.matchedAudiobook;
           const hasAudioVersion = Boolean(matchedAudio || instantAudio.hasAudio);
 
+          const cardHref = isMagazine
+            ? buildNlUrl({ page: 'magazines', itemId: book.id })
+            : buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'books', itemId: book.id });
+
           return (
             <BookCard
               key={book.id}
               book={book}
               index={idx}
+              href={cardHref}
               isSaved={savedIds.has(book.id)}
               hasAudioVersion={hasAudioVersion}
               canSwitchToAudiobook={canSwitchToAudiobook}

@@ -783,66 +783,6 @@
   }
 }
 
-.nl-eye-loader-msg {
-  width: min(88vw, 480px);
-  padding: 10px 16px;
-  border-radius: 16px;
-  background:
-    linear-gradient(
-      160deg,
-      rgba(255, 255, 255, 0.08) 0%,
-      rgba(255, 255, 255, 0.02) 100%
-    ),
-    rgba(8, 12, 20, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-  will-change: opacity, transform;
-  animation: nl-eye-msg-fade 0.22s ease-out both;
-}
-
-@keyframes nl-eye-msg-fade {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 6px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.nl-eye-loader-msg__text {
-  margin: 0;
-  direction: rtl;
-  unicode-bidi: plaintext;
-  text-align: center;
-  color: #ffffff;
-  font-weight: 800;
-  font-size: clamp(0.78rem, 1.35vw, 0.92rem);
-  line-height: 1.55;
-  letter-spacing: 0.01em;
-  text-shadow:
-    0 0 8px rgba(255, 255, 255, 0.65),
-    0 0 18px rgba(255, 230, 140, 0.35),
-    0 1px 3px rgba(0, 0, 0, 0.9);
-}
-
-.nl-eye-loader-bdi {
-  direction: ltr;
-  unicode-bidi: isolate;
-  display: inline-block;
-  padding-inline: 2px;
-  font-weight: 800;
-  color: #ffffff;
-}
-
 @media (max-width: 639px) {
   .nl-eye-loader-wrap {
     flex-direction: column-reverse;
@@ -852,16 +792,6 @@
   .nl-eye-loader-wrap .eye-lid {
     transform: scale(0.82);
     margin-block: -12px;
-  }
-
-  .nl-eye-loader-msg {
-    width: min(92vw, 340px);
-    padding: 9px 13px;
-  }
-
-  .nl-eye-loader-msg__text {
-    font-size: clamp(0.82rem, 3.6vw, 0.95rem);
-    line-height: 1.48;
   }
 }
 
@@ -1055,3 +985,56 @@
 .nl-manual-sync button{padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer}
 .nl-manual-sync__time{font-variant-numeric:tabular-nums;min-width:56px;text-align:center}
 
+@media (max-width: 767px) {
+  .nl-hero-dots-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 9999px;
+    background: rgba(15, 18, 28, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+    box-shadow:
+      0 4px 14px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    width: fit-content;
+    max-width: calc(100vw - 32px);
+  }
+
+  .nl-dot-btn {
+    position: relative;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0;
+    height: 6px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    transition:
+      width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 220ms ease,
+      opacity 220ms ease,
+      box-shadow 220ms ease;
+  }
+
+  .nl-dot-btn[data-active="false"] {
+    width: 6px;
+    background: rgba(255, 255, 255, 0.38);
+  }
+
+  .nl-dot-btn[data-active="true"] {
+    width: 20px;
+    background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+  }
+
+  /* Invisible expanded touch target (~28px tall) without inflating the visual dot */
+  .nl-dot-btn::before {
+    content: "";
+    position: absolute;
+    inset: -11px -4px;
+  }
+}

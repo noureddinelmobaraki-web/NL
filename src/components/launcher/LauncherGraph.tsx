@@ -4,7 +4,12 @@ import { useAppContext } from '../../context/AppContext';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 import { useReducedMotion } from '../../motion/tokens';
 import type { Theme } from '../../utils/userPrefs';
-import { ROOTS, type NodeAction, type OpenHandler } from './graph.config';
+import {
+  ROOTS,
+  getUrlForNodeAction,
+  type NodeAction,
+  type OpenHandler,
+} from './graph.config';
 import { introAudioController } from '../../audio/introAudioController';
 import { computeGraph, type Layout, type PlacedNode, type Pt } from './graph.geometry';
 import { useStageSize } from './useStageSize';
@@ -179,7 +184,7 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
   );
 
   const handleNodeClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>, placed: PlacedNode) => {
+    (event: React.MouseEvent<HTMLElement>, placed: PlacedNode) => {
       const { node, level } = placed;
       if (node.children?.length) {
         if (level === 0) {
@@ -265,6 +270,7 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
           <NodePill
             key={placed.node.id}
             placed={placed}
+            href={placed.hasChildren ? null : getUrlForNodeAction(placed.node.action)}
             onClick={handleNodeClick}
             onIntent={handleIntent}
             motionProfile={motionProfile.name}

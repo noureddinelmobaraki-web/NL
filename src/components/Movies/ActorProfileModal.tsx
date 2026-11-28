@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Calendar, MapPin, User, X } from "lucide-react";
 import { AnimatePresence, m } from "framer-motion";
+import { useBackToClose } from "../../hooks/useBackToClose";
 import { GlassVectorIcon } from "../shared/icons";
 import { tmdbLang } from "../../utils/lang";
 import {
@@ -33,6 +34,11 @@ export const ActorProfileModal: React.FC<ActorProfileModalProps> = ({
 }) => {
   const [actorDetails, setActorDetails] = useState<ActorDetails | null>(null);
   const [loadingActor, setLoadingActor] = useState(false);
+
+  useBackToClose(Boolean(selectedActor), onClose, {
+    priority: 25,
+    layerId: "nl-cinema-actor-modal",
+  });
 
   useEffect(() => {
     if (!selectedActor) {

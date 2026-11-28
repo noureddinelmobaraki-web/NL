@@ -12,6 +12,7 @@ import { DualActionPill } from '../../../shared/DualActionPill';
 export interface BookCardProps {
   book: BookItem;
   index: number;
+  href?: string;
   isSaved: boolean;
   hasAudioVersion: boolean;
   canSwitchToAudiobook: boolean;
@@ -23,6 +24,7 @@ export interface BookCardProps {
 export const BookCard: React.FC<BookCardProps> = ({
   book,
   index,
+  href,
   isSaved,
   hasAudioVersion,
   canSwitchToAudiobook,
@@ -46,11 +48,12 @@ export const BookCard: React.FC<BookCardProps> = ({
         fallbackClassName="lg-book-poster-fallback"
         onActivate={() => onOpenReader(book)}
         ariaLabel={`Read ${book.title}`}
+        href={href}
       >
         <button
           type="button"
           onClick={(e) => onToggleBookmark(book, e)}
-          className={`lg-glass-pill lg-poster-float-badge ${
+          className={`lg-glass-pill lg-poster-float-badge relative z-10 ${
             isSaved ? 'lg-poster-float-badge--saved' : ''
           }`}
           aria-label={isSaved ? 'Remove bookmark' : 'Save book'}

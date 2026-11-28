@@ -621,6 +621,7 @@ export function MoviesPage({
     setSelectedSeason,
     selectedEpisode,
     setSelectedEpisode,
+    isWatchingInGallery,
     deepLinkSeRef,
     preselectedProgressItemIdRef,
     autoStartWatchRef,

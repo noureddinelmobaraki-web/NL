@@ -4,6 +4,9 @@
  */
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { createPortal } from "react-dom";
+import { useMediaQuery } from "../../../hooks/useMediaQuery";
+import { useBackToClose } from "../../../hooks/useBackToClose";
 import {
   X,
   Volume2,
@@ -242,6 +245,24 @@ export function CinemaPlayerStage({
   const lastTapLeftRef = useRef(0);
   const lastTapRightRef = useRef(0);
   const liveClockTime = useClockTime(250);
+  const isMobileViewport = useMediaQuery("(max-width: 767px)");
+
+  // Level 4 Back (priority 40): Close in-player sheets/popovers/menus before exiting playback
+  useBackToClose(
+    isWatchingInGallery && isServerPopoverOpen,
+    () => setIsServerPopoverOpen(false),
+    { priority: 40, layerId: "nl-cinema-server-sheet" },
+  );
+  useBackToClose(
+    isWatchingInGallery && isEpisodesDrawerOpen,
+    () => setIsEpisodesDrawerOpen(false),
+    { priority: 40, layerId: "nl-cinema-episodes-sheet" },
+  );
+  useBackToClose(
+    isWatchingInGallery && isSubtitleMenuOpen,
+    () => setIsSubtitleMenuOpen(false),
+    { priority: 40, layerId: "nl-cinema-subtitle-menu" },
+  );
 
   useEffect(() => {
     const bucketStart = Math.floor((Math.max(1, selectedEpisode) - 1) / 50) * 50 + 1;
@@ -249,10 +270,24 @@ export function CinemaPlayerStage({
   }, [selectedEpisode, selectedSeason]);
 
   useEffect(() => {
-    if (!isControlsVisible && !isEpisodesDrawerOpen) {
+    if (!isMobileViewport && !isControlsVisible && !isEpisodesDrawerOpen) {
       setIsServerPopoverOpen(false);
     }
-  }, [isControlsVisible, isEpisodesDrawerOpen]);
+  }, [isMobileViewport, isControlsVisible, isEpisodesDrawerOpen]);
+
+  useEffect(() => {
+    if (!isMobileViewport || (!isServerPopoverOpen && !isEpisodesDrawerOpen)) {
+      return;
+    }
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsServerPopoverOpen(false);
+        setIsEpisodesDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isMobileViewport, isServerPopoverOpen, isEpisodesDrawerOpen]);
 
   const hasNextEpisode =
     detailedItem.mediaType === "tv" &&
@@ -493,7 +528,7 @@ export function CinemaPlayerStage({
               onClick={(e) => e.stopPropagation()}
               onMouseMove={bumpControlsVisibility}
               className={`absolute top-0 inset-x-0 z-30 px-3 sm:px-5 py-2.5 sm:py-3.5 max-md:px-2 max-md:py-2 max-md:gap-1.5 flex items-center justify-between gap-2 bg-gradient-to-b from-black/85 via-black/45 to-transparent transition-all duration-300 ${
-                isControlsVisible || isEpisodesDrawerOpen
+                isControlsVisible || isEpisodesDrawerOpen || isServerPopoverOpen
                   ? "opacity-100 translate-y-0 pointer-events-auto"
                   : "opacity-0 -translate-y-3 pointer-events-none"
               }`}
@@ -532,7 +567,7 @@ export function CinemaPlayerStage({
                       <ChevronDown size={12} className="opacity-75" />
                     </button>
 
-                    {isServerPopoverOpen && (
+                    {!isMobileViewport && isServerPopoverOpen && (
                       <div className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 max-h-[65dvh] sm:max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] sm:z-50 flex flex-col gap-2">
                         {animeAudioMode && onChangeAnimeAudioMode && (
                           <div className="flex items-center justify-between gap-1 rounded-xl bg-white/5 border border-white/15 p-1">
@@ -745,7 +780,7 @@ export function CinemaPlayerStage({
             </div>
 
             {/* Internal Right-Hand Slide-Over Episodes Drawer */}
-            {detailedItem.mediaType === "tv" && isEpisodesDrawerOpen && (
+            {!isMobileViewport && detailedItem.mediaType === "tv" && isEpisodesDrawerOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="fixed sm:absolute inset-y-0 right-0 z-[10600] sm:z-40 w-[86vw] max-w-xs sm:w-80 bg-slate-950/92 backdrop-blur-2xl border-l border-white/15 p-3.5 flex flex-col gap-3 shadow-2xl overflow-y-auto"
@@ -1687,6 +1722,323 @@ export function CinemaPlayerStage({
           )}
         </div>
       )}
+
+      {/* Mobile-Only (< 768px) Portaled Server Bottom Sheet */}
+      {typeof document !== "undefined" &&
+        isWatchingInGallery &&
+        activeGallerySource &&
+        isMobileViewport &&
+        isServerPopoverOpen &&
+        detailPlaySources.length > 0 &&
+        createPortal(
+          <div
+            onClick={() => setIsServerPopoverOpen(false)}
+            className="fixed inset-0 z-[10900] bg-black/70 backdrop-blur-sm flex items-end justify-center"
+            dir="ltr"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={currentLang === "ar" ? "اختر السيرفر" : "Select Server"}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[78dvh] rounded-t-3xl bg-slate-950/96 border-t border-white/20 shadow-2xl flex flex-col overflow-hidden pb-[max(16px,env(safe-area-inset-bottom))]"
+            >
+              <div className="w-10 h-1 rounded-full bg-white/30 mx-auto mt-2.5 mb-1 shrink-0" />
+
+              <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-slate-950/95 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Server size={16} className="text-rose-400 shrink-0" />
+                  <span className="text-sm font-black text-white truncate">
+                    {currentLang === "ar" ? "اختر السيرفر" : "Select Server"}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-white/10 text-white/80 tabular-nums shrink-0">
+                    {detailPlaySources.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsServerPopoverOpen(false)}
+                  aria-label={t("movies.close")}
+                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-2">
+                {animeAudioMode && onChangeAnimeAudioMode && (
+                  <div className="flex items-center justify-between gap-1.5 rounded-2xl bg-white/5 border border-white/15 p-1.5 mb-1">
+                    <button
+                      type="button"
+                      onClick={() => onChangeAnimeAudioMode("sub")}
+                      className={`flex-1 min-h-[44px] py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                        animeAudioMode === "sub"
+                          ? "bg-sky-500 text-white shadow"
+                          : "text-white/75 hover:text-white"
+                      }`}
+                    >
+                      SUB مترجم
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeAnimeAudioMode("dub")}
+                      className={`flex-1 min-h-[44px] py-2 rounded-xl text-xs font-black transition cursor-pointer ${
+                        animeAudioMode === "dub"
+                          ? "bg-amber-500 text-slate-950 shadow"
+                          : "text-white/75 hover:text-white"
+                      }`}
+                    >
+                      DUB مدبلج
+                    </button>
+                  </div>
+                )}
+
+                {detailPlaySources.map((srv, idx) => {
+                  const isCurrent = idx === activeGalleryServerIdx;
+                  return (
+                    <button
+                      key={`mobile-srv-${srv.id}`}
+                      type="button"
+                      onClick={() => {
+                        setIsServerPopoverOpen(false);
+                        if (idx !== activeGalleryServerIdx) {
+                          setWorkerBridgeSubtitles([]);
+                          startGalleryWatchSession(idx);
+                        }
+                      }}
+                      className={`w-full min-h-[48px] px-4 py-3 rounded-2xl text-sm font-extrabold text-start flex items-center justify-between gap-3 transition cursor-pointer ${
+                        isCurrent
+                          ? "bg-rose-600/85 text-white border border-rose-400/60 shadow"
+                          : "bg-white/6 hover:bg-white/12 text-white/85 hover:text-white border border-white/10"
+                      }`}
+                    >
+                      <span className="truncate">{srv.label}</span>
+                      {isCurrent && (
+                        <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
+                          Active
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Mobile-Only (< 768px) Portaled Seasons & Episodes Bottom Sheet */}
+      {typeof document !== "undefined" &&
+        isWatchingInGallery &&
+        activeGallerySource &&
+        isMobileViewport &&
+        detailedItem.mediaType === "tv" &&
+        isEpisodesDrawerOpen &&
+        createPortal(
+          <div
+            onClick={() => setIsEpisodesDrawerOpen(false)}
+            className="fixed inset-0 z-[10900] bg-black/70 backdrop-blur-sm flex items-end justify-center"
+            dir="ltr"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${t("movies.meta.seasons")} & ${t("movies.meta.episodes")}`}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-h-[82dvh] rounded-t-3xl bg-slate-950/96 border-t border-white/20 shadow-2xl flex flex-col overflow-hidden pb-[max(16px,env(safe-area-inset-bottom))]"
+            >
+              <div className="w-10 h-1 rounded-full bg-white/30 mx-auto mt-2.5 mb-1 shrink-0" />
+
+              <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-slate-950/95 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Tv size={16} className="text-rose-400 shrink-0" />
+                  <span className="text-sm font-black text-white truncate">
+                    {t("movies.meta.seasons")} & {t("movies.meta.episodes")}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEpisodesDrawerOpen(false)}
+                  aria-label={t("movies.close")}
+                  className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto overscroll-contain px-4 py-3 flex flex-col gap-3">
+                {/* Season Pills */}
+                <div className="flex flex-wrap gap-2">
+                  {Array.from(
+                    { length: Math.max(1, Math.min(30, detailedItem.seasons || 1)) },
+                    (_, idx) => idx + 1,
+                  ).map((seasonNum) => {
+                    const isSeasonActive =
+                      !isFullSeasonEmbed && selectedSeason === seasonNum;
+                    return (
+                      <button
+                        key={`mobile-sheet-season-${seasonNum}`}
+                        type="button"
+                        onClick={() => {
+                          setIsFullSeasonEmbed(false);
+                          setSelectedSeason(seasonNum);
+                          setSelectedEpisode(1);
+                          setDetailServersOpen(true);
+                          startGalleryWatchSession();
+                        }}
+                        className={`lg-cinema-tv-pill min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition-all ${
+                          isSeasonActive
+                            ? "lg-cinema-tv-pill--active"
+                            : "text-white/80 hover:text-white"
+                        }`}
+                      >
+                        S{seasonNum}
+                      </button>
+                    );
+                  })}
+
+                  {(detailedItem.hub || hub) === "movies" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFullSeasonEmbed((prev) => !prev);
+                        setDetailServersOpen(true);
+                        startGalleryWatchSession();
+                      }}
+                      className={`lg-cinema-tv-pill min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                        isFullSeasonEmbed
+                          ? "lg-cinema-tv-pill--active"
+                          : "text-amber-200/90 hover:text-amber-100"
+                      }`}
+                    >
+                      <Layers size={12} />
+                      <span>Full</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* 50-Episode Range Pills + Quick-Jump Form */}
+                {!isFullSeasonEmbed && seasonEpisodes.length > 1 && (
+                  <div className="flex flex-col gap-2.5 border-y border-white/10 py-2.5">
+                    {seasonEpisodes.length > 50 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {Array.from(
+                          { length: Math.ceil(seasonEpisodes.length / 50) },
+                          (_, chunkIdx) => {
+                            const start = chunkIdx * 50 + 1;
+                            const end = Math.min(
+                              seasonEpisodes.length,
+                              (chunkIdx + 1) * 50,
+                            );
+                            const isRangeActive = episodeRangeStart === start;
+                            return (
+                              <button
+                                key={`mobile-sheet-range-${start}-${end}`}
+                                type="button"
+                                onClick={() => setEpisodeRangeStart(start)}
+                                className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-extrabold cursor-pointer ${
+                                  isRangeActive
+                                    ? "bg-rose-600 text-white"
+                                    : "bg-white/10 text-white/80 hover:bg-white/15"
+                                }`}
+                              >
+                                {start}–{end}
+                              </button>
+                            );
+                          },
+                        )}
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const num = parseInt(episodeJumpInput.trim(), 10);
+                        if (!Number.isNaN(num) && num >= 1) {
+                          const clamped = Math.min(
+                            Math.max(1, num),
+                            Math.max(seasonEpisodes.length, num),
+                          );
+                          setIsFullSeasonEmbed(false);
+                          setSelectedEpisode(clamped);
+                          setDetailServersOpen(true);
+                          startGalleryWatchSession();
+                          setEpisodeJumpInput("");
+                          setIsEpisodesDrawerOpen(false);
+                        }
+                      }}
+                      className="flex items-center gap-2"
+                    >
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1500, seasonEpisodes.length)}
+                        value={episodeJumpInput}
+                        onChange={(e) => setEpisodeJumpInput(e.target.value)}
+                        placeholder={currentLang === "ar" ? "رقم الحلقة #" : "Jump to Ep #"}
+                        className="flex-1 min-h-[44px] px-3.5 py-2 rounded-2xl bg-black/55 border border-white/25 text-sm text-white placeholder:text-white/50 focus:outline-none focus:border-rose-400 tabular-nums"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[44px] px-5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-sm font-extrabold text-white cursor-pointer shrink-0"
+                      >
+                        Go
+                      </button>
+                    </form>
+                  </div>
+                )}
+
+                {/* Episode List */}
+                {!isFullSeasonEmbed && (
+                  <div className="flex flex-col gap-2">
+                    {loadingSeasonEpisodes && seasonEpisodes.length === 0 ? (
+                      <span className="text-sm text-white/60 font-bold py-6 text-center">
+                        {t("movies.meta.loading")}
+                      </span>
+                    ) : (
+                      (seasonEpisodes.length > 50
+                        ? seasonEpisodes.slice(
+                            episodeRangeStart - 1,
+                            episodeRangeStart - 1 + 50,
+                          )
+                        : seasonEpisodes
+                      ).map((ep) => {
+                        const isEpActive = selectedEpisode === ep.episode_number;
+                        return (
+                          <button
+                            key={`mobile-sheet-ep-${selectedSeason}-${ep.episode_number}`}
+                            type="button"
+                            onClick={() => {
+                              setIsFullSeasonEmbed(false);
+                              setSelectedEpisode(ep.episode_number);
+                              setDetailServersOpen(true);
+                              startGalleryWatchSession();
+                              setIsEpisodesDrawerOpen(false);
+                            }}
+                            className={`w-full min-h-[48px] px-4 py-3 rounded-2xl text-sm font-bold text-start transition cursor-pointer flex items-center justify-between gap-3 ${
+                              isEpActive
+                                ? "bg-rose-600/85 text-white border border-rose-400/60 shadow"
+                                : "bg-white/6 hover:bg-white/12 text-white/85 hover:text-white border border-white/10"
+                            }`}
+                          >
+                            <span className="truncate">
+                              <strong className="me-1.5">E{ep.episode_number}</strong>
+                              {ep.name}
+                            </span>
+                            {isEpActive && (
+                              <Play size={13} className="fill-current shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

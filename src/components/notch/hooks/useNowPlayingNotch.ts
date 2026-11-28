@@ -9,26 +9,34 @@ import type { NotchTransport } from "../notch.types";
 
 const STICKY_PAUSED_MS = 25_000;
 
+const DYNAMIC_ISLAND_ALLOWED_SOURCES = new Set<string>([
+  'song',  // NL Music & My Songs
+  'album', // OG Albums (Cloudflare R2)
+]);
+
 /**
- * Universal Audio Sensor for NotchIsland:
- * - Senses ANY active publisher on `nowPlayingBus` (songs, albums, audiobooks, profile theme songs, etc.).
+ * Music-Only Audio Sensor for NotchIsland:
+ * - Strictly surfaces real user-played music from OG Albums ('album'), NL Music ('song'), and My Songs ('song').
+ * - Ignores page background/ambient audio channels, downloads, and Art Lightbox ambient soundtracks.
  * - Supports a 25-second sticky-paused window when playback transitions from playing -> paused
  *   so the user can resume directly from the Dynamic Island pill.
  * - Collapses immediately to `orb` when `onStop` is clicked or `nowPlayingBus.clear()` is called.
  */
 export function useNowPlayingNotch(): NotchTransport | null {
   const np = useNowPlayingState();
+  const allowedNp =
+    np && DYNAMIC_ISLAND_ALLOWED_SOURCES.has(np.source) ? np : null;
   const [stickyPaused, setStickyPaused] = useState<NowPlayingState | null>(null);
   const wasPlayingRef = useRef(false);
 
   useEffect(() => {
-    if (!np) {
+    if (!allowedNp) {
       wasPlayingRef.current = false;
       setStickyPaused(null);
       return undefined;
     }
 
-    if (np.isPlaying) {
+    if (allowedNp.isPlaying) {
       wasPlayingRef.current = true;
       setStickyPaused(null);
       return undefined;
@@ -36,7 +44,7 @@ export function useNowPlayingNotch(): NotchTransport | null {
 
     // Transitioned from playing -> paused while still on the bus
     if (wasPlayingRef.current) {
-      setStickyPaused(np);
+      setStickyPaused(allowedNp);
       const timer = window.setTimeout(() => {
         setStickyPaused(null);
         wasPlayingRef.current = false;
@@ -45,19 +53,16 @@ export function useNowPlayingNotch(): NotchTransport | null {
     }
 
     return undefined;
-  }, [np]);
+  }, [allowedNp]);
 
-  const activeState =
-    np?.source === "download"
-      ? null
-      : np?.isPlaying
-        ? np
-        : stickyPaused && np
-          ? np
-          : null;
+  const activeState = allowedNp?.isPlaying
+    ? allowedNp
+    : stickyPaused && allowedNp
+      ? allowedNp
+      : null;
 
   return useMemo<NotchTransport | null>(() => {
-    if (!activeState || activeState.source === "download") return null;
+    if (!activeState) return null;
     const c = activeState.controls;
     const hasControls = !!c;
     const source = activeState.source;

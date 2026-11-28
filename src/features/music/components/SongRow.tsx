@@ -4,6 +4,8 @@ import { Track } from '../engine/types';
 import { useMusicStore } from '../store/musicStore';
 import { shareSong } from '../data/shareSong';
 import { prefetchAudio } from '../data/audioPrefetch';
+import { buildNlUrl } from '../../../utils/nlRouter';
+import { SmartLink } from '../../../components/common/SmartLink';
 import styles from '../music.module.css';
 
 interface SongRowProps {
@@ -33,13 +35,6 @@ export function SongRow({
   const handleActivate = () => {
     if (selectable) onToggleSelect?.(song.id);
     else onPlay(song.id);
-  };
-
-  const handleRowKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      handleActivate();
-    }
   };
 
   const handleShareClick = async (e: React.MouseEvent) => {
@@ -79,14 +74,12 @@ export function SongRow({
             <Check size={14} />
           </button>
         )}
-        <div
-          role="button"
-          tabIndex={0}
+        <SmartLink
+          href={buildNlUrl({ page: 'music', itemId: song.id })}
           aria-label={`Play ${song.title} by ${song.artist}`}
-          onClick={handleActivate}
-          onKeyDown={handleRowKeyDown}
+          onNavigate={handleActivate}
           onFocus={() => prefetchAudio(song.src)}
-          className="flex-grow overflow-hidden px-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A] rounded-lg"
+          className="flex-grow overflow-hidden px-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A] rounded-lg block no-underline"
         >
           <div className="flex items-center gap-2">
             {isSelected && <Activity size={16} className="text-[#34E89E] shrink-0 animate-pulse" />}
@@ -98,7 +91,7 @@ export function SongRow({
             )}
           </div>
           <p className={`text-xs truncate ${isSelected ? 'text-slate-700' : 'text-slate-600'}`}>{song.artist}</p>
-        </div>
+        </SmartLink>
         <div className="flex items-center gap-2 pr-2 shrink-0">
           <button
             type="button"

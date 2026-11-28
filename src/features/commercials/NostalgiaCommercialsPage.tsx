@@ -9,6 +9,9 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
+import { useBackToClose } from '../../hooks/useBackToClose';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import type { CinemaItem } from '../../components/Movies/moviesDataClient';
 import { MovieRow } from '../../components/Movies/MovieGridComponents';
 import { useVirtualizedShelves } from '../../hooks/useVirtualizedShelves';
@@ -113,10 +116,69 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
     return '';
   }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (onClose) onClose();
     else navigateTo('home');
-  };
+  }, [onClose, navigateTo]);
+
+  const closeActiveClip = useCallback(() => {
+    setPlaylistQueue([]);
+  }, []);
+
+  useBackToClose(Boolean(activeClip), closeActiveClip, {
+    priority: 25,
+    layerId: 'nl-commercials-player',
+  });
+
+  useOverlayPageFrame({
+    onClose: handleClose,
+    isInnerLayerOpen: () => Boolean(activeClip),
+  });
+
+  // Escape closes active commercial player first
+  useEffect(() => {
+    if (!activeClip) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeActiveClip();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeClip, closeActiveClip]);
+
+  // Hydrate deep-linked commercial (/NL/commercials/:id) once shelves load
+  const pendingCommercialIdRef = useRef<string | null>(
+    (() => {
+      const parsed = parseNlLocation();
+      return parsed.page === 'commercials' && parsed.itemId ? parsed.itemId : null;
+    })(),
+  );
+
+  useEffect(() => {
+    const targetId = pendingCommercialIdRef.current;
+    if (!targetId || shelves.length === 0) return;
+    for (const shelf of shelves) {
+      const hit = shelf.items.find(
+        (it) => String(it.id) === targetId || it.archiveIds?.includes(targetId),
+      );
+      if (hit) {
+        pendingCommercialIdRef.current = null;
+        void startPlaylistFromShelf(hit, shelf.items);
+        return;
+      }
+    }
+  }, [shelves, startPlaylistFromShelf]);
+
+  useEffect(() => {
+    if (pendingCommercialIdRef.current) return;
+    if (activeClip) {
+      syncCleanUrl({ page: 'commercials', itemId: String(activeClip.id) }, 'replace');
+    } else {
+      syncCleanUrl({ page: 'commercials' }, 'replace');
+    }
+  }, [activeClip]);
 
   return (
     <div

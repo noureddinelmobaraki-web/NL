@@ -1,6 +1,8 @@
 import { m } from 'framer-motion';
 import { Monitor, Joystick, Gamepad2, LucideIcon } from 'lucide-react';
 import { LeafItem } from './launcher.config';
+import { getUrlForOpenHandler } from './graph.config';
+import { isModifiedClick, buildNlUrl } from '../../utils/nlRouter';
 import { spring, stagger } from '../../motion/tokens';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 
@@ -54,6 +56,35 @@ export function CategoryCluster({ label, tagline, items, onItemClick }: Category
       <div className="nl-launcher-tiles-grid bg-black/20 p-4 border border-t-0 border-white/10 rounded-b-2xl shadow-inner w-full">
         {items.map((item) => {
           const IconComponent = iconMap[item.icon] || Monitor;
+          const href =
+            item.action.kind === 'open'
+              ? getUrlForOpenHandler(item.action.handler)
+              : item.action.kind === 'me'
+                ? buildNlUrl({ page: 'home' })
+                : null;
+          if (href) {
+            return (
+              <m.a
+                key={item.id}
+                href={href}
+                variants={itemVariants}
+                whileHover={{ translateY: -4, scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={(e) => {
+                  if (isModifiedClick(e)) return;
+                  e.preventDefault();
+                  setGenieOriginFromElement(e.currentTarget);
+                  onItemClick(e as unknown as React.MouseEvent<HTMLButtonElement>, item);
+                }}
+                className="nl-launcher-tile nl-launcher-glass hover:bg-white/15 no-underline"
+              >
+                <div className="nl-launcher-tile-icon">
+                  <IconComponent size={24} />
+                </div>
+                <span>{item.label}</span>
+              </m.a>
+            );
+          }
           return (
             <m.button
               key={item.id}
