@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Play, Star, Sparkles } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Play, Star, Sparkles } from 'lucide-react';
 import type { AnimeItem } from '../../types/anime.types';
 import { buildNlUrl } from '../../../../utils/nlRouter';
 import { SmartLink } from '../../../../components/common/SmartLink';
@@ -13,6 +13,8 @@ interface AnimeCardProps {
   item: AnimeItem;
   onSelect: (item: AnimeItem) => void;
   onQuickPlay?: (item: AnimeItem) => void;
+  isWatchlisted?: boolean;
+  onToggleWatchlist?: (item: AnimeItem) => void;
   compact?: boolean;
 }
 
@@ -20,6 +22,8 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({
   item,
   onSelect,
   onQuickPlay,
+  isWatchlisted = false,
+  onToggleWatchlist,
   compact = false,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -57,6 +61,32 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+
+        {onToggleWatchlist && (
+          <button
+            type="button"
+            data-compact-touch="true"
+            data-no-min="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onToggleWatchlist(item);
+            }}
+            aria-pressed={isWatchlisted}
+            aria-label={isWatchlisted ? 'Remove from watchlist' : 'Add to watchlist'}
+            className={`absolute top-2 right-2 z-30 w-7 h-7 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
+              isWatchlisted
+                ? 'bg-amber-500/80 border-amber-300/75 text-white opacity-100'
+                : 'bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+            }`}
+          >
+            {isWatchlisted ? (
+              <BookmarkCheck size={13} strokeWidth={2.3} />
+            ) : (
+              <Bookmark size={13} strokeWidth={2.1} />
+            )}
+          </button>
+        )}
 
         {/* Hover Quick Play Button */}
         {onQuickPlay && (

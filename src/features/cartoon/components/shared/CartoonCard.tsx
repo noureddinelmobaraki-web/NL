@@ -4,18 +4,22 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Play, Star, Tv } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Play, Star, Tv } from 'lucide-react';
 import type { CartoonSeriesItem } from '../../types/cartoon.types';
 
 interface CartoonCardProps {
   item: CartoonSeriesItem;
   onSelect: (item: CartoonSeriesItem) => void;
+  isWatchlisted?: boolean;
+  onToggleWatchlist?: (item: CartoonSeriesItem) => void;
   compact?: boolean;
 }
 
 export const CartoonCard: React.FC<CartoonCardProps> = ({
   item,
   onSelect,
+  isWatchlisted = false,
+  onToggleWatchlist,
   compact = false,
 }) => {
   const [imgSrc, setImgSrc] = useState<string>(item.posterUrl);
@@ -75,6 +79,32 @@ export const CartoonCard: React.FC<CartoonCardProps> = ({
         )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
+
+        {onToggleWatchlist && (
+          <button
+            type="button"
+            data-compact-touch="true"
+            data-no-min="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onToggleWatchlist(item);
+            }}
+            aria-pressed={isWatchlisted}
+            aria-label={isWatchlisted ? 'إزالة من قائمة المشاهدة' : 'إضافة لقائمة المشاهدة'}
+            className={`absolute top-2 right-2 z-30 w-7 h-7 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
+              isWatchlisted
+                ? 'bg-amber-500/80 border-amber-300/75 text-white opacity-100'
+                : 'bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+            }`}
+          >
+            {isWatchlisted ? (
+              <BookmarkCheck size={13} strokeWidth={2.3} />
+            ) : (
+              <Bookmark size={13} strokeWidth={2.1} />
+            )}
+          </button>
+        )}
 
         {/* Hover Play Trigger */}
         <div className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-amber-500/95 text-slate-950 flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-lg">

@@ -39,7 +39,7 @@ function relativeTime(iso: string): string {
   }
 }
 
-const POLL_MS = 45000;
+const POLL_MS = 90_000;
 
 export function useInboxNotifications() {
   const auth = useAuthOptional();
@@ -105,14 +105,50 @@ export function useInboxNotifications() {
   }, [user]);
 
   useEffect(() => {
-    void load();
-    if (!user) return;
-    const onFocus = () => { void load(); };
-    window.addEventListener('focus', onFocus);
-    const id = window.setInterval(() => { void load(); }, POLL_MS);
+    if (!user) {
+      void load();
+      return;
+    }
+
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      void load();
+    }
+
+    let intervalId: number | null = null;
+
+    const startPolling = () => {
+      if (intervalId !== null) return;
+      intervalId = window.setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          void load();
+        }
+      }, POLL_MS);
+    };
+
+    const stopPolling = () => {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    };
+
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startPolling();
+    }
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void load();
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      window.removeEventListener('focus', onFocus);
-      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopPolling();
     };
   }, [user, load]);
 

@@ -582,6 +582,21 @@ export function MoviesPage({
       t,
       isFavoriteFn: (id: number, mediaType: "movie" | "tv") =>
         has(id, mediaType, "favorite"),
+      isWatchlistedFn: user
+        ? (id: number, mediaType: "movie" | "tv") =>
+            has(id, mediaType, "watchlist")
+        : undefined,
+      onToggleWatchlist: user
+        ? (item: CinemaItem) => {
+            void toggle(
+              item.id,
+              item.mediaType,
+              "watchlist",
+              item.title,
+              item.posterPath,
+            );
+          }
+        : undefined,
     }),
     [
       isTouch,
@@ -592,6 +607,8 @@ export function MoviesPage({
       handleQuickWatch,
       t,
       has,
+      user,
+      toggle,
     ],
   );
 
@@ -1075,6 +1092,7 @@ export function MoviesPage({
                       item={item}
                       {...rowProps}
                       isFavorite={rowProps.isFavoriteFn?.(item.id, item.mediaType)}
+                      isWatchlisted={rowProps.isWatchlistedFn?.(item.id, item.mediaType)}
                     />
                   </div>
                 ))}

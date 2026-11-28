@@ -1,38 +1,71 @@
 import { supabase } from './supabase';
 
 /**
- * Interval between keep-alive pings (4 minutes).
- * Supabase closes idle realtime connections after ~5 minutes.
+ * Conservative keep-alive interval (5 minutes).
+ * Pauses completely while the tab is hidden to minimize Supabase Free Tier egress.
  */
-const KEEPALIVE_INTERVAL_MS = 4 * 60 * 1000;
+const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
+let visibilityHandler: (() => void) | null = null;
+let active = false;
 
-/** Sends a lightweight SELECT to keep the Supabase connection alive. */
+/** Sends a lightweight SELECT to keep the Supabase connection alive only while visible. */
 async function ping(): Promise<void> {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
   try {
-    // Cheapest possible query — selects nothing meaningful
     await supabase.from('profiles').select('id').limit(1).maybeSingle();
   } catch {
     // Silently ignore — keep-alive failures are non-critical
   }
 }
 
+function scheduleInterval(): void {
+  if (intervalId !== null) return;
+  intervalId = setInterval(() => {
+    void ping();
+  }, KEEPALIVE_INTERVAL_MS);
+}
+
+function clearScheduledInterval(): void {
+  if (intervalId === null) return;
+  clearInterval(intervalId);
+  intervalId = null;
+}
+
 /**
  * Start the keep-alive loop. Call this once when the user is authenticated.
- * Stops automatically when `stop()` is called.
+ * Automatically pauses while the document is hidden and stops when `stopKeepAlive()` is called.
  */
 export function startKeepAlive(): void {
-  if (intervalId !== null) return; // already running
-  intervalId = setInterval(ping, KEEPALIVE_INTERVAL_MS);
+  if (active) return;
+  active = true;
+
+  if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+    scheduleInterval();
+  }
+
+  if (typeof document !== 'undefined' && !visibilityHandler) {
+    visibilityHandler = () => {
+      if (!active) return;
+      if (document.visibilityState === 'visible') {
+        scheduleInterval();
+      } else {
+        clearScheduledInterval();
+      }
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+  }
 }
 
 /**
  * Stop the keep-alive loop. Call this when the user signs out.
  */
 export function stopKeepAlive(): void {
-  if (intervalId === null) return;
-  clearInterval(intervalId);
-  intervalId = null;
+  active = false;
+  clearScheduledInterval();
+  if (typeof document !== 'undefined' && visibilityHandler) {
+    document.removeEventListener('visibilitychange', visibilityHandler);
+    visibilityHandler = null;
+  }
 }

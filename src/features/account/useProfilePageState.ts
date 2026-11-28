@@ -88,10 +88,42 @@ export function useProfilePageState() {
 
   useEffect(() => {
     if (!user) return;
-    void fetchUnreadCount();
-    const t = setInterval(fetchUnreadCount, 30000);
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      void fetchUnreadCount();
+    }
+
+    let timerId: ReturnType<typeof setInterval> | null = null;
+    const startPolling = () => {
+      if (timerId !== null) return;
+      timerId = setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+          void fetchUnreadCount();
+        }
+      }, 90_000);
+    };
+    const stopPolling = () => {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      startPolling();
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchUnreadCount();
+        startPolling();
+      } else {
+        stopPolling();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopPolling();
     };
   }, [user, fetchUnreadCount]);
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import type { CinemaHubId } from '../cinema/progress/progressStore';
@@ -6,182 +6,245 @@ import type { CinemaHubId } from '../cinema/progress/progressStore';
 export type MovieStatus = 'favorite' | 'watched' | 'watchlist';
 
 export interface MovieItemRecord {
-  tmdb_id:     number;
-  media_type:  'movie' | 'tv';
-  status:      MovieStatus;
-  title:       string;
+  tmdb_id: number;
+  media_type: 'movie' | 'tv';
+  status: MovieStatus;
+  title: string;
   poster_path: string;
+  hub?: CinemaHubId;
 }
 
 type ItemKey = string; // ${tmdb_id}::${media_type}::${status}
+
+type HubListener = (records: MovieItemRecord[]) => void;
+
+const inFlightRequests = new Map<string, Promise<MovieItemRecord[]>>();
+const hubListeners = new Map<string, Set<HubListener>>();
 
 function makeKey(tmdbId: number, mediaType: 'movie' | 'tv', status: MovieStatus): ItemKey {
   return `${tmdbId}::${mediaType}::${status}`;
 }
 
-function getHubStorageKey(hub: CinemaHubId): string {
-  return `nl_hub_items_v1_${hub}`;
+function makeHubChannelKey(userId: string, hub: CinemaHubId): string {
+  return `${userId}::${hub}`;
 }
 
-function readLocalHubItems(hub: CinemaHubId): MovieItemRecord[] {
-  try {
-    const raw = localStorage.getItem(getHubStorageKey(hub));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as MovieItemRecord[]) : [];
-  } catch {
-    return [];
+function subscribeHubUpdates(channelKey: string, cb: HubListener): () => void {
+  let set = hubListeners.get(channelKey);
+  if (!set) {
+    set = new Set();
+    hubListeners.set(channelKey, set);
   }
+  set.add(cb);
+  return () => {
+    set?.delete(cb);
+    if (set && set.size === 0) {
+      hubListeners.delete(channelKey);
+    }
+  };
 }
 
-function writeLocalHubItems(hub: CinemaHubId, records: MovieItemRecord[]): void {
-  try {
-    localStorage.setItem(getHubStorageKey(hub), JSON.stringify(records));
-  } catch {
-    // ignore storage quota errors
-  }
+function broadcastHubUpdates(
+  channelKey: string,
+  records: MovieItemRecord[],
+  sender?: HubListener,
+): void {
+  const listeners = hubListeners.get(channelKey);
+  if (!listeners) return;
+  listeners.forEach((cb) => {
+    if (cb === sender) return;
+    try {
+      cb(records);
+    } catch {
+      // ignore subscriber error
+    }
+  });
+}
+
+function normalizeRows(rows: unknown, hub: CinemaHubId): MovieItemRecord[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as MovieItemRecord[])
+    .filter((r) => (hub === 'movies' ? r.tmdb_id < 10_000_000 : true))
+    .map((r) => ({
+      tmdb_id: r.tmdb_id,
+      media_type: r.media_type,
+      status: r.status,
+      title: r.title ?? '',
+      poster_path: r.poster_path ?? '',
+      hub: r.hub ?? hub,
+    }));
+}
+
+function fetchHubItemsOnce(userId: string, hub: CinemaHubId): Promise<MovieItemRecord[]> {
+  const key = makeHubChannelKey(userId, hub);
+  const existing = inFlightRequests.get(key);
+  if (existing) return existing;
+
+  const req = Promise.resolve(
+    supabase
+      .from('movie_items')
+      .select('tmdb_id, media_type, status, title, poster_path, hub')
+      .eq('user_id', userId)
+      .eq('hub', hub),
+  )
+    .then(({ data }) => normalizeRows(data, hub))
+    .catch(() => [] as MovieItemRecord[])
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+
+  inFlightRequests.set(key, req);
+  return req;
 }
 
 export function useMovieItems(hub: CinemaHubId = 'movies') {
   const { user } = useAuth();
-  const [items, setItems]     = useState<MovieItemRecord[]>(() =>
-    hub === 'movies' ? [] : readLocalHubItems(hub)
-  );
+  const userId = user?.id ?? null;
+  const [items, setItems] = useState<MovieItemRecord[]>([]);
   const [loading, setLoading] = useState(false);
+
+  const itemsRef = useRef<MovieItemRecord[]>(items);
+  itemsRef.current = items;
+
+  const hasMutatedRef = useRef(false);
+  const listenerRef = useRef<HubListener | null>(null);
 
   // O(1) lookup map, recalculated only when items changes
   const keySet = useMemo<Set<ItemKey>>(() => {
     const s = new Set<ItemKey>();
-    items.forEach(i => s.add(makeKey(i.tmdb_id, i.media_type, i.status)));
+    items.forEach((i) => s.add(makeKey(i.tmdb_id, i.media_type, i.status)));
     return s;
   }, [items]);
 
   const has = useCallback(
     (tmdbId: number, mediaType: 'movie' | 'tv', status: MovieStatus): boolean =>
-      keySet.has(makeKey(tmdbId, mediaType, status)),
-    [keySet]
+      Boolean(userId) && keySet.has(makeKey(tmdbId, mediaType, status)),
+    [userId, keySet],
   );
 
   const toggle = useCallback(
     async (
-      tmdbId:     number,
-      mediaType:  'movie' | 'tv',
-      status:     MovieStatus,
-      title?:     string,
-      posterPath?: string
+      tmdbId: number,
+      mediaType: 'movie' | 'tv',
+      status: MovieStatus,
+      title?: string,
+      posterPath?: string,
     ) => {
-      if (hub !== 'movies') {
-        const exists = keySet.has(makeKey(tmdbId, mediaType, status));
-        setItems(prev => {
-          const next = exists
-            ? prev.filter(i => !(i.tmdb_id === tmdbId && i.media_type === mediaType && i.status === status))
-            : [...prev, { tmdb_id: tmdbId, media_type: mediaType, status, title: title ?? '', poster_path: posterPath ?? '' }];
-          writeLocalHubItems(hub, next);
-          return next;
-        });
-        return;
-      }
+      if (!userId) return;
+      hasMutatedRef.current = true;
 
-      if (!user) return;
-      const exists = keySet.has(makeKey(tmdbId, mediaType, status));
+      const prev = itemsRef.current;
+      const exists = prev.some(
+        (i) => i.tmdb_id === tmdbId && i.media_type === mediaType && i.status === status,
+      );
+      const nextSnapshot: MovieItemRecord[] = exists
+        ? prev.filter(
+            (i) =>
+              !(
+                i.tmdb_id === tmdbId &&
+                i.media_type === mediaType &&
+                i.status === status
+              ),
+          )
+        : [
+            ...prev,
+            {
+              tmdb_id: tmdbId,
+              media_type: mediaType,
+              status,
+              title: title ?? '',
+              poster_path: posterPath ?? '',
+              hub,
+            },
+          ];
 
-      // Optimistic update — instant UI response
-      setItems(prev =>
-        exists
-          ? prev.filter(i => !(i.tmdb_id === tmdbId && i.media_type === mediaType && i.status === status))
-          : [...prev, { tmdb_id: tmdbId, media_type: mediaType, status, title: title ?? '', poster_path: posterPath ?? '' }]
+      itemsRef.current = nextSnapshot;
+      setItems(nextSnapshot);
+      broadcastHubUpdates(
+        makeHubChannelKey(userId, hub),
+        nextSnapshot,
+        listenerRef.current ?? undefined,
       );
 
-      if (exists) {
-        await supabase
-          .from('movie_items')
-          .delete()
-          .eq('user_id',    user.id)
-          .eq('tmdb_id',    tmdbId)
-          .eq('media_type', mediaType)
-          .eq('status',     status);
-      } else {
-        await supabase.from('movie_items').upsert({
-          user_id:     user.id,
-          tmdb_id:     tmdbId,
-          media_type:  mediaType,
-          status,
-          title:       title       ?? '',
-          poster_path: posterPath  ?? '',
-        });
-      }
-    },
-    [hub, user, keySet]
-  );
-
-  // Initial load
-  useEffect(() => {
-    if (hub !== 'movies') {
-      setItems(readLocalHubItems(hub));
-      setLoading(false);
-      const onStorage = (e: StorageEvent) => {
-        if (e.key === getHubStorageKey(hub)) {
-          setItems(readLocalHubItems(hub));
-        }
-      };
-      window.addEventListener('storage', onStorage);
-      return () => window.removeEventListener('storage', onStorage);
-    }
-
-    if (!user) { setItems([]); return undefined; }
-    setLoading(true);
-    supabase
-      .from('movie_items')
-      .select('tmdb_id, media_type, status, title, poster_path')
-      .eq('user_id', user.id)
-      .then(({ data }) => {
-        if (data) {
-          setItems(
-            (data as MovieItemRecord[]).filter(r => r.tmdb_id < 10_000_000)
+      try {
+        if (exists) {
+          await supabase
+            .from('movie_items')
+            .delete()
+            .eq('user_id', userId)
+            .eq('hub', hub)
+            .eq('tmdb_id', tmdbId)
+            .eq('media_type', mediaType)
+            .eq('status', status);
+        } else {
+          await supabase.from('movie_items').upsert(
+            {
+              user_id: userId,
+              tmdb_id: tmdbId,
+              media_type: mediaType,
+              status,
+              title: title ?? '',
+              poster_path: posterPath ?? '',
+              hub,
+            },
+            { onConflict: 'user_id,hub,tmdb_id,media_type,status' },
           );
         }
-        setLoading(false);
-      });
-    return undefined;
-  }, [hub, user]);
+      } catch {
+        // Keep optimistic state on transient network errors
+      }
+    },
+    [hub, userId],
+  );
 
-  // Realtime subscription — sync across tabs/devices
+  // Single initial fetch per session — zero Realtime channels to save Supabase egress/logs
   useEffect(() => {
-    if (hub !== 'movies' || !user) return;
-    const channel = supabase
-      .channel(`movie_items:${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'movie_items', filter: `user_id=eq.${user.id}` },
-        () => {
-          supabase
-            .from('movie_items')
-            .select('tmdb_id, media_type, status, title, poster_path')
-            .eq('user_id', user.id)
-            .then(({ data }) => {
-              if (data) {
-                setItems(
-                  (data as MovieItemRecord[]).filter(r => r.tmdb_id < 10_000_000)
-                );
-              }
-            });
+    hasMutatedRef.current = false;
+
+    if (!userId) {
+      itemsRef.current = [];
+      setItems([]);
+      setLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const channelKey = makeHubChannelKey(userId, hub);
+    const onHubUpdate: HubListener = (nextRecords) => {
+      if (!cancelled) {
+        hasMutatedRef.current = true;
+        itemsRef.current = nextRecords;
+        setItems(nextRecords);
+      }
+    };
+    listenerRef.current = onHubUpdate;
+    const unsubscribe = subscribeHubUpdates(channelKey, onHubUpdate);
+
+    setLoading(true);
+    void fetchHubItemsOnce(userId, hub).then((records) => {
+      if (!cancelled) {
+        if (!hasMutatedRef.current) {
+          itemsRef.current = records;
+          setItems(records);
         }
-      )
-      .subscribe();
+        setLoading(false);
+      }
+    });
 
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      listenerRef.current = null;
+      unsubscribe();
     };
-  }, [hub, user]);
+  }, [hub, userId]);
 
   return {
     items,
     loading,
     has,
     toggle,
-    favoriteCount:  items.filter(i => i.status === 'favorite').length,
-    watchedCount:   items.filter(i => i.status === 'watched').length,
-    watchlistCount: items.filter(i => i.status === 'watchlist').length,
+    favoriteCount: items.filter((i) => i.status === 'favorite').length,
+    watchedCount: items.filter((i) => i.status === 'watched').length,
+    watchlistCount: items.filter((i) => i.status === 'watchlist').length,
   };
 }
-

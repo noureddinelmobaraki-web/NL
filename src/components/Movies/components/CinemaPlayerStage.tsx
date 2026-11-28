@@ -55,6 +55,12 @@ import {
 } from "../moviesDataClient";
 import { CinemaDownloadTriggerButton } from "../../../features/cinemaDownload";
 import { buildArchiveTorrentUrl } from "../../../services/archive/archiveUrlBuilder";
+import { useServerVotes } from "../../../features/cinema/community/useServerVotes";
+import {
+  ServerReliabilityBadge,
+  ServerVoteButtons,
+  ServerVoteGuestNotice,
+} from "../../../features/cinema/community/ServerVoteControls";
 
 interface CinemaPlayerStageProps {
   hub?: "movies" | "anime" | "cartoon" | "noir" | "commercials";
@@ -246,6 +252,17 @@ export function CinemaPlayerStage({
   const lastTapRightRef = useRef(0);
   const liveClockTime = useClockTime(250);
   const isMobileViewport = useMediaQuery("(max-width: 767px)");
+  const {
+    votesMap: serverVotesMap,
+    topRecommendedServerId,
+    handleVote: handleServerVote,
+    guestPromptVisible: serverVoteGuestPrompt,
+    openAuthModal: openServerVoteAuth,
+  } = useServerVotes(
+    detailedItem.hub || hub,
+    detailedItem.id,
+    isWatchingInGallery && isServerPopoverOpen,
+  );
 
   // Level 4 Back (priority 40): Close in-player sheets/popovers/menus before exiting playback
   useBackToClose(
@@ -568,7 +585,7 @@ export function CinemaPlayerStage({
                     </button>
 
                     {!isMobileViewport && isServerPopoverOpen && (
-                      <div className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 max-h-[65dvh] sm:max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] sm:z-50 flex flex-col gap-2">
+                      <div className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 max-h-[65dvh] sm:max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] sm:z-50 flex flex-col gap-2">
                         {animeAudioMode && onChangeAnimeAudioMode && (
                           <div className="flex items-center justify-between gap-1 rounded-xl bg-white/5 border border-white/15 p-1">
                             <button
@@ -596,33 +613,64 @@ export function CinemaPlayerStage({
                           </div>
                         )}
 
+                        <ServerVoteGuestNotice
+                          visible={serverVoteGuestPrompt}
+                          onSignIn={openServerVoteAuth}
+                          currentLang={currentLang}
+                        />
+
                         <div className="flex flex-col gap-1">
                           {detailPlaySources.map((srv, idx) => {
                             const isCurrent = idx === activeGalleryServerIdx;
+                            const srvStats = serverVotesMap[srv.id];
+                            const selectServer = () => {
+                              setIsServerPopoverOpen(false);
+                              if (idx !== activeGalleryServerIdx) {
+                                setWorkerBridgeSubtitles([]);
+                                startGalleryWatchSession(idx);
+                              }
+                            };
                             return (
-                              <button
+                              <div
                                 key={srv.id}
-                                type="button"
-                                onClick={() => {
-                                  setIsServerPopoverOpen(false);
-                                  if (idx !== activeGalleryServerIdx) {
-                                    setWorkerBridgeSubtitles([]);
-                                    startGalleryWatchSession(idx);
+                                role="button"
+                                tabIndex={0}
+                                onClick={selectServer}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    selectServer();
                                   }
                                 }}
-                                className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold text-start flex items-center justify-between transition cursor-pointer ${
+                                className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold text-start flex items-center justify-between gap-2 transition cursor-pointer ${
                                   isCurrent
                                     ? "bg-rose-600/85 text-white border border-rose-400/60"
                                     : "bg-white/5 hover:bg-white/12 text-white/80 hover:text-white border border-transparent"
                                 }`}
                               >
-                                <span>{srv.label}</span>
-                                {isCurrent && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30 text-rose-100">
-                                    Active
-                                  </span>
-                                )}
-                              </button>
+                                <div className="flex flex-col gap-1 min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="truncate">{srv.label}</span>
+                                    {isCurrent && (
+                                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
+                                        Active
+                                      </span>
+                                    )}
+                                  </div>
+                                  <ServerReliabilityBadge
+                                    stats={srvStats}
+                                    isTopPick={topRecommendedServerId === srv.id}
+                                    currentLang={currentLang}
+                                  />
+                                </div>
+                                <ServerVoteButtons
+                                  serverId={srv.id}
+                                  myVote={srvStats?.my_vote ?? null}
+                                  onVote={(id, vote) => void handleServerVote(id, vote)}
+                                  compact
+                                  currentLang={currentLang}
+                                />
+                              </div>
                             );
                           })}
                         </div>
@@ -1793,32 +1841,63 @@ export function CinemaPlayerStage({
                   </div>
                 )}
 
+                <ServerVoteGuestNotice
+                  visible={serverVoteGuestPrompt}
+                  onSignIn={openServerVoteAuth}
+                  currentLang={currentLang}
+                />
+
                 {detailPlaySources.map((srv, idx) => {
                   const isCurrent = idx === activeGalleryServerIdx;
+                  const srvStats = serverVotesMap[srv.id];
+                  const selectServer = () => {
+                    setIsServerPopoverOpen(false);
+                    if (idx !== activeGalleryServerIdx) {
+                      setWorkerBridgeSubtitles([]);
+                      startGalleryWatchSession(idx);
+                    }
+                  };
                   return (
-                    <button
+                    <div
                       key={`mobile-srv-${srv.id}`}
-                      type="button"
-                      onClick={() => {
-                        setIsServerPopoverOpen(false);
-                        if (idx !== activeGalleryServerIdx) {
-                          setWorkerBridgeSubtitles([]);
-                          startGalleryWatchSession(idx);
+                      role="button"
+                      tabIndex={0}
+                      onClick={selectServer}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          selectServer();
                         }
                       }}
-                      className={`w-full min-h-[48px] px-4 py-3 rounded-2xl text-sm font-extrabold text-start flex items-center justify-between gap-3 transition cursor-pointer ${
+                      className={`w-full min-h-[52px] px-4 py-3 rounded-2xl text-sm font-extrabold text-start flex items-center justify-between gap-3 transition cursor-pointer ${
                         isCurrent
                           ? "bg-rose-600/85 text-white border border-rose-400/60 shadow"
                           : "bg-white/6 hover:bg-white/12 text-white/85 hover:text-white border border-white/10"
                       }`}
                     >
-                      <span className="truncate">{srv.label}</span>
-                      {isCurrent && (
-                        <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
-                          Active
-                        </span>
-                      )}
-                    </button>
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="truncate">{srv.label}</span>
+                          {isCurrent && (
+                            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <ServerReliabilityBadge
+                          stats={srvStats}
+                          isTopPick={topRecommendedServerId === srv.id}
+                          currentLang={currentLang}
+                        />
+                      </div>
+                      <ServerVoteButtons
+                        serverId={srv.id}
+                        myVote={srvStats?.my_vote ?? null}
+                        onVote={(id, vote) => void handleServerVote(id, vote)}
+                        compact={false}
+                        currentLang={currentLang}
+                      />
+                    </div>
                   );
                 })}
               </div>

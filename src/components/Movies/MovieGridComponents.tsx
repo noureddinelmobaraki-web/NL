@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Heart, Info, Play, Star, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Heart, Info, Play, Star, X } from "lucide-react";
 import { AnimatePresence, m } from "framer-motion";
 import {
   getPosterSrc_static,
@@ -76,6 +76,8 @@ export const MoviePosterCard = React.memo(
     onQuickWatch,
     t,
     isFavorite,
+    isWatchlisted,
+    onToggleWatchlist,
     progressRatio,
     episodeBadge,
     onRemoveProgress,
@@ -89,6 +91,8 @@ export const MoviePosterCard = React.memo(
     onQuickWatch?: (item: CinemaItem) => void;
     t: any;
     isFavorite?: boolean;
+    isWatchlisted?: boolean;
+    onToggleWatchlist?: (item: CinemaItem) => void;
     progressRatio?: number;
     episodeBadge?: string;
     onRemoveProgress?: () => void;
@@ -133,7 +137,7 @@ export const MoviePosterCard = React.memo(
         ref={cardRef}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`nl-poster relative w-[116px] sm:w-[154px] md:w-[176px] aspect-[2/3] overflow-hidden cursor-pointer select-none flex-shrink-0 snap-start ${
+        className={`group nl-poster relative w-[116px] sm:w-[154px] md:w-[176px] aspect-[2/3] overflow-hidden cursor-pointer select-none flex-shrink-0 snap-start ${
           isZoomed ? "nl-poster--hovered" : ""
         }`}
       >
@@ -175,12 +179,42 @@ export const MoviePosterCard = React.memo(
           </button>
         )}
 
-        {/* Top-right Rating Pill */}
-        {!onRemoveProgress && item.rating > 0 && (
-          <span className="absolute top-2 right-2 z-20 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-[10px] font-extrabold text-amber-400 shadow">
-            <Star size={9} className="fill-current" />
-            {item.rating.toFixed(1)}
-          </span>
+        {/* Top-right Rating Pill & One-Click Watchlist Quick Toggle */}
+        {!onRemoveProgress && (item.rating > 0 || onToggleWatchlist) && (
+          <div className="absolute top-2 right-2 z-30 flex items-center gap-1">
+            {item.rating > 0 && (
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-[10px] font-extrabold text-amber-400 shadow tabular-nums pointer-events-none">
+                <Star size={9} className="fill-current" />
+                {item.rating.toFixed(1)}
+              </span>
+            )}
+            {onToggleWatchlist && (
+              <button
+                type="button"
+                data-compact-touch="true"
+                data-no-min="true"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onToggleWatchlist(item);
+                }}
+                aria-pressed={Boolean(isWatchlisted)}
+                aria-label={isWatchlisted ? "Remove from watchlist" : "Add to watchlist"}
+                title={isWatchlisted ? "In Watchlist" : "Add to Watchlist"}
+                className={`w-6 h-6 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
+                  isWatchlisted
+                    ? "bg-amber-500/80 border-amber-300/75 text-white opacity-100"
+                    : "bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                }`}
+              >
+                {isWatchlisted ? (
+                  <BookmarkCheck size={12} strokeWidth={2.4} />
+                ) : (
+                  <Bookmark size={12} strokeWidth={2.2} />
+                )}
+              </button>
+            )}
+          </div>
         )}
 
         {/* Full-Bleed Movie/Series Artwork (Always Visible on Hover Zoom) */}
@@ -331,6 +365,8 @@ export const MovieRow = React.memo(
     onQuickWatch,
     t,
     isFavoriteFn,
+    isWatchlistedFn,
+    onToggleWatchlist,
     onReachEnd,
   }: any) => {
     const sliderRef = useRef<HTMLDivElement | null>(null);
@@ -427,6 +463,8 @@ export const MovieRow = React.memo(
                     onQuickWatch={onQuickWatch}
                     t={t}
                     isFavorite={isFavoriteFn?.(item.id, item.mediaType)}
+                    isWatchlisted={isWatchlistedFn?.(item.id, item.mediaType)}
+                    onToggleWatchlist={onToggleWatchlist}
                   />
                 </div>
               ))}

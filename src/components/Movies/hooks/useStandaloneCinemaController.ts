@@ -127,7 +127,7 @@ export function useStandaloneCinemaController({
   }
 
   const setSelectedItemId = useCallback(
-    (id: number | null, _mediaType?: Media) => {
+    (id: number | null, mediaType?: Media) => {
       if (id === null) {
         setSelectedItemIdState(null);
         setDetailedItem(null);
@@ -135,14 +135,44 @@ export function useStandaloneCinemaController({
         return;
       }
       setSelectedItemIdState(id);
-      const found = items.find((it) => it.id === id) || null;
+      let found = items.find((it) => it.id === id) || null;
+      if (!found) {
+        const saved = movieItems.find((m) => m.tmdb_id === id);
+        if (saved) {
+          found = {
+            id: saved.tmdb_id,
+            hub,
+            mediaType: mediaType || saved.media_type || "tv",
+            title: saved.title || "Untitled",
+            overview: "",
+            posterPath: saved.poster_path || "",
+            backdropPath: saved.poster_path || "",
+            year: "",
+            rating: 0,
+            genreIds: [],
+            genreNames: [],
+            trailerKey: "",
+            cast: [],
+            similar: [],
+          };
+        }
+      }
       setDetailedItem(found);
       setIsLoadingDetails(false);
       setSelectedSeason(1);
       setSelectedEpisode(1);
     },
-    [items]
+    [items, movieItems, hub]
   );
+
+  // Upgrade fallback watchlist item once full catalog metadata loads
+  useEffect(() => {
+    if (selectedItemId === null || items.length === 0) return;
+    const rich = items.find((it) => it.id === selectedItemId);
+    if (rich && detailedItem && !detailedItem.overview && rich.overview) {
+      setDetailedItem(rich);
+    }
+  }, [items, selectedItemId, detailedItem]);
 
   // Hydrate deep-linked item once items arrive
   useEffect(() => {

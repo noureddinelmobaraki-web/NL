@@ -10,13 +10,13 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X } from 'lucide-react';
+import { Bookmark, ChevronRight, Search, Tv, X } from 'lucide-react';
 
 import { CinemaHeroBanner } from '../../components/Movies/components/CinemaHeroBanner';
 import { CinemaDetailModal } from '../../components/Movies/components/CinemaDetailModal';
 import { MovieRow, MoviePosterCard } from '../../components/Movies/MovieGridComponents';
 import { ActorProfileModal } from '../../components/Movies/ActorProfileModal';
-import type { CinemaItem } from '../../components/Movies/moviesDataClient';
+import { getPosterSrc_static, type CinemaItem } from '../../components/Movies/moviesDataClient';
 import { useContinueWatching } from '../cinema/progress/progressStore';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { useVirtualizedShelves } from '../../hooks/useVirtualizedShelves';
@@ -99,6 +99,7 @@ const CARTOON_BRAND_TILES: ReadonlyArray<{
 
 export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [showWatchlist, setShowWatchlist] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<CartoonBrandId | null>(null);
   const [brandItemsCache, setBrandItemsCache] = useState<
     Partial<Record<CartoonBrandId, CinemaItem[]>>
@@ -279,6 +280,24 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
     mergedSeriesAndItems.allCinemaItems,
   );
 
+  const watchlistRecords = useMemo(
+    () => controller.movieItems.filter((i) => i.status === 'watchlist'),
+    [controller.movieItems],
+  );
+
+  const handleToggleCartoonWatchlist = useCallback(
+    (item: CinemaItem) => {
+      void controller.toggle(
+        item.id,
+        item.mediaType,
+        'watchlist',
+        item.title,
+        item.posterPath,
+      );
+    },
+    [controller],
+  );
+
   const continueWatchingProgress = useContinueWatching('cartoon');
 
   const continueWatchingItems = useMemo<CinemaItem[]>(() => {
@@ -364,6 +383,30 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
             )}
           </div>
 
+          {controller.user && (
+            <button
+              type="button"
+              data-compact-touch="true"
+              onClick={() => setShowWatchlist((v) => !v)}
+              aria-pressed={showWatchlist}
+              aria-label="قائمتي للمشاهدة"
+              title="قائمتي للمشاهدة"
+              className={`relative px-3 py-2 rounded-2xl text-xs font-extrabold border transition cursor-pointer shrink-0 backdrop-blur-md inline-flex items-center gap-1.5 ${
+                showWatchlist
+                  ? 'bg-amber-500/35 border-amber-300/60 text-amber-100 shadow-md'
+                  : 'bg-white/12 hover:bg-white/22 border-white/25 text-slate-200 hover:text-white'
+              }`}
+            >
+              <Bookmark size={14} fill={showWatchlist ? 'currentColor' : 'none'} />
+              <span className="hidden sm:inline">قائمتي</span>
+              {controller.watchlistCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 border border-white/35 text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                  {controller.watchlistCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {onClose && (
             <button
               type="button"
@@ -376,7 +419,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
           )}
         </header>
 
-        {activeHeroItem && !searchQuery && !selectedBrand && (
+        {activeHeroItem && !searchQuery && !selectedBrand && !showWatchlist && (
           <CinemaHeroBanner
             activeHeroItem={activeHeroItem}
             isMobile={controller.isMobile}
@@ -395,7 +438,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
         )}
 
         {/* Mobile-Only Disney+ x Spacetoon 3x2 Frosted Glass Channel Brand Hub */}
-        {!searchQuery && (
+        {!searchQuery && !showWatchlist && (
           <section
             aria-label="قنوات الكرتون"
             className="md:hidden relative z-20 px-4 pt-2 pb-1"
@@ -447,7 +490,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
         )}
 
         <div className="relative z-20 px-4 sm:px-10 pt-6 space-y-6">
-          {!searchQuery && !selectedBrand && continueWatchingItems.length > 0 && (
+          {!searchQuery && !selectedBrand && !showWatchlist && continueWatchingItems.length > 0 && (
             <MovieRow
               title="متابعة المشاهدة"
               items={continueWatchingItems}
@@ -461,10 +504,110 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
               isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
                 controller.has(id, mediaType, 'favorite')
               }
+              isWatchlistedFn={
+                controller.user
+                  ? (id: number, mediaType: 'movie' | 'tv') =>
+                      controller.has(id, mediaType, 'watchlist')
+                  : undefined
+              }
+              onToggleWatchlist={
+                controller.user ? handleToggleCartoonWatchlist : undefined
+              }
             />
           )}
 
-          {!searchQuery && selectedBrand ? (
+          {!searchQuery && showWatchlist ? (
+            <section className="pt-2 pb-10">
+              <div className="flex items-center gap-3 mb-6">
+                <button
+                  type="button"
+                  onClick={() => setShowWatchlist(false)}
+                  className="lg-cinema-action-pill px-4 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ChevronRight size={14} />
+                  <span>رجوع</span>
+                </button>
+                <div className="text-base sm:text-xl font-black flex items-center gap-2">
+                  <Bookmark size={18} className="text-amber-400 fill-current" />
+                  <span>قائمة المشاهدة</span>
+                </div>
+              </div>
+
+              {watchlistRecords.length === 0 ? (
+                <div className="w-full py-16 flex flex-col items-center gap-3 text-center text-white/55 lg-cinema-glass-modal rounded-3xl p-8 max-w-md mx-auto">
+                  <Bookmark size={30} className="text-amber-300/70" />
+                  <span className="font-semibold text-sm">
+                    لا توجد أعمال محفوظة في قائمتك حتى الآن.
+                  </span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
+                  {watchlistRecords.map((rec) => (
+                    <div
+                      key={`${rec.tmdb_id}-${rec.media_type}`}
+                      className="relative group flex justify-center"
+                    >
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        aria-label={rec.title}
+                        onClick={() => {
+                          setShowWatchlist(false);
+                          controller.setSelectedItemId(rec.tmdb_id, rec.media_type);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setShowWatchlist(false);
+                            controller.setSelectedItemId(rec.tmdb_id, rec.media_type);
+                          }
+                        }}
+                        className="nl-poster relative w-[135px] sm:w-[160px] md:w-[175px] aspect-[2/3] cursor-pointer select-none flex-shrink-0"
+                      >
+                        <div className="nl-poster__sheen" />
+                        {rec.poster_path ? (
+                          <img
+                            src={getPosterSrc_static(rec.poster_path)}
+                            alt={rec.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover pointer-events-none"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-white/40">
+                            <Tv size={28} />
+                          </div>
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent">
+                          <p className="text-[11px] font-bold text-white truncate">
+                            {rec.title}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-compact-touch="true"
+                        data-no-min="true"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void controller.toggle(
+                            rec.tmdb_id,
+                            rec.media_type,
+                            'watchlist',
+                            rec.title,
+                            rec.poster_path,
+                          );
+                        }}
+                        aria-label="إزالة من القائمة"
+                        className="absolute top-2 left-4 w-7 h-7 grid place-items-center rounded-full bg-black/75 border border-white/25 text-white opacity-0 group-hover:opacity-100 transition hover:bg-rose-600 cursor-pointer z-20"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : !searchQuery && selectedBrand ? (
             <section className="pt-1">
               {loadingBrand && activeBrandItems.length === 0 ? (
                 <div className="grid grid-cols-2 gap-3.5 px-1">
@@ -489,6 +632,14 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                       hoverTimer={hoverTimerRef}
                       t={controller.t}
                       isFavorite={controller.has(item.id, item.mediaType, 'favorite')}
+                      isWatchlisted={
+                        controller.user
+                          ? controller.has(item.id, item.mediaType, 'watchlist')
+                          : undefined
+                      }
+                      onToggleWatchlist={
+                        controller.user ? handleToggleCartoonWatchlist : undefined
+                      }
                     />
                   ))}
                 </div>
@@ -511,6 +662,15 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                   t={controller.t}
                   isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
                     controller.has(id, mediaType, 'favorite')
+                  }
+                  isWatchlistedFn={
+                    controller.user
+                      ? (id: number, mediaType: 'movie' | 'tv') =>
+                          controller.has(id, mediaType, 'watchlist')
+                      : undefined
+                  }
+                  onToggleWatchlist={
+                    controller.user ? handleToggleCartoonWatchlist : undefined
                   }
                 />
               ))}
@@ -541,6 +701,14 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                     hoverTimer={hoverTimerRef}
                     t={controller.t}
                     isFavorite={controller.has(item.id, item.mediaType, 'favorite')}
+                    isWatchlisted={
+                      controller.user
+                        ? controller.has(item.id, item.mediaType, 'watchlist')
+                        : undefined
+                    }
+                    onToggleWatchlist={
+                      controller.user ? handleToggleCartoonWatchlist : undefined
+                    }
                   />
                 ))}
               </div>
