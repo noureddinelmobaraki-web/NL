@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  X, Save, Trash2, Loader2, ShieldCheck, Star, Music2, Film, AlertTriangle, Mail,
+  X, Save, Trash2, Loader2, ShieldCheck, Star, Music2, Film, AlertTriangle, Mail, VolumeX,
 } from 'lucide-react';
 import { useAdminUser } from './useAdminUser';
 import { AvatarFrame, FRAME_IDS, FRAME_LABELS, type FrameId } from '../account/components/AvatarFrame';
@@ -16,6 +16,7 @@ export function UserDetailPanel({ userId, onClose, onDeleted }: Props) {
   const a = useAdminUser(userId);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
 
   const [frame, setFrame] = useState('none');
@@ -58,6 +59,11 @@ export function UserDetailPanel({ userId, onClose, onDeleted }: Props) {
 
         {a.loading && !a.data && <div className="udp-loading"><Loader2 className="spin" size={22} /></div>}
         {(err || a.error) && <p className="profile-section-error"><AlertTriangle size={14} /> {err || a.error}</p>}
+        {statusMsg && (
+          <p className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 rounded-lg px-3 py-2 m-0">
+            {statusMsg}
+          </p>
+        )}
 
         {p && (
           <div className="udp-body">
@@ -123,6 +129,19 @@ export function UserDetailPanel({ userId, onClose, onDeleted }: Props) {
                 <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Write a message for the user…" />
               </label>
               <button className="btn-ghost" disabled={busy} onClick={() => run(() => a.setNote(note))}>Save Message</button>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await a.clearThemeSong();
+                    setStatusMsg('Profile theme song cleared.');
+                  })
+                }
+              >
+                <VolumeX size={14} /> Clear Profile Theme Song
+              </button>
             </section>
 
             <section className="udp-fav">

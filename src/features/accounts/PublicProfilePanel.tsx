@@ -10,13 +10,25 @@ import { useProfileRating } from './useProfileRating';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
+import type { ThemeSongMeta } from '../account/themeSongTypes';
 
 interface PubProfile {
-  id: string; username_slug?: string | null; display_name: string | null; avatar_url: string | null; bio: string | null;
-  frame: string | null; role: string | null; badge: string | null; created_at: string;
-  star_count: number; starred_by_me: boolean;
-  theme_song_id: string | null; theme_song_autoplay: boolean;
-  theme_song_start: number | null; theme_song_end: number | null;
+  id: string;
+  username_slug?: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  frame: string | null;
+  role: string | null;
+  badge: string | null;
+  created_at: string;
+  star_count: number;
+  starred_by_me: boolean;
+  theme_song_id: string | null;
+  theme_song_meta?: ThemeSongMeta | null;
+  theme_song_autoplay: boolean;
+  theme_song_start: number | null;
+  theme_song_end: number | null;
 }
 
 interface Pub {
@@ -30,11 +42,15 @@ export function PublicProfilePanel({
   onClose,
   onChanged,
   onResolvedSlug,
+  initialListSlug,
+  onListSlugChange,
 }: {
   id: string;
   onClose: () => void;
   onChanged?: () => void;
   onResolvedSlug?: (slug: string) => void;
+  initialListSlug?: string | null;
+  onListSlugChange?: (slug: string | null) => void;
 }) {
   const { user, openProfile } = useAuth();
   const admin = isAdmin(user?.email);
@@ -52,22 +68,25 @@ export function PublicProfilePanel({
     };
   }, []);
 
-  const fetchProfile = useCallback(async (force = false) => {
-    try {
-      const d = await fetchPublicProfile(id, { force });
-      if (d) {
-        const parsed = d as Pub;
-        setData(parsed);
-        setCount(parsed.profile?.star_count ?? 0);
-        setMine(parsed.profile?.starred_by_me ?? false);
-        if (parsed.profile?.username_slug) {
-          onResolvedSlug?.(parsed.profile.username_slug);
+  const fetchProfile = useCallback(
+    async (force = false) => {
+      try {
+        const d = await fetchPublicProfile(id, { force });
+        if (d) {
+          const parsed = d as Pub;
+          setData(parsed);
+          setCount(parsed.profile?.star_count ?? 0);
+          setMine(parsed.profile?.starred_by_me ?? false);
+          if (parsed.profile?.username_slug) {
+            onResolvedSlug?.(parsed.profile.username_slug);
+          }
         }
+      } catch (err) {
+        console.error('[PublicProfilePanel] fetch failed', err);
       }
-    } catch (err) {
-      console.error('[PublicProfilePanel] fetch failed', err);
-    }
-  }, [id, onResolvedSlug]);
+    },
+    [id, onResolvedSlug],
+  );
 
   useEffect(() => {
     void fetchProfile();
@@ -80,7 +99,7 @@ export function PublicProfilePanel({
       const r = await toggle(id);
       setCount(r.star_count);
       setMine(r.starred_by_me);
-      await fetchProfile(true); // Force fresh cache update
+      await fetchProfile(true);
       onChanged?.();
     } finally {
       setBusy(false);
@@ -92,8 +111,17 @@ export function PublicProfilePanel({
     if (Number.isNaN(n)) return;
     await adminSet(id, n);
     setBonus('');
-    await fetchProfile(true); // Force fresh cache update
+    await fetchProfile(true);
     onChanged?.();
+  };
+
+  const handleAdminClearThemeSong = async () => {
+    const { error } = await supabase.rpc('admin_clear_user_theme_song', { p_user_id: id });
+    if (error) {
+      await supabase.rpc('admin_clear_theme_song', { target: id });
+    }
+    invalidateProfile(id);
+    await fetchProfile(true);
   };
 
   const handleClose = () => {
@@ -111,9 +139,13 @@ export function PublicProfilePanel({
   return createPortal(
     <div className="nl-pub-overlay" onMouseDown={handleClose}>
       <div className="nl-pub nl-public-card" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
-        <button type="button" className="nl-pub__close" onClick={handleClose} aria-label="Close"><X size={20} /></button>
+        <button type="button" className="nl-pub__close" onClick={handleClose} aria-label="Close">
+          <X size={20} />
+        </button>
         {!p ? (
-          <p className="nl-pub__loading"><Loader2 className="spin" size={18} /> ...Loading...</p>
+          <p className="nl-pub__loading">
+            <Loader2 className="spin" size={18} /> ...Loading...
+          </p>
         ) : (
           <>
             <div className="nl-pub-header">
@@ -121,7 +153,9 @@ export function PublicProfilePanel({
                 {p.avatar_url ? (
                   <img src={p.avatar_url} alt="" decoding="async" />
                 ) : (
-                  <span className="nl-pub__ph">{(p.display_name || 'NL').slice(0, 2).toUpperCase()}</span>
+                  <span className="nl-pub__ph">
+                    {(p.display_name || 'NL').slice(0, 2).toUpperCase()}
+                  </span>
                 )}
               </AvatarFrame>
               <h2 className="nl-pub__name">{p.display_name || 'User'}</h2>
@@ -136,21 +170,24 @@ export function PublicProfilePanel({
               </div>
             )}
 
-            {p.theme_song_id && (
+            {(p.theme_song_id || p.theme_song_meta?.url) && (
               <ThemeSongBar
                 songId={p.theme_song_id}
+                themeSongMeta={p.theme_song_meta}
                 start={p.theme_song_start}
                 end={p.theme_song_end}
                 canRemove={admin}
-                onRemove={admin ? async () => {
-                  await supabase.rpc('admin_clear_theme_song', { target: id });
-                  await fetchProfile(true);
-                } : undefined}
+                onRemove={admin ? handleAdminClearThemeSong : undefined}
               />
             )}
 
             <div className="nl-pub__actions-row">
-              <button type="button" className={`nl-pub__star${mine ? ' is-on' : ''}`} onClick={onStar} disabled={busy}>
+              <button
+                type="button"
+                className={`nl-pub__star${mine ? ' is-on' : ''}`}
+                onClick={onStar}
+                disabled={busy}
+              >
                 <Star size={20} fill={mine ? 'currentColor' : 'none'} />
                 <span>{count}</span>
               </button>
@@ -169,8 +206,15 @@ export function PublicProfilePanel({
             {admin && (
               <div className="nl-pub__admin">
                 <ShieldCheck size={14} /> <span>Manage Stars (Admin)</span>
-                <input type="number" value={bonus} onChange={(e) => setBonus(e.target.value)} placeholder="0" />
-                <button type="button" onClick={onAdminSet}>Apply</button>
+                <input
+                  type="number"
+                  value={bonus}
+                  onChange={(e) => setBonus(e.target.value)}
+                  placeholder="0"
+                />
+                <button type="button" onClick={onAdminSet}>
+                  Apply
+                </button>
                 <button
                   type="button"
                   className="nl-pub__admin-clear"
@@ -195,6 +239,10 @@ export function PublicProfilePanel({
               <ProfileUniversalShowcase
                 userId={p.id}
                 isOwner={isOwner}
+                isAdminViewer={admin}
+                profileSlug={p.username_slug ?? p.id}
+                initialListSlug={initialListSlug}
+                onListSlugChange={onListSlugChange}
                 onCloseParent={handleClose}
               />
             </div>

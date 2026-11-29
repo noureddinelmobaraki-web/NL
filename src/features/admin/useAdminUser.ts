@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../config/supabase';
+import { invalidateProfile } from '../accounts/profileCache';
 
 export interface AdminUserDetail {
   profile: {
@@ -7,6 +8,8 @@ export interface AdminUserDetail {
     bio: string | null; created_at: string; frame: string; role: string | null;
     badge: string | null; admin_note: string | null; display_name_changed_at: string | null;
     email: string | null; admin_note_updated_at: string | null;
+    theme_song_id?: string | null;
+    theme_song_meta?: Record<string, unknown> | null;
   };
   song_favorites: Array<{ song_id: string; added_at: string; is_featured: boolean; featured_rank: number | null }>;
   movie_items: Array<{ tmdb_id: number; media_type: string; status: string; title: string; poster_path: string }>;
@@ -46,6 +49,22 @@ export function useAdminUser(targetId: string | null) {
       p_display_name: p.display_name ?? null, p_bio: p.bio ?? null, p_avatar_url: p.avatar_url ?? null,
       p_frame: p.frame ?? null, p_role: p.role ?? null, p_badge: p.badge ?? null, p_admin_note: p.admin_note ?? null,
     });
+  const clearThemeSong = async () => {
+    if (!targetId) return;
+    const { error: rpcErr } = await supabase.rpc('admin_clear_user_theme_song', {
+      p_user_id: targetId,
+    });
+    if (rpcErr) {
+      const { error: fallbackErr } = await supabase.rpc('admin_clear_theme_song', {
+        target: targetId,
+      });
+      if (fallbackErr) {
+        throw new Error(fallbackErr.message || rpcErr.message);
+      }
+    }
+    invalidateProfile(targetId);
+    await reload();
+  };
   const deleteSong = (songId: string) =>
     call('admin_delete_song_favorite', { target: targetId, p_song_id: songId });
   const deleteMovie = (k: { tmdb_id: number; media_type: string; status: string }) =>
@@ -53,5 +72,17 @@ export function useAdminUser(targetId: string | null) {
   const deleteUser = (purgeAuth: boolean) =>
     call('admin_delete_user', { target: targetId, p_purge_auth: purgeAuth });
 
-  return { data, loading, error, reload, setFrame, setNote, updateProfile, deleteSong, deleteMovie, deleteUser };
+  return {
+    data,
+    loading,
+    error,
+    reload,
+    setFrame,
+    setNote,
+    updateProfile,
+    clearThemeSong,
+    deleteSong,
+    deleteMovie,
+    deleteUser,
+  };
 }

@@ -29,6 +29,7 @@ import { MiniGamesNativeView } from './engines/MiniGamesNativeView';
 import { GameScreenTopBar } from './components/GameScreenTopBar';
 import { MobileLandscapePrompt } from './components/MobileLandscapePrompt';
 import { GamesGeometricLoader } from './components/GamesGeometricLoader';
+import { QuickLogSheet } from '../../features/cinema/community/QuickLogSheet';
 
 export interface GameScreenProps {
   selectedGame: UnifiedGameItem | null;
@@ -63,6 +64,7 @@ export function GameScreen({
   const [engineReady, setEngineReady] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [barVisible, setBarVisible] = useState(true);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hasGame = Boolean(selectedGame);
@@ -151,6 +153,7 @@ export function GameScreen({
         hasSavedState={hasSavedState}
         isFavorite={isFavorite}
         onToggleFavorite={onToggleFavorite}
+        onOpenQuickLog={() => setQuickLogOpen(true)}
         onRevealBar={revealBar}
         onToggleTouchControls={toggleTouchControls}
         onCycleControlProfile={cycleControlProfile}
@@ -285,6 +288,24 @@ export function GameScreen({
         noticeText={t('games.desktopNotice')}
         saveToast={saveToast}
       />
+
+      {selectedGame && (
+        <QuickLogSheet
+          open={quickLogOpen}
+          onClose={() => setQuickLogOpen(false)}
+          item={{
+            category: 'games',
+            itemId: selectedGame.id,
+            title: selectedGame.title,
+            subtitle: selectedGame.platformBadge,
+            coverUrl: selectedGame.posterUrl || undefined,
+            metadata: {
+              platformBadge: selectedGame.platformBadge,
+              engine: bundle?.engine,
+            },
+          }}
+        />
+      )}
     </div>
   );
 }

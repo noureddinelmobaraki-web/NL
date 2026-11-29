@@ -48,6 +48,7 @@ export interface ParsedNlRoute {
   artTab?: ArtTabId;
   poetryKind?: 'poet' | 'poem';
   itemId?: string;
+  listSlug?: string;
   season?: number;
   episode?: number;
   watching?: boolean;
@@ -367,7 +368,9 @@ export function parseNlLocation(
     if (root === 'retro') return { page: 'retro' };
     if (root === 'xp') return { page: 'xp' };
     if (root === 'accounts') {
-      return { page: 'accounts', itemId: segs[1] || undefined };
+      const listSlug =
+        segs[2]?.toLowerCase() === 'lists' && segs[3] ? segs[3] : undefined;
+      return { page: 'accounts', itemId: segs[1] || undefined, listSlug };
     }
     if (root === 'profile') {
       return { page: 'home', profileOpen: true };
@@ -602,6 +605,9 @@ export function buildNlUrl(route: NlRouteInput): string {
   if (!slug) return rootPrefix;
 
   if (route.itemId) {
+    if (page === 'accounts' && route.listSlug) {
+      return `${rootPrefix}${slug}/${encodeURIComponent(String(route.itemId))}/lists/${encodeURIComponent(String(route.listSlug))}`;
+    }
     return `${rootPrefix}${slug}/${encodeURIComponent(String(route.itemId))}`;
   }
   return `${rootPrefix}${slug}`;

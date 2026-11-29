@@ -8,8 +8,10 @@ import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { useMusicStore } from '../music/store/musicStore';
+import { invalidateProfile } from '../accounts/profileCache';
 import { useMovieItems } from './useMovieItems';
 import { uploadAvatarBlob, deleteOldAvatarIfOwned } from './utils/avatarStorage';
+import { normalizeThemeSongMeta, type ThemeSongMeta } from './themeSongTypes';
 
 export const BIO_MAX = 280;
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -26,6 +28,7 @@ export interface ProfileRow {
   admin_note_updated_at: string | null;
   display_name_changed_at: string | null;
   theme_song_id: string | null;
+  theme_song_meta?: ThemeSongMeta | null;
   theme_song_autoplay: boolean | null;
   theme_song_start: number | null;
   theme_song_end: number | null;
@@ -46,6 +49,7 @@ export function useProfilePageState() {
   const [adminNoteAt, setAdminNoteAt] = useState<string | null>(null);
   const [nameLockUntil, setNameLockUntil] = useState<Date | null>(null);
   const [themeSong, setThemeSong] = useState<string | null>(null);
+  const [themeSongMeta, setThemeSongMeta] = useState<ThemeSongMeta | null>(null);
   const [themeSongStart, setThemeSongStart] = useState<number | null>(null);
   const [themeSongEnd, setThemeSongEnd] = useState<number | null>(null);
   const [songPickerOpen, setSongPickerOpen] = useState(false);
@@ -154,7 +158,7 @@ export function useProfilePageState() {
     const { data, error } = await supabase
       .from('profiles')
       .select(
-        'display_name, avatar_url, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_autoplay, theme_song_start, theme_song_end',
+        'display_name, avatar_url, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
       )
       .eq('id', user.id)
       .single<ProfileRow>();
@@ -171,6 +175,7 @@ export function useProfilePageState() {
       setAdminNote(data.admin_note);
       setAdminNoteAt(data.admin_note_updated_at);
       setThemeSong(data.theme_song_id);
+      setThemeSongMeta(normalizeThemeSongMeta(data.theme_song_meta));
       setThemeSongStart(data.theme_song_start);
       setThemeSongEnd(data.theme_song_end);
       if (data.display_name_changed_at) {
@@ -189,16 +194,44 @@ export function useProfilePageState() {
 
   const handleRemoveThemeSong = async () => {
     if (!user) return;
-    await supabase
-      .from('profiles')
-      .update({
-        theme_song_id: null,
-        theme_song_start: null,
-        theme_song_end: null,
-        theme_song_autoplay: null,
-      })
-      .eq('id', user.id);
-    void fetchProfile();
+    // Optimistically clear local state immediately
+    setThemeSong(null);
+    setThemeSongMeta(null);
+    setThemeSongStart(null);
+    setThemeSongEnd(null);
+    try {
+      const { error: rpcError } = await supabase.rpc('set_theme_song_universal', {
+        p_song_id: null,
+        p_meta: null,
+        p_start: 0,
+        p_end: 0,
+      });
+      if (rpcError) {
+        await supabase
+          .from('profiles')
+          .update({
+            theme_song_id: null,
+            theme_song_meta: null,
+            theme_song_start: 0,
+            theme_song_end: 0,
+            theme_song_autoplay: false,
+          })
+          .eq('id', user.id);
+      }
+    } catch {
+      await supabase
+        .from('profiles')
+        .update({
+          theme_song_id: null,
+          theme_song_meta: null,
+          theme_song_start: 0,
+          theme_song_end: 0,
+          theme_song_autoplay: false,
+        })
+        .eq('id', user.id);
+    }
+    invalidateProfile(user.id);
+    await fetchProfile();
   };
 
   const locked = !!nameLockUntil && !admin;
@@ -325,6 +358,7 @@ export function useProfilePageState() {
     adminNote,
     adminNoteAt,
     themeSong,
+    themeSongMeta,
     themeSongStart,
     themeSongEnd,
     songPickerOpen,

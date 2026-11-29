@@ -17,10 +17,12 @@ import {
   Check,
   Copy,
   Feather,
+  ListPlus,
   RefreshCw,
   X,
 } from 'lucide-react';
 import { useBackToClose } from '../../../hooks/useBackToClose';
+import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
 import {
   fetchPoemFullText,
   parseHemistichPairs,
@@ -53,6 +55,7 @@ export function PoemReaderModal({
   const [error, setError] = useState<string | null>(null);
   const [fontIdx, setFontIdx] = useState<number>(2);
   const [copied, setCopied] = useState(false);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   useBackToClose(true, onClose, { priority: 25, layerId: `poetry-poem-${poemId}` });
 
@@ -253,6 +256,17 @@ export function PoemReaderModal({
                 </>
               )}
             </button>
+
+            {/* Quick Log / Custom List button */}
+            <button
+              type="button"
+              onClick={() => setQuickLogOpen(true)}
+              aria-label="إضافة إلى السجل أو قائمة مخصصة"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 bg-amber-400/15 hover:bg-amber-400/25 border-amber-300/35 text-amber-200"
+            >
+              <ListPlus size={14} aria-hidden="true" />
+              <span className="hidden sm:inline">+ قائمة</span>
+            </button>
           </div>
 
           <button
@@ -405,6 +419,23 @@ export function PoemReaderModal({
           </footer>
         </div>
       </div>
+
+      <QuickLogSheet
+        open={quickLogOpen}
+        onClose={() => setQuickLogOpen(false)}
+        item={{
+          category: 'poetry',
+          itemId: poemId,
+          title,
+          subtitle: poetName || undefined,
+          metadata: {
+            poetId,
+            poetName,
+            eraName,
+            meterName,
+          },
+        }}
+      />
     </div>
   );
 }

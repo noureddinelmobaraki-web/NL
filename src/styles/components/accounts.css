@@ -234,7 +234,7 @@
   padding: 4rem 1rem;
 }
 
-.nl-pub img {
+.nl-pub-header .avatar-frame-inner img {
   width: 100%;
   height: 100%;
   object-fit: cover;

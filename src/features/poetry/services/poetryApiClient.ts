@@ -24,12 +24,152 @@ export const POETRY_API_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.d
 
 const MEMORY_CACHE_TTL_MS = 15 * 60 * 1000;
 const QUOTE_STORAGE_PREFIX = 'nl:poetry:quote-of-day:';
+const QUOTES_POOL_STORAGE_PREFIX = 'nl:poetry:quotes-pool:';
+const VERSE_BAG_STORAGE_KEY = 'nl:poetry:verse-bag-v1';
 const POEM_STORAGE_PREFIX = 'nl:poetry:poem:';
 
 export const FALLBACK_DAILY_VERSE: PoetryQuote = {
+  id: 'curated-mutanabbi',
   text: 'عَلى قَدرِ أَهلِ العَزمِ تَأتي العَزائِمُ\nوَتَأتي عَلى قَدرِ الكِرامِ المَكارِمُ',
   poetName: 'أبو الطيب المتنبي',
 };
+
+export const CURATED_CLASSICAL_VERSES: readonly PoetryQuote[] = [
+  FALLBACK_DAILY_VERSE,
+  {
+    id: 'curated-atahiya',
+    text: 'تَرْجُو النَّجَاةَ وَلَمْ تَسْلُكْ مَسَالِكَهَا\nإِنَّ السَّفِينَةَ لَا تَجْرِي عَلَى اليَبَسِ',
+    poetName: 'أبو العتاهية',
+  },
+  {
+    id: 'curated-maarri',
+    text: 'خَفِّفِ الوَطْءَ مَا أَظُنُّ أَدِيمَ\nالأَرْضِ إِلَّا مِنْ هَذِهِ الأَجْسَادِ',
+    poetName: 'أبو العلاء المعري',
+  },
+  {
+    id: 'curated-antarah',
+    text: 'لَا تَسْقِنِي مَاءَ الحَيَاةِ بِذِلَّةٍ\nبَلْ فَاسْقِنِي بِالعِزِّ كَأْسَ الحَنْظَلِ',
+    poetName: 'عنترة بن شداد',
+  },
+  {
+    id: 'curated-khansa',
+    text: 'وَإِنَّ صَخْراً لَتَأْتَمُّ الهُدَاةُ بِهِ\nكَأَنَّهُ عَلَمٌ فِي رَأْسِهِ نَارُ',
+    poetName: 'الخنساء',
+  },
+  {
+    id: 'curated-qabbani',
+    text: 'قُولِي أُحِبُّكَ كَيْ تَزِيدَ وَسَامَتِي\nفَبِغَيْرِ حُبِّكِ لَا أَكُونُ جَمِيلَا',
+    poetName: 'نزار قباني',
+  },
+  {
+    id: 'curated-imru-al-qais',
+    text: 'قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ وَمَنْزِلِ\nبِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ',
+    poetName: 'امرؤ القيس',
+  },
+  {
+    id: 'curated-shawqi',
+    text: 'وَطَنِي لَوْ شُغِلْتُ بِالخُلْدِ عَنْهُ\nنَازَعَتْنِي إِلَيْهِ فِي الخُلْدِ نَفْسِي',
+    poetName: 'أحمد شوقي',
+  },
+  {
+    id: 'curated-darwish',
+    text: 'عَلَى هَذِهِ الأَرْضِ مَا يَسْتَحِقُّ الحَيَاةْ\nعَلَى هَذِهِ الأَرْضِ سَيِّدَةُ الأَرْضِ',
+    poetName: 'محمود درويش',
+  },
+  {
+    id: 'curated-abu-tammam',
+    text: 'السَّيْفُ أَصْدَقُ أَنْبَاءً مِنَ الكُتُبِ\nفِي حَدِّهِ الحَدُّ بَيْنَ الجِدِّ وَاللَّعِبِ',
+    poetName: 'أبو تمام',
+  },
+  {
+    id: 'curated-buhturi',
+    text: 'أَتَاكَ الرَّبِيعُ الطَّلْقُ يَخْتَالُ ضَاحِكاً\nمِنَ الحُسْنِ حَتَّى كَادَ أَنْ يَتَكَلَّمَا',
+    poetName: 'البحتري',
+  },
+  {
+    id: 'curated-ibn-zaydun',
+    text: 'أَضْحَى التَّنَائِي بَدِيلاً مِنْ تَدَانِينَا\nوَنَابَ عَنْ طِيبِ لُقْيَانَا تَجَافِينَا',
+    poetName: 'ابن زيدون',
+  },
+];
+
+const ARABIC_TASHKEEL_RE = /[\u064B-\u065F\u0670]/g;
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&laquo;/gi, '«')
+    .replace(/&raquo;/gi, '»')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&hellip;/gi, '…')
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
+      const cp = parseInt(hex, 16);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec: string) => {
+      const cp = parseInt(dec, 10);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    });
+}
+
+/**
+ * HTML-safe Arabic verse sanitizer:
+ * - Converts `<br>` and block-tag boundaries into clean line breaks BEFORE stripping tags.
+ * - Replaces any remaining tags with a single space so adjacent hemistichs never glue together.
+ * - Decodes HTML entities and normalizes whitespace per line while preserving verse breaks.
+ */
+export function sanitizeArabicVerseText(raw: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+
+  let s = raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(
+      /<\/(?:p|div|h[1-6]|li|span|blockquote)>\s*<(?:p|div|h[1-6]|li|span|blockquote)[^>]*>/gi,
+      '\n',
+    )
+    .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+
+  s = decodeHtmlEntities(s);
+
+  return s
+    .split('\n')
+    .map((line) => line.replace(/[ \t\u00A0]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Rejects malformed or glued-word Arabic quotes (e.g., concatenated hemistich boundaries).
+ */
+export function isCleanArabicQuote(quote: PoetryQuote | null | undefined): boolean {
+  if (!quote || typeof quote.text !== 'string' || typeof quote.poetName !== 'string') {
+    return false;
+  }
+  const text = quote.text.trim();
+  if (text.length < 12 || text.length > 260) return false;
+
+  const withoutDiacritics = text.replace(ARABIC_TASHKEEL_RE, '').replace(/\u0640/g, '');
+  const tokens = withoutDiacritics.split(/[\s.,،؛:!؟«»"'()[\]{}\-–—/\\*]+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+
+  for (const token of tokens) {
+    const arabicSegments = token.match(/[\u0621-\u064A\u0671]+/g);
+    if (!arabicSegments) continue;
+    for (const seg of arabicSegments) {
+      if (seg.length > 12) return false;
+    }
+  }
+
+  return true;
+}
 
 interface CacheEntry<T> {
   data: T;
@@ -215,16 +355,19 @@ export function normalizeQuotePayload(payload: unknown): PoetryQuote | null {
     inner.body,
     Array.isArray(inner.lines) ? inner.lines.filter((l) => typeof l === 'string').join('\n') : '',
   );
-  if (!rawText) return null;
+  const text = sanitizeArabicVerseText(rawText);
+  if (!text) return null;
 
   const poetName =
-    pickStr(
-      authorObj?.name,
-      authorObj?.full_name,
-      inner.poet_name,
-      inner.author_name,
-      typeof inner.author === 'string' ? inner.author : '',
-      typeof inner.poet === 'string' ? inner.poet : '',
+    sanitizeArabicVerseText(
+      pickStr(
+        authorObj?.name,
+        authorObj?.full_name,
+        inner.poet_name,
+        inner.author_name,
+        typeof inner.author === 'string' ? inner.author : '',
+        typeof inner.poet === 'string' ? inner.poet : '',
+      ),
     ) || 'شاعر عربي';
 
   const id = pickId(inner.id);
@@ -234,7 +377,7 @@ export function normalizeQuotePayload(payload: unknown): PoetryQuote | null {
 
   return {
     id: id || undefined,
-    text: rawText,
+    text,
     poetName,
     poetId: poetId || undefined,
     poemId: poemId || undefined,
@@ -361,7 +504,14 @@ export async function fetchQuoteOfDay(signal?: AbortSignal): Promise<PoetryQuote
   const storageKey = `${QUOTE_STORAGE_PREFIX}${getTodayKey()}`;
   const stored = readSessionJson<PoetryQuote>(storageKey);
   if (stored && stored.text && stored.poetName) {
-    return stored;
+    const cleaned: PoetryQuote = {
+      ...stored,
+      text: sanitizeArabicVerseText(stored.text),
+      poetName: sanitizeArabicVerseText(stored.poetName) || stored.poetName,
+    };
+    if (isCleanArabicQuote(cleaned)) {
+      return cleaned;
+    }
   }
 
   try {
@@ -371,7 +521,7 @@ export async function fetchQuoteOfDay(signal?: AbortSignal): Promise<PoetryQuote
       signal,
     );
     const normalized = normalizeQuotePayload(raw);
-    if (normalized) {
+    if (normalized && isCleanArabicQuote(normalized)) {
       writeSessionJson(storageKey, normalized);
       return normalized;
     }
@@ -379,6 +529,242 @@ export async function fetchQuoteOfDay(signal?: AbortSignal): Promise<PoetryQuote
     // Fall through to graceful classical fallback verse
   }
   return FALLBACK_DAILY_VERSE;
+}
+
+function getQuoteBagKey(quote: PoetryQuote): string {
+  if (quote.id) return `id:${quote.id}`;
+  const norm = quote.text.replace(ARABIC_TASHKEEL_RE, '').replace(/\s+/g, ' ').trim();
+  return `txt:${norm.slice(0, 64)}`;
+}
+
+function dedupeCleanQuotes(items: PoetryQuote[]): PoetryQuote[] {
+  const seen = new Set<string>();
+  const out: PoetryQuote[] = [];
+  for (const item of items) {
+    if (!isCleanArabicQuote(item)) continue;
+    const key = getQuoteBagKey(item);
+    const textNorm = item.text.replace(ARABIC_TASHKEEL_RE, '').replace(/\s+/g, ' ').trim();
+    if (seen.has(key) || seen.has(textNorm)) continue;
+    seen.add(key);
+    seen.add(textNorm);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Fetches a fast daily-cached pool of up to 50 clean AlDiwan quotes merged with
+ * 12 curated vowelized classical verses so shuffle clicks execute with 0ms latency.
+ */
+export async function fetchCleanQuotesPool(signal?: AbortSignal): Promise<PoetryQuote[]> {
+  const todayKey = getTodayKey();
+  const storageKey = `${QUOTES_POOL_STORAGE_PREFIX}${todayKey}`;
+
+  const mem = getCachedMemory<PoetryQuote[]>(`clean-quotes-pool:${todayKey}`);
+  if (mem && mem.length > 0) return mem;
+
+  const stored = readSessionJson<PoetryQuote[]>(storageKey);
+  if (Array.isArray(stored) && stored.length >= CURATED_CLASSICAL_VERSES.length) {
+    const validated = dedupeCleanQuotes(stored);
+    if (validated.length >= CURATED_CLASSICAL_VERSES.length) {
+      setCachedMemory(`clean-quotes-pool:${todayKey}`, validated);
+      return validated;
+    }
+  }
+
+  let remoteQuotes: PoetryQuote[] = [];
+  try {
+    const raw = await fetchCachedJson<unknown>(
+      `quotes-pool-raw:${todayKey}`,
+      `${POETRY_API_BASE}/quotes?per_page=50&page=1`,
+      signal,
+    );
+    remoteQuotes = extractArray(raw, ['data', 'quotes', 'items'])
+      .map(normalizeQuotePayload)
+      .filter((q): q is PoetryQuote => q !== null && isCleanArabicQuote(q));
+  } catch {
+    // Graceful fallback to curated classical pool
+  }
+
+  const merged = dedupeCleanQuotes([...remoteQuotes, ...CURATED_CLASSICAL_VERSES]);
+  const finalPool = merged.length > 0 ? merged : [...CURATED_CLASSICAL_VERSES];
+
+  setCachedMemory(`clean-quotes-pool:${todayKey}`, finalPool);
+  writeSessionJson(storageKey, finalPool);
+  return finalPool;
+}
+
+interface VerseBagState {
+  poolSize: number;
+  order: number[];
+  cursor: number;
+  recentIds: string[];
+}
+
+let inMemoryVerseBag: VerseBagState | null = null;
+
+function fisherYatesShuffle(arr: number[]): number[] {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function buildShuffledBagOrder(
+  pool: readonly PoetryQuote[],
+  recentIds: readonly string[],
+  excludeKey?: string,
+): number[] {
+  const n = pool.length;
+  const indices = Array.from({ length: n }, (_, i) => i);
+  const shuffled = fisherYatesShuffle(indices);
+
+  const cooldown = Math.min(15, Math.floor(n / 2));
+  if (cooldown <= 0) return shuffled;
+
+  const recentSet = new Set(recentIds.slice(-cooldown));
+  if (excludeKey) recentSet.add(excludeKey);
+
+  // Swap any recently seen indices out of the front cooldown window into the back half
+  let backPtr = n - 1;
+  for (let front = 0; front < cooldown; front += 1) {
+    const key = getQuoteBagKey(pool[shuffled[front]]);
+    if (!recentSet.has(key)) continue;
+
+    while (backPtr >= cooldown && recentSet.has(getQuoteBagKey(pool[shuffled[backPtr]]))) {
+      backPtr -= 1;
+    }
+    if (backPtr < cooldown) break;
+
+    const tmp = shuffled[front];
+    shuffled[front] = shuffled[backPtr];
+    shuffled[backPtr] = tmp;
+    backPtr -= 1;
+  }
+
+  // Absolute guarantee: first element never equals currently displayed quote
+  if (excludeKey && n > 1 && getQuoteBagKey(pool[shuffled[0]]) === excludeKey) {
+    const swapIdx = shuffled.findIndex((idx) => getQuoteBagKey(pool[idx]) !== excludeKey);
+    if (swapIdx > 0) {
+      const tmp = shuffled[0];
+      shuffled[0] = shuffled[swapIdx];
+      shuffled[swapIdx] = tmp;
+    }
+  }
+
+  return shuffled;
+}
+
+function loadVerseBagState(): VerseBagState | null {
+  if (inMemoryVerseBag) return inMemoryVerseBag;
+  const stored = readSessionJson<VerseBagState>(VERSE_BAG_STORAGE_KEY);
+  if (
+    stored &&
+    typeof stored.poolSize === 'number' &&
+    Array.isArray(stored.order) &&
+    typeof stored.cursor === 'number' &&
+    Array.isArray(stored.recentIds)
+  ) {
+    inMemoryVerseBag = stored;
+    return stored;
+  }
+  return null;
+}
+
+function saveVerseBagState(state: VerseBagState): void {
+  inMemoryVerseBag = state;
+  writeSessionJson(VERSE_BAG_STORAGE_KEY, state);
+}
+
+/**
+ * Records an initially displayed quote (e.g. Quote of the Day) in the shuffle-bag's
+ * cooldown history so the very first click never repeats it.
+ */
+export function markQuoteAsRecentlyShown(quote: PoetryQuote, poolSize = 20): void {
+  const key = getQuoteBagKey(quote);
+  const maxRecent = Math.max(1, Math.min(15, Math.floor(poolSize / 2)));
+  const current = loadVerseBagState();
+  if (!current) {
+    saveVerseBagState({
+      poolSize: 0,
+      order: [],
+      cursor: 0,
+      recentIds: [key],
+    });
+    return;
+  }
+  if (current.recentIds[current.recentIds.length - 1] === key) return;
+  const nextRecent = [...current.recentIds.filter((id) => id !== key), key].slice(-maxRecent);
+  saveVerseBagState({ ...current, recentIds: nextRecent });
+}
+
+/**
+ * O(1) Fisher-Yates anti-repetition shuffle-bag draw with persisted recent-history cooldown.
+ * Guarantees zero back-to-back or nearby repeats across clicks and page reloads.
+ */
+export function nextRandomQuoteFromBag(
+  pool: readonly PoetryQuote[],
+  currentQuote?: PoetryQuote | null,
+): PoetryQuote {
+  const safePool = pool.length > 0 ? pool : CURATED_CLASSICAL_VERSES;
+  const n = safePool.length;
+  if (n === 1) return safePool[0];
+
+  const excludeKey = currentQuote ? getQuoteBagKey(currentQuote) : undefined;
+  const maxRecent = Math.max(1, Math.min(15, Math.floor(n / 2)));
+  const loaded = loadVerseBagState();
+
+  const state: VerseBagState =
+    !loaded ||
+    loaded.poolSize !== n ||
+    loaded.order.length !== n ||
+    loaded.cursor >= n ||
+    loaded.cursor < 0
+      ? {
+          poolSize: n,
+          order: buildShuffledBagOrder(safePool, loaded?.recentIds ?? [], excludeKey),
+          cursor: 0,
+          recentIds: (loaded?.recentIds ?? []).slice(-maxRecent),
+        }
+      : {
+          ...loaded,
+          order: loaded.order.slice(),
+        };
+
+  let pickIndex = state.order[state.cursor];
+  let nextCursor = state.cursor + 1;
+
+  // Guard against edge case where persisted cursor lands on the currently displayed quote
+  if (excludeKey && getQuoteBagKey(safePool[pickIndex]) === excludeKey) {
+    if (nextCursor < n) {
+      pickIndex = state.order[nextCursor];
+      nextCursor += 1;
+    } else {
+      const order = buildShuffledBagOrder(safePool, state.recentIds, excludeKey);
+      state.order = order;
+      pickIndex = order[0];
+      nextCursor = 1;
+    }
+  }
+
+  const chosen = safePool[pickIndex] ?? safePool[0];
+  const chosenKey = getQuoteBagKey(chosen);
+  const nextRecent = [...state.recentIds.filter((id) => id !== chosenKey), chosenKey].slice(
+    -maxRecent,
+  );
+
+  saveVerseBagState({
+    poolSize: n,
+    order: state.order,
+    cursor: nextCursor,
+    recentIds: nextRecent,
+  });
+
+  return chosen;
 }
 
 export async function fetchPoets(
@@ -601,7 +987,7 @@ export async function fetchRhymes(signal?: AbortSignal): Promise<TaxonomyItem[]>
 }
 
 const NON_PORTRAIT_URL_RE =
-  /\.svg|flag|map|book|cover|manuscript|calligraphy|diwan|logo|icon|wikisource|commons-logo/i;
+  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo/i;
 
 function sanitizeWikiPortraitUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -616,7 +1002,7 @@ export async function fetchPoetWikiInfo(
   signal?: AbortSignal,
 ): Promise<WikiPoetInfo> {
   const cleanName = poetName.trim();
-  if (!cleanName) return { thumbnail: null, extract: null, pageUrl: null };
+  if (!cleanName) return { thumbnail: null, isPortrait: false, extract: null, pageUrl: null };
   const cacheKey = `wiki-poet:${cleanName}`;
   try {
     const raw = await fetchCachedJson<Partial<WikiPoetInfo>>(
@@ -624,13 +1010,15 @@ export async function fetchPoetWikiInfo(
       `${POETRY_API_BASE}/wiki-poet?name=${encodeURIComponent(cleanName)}`,
       signal,
     );
+    const thumbnail = sanitizeWikiPortraitUrl(raw?.thumbnail);
     return {
-      thumbnail: sanitizeWikiPortraitUrl(raw?.thumbnail),
+      thumbnail,
+      isPortrait: Boolean(thumbnail) && raw?.isPortrait !== false,
       extract: typeof raw?.extract === 'string' && raw.extract ? raw.extract : null,
       pageUrl: typeof raw?.pageUrl === 'string' && raw.pageUrl ? raw.pageUrl : null,
     };
   } catch {
-    return { thumbnail: null, extract: null, pageUrl: null };
+    return { thumbnail: null, isPortrait: false, extract: null, pageUrl: null };
   }
 }
 

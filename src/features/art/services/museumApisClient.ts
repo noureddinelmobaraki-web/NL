@@ -170,7 +170,7 @@ export async function fetchMetMuseumArtworks(
   query = 'Van Gogh Monet',
   page = 1,
 ): Promise<ArtMuseumPiece[]> {
-  const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&isPublicDomain=true&q=${encodeURIComponent(query)}`;
+  const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1.1/search?hasImages=true&isPublicDomain=true&q=${encodeURIComponent(query)}`;
   const searchJson = await fetchJsonWithTimeout(searchUrl);
   if (!searchJson) return [];
 
@@ -454,4 +454,162 @@ export async function fetchOpenverseArtworks(
       }),
     )
     .filter(isValidArtPiece);
+}
+
+function extractMicrIoId(node: unknown): string | null {
+  if (!node) return null;
+  if (typeof node === 'string') {
+    const match = node.match(/https?:\/\/iiif\.micr\.io\/([A-Za-z0-9_-]+)/i);
+    return match ? match[1] : null;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = extractMicrIoId(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof node === 'object') {
+    for (const value of Object.values(node as Record<string, unknown>)) {
+      const found = extractMicrIoId(value);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function extractLinkedArtLabel(node: any): string {
+  if (!node) return '';
+  if (typeof node._label === 'string' && node._label.trim()) return node._label.trim();
+  const ids = Array.isArray(node.identified_by) ? node.identified_by : [];
+  for (const entry of ids) {
+    if (entry?.type === 'Name' && typeof entry.content === 'string' && entry.content.trim()) {
+      return entry.content.trim();
+    }
+  }
+  for (const entry of ids) {
+    if (typeof entry?.content === 'string' && entry.content.trim()) {
+      return entry.content.trim();
+    }
+  }
+  return '';
+}
+
+/**
+ * 10. Rijksmuseum Linked Art Search API (Keyless 2026) + IIIF 3.0 (`iiif.micr.io`)
+ */
+export async function fetchRijksmuseumArtworks(
+  query = '',
+  limit = 6,
+  page = 1,
+): Promise<ArtMuseumPiece[]> {
+  const trimmed = query.trim();
+  const params = new URLSearchParams({ imageAvailable: 'true' });
+  if (trimmed) {
+    params.set('description', trimmed);
+  } else {
+    params.set('type', 'painting');
+  }
+
+  let searchJson = await fetchJsonWithTimeout(
+    `https://data.rijksmuseum.nl/search/collection?${params.toString()}`,
+    4500,
+  );
+  if ((!searchJson || !Array.isArray(searchJson.orderedItems) || searchJson.orderedItems.length === 0) && trimmed) {
+    const fallbackParams = new URLSearchParams({
+      imageAvailable: 'true',
+      title: trimmed,
+    });
+    searchJson = await fetchJsonWithTimeout(
+      `https://data.rijksmuseum.nl/search/collection?${fallbackParams.toString()}`,
+      4500,
+    );
+  }
+
+  const orderedItems: Array<{ id?: string }> = Array.isArray(searchJson?.orderedItems)
+    ? searchJson.orderedItems
+    : [];
+  if (orderedItems.length === 0) return [];
+
+  const startIdx = Math.max(0, (page - 1) * limit);
+  const slice = orderedItems
+    .slice(startIdx, startIdx + limit)
+    .map((entry) => String(entry?.id || '').trim())
+    .filter((id) => id.startsWith('https://'));
+
+  if (slice.length === 0) return [];
+
+  const settled = await Promise.allSettled(
+    slice.map(async (objectUri): Promise<ArtMuseumPiece | null> => {
+      const obj = await fetchJsonWithTimeout<any>(objectUri, 3800);
+      if (!obj) return null;
+
+      let micrId = extractMicrIoId(obj);
+
+      // Linked Art stores the digital IIIF visual item under shows / representation
+      if (!micrId) {
+        const visualUri =
+          obj?.shows?.[0]?.id ||
+          obj?.representation?.[0]?.id ||
+          obj?.subject_of?.[0]?.id ||
+          '';
+        if (typeof visualUri === 'string' && visualUri.startsWith('https://')) {
+          const visualDoc = await fetchJsonWithTimeout<any>(visualUri, 3200);
+          micrId = extractMicrIoId(visualDoc);
+          if (!micrId) {
+            const digitalUri =
+              visualDoc?.digitally_shown_by?.[0]?.id ||
+              visualDoc?.representation?.[0]?.id ||
+              '';
+            if (typeof digitalUri === 'string' && digitalUri.startsWith('https://')) {
+              const digitalDoc = await fetchJsonWithTimeout<any>(digitalUri, 3000);
+              micrId = extractMicrIoId(digitalDoc);
+            }
+          }
+        }
+      }
+
+      if (!micrId) return null;
+
+      const title = extractLinkedArtLabel(obj);
+      const artistNode =
+        obj?.produced_by?.part?.[0]?.carried_out_by?.[0] ||
+        obj?.produced_by?.carried_out_by?.[0];
+      const artist =
+        (typeof artistNode?._label === 'string' && artistNode._label.trim()) ||
+        'Rijksmuseum Master';
+      const dateDisplay =
+        obj?.produced_by?.timespan?.identified_by?.[0]?.content ||
+        obj?.produced_by?.timespan?._label ||
+        'Dutch Golden Age';
+      const objectNum =
+        (Array.isArray(obj?.identified_by)
+          ? obj.identified_by.find(
+              (x: any) =>
+                x?.type === 'Identifier' && typeof x?.content === 'string',
+            )?.content
+          : '') || '';
+      const shortId = objectUri.split('/').filter(Boolean).pop() || micrId;
+
+      return {
+        id: `rijks-${shortId}`,
+        source: 'rijksmuseum',
+        sourceLabel: 'Rijksmuseum (Amsterdam)',
+        title,
+        artist,
+        dateDisplay: String(dateDisplay),
+        mediumDisplay: 'Rijksmuseum Open Collection (IIIF 3.0)',
+        thumbnailUrl: `https://iiif.micr.io/${micrId}/full/400,/0/default.jpg`,
+        imageUrl: `https://iiif.micr.io/${micrId}/full/843,/0/default.jpg`,
+        highResUrl: `https://iiif.micr.io/${micrId}/full/1600,/0/default.jpg`,
+        externalUrl: objectNum
+          ? `https://www.rijksmuseum.nl/en/collection/${encodeURIComponent(objectNum)}`
+          : objectUri,
+      };
+    }),
+  );
+
+  return settled
+    .map((entry) => (entry.status === 'fulfilled' ? entry.value : null))
+    .filter((piece): piece is ArtMuseumPiece => isValidArtPiece(piece));
 }

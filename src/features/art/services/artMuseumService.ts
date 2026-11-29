@@ -5,6 +5,7 @@ import {
   fetchMetMuseumArtworks,
   fetchArchiveMetGalleryArtworks,
   fetchVamMuseumArtworks,
+  fetchRijksmuseumArtworks,
   fetchLocPrintsAndPhotographs,
   fetchSmithsonianNgaOpenverse,
   fetchWikimediaCommonsArtworks,
@@ -68,6 +69,7 @@ export async function fetchUnifiedArtGallery(
     } else if (bucket === 1) {
       batch = await settleBatches([
         fetchClevelandArtworks(q, 8, apiRound),
+        fetchRijksmuseumArtworks(q, 6, apiRound),
         fetchLocPrintsAndPhotographs(q, apiRound),
       ]);
     } else if (bucket === 2) {
@@ -101,6 +103,7 @@ export async function fetchUnifiedArtGallery(
       } else if (bucket === 1) {
         results = await settleBatches([
           fetchClevelandArtworks('oil on canvas painting', 8, apiRound),
+          fetchRijksmuseumArtworks('Rembrandt Vermeer landscape', 6, apiRound),
           fetchWikimediaCommonsArtworks('Featured pictures of paintings', apiRound),
         ]);
       } else if (bucket === 2) {
@@ -213,6 +216,7 @@ export async function fetchUnifiedArtGallery(
       } else if (bucket === 1) {
         results = await settleBatches([
           fetchClevelandArtworks('painting masterpiece', 8, apiRound),
+          fetchRijksmuseumArtworks('', 6, apiRound),
           fetchWikimediaCommonsArtworks('Featured pictures of paintings', apiRound),
         ]);
       } else if (bucket === 2) {
@@ -257,6 +261,8 @@ export function getMuseumBadgeLabel(source: MuseumSourceId): string {
       return 'Cleveland Museum of Art (CMA)';
     case 'vam':
       return 'Victoria and Albert Museum (V&A)';
+    case 'rijksmuseum':
+      return 'Rijksmuseum (Amsterdam)';
     case 'loc':
       return 'Library of Congress Prints & Photos';
     case 'smithsonian':

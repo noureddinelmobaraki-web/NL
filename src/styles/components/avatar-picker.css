@@ -4,7 +4,7 @@
 .nl-avpick-overlay {
   position: fixed;
   inset: 0;
-  z-index: 10080; /* فوق نافذة البروفيل (10000) ومنتقياتها (10020/10060) */
+  z-index: 10560; /* above profile-overlay (10350) */
   display: grid;
   place-items: center;
   /* تعتيم خفيف جدًا للتركيز — لا نافذة */

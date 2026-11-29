@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuthOptional } from '../../../context/AuthContext';
+import { isAdmin } from '../../../config/admin';
 import { HalfStarDisplay, HalfStarPicker } from './HalfStarRating';
 import {
   deleteReview,
@@ -79,6 +80,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
 }) => {
   const auth = useAuthOptional();
   const user = auth?.user ?? null;
+  const admin = isAdmin(user?.email);
   const isAr = currentLang === 'ar';
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +96,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
   const [containsSpoiler, setContainsSpoiler] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<boolean>(false);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
   // Local spoiler reveals & in-flight like guards
   const [revealedSpoilers, setRevealedSpoilers] = useState<Set<string>>(() => new Set());
@@ -238,6 +241,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
   const handleDelete = async (reviewId: string) => {
     if (!user || deleting) return;
     setDeleting(true);
+    setDeletingReviewId(reviewId);
     setErrorMsg(null);
     try {
       const updated = await deleteReview(reviewId, hub, itemId, mediaType);
@@ -246,6 +250,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
       setErrorMsg(err instanceof Error ? err.message : 'Failed to delete review.');
     } finally {
       setDeleting(false);
+      setDeletingReviewId(null);
     }
   };
 
@@ -711,17 +716,41 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
                         <span>{review.likes_count}</span>
                       </button>
 
-                      {isOwn && (
+                      {(isOwn || admin) && (
                         <button
                           type="button"
                           data-compact-touch="true"
                           disabled={deleting}
                           onClick={() => void handleDelete(review.id)}
-                          aria-label={isAr ? 'حذف المراجعة' : 'Delete review'}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-rose-300/80 hover:text-rose-200 hover:bg-rose-500/15 transition cursor-pointer disabled:opacity-50"
+                          aria-label={
+                            !isOwn && admin
+                              ? isAr
+                                ? 'حذف المراجعة (إدارة)'
+                                : 'Admin Delete review'
+                              : isAr
+                                ? 'حذف المراجعة'
+                                : 'Delete review'
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer disabled:opacity-50 ${
+                            !isOwn && admin
+                              ? 'bg-rose-500/15 border border-rose-400/35 text-rose-200 hover:bg-rose-500/30'
+                              : 'text-rose-300/80 hover:text-rose-200 hover:bg-rose-500/15'
+                          }`}
                         >
-                          <Trash2 size={12} />
-                          <span>{isAr ? 'حذف' : 'Delete'}</span>
+                          {deletingReviewId === review.id ? (
+                            <Loader2 size={12} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={12} />
+                          )}
+                          <span>
+                            {!isOwn && admin
+                              ? isAr
+                                ? 'حذف (إدارة)'
+                                : 'Admin Delete'
+                              : isAr
+                                ? 'حذف'
+                                : 'Delete'}
+                          </span>
                         </button>
                       )}
                     </div>

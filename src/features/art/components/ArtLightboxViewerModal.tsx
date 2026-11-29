@@ -10,12 +10,14 @@ import {
   VolumeX,
   Bookmark,
   BookmarkCheck,
+  ListPlus,
 } from 'lucide-react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { getMuseumBadgeLabel } from '../services/artMuseumService';
 import { downloadArtworkDirect } from '../services/artDownloadHelper';
 import { artAmbientAudioController } from '../services/artAmbientAudioController';
+import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
 
 export interface ArtLightboxViewerModalProps {
   artwork: ArtMuseumPiece | null;
@@ -43,6 +45,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   const [activeSrc, setActiveSrc] = useState<string>('');
   const [isUpgradingHd, setIsUpgradingHd] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   const idleTimerRef = useRef<number | null>(null);
   const dragOriginRef = useRef<{
@@ -311,6 +314,20 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
           onClick={(e) => {
             e.stopPropagation();
             wakeHud();
+            setQuickLogOpen(true);
+          }}
+          aria-label="Log artwork or add to custom list"
+          title="Log / Add to List"
+          className="h-10 px-3 rounded-full bg-black/50 hover:bg-black/80 text-[#f5d061] border border-[#f5d061]/45 backdrop-blur-md transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold"
+        >
+          <ListPlus size={16} />
+          <span className="hidden sm:inline">+ Log / List</span>
+        </button>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            wakeHud();
             artAmbientAudioController.toggleMute();
           }}
           aria-label={
@@ -406,6 +423,23 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
           {artwork.dimensions ? ` · ${artwork.dimensions}` : ''}
         </p>
       </div>
+
+      <QuickLogSheet
+        open={quickLogOpen}
+        onClose={() => setQuickLogOpen(false)}
+        item={{
+          category: 'art',
+          itemId: artwork.id,
+          title: artwork.title,
+          subtitle: artwork.artist,
+          coverUrl: artwork.thumbnailUrl || artwork.imageUrl,
+          metadata: {
+            source: artwork.source,
+            museum: getMuseumBadgeLabel(artwork.source),
+            dateDisplay: artwork.dateDisplay,
+          },
+        }}
+      />
     </div>
   );
 };

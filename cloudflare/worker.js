@@ -3451,24 +3451,64 @@ async function handleAldiwanProxy(reqUrl, path, env) {
 }
 
 const WIKI_NON_PORTRAIT_RE =
-  /\.svg|flag|map|book|cover|manuscript|calligraphy|diwan|logo|icon|wikisource|commons-logo/i;
+  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo/i;
+
+const WIKI_UA = "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki-web.github.io/NL/)";
+
+function isValidPortraitCandidate(src, w, h, extraName) {
+  if (typeof src !== "string") return false;
+  const trimmed = src.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  if (WIKI_NON_PORTRAIT_RE.test(trimmed)) return false;
+  if (extraName && WIKI_NON_PORTRAIT_RE.test(extraName)) return false;
+  const width = Number(w);
+  const height = Number(h);
+  if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+    if (width < 90 || height < 90) return false;
+    const ratio = width / height;
+    if (ratio < 0.55 || ratio > 1.35) return false;
+  }
+  return true;
+}
 
 function pickValidWikiPortrait(json) {
   const candidates = [json?.thumbnail, json?.originalimage].filter(
     (c) => c && typeof c.source === "string" && c.source.trim().length > 0,
   );
   for (const img of candidates) {
-    const src = img.source.trim();
-    if (!/^https?:\/\//i.test(src)) continue;
-    if (WIKI_NON_PORTRAIT_RE.test(src)) continue;
-    const w = Number(img.width);
-    const h = Number(img.height);
-    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
-      if (w < 80 || h < 80) continue;
-      const ratio = w / h;
-      if (ratio < 0.55 || ratio > 1.35) continue;
+    if (isValidPortraitCandidate(img.source, img.width, img.height)) {
+      return img.source.trim();
     }
-    return src;
+  }
+  return null;
+}
+
+async function fetchCommonsPoetPortrait(name) {
+  const commonsUrl =
+    `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
+    `&gsrsearch=${encodeURIComponent(`${name} portrait OR statue`)}` +
+    `&gsrlimit=5&prop=imageinfo&iiprop=url|mime|dimensions&iiurlwidth=330&format=json`;
+  try {
+    const res = await fetch(commonsUrl, {
+      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const pages = Object.values(json?.query?.pages || {});
+    for (const page of pages) {
+      const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
+      if (!info) continue;
+      const mime = String(info.mime || "").toLowerCase();
+      if (mime !== "image/jpeg" && mime !== "image/png") continue;
+      const candidateUrl = info.thumburl || info.url;
+      const w = info.thumbwidth || info.width;
+      const h = info.thumbheight || info.height;
+      if (isValidPortraitCandidate(candidateUrl, w, h, String(page?.title || ""))) {
+        return String(candidateUrl).trim();
+      }
+    }
+  } catch {
+    // Graceful fallback to ornamental medallion
   }
   return null;
 }
@@ -3476,28 +3516,46 @@ function pickValidWikiPortrait(json) {
 async function handleWikiPoetSummary(reqUrl) {
   const name = (reqUrl.searchParams.get("name") || "").trim();
   if (!name || name.length > 140) {
-    return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+    return jsonResponse({ thumbnail: null, isPortrait: false, extract: null, pageUrl: null }, 200);
   }
 
+  let thumbnail = null;
+  let extract = null;
+  let pageUrl = null;
+
+  // Tier 1: Arabic Wikipedia REST Summary (backed by Wikidata P18)
   const wikiUrl = `https://ar.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/\s+/g, "_"))}`;
   try {
     const res = await fetch(wikiUrl, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki-web.github.io/NL/)",
-      },
+      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
     });
-    if (!res.ok) {
-      return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+    if (res.ok) {
+      const json = await res.json();
+      thumbnail = pickValidWikiPortrait(json);
+      extract = typeof json?.extract === "string" && json.extract.trim()
+        ? json.extract.trim().slice(0, 450)
+        : null;
+      pageUrl = json?.content_urls?.desktop?.page || null;
     }
-    const json = await res.json();
-    const thumbnail = pickValidWikiPortrait(json);
-    const extract = typeof json?.extract === "string" ? json.extract.slice(0, 420) : null;
-    const pageUrl = json?.content_urls?.desktop?.page || null;
-    return jsonResponse({ thumbnail, extract, pageUrl }, 200);
   } catch {
-    return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+    // Continue to Tier 2 fallback
   }
+
+  // Tier 2: Wikimedia Commons Portrait / Statue Search Fallback (standard width 330)
+  if (!thumbnail) {
+    thumbnail = await fetchCommonsPoetPortrait(name);
+  }
+
+  // Tier 3: Return explicit isPortrait flag so UI renders bespoke Calligraphy Medallion when false
+  return jsonResponse(
+    {
+      thumbnail,
+      isPortrait: Boolean(thumbnail),
+      extract,
+      pageUrl,
+    },
+    200,
+  );
 }
 
 

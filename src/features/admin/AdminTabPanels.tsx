@@ -4,10 +4,29 @@
  */
 
 import React from 'react';
-import { X, Users, Heart, Eye, Bookmark, ListMusic, Music, Film } from 'lucide-react';
+import {
+  X,
+  Users,
+  Heart,
+  Eye,
+  Bookmark,
+  ListMusic,
+  Music,
+  Film,
+  MessageSquare,
+  List as ListIcon,
+  Server,
+  Trash2,
+  RotateCcw,
+  RefreshCw,
+  Star,
+  Loader2,
+  ThumbsUp,
+  ThumbsDown,
+} from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { RoleBadgeChips } from '../account/roleBadge';
-import type { AdminTab, SuggestionRow } from './useAdminDashboardState';
+import type { AdminTab, ModerationFeed, SuggestionRow } from './useAdminDashboardState';
 
 type Color = 'blue' | 'red' | 'purple' | 'emerald' | 'amber' | 'sky';
 const colorMap: Record<Color, string> = {
@@ -67,6 +86,14 @@ interface AdminTabPanelsProps {
   listeningOverview: any[];
   listeningLoading: boolean;
   fetchListeningStats: () => Promise<void>;
+  moderationFeed: ModerationFeed;
+  moderationLoading: boolean;
+  moderationError: string | null;
+  moderationBusyKey: string | null;
+  fetchModerationFeed: () => Promise<void>;
+  adminDeleteModerationReview: (id: string) => Promise<void>;
+  adminDeleteModerationList: (id: string) => Promise<void>;
+  adminResetServerVotes: (serverId: string, hub?: string | null) => Promise<void>;
   onSelectUser: (id: string) => void;
 }
 
@@ -84,6 +111,14 @@ export function AdminTabPanels({
   listeningOverview,
   listeningLoading,
   fetchListeningStats,
+  moderationFeed,
+  moderationLoading,
+  moderationError,
+  moderationBusyKey,
+  fetchModerationFeed,
+  adminDeleteModerationReview,
+  adminDeleteModerationList,
+  adminResetServerVotes,
   onSelectUser,
 }: AdminTabPanelsProps) {
   return (
@@ -331,6 +366,201 @@ export function AdminTabPanels({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+      {tab === 'moderation' && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-zinc-800/50 border border-zinc-700/50">
+            <div>
+              <h3 className="text-sm font-bold text-white m-0">Community Moderation Feed</h3>
+              <p className="text-[11px] text-zinc-400 m-0">
+                Latest community reviews, custom user lists, and 30-day cinema server health votes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchModerationFeed()}
+              disabled={moderationLoading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={moderationLoading ? 'animate-spin' : ''} />
+              <span>Refresh Feed</span>
+            </button>
+          </div>
+
+          {moderationError && (
+            <p className="text-xs text-rose-300 bg-rose-950/50 border border-rose-500/30 rounded-xl px-3 py-2 m-0">
+              {moderationError}
+            </p>
+          )}
+
+          {moderationLoading && (
+            <p className="text-xs text-zinc-400 text-center py-6">Loading moderation feed...</p>
+          )}
+
+          {!moderationLoading && (
+            <>
+              {/* Latest Media Reviews */}
+              <section className="space-y-2.5">
+                <h4 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-zinc-300">
+                  <MessageSquare size={14} className="text-amber-400" />
+                  <span>Latest Community Reviews ({moderationFeed.reviews.length})</span>
+                </h4>
+                {moderationFeed.reviews.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-3">No recent community reviews.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {moderationFeed.reviews.map((rev) => {
+                      const busy = moderationBusyKey === `rev:${rev.id}`;
+                      return (
+                        <div
+                          key={rev.id}
+                          className="p-3 rounded-xl bg-zinc-800/60 border border-zinc-700/50 flex items-start justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="font-bold text-zinc-100">
+                                {rev.display_name || rev.email || rev.user_id.slice(0, 8)}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-700/80 text-zinc-300 uppercase text-[10px] font-semibold">
+                                {rev.hub} #{rev.item_id}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-amber-300 font-bold tabular-nums">
+                                <Star size={11} className="fill-amber-400 text-amber-400" />
+                                {rev.rating.toFixed(1)}
+                              </span>
+                              <span className="text-zinc-500">
+                                {new Date(rev.created_at).toLocaleDateString()}
+                              </span>
+                            </div>
+                            {rev.body && (
+                              <p className="text-xs text-zinc-300 line-clamp-2 m-0">{rev.body}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void adminDeleteModerationReview(rev.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                            title="Delete Review"
+                          >
+                            {busy ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Latest Custom User Lists */}
+              <section className="space-y-2.5">
+                <h4 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-zinc-300">
+                  <ListIcon size={14} className="text-emerald-400" />
+                  <span>Latest Custom Lists ({moderationFeed.lists.length})</span>
+                </h4>
+                {moderationFeed.lists.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-3">No custom lists created yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {moderationFeed.lists.map((list) => {
+                      const busy = moderationBusyKey === `list:${list.id}`;
+                      return (
+                        <div
+                          key={list.id}
+                          className="p-3 rounded-xl bg-zinc-800/60 border border-zinc-700/50 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-zinc-100 truncate">
+                                {list.title}
+                              </span>
+                              <span className="text-[10px] font-mono text-zinc-400">
+                                /{list.slug}
+                              </span>
+                              {list.is_ranked && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-semibold">
+                                  Ranked
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-zinc-500 m-0">
+                              {list.display_name || list.email || list.user_id.slice(0, 8)} ·{' '}
+                              {list.items_count} {list.items_count === 1 ? 'item' : 'items'} ·{' '}
+                              {new Date(list.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void adminDeleteModerationList(list.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-200 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                            title="Delete Custom List"
+                          >
+                            {busy ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* 30-Day Server Health Votes */}
+              <section className="space-y-2.5">
+                <h4 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-zinc-300">
+                  <Server size={14} className="text-sky-400" />
+                  <span>30-Day Server Votes ({moderationFeed.server_votes.length})</span>
+                </h4>
+                {moderationFeed.server_votes.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-3">No server votes recorded in the last 30 days.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {moderationFeed.server_votes.map((sv) => {
+                      const key = `vote:${sv.server_id}:${sv.hub ?? ''}`;
+                      const busy = moderationBusyKey === key;
+                      return (
+                        <div
+                          key={key}
+                          className="p-3 rounded-xl bg-zinc-800/60 border border-zinc-700/50 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex-1 flex flex-wrap items-center gap-3 text-xs">
+                            <span className="font-bold text-zinc-100">{sv.server_id}</span>
+                            {sv.hub && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-700/80 text-zinc-300 uppercase text-[10px] font-semibold">
+                                {sv.hub}
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 text-emerald-300 tabular-nums">
+                              <ThumbsUp size={12} /> {sv.upvotes}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-rose-300 tabular-nums">
+                              <ThumbsDown size={12} /> {sv.downvotes}
+                            </span>
+                            <span className="text-zinc-400 font-semibold tabular-nums">
+                              {sv.approval_pct}% approval ({sv.total_votes})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void adminResetServerVotes(sv.server_id, sv.hub)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/35 text-amber-200 text-[11px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                            title="Reset Server Votes"
+                          >
+                            {busy ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                            <span>Reset Votes</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       )}
     </>

@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
+import { useState } from "react";
 import {
   Star,
   Film,
@@ -19,11 +20,14 @@ import {
   Download,
   ExternalLink,
   LogIn,
+  ListPlus,
 } from "lucide-react";
 import { m, AnimatePresence } from "framer-motion";
 import { useAuthOptional } from "../../../context/AuthContext";
 import { useBackToClose } from "../../../hooks/useBackToClose";
 import { MediaReviewsSection } from "../../../features/cinema/community/MediaReviewsSection";
+import { QuickLogSheet } from "../../../features/cinema/community/QuickLogSheet";
+import type { ProfileDeepLinkCategory } from "../../../context/profileDeepLinkBus";
 import { GlassVectorIcon } from "../../shared/icons";
 import { EyeLoader } from "../EyeLoader";
 import { ServerBranchesInline } from "../MovieSourcesModal";
@@ -92,6 +96,7 @@ export function CinemaDetailModal({
   playerStageProps,
 }: CinemaDetailModalProps) {
   const auth = useAuthOptional();
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   // Level 2 Back (priority 20): Detail Modal -> Catalog Page
   useBackToClose(
@@ -415,6 +420,16 @@ export function CinemaDetailModal({
                                 />
                                 <span>{currentLang === "ar" ? "تمت مشاهدته" : "Watched"}</span>
                               </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setQuickLogOpen(true)}
+                                aria-label="Log to diary or add to custom list"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md bg-amber-400/15 border-amber-300/45 text-amber-100 hover:bg-amber-400/25 hover:border-amber-300/70"
+                              >
+                                <ListPlus size={13} strokeWidth={2} />
+                                <span>{currentLang === "ar" ? "+ سجل / قائمة" : "+ Log / List"}</span>
+                              </button>
                             </>
                           ) : (
                             <button
@@ -706,6 +721,27 @@ export function CinemaDetailModal({
                     itemId={detailedItem.id}
                     mediaType={detailedItem.mediaType}
                     currentLang={currentLang}
+                  />
+                  <QuickLogSheet
+                    open={quickLogOpen}
+                    onClose={() => setQuickLogOpen(false)}
+                    item={{
+                      category: ((): ProfileDeepLinkCategory => {
+                        const h = detailedItem.hub || playerStageProps.hub;
+                        if (h === "anime") return "anime";
+                        if (h === "cartoon") return "cartoon";
+                        if (h === "noir") return "noir";
+                        return detailedItem.mediaType === "tv" ? "series" : "movies";
+                      })(),
+                      itemId: String(detailedItem.id),
+                      title: detailedItem.title,
+                      subtitle: detailedItem.year ? String(detailedItem.year) : undefined,
+                      coverUrl: detailedItem.posterPath || undefined,
+                      metadata: {
+                        media_type: detailedItem.mediaType,
+                        hub: detailedItem.hub || playerStageProps.hub || "movies",
+                      },
+                    }}
                   />
                 </div>
               )}

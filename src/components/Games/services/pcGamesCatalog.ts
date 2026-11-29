@@ -53,7 +53,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-diablo-web',
     title: 'Diablo I Web (DevilutionX)',
-    posterUrl: 'https://archive.org/services/img/Diablo_1996_Blizzard',
+    posterUrl:
+      'https://thumbnails.libretro.com/Sony%20-%20PlayStation/Named_Boxarts/Diablo%20(USA).png',
     bundleUrl: 'https://d07riv.github.io/diabloweb/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -81,7 +82,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-openlara',
     title: 'OpenLara (Tomb Raider 1996)',
-    posterUrl: 'https://archive.org/services/img/msdos_Tomb_Raider_1996',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/224960/library_600x900_2x.jpg',
     bundleUrl: 'https://xproger.info/projects/OpenLara/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -95,7 +97,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-quake3-arena',
     title: 'Quake III Arena Demo (WebGL)',
-    posterUrl: 'https://archive.org/services/img/quake-iii-arena-demo',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2200/library_600x900_2x.jpg',
     bundleUrl: 'https://thelongestyard.link/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -109,7 +112,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-quake-qwasm',
     title: 'Quake (Qwasm 1996)',
-    posterUrl: 'https://archive.org/services/img/msdos_Quake_1996',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2310/library_600x900_2x.jpg',
     bundleUrl: 'https://qwasm.m-h.org.uk/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -123,7 +127,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-halflife-dm',
     title: 'Half-Life Deathmatch (Xash3D)',
-    posterUrl: 'https://archive.org/services/img/half-life-1998',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/70/library_600x900_2x.jpg',
     bundleUrl: 'https://dos.zone/half-life-deathmatch/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -137,7 +142,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'pc-unreal-tournament',
     title: 'Unreal Tournament (Web Lobby)',
-    posterUrl: 'https://archive.org/services/img/unreal-tournament-1999',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/13240/library_600x900_2x.jpg',
     bundleUrl: 'https://dos.zone/unreal-tournament/',
     engine: 'pc-wasm',
     category: 'pc',
@@ -151,7 +157,8 @@ export const CURATED_PC_WASM_GAMES: UnifiedGameItem[] = [
   {
     id: 'dos-doom-shareware',
     title: 'DOOM (1993 Shareware)',
-    posterUrl: 'https://archive.org/services/img/DoomsharewareEpisode',
+    posterUrl:
+      'https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2280/library_600x900_2x.jpg',
     bundleUrl: 'https://cdn.dos.zone/custom/dos/doom.jsdos',
     engine: 'js-dos',
     category: 'pc',

@@ -55,6 +55,7 @@ export interface PoemFull extends PoemItem {
 
 export interface WikiPoetInfo {
   thumbnail: string | null;
+  isPortrait?: boolean;
   extract: string | null;
   pageUrl: string | null;
 }

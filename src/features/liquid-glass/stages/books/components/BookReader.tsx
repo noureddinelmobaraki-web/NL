@@ -18,6 +18,7 @@ import type { BookItem, BookResolveResult } from '../../../services/types';
 import { ReaderToolbar } from './ReaderToolbar';
 import { MangaReaderViewport } from './MangaReaderViewport';
 import { ManuscriptSpreadModal } from './ManuscriptSpreadModal';
+import { QuickLogSheet } from '../../../../cinema/community/QuickLogSheet';
 
 export interface BookReaderProps {
   book: BookItem;
@@ -47,6 +48,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   const [epubChaptersText, setEpubChaptersText] = useState<string[]>([]);
   const [epubLoading, setEpubLoading] = useState<boolean>(false);
   const [toolbarVisible, setToolbarVisible] = useState<boolean>(true);
+  const [quickLogOpen, setQuickLogOpen] = useState<boolean>(false);
   const hideTimerRef = useRef<number | null>(null);
 
   const wakeToolbar = useCallback(() => {
@@ -276,6 +278,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
             epubModeAvailable={Boolean(epubUrl || fmts.html)}
             useEpubMode={useEpubMode}
             onToggleEpubMode={() => setUseEpubMode((v) => !v)}
+            onOpenQuickLog={() => setQuickLogOpen(true)}
             onFullscreen={() => setReaderFullscreen(true)}
             onClose={onClose}
           />
@@ -369,6 +372,23 @@ export const BookReader: React.FC<BookReaderProps> = ({
           )}
         </div>
       </div>
+
+      <QuickLogSheet
+        open={quickLogOpen}
+        onClose={() => setQuickLogOpen(false)}
+        item={{
+          category: 'books',
+          itemId: book.id,
+          title: book.title,
+          subtitle: book.author,
+          coverUrl: book.coverUrl || undefined,
+          metadata: {
+            author: book.author,
+            year: book.year,
+            iaId: book.iaId,
+          },
+        }}
+      />
     </div>
   );
 };

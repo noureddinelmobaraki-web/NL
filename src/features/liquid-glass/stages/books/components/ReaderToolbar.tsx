@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Eye,
   Headphones,
+  ListPlus,
   Maximize2,
   MoreHorizontal,
   X,
@@ -37,6 +38,7 @@ export interface ReaderToolbarProps {
   epubModeAvailable?: boolean;
   useEpubMode?: boolean;
   onToggleEpubMode?: () => void;
+  onOpenQuickLog?: () => void;
   onFullscreen: () => void;
   onClose: () => void;
 }
@@ -87,6 +89,16 @@ export function ReaderToolbar(p: ReaderToolbarProps) {
         </button>
 
         <FilterSheet open={more} onClose={() => setMore(false)}>
+          {p.onOpenQuickLog && (
+            <SheetItem
+              icon={ListPlus}
+              label="Log to Diary / Add to List"
+              onClick={() => {
+                setMore(false);
+                p.onOpenQuickLog?.();
+              }}
+            />
+          )}
           {p.epubModeAvailable && p.onToggleEpubMode && (
             <SheetItem
               icon={BookOpen}
@@ -167,6 +179,18 @@ export function ReaderToolbar(p: ReaderToolbarProps) {
           <Eye size={14} />
           <span>{p.eyeComfort ? 'Eye Comfort On' : 'Eye Comfort'}</span>
         </button>
+
+        {p.onOpenQuickLog && (
+          <button
+            type="button"
+            onClick={p.onOpenQuickLog}
+            className="lg-glass-pill lg-filter-pill"
+            aria-label="Log book or add to custom list"
+          >
+            <ListPlus size={14} />
+            <span>+ Log / List</span>
+          </button>
+        )}
 
         {p.hasAudio && p.onAudio && (
           <button

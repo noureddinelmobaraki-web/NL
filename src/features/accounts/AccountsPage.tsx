@@ -26,9 +26,15 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
     return raw && isUuid(raw) ? raw : null;
   });
 
+  const [openListSlug, setOpenListSlug] = useState<string | null>(() => {
+    const parsed = parseNlLocation();
+    return parsed.page === 'accounts' && parsed.listSlug ? parsed.listSlug : null;
+  });
+
   const closeProfile = useCallback(() => {
     setOpenIdentifier(null);
     setResolvedId(null);
+    setOpenListSlug(null);
   }, []);
 
   useBackToClose(Boolean(openIdentifier), closeProfile, {
@@ -88,8 +94,15 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
   }, [openIdentifier, closeProfile]);
 
   useEffect(() => {
-    syncCleanUrl({ page: 'accounts', itemId: openIdentifier ?? undefined }, 'replace');
-  }, [openIdentifier]);
+    syncCleanUrl(
+      {
+        page: 'accounts',
+        itemId: openIdentifier ?? undefined,
+        listSlug: openIdentifier && openListSlug ? openListSlug : undefined,
+      },
+      'replace',
+    );
+  }, [openIdentifier, openListSlug]);
 
   const handleProfileSlugResolved = useCallback((slug: string) => {
     const clean = slug.trim();
@@ -150,6 +163,8 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
           onClose={closeProfile}
           onChanged={reload}
           onResolvedSlug={handleProfileSlugResolved}
+          initialListSlug={openListSlug}
+          onListSlugChange={setOpenListSlug}
         />
       )}
     </div>,

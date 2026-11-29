@@ -14,6 +14,7 @@ export type MuseumSourceId =
   | 'ia-met'
   | 'cleveland'
   | 'vam'
+  | 'rijksmuseum'
   | 'loc'
   | 'smithsonian'
   | 'wikimedia'

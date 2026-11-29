@@ -21,6 +21,7 @@ import {
   Upload,
   RotateCcw,
   Heart,
+  ListPlus,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -40,6 +41,7 @@ export interface GameScreenTopBarProps {
   hasSavedState: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  onOpenQuickLog?: () => void;
   onRevealBar: () => void;
   onToggleTouchControls: () => void;
   onCycleControlProfile: () => void;
@@ -65,6 +67,7 @@ export function GameScreenTopBar({
   hasSavedState,
   isFavorite = false,
   onToggleFavorite,
+  onOpenQuickLog,
   onRevealBar,
   onToggleTouchControls,
   onCycleControlProfile,
@@ -114,6 +117,21 @@ export function GameScreenTopBar({
               fill={isFavorite ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
+          </button>
+        )}
+
+        {hasGame && onOpenQuickLog && (
+          <button
+            type="button"
+            className="nl-screen-btn nl-screen-btn--ghost"
+            onClick={() => {
+              onRevealBar();
+              onOpenQuickLog();
+            }}
+            title="Log to Diary / Add to List"
+            aria-label="Log to Diary or Add to List"
+          >
+            <ListPlus size={15} aria-hidden="true" />
           </button>
         )}
 

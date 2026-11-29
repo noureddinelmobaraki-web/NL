@@ -29,6 +29,7 @@ export const MUSEUM_FILTER_OPTIONS: OptionItem[] = [
   { id: 'ia-met', label: 'Internet Archive Met Gallery' },
   { id: 'cleveland', label: 'Cleveland Museum of Art (CMA)' },
   { id: 'vam', label: 'Victoria and Albert Museum (V&A)' },
+  { id: 'rijksmuseum', label: 'Rijksmuseum (Amsterdam)' },
   { id: 'loc', label: 'Library of Congress Prints & Photos' },
   { id: 'smithsonian', label: 'Smithsonian & National Gallery (CC0)' },
   { id: 'wikimedia', label: 'Wikimedia Commons Featured' },

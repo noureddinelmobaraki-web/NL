@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { X, Users, Heart, ListMusic, RefreshCw, Activity, LayoutGrid } from 'lucide-react';
+import { X, Users, Heart, ListMusic, RefreshCw, Activity, LayoutGrid, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { UserDetailPanel } from './UserDetailPanel';
@@ -34,6 +34,14 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
     listeningOverview,
     listeningLoading,
     fetchListeningStats,
+    moderationFeed,
+    moderationLoading,
+    moderationError,
+    moderationBusyKey,
+    fetchModerationFeed,
+    adminDeleteModerationReview,
+    adminDeleteModerationList,
+    adminResetServerVotes,
     songNames,
     ov,
   } = useAdminDashboardState();
@@ -45,7 +53,7 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Admin Dashboard"
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[10520] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
     >
       <div className="relative w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl">
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
@@ -69,13 +77,14 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-1 px-4 py-2 border-b border-zinc-800 bg-zinc-900/60">
+        <div className="flex items-center gap-1 px-4 py-2 border-b border-zinc-800 bg-zinc-900/60 overflow-x-auto">
           <TabButton active={tab === 'overview'} onClick={() => setTab('overview')} icon={<LayoutGrid size={14} />} label="Overview" />
           <TabButton active={tab === 'users'} onClick={() => setTab('users')} icon={<Users size={14} />} label={`Users${users.length ? ` (${users.length})` : ''}`} />
           <TabButton active={tab === 'activity'} onClick={() => setTab('activity')} icon={<Activity size={14} />} label="Activity" />
           <TabButton active={tab === 'top'} onClick={() => setTab('top')} icon={<Heart size={14} />} label="Top" />
           <TabButton active={tab === 'suggestions'} onClick={() => setTab('suggestions')} icon={<ListMusic size={14} />} label="Suggestions" />
           <TabButton active={tab === 'listening'} onClick={() => setTab('listening')} icon={<Activity size={14} />} label="Listening Stats" />
+          <TabButton active={tab === 'moderation'} onClick={() => setTab('moderation')} icon={<ShieldAlert size={14} />} label="Community Moderation" />
         </div>
         <div className="flex-1 overflow-y-auto p-6">
           {loading && <p className="text-zinc-500 text-sm text-center py-12">Loading...</p>}
@@ -95,6 +104,14 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
               listeningOverview={listeningOverview}
               listeningLoading={listeningLoading}
               fetchListeningStats={fetchListeningStats}
+              moderationFeed={moderationFeed}
+              moderationLoading={moderationLoading}
+              moderationError={moderationError}
+              moderationBusyKey={moderationBusyKey}
+              fetchModerationFeed={fetchModerationFeed}
+              adminDeleteModerationReview={adminDeleteModerationReview}
+              adminDeleteModerationList={adminDeleteModerationList}
+              adminResetServerVotes={adminResetServerVotes}
               onSelectUser={setSelectedUserId}
             />
           )}

@@ -44,6 +44,7 @@ export default function ProfilePage() {
     adminNote,
     adminNoteAt,
     themeSong,
+    themeSongMeta,
     themeSongStart,
     themeSongEnd,
     songPickerOpen,
@@ -115,9 +116,10 @@ export default function ProfilePage() {
         ) : (
           <>
             <form className="profile-card" onSubmit={handleSave}>
-              {themeSong ? (
+              {themeSong || themeSongMeta?.url ? (
                 <ThemeSongBar
                   songId={themeSong}
+                  themeSongMeta={themeSongMeta}
                   start={themeSongStart}
                   end={themeSongEnd}
                   canRemove={true}
@@ -125,7 +127,7 @@ export default function ProfilePage() {
                 />
               ) : null}
               <button type="button" className="profile-theme-edit" onClick={() => setSongPickerOpen(true)}>
-                <Music2 size={14} /> {themeSong ? 'Change profile song' : 'Choose a song for your profile'}
+                <Music2 size={14} /> {themeSong || themeSongMeta?.url ? 'Change profile song' : 'Choose a song for your profile'}
               </button>
               {songPickerOpen && (
                 <ThemeSongPicker
