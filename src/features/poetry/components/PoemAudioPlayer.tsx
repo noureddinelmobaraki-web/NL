@@ -59,6 +59,7 @@ export interface PoemAudioPlayerProps {
   title: string;
   poetName?: string;
   eraName?: string;
+  excerpt?: string;
   disabled?: boolean;
   cachedAudioPresets?: string[];
   onAudioPresetCached?: (preset: ResolvedPoemAudioPreset) => void;
@@ -113,6 +114,7 @@ export function PoemAudioPlayer({
   title,
   poetName,
   eraName,
+  excerpt,
   disabled = false,
   cachedAudioPresets = [],
   onAudioPresetCached,
@@ -286,6 +288,7 @@ export function PoemAudioPlayer({
           poetName,
           eraName,
           title,
+          excerpt,
           cacheBust: options?.cacheBust,
           signal: controller.signal,
         });
@@ -306,7 +309,7 @@ export function PoemAudioPlayer({
         setErrorMessage(describeAdminAudioDiagnostic(err));
       }
     },
-    [disabled, poemId, poetName, eraName, title, attachBlobAndPlay, onAudioPresetCached],
+    [disabled, poemId, poetName, eraName, title, excerpt, attachBlobAndPlay, onAudioPresetCached],
   );
 
   const handlePresetClick = (nextPreset: ResolvedPoemAudioPreset) => {
@@ -401,6 +404,7 @@ export function PoemAudioPlayer({
         poetName,
         eraName,
         title,
+        excerpt,
         download: true,
       });
       blobCacheRef.current.set(preset, {
@@ -437,6 +441,7 @@ export function PoemAudioPlayer({
         poetName,
         eraName,
         title,
+        excerpt,
         customStyle,
         adminEmail: user.email,
         signal: controller.signal,

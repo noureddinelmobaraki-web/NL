@@ -107,7 +107,17 @@ export function PoemReaderModal({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetchPoemFullText(poemId, signal, options);
+        const res = await fetchPoemFullText(
+          poemId,
+          signal,
+          {
+            title: initialPoem?.title,
+            poetName: initialPoem?.poetName,
+            eraName: initialPoem?.eraName,
+            excerpt: initialPoem?.excerpt,
+          },
+          options,
+        );
         if (signal?.aborted) return;
         setPoem({
           ...res,
@@ -300,7 +310,8 @@ export function PoemReaderModal({
     });
   }, []);
 
-  const isNumericPoemId = /^\d{1,12}$/.test(poemId.trim());
+  const isSupportedPoemId =
+    /^[a-zA-Z0-9_-]{1,64}$/.test(poemId.trim()) && !poemId.includes('..');
   const availableExcerpt = (initialPoem?.excerpt || '').trim();
 
   return (
@@ -483,12 +494,13 @@ export function PoemReaderModal({
           </div>
 
           {/* Arabic Poetry Audio Recitation Studio Bar */}
-          {isNumericPoemId && (
+          {isSupportedPoemId && (
             <PoemAudioPlayer
               poemId={poemId.trim()}
               title={title}
               poetName={poetName}
               eraName={eraName}
+              excerpt={poem?.excerpt || initialPoem?.excerpt}
               disabled={loading || !body}
               cachedAudioPresets={poem?.cachedAudioPresets}
               onAudioPresetCached={handleAudioPresetCached}
@@ -497,7 +509,7 @@ export function PoemReaderModal({
           )}
 
           {/* Admin-Only R2 Poem Text Archive Control & Technical Diagnostics */}
-          {canAdmin && isNumericPoemId && (
+          {canAdmin && isSupportedPoemId && (
             <div className="max-w-2xl mx-auto mt-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <button
@@ -514,6 +526,22 @@ export function PoemReaderModal({
                   <Edit3 size={12} aria-hidden="true" />
                   <span>تعديل / حفظ نص القصيدة في R2 (Admin)</span>
                 </button>
+
+                {poem?._nl_meta && (
+                  <span
+                    dir="ltr"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.03] border border-white/10 text-[11px] text-stone-400 tabular-nums"
+                  >
+                    <span>
+                      Source: {poem._nl_meta.provider} · Cache: {poem._nl_meta.cacheTier}
+                    </span>
+                    {poem._nl_meta.enrichedFields.length > 0 && (
+                      <span className="text-amber-200/80">
+                        · Enriched: {poem._nl_meta.enrichedFields.join(', ')}
+                      </span>
+                    )}
+                  </span>
+                )}
               </div>
 
               {error && (

@@ -10,9 +10,12 @@
 
 import type {
   PaginatedResult,
+  PoemCacheTier,
   PoemDisplayLayout,
   PoemFull,
   PoemItem,
+  PoemProviderName,
+  PoemResolutionMeta,
   PoetPortraitSource,
   PoetryQuote,
   PoetrySearchResult,
@@ -984,13 +987,64 @@ export async function fetchPoems(
   return { items, page, perPage, total, lastPage, hasMore };
 }
 
+const VALID_POEM_PROVIDERS = new Set<PoemProviderName>([
+  'r2',
+  'aldiwan',
+  'qafiyah',
+  'ashaar',
+  'wikisource',
+  'admin',
+]);
+
+const VALID_POEM_CACHE_TIERS = new Set<PoemCacheTier>(['r2', 'edge', 'live']);
+
 function extractCachedAudioPresets(raw: unknown): string[] {
   const root = asRecord(raw);
   const target = asRecord(root?.data) ?? asRecord(root?.poem) ?? null;
+  const presets = new Set<string>();
+
+  if (Array.isArray(root?.cachedAudioPresets)) {
+    for (const item of root.cachedAudioPresets) {
+      if (typeof item === 'string' && item.trim()) presets.add(item.trim().toLowerCase());
+    }
+  }
   const archive = asRecord(root?._nl_archive) ?? asRecord(target?._nl_archive);
   const presetsObj = asRecord(archive?.audioPresets);
-  if (!presetsObj) return [];
-  return Object.keys(presetsObj).filter((k) => Boolean(presetsObj[k]));
+  if (presetsObj) {
+    for (const key of Object.keys(presetsObj)) {
+      if (presetsObj[key]) presets.add(key.trim().toLowerCase());
+    }
+  }
+  return Array.from(presets);
+}
+
+function extractResolutionMeta(raw: unknown): PoemResolutionMeta | undefined {
+  const root = asRecord(raw);
+  const meta = asRecord(root?._nl_meta);
+  if (!meta) return undefined;
+  const rawProvider = typeof meta.provider === 'string' ? meta.provider.trim().toLowerCase() : '';
+  const rawCacheTier = typeof meta.cacheTier === 'string' ? meta.cacheTier.trim().toLowerCase() : '';
+  if (
+    !VALID_POEM_PROVIDERS.has(rawProvider as PoemProviderName) ||
+    !VALID_POEM_CACHE_TIERS.has(rawCacheTier as PoemCacheTier)
+  ) {
+    return undefined;
+  }
+  const enrichedFields = Array.isArray(meta.enrichedFields)
+    ? meta.enrichedFields.filter((f): f is string => typeof f === 'string' && f.trim().length > 0)
+    : [];
+  return {
+    provider: rawProvider as PoemProviderName,
+    enrichedFields,
+    cacheTier: rawCacheTier as PoemCacheTier,
+  };
+}
+
+export interface PoemFetchHints {
+  title?: string;
+  poetName?: string;
+  eraName?: string;
+  excerpt?: string;
 }
 
 export function invalidateCachedPoemFullText(poemId: string): void {
@@ -1009,6 +1063,7 @@ export function invalidateCachedPoemFullText(poemId: string): void {
 export async function fetchPoemFullText(
   poemId: string,
   signal?: AbortSignal,
+  hints?: PoemFetchHints,
   options?: { bypassCache?: boolean },
 ): Promise<PoemFull> {
   const trimmed = poemId.trim();
@@ -1023,7 +1078,14 @@ export async function fetchPoemFullText(
   }
 
   const cleanId = encodeURIComponent(trimmed);
-  const url = `${POETRY_API_BASE}/poems/${cleanId}`;
+  const qs = new URLSearchParams();
+  if (hints?.title?.trim()) qs.set('title', hints.title.trim().slice(0, 180));
+  if (hints?.poetName?.trim()) qs.set('poet', hints.poetName.trim().slice(0, 140));
+  if (hints?.eraName?.trim()) qs.set('era', hints.eraName.trim().slice(0, 80));
+  if (hints?.excerpt?.trim()) qs.set('excerpt', hints.excerpt.trim().slice(0, 80));
+  const queryStr = qs.toString();
+  const url = `${POETRY_API_BASE}/poems/${cleanId}${queryStr ? `?${queryStr}` : ''}`;
+
   const raw = await fetchCachedJson<unknown>(`poem-full:${cleanId}`, url, signal);
   const root = asRecord(raw);
   const target = asRecord(root?.data) ?? asRecord(root?.poem) ?? root ?? {};
@@ -1037,16 +1099,22 @@ export async function fetchPoemFullText(
   const displayLayout = normalizeDisplayLayout(
     target.display_layout ?? target.layout ?? target.style,
   );
+  const poetObj = asRecord(target.poet) ?? asRecord(target.author);
+  const poetBio =
+    pickStr(target.poet_bio, poetObj?.bio, poetObj?.biography, poetObj?.description) || undefined;
   const cachedAudioPresets = extractCachedAudioPresets(raw);
   const archiveRec = asRecord(root?._nl_archive);
   const archiveSource = typeof archiveRec?.source === 'string' ? archiveRec.source : undefined;
+  const resolutionMeta = extractResolutionMeta(raw);
 
   const full: PoemFull = {
     ...base,
     body,
     displayLayout,
+    poetBio,
     cachedAudioPresets,
     archiveSource,
+    _nl_meta: resolutionMeta,
   };
   if (full.body) {
     writeSessionJson(storageKey, full);
@@ -1131,6 +1199,11 @@ export async function saveAdminPoemToCloudCache(
     displayLayout,
     cachedAudioPresets,
     archiveSource: 'admin',
+    _nl_meta: extractResolutionMeta(raw) ?? {
+      provider: 'admin',
+      enrichedFields: [],
+      cacheTier: 'r2',
+    },
   };
   writeSessionJson(`${POEM_STORAGE_PREFIX}${trimmed}`, full);
   setCachedMemory(`poem-full:${cleanId}`, raw);
@@ -1779,6 +1852,7 @@ export function buildPoemAudioUrl(params: {
   poetName?: string;
   eraName?: string;
   title?: string;
+  excerpt?: string;
   download?: boolean;
   refresh?: boolean;
   customStyle?: string;
@@ -1791,6 +1865,7 @@ export function buildPoemAudioUrl(params: {
   if (params.poetName?.trim()) qs.set('poetName', params.poetName.trim());
   if (params.eraName?.trim()) qs.set('era', params.eraName.trim());
   if (params.title?.trim()) qs.set('title', params.title.trim());
+  if (params.excerpt?.trim()) qs.set('excerpt', params.excerpt.trim().slice(0, 80));
   if (params.download) qs.set('download', '1');
   if (params.refresh) qs.set('refresh', '1');
   if (params.customStyle?.trim()) qs.set('customStyle', params.customStyle.trim().slice(0, 400));
@@ -1804,6 +1879,7 @@ export async function fetchPoemAudioRecitation(params: {
   poetName?: string;
   eraName?: string;
   title?: string;
+  excerpt?: string;
   download?: boolean;
   cacheBust?: number;
   signal?: AbortSignal;
@@ -1814,6 +1890,7 @@ export async function fetchPoemAudioRecitation(params: {
     poetName: params.poetName,
     eraName: params.eraName,
     title: params.title,
+    excerpt: params.excerpt,
     download: params.download,
     cacheBust: params.cacheBust,
   });
@@ -1858,6 +1935,7 @@ export async function regeneratePoemAudio(params: {
   poetName?: string;
   eraName?: string;
   title?: string;
+  excerpt?: string;
   customStyle?: string;
   adminEmail: string;
   signal?: AbortSignal;
@@ -1874,6 +1952,7 @@ export async function regeneratePoemAudio(params: {
       poetName: params.poetName?.trim() || undefined,
       era: params.eraName?.trim() || undefined,
       title: params.title?.trim() || undefined,
+      excerpt: params.excerpt?.trim().slice(0, 80) || undefined,
       refresh: true,
       customStyle: params.customStyle?.trim().slice(0, 400) || undefined,
     }),

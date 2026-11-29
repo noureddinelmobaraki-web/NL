@@ -70,7 +70,7 @@ export default {
           headers: { ...POEM_AUDIO_CORS, "Access-Control-Max-Age": "86400" },
         });
       }
-      if (/^\/poetry\/poems\/\d{1,12}(?:\/audio-status)?$/.test(path)) {
+      if (/^\/poetry\/poems\/[a-zA-Z0-9_-]{1,64}(?:\/audio-status)?$/.test(path) && !path.includes("..")) {
         return new Response(null, {
           status: 204,
           headers: {
@@ -94,6 +94,8 @@ export default {
           tmdb: Boolean(env.TMDB_KEY),
           tunnelSecret: Boolean(env.TUNNEL_SECRET),
           aldiwan: Boolean(env.ALDIWAN_KEY),
+          qafiyah: Boolean(env.QAFIYAH_API_KEY),
+          hfToken: Boolean(env.HF_TOKEN),
           workersAi: Boolean(env.AI),
           gemini: geminiKeys.length > 0,
           geminiKeyCount: geminiKeys.length,
@@ -169,8 +171,23 @@ export default {
           headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
         });
       }
-      const poemAudioStatusMatch = /^\/poetry\/poems\/(\d{1,12})\/audio-status$/.exec(path);
-      if (poemAudioStatusMatch) {
+      if (path === "/poetry/search") {
+        return await withCache(request, env, ctx, 21600, () => handleFederatedPoetrySearch(reqUrl, env));
+      }
+      const qafPoetPoemsMatch = /^\/poetry\/poets\/(qaf-[a-zA-Z0-9_-]{1,60})\/poems$/.exec(path);
+      if (qafPoetPoemsMatch && !qafPoetPoemsMatch[1].includes("..")) {
+        return await withCache(request, env, ctx, 259200, () =>
+          handleQafiyahPoetPoemsProxy(qafPoetPoemsMatch[1], reqUrl, env),
+        );
+      }
+      const qafPoetMatch = /^\/poetry\/poets\/(qaf-[a-zA-Z0-9_-]{1,60})$/.exec(path);
+      if (qafPoetMatch && !qafPoetMatch[1].includes("..")) {
+        return await withCache(request, env, ctx, 259200, () =>
+          handleQafiyahPoetByIdProxy(qafPoetMatch[1], env),
+        );
+      }
+      const poemAudioStatusMatch = /^\/poetry\/poems\/([a-zA-Z0-9_-]{1,64})\/audio-status$/.exec(path);
+      if (poemAudioStatusMatch && isValidSafePoemId(poemAudioStatusMatch[1])) {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return new Response(JSON.stringify({ error: "method_not_allowed" }), {
             status: 405,
@@ -179,8 +196,8 @@ export default {
         }
         return await handlePoemAudioStatus(poemAudioStatusMatch[1], request, env);
       }
-      const persistentPoemMatch = /^\/poetry\/poems\/(\d{1,12})$/.exec(path);
-      if (persistentPoemMatch) {
+      const persistentPoemMatch = /^\/poetry\/poems\/([a-zA-Z0-9_-]{1,64})$/.exec(path);
+      if (persistentPoemMatch && isValidSafePoemId(persistentPoemMatch[1])) {
         const poemId = persistentPoemMatch[1];
         if (request.method === "GET" || request.method === "HEAD") {
           return await handlePersistentPoemById(poemId, request, env, ctx);
@@ -3667,11 +3684,1495 @@ async function readPoemArchiveFromR2(poemId, bucket) {
   }
 }
 
+/* ---------------- Federated Multi-Provider Arabic Poetry Engine ---------------- */
+
+const QAFIYAH_API_BASE = "https://api.qafiyah.com/v1";
+const HF_ASHAAR_SEARCH_BASE = "https://datasets-server.huggingface.co/search";
+const AR_WIKISOURCE_API_BASE = "https://ar.wikisource.org/w/api.php";
+
+const SAFE_POEM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const NUMERIC_POEM_ID_RE = /^\d{1,12}$/;
+
+// In-isolate provider circuit breakers (zero wasted latency when quota-exhausted)
+let aldiwanFullTextCooldownUntil = 0; // Skips AlDiwan /poems/{id} for 15 min after 429/403
+let qafiyahCooldownUntil = 0; // Skips Qafiyah for 2 min after 429
+
+function isValidSafePoemId(rawId) {
+  if (typeof rawId !== "string") return false;
+  const trimmed = rawId.trim();
+  if (!SAFE_POEM_ID_RE.test(trimmed)) return false;
+  if (trimmed.includes("..")) return false;
+  if (trimmed.toLowerCase() === "count") return false;
+  return true;
+}
+
+async function fetchWithTimeout(url, init = {}, timeoutMs = 7000) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  }
+  return fetchWithHeaderTimeout(url, init, timeoutMs);
+}
+
+const ARABIC_DIACRITICS_STRIP_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+const ARABIC_RHYME_SUFFIX_VOWELS = new Set(["ا", "و", "ي", "ى", "ه", "ة"]);
+
+function normalizeArabicKey(str) {
+  if (typeof str !== "string") return "";
+  return str
+    .replace(ARABIC_DIACRITICS_STRIP_RE, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/[^\u0621-\u064A0-9a-zA-Z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function extractDistinctiveArabicTokens(str) {
+  const norm = normalizeArabicKey(str);
+  if (!norm) return [];
+  const rawTokens = norm
+    .split(" ")
+    .map((tok) => (tok.startsWith("ال") && tok.length > 3 ? tok.slice(2) : tok))
+    .filter((tok) => tok.length >= 2);
+  const filtered = rawTokens.filter((tok) => !ARABIC_POET_STOP_TOKENS.has(tok));
+  return filtered.length > 0 ? filtered : rawTokens;
+}
+
+function buildArabicPoemFingerprint(poetName, title, firstLine) {
+  const poetTokens = extractDistinctiveArabicTokens(poetName || "");
+  const poetCore = poetTokens.join(" ") || normalizeArabicKey(poetName || "");
+  const normTitle = normalizeArabicKey(title || "");
+  const normFirst = normalizeArabicKey(firstLine || "");
+  const titleCore = normTitle ? normTitle.slice(0, 40) : normFirst.slice(0, 36);
+  const openingCore = (normFirst || normTitle).slice(0, 28);
+  return {
+    primary: `${poetCore}::${titleCore}`,
+    opening: openingCore ? `${poetCore}::${openingCore}` : "",
+    poetCore,
+    titleCore,
+    openingCore,
+  };
+}
+
+function deriveArabicRhymeLetter(body) {
+  if (typeof body !== "string" || !body.trim()) return "";
+  const lines = extractPoemHemistichLines({ body });
+  if (lines.length === 0) return "";
+
+  const sampled = [];
+  if (lines.length >= 4) {
+    // Even-numbered hemistichs (2nd, 4th, 6th, 8th, 10th, 12th -> 0-based odd indices 1,3,5,7,9,11)
+    for (let i = 1; i < lines.length && sampled.length < 6; i += 2) {
+      sampled.push(lines[i]);
+    }
+  } else {
+    for (let i = 0; i < lines.length && sampled.length < 6; i += 1) {
+      sampled.push(lines[i]);
+    }
+  }
+  if (sampled.length < 2) return "";
+
+  const consonantCounts = new Map();
+  const rawLastCounts = new Map();
+
+  for (const line of sampled) {
+    const cleaned = line
+      .replace(ARABIC_DIACRITICS_STRIP_RE, "")
+      .replace(/[^\u0621-\u064A]+$/g, "");
+    const letters = cleaned.match(/[\u0621-\u064A]/g);
+    if (!letters || letters.length === 0) continue;
+
+    let last = letters[letters.length - 1];
+    if (last === "أ" || last === "إ" || last === "آ") last = "ا";
+    if (last === "ى") last = "ي";
+
+    rawLastCounts.set(last, (rawLastCounts.get(last) || 0) + 1);
+
+    let candidateConsonant = last;
+    if (ARABIC_RHYME_SUFFIX_VOWELS.has(last) && letters.length >= 2) {
+      let prev = letters[letters.length - 2];
+      if (prev === "أ" || prev === "إ" || prev === "آ") prev = "ا";
+      if (prev === "ى") prev = "ي";
+      if (!ARABIC_RHYME_SUFFIX_VOWELS.has(prev)) {
+        candidateConsonant = prev;
+      } else if (letters.length >= 3) {
+        let prev2 = letters[letters.length - 3];
+        if (prev2 === "أ" || prev2 === "إ" || prev2 === "آ") prev2 = "ا";
+        if (prev2 === "ى") prev2 = "ي";
+        if (!ARABIC_RHYME_SUFFIX_VOWELS.has(prev2)) {
+          candidateConsonant = prev2;
+        }
+      }
+    }
+    consonantCounts.set(candidateConsonant, (consonantCounts.get(candidateConsonant) || 0) + 1);
+  }
+
+  const minConsensus = Math.max(2, Math.ceil(sampled.length * 0.5));
+  let bestConsonant = "";
+  let bestConsonantCount = 0;
+  for (const [ch, cnt] of consonantCounts.entries()) {
+    if (cnt > bestConsonantCount) {
+      bestConsonant = ch;
+      bestConsonantCount = cnt;
+    }
+  }
+  if (bestConsonant && bestConsonantCount >= minConsensus) {
+    return bestConsonant;
+  }
+
+  let bestRaw = "";
+  let bestRawCount = 0;
+  for (const [ch, cnt] of rawLastCounts.entries()) {
+    if (cnt > bestRawCount) {
+      bestRaw = ch;
+      bestRawCount = cnt;
+    }
+  }
+  return bestRawCount >= minConsensus ? bestRaw : "";
+}
+
+function scorePoemRecordQuality(rec) {
+  if (!rec || typeof rec !== "object") return 0;
+  let score = 0;
+  const src = String(rec.source || "").toLowerCase();
+  if (src === "r2" || src === "admin") score += 50;
+
+  const body = typeof rec.body === "string" ? rec.body.trim() : "";
+  if (body.length > 80) score += 30;
+
+  const sampleText = body || String(rec.excerpt || rec.title || "");
+  if (sampleText) {
+    const arLetters = (sampleText.match(/[\u0621-\u064A]/g) || []).length;
+    const diacritics = (sampleText.match(/[\u064B-\u065F\u0670]/g) || []).length;
+    if (arLetters > 0 && diacritics > 0) {
+      score += Math.min(15, Math.round((diacritics / arLetters) * 30));
+    }
+  }
+
+  if (rec.meterName && String(rec.meterName).trim()) score += 5;
+  if (rec.rhymeName && String(rec.rhymeName).trim()) score += 5;
+  if (rec.eraName && String(rec.eraName).trim()) score += 5;
+  if (rec.poetBio && String(rec.poetBio).trim()) score += 5;
+
+  return score;
+}
+
+function mergePoemMetadata(primary, secondary) {
+  const merged = { ...(primary || {}) };
+  const enrichedFields = [];
+  if (!secondary || typeof secondary !== "object") {
+    return { merged, enrichedFields };
+  }
+
+  const stringFields = [
+    "poetId",
+    "poetName",
+    "eraName",
+    "meterName",
+    "rhymeName",
+    "poetBio",
+    "excerpt",
+    "title",
+  ];
+  for (const field of stringFields) {
+    const cur = typeof merged[field] === "string" ? merged[field].trim() : "";
+    const inc = typeof secondary[field] === "string" ? secondary[field].trim() : "";
+    const isGenericPoet = field === "poetName" && cur === "شاعر عربي";
+    const isGenericTitle = field === "title" && cur === "قصيدة";
+    if ((!cur || isGenericPoet || isGenericTitle) && inc) {
+      merged[field] = inc;
+      enrichedFields.push(field);
+    }
+  }
+
+  const curBody = typeof merged.body === "string" ? merged.body.trim() : "";
+  const incBody = typeof secondary.body === "string" ? secondary.body.trim() : "";
+  if (!curBody && incBody) {
+    merged.body = incBody;
+    enrichedFields.push("body");
+  }
+
+  if ((!merged.versesCount || merged.versesCount <= 0) && secondary.versesCount > 0) {
+    merged.versesCount = secondary.versesCount;
+    enrichedFields.push("versesCount");
+  }
+
+  if (!merged.displayLayout && secondary.displayLayout) {
+    merged.displayLayout = secondary.displayLayout;
+    enrichedFields.push("displayLayout");
+  }
+
+  return { merged, enrichedFields };
+}
+
+function computeArabicTokenOverlapScore(a, b) {
+  const tokensA = extractDistinctiveArabicTokens(a);
+  const tokensB = extractDistinctiveArabicTokens(b);
+  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+  const setB = new Set(tokensB);
+  let matches = 0;
+  for (const tok of tokensA) {
+    if (setB.has(tok) || tokensB.some((tb) => (tok.length >= 4 && tb.includes(tok)) || (tb.length >= 4 && tok.includes(tb)))) {
+      matches += 1;
+    }
+  }
+  return matches / Math.max(tokensA.length, 1);
+}
+
+function doesPoetMatchHint(candidatePoet, hintPoet) {
+  const normHint = normalizeArabicKey(hintPoet || "");
+  if (!normHint) return true;
+  const normCand = normalizeArabicKey(candidatePoet || "");
+  if (!normCand) return false;
+  if (normCand.includes(normHint) || normHint.includes(normCand)) return true;
+  return computeArabicTokenOverlapScore(hintPoet, candidatePoet) >= 0.45;
+}
+
+function doesPoemTextMatchHint(candTitle, candBody, hintTitle, hintExcerpt) {
+  const normHintTitle = normalizeArabicKey(hintTitle || "");
+  const normHintExcerpt = normalizeArabicKey(hintExcerpt || "");
+  const normCandTitle = normalizeArabicKey(candTitle || "");
+  const normCandOpening = normalizeArabicKey(String(candBody || "").slice(0, 180));
+
+  if (normHintTitle) {
+    if (normCandTitle && (normCandTitle.includes(normHintTitle) || normHintTitle.includes(normCandTitle))) {
+      return true;
+    }
+    if (normCandOpening && normHintTitle.length >= 10 && normCandOpening.includes(normHintTitle.slice(0, 20))) {
+      return true;
+    }
+    if (computeArabicTokenOverlapScore(hintTitle, candTitle) >= 0.5) {
+      return true;
+    }
+    if (normCandOpening && computeArabicTokenOverlapScore(hintTitle, normCandOpening) >= 0.5) {
+      return true;
+    }
+  }
+
+  if (normHintExcerpt) {
+    const excerptPrefix = normHintExcerpt.slice(0, 24);
+    if (excerptPrefix.length >= 10 && normCandOpening.includes(excerptPrefix)) {
+      return true;
+    }
+    if (normCandOpening && computeArabicTokenOverlapScore(normHintExcerpt.slice(0, 60), normCandOpening) >= 0.5) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/* ---------------- Connector A: Qafiyah API (https://api.qafiyah.com/v1) ---------------- */
+
+function buildQafiyahHeaders(env) {
+  const headers = {
+    Accept: "application/json",
+    "User-Agent": WIKI_UA,
+  };
+  if (env && typeof env.QAFIYAH_API_KEY === "string" && env.QAFIYAH_API_KEY.trim()) {
+    headers["x-api-key"] = env.QAFIYAH_API_KEY.trim();
+  }
+  return headers;
+}
+
+function extractQafiyahArray(json, keys = ["data", "poems", "poets", "results", "items"]) {
+  if (Array.isArray(json)) return json;
+  if (!json || typeof json !== "object") return [];
+  for (const key of keys) {
+    const val = json[key];
+    if (Array.isArray(val)) return val;
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      for (const nk of keys) {
+        if (Array.isArray(val[nk])) return val[nk];
+      }
+    }
+  }
+  return [];
+}
+
+function extractQafiyahBody(item) {
+  if (!item || typeof item !== "object") return "";
+  for (const field of ["content", "body", "text", "poem_text", "full_text"]) {
+    if (typeof item[field] === "string" && item[field].trim()) {
+      return sanitizePoemHtmlForTts(item[field]);
+    }
+  }
+  if (Array.isArray(item.verses) && item.verses.length > 0) {
+    const out = [];
+    for (const v of item.verses) {
+      if (typeof v === "string" && v.trim()) {
+        out.push(cleanHemistichLine(v));
+      } else if (Array.isArray(v)) {
+        for (const part of v) {
+          if (typeof part === "string" && part.trim()) out.push(cleanHemistichLine(part));
+        }
+      } else if (v && typeof v === "object") {
+        const first = cleanHemistichLine(v.first || v.sadr || v.right || v.hemistich_1 || v.text || "");
+        const second = cleanHemistichLine(v.second || v.ajuz || v.left || v.hemistich_2 || "");
+        if (first) out.push(first);
+        if (second) out.push(second);
+      }
+    }
+    return out.filter(Boolean).join("\n");
+  }
+  if (Array.isArray(item.lines) && item.lines.length > 0) {
+    return item.lines
+      .filter((l) => typeof l === "string" && l.trim())
+      .map(cleanHemistichLine)
+      .join("\n");
+  }
+  return "";
+}
+
+function normalizeQafiyahPoemRecord(item, fallbackId = "") {
+  if (!item || typeof item !== "object") return null;
+  const rawSlugOrId = String(item.slug || item.id || fallbackId || "").trim();
+  const safeSuffix = rawSlugOrId.replace(/^qaf-/i, "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const id = safeSuffix ? `qaf-${safeSuffix}` : fallbackId;
+  const poetObj = item.poet && typeof item.poet === "object" ? item.poet : item.author && typeof item.author === "object" ? item.author : null;
+  const eraObj = item.era && typeof item.era === "object" ? item.era : null;
+  const meterObj = item.meter && typeof item.meter === "object" ? item.meter : item.bahr && typeof item.bahr === "object" ? item.bahr : null;
+  const rhymeObj = item.rhyme && typeof item.rhyme === "object" ? item.rhyme : item.qafiya && typeof item.qafiya === "object" ? item.qafiya : null;
+
+  const title = cleanHemistichLine(item.title || item.name || "");
+  const poetName =
+    cleanHemistichLine(
+      (poetObj && (poetObj.name || poetObj.full_name)) ||
+        item.poet_name ||
+        item.author_name ||
+        (typeof item.poet === "string" ? item.poet : "") ||
+        "",
+    ) || "";
+  const rawPoetSlug = String((poetObj && (poetObj.slug || poetObj.id)) || item.poet_slug || item.poet_id || "").trim();
+  const safePoetSuffix = rawPoetSlug.replace(/^qaf-poet-/i, "").replace(/[^a-zA-Z0-9_-]/g, "");
+  const poetId = safePoetSuffix ? `qaf-poet-${safePoetSuffix}` : undefined;
+  const poetBio = cleanHemistichLine(
+    (poetObj && (poetObj.bio || poetObj.biography || poetObj.description)) ||
+      item.poet_bio ||
+      "",
+  );
+  const eraName = cleanHemistichLine(
+    (eraObj && (eraObj.name || eraObj.title)) ||
+      item.era_name ||
+      (typeof item.era === "string" ? item.era : "") ||
+      "",
+  );
+  const meterName = cleanHemistichLine(
+    (meterObj && (meterObj.name || meterObj.title)) ||
+      item.meter_name ||
+      (typeof item.meter === "string" ? item.meter : "") ||
+      "",
+  );
+  const rhymeName = cleanHemistichLine(
+    (rhymeObj && (rhymeObj.name || rhymeObj.letter || rhymeObj.title)) ||
+      item.rhyme_name ||
+      (typeof item.rhyme === "string" ? item.rhyme : "") ||
+      "",
+  );
+
+  const body = extractQafiyahBody(item);
+  const excerpt =
+    cleanHemistichLine(item.excerpt || item.snippet || item.preview || "") ||
+    (body ? body.slice(0, 220).trim() : "");
+  const linesCount = body ? body.split("\n").filter(Boolean).length : 0;
+  const versesCount =
+    Number(item.verses_count || item.num_verses || item.lines_count) ||
+    (linesCount > 0 ? Math.ceil(linesCount / 2) : undefined);
+
+  return {
+    id,
+    qafSlug: rawSlugOrId.replace(/^qaf-/i, ""),
+    title: title || (body ? body.split("\n")[0].slice(0, 72) : "قصيدة"),
+    poetId,
+    poetName: poetName || "شاعر عربي",
+    poetBio: poetBio || undefined,
+    eraName: eraName || undefined,
+    meterName: meterName || undefined,
+    rhymeName: rhymeName || undefined,
+    versesCount,
+    displayLayout: "hemistichs",
+    body,
+    excerpt: excerpt || undefined,
+    source: "qafiyah",
+  };
+}
+
+async function fetchQafiyahPoemById(qafId, env) {
+  if (Date.now() < qafiyahCooldownUntil) return null;
+  const rawSlug = String(qafId || "").replace(/^qaf-/i, "").trim();
+  if (!rawSlug || !/^[a-zA-Z0-9_-]{1,64}$/.test(rawSlug)) return null;
+
+  try {
+    const res = await fetchWithTimeout(
+      `${QAFIYAH_API_BASE}/poems/${encodeURIComponent(rawSlug)}`,
+      { headers: buildQafiyahHeaders(env) },
+      7000,
+    );
+    if (res.status === 429) {
+      qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return null;
+    }
+    if (!res.ok) return null;
+    const json = await res.json();
+    const target = unwrapPoemPayloadRecord(json) || json;
+    const rec = normalizeQafiyahPoemRecord(target, `qaf-${rawSlug}`);
+    if (!rec || !rec.body || rec.body.trim().length < 20) return null;
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchQafiyahPoemByQuery(title, poetName, excerpt, env) {
+  if (Date.now() < qafiyahCooldownUntil) return null;
+  const cleanTitle = normalizeArabicKey(title || "");
+  const cleanExcerpt = normalizeArabicKey(excerpt || "");
+  const baseQuery = (cleanTitle || cleanExcerpt.split(" ").slice(0, 6).join(" ")).trim();
+  if (!baseQuery || baseQuery.length < 3) return null;
+
+  const headers = buildQafiyahHeaders(env);
+  const endpoints = [
+    `${QAFIYAH_API_BASE}/poems?search=${encodeURIComponent(baseQuery)}&limit=6`,
+    `${QAFIYAH_API_BASE}/search?q=${encodeURIComponent(baseQuery)}&limit=6`,
+  ];
+
+  let candidates = [];
+  for (const url of endpoints) {
+    try {
+      const res = await fetchWithTimeout(url, { headers }, 7000);
+      if (res.status === 429) {
+        qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+        return null;
+      }
+      if (!res.ok) continue;
+      const json = await res.json();
+      const rawItems = extractQafiyahArray(json, ["poems", "data", "results", "items"]);
+      if (rawItems.length > 0) {
+        candidates = rawItems
+          .map((item) => normalizeQafiyahPoemRecord(item))
+          .filter(Boolean);
+        if (candidates.length > 0) break;
+      }
+    } catch {
+      // Try next endpoint shape
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  let best = null;
+  let bestScore = -1;
+  for (const cand of candidates) {
+    const poetOk = doesPoetMatchHint(cand.poetName, poetName);
+    const textOk = doesPoemTextMatchHint(cand.title, cand.body || cand.excerpt || "", title, excerpt);
+    if (!poetOk || !textOk) continue;
+    const score =
+      computeArabicTokenOverlapScore(title || excerpt || "", cand.title) * 50 +
+      computeArabicTokenOverlapScore(poetName || "", cand.poetName) * 35 +
+      (cand.body && cand.body.length > 80 ? 20 : 0);
+    if (score > bestScore) {
+      best = cand;
+      bestScore = score;
+    }
+  }
+
+  if (!best) return null;
+
+  if (!best.body || best.body.trim().length < 60) {
+    if (best.qafSlug) {
+      const detailed = await fetchQafiyahPoemById(best.qafSlug, env);
+      if (detailed && detailed.body) {
+        return mergePoemMetadata(detailed, best).merged;
+      }
+    }
+  }
+
+  return best.body && best.body.trim().length >= 20 ? best : null;
+}
+
+async function searchQafiyah(q, env, limit = 12) {
+  if (Date.now() < qafiyahCooldownUntil) return { poets: [], poems: [] };
+  const cleanQ = String(q || "").trim();
+  if (!cleanQ) return { poets: [], poems: [] };
+
+  const headers = buildQafiyahHeaders(env);
+  const poets = [];
+  const poems = [];
+
+  try {
+    const res = await fetchWithTimeout(
+      `${QAFIYAH_API_BASE}/search?q=${encodeURIComponent(cleanQ)}&limit=${limit}`,
+      { headers },
+      7000,
+    );
+    if (res.status === 429) {
+      qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return { poets: [], poems: [] };
+    }
+    if (res.ok) {
+      const json = await res.json();
+      const root = json?.data && typeof json.data === "object" && !Array.isArray(json.data) ? json.data : json;
+      const rawPoets = Array.isArray(root?.poets) ? root.poets : extractQafiyahArray(root?.poets, ["data", "items"]);
+      const rawPoems = Array.isArray(root?.poems) ? root.poems : extractQafiyahArray(root?.poems, ["data", "items"]);
+
+      for (const p of rawPoets.slice(0, limit)) {
+        const rawId = String(p?.slug || p?.id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+        const name = cleanHemistichLine(p?.name || p?.full_name || "");
+        if (!rawId || !name) continue;
+        poets.push({
+          id: `qaf-poet-${rawId}`,
+          name,
+          eraName: cleanHemistichLine(p?.era?.name || p?.era_name || (typeof p?.era === "string" ? p.era : "")) || undefined,
+          poemsCount: Number(p?.poems_count || p?.count) || undefined,
+          bio: cleanHemistichLine(p?.bio || p?.biography || p?.description || "") || undefined,
+          source: "qafiyah",
+        });
+      }
+
+      for (const pm of rawPoems.slice(0, limit)) {
+        const rec = normalizeQafiyahPoemRecord(pm);
+        if (rec && rec.id && rec.title) poems.push(rec);
+      }
+
+      // If /search returned a flat array of poems
+      if (poets.length === 0 && poems.length === 0) {
+        const flat = extractQafiyahArray(json, ["data", "results", "items"]);
+        for (const item of flat.slice(0, limit)) {
+          const rec = normalizeQafiyahPoemRecord(item);
+          if (rec && rec.id && rec.title) poems.push(rec);
+        }
+      }
+    }
+  } catch {
+    // Fallback to dedicated /poems?search= endpoint below
+  }
+
+  if (poems.length === 0 && Date.now() >= qafiyahCooldownUntil) {
+    try {
+      const res = await fetchWithTimeout(
+        `${QAFIYAH_API_BASE}/poems?search=${encodeURIComponent(cleanQ)}&limit=${limit}`,
+        { headers },
+        7000,
+      );
+      if (res.status === 429) {
+        qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      } else if (res.ok) {
+        const json = await res.json();
+        const rawPoems = extractQafiyahArray(json, ["data", "poems", "items"]);
+        for (const pm of rawPoems.slice(0, limit)) {
+          const rec = normalizeQafiyahPoemRecord(pm);
+          if (rec && rec.id && rec.title) poems.push(rec);
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return { poets, poems };
+}
+
+async function fetchQafiyahPoetBio(poetName, env) {
+  if (Date.now() < qafiyahCooldownUntil) return null;
+  const cleanName = String(poetName || "").trim();
+  if (!cleanName) return null;
+
+  try {
+    const res = await fetchWithTimeout(
+      `${QAFIYAH_API_BASE}/poets?search=${encodeURIComponent(normalizeArabicKey(cleanName) || cleanName)}&limit=5`,
+      { headers: buildQafiyahHeaders(env) },
+      7000,
+    );
+    if (res.status === 429) {
+      qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return null;
+    }
+    if (!res.ok) return null;
+    const json = await res.json();
+    const list = extractQafiyahArray(json, ["data", "poets", "items"]);
+    for (const item of list) {
+      const candName = cleanHemistichLine(item?.name || item?.full_name || "");
+      if (!doesPoetMatchHint(candName, cleanName)) continue;
+      const bio = cleanHemistichLine(item?.bio || item?.biography || item?.description || "");
+      if (bio && bio.length >= 20) return bio.slice(0, 480);
+    }
+  } catch {
+    // Non-fatal
+  }
+  return null;
+}
+
+async function handleQafiyahPoetByIdProxy(qafPoetId, env) {
+  const rawSlug = String(qafPoetId || "").replace(/^qaf-poet-/i, "").trim();
+  if (!rawSlug || Date.now() < qafiyahCooldownUntil) {
+    return jsonResponse({ error: "poet_not_found" }, 404);
+  }
+  try {
+    const res = await fetchWithTimeout(
+      `${QAFIYAH_API_BASE}/poets/${encodeURIComponent(rawSlug)}`,
+      { headers: buildQafiyahHeaders(env) },
+      7000,
+    );
+    if (res.status === 429) {
+      qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return jsonResponse({ error: "upstream_rate_limited" }, 429);
+    }
+    if (!res.ok) return jsonResponse({ error: "poet_not_found" }, 404);
+    const json = await res.json();
+    const p = unwrapPoemPayloadRecord(json) || json;
+    return jsonResponse({
+      data: {
+        id: `qaf-poet-${rawSlug}`,
+        name: cleanHemistichLine(p?.name || p?.full_name || ""),
+        era_name: cleanHemistichLine(p?.era?.name || p?.era_name || (typeof p?.era === "string" ? p.era : "")) || undefined,
+        poems_count: Number(p?.poems_count || p?.count) || undefined,
+        bio: cleanHemistichLine(p?.bio || p?.biography || p?.description || "") || undefined,
+      },
+    });
+  } catch {
+    return jsonResponse({ error: "poet_upstream_failed" }, 502);
+  }
+}
+
+async function handleQafiyahPoetPoemsProxy(qafPoetId, reqUrl, env) {
+  const rawSlug = String(qafPoetId || "").replace(/^qaf-poet-/i, "").trim();
+  const page = Math.max(1, parseInt(reqUrl.searchParams.get("page") || "1", 10) || 1);
+  const perPage = Math.min(40, Math.max(1, parseInt(reqUrl.searchParams.get("per_page") || "20", 10) || 20));
+  if (!rawSlug || Date.now() < qafiyahCooldownUntil) {
+    return jsonResponse({ data: [], meta: { page, per_page: perPage, total: 0, last_page: 1, has_more: false } });
+  }
+  try {
+    const res = await fetchWithTimeout(
+      `${QAFIYAH_API_BASE}/poets/${encodeURIComponent(rawSlug)}/poems?page=${page}&limit=${perPage}`,
+      { headers: buildQafiyahHeaders(env) },
+      7000,
+    );
+    if (res.status === 429) {
+      qafiyahCooldownUntil = Date.now() + 2 * 60 * 1000;
+      return jsonResponse({ error: "upstream_rate_limited" }, 429);
+    }
+    if (!res.ok) {
+      return jsonResponse({ data: [], meta: { page, per_page: perPage, total: 0, last_page: 1, has_more: false } });
+    }
+    const json = await res.json();
+    const rawItems = extractQafiyahArray(json, ["data", "poems", "items"]);
+    const items = rawItems
+      .map((item) => normalizeQafiyahPoemRecord(item))
+      .filter(Boolean)
+      .map((rec) => toClientPoemPayload(rec));
+    return jsonResponse({
+      data: items,
+      meta: {
+        page,
+        per_page: perPage,
+        total: Number(json?.meta?.total || items.length) || items.length,
+        last_page: Number(json?.meta?.last_page || (items.length >= perPage ? page + 1 : page)) || page,
+        has_more: items.length >= perPage,
+      },
+    });
+  } catch {
+    return jsonResponse({ error: "poet_poems_upstream_failed" }, 502);
+  }
+}
+
+/* ---------------- Connector B: Hugging Face arbml/ashaar Dataset Viewer ---------------- */
+
+function buildHfHeaders(env) {
+  const headers = {
+    Accept: "application/json",
+    "User-Agent": WIKI_UA,
+  };
+  if (env && typeof env.HF_TOKEN === "string" && env.HF_TOKEN.trim()) {
+    headers["Authorization"] = `Bearer ${env.HF_TOKEN.trim()}`;
+  }
+  return headers;
+}
+
+async function queryAshaarRows(query, env, length = 8) {
+  const cleanQ = String(query || "").trim();
+  if (!cleanQ) return [];
+  try {
+    const url =
+      `${HF_ASHAAR_SEARCH_BASE}?dataset=${encodeURIComponent("arbml/ashaar")}` +
+      `&config=default&split=train&query=${encodeURIComponent(cleanQ)}&offset=0&length=${length}`;
+    const res = await fetchWithTimeout(url, { headers: buildHfHeaders(env) }, 7000);
+    if (!res.ok) return [];
+    const json = await res.json();
+    const rows = Array.isArray(json?.rows) ? json.rows : [];
+    return rows.map((entry) => entry?.row).filter((r) => r && typeof r === "object");
+  } catch {
+    return [];
+  }
+}
+
+async function fetchAshaarPoemByQuery(title, poetName, excerpt, env) {
+  const rawTitle = String(title || "").trim();
+  const strippedTitle = rawTitle.replace(ARABIC_DIACRITICS_STRIP_RE, "").trim();
+  const strippedExcerpt = String(excerpt || "").replace(ARABIC_DIACRITICS_STRIP_RE, "").trim();
+  const poetTokens = extractDistinctiveArabicTokens(poetName || "");
+  const poetSurname = poetTokens.length > 0 ? poetTokens[poetTokens.length - 1] : "";
+
+  const queries = [];
+  if (strippedTitle) {
+    queries.push(poetSurname ? `${strippedTitle} ${poetSurname}` : strippedTitle);
+    if (poetSurname) queries.push(strippedTitle);
+  }
+  if (rawTitle && rawTitle !== strippedTitle) {
+    queries.push(rawTitle);
+  }
+  if (strippedExcerpt) {
+    const firstFiveWords = strippedExcerpt.split(/\s+/).slice(0, 5).join(" ");
+    if (firstFiveWords && !queries.includes(firstFiveWords)) {
+      queries.push(firstFiveWords);
+    }
+  }
+  if (queries.length === 0) return null;
+
+  const uniqueQueries = [...new Set(queries)].slice(0, 3);
+  for (const q of uniqueQueries) {
+    const rows = await queryAshaarRows(q, env, 8);
+    if (rows.length === 0) continue;
+
+    let bestRow = null;
+    let bestScore = -1;
+    for (const row of rows) {
+      const rowTitle = cleanHemistichLine(String(row["poem title"] || ""));
+      const rowPoet = cleanHemistichLine(String(row["poet name"] || ""));
+      const verses = Array.isArray(row["poem verses"])
+        ? row["poem verses"]
+            .filter((v) => typeof v === "string" && v.trim())
+            .map(cleanHemistichLine)
+        : [];
+      if (verses.length < 2) continue;
+      const body = verses.join("\n");
+      if (!doesPoetMatchHint(rowPoet, poetName)) continue;
+      if (!doesPoemTextMatchHint(rowTitle, body, title, excerpt)) continue;
+
+      const score =
+        computeArabicTokenOverlapScore(title || excerpt || "", rowTitle) * 45 +
+        computeArabicTokenOverlapScore(title || excerpt || "", body.slice(0, 160)) * 35 +
+        computeArabicTokenOverlapScore(poetName || "", rowPoet) * 30;
+      if (score > bestScore) {
+        bestScore = score;
+        bestRow = { row, rowTitle, rowPoet, verses, body };
+      }
+    }
+
+    if (bestRow) {
+      const { row, rowTitle, rowPoet, verses, body } = bestRow;
+      const meterName = cleanHemistichLine(String(row["poem meter"] || "")) || undefined;
+      const eraName = cleanHemistichLine(String(row["poet era"] || "")) || undefined;
+      const poetBio = cleanHemistichLine(String(row["poet description"] || "")) || undefined;
+      const rhymeName = deriveArabicRhymeLetter(body) || undefined;
+      return {
+        id: `ash-${hashString32(`${rowPoet}::${rowTitle}`).toString(16)}`,
+        title: rowTitle || title || "قصيدة",
+        poetName: rowPoet || poetName || "شاعر عربي",
+        poetBio: poetBio ? poetBio.slice(0, 480) : undefined,
+        eraName,
+        meterName,
+        rhymeName,
+        versesCount: Math.ceil(verses.length / 2),
+        displayLayout: "hemistichs",
+        body,
+        excerpt: body.slice(0, 220).trim(),
+        source: "ashaar",
+      };
+    }
+  }
+
+  return null;
+}
+
+async function fetchAshaarPoetBio(poetName, env) {
+  const rawName = String(poetName || "").trim();
+  if (!rawName) return null;
+  const stripped = rawName.replace(ARABIC_DIACRITICS_STRIP_RE, "").trim();
+  const queries = stripped && stripped !== rawName ? [stripped, rawName] : [rawName];
+
+  for (const q of queries) {
+    const rows = await queryAshaarRows(q, env, 5);
+    for (const row of rows) {
+      const rowPoet = cleanHemistichLine(String(row["poet name"] || ""));
+      if (!doesPoetMatchHint(rowPoet, rawName)) continue;
+      const desc = cleanHemistichLine(String(row["poet description"] || ""));
+      if (desc && desc.length >= 20) return desc.slice(0, 480);
+    }
+  }
+  return null;
+}
+
+/* ---------------- Connector C: Arabic Wikisource (https://ar.wikisource.org/w/api.php) ---------------- */
+
+const WIKISOURCE_CHROME_LINE_RE =
+  /^(?:بوابة|تصنيف:|انظر أيضا|انظر أيضاً|مصادر|المراجع|المصدر|النسخة|نسخ أخرى|الصفحة السابقة|الصفحة التالية|↑|\[\d+\]|محتويات|شعر\s+عربي)/;
+
+function extractWikisourcePoemText(html) {
+  if (typeof html !== "string" || !html) return "";
+
+  let cleaned = html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<sup\b[^>]*class="[^"]*reference[^"]*"[^>]*>[\s\S]*?<\/sup>/gi, "")
+    .replace(/<span\b[^>]*class="[^"]*mw-editsection[^"]*"[^>]*>[\s\S]*?<\/span>/gi, "")
+    .replace(/<div\b[^>]*class="[^"]*(?:navbox|ws-noexport|headertemplate|catlinks|printfooter|toc|metadata|noprint)[^"]*"[^>]*>[\s\S]*?<\/div>/gi, " ")
+    .replace(/<table\b[^>]*class="[^"]*(?:headertemplate|navbox|infobox|metadata|noprint)[^"]*"[^>]*>[\s\S]*?<\/table>/gi, " ");
+
+  // Prefer explicit <div class="poem">...</div> blocks when present
+  const poemBlocks = [];
+  const poemDivRe = /<div\b[^>]*class="[^"]*\bpoem\b[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+  let divMatch;
+  while ((divMatch = poemDivRe.exec(cleaned)) !== null) {
+    if (divMatch[1] && divMatch[1].trim()) {
+      poemBlocks.push(divMatch[1]);
+    }
+  }
+
+  let targetHtml = poemBlocks.length > 0 ? poemBlocks.join("\n") : cleaned;
+
+  // Convert two-column classical hemistich tables (`<td>` cells) and line breaks cleanly into newlines
+  targetHtml = targetHtml
+    .replace(/\r\n?/g, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:td|th|tr|p|div|li|h[1-6]|blockquote)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+
+  const decoded = decodeHtmlEntitiesForTts(targetHtml).replace(/\[\d+\]/g, "");
+  const lines = decoded
+    .split("\n")
+    .map((line) => line.replace(/[ \t\u00A0]+/g, " ").trim())
+    .filter((line) => {
+      if (!line || line.length < 4) return false;
+      if (WIKISOURCE_CHROME_LINE_RE.test(line)) return false;
+      // Keep lines containing at least 4 Arabic letters
+      const arCount = (line.match(/[\u0621-\u064A]/g) || []).length;
+      return arCount >= 4;
+    });
+
+  const body = lines.join("\n").trim();
+  const totalArabicChars = (body.match(/[\u0621-\u064A]/g) || []).length;
+  return totalArabicChars >= 40 ? body : "";
+}
+
+async function fetchWikisourcePoemByQuery(title, poetName) {
+  const normTitle = String(title || "").replace(ARABIC_DIACRITICS_STRIP_RE, "").trim();
+  if (!normTitle || normTitle.length < 3) return null;
+
+  const poetTokens = extractDistinctiveArabicTokens(poetName || "");
+  const poetSurname = poetTokens.length > 0 ? poetTokens[poetTokens.length - 1] : "";
+
+  const queries = [`"${normTitle}" ${poetSurname}`.trim()];
+  const words = normTitle.split(/\s+/).filter(Boolean);
+  if (words.length > 4) {
+    queries.push(`${words.slice(0, 4).join(" ")} ${poetSurname}`.trim());
+  }
+
+  let matchedHit = null;
+  for (const srsearch of queries) {
+    try {
+      const searchUrl =
+        `${AR_WIKISOURCE_API_BASE}?action=query&list=search` +
+        `&srsearch=${encodeURIComponent(srsearch)}&srnamespace=0&srlimit=5&format=json&formatversion=2`;
+      const res = await fetchWithTimeout(
+        searchUrl,
+        { headers: { Accept: "application/json", "User-Agent": WIKI_UA } },
+        7000,
+      );
+      if (!res.ok) continue;
+      const json = await res.json();
+      const hits = Array.isArray(json?.query?.search) ? json.query.search : [];
+      for (const hit of hits) {
+        const hitTitle = cleanHemistichLine(String(hit?.title || ""));
+        const hitSnippet = cleanHemistichLine(String(hit?.snippet || ""));
+        if (!hitTitle) continue;
+        const combined = `${hitTitle} ${hitSnippet}`;
+        if (poetName && !doesPoetMatchHint(combined, poetName)) continue;
+        if (
+          computeArabicTokenOverlapScore(normTitle, hitTitle) >= 0.45 ||
+          computeArabicTokenOverlapScore(normTitle, combined) >= 0.5
+        ) {
+          matchedHit = hit;
+          break;
+        }
+      }
+      if (matchedHit) break;
+    } catch {
+      // Try next query
+    }
+  }
+
+  if (!matchedHit || !matchedHit.title) return null;
+
+  try {
+    const parseUrl =
+      `${AR_WIKISOURCE_API_BASE}?action=parse&page=${encodeURIComponent(matchedHit.title)}` +
+      `&prop=text&redirects=1&disablelimitreport=1&disableeditsection=1&format=json&formatversion=2`;
+    const parseRes = await fetchWithTimeout(
+      parseUrl,
+      { headers: { Accept: "application/json", "User-Agent": WIKI_UA } },
+      7000,
+    );
+    if (!parseRes.ok) return null;
+    const parseJson = await parseRes.json();
+    const html = parseJson?.parse?.text || "";
+    const body = extractWikisourcePoemText(html);
+    if (!body) return null;
+
+    const linesCount = body.split("\n").filter(Boolean).length;
+    const rhymeName = deriveArabicRhymeLetter(body) || undefined;
+
+    return {
+      id: `ws-${hashString32(matchedHit.title).toString(16)}`,
+      title: cleanHemistichLine(matchedHit.title) || title || "قصيدة",
+      poetName: poetName || "شاعر عربي",
+      rhymeName,
+      versesCount: Math.ceil(linesCount / 2),
+      displayLayout: "hemistichs",
+      body,
+      excerpt: body.slice(0, 220).trim(),
+      source: "wikisource",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/* ---------------- Unified Poem Envelope Builder & Multi-Provider Resolver ---------------- */
+
+function toClientPoemPayload(rec, overrideId) {
+  const idVal = overrideId || rec.id;
+  const normalizedId = NUMERIC_POEM_ID_RE.test(String(idVal)) ? Number(idVal) : String(idVal);
+  const poetName = rec.poetName || "شاعر عربي";
+  return {
+    id: normalizedId,
+    title: rec.title || "قصيدة",
+    poet_id: rec.poetId || undefined,
+    poet_name: poetName,
+    poet: {
+      ...(rec.poetId ? { id: rec.poetId } : {}),
+      name: poetName,
+      ...(rec.poetBio ? { bio: rec.poetBio } : {}),
+    },
+    poet_bio: rec.poetBio || undefined,
+    era_name: rec.eraName || undefined,
+    meter_name: rec.meterName || undefined,
+    rhyme_name: rec.rhymeName || undefined,
+    verses_count: rec.versesCount || undefined,
+    excerpt: rec.excerpt || (rec.body ? rec.body.slice(0, 240).trim() : undefined),
+    text: rec.body || undefined,
+    body: rec.body || undefined,
+    display_layout: rec.displayLayout || "hemistichs",
+  };
+}
+
+function normalizeExistingPoemToRecord(poemId, rawEnvelope, sourceLabel) {
+  const target = unwrapPoemPayloadRecord(rawEnvelope) || {};
+  const poetObj = target.poet && typeof target.poet === "object" ? target.poet : target.author && typeof target.author === "object" ? target.author : null;
+  const eraObj = target.era && typeof target.era === "object" ? target.era : null;
+  const meterObj = target.meter && typeof target.meter === "object" ? target.meter : target.bahr && typeof target.bahr === "object" ? target.bahr : null;
+  const rhymeObj = target.rhyme && typeof target.rhyme === "object" ? target.rhyme : target.qafiya && typeof target.qafiya === "object" ? target.qafiya : null;
+  const { rawBody, layout } = extractRawPoemTextForTts(target);
+
+  return {
+    id: String(poemId),
+    title: cleanHemistichLine(target.title || target.name || "") || "قصيدة",
+    poetId: String((poetObj && poetObj.id) || target.poet_id || target.author_id || "") || undefined,
+    poetName:
+      cleanHemistichLine(
+        (poetObj && (poetObj.name || poetObj.full_name)) ||
+          target.poet_name ||
+          target.author_name ||
+          (typeof target.poet === "string" ? target.poet : "") ||
+          "",
+      ) || "شاعر عربي",
+    poetBio:
+      cleanHemistichLine(
+        (poetObj && (poetObj.bio || poetObj.biography || poetObj.description)) ||
+          target.poet_bio ||
+          "",
+      ) || undefined,
+    eraName:
+      cleanHemistichLine(
+        (eraObj && eraObj.name) ||
+          target.era_name ||
+          (typeof target.era === "string" ? target.era : "") ||
+          "",
+      ) || undefined,
+    meterName:
+      cleanHemistichLine(
+        (meterObj && meterObj.name) ||
+          target.meter_name ||
+          (typeof target.meter === "string" ? target.meter : "") ||
+          "",
+      ) || undefined,
+    rhymeName:
+      cleanHemistichLine(
+        (rhymeObj && rhymeObj.name) ||
+          target.rhyme_name ||
+          (typeof target.rhyme === "string" ? target.rhyme : "") ||
+          "",
+      ) || undefined,
+    versesCount: Number(target.verses_count || target.lines_count) || undefined,
+    displayLayout: layout || "hemistichs",
+    body: rawBody || "",
+    excerpt: cleanHemistichLine(target.excerpt || target.snippet || "") || undefined,
+    source: sourceLabel,
+  };
+}
+
+function sanitizePoemHints(rawHints) {
+  const clean = (val, maxLen) =>
+    typeof val === "string" ? val.replace(/[\r\n]+/g, " ").trim().slice(0, maxLen) : "";
+  return {
+    title: clean(rawHints?.title, 180),
+    poet: clean(rawHints?.poet || rawHints?.poetName, 140),
+    era: clean(rawHints?.era || rawHints?.eraName, 80),
+    excerpt: clean(rawHints?.excerpt, 140),
+  };
+}
+
+function buildUnifiedPoemResponseEnvelope({
+  poemId,
+  baseEnvelope,
+  record,
+  audioPresetsMap,
+  provider,
+  enrichedFields,
+  cacheTier,
+}) {
+  const cleanId = String(poemId).trim();
+  const existingData = baseEnvelope ? unwrapPoemPayloadRecord(baseEnvelope) : null;
+  const synthesized = toClientPoemPayload(record, cleanId);
+  const mergedData = existingData
+    ? {
+        ...existingData,
+        title: existingData.title || synthesized.title,
+        poet_name: existingData.poet_name || synthesized.poet_name,
+        poet: existingData.poet || synthesized.poet,
+        poet_bio: existingData.poet_bio || synthesized.poet_bio,
+        era_name: existingData.era_name || synthesized.era_name,
+        meter_name: existingData.meter_name || synthesized.meter_name,
+        rhyme_name: existingData.rhyme_name || synthesized.rhyme_name,
+        verses_count: existingData.verses_count || synthesized.verses_count,
+        text: existingData.text || existingData.content || existingData.body || synthesized.text,
+        body: existingData.body || existingData.text || existingData.content || synthesized.body,
+        display_layout: existingData.display_layout || synthesized.display_layout,
+      }
+    : synthesized;
+
+  const presetsObj = audioPresetsMap && typeof audioPresetsMap === "object" ? audioPresetsMap : {};
+  const cachedAudioPresets = Object.keys(presetsObj).filter((k) => Boolean(presetsObj[k]));
+
+  const prevArchive =
+    baseEnvelope && baseEnvelope._nl_archive && typeof baseEnvelope._nl_archive === "object"
+      ? baseEnvelope._nl_archive
+      : null;
+
+  return {
+    ...(baseEnvelope && typeof baseEnvelope === "object" && !Array.isArray(baseEnvelope) ? baseEnvelope : {}),
+    data: mergedData,
+    cachedAudioPresets,
+    _nl_meta: {
+      provider,
+      enrichedFields: Array.isArray(enrichedFields) ? [...new Set(enrichedFields)] : [],
+      cacheTier,
+    },
+    _nl_archive: {
+      version: 1,
+      poemId: cleanId,
+      savedAt: prevArchive?.savedAt || new Date().toISOString(),
+      source: prevArchive?.source || provider,
+      audioFolder: `audio/poems/v1/${cleanId}/`,
+      audioPresets: presetsObj,
+    },
+  };
+}
+
+async function resolveUnifiedPoemFullText({
+  poemId,
+  hints: rawHints,
+  workerOrigin,
+  env,
+  ctx,
+  bypassEdgeCache = false,
+}) {
+  const safeId = String(poemId || "").trim();
+  const hints = sanitizePoemHints(rawHints);
+  const bucket = getPoetryArchiveBucket(env);
+  const canonicalUrl = `${workerOrigin}/poetry/poems/${encodeURIComponent(safeId)}`;
+  const canonicalReq = new Request(canonicalUrl, { method: "GET" });
+
+  // Step 1: Check Permanent Cloudflare R2 Archive (AlDiwan-archived or Admin-saved)
+  if (bucket) {
+    const r2Hit = await readPoemArchiveFromR2(safeId, bucket);
+    if (r2Hit?.parsed) {
+      const provider = r2Hit.parsed._nl_archive?.source === "admin" ? "admin" : "r2";
+      const rec = normalizeExistingPoemToRecord(safeId, r2Hit.parsed, provider);
+      const enrichedFields = [];
+      if (!rec.rhymeName && rec.body) {
+        const derived = deriveArabicRhymeLetter(rec.body);
+        if (derived) {
+          rec.rhymeName = derived;
+          enrichedFields.push("rhymeName");
+        }
+      }
+      if (!rec.eraName && hints.era) {
+        rec.eraName = hints.era;
+        enrichedFields.push("eraName");
+      }
+      const listedPresets = await listExistingAudioPresetsInR2(safeId, bucket);
+      const audioPresetsMap = {
+        ...listedPresets,
+        ...((r2Hit.parsed._nl_archive && r2Hit.parsed._nl_archive.audioPresets) || {}),
+      };
+      const envelope = buildUnifiedPoemResponseEnvelope({
+        poemId: safeId,
+        baseEnvelope: r2Hit.parsed,
+        record: rec,
+        audioPresetsMap,
+        provider,
+        enrichedFields,
+        cacheTier: "r2",
+      });
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(
+          caches.default
+            .put(
+              canonicalReq,
+              new Response(JSON.stringify(envelope), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "public, max-age=604800",
+                  "X-Poem-Cache": "R2-HIT",
+                },
+              }),
+            )
+            .catch(() => {}),
+        );
+      }
+      return {
+        ok: true,
+        envelope,
+        poemRecord: unwrapPoemPayloadRecord(envelope),
+        cacheHeader: "R2-HIT",
+        provider,
+        cacheTier: "r2",
+      };
+    }
+  }
+
+  // Step 2: Check Cloudflare Edge Cache (0 bytes R2 used for Qafiyah / Ashaar / Wikisource)
+  if (!bypassEdgeCache) {
+    try {
+      const edgeHit = await caches.default.match(canonicalReq);
+      if (edgeHit && edgeHit.ok) {
+        const parsed = await edgeHit.json();
+        if (poemArchiveHasNonEmptyBody(parsed)) {
+          const provider = parsed?._nl_meta?.provider || parsed?._nl_archive?.source || "qafiyah";
+          const enrichedFields = Array.isArray(parsed?._nl_meta?.enrichedFields)
+            ? parsed._nl_meta.enrichedFields
+            : [];
+          const listedPresets = bucket ? await listExistingAudioPresetsInR2(safeId, bucket) : {};
+          const mergedPresets = {
+            ...listedPresets,
+            ...((parsed?._nl_archive && parsed._nl_archive.audioPresets) || {}),
+          };
+          const rec = normalizeExistingPoemToRecord(safeId, parsed, provider);
+          const envelope = buildUnifiedPoemResponseEnvelope({
+            poemId: safeId,
+            baseEnvelope: parsed,
+            record: rec,
+            audioPresetsMap: mergedPresets,
+            provider,
+            enrichedFields,
+            cacheTier: "edge",
+          });
+          return {
+            ok: true,
+            envelope,
+            poemRecord: unwrapPoemPayloadRecord(envelope),
+            cacheHeader: "EDGE-HIT",
+            provider,
+            cacheTier: "edge",
+          };
+        }
+      }
+    } catch {
+      // Continue to live cascade
+    }
+  }
+
+  // Step 3: Smart Provider Cascade
+  let aldiwanQuotaHit = false;
+  let lastErrorCode = "poem_not_found";
+  let lastErrorStatus = 404;
+
+  // Case A: Numeric AlDiwan ID — try AlDiwan first when not in cooldown; persist to R2 ONLY on AlDiwan 200
+  if (NUMERIC_POEM_ID_RE.test(safeId) && env && env.ALDIWAN_KEY) {
+    if (Date.now() < aldiwanFullTextCooldownUntil) {
+      aldiwanQuotaHit = true;
+      lastErrorCode = "aldiwan_fulltext_quota_exceeded";
+      lastErrorStatus = 429;
+    } else {
+      try {
+        const upstreamRes = await fetchWithTimeout(
+          `${ALDIWAN_API_BASE}/poems/${encodeURIComponent(safeId)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+              Accept: "application/json",
+              "User-Agent": UA,
+            },
+          },
+          7000,
+        );
+        if (upstreamRes.status === 429 || upstreamRes.status === 403) {
+          aldiwanFullTextCooldownUntil = Date.now() + 15 * 60 * 1000;
+          aldiwanQuotaHit = true;
+          lastErrorCode = "aldiwan_fulltext_quota_exceeded";
+          lastErrorStatus = upstreamRes.status;
+        } else if (upstreamRes.ok) {
+          const rawText = await upstreamRes.text();
+          let parsedData = null;
+          try {
+            parsedData = JSON.parse(rawText);
+          } catch {
+            parsedData = null;
+          }
+          if (parsedData && poemArchiveHasNonEmptyBody(parsedData)) {
+            const rec = normalizeExistingPoemToRecord(safeId, parsedData, "aldiwan");
+            const enrichedFields = [];
+            if (!rec.rhymeName && rec.body) {
+              const derived = deriveArabicRhymeLetter(rec.body);
+              if (derived) {
+                rec.rhymeName = derived;
+                enrichedFields.push("rhymeName");
+              }
+            }
+            const listedPresets = bucket ? await listExistingAudioPresetsInR2(safeId, bucket) : {};
+            const envelope = buildUnifiedPoemResponseEnvelope({
+              poemId: safeId,
+              baseEnvelope: parsedData,
+              record: rec,
+              audioPresetsMap: listedPresets,
+              provider: "aldiwan",
+              enrichedFields,
+              cacheTier: bucket ? "r2" : "edge",
+            });
+            const archiveJson = JSON.stringify(envelope);
+
+            // Tier A Permanent R2 ONLY for quota-limited AlDiwan full texts
+            if (bucket && ctx && typeof ctx.waitUntil === "function") {
+              ctx.waitUntil(
+                bucket
+                  .put(getPoemArchiveR2Key(safeId), archiveJson, {
+                    httpMetadata: { contentType: "application/json; charset=utf-8" },
+                  })
+                  .catch(() => {}),
+              );
+            }
+            if (ctx && typeof ctx.waitUntil === "function") {
+              ctx.waitUntil(
+                caches.default
+                  .put(
+                    canonicalReq,
+                    new Response(archiveJson, {
+                      status: 200,
+                      headers: {
+                        ...CORS,
+                        "Content-Type": "application/json; charset=utf-8",
+                        "Cache-Control": "public, max-age=604800",
+                        "X-Poem-Cache": "UPSTREAM-SAVED",
+                      },
+                    }),
+                  )
+                  .catch(() => {}),
+              );
+            }
+            return {
+              ok: true,
+              envelope,
+              poemRecord: unwrapPoemPayloadRecord(envelope),
+              cacheHeader: "UPSTREAM-SAVED",
+              provider: "aldiwan",
+              cacheTier: bucket ? "r2" : "live",
+            };
+          }
+        } else {
+          lastErrorCode = "aldiwan_upstream_error";
+          lastErrorStatus = upstreamRes.status >= 500 ? 502 : upstreamRes.status;
+        }
+      } catch {
+        lastErrorCode = "aldiwan_network_error";
+        lastErrorStatus = 502;
+      }
+    }
+  } else if (NUMERIC_POEM_ID_RE.test(safeId) && (!env || !env.ALDIWAN_KEY)) {
+    lastErrorCode = "aldiwan_key_missing";
+    lastErrorStatus = 503;
+  }
+
+  // Case B: High-Limit Federated Providers (Qafiyah -> Hugging Face arbml/ashaar -> Arabic Wikisource)
+  // Stored ONLY in Cloudflare Edge Cache (7 days), NEVER bloating R2!
+  let winningRecord = null;
+  let winningProvider = "";
+  const triedQafiyah = { done: false };
+  const triedAshaar = { done: false };
+
+  if (safeId.startsWith("qaf-")) {
+    triedQafiyah.done = true;
+    winningRecord = await fetchQafiyahPoemById(safeId, env);
+    if (winningRecord) winningProvider = "qafiyah";
+  }
+
+  // Fallback cascade using (title, poet, excerpt) hints
+  if (!winningRecord && (hints.title || hints.excerpt)) {
+    if (!triedQafiyah.done) {
+      triedQafiyah.done = true;
+      winningRecord = await fetchQafiyahPoemByQuery(hints.title, hints.poet, hints.excerpt, env);
+      if (winningRecord) winningProvider = "qafiyah";
+    }
+    if (!winningRecord) {
+      triedAshaar.done = true;
+      winningRecord = await fetchAshaarPoemByQuery(hints.title, hints.poet, hints.excerpt, env);
+      if (winningRecord) winningProvider = "ashaar";
+    }
+    if (!winningRecord && hints.title) {
+      winningRecord = await fetchWikisourcePoemByQuery(hints.title, hints.poet);
+      if (winningRecord) winningProvider = "wikisource";
+    }
+  }
+
+  if (!winningRecord || !winningRecord.body) {
+    return {
+      ok: false,
+      status: aldiwanQuotaHit ? 429 : lastErrorStatus,
+      error: aldiwanQuotaHit ? "aldiwan_fulltext_quota_exceeded" : lastErrorCode,
+    };
+  }
+
+  // Cross-Provider Field Enrichment
+  const enrichedFields = [];
+  if (hints.era && !winningRecord.eraName) {
+    winningRecord.eraName = hints.era;
+    enrichedFields.push("eraName");
+  }
+  if (hints.poet && (!winningRecord.poetName || winningRecord.poetName === "شاعر عربي")) {
+    winningRecord.poetName = hints.poet;
+    enrichedFields.push("poetName");
+  }
+  if (hints.title && (!winningRecord.title || winningRecord.title === "قصيدة")) {
+    winningRecord.title = hints.title;
+    enrichedFields.push("title");
+  }
+  if (!winningRecord.rhymeName && winningRecord.body) {
+    const derivedRhyme = deriveArabicRhymeLetter(winningRecord.body);
+    if (derivedRhyme) {
+      winningRecord.rhymeName = derivedRhyme;
+      enrichedFields.push("rhymeName");
+    }
+  }
+
+  // Secondary metadata enrichment when meter, era, or poetBio is still missing
+  if (!winningRecord.meterName || !winningRecord.eraName || !winningRecord.poetBio) {
+    let secondary = null;
+    if (!triedAshaar.done) {
+      secondary = await fetchAshaarPoemByQuery(
+        winningRecord.title || hints.title,
+        winningRecord.poetName || hints.poet,
+        winningRecord.excerpt || hints.excerpt,
+        env,
+      );
+    } else if (!triedQafiyah.done) {
+      secondary = await fetchQafiyahPoemByQuery(
+        winningRecord.title || hints.title,
+        winningRecord.poetName || hints.poet,
+        winningRecord.excerpt || hints.excerpt,
+        env,
+      );
+    }
+    if (secondary) {
+      const mergedRes = mergePoemMetadata(winningRecord, secondary);
+      winningRecord = mergedRes.merged;
+      enrichedFields.push(...mergedRes.enrichedFields);
+    }
+  }
+
+  const listedPresets = bucket ? await listExistingAudioPresetsInR2(safeId, bucket) : {};
+  const liveEnvelope = buildUnifiedPoemResponseEnvelope({
+    poemId: safeId,
+    baseEnvelope: null,
+    record: winningRecord,
+    audioPresetsMap: listedPresets,
+    provider: winningProvider,
+    enrichedFields,
+    cacheTier: "live",
+  });
+  const edgeCachedEnvelope = {
+    ...liveEnvelope,
+    _nl_meta: {
+      ...liveEnvelope._nl_meta,
+      cacheTier: "edge",
+    },
+  };
+
+  // Tier B ONLY: Edge Cache for 7 days (0 bytes written to R2!)
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      caches.default
+        .put(
+          canonicalReq,
+          new Response(JSON.stringify(edgeCachedEnvelope), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=604800",
+              "X-Poem-Cache": `EDGE-FEDERATED-${winningProvider.toUpperCase()}`,
+            },
+          }),
+        )
+        .catch(() => {}),
+    );
+  }
+
+  return {
+    ok: true,
+    envelope: liveEnvelope,
+    poemRecord: unwrapPoemPayloadRecord(liveEnvelope),
+    cacheHeader: `FEDERATED-${winningProvider.toUpperCase()}`,
+    provider: winningProvider,
+    cacheTier: "live",
+  };
+}
+
 async function syncPoemAudioPresetInR2Archive(poemId, preset, audioMeta, workerOrigin, env) {
   const bucket = getPoetryArchiveBucket(env);
-  if (!bucket || !poemId || !preset) return;
-  const r2Key = getPoemArchiveR2Key(poemId);
+  if (!poemId || !preset) return;
+  const safeId = String(poemId).trim();
+
+  // Always purge Edge Cache for this poem so cachedAudioPresets reflects newly generated/deleted audio
+  if (workerOrigin) {
+    const canonicalReq = new Request(
+      `${workerOrigin}/poetry/poems/${encodeURIComponent(safeId)}`,
+      { method: "GET" },
+    );
+    await caches.default.delete(canonicalReq).catch(() => {});
+  }
+
+  if (!bucket) return;
+  const r2Key = getPoemArchiveR2Key(safeId);
   try {
+    // Only update R2 JSON if this poem already exists in R2 (never write Qafiyah/Ashaar/Wikisource texts to R2!)
     const existingObj = await bucket.get(r2Key);
     if (!existingObj) return;
     const parsed = JSON.parse(await existingObj.text());
@@ -3690,25 +5191,19 @@ async function syncPoemAudioPresetInR2Archive(poemId, preset, audioMeta, workerO
     }
     const updated = {
       ...parsed,
+      cachedAudioPresets: Object.keys(nextPresets).filter((k) => Boolean(nextPresets[k])),
       _nl_archive: {
         version: 1,
-        poemId: String(poemId),
+        poemId: safeId,
         savedAt: prevArchive.savedAt || new Date().toISOString(),
         ...(prevArchive.source ? { source: prevArchive.source } : {}),
-        audioFolder: `audio/poems/v1/${String(poemId)}/`,
+        audioFolder: `audio/poems/v1/${safeId}/`,
         audioPresets: nextPresets,
       },
     };
     await bucket.put(r2Key, JSON.stringify(updated), {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
     });
-    if (workerOrigin) {
-      const canonicalReq = new Request(
-        `${workerOrigin}/poetry/poems/${encodeURIComponent(String(poemId))}`,
-        { method: "GET" },
-      );
-      await caches.default.delete(canonicalReq).catch(() => {});
-    }
   } catch {
     // Non-fatal metadata sync failure
   }
@@ -3716,85 +5211,31 @@ async function syncPoemAudioPresetInR2Archive(poemId, preset, audioMeta, workerO
 
 async function handlePersistentPoemById(poemId, request, env, ctx) {
   const reqUrl = new URL(request.url);
-  const canonicalUrl = `${reqUrl.origin}/poetry/poems/${encodeURIComponent(poemId)}`;
-  const canonicalReq = new Request(canonicalUrl, { method: "GET" });
-  const bucket = getPoetryArchiveBucket(env);
-  const r2Key = getPoemArchiveR2Key(poemId);
   const corsHeaders = buildPoemRecordCors(request, env, false);
+  const hints = {
+    title: reqUrl.searchParams.get("title") || "",
+    poet: reqUrl.searchParams.get("poet") || reqUrl.searchParams.get("poetName") || "",
+    era: reqUrl.searchParams.get("era") || "",
+    excerpt: reqUrl.searchParams.get("excerpt") || "",
+  };
 
-  // Tier 1: Cloudflare Edge Cache
-  try {
-    const edgeHit = await caches.default.match(canonicalReq);
-    if (edgeHit && edgeHit.ok) {
-      const hitHeaders = new Headers(edgeHit.headers);
-      Object.entries(corsHeaders).forEach(([k, v]) => hitHeaders.set(k, v));
-      if (!hitHeaders.get("X-Poem-Cache")) hitHeaders.set("X-Poem-Cache", "EDGE-HIT");
-      return new Response(request.method === "HEAD" ? null : edgeHit.body, {
-        status: 200,
-        headers: hitHeaders,
-      });
-    }
-  } catch {
-    // Continue to Tier 2 R2
-  }
-
-  // Tier 2: Permanent Cloudflare R2 Archive (zero AlDiwan full-text quota consumed!)
-  if (bucket) {
-    const r2Hit = await readPoemArchiveFromR2(poemId, bucket);
-    if (r2Hit) {
-      const headers = {
-        ...corsHeaders,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=604800",
-        "X-Poem-Cache": "R2-HIT",
-      };
-      const outRes = new Response(request.method === "HEAD" ? null : r2Hit.text, {
-        status: 200,
-        headers,
-      });
-      if (request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
-        ctx.waitUntil(
-          caches.default
-            .put(canonicalReq, new Response(r2Hit.text, { status: 200, headers }))
-            .catch(() => {}),
-        );
-      }
-      return outRes;
-    }
-  }
-
-  // Tier 3: AlDiwan Upstream Fetch (save permanently to R2 on HTTP 200 with non-empty body)
-  if (!env || !env.ALDIWAN_KEY) {
-    return new Response(JSON.stringify({ error: "aldiwan_key_missing", status: 503 }), {
-      status: 503,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-
-  const upstreamRes = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(poemId)}`, {
-    headers: {
-      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
-      Accept: "application/json",
-      "User-Agent": UA,
-    },
+  const resolved = await resolveUnifiedPoemFullText({
+    poemId,
+    hints,
+    workerOrigin: reqUrl.origin,
+    env,
+    ctx,
   });
 
-  if (!upstreamRes.ok) {
-    const isQuota = upstreamRes.status === 429 || upstreamRes.status === 403;
+  if (!resolved.ok) {
     const outStatus =
-      upstreamRes.status === 429 || upstreamRes.status === 403 || upstreamRes.status === 404
-        ? upstreamRes.status
-        : upstreamRes.status >= 500
-          ? 502
-          : upstreamRes.status;
+      resolved.status === 429 || resolved.status === 403 || resolved.status === 404 || resolved.status === 503
+        ? resolved.status
+        : 502;
     return new Response(
       JSON.stringify({
-        error: isQuota ? "aldiwan_fulltext_quota_exceeded" : "aldiwan_upstream_error",
-        status: upstreamRes.status,
+        error: resolved.error || "poem_unavailable",
+        status: outStatus,
       }),
       {
         status: outStatus,
@@ -3802,71 +5243,21 @@ async function handlePersistentPoemById(poemId, request, env, ctx) {
           ...corsHeaders,
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
-          "X-NL-Upstream-Status": String(upstreamRes.status),
+          "X-NL-Upstream-Status": String(outStatus),
         },
       },
     );
   }
 
-  const rawText = await upstreamRes.text();
-  let parsedData = null;
-  try {
-    parsedData = JSON.parse(rawText);
-  } catch {
-    return new Response(JSON.stringify({ error: "aldiwan_invalid_json", status: 502 }), {
-      status: 502,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-      },
-    });
-  }
-
-  if (!poemArchiveHasNonEmptyBody(parsedData)) {
-    return new Response(rawText, {
-      status: 200,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-        "X-Poem-Cache": "UPSTREAM-EMPTY",
-      },
-    });
-  }
-
-  const existingAudioPresets = bucket ? await listExistingAudioPresetsInR2(poemId, bucket) : {};
-  const archivePayload = buildPoemArchiveEnvelope(poemId, parsedData, existingAudioPresets);
-  const archiveJson = JSON.stringify(archivePayload);
-
-  if (bucket && ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(
-      bucket
-        .put(r2Key, archiveJson, {
-          httpMetadata: { contentType: "application/json; charset=utf-8" },
-        })
-        .catch(() => {}),
-    );
-  }
-
-  const headers = {
-    ...corsHeaders,
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "public, max-age=604800",
-    "X-Poem-Cache": "UPSTREAM-SAVED",
-    "X-NL-Upstream-Status": "200",
-  };
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(
-      caches.default
-        .put(canonicalReq, new Response(archiveJson, { status: 200, headers }))
-        .catch(() => {}),
-    );
-  }
-
-  return new Response(request.method === "HEAD" ? null : archiveJson, {
+  return new Response(request.method === "HEAD" ? null : JSON.stringify(resolved.envelope), {
     status: 200,
-    headers,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=604800",
+      "X-Poem-Cache": resolved.cacheHeader || "OK",
+      "X-NL-Upstream-Status": "200",
+    },
   });
 }
 
@@ -3955,7 +5346,7 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
     });
   }
 
-  // PUT: Save or update poem full text directly in Cloudflare R2
+  // PUT: Save or update poem full text directly in Cloudflare R2 (Admin Override — Tier A)
   let payload = null;
   try {
     payload = await request.json();
@@ -3988,7 +5379,7 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
   const poetName = cleanStr(payload?.poetName, 200);
   const eraName = cleanStr(payload?.eraName, 120);
   const meterName = cleanStr(payload?.meterName, 120);
-  const rhymeName = cleanStr(payload?.rhymeName, 120);
+  const rhymeName = cleanStr(payload?.rhymeName, 120) || deriveArabicRhymeLetter(cleanBody);
   const rawLayout = String(payload?.displayLayout || "hemistichs").trim().toLowerCase();
   const displayLayout =
     rawLayout === "lines" || rawLayout === "stanzas" || rawLayout === "hemistichs"
@@ -4009,7 +5400,7 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
 
   const mergedData = {
     ...(existingData && typeof existingData === "object" ? existingData : {}),
-    id: Number(poemId) || String(poemId),
+    id: NUMERIC_POEM_ID_RE.test(String(poemId)) ? Number(poemId) : String(poemId),
     title: title || existingData?.title || "قصيدة",
     poet_name: poetName || existingData?.poet_name || existingData?.poet?.name || "شاعر عربي",
     poet: poetName
@@ -4023,8 +5414,15 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
     display_layout: displayLayout,
   };
 
+  const cachedAudioPresets = Object.keys(existingAudioPresets).filter((k) => Boolean(existingAudioPresets[k]));
   const archivePayload = {
     data: mergedData,
+    cachedAudioPresets,
+    _nl_meta: {
+      provider: "admin",
+      enrichedFields: [],
+      cacheTier: "r2",
+    },
     _nl_archive: {
       version: 1,
       poemId: String(poemId),
@@ -4052,6 +5450,8 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
       ok: true,
       saved: r2Key,
       data: mergedData,
+      cachedAudioPresets,
+      _nl_meta: archivePayload._nl_meta,
       _nl_archive: archivePayload._nl_archive,
     }),
     {
@@ -4061,6 +5461,231 @@ async function handleAdminManagePoemCache(poemId, request, env, ctx) {
         "Content-Type": "application/json; charset=utf-8",
         "Cache-Control": "no-store",
         "X-Poem-Cache": "ADMIN-SAVED",
+      },
+    },
+  );
+}
+
+/* ---------------- Federated Deduplicated Poetry Search (AlDiwan + Qafiyah) ---------------- */
+
+function normalizeAldiwanSearchResponse(rawJson) {
+  const poets = [];
+  const poems = [];
+  const root = rawJson?.data && typeof rawJson.data === "object" && !Array.isArray(rawJson.data)
+    ? rawJson.data
+    : rawJson;
+
+  const rawPoets = Array.isArray(root?.poets)
+    ? root.poets
+    : Array.isArray(root?.poets?.data)
+      ? root.poets.data
+      : [];
+  const rawPoems = Array.isArray(root?.poems)
+    ? root.poems
+    : Array.isArray(root?.poems?.data)
+      ? root.poems.data
+      : [];
+
+  for (const p of rawPoets) {
+    const id = String(p?.id || "").trim();
+    const name = cleanHemistichLine(p?.name || p?.full_name || "");
+    if (!id || !name) continue;
+    poets.push({
+      id,
+      name,
+      eraId: p?.era_id || p?.era?.id ? String(p.era_id || p.era.id) : undefined,
+      eraName: cleanHemistichLine(p?.era?.name || p?.era_name || (typeof p?.era === "string" ? p.era : "")) || undefined,
+      poemsCount: Number(p?.poems_count || p?.count) || undefined,
+      bio: cleanHemistichLine(p?.bio || p?.biography || p?.description || "") || undefined,
+      source: "aldiwan",
+    });
+  }
+
+  for (const pm of rawPoems) {
+    const id = String(pm?.id || "").trim();
+    if (!id) continue;
+    const rec = normalizeExistingPoemToRecord(id, pm, "aldiwan");
+    if (rec && rec.title) poems.push(rec);
+  }
+
+  if (poets.length === 0 && poems.length === 0) {
+    const flat = Array.isArray(rawJson?.data)
+      ? rawJson.data
+      : Array.isArray(rawJson?.results)
+        ? rawJson.results
+        : [];
+    for (const item of flat) {
+      if (!item || typeof item !== "object") continue;
+      const t = String(item.type || "").toLowerCase();
+      if (t === "poet" || (!item.title && item.name && !item.poet_id)) {
+        const id = String(item.id || "").trim();
+        const name = cleanHemistichLine(item.name || "");
+        if (id && name) {
+          poets.push({
+            id,
+            name,
+            eraName: cleanHemistichLine(item?.era?.name || item?.era_name || "") || undefined,
+            poemsCount: Number(item?.poems_count || item?.count) || undefined,
+            bio: cleanHemistichLine(item?.bio || item?.description || "") || undefined,
+            source: "aldiwan",
+          });
+        }
+      } else {
+        const id = String(item.id || "").trim();
+        if (id) {
+          const rec = normalizeExistingPoemToRecord(id, item, "aldiwan");
+          if (rec && rec.title) poems.push(rec);
+        }
+      }
+    }
+  }
+
+  return { poets, poems };
+}
+
+async function handleFederatedPoetrySearch(reqUrl, env) {
+  const q = (reqUrl.searchParams.get("q") || "").trim();
+  const page = Math.max(1, parseInt(reqUrl.searchParams.get("page") || "1", 10) || 1);
+  const perPage = Math.min(40, Math.max(1, parseInt(reqUrl.searchParams.get("per_page") || "20", 10) || 20));
+
+  if (!q) {
+    return jsonResponse({ data: { poets: [], poems: [] }, meta: { page, per_page: perPage, has_more: false } }, 200);
+  }
+
+  const tasks = [
+    (async () => {
+      if (!env || !env.ALDIWAN_KEY) return { ok: false, poets: [], poems: [] };
+      try {
+        const url = new URL(`${ALDIWAN_API_BASE}/search`);
+        url.searchParams.set("q", q);
+        url.searchParams.set("page", String(page));
+        url.searchParams.set("per_page", String(perPage));
+        const res = await fetchWithTimeout(
+          url.toString(),
+          {
+            headers: {
+              Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+              Accept: "application/json",
+              "User-Agent": UA,
+            },
+          },
+          7000,
+        );
+        if (!res.ok) return { ok: false, status: res.status, poets: [], poems: [] };
+        const json = await res.json();
+        return { ok: true, ...normalizeAldiwanSearchResponse(json) };
+      } catch {
+        return { ok: false, poets: [], poems: [] };
+      }
+    })(),
+    page === 1
+      ? searchQafiyah(q, env, 12).then((res) => ({ ok: true, ...res })).catch(() => ({ ok: false, poets: [], poems: [] }))
+      : Promise.resolve({ ok: true, poets: [], poems: [] }),
+  ];
+
+  const settled = await Promise.allSettled(tasks);
+  const aldiwanRes = settled[0].status === "fulfilled" ? settled[0].value : { ok: false, poets: [], poems: [] };
+  const qafiyahRes = settled[1].status === "fulfilled" ? settled[1].value : { ok: false, poets: [], poems: [] };
+
+  if (!aldiwanRes.ok && !qafiyahRes.ok) {
+    const errStatus = aldiwanRes.status || 502;
+    return new Response(JSON.stringify({ error: "poetry_search_failed", status: errStatus }), {
+      status: errStatus,
+      headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  // Deduplicate Poets by normalized Arabic name (prefer numeric AlDiwan IDs, merge missing bio/era)
+  const poetByKey = new Map();
+  const dedupedPoets = [];
+  const allPoets = [...(aldiwanRes.poets || []), ...(qafiyahRes.poets || [])];
+  for (const poet of allPoets) {
+    const key = normalizeArabicKey(poet.name);
+    if (!key) continue;
+    const existing = poetByKey.get(key);
+    if (!existing) {
+      poetByKey.set(key, poet);
+      dedupedPoets.push(poet);
+    } else {
+      if (!existing.eraName && poet.eraName) existing.eraName = poet.eraName;
+      if (!existing.bio && poet.bio) existing.bio = poet.bio;
+      if (!existing.poemsCount && poet.poemsCount) existing.poemsCount = poet.poemsCount;
+    }
+  }
+
+  // Deduplicate Poems by primary AND opening Arabic fingerprints (keeping highest-quality record + merging metadata)
+  const poemEntries = [];
+  const primaryIndex = new Map();
+  const openingIndex = new Map();
+  const allPoems = [...(aldiwanRes.poems || []), ...(qafiyahRes.poems || [])];
+
+  for (const poem of allPoems) {
+    const firstLine = (poem.body || poem.excerpt || "").split("\n")[0] || "";
+    const fp = buildArabicPoemFingerprint(poem.poetName, poem.title, firstLine);
+    let existingIdx = primaryIndex.has(fp.primary) ? primaryIndex.get(fp.primary) : undefined;
+    if (existingIdx === undefined && fp.opening && openingIndex.has(fp.opening)) {
+      existingIdx = openingIndex.get(fp.opening);
+    }
+
+    if (existingIdx === undefined) {
+      const idx = poemEntries.length;
+      poemEntries.push(poem);
+      if (fp.primary) primaryIndex.set(fp.primary, idx);
+      if (fp.opening) openingIndex.set(fp.opening, idx);
+    } else {
+      const existing = poemEntries[existingIdx];
+      const existingScore = scorePoemRecordQuality(existing);
+      const incomingScore = scorePoemRecordQuality(poem);
+      // Prefer higher quality score (and prefer AlDiwan numeric ID on tie for seamless catalog continuity)
+      const incomingWins =
+        incomingScore > existingScore ||
+        (incomingScore === existingScore && NUMERIC_POEM_ID_RE.test(String(poem.id)) && !NUMERIC_POEM_ID_RE.test(String(existing.id)));
+      const winner = incomingWins ? poem : existing;
+      const loser = incomingWins ? existing : poem;
+      const { merged } = mergePoemMetadata(winner, loser);
+      poemEntries[existingIdx] = merged;
+      if (fp.primary) primaryIndex.set(fp.primary, existingIdx);
+      if (fp.opening) openingIndex.set(fp.opening, existingIdx);
+    }
+  }
+
+  const outPoets = dedupedPoets.map((p) => ({
+    id: p.id,
+    name: p.name,
+    era_id: p.eraId,
+    era_name: p.eraName,
+    poems_count: p.poemsCount,
+    bio: p.bio,
+  }));
+
+  const outPoems = poemEntries.map((rec) => {
+    const payload = toClientPoemPayload(rec);
+    // Keep search payload compact (omit full body from list items; full text loads on modal open)
+    delete payload.text;
+    delete payload.body;
+    return payload;
+  });
+
+  const hasMore = (aldiwanRes.poems?.length || 0) >= perPage || (aldiwanRes.poets?.length || 0) >= perPage;
+
+  return new Response(
+    JSON.stringify({
+      data: {
+        poets: outPoets,
+        poems: outPoems,
+      },
+      meta: {
+        page,
+        per_page: perPage,
+        has_more: hasMore,
+      },
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=21600",
       },
     },
   );
@@ -5043,6 +6668,19 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
     if (commonsThumb) {
       thumbnail = commonsThumb;
       portraitSource = "commons";
+    }
+  }
+
+  // Biography Enrichment Fallback (Edge-cached 30 days, 0 bytes R2): Qafiyah -> arbml/ashaar
+  if (!extract) {
+    const qafBio = await fetchQafiyahPoetBio(name, env);
+    if (qafBio) {
+      extract = qafBio;
+    } else {
+      const ashaarBio = await fetchAshaarPoetBio(name, env);
+      if (ashaarBio) {
+        extract = ashaarBio;
+      }
     }
   }
 
@@ -6083,99 +7721,20 @@ function parseHttpByteRange(rangeHeader) {
   return { offset, length: end - offset + 1, end };
 }
 
-async function fetchPoemForAudioFromAldiwan(poemId, workerOrigin, env, ctx) {
-  const bucket = getPoetryArchiveBucket(env);
-  const poemCacheReq = new Request(
-    `${workerOrigin}/poetry/poems/${encodeURIComponent(poemId)}`,
-    { method: "GET" },
-  );
-
-  // Tier 1: Permanent Cloudflare R2 Archive (0 AlDiwan quota consumed!)
-  if (bucket) {
-    const r2Hit = await readPoemArchiveFromR2(poemId, bucket);
-    if (r2Hit?.parsed) {
-      const unwrapped = unwrapPoemPayloadRecord(r2Hit.parsed);
-      if (unwrapped) return unwrapped;
-    }
-  }
-
-  // Tier 2: Edge Cache fallback
-  try {
-    const cached = await caches.default.match(poemCacheReq);
-    if (cached && cached.ok) {
-      const json = await cached.json();
-      const unwrapped = unwrapPoemPayloadRecord(json);
-      if (unwrapped && poemArchiveHasNonEmptyBody(json)) return unwrapped;
-    }
-  } catch {
-    // Fall through to upstream fetch
-  }
-
-  // Tier 3: AlDiwan upstream fetch -> persist permanently to R2 & Edge Cache
-  if (!env || !env.ALDIWAN_KEY) {
-    const err = new Error("aldiwan_key_missing");
-    err.status = 503;
-    throw err;
-  }
-
-  const res = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(poemId)}`, {
-    headers: {
-      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
-      Accept: "application/json",
-      "User-Agent": UA,
-    },
+async function fetchUnifiedPoemForAudio({ poemId, title, poetName, era, excerpt, workerOrigin, env, ctx }) {
+  const resolved = await resolveUnifiedPoemFullText({
+    poemId,
+    hints: { title, poet: poetName, era, excerpt },
+    workerOrigin,
+    env,
+    ctx,
   });
-
-  if (!res.ok) {
-    const err = new Error(
-      res.status === 429 || res.status === 403
-        ? "aldiwan_fulltext_quota_exceeded"
-        : `aldiwan_status_${res.status}`,
-    );
-    err.status =
-      res.status === 429 || res.status === 403 || res.status === 404 ? res.status : 502;
+  if (!resolved.ok || !resolved.poemRecord) {
+    const err = new Error(resolved.error || "poem_fetch_failed");
+    err.status = resolved.status || 502;
     throw err;
   }
-
-  const rawText = await res.text();
-  const json = JSON.parse(rawText);
-
-  if (poemArchiveHasNonEmptyBody(json)) {
-    const existingAudioPresets = bucket ? await listExistingAudioPresetsInR2(poemId, bucket) : {};
-    const archivePayload = buildPoemArchiveEnvelope(poemId, json, existingAudioPresets);
-    const archiveJson = JSON.stringify(archivePayload);
-
-    if (bucket && ctx && typeof ctx.waitUntil === "function") {
-      ctx.waitUntil(
-        bucket
-          .put(getPoemArchiveR2Key(poemId), archiveJson, {
-            httpMetadata: { contentType: "application/json; charset=utf-8" },
-          })
-          .catch(() => {}),
-      );
-    }
-
-    if (ctx && typeof ctx.waitUntil === "function") {
-      ctx.waitUntil(
-        caches.default
-          .put(
-            poemCacheReq,
-            new Response(archiveJson, {
-              status: 200,
-              headers: {
-                "Content-Type": "application/json; charset=utf-8",
-                "Cache-Control": "public, max-age=604800",
-                "X-Poem-Cache": "UPSTREAM-SAVED",
-                ...CORS,
-              },
-            }),
-          )
-          .catch(() => {}),
-      );
-    }
-  }
-
-  return unwrapPoemPayloadRecord(json) || json;
+  return resolved.poemRecord;
 }
 
 function buildPoemAudioHeaders({
@@ -6238,8 +7797,9 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
   let poetNameHint = String(bodyJson?.poetName ?? reqUrl.searchParams.get("poetName") ?? "").trim();
   let eraHint = String(bodyJson?.era ?? reqUrl.searchParams.get("era") ?? "").trim();
   let titleHint = String(bodyJson?.title ?? reqUrl.searchParams.get("title") ?? "").trim();
+  const excerptHint = String(bodyJson?.excerpt ?? reqUrl.searchParams.get("excerpt") ?? "").trim();
 
-  if (!/^\d{1,12}$/.test(poemId)) {
+  if (!isValidSafePoemId(poemId)) {
     return new Response(JSON.stringify({ error: "invalid_poem_id" }), {
       status: 400,
       headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
@@ -6255,7 +7815,16 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
   let fetchedPoem = null;
   if (safePreset === "auto" && !poetNameHint) {
     try {
-      fetchedPoem = await fetchPoemForAudioFromAldiwan(poemId, reqUrl.origin, env, ctx);
+      fetchedPoem = await fetchUnifiedPoemForAudio({
+        poemId,
+        title: titleHint,
+        poetName: poetNameHint,
+        era: eraHint,
+        excerpt: excerptHint,
+        workerOrigin: reqUrl.origin,
+        env,
+        ctx,
+      });
       const poetObj = fetchedPoem?.poet || fetchedPoem?.author || null;
       poetNameHint = (poetObj && (poetObj.name || poetObj.full_name)) || fetchedPoem?.poet_name || "";
       eraHint = eraHint || (fetchedPoem?.era && fetchedPoem.era.name) || fetchedPoem?.era_name || "";
@@ -6380,10 +7949,19 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
     }
   }
 
-  // Layer 3: Cache Miss (or Admin Refresh) — Fetch official AlDiwan poem & generate ONCE with Gemini 3.8 TTS
+  // Layer 3: Cache Miss (or Admin Refresh) — Resolve poem across ALL federated providers & generate ONCE with Gemini 3.8 TTS
   if (!fetchedPoem) {
     try {
-      fetchedPoem = await fetchPoemForAudioFromAldiwan(poemId, reqUrl.origin, env, ctx);
+      fetchedPoem = await fetchUnifiedPoemForAudio({
+        poemId,
+        title: titleHint,
+        poetName: poetNameHint,
+        era: eraHint,
+        excerpt: excerptHint,
+        workerOrigin: reqUrl.origin,
+        env,
+        ctx,
+      });
     } catch (err) {
       return new Response(JSON.stringify({ error: "poem_fetch_failed", detail: String(err?.message || err) }), {
         status: err?.status || 502,
@@ -6595,7 +8173,7 @@ async function handleDeletePoemAudio(request, reqUrl, env, ctx) {
   const poetNameHint = (reqUrl.searchParams.get("poetName") || "").trim();
   const eraHint = (reqUrl.searchParams.get("era") || "").trim();
 
-  if (!/^\d{1,12}$/.test(poemId)) {
+  if (!isValidSafePoemId(poemId)) {
     return new Response(JSON.stringify({ error: "invalid_poem_id" }), {
       status: 400,
       headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },

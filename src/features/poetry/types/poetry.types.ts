@@ -48,11 +48,29 @@ export interface PoemItem {
   displayLayout?: PoemDisplayLayout;
 }
 
+export type PoemProviderName =
+  | 'r2'
+  | 'aldiwan'
+  | 'qafiyah'
+  | 'ashaar'
+  | 'wikisource'
+  | 'admin';
+
+export type PoemCacheTier = 'r2' | 'edge' | 'live';
+
+export interface PoemResolutionMeta {
+  provider: PoemProviderName;
+  enrichedFields: string[];
+  cacheTier: PoemCacheTier;
+}
+
 export interface PoemFull extends PoemItem {
   body: string;
   displayLayout: PoemDisplayLayout;
+  poetBio?: string;
   cachedAudioPresets?: string[];
   archiveSource?: string;
+  _nl_meta?: PoemResolutionMeta;
 }
 
 export type PoetPortraitSource =
