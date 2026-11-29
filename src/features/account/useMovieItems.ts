@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import type { CinemaHubId } from '../cinema/progress/progressStore';
+import { invalidateProfileShowcase } from './useProfileShowcase';
 
 export type MovieStatus = 'favorite' | 'watched' | 'watchlist';
 
@@ -158,17 +159,24 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
             },
           ];
 
+      const channelKey = makeHubChannelKey(userId, hub);
       itemsRef.current = nextSnapshot;
       setItems(nextSnapshot);
       broadcastHubUpdates(
-        makeHubChannelKey(userId, hub),
+        channelKey,
         nextSnapshot,
         listenerRef.current ?? undefined,
       );
 
+      const rollback = () => {
+        itemsRef.current = prev;
+        setItems(prev);
+        broadcastHubUpdates(channelKey, prev, listenerRef.current ?? undefined);
+      };
+
       try {
         if (exists) {
-          await supabase
+          const { error } = await supabase
             .from('movie_items')
             .delete()
             .eq('user_id', userId)
@@ -176,8 +184,13 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
             .eq('tmdb_id', tmdbId)
             .eq('media_type', mediaType)
             .eq('status', status);
+          if (error) {
+            console.error('[useMovieItems]', error);
+            rollback();
+            return;
+          }
         } else {
-          await supabase.from('movie_items').upsert(
+          const { error } = await supabase.from('movie_items').upsert(
             {
               user_id: userId,
               tmdb_id: tmdbId,
@@ -189,9 +202,16 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
             },
             { onConflict: 'user_id,hub,tmdb_id,media_type,status' },
           );
+          if (error) {
+            console.error('[useMovieItems]', error);
+            rollback();
+            return;
+          }
         }
-      } catch {
-        // Keep optimistic state on transient network errors
+        invalidateProfileShowcase(userId);
+      } catch (err) {
+        console.error('[useMovieItems]', err);
+        rollback();
       }
     },
     [hub, userId],

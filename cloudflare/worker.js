@@ -3450,6 +3450,29 @@ async function handleAldiwanProxy(reqUrl, path, env) {
   });
 }
 
+const WIKI_NON_PORTRAIT_RE =
+  /\.svg|flag|map|book|cover|manuscript|calligraphy|diwan|logo|icon|wikisource|commons-logo/i;
+
+function pickValidWikiPortrait(json) {
+  const candidates = [json?.thumbnail, json?.originalimage].filter(
+    (c) => c && typeof c.source === "string" && c.source.trim().length > 0,
+  );
+  for (const img of candidates) {
+    const src = img.source.trim();
+    if (!/^https?:\/\//i.test(src)) continue;
+    if (WIKI_NON_PORTRAIT_RE.test(src)) continue;
+    const w = Number(img.width);
+    const h = Number(img.height);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+      if (w < 80 || h < 80) continue;
+      const ratio = w / h;
+      if (ratio < 0.55 || ratio > 1.35) continue;
+    }
+    return src;
+  }
+  return null;
+}
+
 async function handleWikiPoetSummary(reqUrl) {
   const name = (reqUrl.searchParams.get("name") || "").trim();
   if (!name || name.length > 140) {
@@ -3468,7 +3491,7 @@ async function handleWikiPoetSummary(reqUrl) {
       return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
     }
     const json = await res.json();
-    const thumbnail = json?.thumbnail?.source || json?.originalimage?.source || null;
+    const thumbnail = pickValidWikiPortrait(json);
     const extract = typeof json?.extract === "string" ? json.extract.slice(0, 420) : null;
     const pageUrl = json?.content_urls?.desktop?.page || null;
     return jsonResponse({ thumbnail, extract, pageUrl }, 200);

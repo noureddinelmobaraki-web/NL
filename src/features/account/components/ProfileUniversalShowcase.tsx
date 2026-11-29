@@ -12,7 +12,7 @@
  * - Strictly ZERO Unicode emojis — crisp `lucide-react` icons only.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -209,6 +209,14 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     removeShowcaseItem,
   } = useProfileShowcase(userId);
   const allTracks = useMusicStore((s) => s.tracks);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
+  const songFavoritesCount = data?.song_favorites.length ?? 0;
+
+  useEffect(() => {
+    if (songFavoritesCount > 0 && allTracks.length === 0) {
+      void hydrateTracks();
+    }
+  }, [songFavoritesCount, allTracks.length, hydrateTracks]);
 
   const [activeTab, setActiveTab] = useState<ShowcaseTabId>('all');
   const [editingPinned, setEditingPinned] = useState(false);
@@ -273,7 +281,12 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         category,
         itemId: String(m.tmdb_id),
         title: m.title,
-        subtitle: m.list_type === 'watchlist' ? 'Watchlist' : 'Favorite',
+        subtitle:
+          m.list_type === 'watchlist'
+            ? 'Watchlist'
+            : m.list_type === 'watched'
+              ? 'Watched'
+              : 'Favorite',
         coverUrl: resolveCoverUrl(m.poster_path),
         badgeLabel: categoryBadgeText(category),
         isFeatured: m.list_type === 'favorite',

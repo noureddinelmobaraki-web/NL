@@ -600,6 +600,17 @@ export async function fetchRhymes(signal?: AbortSignal): Promise<TaxonomyItem[]>
     .filter((x): x is TaxonomyItem => x !== null);
 }
 
+const NON_PORTRAIT_URL_RE =
+  /\.svg|flag|map|book|cover|manuscript|calligraphy|diwan|logo|icon|wikisource|commons-logo/i;
+
+function sanitizeWikiPortraitUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return null;
+  if (NON_PORTRAIT_URL_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
 export async function fetchPoetWikiInfo(
   poetName: string,
   signal?: AbortSignal,
@@ -614,7 +625,7 @@ export async function fetchPoetWikiInfo(
       signal,
     );
     return {
-      thumbnail: typeof raw?.thumbnail === 'string' && raw.thumbnail ? raw.thumbnail : null,
+      thumbnail: sanitizeWikiPortraitUrl(raw?.thumbnail),
       extract: typeof raw?.extract === 'string' && raw.extract ? raw.extract : null,
       pageUrl: typeof raw?.pageUrl === 'string' && raw.pageUrl ? raw.pageUrl : null,
     };

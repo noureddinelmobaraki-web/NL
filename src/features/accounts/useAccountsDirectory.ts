@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../config/supabase';
 
 export interface DirectoryRow {
-  id: string; display_name: string | null; avatar_url: string | null; bio: string | null;
+  id: string; username_slug?: string | null; display_name: string | null; avatar_url: string | null; bio: string | null;
   frame: string | null; role: string | null; badge: string | null; created_at: string;
   star_count: number; starred_by_me: boolean;
 }

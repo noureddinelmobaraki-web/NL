@@ -430,8 +430,9 @@ export async function toggleUserLibraryItemDirect(
   item: UserLibraryItem,
 ): Promise<boolean> {
   const key = makeKey(item.category, item.item_id);
-  const exists = storeSnapshot.itemsByKey.has(key);
-  const nextMap = new Map(storeSnapshot.itemsByKey);
+  const prevSnapshot = storeSnapshot;
+  const exists = prevSnapshot.itemsByKey.has(key);
+  const nextMap = new Map(prevSnapshot.itemsByKey);
 
   if (exists) {
     nextMap.delete(key);
@@ -443,35 +444,53 @@ export async function toggleUserLibraryItemDirect(
     });
   }
 
-  storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+  storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
   emitStore();
   emitMutation(userId, item.category);
 
   try {
     if (exists) {
-      await supabase
+      const { error } = await supabase
         .from('user_library_items')
         .delete()
         .eq('user_id', userId)
         .eq('category', item.category)
         .eq('item_id', item.item_id);
+      if (error) {
+        console.error('[useUserLibrary]', error);
+        storeSnapshot = prevSnapshot;
+        emitStore();
+        emitMutation(userId, item.category);
+        return exists;
+      }
     } else {
-      await supabase.from('user_library_items').upsert(
+      const { error } = await supabase.from('user_library_items').upsert(
         {
           user_id: userId,
           category: item.category,
           item_id: item.item_id,
           title: item.title,
-          subtitle: item.subtitle ?? null,
-          cover_url: item.cover_url ?? null,
-          route_url: item.route_url ?? null,
+          subtitle: item.subtitle ?? '',
+          cover_url: item.cover_url ?? '',
+          route_url: item.route_url ?? '',
           metadata: item.metadata ?? {},
         },
         { onConflict: 'user_id,category,item_id' },
       );
+      if (error) {
+        console.error('[useUserLibrary]', error);
+        storeSnapshot = prevSnapshot;
+        emitStore();
+        emitMutation(userId, item.category);
+        return exists;
+      }
     }
-  } catch {
-    // Keep optimistic UI state on transient network errors
+  } catch (err) {
+    console.error('[useUserLibrary]', err);
+    storeSnapshot = prevSnapshot;
+    emitStore();
+    emitMutation(userId, item.category);
+    return exists;
   }
 
   return !exists;
@@ -484,24 +503,34 @@ export async function toggleFeaturedOnProfileDirect(
   featured: boolean,
 ): Promise<void> {
   const key = makeKey(category, itemId);
-  const existing = storeSnapshot.itemsByKey.get(key);
+  const prevSnapshot = storeSnapshot;
+  const existing = prevSnapshot.itemsByKey.get(key);
   if (existing) {
-    const nextMap = new Map(storeSnapshot.itemsByKey);
+    const nextMap = new Map(prevSnapshot.itemsByKey);
     nextMap.set(key, { ...existing, is_featured_on_profile: featured });
-    storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
     emitStore();
   }
   emitMutation(userId, category);
 
   try {
-    await supabase
+    const { error } = await supabase
       .from('user_library_items')
       .update({ is_featured_on_profile: featured })
       .eq('user_id', userId)
       .eq('category', category)
       .eq('item_id', itemId);
-  } catch {
-    // Keep optimistic state on transient error
+    if (error) {
+      console.error('[useUserLibrary]', error);
+      storeSnapshot = prevSnapshot;
+      emitStore();
+      emitMutation(userId, category);
+    }
+  } catch (err) {
+    console.error('[useUserLibrary]', err);
+    storeSnapshot = prevSnapshot;
+    emitStore();
+    emitMutation(userId, category);
   }
 }
 
@@ -511,23 +540,33 @@ export async function removeUserLibraryItemDirect(
   itemId: string,
 ): Promise<void> {
   const key = makeKey(category, itemId);
-  if (storeSnapshot.itemsByKey.has(key)) {
-    const nextMap = new Map(storeSnapshot.itemsByKey);
+  const prevSnapshot = storeSnapshot;
+  if (prevSnapshot.itemsByKey.has(key)) {
+    const nextMap = new Map(prevSnapshot.itemsByKey);
     nextMap.delete(key);
-    storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
     emitStore();
     emitMutation(userId, category);
   }
 
   try {
-    await supabase
+    const { error } = await supabase
       .from('user_library_items')
       .delete()
       .eq('user_id', userId)
       .eq('category', category)
       .eq('item_id', itemId);
-  } catch {
-    // ignore transient delete errors
+    if (error) {
+      console.error('[useUserLibrary]', error);
+      storeSnapshot = prevSnapshot;
+      emitStore();
+      emitMutation(userId, category);
+    }
+  } catch (err) {
+    console.error('[useUserLibrary]', err);
+    storeSnapshot = prevSnapshot;
+    emitStore();
+    emitMutation(userId, category);
   }
 }
 

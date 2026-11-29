@@ -1,22 +1,18 @@
-import { useEffect, useMemo, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Star, Loader2, ShieldCheck, Play, Pause } from 'lucide-react';
+import { X, Star, Loader2, ShieldCheck, Pencil } from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { AvatarFrame } from '../account/components/AvatarFrame';
 import { RoleBadgeChips } from '../account/roleBadge';
 import { useProfileRating } from './useProfileRating';
-import { useMusicStore } from '../music/store/musicStore';
-import { getInitials } from '../music/utils/cover';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
-import { useSongPreview } from '../music/hooks/useSongPreview';
-import type { Track } from '../music/engine/types';
 
 interface PubProfile {
-  id: string; display_name: string | null; avatar_url: string | null; bio: string | null;
+  id: string; username_slug?: string | null; display_name: string | null; avatar_url: string | null; bio: string | null;
   frame: string | null; role: string | null; badge: string | null; created_at: string;
   star_count: number; starred_by_me: boolean;
   theme_song_id: string | null; theme_song_autoplay: boolean;
@@ -29,11 +25,18 @@ interface Pub {
   movies: Array<{ tmdb_id: number; media_type: string; title: string; poster_path: string }>;
 }
 
-const first3Words = (title: string) =>
-  title.trim().split(/\s+/).slice(0, 3).join(' ');
-
-export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) {
-  const { user } = useAuth();
+export function PublicProfilePanel({
+  id,
+  onClose,
+  onChanged,
+  onResolvedSlug,
+}: {
+  id: string;
+  onClose: () => void;
+  onChanged?: () => void;
+  onResolvedSlug?: (slug: string) => void;
+}) {
+  const { user, openProfile } = useAuth();
   const admin = isAdmin(user?.email);
   const { toggle, adminSet } = useProfileRating();
   const [data, setData] = useState<Pub | null>(null);
@@ -41,7 +44,6 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
   const [mine, setMine] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bonus, setBonus] = useState('');
-  const preview = useSongPreview();
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
@@ -49,15 +51,6 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
       document.documentElement.classList.remove('nl-modal-open');
     };
   }, []);
-
-  const allTracks = useMusicStore((s) => s.tracks);
-  const songMap = useMemo(() => {
-    const m = new Map<string, Track>();
-    try {
-      for (const t of allTracks) m.set(t.id, t);
-    } catch { /* ignore */ }
-    return m;
-  }, [allTracks]);
 
   const fetchProfile = useCallback(async (force = false) => {
     try {
@@ -67,11 +60,14 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
         setData(parsed);
         setCount(parsed.profile?.star_count ?? 0);
         setMine(parsed.profile?.starred_by_me ?? false);
+        if (parsed.profile?.username_slug) {
+          onResolvedSlug?.(parsed.profile.username_slug);
+        }
       }
     } catch (err) {
       console.error('[PublicProfilePanel] fetch failed', err);
     }
-  }, [id]);
+  }, [id, onResolvedSlug]);
 
   useEffect(() => {
     void fetchProfile();
@@ -101,11 +97,16 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
   };
 
   const handleClose = () => {
-    preview.stop();
     onClose();
   };
 
+  const handleEditOwnProfile = () => {
+    handleClose();
+    openProfile();
+  };
+
   const p = data?.profile;
+  const isOwner = Boolean(user && p && p.id === user.id);
 
   return createPortal(
     <div className="nl-pub-overlay" onMouseDown={handleClose}>
@@ -148,10 +149,22 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
               />
             )}
 
-            <button type="button" className={`nl-pub__star${mine ? ' is-on' : ''}`} onClick={onStar} disabled={busy}>
-              <Star size={20} fill={mine ? 'currentColor' : 'none'} />
-              <span>{count}</span>
-            </button>
+            <div className="nl-pub__actions-row">
+              <button type="button" className={`nl-pub__star${mine ? ' is-on' : ''}`} onClick={onStar} disabled={busy}>
+                <Star size={20} fill={mine ? 'currentColor' : 'none'} />
+                <span>{count}</span>
+              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="nl-pub__edit-btn"
+                  onClick={handleEditOwnProfile}
+                >
+                  <Pencil size={15} />
+                  <span>Edit Profile</span>
+                </button>
+              )}
+            </div>
 
             {admin && (
               <div className="nl-pub__admin">
@@ -166,7 +179,6 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
                     const { error } = await supabase.rpc('admin_clear_avatar', { target: id });
                     if (error) {
                       console.error('[admin_clear_avatar] failed', error);
-                      window.alert('Failed to remove picture: ' + (error.message || 'unknown error'));
                       return;
                     }
                     invalidateProfile(id);
@@ -180,50 +192,10 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
             )}
 
             <div className="nl-pub__sec">
-              <h3>Featured Songs</h3>
-              {(data?.songs?.length ?? 0) > 0 ? (
-                <div className="nl-pub__songs-grid">
-                  {data!.songs.map((s) => {
-                    const trackObj = songMap.get(s.song_id);
-                    const isPlaying = trackObj ? preview.isPlaying(trackObj.id) : false;
-                    return (
-                      <div key={s.song_id} className={`nl-pub-song-card${isPlaying ? ' is-playing' : ''}`}>
-                        <span className="nl-pub-song-cover">
-                          {trackObj?.coverUrl ? (
-                            <img src={trackObj.coverUrl} alt="" loading="lazy" decoding="async" />
-                          ) : (
-                            <span>{getInitials(trackObj ? trackObj.title : s.song_id)}</span>
-                          )}
-                          {trackObj && (
-                            <button
-                              type="button"
-                              className="nl-pub-song-play"
-                              onClick={() => preview.toggle(trackObj)}
-                              aria-label={isPlaying ? 'Pause' : 'Listen'}
-                            >
-                              {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                            </button>
-                          )}
-                        </span>
-                        <span className="nl-pub-song-title" title={trackObj ? trackObj.title : s.song_id}>
-                          {first3Words(trackObj ? trackObj.title : s.song_id)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="nl-pub__sec-empty">No featured songs yet.</p>
-              )}
-            </div>
-
-            <div className="nl-pub__sec">
-              <h3>Library &amp; Showcase</h3>
               <ProfileUniversalShowcase
                 userId={p.id}
-                isOwner={false}
+                isOwner={isOwner}
                 onCloseParent={handleClose}
-                compact
               />
             </div>
           </>

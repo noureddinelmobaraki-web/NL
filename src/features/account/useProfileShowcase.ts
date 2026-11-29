@@ -47,7 +47,7 @@ export interface ShowcaseMovieItem {
   tmdb_id: number;
   media_type: 'movie' | 'tv';
   hub: 'movies' | 'anime' | 'cartoon' | 'noir';
-  list_type: 'favorite' | 'watchlist';
+  list_type: 'favorite' | 'watchlist' | 'watched';
   title: string;
   poster_path?: string;
   created_at?: string;
@@ -269,11 +269,20 @@ function normalizeMovies(raw: unknown): ShowcaseMovieItem[] {
       rawHub === 'anime' || rawHub === 'cartoon' || rawHub === 'noir'
         ? rawHub
         : 'movies';
+    const rawStatus = String(r.status ?? r.list_type ?? 'favorite')
+      .trim()
+      .toLowerCase();
+    const listType: ShowcaseMovieItem['list_type'] =
+      rawStatus === 'watchlist'
+        ? 'watchlist'
+        : rawStatus === 'watched'
+          ? 'watched'
+          : 'favorite';
     out.push({
       tmdb_id: tmdbId,
       media_type: r.media_type === 'tv' ? 'tv' : 'movie',
       hub,
-      list_type: r.list_type === 'watchlist' ? 'watchlist' : 'favorite',
+      list_type: listType,
       title: String(r.title ?? `#${tmdbId}`),
       poster_path:
         typeof r.poster_path === 'string' && r.poster_path ? r.poster_path : undefined,
@@ -357,9 +366,9 @@ function normalizeShowcasePayload(payload: unknown): ProfileShowcaseBundle {
     showcase_config: normalizeShowcaseConfig(obj.showcase_config ?? obj.showcaseConfig),
     library_counts: normalizeLibraryCounts(obj.library_counts ?? obj.libraryCounts),
     pinned_favorites: normalizePinned(obj.pinned_favorites ?? obj.pinned),
-    library_items: normalizeLibraryList(obj.library_items ?? obj.library ?? obj.items),
-    movie_items: normalizeMovies(obj.movie_items ?? obj.movies),
-    song_favorites: normalizeSongs(obj.song_favorites ?? obj.songs),
+    library_items: normalizeLibraryList(obj.library ?? obj.library_items ?? obj.items),
+    movie_items: normalizeMovies(obj.cinema ?? obj.movie_items ?? obj.movies),
+    song_favorites: normalizeSongs(obj.songs ?? obj.song_favorites),
     reviews: normalizeReviews(obj.reviews ?? obj.media_reviews),
   };
 }
@@ -381,7 +390,7 @@ async function fetchShowcaseFallback(userId: string): Promise<ProfileShowcaseBun
       .limit(120),
     supabase
       .from('movie_items')
-      .select('tmdb_id, media_type, hub, list_type, title, poster_path, created_at')
+      .select('tmdb_id, media_type, hub, status, title, poster_path, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(60),

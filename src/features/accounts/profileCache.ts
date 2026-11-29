@@ -89,3 +89,63 @@ export function invalidateProfile(id: string) {
     sessionStorage.removeItem(KEY(id));
   } catch {}
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const slugToIdCache = new Map<string, string>();
+
+export function isUuid(value: string): boolean {
+  return UUID_REGEX.test(value.trim());
+}
+
+export async function resolveProfileIdentifier(identifier: string): Promise<string | null> {
+  const clean = identifier.trim();
+  if (!clean) return null;
+  if (isUuid(clean)) return clean;
+
+  const cacheKey = clean.toLowerCase();
+  const cached = slugToIdCache.get(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const { data, error } = await supabase.rpc('resolve_profile_identifier', {
+      p_identifier: clean,
+    });
+    if (!error && data) {
+      let resolved: string | null = null;
+      if (typeof data === 'string' && isUuid(data)) {
+        resolved = data;
+      } else if (Array.isArray(data) && data.length > 0) {
+        const first = data[0];
+        const candidate = typeof first === 'string' ? first : first?.id ?? first?.user_id;
+        if (typeof candidate === 'string' && isUuid(candidate)) resolved = candidate;
+      } else if (typeof data === 'object') {
+        const obj = data as Record<string, unknown>;
+        const candidate = obj.id ?? obj.user_id ?? obj.profile_id;
+        if (typeof candidate === 'string' && isUuid(candidate)) resolved = candidate;
+      }
+      if (resolved) {
+        slugToIdCache.set(cacheKey, resolved);
+        return resolved;
+      }
+    }
+  } catch {
+    // Fall through to direct slug lookup
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('username_slug', clean)
+      .maybeSingle();
+    if (!error && data?.id && isUuid(String(data.id))) {
+      const resolved = String(data.id);
+      slugToIdCache.set(cacheKey, resolved);
+      return resolved;
+    }
+  } catch {
+    // ignore lookup error
+  }
+
+  return null;
+}

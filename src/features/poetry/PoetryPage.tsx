@@ -360,9 +360,9 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
         aria-hidden="true"
       />
 
-      {/* Sticky Top Glass Header */}
-      <header className="sticky top-0 z-30 border-b border-amber-200/[0.1] bg-[#0b0910]/82 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+      {/* Sticky Top Glass Header — cleared safely below the floating Notch orb */}
+      <header className="sticky top-0 z-30 overflow-visible border-b border-amber-200/[0.1] bg-[#0b0910]/85 backdrop-blur-xl pt-16 sm:pt-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-3.5 pt-1 overflow-visible flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           {/* Brand & Back to Launcher */}
           <div className="flex items-center gap-3 shrink-0">
             <button
@@ -462,9 +462,9 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
         ) : (
           <>
             {/* Navigation Mode Tabs + Mobile Filter Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3.5 overflow-visible">
               <div
-                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:overflow-x-auto no-scrollbar"
                 role="tablist"
                 aria-label="أقسام ديوان الشعر"
               >

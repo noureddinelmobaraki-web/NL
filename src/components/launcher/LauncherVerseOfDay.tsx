@@ -3,9 +3,10 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * LauncherVerseOfDay
- * - Ultra-minimalist, whisper-thin transparent glass veil on the Launcher Home idle screen.
- * - Renders ONLY the daily Arabic verse in guillemets and the poet's name beneath it.
- * - Smoothly fades and lifts out whenever any Launcher category/branch expands.
+ * - Golden calligraphic Liquid Glass quote-capsule floating in the Launcher Home idle negative space.
+ * - Desktop (>=768px): anchored at right-center empty space, clear of left Launcher pills and top-right auth controls.
+ * - Mobile (<768px): centered cleanly above the bottom audio hint.
+ * - Smoothly fades and scales out whenever any Launcher category/branch expands.
  * - Clicking opens the Arabic Poetry Sanctuary directly.
  */
 
@@ -40,12 +41,13 @@ export function LauncherVerseOfDay({ visible }: LauncherVerseOfDayProps) {
 
   if (!quote) return null;
 
-  const formattedVerse = quote.text
+  const verseLines = quote.text
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((l) => l.trim())
-    .filter(Boolean)
-    .join('  ·  ');
+    .filter(Boolean);
+  const formattedVerse =
+    verseLines.length <= 2 ? verseLines.join('\n') : verseLines.slice(0, 2).join('\n');
 
   const handleOpen = () => {
     if (!visible) return;
@@ -57,10 +59,10 @@ export function LauncherVerseOfDay({ visible }: LauncherVerseOfDayProps) {
 
   return (
     <div
-      className={`fixed left-1/2 -translate-x-1/2 z-[14] bottom-[max(46px,calc(40px+env(safe-area-inset-bottom)))] max-w-[min(90vw,560px)] w-max transition-all duration-300 ease-out ${
+      className={`fixed z-[14] left-1/2 -translate-x-1/2 bottom-[max(46px,calc(40px+env(safe-area-inset-bottom)))] max-w-[min(90vw,560px)] w-max md:right-[6vw] lg:right-[9vw] md:top-1/2 md:-translate-y-1/2 md:bottom-auto md:left-auto md:translate-x-0 md:max-w-[520px] transition-all duration-300 ease-out ${
         visible
-          ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
-          : 'opacity-0 -translate-y-2 scale-[0.98] pointer-events-none'
+          ? 'opacity-100 scale-100 pointer-events-auto'
+          : 'opacity-0 scale-95 pointer-events-none'
       }`}
       aria-hidden={!visible}
     >
@@ -76,19 +78,44 @@ export function LauncherVerseOfDay({ visible }: LauncherVerseOfDayProps) {
             handleOpen();
           }
         }}
-        className="bg-black/15 hover:bg-black/25 backdrop-blur-md border border-white/[0.08] hover:border-amber-200/25 rounded-2xl px-5 py-3 text-center cursor-pointer select-none transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+        className="group relative bg-black/[0.28] hover:bg-black/[0.38] backdrop-blur-xl border border-amber-200/25 hover:border-amber-200/45 rounded-[26px] shadow-[0_18px_48px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.28)] px-6 py-4 sm:px-8 sm:py-5 text-center cursor-pointer select-none transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
       >
+        {/* Top-Right Floating Frosted-Glass Quote Bubble */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-4 -right-3.5 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-white/[0.12] backdrop-blur-xl border border-amber-200/35 shadow-[0_8px_22px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.45)] text-[#f5d061] text-2xl sm:text-[26px] pt-2 leading-none transition-transform duration-200 group-hover:scale-105"
+          style={{ fontFamily: ARABIC_EDITORIAL_SERIF }}
+        >
+          “
+        </span>
+
+        {/* Bottom-Left Floating Frosted-Glass Quote Bubble */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-4 -left-3.5 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-white/[0.12] backdrop-blur-xl border border-amber-200/35 shadow-[0_8px_22px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.45)] text-[#f5d061] text-2xl sm:text-[26px] pt-2 leading-none transition-transform duration-200 group-hover:scale-105"
+          style={{ fontFamily: ARABIC_EDITORIAL_SERIF }}
+        >
+          ”
+        </span>
+
+        {/* Subtle top specular glass sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-amber-200/45 to-transparent"
+        />
+
         <p
-          className="text-[14.5px] sm:text-[16px] text-white/90 font-normal tracking-normal [text-shadow:0_1px_10px_rgba(0,0,0,0.65)]"
+          className="text-[1.05rem] sm:text-[1.15rem] lg:text-[1.35rem] font-semibold text-[#f5d061] whitespace-pre-line tracking-normal [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_0_20px_rgba(245,208,97,0.28)]"
           style={{
             fontFamily: ARABIC_EDITORIAL_SERIF,
-            lineHeight: 1.85,
+            lineHeight: 1.9,
           }}
         >
-          « {formattedVerse} »
+          {formattedVerse}
         </p>
+
         <p
-          className="mt-1 text-[11.5px] sm:text-[12.5px] text-white/60 [text-shadow:0_1px_8px_rgba(0,0,0,0.55)]"
+          className="mt-2 text-xs sm:text-sm text-[#f5d061]/80 tracking-wide [text-shadow:0_1px_10px_rgba(0,0,0,0.75)]"
           style={{ fontFamily: ARABIC_EDITORIAL_SERIF }}
         >
           — {quote.poetName}

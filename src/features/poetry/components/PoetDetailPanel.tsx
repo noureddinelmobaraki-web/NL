@@ -24,6 +24,7 @@ import {
   fetchPoetWikiInfo,
 } from '../services/poetryApiClient';
 import type { PoemItem, PoetItem, WikiPoetInfo } from '../types/poetry.types';
+import { PoetMedallion } from './PoetMedallion';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
@@ -37,11 +38,6 @@ export interface PoetDetailPanelProps {
   onToggleSavePoem: (poem: PoemItem) => void;
 }
 
-function getInitial(name: string): string {
-  const cleaned = name.replace(/^(أبو|ابو|ابن|أم|ام|ال)\s+/u, '').trim();
-  return Array.from(cleaned || name)[0] || 'ش';
-}
-
 export function PoetDetailPanel({
   poetId,
   initialPoet = null,
@@ -53,7 +49,6 @@ export function PoetDetailPanel({
 }: PoetDetailPanelProps) {
   const [poet, setPoet] = useState<PoetItem | null>(initialPoet);
   const [wiki, setWiki] = useState<WikiPoetInfo | null>(initialWiki);
-  const [imgFailed, setImgFailed] = useState(false);
   const [poems, setPoems] = useState<PoemItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -66,7 +61,6 @@ export function PoetDetailPanel({
   useEffect(() => {
     setPoet(initialPoet);
     setWiki(initialWiki);
-    setImgFailed(false);
     setPage(1);
   }, [poetId, initialPoet, initialWiki]);
 
@@ -141,7 +135,6 @@ export function PoetDetailPanel({
 
   const displayName = poet?.name || 'الشاعر';
   const bioText = wiki?.extract || poet?.bio || null;
-  const showPortrait = Boolean(wiki?.thumbnail) && !imgFailed;
 
   return (
     <div className="space-y-6">
@@ -171,25 +164,12 @@ export function PoetDetailPanel({
 
       {/* Poet Biography Header */}
       <section className="rounded-2xl bg-gradient-to-b from-[#1a1522]/85 to-[#120f18]/85 border border-amber-200/15 p-5 sm:p-7 flex flex-col sm:flex-row items-start gap-5">
-        <div className="h-24 w-24 sm:h-28 sm:w-28 shrink-0 rounded-2xl overflow-hidden border border-amber-300/25 bg-gradient-to-br from-amber-500/20 via-[#1f1826] to-[#0f0d14] flex items-center justify-center shadow-lg">
-          {showPortrait ? (
-            <img
-              src={wiki!.thumbnail!}
-              alt={displayName}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="h-full w-full object-cover object-top"
-            />
-          ) : (
-            <span
-              className="text-4xl text-amber-200/90 select-none"
-              style={{ fontFamily: ARABIC_SERIF }}
-              aria-hidden="true"
-            >
-              {getInitial(displayName)}
-            </span>
-          )}
-        </div>
+        <PoetMedallion
+          name={displayName}
+          eraName={poet?.eraName}
+          portraitUrl={wiki?.thumbnail}
+          size="detail"
+        />
 
         <div className="min-w-0 flex-1 space-y-2.5">
           <div className="space-y-1">
