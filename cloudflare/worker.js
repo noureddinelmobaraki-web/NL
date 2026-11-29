@@ -97,6 +97,7 @@ export default {
           qafiyah: Boolean(env.QAFIYAH_API_KEY),
           hfToken: Boolean(env.HF_TOKEN),
           workersAi: Boolean(env.AI),
+          groq: Boolean(env.GROQ_API_KEY || env.GROQ_API_KEYS),
           gemini: geminiKeys.length > 0,
           geminiKeyCount: geminiKeys.length,
           portraitsR2: Boolean(env.PORTRAITS_BUCKET),
@@ -209,6 +210,18 @@ export default {
           status: 405,
           headers: { "Content-Type": "application/json; charset=utf-8", ...buildPoemRecordCors(request, env) },
         });
+      }
+      if (path === "/studio/whisper/status") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405);
+        }
+        return handleStudioWhisperStatus(env);
+      }
+      if (path === "/studio/whisper") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioWhisperTranscribe(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -8215,6 +8228,346 @@ async function handleDeletePoemAudio(request, reqUrl, env, ctx) {
     },
   });
 }
+
+/* ---------------- Stateless Sub Studio Whisper Proxy (/studio/whisper*) ---------------- */
+/* Zero persistence: NEVER writes uploaded audio or responses to R2, KV, or Cache API. */
+
+let studioGroqKeyCursor = 0;
+
+function getGroqApiKeys(env) {
+  const keys = [];
+  if (env && typeof env.GROQ_API_KEY === "string" && env.GROQ_API_KEY.trim()) {
+    keys.push(env.GROQ_API_KEY.trim());
+  }
+  if (env && typeof env.GROQ_API_KEYS === "string" && env.GROQ_API_KEYS.trim()) {
+    for (const part of env.GROQ_API_KEYS.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed && !keys.includes(trimmed)) {
+        keys.push(trimmed);
+      }
+    }
+  }
+  return keys;
+}
+
+function handleStudioWhisperStatus(env) {
+  const groqConfigured = getGroqApiKeys(env).length > 0;
+  const workersAiAvailable = Boolean(env && env.AI);
+  return jsonResponse(
+    {
+      ok: true,
+      groqConfigured,
+      workersAiAvailable,
+      maxChunkMb: groqConfigured ? 19 : 0.85,
+    },
+    200,
+    0,
+  );
+}
+
+function arrayBufferToBase64Chunked(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const chunkSize = 0x8000;
+  const parts = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    let bin = "";
+    for (let j = 0; j < sub.length; j++) {
+      bin += String.fromCharCode(sub[j]);
+    }
+    parts.push(bin);
+  }
+  return btoa(parts.join(""));
+}
+
+function splitSegmentToProportionalWords(text, start, end, defaultProb = 0.8) {
+  const tokens = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [];
+  const safeStart = Math.max(0, Number(start) || 0);
+  const safeEnd = Math.max(safeStart + tokens.length * 0.04, Number(end) || safeStart + 0.5);
+  const span = safeEnd - safeStart;
+  const totalChars = tokens.reduce((sum, t) => sum + Math.max(1, t.length), 0) || tokens.length;
+
+  const out = [];
+  let cursor = safeStart;
+  for (let i = 0; i < tokens.length; i++) {
+    const share = (Math.max(1, tokens[i].length) / totalChars) * span;
+    const wStart = Math.round(cursor * 1000) / 1000;
+    const wEnd = Math.round((i === tokens.length - 1 ? safeEnd : cursor + share) * 1000) / 1000;
+    out.push({
+      word: tokens[i],
+      start: wStart,
+      end: Math.max(wStart + 0.04, wEnd),
+      probability: defaultProb,
+    });
+    cursor += share;
+  }
+  return out;
+}
+
+function parseVttTimestampSec(ts) {
+  const parts = String(ts || "").trim().replace(",", ".").split(":");
+  if (parts.length === 3) {
+    return (Number(parts[0]) || 0) * 3600 + (Number(parts[1]) || 0) * 60 + (Number(parts[2]) || 0);
+  }
+  if (parts.length === 2) {
+    return (Number(parts[0]) || 0) * 60 + (Number(parts[1]) || 0);
+  }
+  return 0;
+}
+
+function parseVttToSegmentsAndWords(vttText) {
+  const segments = [];
+  const words = [];
+  if (!vttText || typeof vttText !== "string") return { segments, words };
+  const lines = vttText.replace(/\r\n/g, "\n").split("\n");
+  const timeRe = /^((?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{3})/;
+  for (let i = 0; i < lines.length; i++) {
+    const m = timeRe.exec(lines[i].trim());
+    if (!m) continue;
+    const start = parseVttTimestampSec(m[1]);
+    const end = parseVttTimestampSec(m[2]);
+    const textLines = [];
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim() !== "") {
+      textLines.push(lines[j].trim().replace(/<[^>]+>/g, ""));
+      j++;
+    }
+    const text = textLines.join(" ").replace(/\s+/g, " ").trim();
+    if (text) {
+      segments.push({ text, start, end });
+      words.push(...splitSegmentToProportionalWords(text, start, end, 0.78));
+    }
+    i = j;
+  }
+  return { segments, words };
+}
+
+function normalizeWhisperWords(rawWords, rawSegments, fallbackVtt) {
+  const normalizedSegments = Array.isArray(rawSegments)
+    ? rawSegments
+        .map((s) => ({
+          text: String(s && s.text ? s.text : "").trim(),
+          start: Math.max(0, Number(s && s.start) || 0),
+          end: Math.max(0, Number(s && s.end) || 0),
+        }))
+        .filter((s) => s.text.length > 0)
+    : [];
+
+  if (Array.isArray(rawWords) && rawWords.length > 0) {
+    const words = rawWords
+      .map((w) => {
+        const start = Math.max(0, Number(w && w.start) || 0);
+        const rawEnd = Math.max(start, Number(w && w.end) || start + 0.04);
+        const prob =
+          typeof (w && w.probability) === "number"
+            ? w.probability
+            : typeof (w && w.confidence) === "number"
+              ? w.confidence
+              : 0.9;
+        return {
+          word: String((w && (w.word || w.text)) || "").trim(),
+          start: Math.round(start * 1000) / 1000,
+          end: Math.round(Math.max(start + 0.04, rawEnd) * 1000) / 1000,
+          probability: Math.max(0, Math.min(1, Number(prob) || 0.9)),
+        };
+      })
+      .filter((w) => w.word.length > 0);
+    if (words.length > 0) {
+      return { words, segments: normalizedSegments };
+    }
+  }
+
+  if (normalizedSegments.length > 0) {
+    const words = [];
+    for (const seg of normalizedSegments) {
+      words.push(...splitSegmentToProportionalWords(seg.text, seg.start, seg.end, 0.8));
+    }
+    return { words, segments: normalizedSegments };
+  }
+
+  if (fallbackVtt) {
+    return parseVttToSegmentsAndWords(fallbackVtt);
+  }
+
+  return { words: [], segments: [] };
+}
+
+async function handleStudioWhisperTranscribe(request, env) {
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (!ct.includes("multipart/form-data")) {
+    return jsonResponse({ error: "invalid_content_type", detail: "Expected multipart/form-data" }, 400, 0);
+  }
+
+  let formData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return jsonResponse({ error: "invalid_form_data" }, 400, 0);
+  }
+
+  const file = formData.get("file");
+  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+    return jsonResponse({ error: "missing_audio_file" }, 400, 0);
+  }
+
+  const fileSize = Number(file.size) || 0;
+  if (fileSize <= 0) {
+    return jsonResponse({ error: "empty_audio_file" }, 400, 0);
+  }
+  if (fileSize > 24 * 1024 * 1024) {
+    return jsonResponse({ error: "audio_chunk_too_large", maxBytes: 24 * 1024 * 1024 }, 413, 0);
+  }
+
+  const rawLang = String(formData.get("language") || "auto").trim().toLowerCase();
+  const language = ["ar", "en", "fr", "auto"].includes(rawLang) ? rawLang : "auto";
+
+  const rawProvider = String(formData.get("provider") || "auto").trim().toLowerCase();
+  const providerPref = ["auto", "groq", "workers_ai"].includes(rawProvider) ? rawProvider : "auto";
+
+  const rawPrompt = String(formData.get("prompt") || "")
+    .replace(/[\x00-\x1f\x7f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+
+  const groqKeys = getGroqApiKeys(env);
+  let lastGroqError = null;
+
+  // 1. Primary: Groq Whisper (whisper-large-v3-turbo)
+  if (providerPref !== "workers_ai" && groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+
+    for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+      const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+      try {
+        const groqForm = new FormData();
+        groqForm.append("file", file, "chunk.wav");
+        groqForm.append("model", "whisper-large-v3-turbo");
+        groqForm.append("response_format", "verbose_json");
+        groqForm.append("timestamp_granularities[]", "word");
+        groqForm.append("timestamp_granularities[]", "segment");
+        groqForm.append("temperature", "0");
+        if (language === "ar" || language === "en" || language === "fr") {
+          groqForm.append("language", language);
+        }
+        if (rawPrompt) {
+          groqForm.append("prompt", rawPrompt);
+        }
+
+        const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: groqForm,
+        });
+
+        if (groqRes.ok) {
+          const data = await groqRes.json();
+          const { words, segments } = normalizeWhisperWords(data.words, data.segments, null);
+          const duration =
+            typeof data.duration === "number" && Number.isFinite(data.duration)
+              ? data.duration
+              : words.length > 0
+                ? words[words.length - 1].end
+                : 0;
+
+          return jsonResponse(
+            {
+              provider: "groq",
+              model: "whisper-large-v3-turbo",
+              text: String(data.text || "").trim(),
+              words,
+              segments,
+              duration,
+            },
+            200,
+            0,
+          );
+        }
+
+        const status = groqRes.status;
+        lastGroqError = `Groq HTTP ${status}`;
+        try {
+          await groqRes.body?.cancel();
+        } catch {}
+
+        // Rotate keys on 429 or 5xx; break out on 4xx client errors
+        if (status === 429 || status >= 500) {
+          continue;
+        }
+        break;
+      } catch (err) {
+        lastGroqError = String((err && err.message) || err);
+      }
+    }
+  }
+
+  // 2. Automatic Fallback: Cloudflare Workers AI (@cf/openai/whisper-large-v3-turbo)
+  if (env && env.AI && typeof env.AI.run === "function") {
+    if (fileSize > 4 * 1024 * 1024) {
+      return jsonResponse(
+        {
+          error: "workers_ai_chunk_too_large",
+          maxBytes: 4 * 1024 * 1024,
+          groqFallbackReason: lastGroqError || undefined,
+        },
+        413,
+        0,
+      );
+    }
+    try {
+      const arrayBuf = await file.arrayBuffer();
+      const base64 = arrayBufferToBase64Chunked(arrayBuf);
+      const aiPayload = {
+        audio: base64,
+        ...(language !== "auto" ? { language } : {}),
+        ...(rawPrompt ? { initial_prompt: rawPrompt } : {}),
+      };
+
+      const aiRes = await env.AI.run("@cf/openai/whisper-large-v3-turbo", aiPayload);
+      const { words, segments } = normalizeWhisperWords(
+        aiRes && aiRes.words,
+        aiRes && aiRes.segments,
+        aiRes && aiRes.vtt,
+      );
+
+      return jsonResponse(
+        {
+          provider: "workers_ai",
+          model: "@cf/openai/whisper-large-v3-turbo",
+          text: String((aiRes && aiRes.text) || "").trim(),
+          words,
+          segments,
+        },
+        200,
+        0,
+      );
+    } catch (err) {
+      return jsonResponse(
+        {
+          error: "workers_ai_failed",
+          detail: String((err && err.message) || err),
+          groqFallbackReason: lastGroqError || undefined,
+        },
+        502,
+        0,
+      );
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "whisper_unavailable",
+      detail: lastGroqError || "Neither GROQ_API_KEY nor Cloudflare Workers AI binding is configured.",
+    },
+    503,
+    0,
+  );
+}
+
 
 
 

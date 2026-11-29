@@ -62,5 +62,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openPoetry':
       void import('../../features/poetry/PoetryPage').catch(() => undefined);
       break;
+    case 'openSub':
+      void import('../../features/sub/SubPage').catch(() => undefined);
+      break;
   }
 }

@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' }
   | { kind: 'auth' }                       // openAuthModal
   | { kind: 'me'; theme?: 'light' | 'dark' | 'midnight' | 'bit' | 'lite' };
 
@@ -55,6 +55,14 @@ export const LAUNCHER: Category[] = [
         icon: 'gamepad-2',
         items: [
           { id: 'games', label: 'Games', icon: 'gamepad-2', action: { kind: 'open', handler: 'openGames' } },
+        ],
+      },
+      {
+        id: 'tools',
+        label: 'Tools',
+        icon: 'wrench',
+        items: [
+          { id: 'sub', label: 'Sub', icon: 'captions', action: { kind: 'open', handler: 'openSub' } },
         ],
       },
     ] 

@@ -19,6 +19,7 @@ import {
   Sparkles,
   Palette,
   Newspaper,
+  Captions,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -53,7 +54,8 @@ export type PageKey =
   | "poetry"
   | "audiobooks"
   | "albums"
-  | "x";
+  | "x"
+  | "sub";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -78,6 +80,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   audiobooks: { icon: Headphones, accent: "#c084fc" },
   albums: { icon: Disc, accent: "#fbbf24" },
   x: { icon: Sparkles, accent: "#60a5fa" },
+  sub: { icon: Captions, accent: "#38bdf8" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -133,6 +136,9 @@ export interface BuildNotchDestinationsArgs {
   liquidGlassMode: "orbs" | "video" | "sun" | "books" | "audiobooks";
   openLiquidGlass: (mode?: "orbs" | "video" | "sun" | "books" | "audiobooks") => void;
   closeLiquidGlass: () => void;
+  isSubOpen?: boolean;
+  openSub?: () => void;
+  closeSub?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -188,6 +194,9 @@ export function buildNotchDestinations({
   liquidGlassMode,
   openLiquidGlass,
   closeLiquidGlass,
+  isSubOpen = false,
+  openSub = () => {},
+  closeSub = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -380,6 +389,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Sparkles, { size: 16 }),
       isActive: isLiquidGlassOpen && liquidGlassMode === "video",
       onClick: () => openOrToggleLiquid("video"),
+    },
+    {
+      id: "sub",
+      label: "Sub",
+      title: "Sub — Subtitles & Forced Alignment",
+      href: buildNlUrl({ page: "sub" }),
+      icon: React.createElement(Captions, { size: 16 }),
+      isActive: isSubOpen,
+      onClick: goto(isSubOpen, openSub, closeSub),
     },
   ];
 }

@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAllSubtitleExports,
+  exportKaraokeAss,
+  exportKaraokeLrc,
+  exportStandardSrt,
+  exportStandardVtt,
+  exportTimedWordsJson,
+  exportWinRetroWordTimedAss,
+  exportWinRetroWordTimedJson,
+  exportYouTubeSrv3,
+  exportYouTubeWordTimedVtt,
+} from '../subtitleExporters';
+import { buildZipUint8Array } from '../zipBuilder';
+import { DEFAULT_KARAOKE_SETTINGS, type AlignedResult } from '../types';
+
+const SAMPLE_RESULT: AlignedResult = {
+  lines: [
+    {
+      line_idx: 0,
+      text: 'سلام يا عالم',
+      start: 0.5,
+      end: 2.4,
+      words: [
+        { word: 'سلام', start: 0.5, end: 1.0, confidence: 0.95, matched: true, line_idx: 0, word_idx: 0 },
+        { word: 'يا', start: 1.05, end: 1.35, confidence: 0.92, matched: true, line_idx: 0, word_idx: 1 },
+        { word: 'عالم', start: 1.4, end: 2.4, confidence: 0.96, matched: true, line_idx: 0, word_idx: 2 },
+      ],
+    },
+    {
+      line_idx: 1,
+      text: 'Hello & <World>',
+      start: 2.6,
+      end: 4.2,
+      words: [
+        { word: 'Hello', start: 2.6, end: 3.1, confidence: 0.98, matched: true, line_idx: 1, word_idx: 0 },
+        { word: '&', start: 3.15, end: 3.35, confidence: 0.9, matched: true, line_idx: 1, word_idx: 1 },
+        { word: '<World>', start: 3.4, end: 4.2, confidence: 0.97, matched: true, line_idx: 1, word_idx: 2 },
+      ],
+    },
+  ],
+  stats: {
+    totalLines: 2,
+    totalWords: 6,
+    matchedWords: 6,
+    interpolatedWords: 0,
+    matchRatePct: 100,
+    audioDuration: 5.0,
+    provider: 'groq',
+  },
+};
+
+describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
+  it('generates valid Karaoke ASS (\\kf) and exact Style 134 WinRetroClean ASS', () => {
+    const karaokeAss = exportKaraokeAss(SAMPLE_RESULT.lines, DEFAULT_KARAOKE_SETTINGS, 'Test');
+    expect(karaokeAss).toContain('ScriptType: v4.00+');
+    expect(karaokeAss).toContain('PlayResX: 1920');
+    expect(karaokeAss).toContain('PlayResY: 1080');
+    expect(karaokeAss).toContain('{\\kf50}سلام');
+    expect(karaokeAss).toContain('Style: Karaoke,Cairo,64');
+
+    const retroAss = exportWinRetroWordTimedAss(SAMPLE_RESULT.lines);
+    expect(retroAss).toContain('Title: ASS_Studio_Win_Retro_Word_Timed_134');
+    expect(retroAss).toContain('Style: WinRetroClean,Cairo,62');
+    expect(retroAss).toContain('Dialogue: 0,0:00:00.50,0:00:02.40,WinRetroClean,,0,0,0,,{\\k50}سلام');
+    // Zero motion/color overrides
+    expect(retroAss).not.toContain('\\move(');
+    expect(retroAss).not.toContain('\\pos(');
+    expect(retroAss).not.toContain('\\c&H');
+  });
+
+  it('generates valid XML-escaped YouTube SRV3 and Word-Timed VTT', () => {
+    const srv3 = exportYouTubeSrv3(SAMPLE_RESULT.lines);
+    expect(srv3).toContain('<?xml version="1.0" encoding="utf-8"?>');
+    expect(srv3).toContain('<timedtext format="3">');
+    expect(srv3).toContain('<p t="500" d="1900"');
+    expect(srv3).toContain('<s t="0">سلام</s>');
+    expect(srv3).toContain('&amp;');
+    expect(srv3).toContain('&lt;World&gt;');
+
+    const ytVtt = exportYouTubeWordTimedVtt(SAMPLE_RESULT.lines);
+    expect(ytVtt).toContain('WEBVTT');
+    expect(ytVtt).toContain('<00:00:00.500><c>سلام</c>');
+  });
+
+  it('generates clean SRT, VTT, and enhanced Karaoke LRC', () => {
+    const srt = exportStandardSrt(SAMPLE_RESULT.lines);
+    expect(srt).toContain('1\n00:00:00,500 --> 00:00:02,400\nسلام يا عالم');
+
+    const vtt = exportStandardVtt(SAMPLE_RESULT.lines);
+    expect(vtt).toContain('WEBVTT');
+    expect(vtt).toContain('00:00:00.500 --> 00:00:02.400\nسلام يا عالم');
+
+    const kLrc = exportKaraokeLrc(SAMPLE_RESULT.lines);
+    expect(kLrc).toContain('[00:00.50] <00:00.50>سلام <00:01.05>يا <00:01.40>عالم');
+  });
+
+  it('generates exact ASS_Studio_Timed_Words_v1 and Win_Retro_134 JSON schemas', () => {
+    const timedJson = JSON.parse(
+      exportTimedWordsJson(SAMPLE_RESULT, SAMPLE_RESULT.lines, 'demo.wav', 'auto'),
+    );
+    expect(timedJson.version).toBe('ASS_Studio_Timed_Words_v1');
+    expect(timedJson.audio).toEqual({ file: 'demo.wav', duration: 5.0 });
+    expect(timedJson.stats).toEqual({ total_lines: 2, total_words: 6 });
+    expect(timedJson.lines[0].words[0]).toMatchObject({
+      word: 'سلام',
+      start: 0.5,
+      end: 1.0,
+      line_idx: 0,
+      word_idx: 0,
+    });
+
+    const retroJson = JSON.parse(
+      exportWinRetroWordTimedJson(SAMPLE_RESULT, SAMPLE_RESULT.lines, 'demo.wav'),
+    );
+    expect(retroJson.schema).toBe('ASS_Studio_Win_Retro_Word_Timed_134');
+    expect(retroJson.direction).toBe('rtl');
+    expect(retroJson.lines).toHaveLength(2);
+  });
+
+  it('builds all 12 files and packages a valid PKZIP archive with UTF-8 Arabic filename support', () => {
+    const files = buildAllSubtitleExports(
+      SAMPLE_RESULT,
+      'أغنية_تجريبية',
+      DEFAULT_KARAOKE_SETTINGS,
+      'auto',
+      'أغنية_تجريبية.mp3',
+    );
+    expect(files).toHaveLength(12);
+
+    const zipBytes = buildZipUint8Array(
+      files.map((f) => ({ filename: f.filename, content: f.content })),
+    );
+
+    // Local File Header signature: PK\x03\x04
+    expect(zipBytes[0]).toBe(0x50);
+    expect(zipBytes[1]).toBe(0x4b);
+    expect(zipBytes[2]).toBe(0x03);
+    expect(zipBytes[3]).toBe(0x04);
+
+    // General Purpose Bit Flag at offset 6 must include 0x0800 (UTF-8 filename encoding)
+    const view = new DataView(zipBytes.buffer);
+    const gpbf = view.getUint16(6, true);
+    expect(gpbf & 0x0800).toBe(0x0800);
+
+    // Verify UTF-8 encoded Arabic filename is embedded in the archive bytes
+    const decodedStr = new TextDecoder('utf-8', { fatal: false }).decode(zipBytes);
+    expect(decodedStr).toContain('أغنية_تجريبية_YouTube.srv3');
+    expect(decodedStr).toContain('أغنية_تجريبية_win_retro_word_timed.ass');
+
+    // End of Central Directory signature: PK\x05\x06 at zipBytes.length - 22
+    const eocdOffset = zipBytes.length - 22;
+    expect(view.getUint32(eocdOffset, true)).toBe(0x06054b50);
+    expect(view.getUint16(eocdOffset + 10, true)).toBe(12);
+  });
+});

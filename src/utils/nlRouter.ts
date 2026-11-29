@@ -37,6 +37,7 @@ export const VALID_ROUTE_ROOTS = [
   'accounts',
   'profile',
   'portrait',
+  'sub',
 ] as const;
 
 export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
@@ -134,6 +135,8 @@ const LEGACY_VIEW_MAP: Record<
   audiobooks: { page: 'liquidGlass', liquidGlassMode: 'audiobooks' },
   albums: { page: 'liquidGlass', liquidGlassMode: 'sun' },
   videos: { page: 'liquidGlass', liquidGlassMode: 'video' },
+  sub: { page: 'sub' },
+  subtitles: { page: 'sub' },
 };
 
 function parseArtTab(raw?: string | null): ArtTabId {
@@ -376,6 +379,7 @@ export function parseNlLocation(
       return { page: 'home', profileOpen: true };
     }
     if (root === 'portrait') return { page: 'portrait' };
+    if (root === 'sub') return { page: 'sub' };
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -481,6 +485,7 @@ export function parseNlLocation(
     ['accounts', { page: 'accounts', isLegacyQuery: true }],
     ['profile', { page: 'home', profileOpen: true, isLegacyQuery: true }],
     ['portrait', { page: 'portrait', isLegacyQuery: true }],
+    ['sub', { page: 'sub', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
     if (params.has(key)) {
@@ -599,6 +604,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     xp: 'xp',
     accounts: 'accounts',
     portrait: 'portrait',
+    sub: 'sub',
   };
 
   const slug = directSections[page];

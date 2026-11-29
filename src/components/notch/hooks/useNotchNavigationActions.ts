@@ -74,6 +74,9 @@ export function useNotchNavigationActions({
     liquidGlassMode,
     openLiquidGlass,
     closeLiquidGlass,
+    isSubOpen,
+    openSub,
+    closeSub,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -125,8 +128,10 @@ export function useNotchNavigationActions({
                                   ? 'albums'
                                   : liquidGlassMode === 'video'
                                     ? 'x'
-                                    : 'liquidGlass'
-                            : 'home';
+                                    : "liquidGlass"
+                            : isSubOpen
+                              ? "sub"
+                              : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -198,6 +203,9 @@ export function useNotchNavigationActions({
     liquidGlassMode,
     openLiquidGlass,
     closeLiquidGlass,
+    isSubOpen,
+    openSub,
+    closeSub,
   });
 
   const handleModeSelect = (id: Theme) => {

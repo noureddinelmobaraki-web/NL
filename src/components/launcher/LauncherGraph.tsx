@@ -68,6 +68,7 @@ export function LauncherGraph({
     openArt,
     openMagazines,
     openPoetry,
+    openSub,
   } = useAppContext();
   const [activeRoot, setActiveRoot] = useState<string | null>(null);
   const [activeBranch, setActiveBranch] = useState<string | null>(null);
@@ -160,6 +161,7 @@ export function LauncherGraph({
         openArtAvatars: () => openArt('avatars'),
         openMagazines,
         openPoetry,
+        openSub,
       };
       introAudioController.fadeOut(600);
       if (action.kind === 'open') {
@@ -186,6 +188,7 @@ export function LauncherGraph({
       openLiquidGlass,
       openMagazines,
       openPoetry,
+      openSub,
       openMovies,
       openMusic,
       openRetro,

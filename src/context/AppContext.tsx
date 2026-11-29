@@ -126,6 +126,10 @@ interface AppContextType {
   isPoetryOpen: boolean;
   openPoetry: () => void;
   closePoetry: () => void;
+  // ── استوديو الترجمة والمحاذاة Sub ───────────────────────
+  isSubOpen: boolean;
+  openSub: () => void;
+  closeSub: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -205,6 +209,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isAccountsOpen = nav.activePage === 'accounts';
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
+  const isSubOpen = nav.activePage === 'sub';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -354,6 +359,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
     if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
+    if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -522,6 +528,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openSub = useCallback(() => navigateWithRoute('sub'), [navigateWithRoute]);
+  const closeSub = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -639,6 +648,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
+      isSubOpen, openSub, closeSub,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -661,6 +671,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
+      isSubOpen, openSub, closeSub,
     ],
   );
 

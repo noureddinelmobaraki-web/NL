@@ -91,6 +91,10 @@ export const PoetryPage = lazyWithRetry(
   () => import('../features/poetry/PoetryPage').then((m) => ({ default: m.PoetryPage || m.default })),
   'PoetryPage',
 );
+export const SubPage = lazyWithRetry(
+  () => import('../features/sub/SubPage').then((m) => ({ default: m.SubPage || m.default })),
+  'SubPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -228,5 +232,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: LiquidGlassPortalPage,
+  },
+  sub: {
+    id: 'sub',
+    key: 'sub-screen',
+    sectionName: 'sub',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: SubPage,
   },
 };

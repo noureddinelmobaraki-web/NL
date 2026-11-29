@@ -70,6 +70,8 @@ function AppStageRouter() {
     closeMagazines,
     isPoetryOpen,
     closePoetry,
+    isSubOpen,
+    closeSub,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -121,7 +123,9 @@ function AppStageRouter() {
                             ? 'portrait'
                             : isLiquidGlassOpen
                               ? 'liquidGlass'
-                              : null;
+                              : isSubOpen
+                                ? 'sub'
+                                : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -176,7 +180,9 @@ function AppStageRouter() {
                           ? { onClose: closeAccounts }
                           : activeOverlayId === 'liquidGlass'
                             ? { onClose: closeLiquidGlass, initialMode: liquidGlassMode }
-                            : {};
+                            : activeOverlayId === 'sub'
+                              ? { onClose: closeSub }
+                              : {};
 
   return (
     <>

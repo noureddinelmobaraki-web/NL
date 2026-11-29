@@ -19,6 +19,11 @@ import {
   Image as ImageIcon,
   Brush,
   ChevronRight,
+  Wrench,
+  Captions,
+  Gamepad2,
+  Disc3,
+  Film,
   type LucideIcon,
 } from 'lucide-react';
 import type { PlacedNode } from './graph.geometry';
@@ -46,6 +51,11 @@ const LUCIDE: Record<string, LucideIcon> = {
   palette: Palette,
   image: ImageIcon,
   brush: Brush,
+  wrench: Wrench,
+  captions: Captions,
+  'gamepad-2': Gamepad2,
+  'disc-3': Disc3,
+  film: Film,
 };
 
 /* ---- Module-level press & hover physics constants (React Compiler friendly) ---- */

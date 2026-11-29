@@ -31,7 +31,8 @@ export type OpenHandler =
   | "openArtDrawings"
   | "openArtAvatars"
   | "openMagazines"
-  | "openPoetry";
+  | "openPoetry"
+  | "openSub";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -83,6 +84,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "magazines" });
     case "openPoetry":
       return buildNlUrl({ page: "poetry" });
+    case "openSub":
+      return buildNlUrl({ page: "sub" });
   }
 }
 
@@ -285,6 +288,20 @@ export const ROOTS: GraphNode[] = [
             label: "Games",
             icon: `${CDN}/ico/Games.png`,
             action: { kind: "open", handler: "openGames" },
+          },
+        ],
+      },
+      {
+        id: "tools",
+        label: "Tools",
+        icon: "lucide:wrench",
+        action: { kind: "branch" },
+        children: [
+          {
+            id: "sub",
+            label: "Sub",
+            icon: "lucide:captions",
+            action: { kind: "open", handler: "openSub" },
           },
         ],
       },
