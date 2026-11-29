@@ -70,6 +70,7 @@ export interface WikiPoetInfo {
   extract: string | null;
   pageUrl: string | null;
   enName?: string | null;
+  gender?: 'm' | 'f' | null;
 }
 
 export interface PaginatedResult<T> {

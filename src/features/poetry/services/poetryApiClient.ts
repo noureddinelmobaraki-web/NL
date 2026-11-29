@@ -1130,11 +1130,14 @@ function normalizePortraitSource(raw: unknown, hasThumbnail: boolean): PoetPortr
   return hasThumbnail ? 'wiki' : 'medallion';
 }
 
+export const PORTRAIT_PIPELINE_VERSION = '2';
+
 export function buildPoetAiPortraitUrl(params: {
   poetId?: string;
   poetName: string;
   eraName?: string;
   enName?: string | null;
+  gender?: 'm' | 'f' | null;
   refresh?: boolean;
 }): string {
   const qs = new URLSearchParams({
@@ -1142,7 +1145,11 @@ export function buildPoetAiPortraitUrl(params: {
     name: params.poetName.trim(),
     era: (params.eraName || '').trim(),
     en: (params.enName || '').trim(),
+    pv: PORTRAIT_PIPELINE_VERSION,
   });
+  if (params.gender === 'm' || params.gender === 'f') {
+    qs.set('g', params.gender);
+  }
   if (params.refresh) {
     qs.set('refresh', '1');
     qs.set('v', String(Date.now()));
@@ -1165,25 +1172,29 @@ export async function fetchPoetWikiInfo(
       extract: null,
       pageUrl: null,
       enName: null,
+      gender: null,
     };
   }
 
-  const qs = new URLSearchParams({ name: cleanName });
+  const qs = new URLSearchParams({
+    name: cleanName,
+    pv: PORTRAIT_PIPELINE_VERSION,
+  });
   const cleanId = options?.poetId?.trim();
   const cleanEra = options?.eraName?.trim();
   if (cleanId) qs.set('id', cleanId);
   if (cleanEra) qs.set('era', cleanEra);
 
-  const cacheKey = `wiki-poet-v2:${cleanId || cleanName}:${cleanEra || ''}`;
+  const cacheKey = `wiki-poet-v3:${cleanId || cleanName}:${cleanEra || ''}`;
   try {
-    const raw = await fetchCachedJson<Partial<WikiPoetInfo> & { portraitSource?: string }>(
-      cacheKey,
-      `${POETRY_API_BASE}/wiki-poet?${qs.toString()}`,
-      signal,
-    );
+    const raw = await fetchCachedJson<
+      Partial<WikiPoetInfo> & { portraitSource?: string; gender?: string | null }
+    >(cacheKey, `${POETRY_API_BASE}/wiki-poet?${qs.toString()}`, signal);
     const thumbnail = sanitizeWikiPortraitUrl(raw?.thumbnail);
     const aiPortraitUrl = sanitizeAiPortraitUrl(raw?.aiPortraitUrl);
     const portraitSource = normalizePortraitSource(raw?.portraitSource, Boolean(thumbnail));
+    const gender: 'm' | 'f' | null =
+      raw?.gender === 'f' || raw?.gender === 'm' ? raw.gender : null;
     return {
       thumbnail,
       aiPortraitUrl,
@@ -1192,6 +1203,7 @@ export async function fetchPoetWikiInfo(
       extract: typeof raw?.extract === 'string' && raw.extract ? raw.extract : null,
       pageUrl: typeof raw?.pageUrl === 'string' && raw.pageUrl ? raw.pageUrl : null,
       enName: typeof raw?.enName === 'string' && raw.enName ? raw.enName : null,
+      gender,
     };
   } catch {
     return {
@@ -1202,6 +1214,7 @@ export async function fetchPoetWikiInfo(
       extract: null,
       pageUrl: null,
       enName: null,
+      gender: null,
     };
   }
 }

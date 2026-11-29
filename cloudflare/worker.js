@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender",
 };
 
 export default {
@@ -3733,8 +3733,341 @@ const ENGLISH_COMMON_STOP_TOKENS = new Set([
 const WIKIDATA_LITERARY_CUE_RE =
   /شاعر|شاعرة|أديب|أديبة|كاتب|كاتبة|لغوي|نحوي|poet|writer|author|scholar|literary|poetess/i;
 
-const FEMALE_POET_CUE_RE =
-  /الخنساء|ولادة|نازك|فدوى|مي\b|سعاد|رابعة|عائشة|ليلى|بنت\b|(?:^|\s)(?:أم|ام)\s|جميلة|عربية|خنساء|سكينة|عليه\s+بنت|علية\s+بنت/;
+const PORTRAIT_PIPELINE_VERSION = "2";
+
+const FEMALE_POET_PREFIXES = [
+  "ابنة ",
+  "ابنه ",
+  "بنت ",
+  "ام ",
+  "اخت ",
+  "خالة ",
+  "خاله ",
+  "عمة ",
+  "عمه ",
+  "جارية ",
+  "جاريه ",
+  "امراة ",
+  "امراه ",
+  "ذات ",
+  "ست ",
+  "السيدة ",
+  "السيده ",
+  "الشيخة ",
+  "الشيخه ",
+  "الاميرة ",
+  "الاميره ",
+  "الشاعرة ",
+  "الشاعره ",
+];
+
+const MALE_POET_PREFIXES = [
+  "ابو ",
+  "ابي ",
+  "ابا ",
+  "ابن ",
+  "بن ",
+  "ذو ",
+  "ذي ",
+  "عبد ",
+  "امرؤ ",
+  "امرو ",
+  "الشيخ ",
+  "الامير ",
+  "الامام ",
+  "الشاعر ",
+];
+
+const FEMALE_POET_FIRST_NAMES = new Set([
+  // Classical / Andalusian / Abbasid / Pre-Islamic
+  "خنساء",
+  "خرنق",
+  "ولادة",
+  "ولاده",
+  "حفصة",
+  "حفصه",
+  "نزهون",
+  "حمدونة",
+  "حمدونه",
+  "علية",
+  "عليه",
+  "عمرة",
+  "عمره",
+  "عاتكة",
+  "عاتكه",
+  "سكينة",
+  "سكينه",
+  "رابعة",
+  "رابعه",
+  "جليل",
+  "جليلة",
+  "جليله",
+  "ليلى",
+  "ليلي",
+  "هند",
+  "دعد",
+  "امامة",
+  "امامه",
+  "سلمى",
+  "سلمي",
+  "فاطمة",
+  "فاطمه",
+  "زينب",
+  "عائشة",
+  "عائشه",
+  "مريم",
+  "اسماء",
+  "صفية",
+  "صفيه",
+  "خولة",
+  "خوله",
+  "بثينة",
+  "بثينه",
+  "عزة",
+  "عزه",
+  "مية",
+  "ميه",
+  "ثريا",
+  "الشفاء",
+  "شفاء",
+  "اميمة",
+  "اميمه",
+  "كعيبة",
+  "كعيبه",
+  "اروى",
+  "اروي",
+  "سعدى",
+  "سعدي",
+  "سبيعة",
+  "سبيعه",
+  "قتيلة",
+  "قتيله",
+  "فارعة",
+  "فارعه",
+  "رقية",
+  "رقيه",
+  "جميلة",
+  "جميله",
+  "عنبر",
+  "اعتماد",
+  "قسمونة",
+  "قسمونه",
+  "حسانة",
+  "حسانه",
+  "نضار",
+  "عريب",
+  "فضل",
+  "متيم",
+  "عنان",
+  "شمسة",
+  "شمسه",
+  // Modern Arab poetesses & common Arabic female first names
+  "نازك",
+  "فدوى",
+  "فدوي",
+  "سعاد",
+  "مي",
+  "غادة",
+  "غاده",
+  "احلام",
+  "نوال",
+  "هدى",
+  "هدي",
+  "سارة",
+  "ساره",
+  "نورة",
+  "نوره",
+  "نورا",
+  "منيرة",
+  "منيره",
+  "موضي",
+  "شريفة",
+  "شريفه",
+  "لمياء",
+  "جيهان",
+  "وفاء",
+  "سهام",
+  "ابتسام",
+  "اميرة",
+  "اميره",
+  "حنان",
+  "ريما",
+  "ريم",
+  "لينا",
+  "دانة",
+  "دانه",
+  "ميسون",
+  "مها",
+  "عبير",
+  "امل",
+  "خلود",
+  "ندى",
+  "ندي",
+  "سلوى",
+  "سلوي",
+  "لطيفة",
+  "لطيفه",
+  "ملك",
+  "نبيلة",
+  "نبيله",
+  "وداد",
+  "زليخة",
+  "زليخه",
+  "امنة",
+  "امنه",
+  "بشرى",
+  "بشري",
+  "سوسن",
+  "روضة",
+  "روضه",
+  "ميساء",
+  "شيماء",
+  "هيفاء",
+  "نجلاء",
+  "نجوى",
+  "نجوي",
+  "نهى",
+  "نهي",
+  "هالة",
+  "هاله",
+  "ياسمين",
+  "حياة",
+  "نادية",
+  "ناديه",
+  "سميرة",
+  "سميره",
+  "كريمة",
+  "كريمه",
+  "فوزية",
+  "فوزيه",
+  "علوية",
+  "علويه",
+  "خديجة",
+  "خديجه",
+]);
+
+const MALE_TA_MARBUTA_NAMES = new Set([
+  "معاوية",
+  "معاويه",
+  "امية",
+  "اميه",
+  "عقبة",
+  "عقبه",
+  "طلحة",
+  "طلحه",
+  "حمزة",
+  "حمزه",
+  "قتيبة",
+  "قتيبه",
+  "ربيعة",
+  "ربيعه",
+  "عطية",
+  "عطيه",
+  "حذيفة",
+  "حذيفه",
+  "عمارة",
+  "عماره",
+  "عنترة",
+  "عنتره",
+  "طرفة",
+  "طرفه",
+  "لبيد",
+  "زهير",
+  "الاعشى",
+  "الاعشي",
+  "اعشى",
+  "اعشي",
+  "عروة",
+  "عروه",
+  "مسلمة",
+  "مسلمه",
+  "ثعلبة",
+  "ثعلبه",
+  "كعب",
+  "حسان",
+  "جرير",
+  "الفرزدق",
+  "فرزدق",
+  "بشار",
+  "دعبل",
+  "مهيار",
+]);
+
+function normalizeArabicGenderInput(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function detectPoetGender(arabicName, enName, wikiGender) {
+  // Priority 1: Explicit Wikidata P21 override
+  const wg = typeof wikiGender === "string" ? wikiGender.trim().toLowerCase() : "";
+  if (wg === "f") return "f";
+  if (wg === "m") return "m";
+
+  // Normalize Arabic name (preserving ة/ه distinctions while stripping tashkeel & normalizing hamza)
+  const norm = normalizeArabicGenderInput(arabicName);
+  if (!norm) {
+    if (typeof enName === "string" && /\bbint\b|\bibnat\b/i.test(enName)) return "f";
+    return "m";
+  }
+
+  // Priority 2: Unambiguous Female Prefixes (MUST run BEFORE male checks so ابنة beats ابن)
+  for (const prefix of FEMALE_POET_PREFIXES) {
+    if (norm.startsWith(prefix)) return "f";
+  }
+
+  // Priority 3: Unambiguous Male Prefixes (protects أبو بثينة, أبو سلمى, ابن الخنساء, etc.)
+  for (const prefix of MALE_POET_PREFIXES) {
+    if (norm.startsWith(prefix)) return "m";
+  }
+
+  const tokens = norm.split(/[\s\-_.,،؛:()[\]{}"'«»/\\]+/).filter(Boolean);
+  if (tokens.length === 0) return "m";
+
+  const firstTok = tokens[0];
+  const firstNoAl = firstTok.startsWith("ال") && firstTok.length > 3 ? firstTok.slice(2) : firstTok;
+
+  // Priority 4A: Second token is female patronymic (بنت / ابنة)
+  if (
+    tokens.length >= 2 &&
+    (tokens[1] === "بنت" || tokens[1] === "ابنة" || tokens[1] === "ابنه")
+  ) {
+    return "f";
+  }
+
+  // Priority 4B: Curated classical & modern Arab poetess first names (with/without leading ال)
+  if (
+    FEMALE_POET_FIRST_NAMES.has(firstTok) ||
+    FEMALE_POET_FIRST_NAMES.has(firstNoAl) ||
+    FEMALE_POET_FIRST_NAMES.has(firstNoAl.replace(/ة$/, "ه")) ||
+    FEMALE_POET_FIRST_NAMES.has(firstNoAl.replace(/ى$/, "ي"))
+  ) {
+    return "f";
+  }
+
+  // Priority 4C: Feminine Arabic nisba on last token (ية / يه) when first token is not a male ة-name
+  if (tokens.length >= 2) {
+    const lastTok = tokens[tokens.length - 1];
+    const lastNoAl = lastTok.startsWith("ال") && lastTok.length > 3 ? lastTok.slice(2) : lastTok;
+    const prevTok = tokens[tokens.length - 2];
+    const isPatronymicFather = prevTok === "بن" || prevTok === "ابن" || prevTok === "ابي" || prevTok === "ابو";
+    const isMaleException =
+      MALE_TA_MARBUTA_NAMES.has(firstTok) ||
+      MALE_TA_MARBUTA_NAMES.has(firstNoAl) ||
+      MALE_TA_MARBUTA_NAMES.has(lastTok) ||
+      MALE_TA_MARBUTA_NAMES.has(lastNoAl);
+    if (!isPatronymicFather && !isMaleException && lastTok.length >= 4 && /(?:ية|يه)$/.test(lastTok)) {
+      return "f";
+    }
+  }
+
+  // Priority 5: Default fallback
+  return "m";
+}
 
 function normalizeArabicTokenText(raw) {
   if (typeof raw !== "string") return "";
@@ -3856,7 +4189,7 @@ async function resolveWikidataPoet(name, initialQid) {
   }
 
   if (!qid) {
-    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
   }
 
   try {
@@ -3866,19 +4199,27 @@ async function resolveWikidataPoet(name, initialQid) {
     const res = await fetch(entityUrl, {
       headers: { Accept: "application/json", "User-Agent": WIKI_UA },
     });
-    if (!res.ok) return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+    if (!res.ok) {
+      return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
+    }
     const json = await res.json();
     const entity = json?.entities?.[qid];
-    if (!entity) return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+    if (!entity) {
+      return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
+    }
 
     const enName = entity?.labels?.en?.value || null;
     const p31Claims = entity?.claims?.P31;
     if (Array.isArray(p31Claims) && p31Claims.length > 0) {
       const isHuman = p31Claims.some((c) => c?.mainsnak?.datavalue?.value?.id === "Q5");
       if (!isHuman) {
-        return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+        return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
       }
     }
+
+    // Extract Wikidata P21 (sex or gender): Q6581072 = female, Q6581097 = male
+    const p21Id = entity?.claims?.P21?.[0]?.mainsnak?.datavalue?.value?.id;
+    const gender = p21Id === "Q6581072" ? "f" : p21Id === "Q6581097" ? "m" : null;
 
     let p18Url = null;
     const p18Claims = entity?.claims?.P18;
@@ -3899,9 +4240,10 @@ async function resolveWikidataPoet(name, initialQid) {
       p18Url,
       enwikiTitle: entity?.sitelinks?.enwiki?.title || null,
       frwikiTitle: entity?.sitelinks?.frwiki?.title || null,
+      gender,
     };
   } catch {
-    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
   }
 }
 
@@ -3970,6 +4312,7 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
         extract: null,
         pageUrl: null,
         enName: null,
+        gender: null,
       },
       200,
     );
@@ -3981,6 +4324,7 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
   let pageUrl = null;
   let wikibaseItem = null;
   let enName = null;
+  let gender = null;
 
   // Tier 1A: Arabic Wikipedia REST Summary
   const arSummary = await fetchWikiRestSummary("ar", name);
@@ -3998,9 +4342,10 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
     }
   }
 
-  // Tier 1B: Wikidata P18 + Multilingual Wikipedia (enwiki / frwiki)
+  // Tier 1B: Wikidata P18 + P21 Gender + Multilingual Wikipedia (enwiki / frwiki)
   const wd = await resolveWikidataPoet(name, wikibaseItem);
   enName = wd.enName || null;
+  gender = wd.gender || null;
 
   if (!thumbnail && wd.p18Url) {
     thumbnail = wd.p18Url;
@@ -4034,16 +4379,18 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
     }
   }
 
-  // Tier 3 Pointer: On-Demand AI Portrait URL (only when an AI binding/key is configured)
+  // Tier 3 Pointer: On-Demand AI Portrait URL v2 (only when an AI binding/key is configured)
   const hasAiEngine = Boolean(env && (env.AI || env.GEMINI_API_KEY));
   let aiPortraitUrl = null;
   if (!thumbnail && hasAiEngine) {
+    const gParam = gender ? `&g=${encodeURIComponent(gender)}` : "";
     aiPortraitUrl =
       `${workerOrigin}/poetry/poet-portrait` +
       `?id=${encodeURIComponent(poetId || name)}` +
       `&name=${encodeURIComponent(name)}` +
       `&era=${encodeURIComponent(era)}` +
-      `&en=${encodeURIComponent(enName || "")}`;
+      `&en=${encodeURIComponent(enName || "")}` +
+      `${gParam}&pv=${PORTRAIT_PIPELINE_VERSION}`;
     portraitSource = "ai";
   }
 
@@ -4056,12 +4403,13 @@ async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
       extract,
       pageUrl,
       enName,
+      gender,
     },
     200,
   );
 }
 
-/* ---------------- Tier 3: On-Demand AI Poet Portrait (Edge Cache + R2 + Workers AI / Gemini) ---------------- */
+/* ---------------- Tier 3: On-Demand AI Poet Portrait v2 (Edge Cache + R2 + Workers AI / Gemini) ---------------- */
 
 function hashString32(input) {
   let h = 2166136261;
@@ -4069,6 +4417,12 @@ function hashString32(input) {
     h ^= input.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
+  // Murmur3 fmix32 finalizer ensures uniform bit avalanche across sequential numeric IDs
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
   return h >>> 0;
 }
 
@@ -4087,68 +4441,233 @@ async function derivePoetCacheKey(id, name) {
   return `p_${hex}`;
 }
 
-const PORTRAIT_PALETTES = [
-  "warm chiaroscuro gold lighting against deep obsidian velvet shadow",
-  "deep emerald velvet shadow with soft amber rim light",
-  "indigo twilight illumination with warm bronze highlights",
-  "burnt umber sepia museum lighting with rich warm shadows",
-  "bronze lantern glow illuminating fine textile textures",
-  "deep crimson tapestry background in soft shadow with golden key light",
-  "slate blue dawn light with subtle antique ochre warmth",
-  "antique parchment warm tonal palette with refined painterly depth",
+const FEMALE_APPEARANCE_POOL = [
+  "poetic young Arab woman in her late twenties with expressive dark eyes and calm dignity",
+  "refined Arab woman in her thirties with poised aristocratic bearing and gentle contemplative gaze",
+  "wise mature Arab woman scholar in her forties with serene intellect and warm expression",
+  "charismatic Arab poetess in her thirties looking slightly aside in quiet reflection",
 ];
 
-const PORTRAIT_TRAITS = [
-  "three-quarter gaze turning gently left with composed poetic poise",
-  "three-quarter gaze turning gently right with noble reflective expression",
-  "contemplative angled profile catching soft side light",
-  "dignified frontal gaze with calm literary authority",
-  "mature elder wisdom with refined silver-streaked appearance and serene eyes",
-  "youthful passionate literary expression with luminous eyes",
+const MALE_APPEARANCE_POOL = [
+  "young fiery Arab poet in his late twenties with short trimmed dark beard and intense expressive eyes",
+  "thoughtful Arab scholar-poet in his late thirties with neat dark beard and calm penetrating gaze",
+  "noble middle-aged Arab poet in his forties with salt-and-pepper beard and aristocratic composure",
+  "venerable elder Arab sage-poet in his sixties with silver-white beard and deep poetic wisdom",
+  "youthful clean-shaven or light-stubble Arab poet in his mid-twenties with romantic contemplative expression",
+  "seasoned desert or court poet in his fifties with weathered noble features and quiet strength",
 ];
 
-function resolveEraCostumeCue(eraRaw) {
+const PORTRAIT_ART_STYLES = [
+  "Rembrandt-inspired dark baroque oil painting, muted umber and deep shadow background, subtle directional window light",
+  "Soft luminous museum oil portrait on fine canvas, muted slate-blue and warm taupe background, natural side lighting",
+  "Warm Renaissance tempera and oil brushwork, earthy terracotta and olive shadow backdrop, quiet chiaroscuro",
+  "Refined 19th-century orientalist academic oil study, atmospheric twilight indigo and soft amber accents",
+  "Classic charcoal, sepia ink, and muted oil-wash literary portrait on warm aged parchment tone, dramatic tonal depth",
+  "Rich painterly gallery portrait in deep emerald-charcoal tones, soft natural rim lighting, fine impasto brushwork",
+];
+
+const PORTRAIT_POSES = [
+  "three-quarter angle facing left, thoughtful gaze",
+  "three-quarter angle facing right, poised serene expression",
+  "gentle frontal portrait with slight head tilt, calm dignified eyes",
+  "subtle profile-three-quarter turn, poetic contemplative mood",
+];
+
+const MALE_ERA_WARDROBES = {
+  jahili: [
+    "striped Yemeni woven burda cloak over dark linen tunic, loose indigo desert headcloth draped over shoulders, rocky Najd dusk horizon in soft background",
+    "noble Arabian tribal chieftain cloak in deep ochre and charcoal wool, woven headband, subtle leather sword-belt strap, starlit desert camp embers in background",
+    "minimalist ivory and sand-colored linen Bedouin robe with dark camel-hair abaya, wind-swept hair with light cloth wrap, misty sandstone canyon at dawn",
+    "dark crimson and bronze-trimmed Pre-Islamic Arabian mantle, dramatic warm tent-lamp lighting with woven Bedouin tapestry in soft bokeh",
+  ],
+  islamic: [
+    "humble dignified Medina scholar in crisp ivory linen rida and neatly wound white imama turban, quiet architectural courtyard light",
+    "olive-green wool cloak and cream turban in warm palm-courtyard sunlight",
+    "charcoal-and-sand linen robe and simple folded cloth wrap against carved Hijazi adobe arch",
+  ],
+  umayyad: [
+    "Damascene woven silk brocade robe in burgundy and gold with fine Levantine turban",
+    "sapphire-blue Umayyad court cloak and structured silk headwear against sandstone colonnade",
+    "warm parchment-toned linen scholar robe with subtle Umayyad mosaic arch bokeh",
+  ],
+  abbasid: [
+    "Baghdad House of Wisdom scholar in deep emerald velvet robe, draped taylasan shawl, and layered Abbasid silk turban, candlelit library bokeh",
+    "royal indigo embroidered Abbasid jubba and tailored scholar headwear with subtle brass inkwell and parchment ambiance",
+    "warm saffron-and-mahogany court poet cloak in carved cedar hall",
+    "silver-grey and black Abbasid literary mantle with dramatic chiaroscuro light",
+  ],
+  andalusian: [
+    "Cordoban velvet jubba in deep crimson with geometric gold trim and fine Andalusian linen turban, Alhambra horseshoe arch in twilight bokeh",
+    "forest-green and gold-embroidered Granadan nobleman tunic, orange-blossom courtyard dusk",
+    "slate-blue Andalusian scholar cape with white collar against carved stucco lattice",
+  ],
+  mamluk: [
+    "Cairene tiraz-bordered silk robe and tall white scholar turban, carved wooden mashrabiya lattice light",
+    "Mamluk crimson-and-gold brocade overcoat with structured silk turban",
+    "deep teal Ayyubid literary cloak with warm lantern shadows",
+  ],
+  ottoman: [
+    "classical Ottoman fur-trimmed dark velvet kaftan and layered silk turban",
+    "late-Ottoman Levantine poet in tailored dark wool overcoat, crisp white collar, and crimson fez tarboosh",
+    "brocade waistcoat and embroidered sash in warm candlelit salon",
+  ],
+  modern: [
+    "1940s-1960s Arab literary intellectual in vintage charcoal tweed jacket, crisp white shirt, and dark tie",
+    "classic Egyptian or Levantine poet in tailored dark wool suit with vintage round eyeglasses",
+    "early 20th-century Arab writer in dark wool overcoat and woven scarf against misty rain-lit library window",
+    "mid-century modern Arab poet in crisp open-collar linen shirt and dark tailored blazer",
+  ],
+  maghreb: [
+    "refined Moroccan and Maghrebi cream wool djellaba and draped selham cloak, warm Fez architectural bokeh",
+    "modern Maghrebi literary figure in dark tweed blazer and charcoal turtleneck",
+  ],
+  gulf: [
+    "dignified Arabian Gulf poet in black or camel-brown bisht with subtle gold zari trim and neatly styled white ghutra",
+    "classic Arabian scholar in crisp white thobe and patterned woven headscarf, warm gallery lighting",
+  ],
+  oman: [
+    "dignified Omani poet in refined camel-brown bisht with subtle gold trim and intricately embroidered Omani massar headdress",
+    "classic Omani literary scholar in crisp white dishdasha and traditional patterned massar, warm coastal fort shadow",
+  ],
+  yemen: [
+    "dignified Yemeni poet in woven highland cloak with patterned traditional Yemeni shawl draped over shoulders, warm Sanaa stone bokeh",
+    "classic Yemeni literary figure in dark wool robe and finely wrapped patterned shawl, soft amber light",
+  ],
+  fallback: [
+    "classical historical Arab scholar robe in deep indigo wool and finely draped traditional headwear",
+    "noble classical Arab literary mantle in warm umber and dark linen with subtle embroidered trim",
+  ],
+};
+
+const FEMALE_ERA_WARDROBES = {
+  jahili: [
+    "draped burnt-sienna and gold-bordered Pre-Islamic Arabian silk khimar veil over embroidered indigo Bedouin dress, antique silver crescent jewelry, warm twilight desert dusk",
+    "flowing ivory and terracotta woven desert shawl gracefully framing her face, delicate silver forehead ornament, soft sandstone dawn light",
+    "deep plum and ochre embroidered Hijazi mantle with draped translucent headscarf, warm lantern glow inside a noble Arabian tent",
+  ],
+  islamic: [
+    "modest draped ivory and sage-green silk headscarf with delicate woven border, warm Medina courtyard sunlight",
+    "dignified deep-olive and cream linen veil over finely woven tunic with serene soft lighting",
+  ],
+  umayyad: [
+    "rich Damascene teal and gold silk draped veil over embroidered Levantine gown",
+    "soft rose-gold and ivory Umayyad noblewoman silk headscarf in warm stone courtyard light",
+  ],
+  abbasid: [
+    "Abbasid Baghdad court poetess in jewel-toned emerald and gold embroidered silk veil and pearl drop earrings",
+    "midnight-blue silk headscarf with gold thread trim in warm candlelit palace salon",
+    "rich burgundy and ivory woven Baghdad silk mantle with graceful draped veil",
+  ],
+  andalusian: [
+    "Andalusian Cordoban noblewoman poetess in ivory silk veil with delicate gold filigree headband and ruby-red velvet shawl, twilight Alhambra courtyard",
+    "sapphire-and-gold embroidered Granadan silk headscarf with carved stucco bokeh",
+    "warm amber and emerald Andalusian brocade gown with graceful draped silk veil",
+  ],
+  mamluk: [
+    "Mamluk and Fatimid Cairene noblewoman in embroidered gold-and-crimson silk veil, warm mashrabiya sunlight",
+    "deep teal and ivory silk draped headdress with antique gold clasp",
+  ],
+  ottoman: [
+    "Ottoman-era Levantine poetess in refined lace-edged ivory silk veil over burgundy velvet jacket",
+    "emerald-and-gold Ottoman brocade shawl and softly draped silk headscarf in warm parlor light",
+  ],
+  modern: [
+    "elegant mid-20th-century Arab woman writer in tailored vintage wool coat and silk neck scarf",
+    "modern Arab poetess in refined contemporary dark blazer and gracefully draped silk headscarf",
+    "1950s-1970s Levantine or Egyptian literary woman in classic dark tailored dress with antique pearl brooch",
+  ],
+  maghreb: [
+    "graceful Moroccan and Maghrebi silk embroidered kaftan with delicate draped shawl, warm zellige courtyard light",
+    "modern Maghrebi poetess in refined dark literary coat and woven silk scarf",
+  ],
+  gulf: [
+    "refined Gulf Arab poetess in elegant black and gold-embroidered abaya with graceful draped shayla headscarf",
+    "classical Arabian embroidered silk shawl and modest dark mantle in warm gallery light",
+  ],
+  oman: [
+    "refined Omani poetess in jewel-toned embroidered silk lihaf shawl and antique silver filigree earrings",
+    "elegant Gulf Arab poetess in black and subtle gold-bordered abaya with gracefully draped shayla",
+  ],
+  yemen: [
+    "graceful Yemeni poetess in indigo and saffron embroidered silk shawl with traditional silver jewelry, warm stone courtyard bokeh",
+    "classical Arabian embroidered crimson-and-ivory silk mantle with softly draped headscarf",
+  ],
+  fallback: [
+    "graceful classical Arab silk mantle in deep plum and gold border with softly draped headscarf",
+    "refined historical Arab embroidered linen shawl and modest ivory silk veil",
+  ],
+};
+
+function resolveEraWardrobeBucket(eraRaw) {
   const era = normalizeArabicTokenText(eraRaw || "");
-  if (era.includes("جاهل")) {
-    return "Pre-Islamic 6th-century Arabian desert noble cloak, woven keffiyeh, warm twilight amber dunes in soft bokeh";
+  if (era.includes("جاهل")) return "jahili";
+  if (era.includes("اسلام") || era.includes("مخضرم")) return "islamic";
+  if (era.includes("اموي")) return "umayyad";
+  if (era.includes("عباس")) return "abbasid";
+  if (era.includes("اندلس")) return "andalusian";
+  if (era.includes("فاطم") || era.includes("ايوبي") || era.includes("مملوك")) return "mamluk";
+  if (era.includes("عثمان")) return "ottoman";
+  if (era.includes("مغرب") || era.includes("جزاير") || era.includes("جزائر") || era.includes("موريتان")) {
+    return "maghreb";
   }
-  if (era.includes("اسلام") || era.includes("مخضرم") || era.includes("اموي")) {
-    return "7th to 8th-century Umayyad Damascus scholar robe, fine linen turban, warm sandstone courtyard shadows";
-  }
-  if (era.includes("عباس")) {
-    return "9th to 11th-century Abbasid Baghdad golden-age silk robe and scholar turban, subtle candlelight and carved cedar arch";
-  }
-  if (era.includes("اندلس")) {
-    return "11th to 14th-century Andalusian Cordoban embroidered tunic, subtle horseshoe archway and twilight courtyard glow";
+  if (era.includes("عمان")) return "oman";
+  if (era.includes("يمن")) return "yemen";
+  if (
+    era.includes("سعود") ||
+    era.includes("امارات") ||
+    era.includes("كويت") ||
+    era.includes("قطر") ||
+    era.includes("بحرين") ||
+    era.includes("خليج")
+  ) {
+    return "gulf";
   }
   if (
-    era.includes("فاطم") ||
-    era.includes("ايوبي") ||
-    era.includes("مملوك") ||
-    era.includes("عثمان")
+    era.includes("حديث") ||
+    era.includes("معاصر") ||
+    era.includes("مهجر") ||
+    era.includes("مصر") ||
+    era.includes("سوري") ||
+    era.includes("لبنان") ||
+    era.includes("عراق") ||
+    era.includes("فلسطين") ||
+    era.includes("اردن") ||
+    era.includes("تونس") ||
+    era.includes("سودان") ||
+    era.includes("ليبي")
   ) {
-    return "Classical Levantine and Egyptian embroidered robe and traditional turban, warm painterly museum background";
+    return "modern";
   }
-  if (era.includes("حديث") || era.includes("معاصر") || era.includes("مهجر")) {
-    return "Mid-20th-century classical Arab literary figure in vintage tailored wool suit or refined traditional cloak, timeless oil-painted studio portrait";
-  }
-  return "Classical historical Arab scholar robe and finely draped traditional headwear, timeless warm museum studio background";
+  return "fallback";
 }
 
-function buildPoetPortraitPrompt(poetKey, name, enName, era) {
-  const isFemale = FEMALE_POET_CUE_RE.test(name);
-  const subject = isFemale ? "dignified historical Arab poetess" : "dignified historical Arab poet";
-  const eraCue = resolveEraCostumeCue(era);
-  const variant = hashString32(`${poetKey}:${name}`);
-  const palette = PORTRAIT_PALETTES[variant % PORTRAIT_PALETTES.length];
-  const trait = PORTRAIT_TRAITS[(variant >>> 3) % PORTRAIT_TRAITS.length];
-  const identityHint = enName ? `inspired by classical Arab literary heritage (${enName})` : "inspired by classical Arab literary heritage";
+function buildPoetPortraitPrompt(poetKey, name, enName, era, gender, variantSalt = "") {
+  const isFemale = gender === "f";
+  const seedBase = variantSalt ? `${poetKey}:${variantSalt}` : poetKey;
+  const h1 = hashString32(`${seedBase}:a`);
+  const h2 = hashString32(`${seedBase}:b`);
+  const h3 = hashString32(`${seedBase}:c`);
+  const h4 = hashString32(`${seedBase}:d`);
+
+  const subjectPrefix = isFemale
+    ? "Classical portrait of a dignified historical Arab woman poet, distinctly feminine facial features, graceful eyes, soft smooth skin, strictly female"
+    : "Classical portrait of a distinguished historical Arab male poet";
+
+  const appearancePool = isFemale ? FEMALE_APPEARANCE_POOL : MALE_APPEARANCE_POOL;
+  const appearance = appearancePool[h2 % appearancePool.length];
+
+  const bucket = resolveEraWardrobeBucket(era);
+  const wardrobeMap = isFemale ? FEMALE_ERA_WARDROBES : MALE_ERA_WARDROBES;
+  const wardrobePool = wardrobeMap[bucket] || wardrobeMap.fallback;
+  const wardrobe = wardrobePool[h1 % wardrobePool.length];
+
+  const artStyle = PORTRAIT_ART_STYLES[h3 % PORTRAIT_ART_STYLES.length];
+  const pose = PORTRAIT_POSES[h4 % PORTRAIT_POSES.length];
 
   return (
-    `A ${subject}, ${identityHint}, wearing ${eraCue}. ` +
-    `${trait}, rendered in ${palette}. ` +
-    `Classical museum oil painting portrait, fine brushwork, head and shoulders framed cleanly for circular avatar crop, ` +
-    `centered face, no text, no Arabic letters, no calligraphy, no signatures, no borders, no frames, no watermarks, photorealistic painterly texture.`
+    `${subjectPrefix}, ${appearance}, wearing ${wardrobe}. ` +
+    `${pose}. ${artStyle}. ` +
+    `Head and shoulders portrait centered cleanly for circular avatar framing, natural background with no glowing halo ring behind head, no text, no Arabic calligraphy, no letters, no watermark, no picture frame, no border.`
   );
 }
 
@@ -4220,15 +4739,19 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
   const name = (reqUrl.searchParams.get("name") || "").trim();
   const era = (reqUrl.searchParams.get("era") || "").trim();
   const enName = (reqUrl.searchParams.get("en") || "").trim();
+  const wikiGender = (reqUrl.searchParams.get("g") || "").trim().toLowerCase();
   const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
+  const variantSalt = forceRefresh
+    ? (reqUrl.searchParams.get("v") || String(Date.now())).trim()
+    : "";
 
   if (!name && !id) {
     return jsonResponse({ error: "missing_poet_identity" }, 400);
   }
 
   const poetKey = await derivePoetCacheKey(id, name || id);
-  const r2Key = `portraits/poets/v1/${poetKey}.jpg`;
-  const canonicalCacheUrl = `${reqUrl.origin}/poetry/poet-portrait?k=${encodeURIComponent(poetKey)}`;
+  const r2Key = `portraits/poets/v${PORTRAIT_PIPELINE_VERSION}/${poetKey}.jpg`;
+  const canonicalCacheUrl = `${reqUrl.origin}/poetry/poet-portrait?k=${encodeURIComponent(poetKey)}&pv=${PORTRAIT_PIPELINE_VERSION}`;
   const cacheKeyRequest = new Request(canonicalCacheUrl, { method: "GET" });
 
   // Layer 1: Cloudflare Edge Cache
@@ -4239,6 +4762,7 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
         const hitHeaders = new Headers(edgeHit.headers);
         Object.entries(CORS).forEach(([k, v]) => hitHeaders.set(k, v));
         hitHeaders.set("X-Portrait-Cache", "EDGE-HIT");
+        hitHeaders.set("X-Portrait-Version", `v${PORTRAIT_PIPELINE_VERSION}`);
         return new Response(request.method === "HEAD" ? null : edgeHit.body, {
           status: 200,
           headers: hitHeaders,
@@ -4260,6 +4784,7 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
             "Content-Type": "image/jpeg",
             "Cache-Control": "public, max-age=31536000, immutable",
             "X-Portrait-Cache": "R2-HIT",
+            "X-Portrait-Version": `v${PORTRAIT_PIPELINE_VERSION}`,
             ...CORS,
           },
         });
@@ -4275,8 +4800,16 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
     }
   }
 
-  // Layer 3: On-Demand AI Generation (Executes ONCE per poet)
-  const prompt = buildPoetPortraitPrompt(poetKey, name || id, enName, era);
+  // Layer 3: On-Demand AI Generation (Executes ONCE per poet, or on Admin refresh with fresh variant salt)
+  const resolvedGender = detectPoetGender(name || id, enName, wikiGender);
+  const prompt = buildPoetPortraitPrompt(
+    poetKey,
+    name || id,
+    enName,
+    era,
+    resolvedGender,
+    variantSalt,
+  );
   const preferGemini = Boolean(env && env.PREFER_GEMINI_PORTRAITS === "true");
 
   let bytes = null;
@@ -4326,6 +4859,8 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Portrait-Engine": engineUsed,
       "X-Portrait-Cache": forceRefresh ? "REFRESHED" : "MISS",
+      "X-Portrait-Version": `v${PORTRAIT_PIPELINE_VERSION}`,
+      "X-Portrait-Gender": resolvedGender,
       ...CORS,
     };
     const response = new Response(bytes, { status: 200, headers: resHeaders });

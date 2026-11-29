@@ -227,6 +227,7 @@ export function PoetDetailPanel({
         poetName: displayName,
         eraName: poet.eraName,
         enName: wiki?.enName,
+        gender: wiki?.gender,
         refresh: true,
       });
 
@@ -237,12 +238,13 @@ export function PoetDetailPanel({
       }
       await res.arrayBuffer();
 
-      // Point <img> at the canonical non-refresh endpoint + version param so it hits the freshly updated Edge/R2 cache without regenerating twice
+      // Point <img> at the canonical non-refresh v2 endpoint + version param so it hits the freshly updated Edge/R2 cache without regenerating twice
       const freshDisplayUrl = `${buildPoetAiPortraitUrl({
         poetId,
         poetName: displayName,
         eraName: poet.eraName,
         enName: wiki?.enName,
+        gender: wiki?.gender,
         refresh: false,
       })}&v=${Date.now()}`;
 
