@@ -33,24 +33,24 @@ export function SubKaraokeSettingsAccordion({
   };
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl overflow-hidden">
+    <div className="rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between gap-4 px-5 py-3.5 text-right hover:bg-white/[0.03] transition-colors"
+        className="w-full flex items-center justify-between gap-4 px-5 py-3.5 text-right hover:bg-white/[0.04] transition-colors cursor-pointer"
       >
-        <span className="flex items-center gap-2.5 text-sm font-semibold text-slate-100">
-          <SlidersHorizontal className="w-4 h-4 text-sky-400 shrink-0" />
+        <span className="flex items-center gap-2.5 text-sm font-semibold text-white">
+          <SlidersHorizontal className="w-4 h-4 text-white shrink-0" />
           <span>إعدادات الكاريوكي والتوقيت (ASS / Offset)</span>
         </span>
-        <span className="flex items-center gap-3 text-xs text-slate-400 font-mono tabular-nums">
+        <span className="flex items-center gap-3 text-xs text-neutral-400 font-mono tabular-nums">
           <span className="hidden sm:inline">
             {settings.fontName} · {settings.fontSize}px · \{settings.tagStyle} ·{' '}
             {settings.offsetMs >= 0 ? `+${settings.offsetMs}` : settings.offsetMs}ms
           </span>
           <ChevronDown
-            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+            className={`w-4 h-4 text-neutral-400 transition-transform duration-200 ${
               open ? 'rotate-180' : ''
             }`}
           />
@@ -58,17 +58,17 @@ export function SubKaraokeSettingsAccordion({
       </button>
 
       {open && (
-        <div className="px-5 pb-5 pt-2 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="px-5 pb-5 pt-3 border-t border-white/12 bg-[#0c0c0e] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Font Family */}
-          <label className="flex flex-col gap-1.5 text-xs text-slate-300">
-            <span className="font-medium text-slate-400">الخط (Font Family)</span>
+          <label className="flex flex-col gap-1.5 text-xs text-neutral-300">
+            <span className="font-medium text-neutral-400">الخط (Font Family)</span>
             <select
               value={settings.fontName}
               onChange={(e) => update('fontName', e.target.value)}
-              className="h-10 rounded-xl bg-slate-950/80 border border-white/10 px-3 text-sm text-slate-100 focus:outline-none focus:border-sky-400/70"
+              className="h-10 rounded-xl bg-[#050507] border border-white/15 px-3 text-sm text-white shadow-[0_6px_18px_rgba(0,0,0,0.85)] focus:outline-none focus:border-white/50"
             >
               {FONT_OPTIONS.map((font) => (
-                <option key={font} value={font} className="bg-slate-950 text-slate-100">
+                <option key={font} value={font} className="bg-[#050507] text-white">
                   {font}
                 </option>
               ))}
@@ -76,10 +76,10 @@ export function SubKaraokeSettingsAccordion({
           </label>
 
           {/* Font Size */}
-          <label className="flex flex-col gap-1.5 text-xs text-slate-300">
-            <span className="flex items-center justify-between font-medium text-slate-400">
+          <label className="flex flex-col gap-1.5 text-xs text-neutral-300">
+            <span className="flex items-center justify-between font-medium text-neutral-400">
               <span>حجم الخط</span>
-              <span className="font-mono tabular-nums text-sky-300">{settings.fontSize}px</span>
+              <span className="font-mono tabular-nums text-white">{settings.fontSize}px</span>
             </span>
             <input
               type="range"
@@ -88,14 +88,14 @@ export function SubKaraokeSettingsAccordion({
               step={2}
               value={settings.fontSize}
               onChange={(e) => update('fontSize', Number(e.target.value))}
-              className="h-10 accent-sky-400 cursor-pointer"
+              className="h-10 accent-white cursor-pointer"
             />
           </label>
 
           {/* Karaoke Tag Style */}
-          <div className="flex flex-col gap-1.5 text-xs text-slate-300">
-            <span className="font-medium text-slate-400">نمط وسم الكاريوكي</span>
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/80 border border-white/10">
+          <div className="flex flex-col gap-1.5 text-xs text-neutral-300">
+            <span className="font-medium text-neutral-400">نمط وسم الكاريوكي</span>
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#050507] border border-white/12">
               {(
                 [
                   { id: 'kf', label: '\\kf تدرّج ناعم' },
@@ -106,10 +106,10 @@ export function SubKaraokeSettingsAccordion({
                   key={opt.id}
                   type="button"
                   onClick={() => update('tagStyle', opt.id)}
-                  className={`h-8 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`h-8 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     settings.tagStyle === opt.id
-                      ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
+                      : 'bg-[#111113] text-neutral-300 border border-white/15 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -119,9 +119,9 @@ export function SubKaraokeSettingsAccordion({
           </div>
 
           {/* Position */}
-          <div className="flex flex-col gap-1.5 text-xs text-slate-300">
-            <span className="font-medium text-slate-400">موضع الترجمة</span>
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10">
+          <div className="flex flex-col gap-1.5 text-xs text-neutral-300">
+            <span className="font-medium text-neutral-400">موضع الترجمة</span>
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#050507] border border-white/12">
               {(
                 [
                   { id: 'bottom', label: 'أسفل' },
@@ -133,10 +133,10 @@ export function SubKaraokeSettingsAccordion({
                   key={pos.id}
                   type="button"
                   onClick={() => update('position', pos.id)}
-                  className={`h-8 rounded-lg text-xs font-medium transition-colors ${
+                  className={`h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     settings.position === pos.id
-                      ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
+                      : 'bg-[#111113] text-neutral-300 border border-white/15 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   {pos.label}
@@ -147,7 +147,7 @@ export function SubKaraokeSettingsAccordion({
 
           {/* Colors */}
           <div className="flex items-center gap-3 sm:col-span-2">
-            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-white/10 px-3 py-2 text-xs text-slate-300">
+            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-[#050507] border border-white/15 px-3 py-2 text-xs text-neutral-300">
               <span>النص الأساسي</span>
               <input
                 type="color"
@@ -156,7 +156,7 @@ export function SubKaraokeSettingsAccordion({
                 className="w-7 h-7 rounded bg-transparent border-0 cursor-pointer"
               />
             </label>
-            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-white/10 px-3 py-2 text-xs text-slate-300">
+            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-[#050507] border border-white/15 px-3 py-2 text-xs text-neutral-300">
               <span>لون التمييز</span>
               <input
                 type="color"
@@ -165,7 +165,7 @@ export function SubKaraokeSettingsAccordion({
                 className="w-7 h-7 rounded bg-transparent border-0 cursor-pointer"
               />
             </label>
-            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-slate-950/70 border border-white/10 px-3 py-2 text-xs text-slate-300">
+            <label className="flex-1 flex items-center justify-between gap-2 rounded-xl bg-[#050507] border border-white/15 px-3 py-2 text-xs text-neutral-300">
               <span>الحد الخارجي</span>
               <input
                 type="color"
@@ -177,17 +177,17 @@ export function SubKaraokeSettingsAccordion({
           </div>
 
           {/* Timing Offset Nudge */}
-          <div className="sm:col-span-2 flex flex-col gap-1.5 text-xs text-slate-300">
+          <div className="sm:col-span-2 flex flex-col gap-1.5 text-xs text-neutral-300">
             <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-400">إزاحة التوقيت الدقيقة (Offset)</span>
+              <span className="font-medium text-neutral-400">إزاحة التوقيت الدقيقة (Offset)</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono tabular-nums text-sky-300" dir="ltr">
+                <span className="font-mono tabular-nums text-white" dir="ltr">
                   {settings.offsetMs >= 0 ? `+${settings.offsetMs} ms` : `${settings.offsetMs} ms`}
                 </span>
                 <button
                   type="button"
                   onClick={() => onChange({ ...DEFAULT_KARAOKE_SETTINGS })}
-                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] text-neutral-400 hover:text-white transition-colors cursor-pointer"
                   title="استعادة الإعدادات الافتراضية"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -199,7 +199,7 @@ export function SubKaraokeSettingsAccordion({
               <button
                 type="button"
                 onClick={() => update('offsetMs', Math.max(-2000, settings.offsetMs - 50))}
-                className="px-2.5 h-9 rounded-lg bg-slate-950/80 border border-white/10 text-slate-300 hover:text-white font-mono text-xs tabular-nums"
+                className="px-2.5 h-9 rounded-lg bg-[#111113] border border-white/15 hover:bg-white/10 hover:border-white/30 text-white font-mono text-xs tabular-nums cursor-pointer"
                 dir="ltr"
               >
                 -50ms
@@ -211,12 +211,12 @@ export function SubKaraokeSettingsAccordion({
                 step={10}
                 value={settings.offsetMs}
                 onChange={(e) => update('offsetMs', Number(e.target.value))}
-                className="flex-1 accent-sky-400 cursor-pointer"
+                className="flex-1 accent-white cursor-pointer"
               />
               <button
                 type="button"
                 onClick={() => update('offsetMs', Math.min(2000, settings.offsetMs + 50))}
-                className="px-2.5 h-9 rounded-lg bg-slate-950/80 border border-white/10 text-slate-300 hover:text-white font-mono text-xs tabular-nums"
+                className="px-2.5 h-9 rounded-lg bg-[#111113] border border-white/15 hover:bg-white/10 hover:border-white/30 text-white font-mono text-xs tabular-nums cursor-pointer"
                 dir="ltr"
               >
                 +50ms

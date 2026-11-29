@@ -85,6 +85,7 @@ export type PoetPortraitSource =
 export interface WikiPoetInfo {
   thumbnail: string | null;
   aiPortraitUrl?: string | null;
+  aiPortraitCached?: boolean;
   portraitSource?: PoetPortraitSource;
   isPortrait?: boolean;
   extract: string | null;

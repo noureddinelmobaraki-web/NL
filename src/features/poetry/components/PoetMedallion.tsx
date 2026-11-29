@@ -215,7 +215,7 @@ export function PoetMedallion({
           <img
             src={portraitUrl!}
             alt={name}
-            loading={size === 'card' ? 'lazy' : 'eager'}
+            loading="eager"
             decoding="async"
             referrerPolicy="no-referrer"
             onLoad={handleImageLoad}

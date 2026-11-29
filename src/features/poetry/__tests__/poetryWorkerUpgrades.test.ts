@@ -36,6 +36,13 @@ interface WorkerPoetryHelpers {
     speakers?: Array<{ name: string; voice: string }>;
     turns?: Array<{ speaker: string; text: string }>;
   }) => Record<string, unknown>;
+  handleWikiPoetSummary: (reqUrl: URL, env: Record<string, unknown>, workerOrigin: string) => Promise<Response>;
+  handlePoetPortraitsBatchCached: (reqUrl: URL, env: Record<string, unknown>) => Promise<Response>;
+  doesItemMatchEra: (item: Record<string, unknown>, eraId: string, eraName: string) => boolean;
+  handleFilteredPoetryPoets: (reqUrl: URL, env: Record<string, unknown>) => Promise<Response>;
+  handleFilteredPoetryPoems: (reqUrl: URL, env: Record<string, unknown>) => Promise<Response>;
+  CANONICAL_MUALLAQAT_POETS: Array<{ id: string; name: string }>;
+  CANONICAL_MUALLAQAT_POEMS: Array<{ id: string; title: string; poet_name: string }>;
 }
 
 let worker: WorkerPoetryHelpers;
@@ -332,6 +339,97 @@ describe('Cloudflare Worker — Arabic Poetry Hub Upgrades', () => {
         outputs: [{ type: 'audio', data: btoa('RIFFtiny') }],
       });
       expect(tooSmall).toBeNull();
+    });
+  });
+
+  describe('Fix 1 — Fast R2 Portrait Cache Detection (handlePoetPortraitsBatchCached)', () => {
+    it('checks PORTRAITS_BUCKET.head in parallel and reports cached status per poet key', async () => {
+      const storedKeys = new Set([
+        'portraits/poets/v2/poet-101.jpg',
+        'portraits/poets/v2/poet-202.jpg',
+      ]);
+      const mockEnv = {
+        PORTRAITS_BUCKET: {
+          head: async (r2Key: string) => (storedKeys.has(r2Key) ? { key: r2Key, size: 18400 } : null),
+        },
+      };
+
+      const reqUrl = new URL('https://nl.worker/poetry/portraits/cached?keys=poet-101,poet-202,poet-999');
+      const res = await worker.handlePoetPortraitsBatchCached(reqUrl, mockEnv);
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as { data: Record<string, boolean> };
+
+      expect(json.data['poet-101']).toBe(true);
+      expect(json.data['poet-202']).toBe(true);
+      expect(json.data['poet-999']).toBe(false);
+    });
+  });
+
+  describe('Fix 2 — Canonical Mu\'allaqat & Accurate Era / Country Filtering', () => {
+    it('returns the 10 canonical Mu\'allaqat poets and 10 canonical Mu\'allaqat poems when era_id=muallaqat', async () => {
+      const poetsUrl = new URL('https://nl.worker/poetry/poets?era_id=muallaqat&era_name=%D8%A7%D9%84%D9%85%D8%B9%D9%84%D9%82%D8%A7%D8%AA');
+      const poetsRes = await worker.handleFilteredPoetryPoets(poetsUrl, {});
+      const poetsJson = (await poetsRes.json()) as { data: Array<{ id: string; name: string }> };
+
+      expect(poetsJson.data).toHaveLength(10);
+      expect(poetsJson.data[0].name).toBe('امرؤ القيس');
+      expect(poetsJson.data.map((p) => p.name)).toContain('عنترة بن شداد');
+      expect(poetsJson.data.map((p) => p.name)).toContain('زهير بن أبي سلمى');
+
+      const poemsUrl = new URL('https://nl.worker/poetry/poems?era_id=muallaqat&era_name=%D8%A7%D9%84%D9%85%D8%B9%D9%84%D9%82%D8%A7%D8%AA');
+      const poemsRes = await worker.handleFilteredPoetryPoems(poemsUrl, {});
+      const poemsJson = (await poemsRes.json()) as { data: Array<{ id: string; title: string; poet_name: string }> };
+
+      expect(poemsJson.data).toHaveLength(10);
+      expect(poemsJson.data[0].title).toContain('قفا نبك من ذكرى حبيب ومنزل');
+      expect(poemsJson.data[0].poet_name).toBe('امرؤ القيس');
+    });
+
+    it('strictly verifies era/country matching and rejects unfiltered Pre-Islamic items when another era or country is selected', async () => {
+      const preIslamicPoet = {
+        id: '1',
+        name: 'الأفوه الأودي',
+        era_id: '1',
+        era_name: 'قبل الإسلام',
+        era: { id: '1', name: 'قبل الإسلام' },
+      };
+      const abbasidPoet = {
+        id: '2',
+        name: 'المتنبي',
+        era_id: '4',
+        era_name: 'العصر العباسي',
+        era: { id: '4', name: 'العصر العباسي' },
+      };
+      const egyptPoet = {
+        id: '3',
+        name: 'أحمد شوقي',
+        era_id: '15',
+        era_name: 'مصر',
+        era: { id: '15', name: 'مصر' },
+      };
+
+      expect(worker.doesItemMatchEra(preIslamicPoet, '4', 'العصر العباسي')).toBe(false);
+      expect(worker.doesItemMatchEra(preIslamicPoet, '15', 'مصر')).toBe(false);
+      expect(worker.doesItemMatchEra(abbasidPoet, '4', 'العصر العباسي')).toBe(true);
+      expect(worker.doesItemMatchEra(egyptPoet, '15', 'مصر')).toBe(true);
+
+      // Even without ALDIWAN_KEY, selecting مصر or العصر العباسي or المغرب returns authentic era/country poets & poems (never Pre-Islamic)
+      const egyptPoetsRes = await worker.handleFilteredPoetryPoets(
+        new URL('https://nl.worker/poetry/poets?era_id=15&era_name=%D9%85%D8%B5%D8%B1'),
+        {},
+      );
+      const egyptPoetsJson = (await egyptPoetsRes.json()) as { data: Array<{ name: string; era_name?: string }> };
+      expect(egyptPoetsJson.data.length).toBeGreaterThan(0);
+      expect(egyptPoetsJson.data.map((p) => p.name)).toContain('أحمد شوقي');
+      expect(egyptPoetsJson.data.map((p) => p.name)).not.toContain('الأفوه الأودي');
+
+      const abbasidPoemsRes = await worker.handleFilteredPoetryPoems(
+        new URL('https://nl.worker/poetry/poems?era_id=4&era_name=%D8%A7%D9%84%D8%B9%D8%B5%D8%B1+%D8%A7%D9%84%D8%B9%D8%A8%D8%A7%D8%B3%D9%8A'),
+        {},
+      );
+      const abbasidPoemsJson = (await abbasidPoemsRes.json()) as { data: Array<{ title: string; poet_name: string }> };
+      expect(abbasidPoemsJson.data.length).toBeGreaterThan(0);
+      expect(abbasidPoemsJson.data.map((p) => p.poet_name)).toContain('المتنبي');
     });
   });
 });

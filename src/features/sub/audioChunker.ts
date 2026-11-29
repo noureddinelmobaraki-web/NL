@@ -22,6 +22,8 @@ import type {
 
 export const WORKER_STUDIO_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev';
 export const DIRECT_UPLOAD_MAX_BYTES = 18 * 1024 * 1024; // 18 MB
+export const BYPASS_DIRECT_UPLOAD_MAX_BYTES = 24 * 1024 * 1024; // 24 MB
+export const BYPASS_WAV_CHUNK_MAX_BYTES = 23 * 1024 * 1024; // 23 MB
 const TARGET_SAMPLE_RATE = 16000;
 export const MP3_BITRATE_KBPS = 128;
 const MP3_FRAME_SAMPLES = 1152;
@@ -61,17 +63,22 @@ export interface TranscribeAudioResult {
 }
 
 /**
- * Returns true if the uploaded file is already a high-efficiency audio container
- * (.mp3, .m4a, .ogg, .flac) and <= 18 MB when using `fast` or `accurate` tiers,
- * so it can be uploaded directly without any re-encoding or quality loss.
+ * Returns true if the uploaded file can be sent directly without re-encoding:
+ * - When `bypassCompression === true`: ANY file <= 24 MB is sent as-is in its original format.
+ * - Otherwise: high-efficiency containers (.mp3, .m4a, .ogg, .flac) <= 18 MB on `fast`/`accurate` tiers.
  */
 export function canDirectUploadAudioFile(
   file: Pick<File, 'name' | 'type' | 'size'>,
   tier: SubEngineTier = 'fast',
   groqAvailable = true,
+  bypassCompression = false,
 ): boolean {
+  if (!file || file.size <= 0) return false;
+  if (bypassCompression) {
+    return file.size <= BYPASS_DIRECT_UPLOAD_MAX_BYTES;
+  }
   if (tier === 'alt' || !groqAvailable) return false;
-  if (!file || file.size <= 0 || file.size > DIRECT_UPLOAD_MAX_BYTES) return false;
+  if (file.size > DIRECT_UPLOAD_MAX_BYTES) return false;
   const lowerName = (file.name || '').trim().toLowerCase();
   const lowerType = (file.type || '').trim().toLowerCase();
   if (/\.(mp3|m4a|ogg|flac)$/i.test(lowerName)) return true;
@@ -90,6 +97,21 @@ export function canDirectUploadAudioFile(
   return false;
 }
 
+/**
+ * Computes the maximum chunk duration (in seconds) so that a 16-bit mono PCM WAV chunk
+ * (including silence-snap window and 0.6s overlap margin) strictly stays <= `maxBytes` (23 MB).
+ */
+export function planLosslessWavChunkMaxSec(
+  sampleRate: number,
+  maxBytes = BYPASS_WAV_CHUNK_MAX_BYTES,
+): number {
+  const safeRate = Math.max(8000, sampleRate || TARGET_SAMPLE_RATE);
+  const bytesPerSec = safeRate * 2; // 16-bit mono PCM = 2 bytes/sample
+  const maxTotalSec = Math.floor((maxBytes - 44) / bytesPerSec);
+  const safetyMarginSec = Math.ceil(BOUNDARY_SNAP_WINDOW_SEC + CHUNK_OVERLAP_SEC + 1);
+  return Math.max(10, maxTotalSec - safetyMarginSec);
+}
+
 export async function fetchWhisperStatus(
   signal?: AbortSignal,
 ): Promise<WhisperStatusResponse> {
@@ -102,6 +124,59 @@ export async function fetchWhisperStatus(
     throw new Error(`تعذّر التحقق من جاهزية خادم التحليل الصوتي (HTTP ${res.status})`);
   }
   return (await res.json()) as WhisperStatusResponse;
+}
+
+/**
+ * Decodes any browser-supported audio/video file at its full native sample rate
+ * (downmixed losslessly to mono Float32 PCM without lossy compression or 16kHz downsampling).
+ */
+export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedMonoAudio> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) {
+    throw new Error('المتصفح لا يدعم Web Audio API لفك تشفير الصوت.');
+  }
+
+  let arrayBuffer: ArrayBuffer | null = await file.arrayBuffer();
+  const decodeCtx = new AudioCtx();
+  let decodedBuffer: AudioBuffer | null = null;
+
+  try {
+    decodedBuffer = await decodeCtx.decodeAudioData(arrayBuffer);
+    arrayBuffer = null;
+  } catch {
+    await decodeCtx.close().catch(() => {});
+    throw new Error(
+      'تعذّر فك تشفير الملف الصوتي في المتصفح. جرّب صيغة MP3 أو WAV أو M4A أو OGG أو MP4.',
+    );
+  } finally {
+    await decodeCtx.close().catch(() => {});
+  }
+
+  const sampleRate = decodedBuffer.sampleRate;
+  const duration = decodedBuffer.duration;
+  const length = decodedBuffer.length;
+  const numChannels = decodedBuffer.numberOfChannels;
+  const mono = new Float32Array(length);
+
+  if (numChannels === 1) {
+    mono.set(decodedBuffer.getChannelData(0));
+  } else {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const chData = decodedBuffer.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        mono[i] += chData[i] / numChannels;
+      }
+    }
+  }
+  decodedBuffer = null;
+
+  return {
+    samples: mono,
+    sampleRate,
+    duration,
+  };
 }
 
 /**
@@ -450,9 +525,12 @@ async function uploadChunkToWhisper(
 
 /**
  * Full client-side audio pipeline:
- * - If the file is already .mp3, .m4a, .ogg, or .flac and <= 18 MB (in `fast`/`accurate` tiers),
- *   uploads the original file directly without re-encoding so zero audio quality is lost!
- * - Otherwise decodes & resamples to 16kHz Mono and encodes crisp 128 kbps MP3 chunks.
+ * - When `bypassCompression === true`:
+ *   - If `file.size <= 24 MB`, sends the raw original `File` (`file.name`, `file.type`) directly to `POST /studio/whisper` without any re-encoding.
+ *   - If `file.size > 24 MB`, decodes at native sample clarity and slices into clean lossless 16-bit PCM WAV chunks (`<= 23 MB` each) with seamless timestamp stitching.
+ * - When `bypassCompression === false` (default):
+ *   - If the file is already .mp3, .m4a, .ogg, or .flac and <= 18 MB (in `fast`/`accurate` tiers), uploads the original file directly.
+ *   - Otherwise decodes & resamples to 16kHz Mono and encodes crisp 128 kbps MP3 chunks.
  * - Immediately discards PCM arrays and temporary Blobs once transcription completes.
  */
 export async function transcribeAudioFileInChunks(options: {
@@ -460,6 +538,7 @@ export async function transcribeAudioFileInChunks(options: {
   language: SubLanguage;
   lyricsHint: string;
   tier?: SubEngineTier;
+  bypassCompression?: boolean;
   providerPreference?: SubProviderPreference;
   statusHint?: WhisperStatusResponse | null;
   knownDuration?: number;
@@ -471,6 +550,7 @@ export async function transcribeAudioFileInChunks(options: {
     language,
     lyricsHint,
     tier = 'fast',
+    bypassCompression = false,
     providerPreference = 'auto',
     statusHint,
     knownDuration = 0,
@@ -495,11 +575,142 @@ export async function transcribeAudioFileInChunks(options: {
     effectiveProviderPref === 'workers_ai' ||
     (!status.groqConfigured && status.workersAiAvailable);
 
-  // Fast Path: Direct high-quality upload without re-encoding for .mp3/.m4a/.ogg/.flac <= 18 MB
-  if (!useWorkersAiSizing && canDirectUploadAudioFile(file, tier, status.groqConfigured)) {
+  // Path A: Bypass Audio Compression ON & file.size <= 24 MB -> Send raw original File directly
+  if (
+    bypassCompression &&
+    canDirectUploadAudioFile(file, tier, status.groqConfigured, true)
+  ) {
     onProgress?.({
       stage: 'decode',
-      message: '1. الملف بجودة أصلية مناسبة (<= 18MB) — يتم الإرسال المباشر دون إعادة ضغط للحفاظ على النقاء الكامل...',
+      message:
+        '1. إرسال الملف الأصلي بجودته وصيغته الكاملة مباشرة دون أي تحويل أو ضغط (<= 24 MB)...',
+      percent: 18,
+    });
+
+    onProgress?.({
+      stage: 'whisper',
+      message: '2. جاري التحليل الصوتي للملف الأصلي واستخراج التوقيت الدقيق للكلمات...',
+      chunkIndex: 1,
+      totalChunks: 1,
+      percent: 52,
+    });
+
+    const chunkPrompt = buildLyricsHintForChunk(lyricsHint, 0, 1);
+    const res = await uploadChunkToWhisper(
+      file,
+      file.name || 'original_audio.wav',
+      0,
+      language,
+      chunkPrompt,
+      effectiveProviderPref,
+      tier,
+      signal,
+    );
+
+    const words = stitchChunkWords([], res.words || [], 0);
+    const resolvedDuration =
+      (typeof res.duration === 'number' && res.duration > 0 ? res.duration : 0) ||
+      knownDuration ||
+      (words.length > 0 ? words[words.length - 1].end : 0);
+
+    onProgress?.({
+      stage: 'done',
+      message: 'اكتمل التحليل الصوتي للملف الأصلي بكامل جودته.',
+      percent: 88,
+    });
+
+    return {
+      words,
+      duration: resolvedDuration,
+      provider: res.provider || 'groq',
+      chunksProcessed: 1,
+    };
+  }
+
+  // Path B: Bypass Audio Compression ON & file.size > 24 MB -> Lossless 16-bit WAV chunks (<= 23 MB each)
+  if (bypassCompression) {
+    onProgress?.({
+      stage: 'decode',
+      message:
+        '1. الملف يتجاوز 24 MB مع تفعيل الجودة الكاملة — جاري التقطيع إلى قطع WAV غير مضغوطة (16-bit Lossless <= 23 MB)...',
+      percent: 12,
+    });
+
+    let decoded: DecodedMonoAudio | null = await decodeMonoAtNativeSampleRate(file);
+    const duration = decoded.duration;
+    const maxChunkSec = planLosslessWavChunkMaxSec(
+      decoded.sampleRate,
+      BYPASS_WAV_CHUNK_MAX_BYTES,
+    );
+
+    const plans = planSilenceSnappedChunks(decoded.samples, decoded.sampleRate, maxChunkSec);
+    let stitchedWords: WhisperWord[] = [];
+    let activeProvider: SubActiveProvider = useWorkersAiSizing ? 'workers_ai' : 'groq';
+
+    try {
+      for (let i = 0; i < plans.length; i++) {
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        const plan = plans[i];
+        onProgress?.({
+          stage: 'whisper',
+          message: `2. جاري إرسال وتحليل الجزء ${i + 1} من ${plans.length} بجودة WAV الكاملة غير المضغوطة...`,
+          chunkIndex: i + 1,
+          totalChunks: plans.length,
+          percent: Math.min(82, 22 + Math.round(((i + 0.5) / plans.length) * 60)),
+        });
+
+        let slice: Float32Array | null = decoded.samples.subarray(
+          plan.startSample,
+          plan.endSample,
+        );
+        let chunkBlob: Blob | null = encodeMonoPcmWavBlob(slice, decoded.sampleRate);
+        const chunkFilename = `chunk_${i}.wav`;
+        const chunkPrompt = buildLyricsHintForChunk(lyricsHint, i, plans.length);
+
+        try {
+          const res = await uploadChunkToWhisper(
+            chunkBlob,
+            chunkFilename,
+            i,
+            language,
+            chunkPrompt,
+            effectiveProviderPref,
+            tier,
+            signal,
+          );
+          activeProvider = res.provider || activeProvider;
+          stitchedWords = stitchChunkWords(stitchedWords, res.words || [], plan.startSec);
+        } finally {
+          chunkBlob = null;
+          slice = null;
+        }
+      }
+    } finally {
+      decoded = null;
+    }
+
+    onProgress?.({
+      stage: 'done',
+      message: 'اكتمل تحليل جميع القطع الصوتية بجودة WAV الأصلية غير المضغوطة.',
+      percent: 88,
+    });
+
+    return {
+      words: stitchedWords,
+      duration,
+      provider: activeProvider,
+      chunksProcessed: plans.length,
+    };
+  }
+
+  // Path C: Standard Fast Path — Direct high-quality upload for .mp3/.m4a/.ogg/.flac <= 18 MB
+  if (!useWorkersAiSizing && canDirectUploadAudioFile(file, tier, status.groqConfigured, false)) {
+    onProgress?.({
+      stage: 'decode',
+      message:
+        '1. الملف بجودة أصلية مناسبة (<= 18MB) — يتم الإرسال المباشر دون إعادة ضغط للحفاظ على النقاء الكامل...',
       percent: 18,
     });
 
@@ -543,6 +754,7 @@ export async function transcribeAudioFileInChunks(options: {
     };
   }
 
+  // Path D: Standard 16kHz Mono 128kbps MP3 chunked pipeline
   onProgress?.({
     stage: 'decode',
     message: '1. جاري فك تشفير الصوت وضغطه محلياً بجودة عالية (16kHz / 128kbps MP3)...',

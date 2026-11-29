@@ -42,6 +42,8 @@ export function loadSubDraft(): SubDraftCache | null {
         parsed.tier === 'fast' || parsed.tier === 'accurate' || parsed.tier === 'alt'
           ? parsed.tier
           : 'fast',
+      bypassCompression:
+        typeof parsed.bypassCompression === 'boolean' ? parsed.bypassCompression : false,
       settings: {
         ...DEFAULT_KARAOKE_SETTINGS,
         ...(parsed.settings || {}),
@@ -64,6 +66,7 @@ export function saveSubDraft(draft: {
   mode: SubInputMode;
   language: SubLanguage;
   tier?: SubEngineTier;
+  bypassCompression?: boolean;
   settings: KaraokeExportSettings;
   stem: string;
   lastResult: AlignedResult | null;
@@ -72,6 +75,7 @@ export function saveSubDraft(draft: {
   try {
     const payload: SubDraftCache = {
       ...draft,
+      bypassCompression: Boolean(draft.bypassCompression),
       updatedAt: new Date().toISOString(),
     };
     window.localStorage.setItem(SUB_DRAFT_STORAGE_KEY, JSON.stringify(payload));

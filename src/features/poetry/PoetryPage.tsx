@@ -14,9 +14,11 @@ import {
   Bookmark,
   BookmarkCheck,
   BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Feather,
+  Globe,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -57,6 +59,30 @@ import { PoemReaderModal } from './components/PoemReaderModal';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
+const HISTORICAL_ERA_NAME_RE =
+  /^(?:العصر|عصر|قبل\s+الإسلام|ما\s+قبل\s+الإسلام|المخضرم|صدر\s+الإسلام)/;
+
+const HISTORICAL_ERA_ORDER: readonly RegExp[] = [
+  /جاهل|قبل\s+الإسلام/,
+  /مخضرم/,
+  /إسلام|اسلام|صدر\s+الإسلام/,
+  /أموي|اموي/,
+  /عباس/,
+  /أندلس|اندلس/,
+  /فاطم/,
+  /أيوبي|ايوبي/,
+  /مملوك/,
+  /عثمان/,
+  /حديث|معاصر/,
+];
+
+function getHistoricalEraRank(name: string): number {
+  for (let i = 0; i < HISTORICAL_ERA_ORDER.length; i += 1) {
+    if (HISTORICAL_ERA_ORDER[i].test(name)) return i;
+  }
+  return 99;
+}
+
 type PoetryTab = 'poets' | 'poems' | 'quotes' | 'saved';
 
 export interface PoetryPageProps {
@@ -86,6 +112,11 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   const [selectedMeterId, setSelectedMeterId] = useState<string>('');
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
 
+  // Unified Countries Dropdown state
+  const [countriesMenuOpen, setCountriesMenuOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState('');
+  const countriesDropdownRef = useRef<HTMLDivElement | null>(null);
+
   // Directory & feed state
   const [page, setPage] = useState(1);
   const [poets, setPoets] = useState<PoetItem[]>([]);
@@ -107,6 +138,64 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   const [activePoemPreview, setActivePoemPreview] = useState<PoemItem | null>(null);
 
   const deepLinkInitializedRef = useRef(false);
+
+  // Partition eras into Historical Eras vs Countries
+  const { historicalEras, countryEras } = useMemo(() => {
+    const hist: TaxonomyItem[] = [];
+    const countries: TaxonomyItem[] = [];
+    for (const item of eras) {
+      const cleanName = item.name.trim();
+      if (!cleanName || cleanName === 'المعلقات' || item.id === 'muallaqat') continue;
+      if (HISTORICAL_ERA_NAME_RE.test(cleanName)) {
+        hist.push(item);
+      } else {
+        countries.push(item);
+      }
+    }
+    hist.sort((a, b) => getHistoricalEraRank(a.name) - getHistoricalEraRank(b.name));
+    return { historicalEras: hist, countryEras: countries };
+  }, [eras]);
+
+  const selectedCountryItem = useMemo(
+    () => countryEras.find((c) => c.id === selectedEraId) ?? null,
+    [countryEras, selectedEraId],
+  );
+
+  const selectedEraName = useMemo(() => {
+    if (!selectedEraId) return undefined;
+    if (selectedEraId === 'muallaqat') return 'المعلقات';
+    return eras.find((e) => e.id === selectedEraId)?.name;
+  }, [eras, selectedEraId]);
+
+  const filteredCountries = useMemo(() => {
+    const q = countrySearch.trim();
+    if (!q) return countryEras;
+    return countryEras.filter((c) => c.name.includes(q));
+  }, [countryEras, countrySearch]);
+
+  // Close Countries popover on outside click or Escape
+  useEffect(() => {
+    if (!countriesMenuOpen) return undefined;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (
+        countriesDropdownRef.current &&
+        !countriesDropdownRef.current.contains(e.target as Node)
+      ) {
+        setCountriesMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCountriesMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [countriesMenuOpen]);
 
   // Clean page document title while inside Poetry section
   useEffect(() => {
@@ -243,7 +332,12 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
         if (activeTab === 'poets') {
           const res = await fetchPoets(
-            { page, perPage: 24, eraId: selectedEraId || undefined },
+            {
+              page,
+              perPage: 24,
+              eraId: selectedEraId || undefined,
+              eraName: selectedEraName,
+            },
             controller.signal,
           );
           if (controller.signal.aborted) return;
@@ -256,6 +350,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               page,
               perPage: 20,
               eraId: selectedEraId || undefined,
+              eraName: selectedEraName,
               meterId: selectedMeterId || undefined,
             },
             controller.signal,
@@ -291,6 +386,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     debouncedQuery,
     page,
     selectedEraId,
+    selectedEraName,
     selectedMeterId,
     selectedPoetId,
     reloadNonce,
@@ -532,7 +628,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 })}
               </div>
 
-              {showTaxonomyBar && (eras.length > 0 || meters.length > 0) && (
+              {showTaxonomyBar && (
                 <button
                   type="button"
                   onClick={() => setShowFiltersMobile((v) => !v)}
@@ -544,46 +640,170 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               )}
             </div>
 
-            {/* Era & Meter Filter Bars */}
-            {showTaxonomyBar && (eras.length > 0 || meters.length > 0) && (
+            {/* Clean 2-Part Era + Countries Filter Bar & Meter Bar */}
+            {showTaxonomyBar && (
               <div
-                className={`space-y-2.5 ${showFiltersMobile ? 'block' : 'hidden sm:block'}`}
+                className={`space-y-2.5 overflow-visible ${showFiltersMobile ? 'block' : 'hidden sm:block'}`}
               >
-                {eras.length > 0 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-                    <span className="text-[11px] font-semibold text-stone-500 shrink-0 pl-1">
-                      العصر:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedEraId('')}
-                      className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
-                        selectedEraId === ''
-                          ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
-                          : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
-                      }`}
-                    >
-                      جميع العصور
-                    </button>
-                    {eras.map((era) => {
-                      const active = selectedEraId === era.id;
-                      return (
+                <div className="flex flex-wrap items-center gap-1.5 overflow-visible">
+                  <span className="text-[11px] font-semibold text-stone-500 shrink-0 pl-1">
+                    العصر:
+                  </span>
+
+                  {/* 1. جميع العصور */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEraId('')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                      selectedEraId === ''
+                        ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    جميع العصور
+                  </button>
+
+                  {/* 2. المعلقات */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedEraId((prev) => (prev === 'muallaqat' ? '' : 'muallaqat'))
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                      selectedEraId === 'muallaqat'
+                        ? 'bg-amber-400/22 border-amber-300/55 text-amber-200 shadow-sm shadow-amber-500/10'
+                        : 'bg-amber-400/[0.07] hover:bg-amber-400/[0.14] border-amber-300/20 text-amber-200/90'
+                    }`}
+                  >
+                    المعلقات
+                  </button>
+
+                  {/* 3. Historical Eras (Chronological) */}
+                  {historicalEras.map((era) => {
+                    const active = selectedEraId === era.id;
+                    return (
+                      <button
+                        key={era.id}
+                        type="button"
+                        onClick={() => setSelectedEraId(active ? '' : era.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                          active
+                            ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                            : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                        }`}
+                      >
+                        {era.name}
+                      </button>
+                    );
+                  })}
+
+                  {/* 4. Unified Collapsible Countries Dropdown (الدول) */}
+                  {countryEras.length > 0 && (
+                    <div ref={countriesDropdownRef} className="relative inline-block shrink-0">
+                      <div className="inline-flex items-center">
                         <button
-                          key={era.id}
                           type="button"
-                          onClick={() => setSelectedEraId(active ? '' : era.id)}
-                          className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
-                            active
-                              ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
-                              : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                          aria-expanded={countriesMenuOpen}
+                          aria-haspopup="listbox"
+                          onClick={() => {
+                            setCountriesMenuOpen((open) => !open);
+                            setCountrySearch('');
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition whitespace-nowrap border ${
+                            selectedCountryItem
+                              ? 'bg-amber-400/22 border-amber-300/55 text-amber-200'
+                              : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.11] text-stone-300 hover:text-white'
                           }`}
                         >
-                          {era.name}
+                          <Globe size={13} aria-hidden="true" />
+                          <span>
+                            {selectedCountryItem
+                              ? `الدول: ${selectedCountryItem.name}`
+                              : `الدول (${countryEras.length})`}
+                          </span>
+                          <ChevronDown
+                            size={13}
+                            className={`transition-transform duration-150 ${
+                              countriesMenuOpen ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
                         </button>
-                      );
-                    })}
-                  </div>
-                )}
+
+                        {selectedCountryItem && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedEraId('');
+                              setCountriesMenuOpen(false);
+                            }}
+                            aria-label="إلغاء تصفية الدولة"
+                            title="إلغاء تصفية الدولة"
+                            className="mr-1 h-7 w-7 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-amber-200 flex items-center justify-center cursor-pointer transition"
+                          >
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+
+                      {countriesMenuOpen && (
+                        <div
+                          role="listbox"
+                          aria-label="قائمة الدول"
+                          className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-72 sm:w-96 rounded-2xl bg-[#13101a]/95 backdrop-blur-2xl border border-amber-200/20 shadow-2xl shadow-black/80 p-3 z-50 space-y-2.5"
+                        >
+                          <div className="relative flex items-center">
+                            <Search
+                              size={13}
+                              className="absolute right-3 text-stone-400 pointer-events-none"
+                              aria-hidden="true"
+                            />
+                            <input
+                              type="search"
+                              value={countrySearch}
+                              onChange={(e) => setCountrySearch(e.target.value)}
+                              placeholder="ابحث عن دولة..."
+                              aria-label="ابحث عن دولة"
+                              className="w-full rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-8 pl-3 py-1.5 text-xs text-[#f8f4ec] placeholder:text-stone-500 outline-none"
+                            />
+                          </div>
+
+                          {filteredCountries.length === 0 ? (
+                            <p className="py-4 text-center text-xs text-stone-400">
+                              لا توجد دولة مطابقة
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-64 overflow-y-auto pr-0.5">
+                              {filteredCountries.map((country) => {
+                                const isSelected = selectedEraId === country.id;
+                                return (
+                                  <button
+                                    key={country.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    onClick={() => {
+                                      setSelectedEraId(isSelected ? '' : country.id);
+                                      setCountriesMenuOpen(false);
+                                    }}
+                                    className={`px-2.5 py-2 rounded-xl text-xs font-medium text-right cursor-pointer transition truncate border ${
+                                      isSelected
+                                        ? 'bg-amber-400/22 border-amber-300/50 text-amber-200 font-semibold'
+                                        : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.06] text-stone-300 hover:text-white'
+                                    }`}
+                                  >
+                                    {country.name}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {activeTab === 'poems' && meters.length > 0 && (
                   <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">

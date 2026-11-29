@@ -410,23 +410,23 @@ export function SubTimingInspector({
 
   return (
     <section
-      className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl overflow-hidden"
+      className="rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] overflow-hidden"
       aria-label="فاحص وتعديل توقيت الكلمات المتزامن"
     >
       {/* Header */}
-      <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-4 border-b border-white/12 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Clock className="w-4 h-4 text-sky-400 shrink-0" />
+          <Clock className="w-4 h-4 text-white shrink-0" />
           <h3 className="text-sm font-bold text-white">
             المحرر التفاعلي المتزامن لتوقيت الكلمات
           </h3>
           {isDirty && (
-            <span className="text-xs font-semibold text-amber-300">
+            <span className="text-xs font-semibold text-neutral-300">
               · توجد تعديلات غير مُصدّرة بعد
             </span>
           )}
         </div>
-        <span className="text-xs text-slate-400">
+        <span className="text-xs text-neutral-400">
           اضغط على أي كلمة للانتقال الفوري وتعديل النص أو البداية والنهاية محلياً في المتصفح
         </span>
       </div>
@@ -457,9 +457,9 @@ export function SubTimingInspector({
 
       {/* Selected Word Inline Editor Bar */}
       {editing && (
-        <div className="px-4 sm:px-5 py-3.5 bg-sky-500/10 border-b border-sky-400/25 flex flex-col gap-2.5">
+        <div className="px-4 sm:px-5 py-3.5 bg-[#0c0c0e] border-b border-white/15 flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-xs font-semibold text-sky-300 shrink-0">
+            <span className="text-xs font-semibold text-white shrink-0">
               تعديل الكلمة (سطر {editing.lineIdx + 1}):
             </span>
 
@@ -469,16 +469,16 @@ export function SubTimingInspector({
               onChange={(e) => setEditing({ ...editing, word: e.target.value })}
               dir="auto"
               aria-label="نص الكلمة"
-              className="h-8 px-3 rounded-lg bg-slate-950/90 border border-white/15 text-sm text-white min-w-[120px] focus:outline-none focus:border-sky-400"
+              className="h-8 px-3 rounded-lg bg-[#050507] border border-white/15 text-sm text-white min-w-[120px] focus:outline-none focus:border-white/60"
             />
 
             {/* Start Time + Nudge */}
             <div className="inline-flex items-center gap-1" dir="ltr">
-              <span className="text-[11px] text-slate-300">Start</span>
+              <span className="text-[11px] text-neutral-300">Start</span>
               <button
                 type="button"
                 onClick={() => nudgeSelectedTime('start', -0.05)}
-                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                className="h-8 px-1.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-[11px] font-mono text-white cursor-pointer"
                 title="-50ms"
               >
                 -50
@@ -490,12 +490,12 @@ export function SubTimingInspector({
                 value={editing.start}
                 onChange={(e) => setEditing({ ...editing, start: e.target.value })}
                 aria-label="بداية الكلمة بالثواني"
-                className="w-20 h-8 px-2 rounded-md bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
+                className="w-20 h-8 px-2 rounded-md bg-[#050507] border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-white/60"
               />
               <button
                 type="button"
                 onClick={() => nudgeSelectedTime('start', 0.05)}
-                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                className="h-8 px-1.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-[11px] font-mono text-white cursor-pointer"
                 title="+50ms"
               >
                 +50
@@ -504,11 +504,11 @@ export function SubTimingInspector({
 
             {/* End Time + Nudge */}
             <div className="inline-flex items-center gap-1" dir="ltr">
-              <span className="text-[11px] text-slate-300">End</span>
+              <span className="text-[11px] text-neutral-300">End</span>
               <button
                 type="button"
                 onClick={() => nudgeSelectedTime('end', -0.05)}
-                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                className="h-8 px-1.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-[11px] font-mono text-white cursor-pointer"
                 title="-50ms"
               >
                 -50
@@ -520,12 +520,12 @@ export function SubTimingInspector({
                 value={editing.end}
                 onChange={(e) => setEditing({ ...editing, end: e.target.value })}
                 aria-label="نهاية الكلمة بالثواني"
-                className="w-20 h-8 px-2 rounded-md bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
+                className="w-20 h-8 px-2 rounded-md bg-[#050507] border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-white/60"
               />
               <button
                 type="button"
                 onClick={() => nudgeSelectedTime('end', 0.05)}
-                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                className="h-8 px-1.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-[11px] font-mono text-white cursor-pointer"
                 title="+50ms"
               >
                 +50
@@ -535,7 +535,7 @@ export function SubTimingInspector({
             <button
               type="button"
               onClick={() => applyEditedWordValues(editing, true)}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs cursor-pointer"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-white hover:bg-neutral-200 text-black font-semibold text-xs cursor-pointer shadow-[0_6px_24px_rgba(0,0,0,0.9)]"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>حفظ</span>
@@ -549,7 +549,7 @@ export function SubTimingInspector({
                 <button
                   type="button"
                   onClick={() => snapSelectedToPlayhead('start')}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-sky-400/35 text-sky-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-white cursor-pointer"
                 >
                   <Crosshair className="w-3.5 h-3.5" />
                   <span>تعيين البداية للوقت الحالي</span>
@@ -557,7 +557,7 @@ export function SubTimingInspector({
                 <button
                   type="button"
                   onClick={() => snapSelectedToPlayhead('end')}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-sky-400/35 text-sky-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-white cursor-pointer"
                 >
                   <Crosshair className="w-3.5 h-3.5" />
                   <span>تعيين النهاية للوقت الحالي</span>
@@ -568,7 +568,7 @@ export function SubTimingInspector({
             <button
               type="button"
               onClick={handleAddWordAfterSelected}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-white cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة كلمة بعدها</span>
@@ -577,7 +577,7 @@ export function SubTimingInspector({
             <button
               type="button"
               onClick={handleDeleteSelectedWord}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-neutral-300 hover:text-white cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>حذف الكلمة</span>
@@ -586,7 +586,7 @@ export function SubTimingInspector({
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="h-7 px-2.5 rounded-md bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 cursor-pointer mr-auto"
+              className="h-7 px-2.5 rounded-md bg-[#111113] hover:bg-white/10 border border-white/15 text-neutral-400 hover:text-white cursor-pointer mr-auto"
             >
               إغلاق المحرر
             </button>
@@ -613,24 +613,24 @@ export function SubTimingInspector({
               }}
               className={`px-5 py-3.5 flex flex-col gap-2.5 transition-colors ${
                 isLineActive
-                  ? 'bg-sky-500/[0.11]'
+                  ? 'bg-white/[0.08]'
                   : isLineSelected
-                    ? 'bg-white/[0.03]'
+                    ? 'bg-white/[0.04]'
                     : 'hover:bg-white/[0.02]'
               }`}
             >
-              <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
+              <div className="flex items-center justify-between gap-3 text-xs text-neutral-400">
                 <button
                   type="button"
                   onClick={() => {
                     if (line.words.length > 0) openEditor(lIdx, 0, false);
                     seekAudioTo(line.start, true);
                   }}
-                  className="inline-flex items-center gap-2 font-mono tabular-nums hover:text-sky-300 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 font-mono tabular-nums hover:text-white transition-colors cursor-pointer"
                   dir="ltr"
                   title="اضغط للاستماع من بداية هذا السطر"
                 >
-                  <span className={isLineActive ? 'text-sky-300 font-bold' : 'text-slate-500'}>
+                  <span className={isLineActive ? 'text-white font-bold' : 'text-neutral-500'}>
                     #{lIdx + 1}
                   </span>
                   <span>
@@ -645,7 +645,7 @@ export function SubTimingInspector({
                       if (line.words.length > 0) openEditor(lIdx, 0, false);
                       seekAudioTo(line.start, true);
                     }}
-                    className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs text-neutral-300 hover:text-white transition-colors cursor-pointer"
                   >
                     <Play className="w-3 h-3" />
                     <span>تشغيل السطر</span>
@@ -665,20 +665,20 @@ export function SubTimingInspector({
                       onClick={() => openEditor(lIdx, wIdx, true)}
                       className={`group inline-flex flex-col items-start px-2.5 py-1.5 rounded-lg border text-right transition-colors cursor-pointer ${
                         isActiveWord
-                          ? 'bg-sky-400 border-sky-300 text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
+                          ? 'bg-white border-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
                           : isSelected
-                            ? 'bg-sky-500/25 border-sky-400 text-white'
+                            ? 'bg-white/15 border-white text-white'
                             : w.matched
-                              ? 'bg-slate-950/75 border-white/10 hover:border-sky-400/50 text-slate-100'
-                              : 'bg-amber-500/10 border-amber-400/30 hover:border-amber-300/60 text-amber-100'
+                              ? 'bg-[#050507] border-white/12 hover:border-white/40 text-white'
+                              : 'bg-[#111113] border-white/25 border-dashed hover:border-white/50 text-neutral-300'
                       }`}
                     >
                       <span className="text-sm font-medium leading-tight">{w.word}</span>
                       <span
                         className={`text-[10px] font-mono tabular-nums mt-0.5 ${
                           isActiveWord
-                            ? 'text-slate-900 font-semibold'
-                            : 'text-slate-400 group-hover:text-sky-300'
+                            ? 'text-neutral-900 font-semibold'
+                            : 'text-neutral-400 group-hover:text-white'
                         }`}
                         dir="ltr"
                       >

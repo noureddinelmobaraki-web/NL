@@ -283,12 +283,21 @@
 
       const combined = new MediaStream(tracks);
       const mimeTypes = [
-        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4;codecs="avc1.640028,mp4a.40.2"',
+        'video/mp4;codecs="avc1.4d401f,mp4a.40.2"',
+        'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
+        'video/mp4;codecs=avc1,mp4a',
+        'video/mp4;codecs=h264,aac',
+        'video/mp4;codecs=avc1',
+        'video/mp4;codecs=vp9,opus',
+        'video/mp4',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
         'video/webm'
       ];
       const chosenMime = mimeTypes.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+      const isMp4 = chosenMime.startsWith('video/mp4');
+      const containerLabel = isMp4 ? 'MP4' : 'WebM';
       const recorder = new MediaRecorder(
         combined,
         chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: hw.recommendedBitrate } : undefined
@@ -315,7 +324,7 @@
         job.current_fps = fps;
         job.frame = Math.round(elapsed * fps);
         job.total_frames = Math.round(totalDur * fps);
-        job.stage = 'جاري الرندرة (' + (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') + ' • ' + elapsed.toFixed(1) + 's / ' + totalDur.toFixed(1) + 's)...';
+        job.stage = 'جاري الرندرة بصيغة ' + containerLabel + ' (' + (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') + ' • ' + elapsed.toFixed(1) + 's / ' + totalDur.toFixed(1) + 's)...';
         if (elapsed >= totalDur) break;
         await new Promise(r => setTimeout(r, 150));
       }
@@ -324,8 +333,8 @@
       if (recorder.state !== 'inactive') recorder.stop();
       await donePromise;
 
-      const ext = chosenMime.includes('mp4') ? 'mp4' : 'webm';
-      const outBlob = new Blob(chunks, { type: chosenMime || 'video/webm' });
+      const ext = isMp4 ? 'mp4' : 'webm';
+      const outBlob = new Blob(chunks, { type: chosenMime || (isMp4 ? 'video/mp4' : 'video/webm') });
       const outUrl = URL.createObjectURL(outBlob);
       const fname = 'NL_Editorial_Cinema_' + Date.now() + '.' + ext;
 
@@ -346,7 +355,7 @@
 
       job.status = 'done';
       job.pct = 100;
-      job.stage = 'اكتملت الرندرة في متصفحك وتم تحميل الفيديو بنجاح!';
+      job.stage = 'اكتملت الرندرة في متصفحك بصيغة ' + containerLabel + ' وتم تحميل الفيديو بنجاح!';
       job.output = outUrl;
       job.files = [outUrl];
       job.download_name = fname;

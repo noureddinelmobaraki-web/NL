@@ -17,9 +17,13 @@ import {
   enqueueAiPortraitLoad,
   fetchPoetWikiInfo,
   fetchPoetryMuseumPool,
+  getCachedPoetPortraitUrl,
   isAiPortraitVerified,
+  markAiPortraitVerified,
   pickUniqueMuseumFallback,
   releasePoetPortraitClaim,
+  removeCachedPoetPortraitUrl,
+  setCachedPoetPortraitUrl,
 } from '../services/poetryApiClient';
 import {
   getPoetPortraitOverride,
@@ -49,6 +53,24 @@ export interface UsePoetPortraitResult {
   clearForcedPortrait: () => void;
 }
 
+function resolveInitialTier0Portrait(poetKey: string): {
+  url: string | null;
+  source: PoetPortraitSource;
+} {
+  if (!poetKey) return { url: null, source: 'medallion' };
+  const adminUrl = getPoetPortraitOverride(poetKey);
+  if (adminUrl) {
+    const claimed = claimUniquePoetPortrait(poetKey, adminUrl);
+    if (claimed) return { url: claimed, source: 'admin' };
+  }
+  const cached = getCachedPoetPortraitUrl(poetKey);
+  if (cached) {
+    const claimed = claimUniquePoetPortrait(poetKey, cached.url);
+    if (claimed) return { url: claimed, source: cached.source };
+  }
+  return { url: null, source: 'medallion' };
+}
+
 export function usePoetPortrait({
   poetId,
   poetName,
@@ -61,8 +83,12 @@ export function usePoetPortrait({
 
   const [wiki, setWiki] = useState<WikiPoetInfo | null>(initialWiki);
   const [overrideTick, setOverrideTick] = useState(0);
-  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
-  const [resolvedSource, setResolvedSource] = useState<PoetPortraitSource>('medallion');
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(() => {
+    return resolveInitialTier0Portrait(poetKey).url;
+  });
+  const [resolvedSource, setResolvedSource] = useState<PoetPortraitSource>(() => {
+    return resolveInitialTier0Portrait(poetKey).source;
+  });
   const [isGenerating, setIsGenerating] = useState(false);
   const [forcedPortrait, setForcedPortrait] = useState<{
     key: string;
@@ -72,6 +98,11 @@ export function usePoetPortrait({
 
   useEffect(() => {
     setWiki(initialWiki);
+    const tier0 = resolveInitialTier0Portrait(poetKey);
+    if (tier0.url) {
+      setResolvedUrl(tier0.url);
+      setResolvedSource(tier0.source);
+    }
   }, [poetKey, initialWiki]);
 
   // Subscribe to session-wide admin override updates (zero extra Supabase queries)
@@ -90,6 +121,10 @@ export function usePoetPortrait({
       if (!poetKey) return;
       releasePoetPortraitClaim(poetKey);
       claimUniquePoetPortrait(poetKey, url);
+      setCachedPoetPortraitUrl(poetKey, url, source);
+      if (source === 'ai') {
+        markAiPortraitVerified(url);
+      }
       setForcedPortrait({ key: poetKey, url, source });
       setResolvedUrl(url);
       setResolvedSource(source);
@@ -101,6 +136,7 @@ export function usePoetPortrait({
   const clearForcedPortrait = useCallback(() => {
     if (poetKey) {
       releasePoetPortraitClaim(poetKey);
+      removeCachedPoetPortraitUrl(poetKey);
     }
     setForcedPortrait(null);
   }, [poetKey]);
@@ -139,9 +175,9 @@ export function usePoetPortrait({
     };
   }, [enabled, poetId, poetName, eraName, wiki]);
 
-  // 5-Tier Portrait Resolution Engine
+  // 5-Tier Portrait Resolution Engine (with Instant Tier 0 & R2 Queue Bypass)
   useEffect(() => {
-    if (!enabled || !poetKey) return undefined;
+    if (!poetKey) return undefined;
 
     // Tier 1: Admin Override always takes highest priority
     const currentAdminOverride = getPoetPortraitOverride(poetKey);
@@ -162,8 +198,18 @@ export function usePoetPortrait({
       return undefined;
     }
 
-    // Wait for wiki lookup before descending tiers 2..5
-    if (!wiki) {
+    // Instant Tier 0: If cached in localStorage (`nl_poet_portrait_url_cache_v2`), display on frame 1
+    // even before `enabled` or `wiki` finishes resolving!
+    const cachedTier0 = getCachedPoetPortraitUrl(poetKey);
+    if (cachedTier0 && !wiki) {
+      const claimedTier0 = claimUniquePoetPortrait(poetKey, cachedTier0.url);
+      if (claimedTier0) {
+        setResolvedUrl(claimedTier0);
+        setResolvedSource(cachedTier0.source);
+      }
+    }
+
+    if (!enabled || !wiki) {
       return undefined;
     }
 
@@ -177,8 +223,29 @@ export function usePoetPortrait({
           wiki.portraitSource === 'wiki'
             ? wiki.portraitSource
             : 'wiki';
+        setCachedPoetPortraitUrl(poetKey, uniqueReal, src);
         setResolvedUrl(uniqueReal);
         setResolvedSource(src);
+        setIsGenerating(false);
+        return undefined;
+      }
+    }
+
+    const aiUrl = wiki.aiPortraitUrl;
+    const isCachedInR2OrVerified =
+      Boolean(aiUrl) &&
+      (wiki.aiPortraitCached === true ||
+        isAiPortraitVerified(aiUrl) ||
+        (cachedTier0?.source === 'ai' && cachedTier0.url === aiUrl));
+
+    // Fast-Path Bypass for Cached R2 Portraits: skip dwellMs AND skip enqueueAiPortraitLoad completely!
+    if (aiUrl && isCachedInR2OrVerified) {
+      markAiPortraitVerified(aiUrl);
+      const claimedAi = claimUniquePoetPortrait(poetKey, aiUrl);
+      if (claimedAi) {
+        setCachedPoetPortraitUrl(poetKey, claimedAi, 'ai');
+        setResolvedUrl(claimedAi);
+        setResolvedSource('ai');
         setIsGenerating(false);
         return undefined;
       }
@@ -189,11 +256,9 @@ export function usePoetPortrait({
     let dwellTimer: ReturnType<typeof setTimeout> | null = null;
 
     const resolveFallbackTiers = async () => {
-      // Tier 3: On-Demand AI Historical Portrait (concurrency-limited max 2)
-      const aiUrl = wiki.aiPortraitUrl;
+      // Tier 3: On-Demand AI Historical Portrait (concurrency-limited max 2 ONLY for uncached generation)
       if (aiUrl) {
-        const alreadyVerified = isAiPortraitVerified(aiUrl);
-        if (!alreadyVerified && active) {
+        if (active) {
           setIsGenerating(true);
         }
         const loadedAiUrl = await enqueueAiPortraitLoad(aiUrl, controller.signal);
@@ -203,6 +268,7 @@ export function usePoetPortrait({
         if (loadedAiUrl) {
           const claimedAi = claimUniquePoetPortrait(poetKey, loadedAiUrl);
           if (claimedAi) {
+            setCachedPoetPortraitUrl(poetKey, claimedAi, 'ai');
             setResolvedUrl(claimedAi);
             setResolvedSource('ai');
             return;
@@ -226,8 +292,8 @@ export function usePoetPortrait({
       setResolvedSource('medallion');
     };
 
-    const needsDwell =
-      dwellMs > 0 && Boolean(wiki.aiPortraitUrl) && !isAiPortraitVerified(wiki.aiPortraitUrl);
+    // Reserve dwellMs strictly for brand-new uncached AI generation
+    const needsDwell = dwellMs > 0 && Boolean(aiUrl) && !isCachedInR2OrVerified;
 
     if (needsDwell) {
       dwellTimer = setTimeout(() => {

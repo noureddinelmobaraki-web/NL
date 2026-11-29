@@ -171,4 +171,54 @@ We keep the rhythm alive tonight`;
     expect(res.stats.matchRatePct).toBe(100);
     expect(res.stats.provider).toBe('workers_ai');
   });
+
+  it('supports Bypass Audio Compression (<= 24 MB raw upload and <= 23 MB lossless WAV chunking) & local cache persistence', async () => {
+    const {
+      BYPASS_DIRECT_UPLOAD_MAX_BYTES,
+      BYPASS_WAV_CHUNK_MAX_BYTES,
+      canDirectUploadAudioFile,
+      planLosslessWavChunkMaxSec,
+    } = await import('../audioChunker');
+    const {
+      clearAllSubLocalCache,
+      loadSubDraft,
+      saveSubDraft,
+    } = await import('../subLocalCache');
+    const { DEFAULT_KARAOKE_SETTINGS } = await import('../types');
+
+    // When bypassCompression is false, WAV files or 20 MB files do NOT direct-upload
+    const wav20Mb = { name: 'master.wav', type: 'audio/wav', size: 20 * 1024 * 1024 };
+    expect(canDirectUploadAudioFile(wav20Mb, 'fast', true, false)).toBe(false);
+
+    // When bypassCompression is true, ANY file <= 24 MB (including WAV) direct-uploads as-is
+    expect(canDirectUploadAudioFile(wav20Mb, 'fast', true, true)).toBe(true);
+    const exact24Mb = { name: 'master.flac', type: 'audio/flac', size: BYPASS_DIRECT_UPLOAD_MAX_BYTES };
+    expect(canDirectUploadAudioFile(exact24Mb, 'accurate', true, true)).toBe(true);
+
+    // Files > 24 MB require lossless WAV chunking
+    const over24Mb = { name: 'long_master.wav', type: 'audio/wav', size: BYPASS_DIRECT_UPLOAD_MAX_BYTES + 1024 };
+    expect(canDirectUploadAudioFile(over24Mb, 'fast', true, true)).toBe(false);
+
+    // Verify lossless 16-bit WAV chunk duration calculation keeps chunks strictly <= 23 MB
+    const maxSec44k = planLosslessWavChunkMaxSec(44100, BYPASS_WAV_CHUNK_MAX_BYTES);
+    const maxPossibleBytes = 44 + (maxSec44k + 4) * 44100 * 2;
+    expect(maxPossibleBytes).toBeLessThanOrEqual(BYPASS_WAV_CHUNK_MAX_BYTES);
+
+    // Verify subLocalCache persists bypassCompression boolean preference
+    clearAllSubLocalCache();
+    expect(loadSubDraft()).toBeNull();
+    saveSubDraft({
+      lyrics: 'تجربة',
+      mode: 'align',
+      language: 'ar',
+      tier: 'accurate',
+      bypassCompression: true,
+      settings: DEFAULT_KARAOKE_SETTINGS,
+      stem: 'test_track',
+      lastResult: null,
+    });
+    const loaded = loadSubDraft();
+    expect(loaded?.bypassCompression).toBe(true);
+    clearAllSubLocalCache();
+  });
 });

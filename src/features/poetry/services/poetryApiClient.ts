@@ -1000,7 +1000,7 @@ export function nextRandomQuoteFromBag(
 }
 
 export async function fetchPoets(
-  params: { page?: number; perPage?: number; eraId?: string } = {},
+  params: { page?: number; perPage?: number; eraId?: string; eraName?: string } = {},
   signal?: AbortSignal,
 ): Promise<PaginatedResult<PoetItem>> {
   const page = params.page ?? 1;
@@ -1010,9 +1010,10 @@ export async function fetchPoets(
     per_page: String(perPage),
   });
   if (params.eraId) qs.set('era_id', params.eraId);
+  if (params.eraName) qs.set('era_name', params.eraName);
 
   const url = `${POETRY_API_BASE}/poets?${qs.toString()}`;
-  const raw = await fetchCachedJson<unknown>(`poets:${qs.toString()}`, url, signal);
+  const raw = await fetchCachedJson<unknown>(`poets:v2:${qs.toString()}`, url, signal);
   const items = extractArray(raw, ['data', 'poets', 'items'])
     .map(normalizePoet)
     .filter((p): p is PoetItem => p !== null);
@@ -1058,6 +1059,7 @@ export async function fetchPoems(
     page?: number;
     perPage?: number;
     eraId?: string;
+    eraName?: string;
     meterId?: string;
     rhymeId?: string;
   } = {},
@@ -1070,11 +1072,12 @@ export async function fetchPoems(
     per_page: String(perPage),
   });
   if (params.eraId) qs.set('era_id', params.eraId);
+  if (params.eraName) qs.set('era_name', params.eraName);
   if (params.meterId) qs.set('meter_id', params.meterId);
   if (params.rhymeId) qs.set('rhyme_id', params.rhymeId);
 
   const url = `${POETRY_API_BASE}/poems?${qs.toString()}`;
-  const raw = await fetchCachedJson<unknown>(`poems:${qs.toString()}`, url, signal);
+  const raw = await fetchCachedJson<unknown>(`poems:v2:${qs.toString()}`, url, signal);
   const items = extractArray(raw, ['data', 'poems', 'items'])
     .map((item) => normalizePoem(item))
     .filter((p): p is PoemItem => p !== null);
@@ -1533,6 +1536,98 @@ export function buildPoetAiPortraitUrl(params: {
   return `${POETRY_API_BASE}/poet-portrait?${qs.toString()}`;
 }
 
+/* ---------------- Persistent Tier-0 Portrait URL Cache (localStorage, max 600 entries) ---------------- */
+
+export const POET_PORTRAIT_URL_CACHE_KEY = 'nl_poet_portrait_url_cache_v2';
+const MAX_PORTRAIT_URL_CACHE_ENTRIES = 600;
+
+export interface CachedPoetPortraitEntry {
+  url: string;
+  source: PoetPortraitSource;
+}
+
+let inMemoryPortraitUrlCache: Map<string, CachedPoetPortraitEntry> | null = null;
+
+function ensurePortraitUrlCacheLoaded(): Map<string, CachedPoetPortraitEntry> {
+  if (inMemoryPortraitUrlCache) return inMemoryPortraitUrlCache;
+  inMemoryPortraitUrlCache = new Map<string, CachedPoetPortraitEntry>();
+  if (typeof window === 'undefined') return inMemoryPortraitUrlCache;
+  try {
+    const raw = window.localStorage.getItem(POET_PORTRAIT_URL_CACHE_KEY);
+    if (!raw) return inMemoryPortraitUrlCache;
+    const parsed = JSON.parse(raw) as Record<string, { url?: unknown; source?: unknown }>;
+    if (!parsed || typeof parsed !== 'object') return inMemoryPortraitUrlCache;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (
+        k &&
+        v &&
+        typeof v.url === 'string' &&
+        /^https?:\/\//i.test(v.url) &&
+        typeof v.source === 'string' &&
+        VALID_PORTRAIT_SOURCES.has(v.source as PoetPortraitSource)
+      ) {
+        inMemoryPortraitUrlCache.set(k, {
+          url: v.url.trim(),
+          source: v.source as PoetPortraitSource,
+        });
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return inMemoryPortraitUrlCache;
+}
+
+function flushPortraitUrlCacheToStorage(): void {
+  if (typeof window === 'undefined' || !inMemoryPortraitUrlCache) return;
+  try {
+    const obj: Record<string, CachedPoetPortraitEntry> = {};
+    for (const [k, v] of inMemoryPortraitUrlCache.entries()) {
+      obj[k] = v;
+    }
+    window.localStorage.setItem(POET_PORTRAIT_URL_CACHE_KEY, JSON.stringify(obj));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function getCachedPoetPortraitUrl(poetKey: string): CachedPoetPortraitEntry | null {
+  const cleanKey = poetKey.trim();
+  if (!cleanKey) return null;
+  const map = ensurePortraitUrlCacheLoaded();
+  return map.get(cleanKey) ?? null;
+}
+
+export function setCachedPoetPortraitUrl(
+  poetKey: string,
+  url: string,
+  source: PoetPortraitSource,
+): void {
+  const cleanKey = poetKey.trim();
+  const cleanUrl = url.trim();
+  if (!cleanKey || !cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return;
+  const map = ensurePortraitUrlCacheLoaded();
+  if (map.has(cleanKey)) {
+    map.delete(cleanKey);
+  } else if (map.size >= MAX_PORTRAIT_URL_CACHE_ENTRIES) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) {
+      map.delete(oldestKey);
+    }
+  }
+  map.set(cleanKey, { url: cleanUrl, source });
+  flushPortraitUrlCacheToStorage();
+}
+
+export function removeCachedPoetPortraitUrl(poetKey: string): void {
+  const cleanKey = poetKey.trim();
+  if (!cleanKey) return;
+  const map = ensurePortraitUrlCacheLoaded();
+  if (map.delete(cleanKey)) {
+    flushPortraitUrlCacheToStorage();
+  }
+}
+
 export async function fetchPoetWikiInfo(
   poetName: string,
   signal?: AbortSignal,
@@ -1543,6 +1638,7 @@ export async function fetchPoetWikiInfo(
     return {
       thumbnail: null,
       aiPortraitUrl: null,
+      aiPortraitCached: false,
       portraitSource: 'medallion',
       isPortrait: false,
       extract: null,
@@ -1561,19 +1657,38 @@ export async function fetchPoetWikiInfo(
   if (cleanId) qs.set('id', cleanId);
   if (cleanEra) qs.set('era', cleanEra);
 
-  const cacheKey = `wiki-poet-v3:${cleanId || cleanName}:${cleanEra || ''}`;
+  const poetKey = (cleanId || cleanName).trim();
+  const cacheKey = `wiki-poet-v4:${poetKey}:${cleanEra || ''}`;
   try {
     const raw = await fetchCachedJson<
-      Partial<WikiPoetInfo> & { portraitSource?: string; gender?: string | null }
+      Partial<WikiPoetInfo> & {
+        portraitSource?: string;
+        gender?: string | null;
+        aiPortraitCached?: boolean;
+      }
     >(cacheKey, `${POETRY_API_BASE}/wiki-poet?${qs.toString()}`, signal);
     const thumbnail = sanitizeWikiPortraitUrl(raw?.thumbnail);
     const aiPortraitUrl = sanitizeAiPortraitUrl(raw?.aiPortraitUrl);
+    const aiPortraitCached = Boolean(raw?.aiPortraitCached);
     const portraitSource = normalizePortraitSource(raw?.portraitSource, Boolean(thumbnail));
     const gender: 'm' | 'f' | null =
       raw?.gender === 'f' || raw?.gender === 'm' ? raw.gender : null;
+
+    if (thumbnail) {
+      const src: PoetPortraitSource =
+        portraitSource === 'wikidata' || portraitSource === 'commons' || portraitSource === 'wiki'
+          ? portraitSource
+          : 'wiki';
+      setCachedPoetPortraitUrl(poetKey, thumbnail, src);
+    } else if (aiPortraitCached && aiPortraitUrl) {
+      verifiedAiPortraits.add(aiPortraitUrl);
+      setCachedPoetPortraitUrl(poetKey, aiPortraitUrl, 'ai');
+    }
+
     return {
       thumbnail,
       aiPortraitUrl,
+      aiPortraitCached,
       portraitSource,
       isPortrait: Boolean(thumbnail) && raw?.isPortrait !== false,
       extract: typeof raw?.extract === 'string' && raw.extract ? raw.extract : null,
@@ -1585,6 +1700,7 @@ export async function fetchPoetWikiInfo(
     return {
       thumbnail: null,
       aiPortraitUrl: null,
+      aiPortraitCached: false,
       portraitSource: 'medallion',
       isPortrait: false,
       extract: null,
@@ -1749,6 +1865,13 @@ export function clearFailedAiPortrait(urlPrefix?: string): void {
 
 export function isAiPortraitVerified(url: string | null | undefined): boolean {
   return Boolean(url && verifiedAiPortraits.has(url.trim()));
+}
+
+export function markAiPortraitVerified(url: string | null | undefined): void {
+  if (url && typeof url === 'string' && url.trim()) {
+    verifiedAiPortraits.add(url.trim());
+    failedAiPortraits.delete(url.trim());
+  }
 }
 
 function drainAiPortraitQueue(): void {

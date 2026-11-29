@@ -105,6 +105,7 @@ export interface SubDraftCache {
   mode: SubInputMode;
   language: SubLanguage;
   tier?: SubEngineTier;
+  bypassCompression?: boolean;
   settings: KaraokeExportSettings;
   stem: string;
   lastResult: AlignedResult | null;
