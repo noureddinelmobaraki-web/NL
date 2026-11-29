@@ -51,6 +51,8 @@ export interface PoemItem {
 export interface PoemFull extends PoemItem {
   body: string;
   displayLayout: PoemDisplayLayout;
+  cachedAudioPresets?: string[];
+  archiveSource?: string;
 }
 
 export type PoetPortraitSource =

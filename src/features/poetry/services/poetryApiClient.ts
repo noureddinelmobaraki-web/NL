@@ -289,6 +289,18 @@ function writeSessionJson<T>(key: string, value: T): void {
   }
 }
 
+export class PoetryApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'PoetryApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function fetchCachedJson<T>(
   cacheKey: string,
   url: string,
@@ -308,7 +320,24 @@ async function fetchCachedJson<T>(
       signal,
     });
     if (!res.ok) {
-      throw new Error(`Poetry API error (${res.status})`);
+      let errCode: string | undefined;
+      let errStatus = res.status;
+      try {
+        const body = (await res.json()) as { error?: unknown; status?: unknown };
+        if (typeof body?.error === 'string' && body.error.trim()) {
+          errCode = body.error.trim();
+        }
+        if (typeof body?.status === 'number' && Number.isFinite(body.status)) {
+          errStatus = body.status;
+        }
+      } catch {
+        // Non-JSON upstream error payload
+      }
+      throw new PoetryApiError(
+        `Poetry API error (${errStatus})${errCode ? `: ${errCode}` : ''}`,
+        errStatus,
+        errCode,
+      );
     }
     const json = (await res.json()) as T;
     setCachedMemory(cacheKey, json);
@@ -955,15 +984,42 @@ export async function fetchPoems(
   return { items, page, perPage, total, lastPage, hasMore };
 }
 
+function extractCachedAudioPresets(raw: unknown): string[] {
+  const root = asRecord(raw);
+  const target = asRecord(root?.data) ?? asRecord(root?.poem) ?? null;
+  const archive = asRecord(root?._nl_archive) ?? asRecord(target?._nl_archive);
+  const presetsObj = asRecord(archive?.audioPresets);
+  if (!presetsObj) return [];
+  return Object.keys(presetsObj).filter((k) => Boolean(presetsObj[k]));
+}
+
+export function invalidateCachedPoemFullText(poemId: string): void {
+  const trimmed = poemId.trim();
+  const cleanId = encodeURIComponent(trimmed);
+  memoryCache.delete(`poem-full:${cleanId}`);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(`${POEM_STORAGE_PREFIX}${trimmed}`);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 export async function fetchPoemFullText(
   poemId: string,
   signal?: AbortSignal,
+  options?: { bypassCache?: boolean },
 ): Promise<PoemFull> {
   const trimmed = poemId.trim();
   const storageKey = `${POEM_STORAGE_PREFIX}${trimmed}`;
-  const stored = readSessionJson<PoemFull>(storageKey);
-  if (stored && stored.id && stored.body) {
-    return stored;
+  if (!options?.bypassCache) {
+    const stored = readSessionJson<PoemFull>(storageKey);
+    if (stored && stored.id && stored.body) {
+      return stored;
+    }
+  } else {
+    invalidateCachedPoemFullText(trimmed);
   }
 
   const cleanId = encodeURIComponent(trimmed);
@@ -981,16 +1037,140 @@ export async function fetchPoemFullText(
   const displayLayout = normalizeDisplayLayout(
     target.display_layout ?? target.layout ?? target.style,
   );
+  const cachedAudioPresets = extractCachedAudioPresets(raw);
+  const archiveRec = asRecord(root?._nl_archive);
+  const archiveSource = typeof archiveRec?.source === 'string' ? archiveRec.source : undefined;
 
   const full: PoemFull = {
     ...base,
     body,
     displayLayout,
+    cachedAudioPresets,
+    archiveSource,
   };
   if (full.body) {
     writeSessionJson(storageKey, full);
   }
   return full;
+}
+
+export interface AdminSavePoemPayload {
+  title?: string;
+  poetName?: string;
+  eraName?: string;
+  meterName?: string;
+  rhymeName?: string;
+  body: string;
+  displayLayout: PoemDisplayLayout;
+}
+
+/**
+ * Admin-only: persists or fixes a poem's full text directly in Cloudflare R2 (`poems/v1/${poemId}.json`)
+ * so readers and Gemini TTS work permanently even if AlDiwan's full-text quota is exhausted.
+ */
+export async function saveAdminPoemToCloudCache(
+  poemId: string,
+  payload: AdminSavePoemPayload,
+  adminEmail: string,
+): Promise<PoemFull> {
+  const trimmed = poemId.trim();
+  const cleanId = encodeURIComponent(trimmed);
+  const res = await fetch(`${POETRY_API_BASE}/poems/${cleanId}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-NL-Admin-Email': adminEmail,
+    },
+    body: JSON.stringify({
+      title: payload.title?.trim() || undefined,
+      poetName: payload.poetName?.trim() || undefined,
+      eraName: payload.eraName?.trim() || undefined,
+      meterName: payload.meterName?.trim() || undefined,
+      rhymeName: payload.rhymeName?.trim() || undefined,
+      body: payload.body,
+      displayLayout: payload.displayLayout,
+    }),
+  });
+
+  if (!res.ok) {
+    let errCode: string | undefined;
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      errCode = errJson?.error;
+    } catch {
+      // ignore non-JSON error
+    }
+    throw new PoetryApiError(
+      `Failed to save poem to R2 (${res.status})`,
+      res.status,
+      errCode,
+    );
+  }
+
+  const raw = (await res.json()) as unknown;
+  invalidateCachedPoemFullText(trimmed);
+
+  const root = asRecord(raw);
+  const target = asRecord(root?.data) ?? {};
+  const base = normalizePoem(target) ?? {
+    id: trimmed,
+    title: payload.title?.trim() || 'قصيدة',
+    poetName: payload.poetName?.trim() || 'شاعر عربي',
+  };
+  const body = extractPoemBody(target) || payload.body.trim();
+  const displayLayout = normalizeDisplayLayout(
+    target.display_layout ?? payload.displayLayout,
+  );
+  const cachedAudioPresets = extractCachedAudioPresets(raw);
+
+  const full: PoemFull = {
+    ...base,
+    id: trimmed,
+    body,
+    displayLayout,
+    cachedAudioPresets,
+    archiveSource: 'admin',
+  };
+  writeSessionJson(`${POEM_STORAGE_PREFIX}${trimmed}`, full);
+  setCachedMemory(`poem-full:${cleanId}`, raw);
+  return full;
+}
+
+/**
+ * Admin-only: removes a poem's cached JSON from Cloudflare R2 & Edge Cache.
+ */
+export async function deleteAdminPoemFromCloudCache(
+  poemId: string,
+  adminEmail: string,
+): Promise<boolean> {
+  const trimmed = poemId.trim();
+  const cleanId = encodeURIComponent(trimmed);
+  const res = await fetch(`${POETRY_API_BASE}/poems/${cleanId}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      'X-NL-Admin-Email': adminEmail,
+    },
+  });
+
+  if (!res.ok) {
+    let errCode: string | undefined;
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      errCode = errJson?.error;
+    } catch {
+      // ignore
+    }
+    throw new PoetryApiError(
+      `Failed to delete poem from R2 (${res.status})`,
+      res.status,
+      errCode,
+    );
+  }
+
+  invalidateCachedPoemFullText(trimmed);
+  return true;
 }
 
 export async function fetchQuotes(

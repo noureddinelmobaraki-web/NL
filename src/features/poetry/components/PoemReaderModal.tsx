@@ -12,24 +12,36 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Bookmark,
   BookmarkCheck,
   Check,
   Copy,
+  Edit3,
   Feather,
   ListPlus,
+  Loader2,
   RefreshCw,
+  Save,
+  Shield,
+  Trash2,
   X,
 } from 'lucide-react';
+import { isAdmin } from '../../../config/admin';
+import { useAuth } from '../../../context/AuthContext';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
 import { PoemAudioPlayer } from './PoemAudioPlayer';
 import {
+  PoetryApiError,
+  deleteAdminPoemFromCloudCache,
   fetchPoemFullText,
   parseHemistichPairs,
   parseStanzas,
+  saveAdminPoemToCloudCache,
+  type ResolvedPoemAudioPreset,
 } from '../services/poetryApiClient';
-import type { PoemFull, PoemItem } from '../types/poetry.types';
+import type { PoemDisplayLayout, PoemFull, PoemItem } from '../types/poetry.types';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 const FONT_STEPS = [17, 19, 21, 24, 27] as const;
@@ -51,6 +63,9 @@ export function PoemReaderModal({
   onOpenPoet,
   onClose,
 }: PoemReaderModalProps) {
+  const { user } = useAuth();
+  const canAdmin = isAdmin(user?.email);
+
   const [poem, setPoem] = useState<PoemFull | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,14 +73,40 @@ export function PoemReaderModal({
   const [copied, setCopied] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
 
+  // Admin R2 poem text editor state
+  const [adminEditorOpen, setAdminEditorOpen] = useState(false);
+  const [adminBodyDraft, setAdminBodyDraft] = useState('');
+  const [adminLayoutDraft, setAdminLayoutDraft] = useState<PoemDisplayLayout>('hemistichs');
+  const [adminBusy, setAdminBusy] = useState<'idle' | 'saving' | 'deleting'>('idle');
+  const [adminNotice, setAdminNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+
   useBackToClose(true, onClose, { priority: 25, layerId: `poetry-poem-${poemId}` });
 
+  const formatPoemLoadError = useCallback((err: unknown): string => {
+    if (err instanceof PoetryApiError) {
+      if (
+        err.status === 429 ||
+        err.status === 403 ||
+        err.code === 'aldiwan_fulltext_quota_exceeded'
+      ) {
+        return 'تم بلوغ الحد اليومي المؤقت لنصوص الديوان الكاملة (429). أي قصيدة تُفتح تُحفظ تلقائياً في السحابة ولن تستهلك الحصة مجدداً.';
+      }
+      if (err.status === 503 || err.code === 'aldiwan_key_missing') {
+        return 'مفتاح الديوان غير مفعّل في الخادم حالياً.';
+      }
+      return `تعذر تحميل نص القصيدة الكامل حالياً (رمز الخطأ: ${err.status}).`;
+    }
+    return 'تعذر تحميل نص القصيدة الكامل حالياً.';
+  }, []);
+
   const loadFullPoem = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, options?: { bypassCache?: boolean }) => {
       setLoading(true);
       setError(null);
       try {
-        const res = await fetchPoemFullText(poemId, signal);
+        const res = await fetchPoemFullText(poemId, signal, options);
         if (signal?.aborted) return;
         setPoem({
           ...res,
@@ -76,18 +117,20 @@ export function PoemReaderModal({
           meterName: res.meterName || initialPoem?.meterName,
           rhymeName: res.rhymeName || initialPoem?.rhymeName,
         });
-      } catch {
+      } catch (err) {
         if (!signal?.aborted) {
-          setError('تعذر تحميل نص القصيدة الكامل حالياً.');
+          setError(formatPoemLoadError(err));
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [poemId, initialPoem],
+    [poemId, initialPoem, formatPoemLoadError],
   );
 
   useEffect(() => {
+    setAdminEditorOpen(false);
+    setAdminNotice(null);
     const controller = new AbortController();
     void loadFullPoem(controller.signal);
     return () => controller.abort();
@@ -160,6 +203,104 @@ export function PoemReaderModal({
       displayLayout: layout,
     });
   };
+
+  const handleToggleAdminEditor = () => {
+    setAdminNotice(null);
+    if (!adminEditorOpen) {
+      setAdminBodyDraft(poem?.body || initialPoem?.excerpt || '');
+      setAdminLayoutDraft(poem?.displayLayout || initialPoem?.displayLayout || 'hemistichs');
+    }
+    setAdminEditorOpen((v) => !v);
+  };
+
+  const handleAdminSavePoem = async () => {
+    if (!canAdmin || !user?.email || adminBusy !== 'idle') return;
+    const trimmedBody = adminBodyDraft.trim();
+    if (!trimmedBody) {
+      setAdminNotice({ kind: 'error', text: 'يرجى إدخال نص القصيدة قبل الحفظ في R2.' });
+      return;
+    }
+    setAdminBusy('saving');
+    setAdminNotice(null);
+    try {
+      const saved = await saveAdminPoemToCloudCache(
+        poemId,
+        {
+          title,
+          poetName: poetName || 'شاعر عربي',
+          eraName,
+          meterName,
+          rhymeName,
+          body: trimmedBody,
+          displayLayout: adminLayoutDraft,
+        },
+        user.email,
+      );
+      setPoem({
+        ...saved,
+        title: saved.title || title,
+        poetName: saved.poetName || poetName || 'شاعر عربي',
+        poetId: saved.poetId || poetId,
+        eraName: saved.eraName || eraName,
+        meterName: saved.meterName || meterName,
+        rhymeName: saved.rhymeName || rhymeName,
+      });
+      setError(null);
+      setAdminNotice({
+        kind: 'success',
+        text: 'تم حفظ نص القصيدة في أرشيف R2 الدائم وتحديث القارئ بنجاح.',
+      });
+    } catch (err) {
+      const msg =
+        err instanceof PoetryApiError
+          ? `تعذر حفظ النص في R2 (رمز الخطأ: ${err.status}).`
+          : 'تعذر حفظ النص في R2 حالياً.';
+      setAdminNotice({ kind: 'error', text: msg });
+    } finally {
+      setAdminBusy('idle');
+    }
+  };
+
+  const handleAdminDeletePoemCache = async () => {
+    if (!canAdmin || !user?.email || adminBusy !== 'idle') return;
+    setAdminBusy('deleting');
+    setAdminNotice(null);
+    try {
+      await deleteAdminPoemFromCloudCache(poemId, user.email);
+      setAdminNotice({
+        kind: 'success',
+        text: 'تم حذف نسخة القصيدة من كاش R2 بنجاح.',
+      });
+    } catch (err) {
+      const msg =
+        err instanceof PoetryApiError
+          ? `تعذر حذف نسخة R2 (رمز الخطأ: ${err.status}).`
+          : 'تعذر حذف نسخة R2 حالياً.';
+      setAdminNotice({ kind: 'error', text: msg });
+    } finally {
+      setAdminBusy('idle');
+    }
+  };
+
+  const handleAudioPresetCached = useCallback((preset: ResolvedPoemAudioPreset) => {
+    setPoem((prev) => {
+      if (!prev) return prev;
+      const current = prev.cachedAudioPresets ?? [];
+      if (current.includes(preset)) return prev;
+      return { ...prev, cachedAudioPresets: [...current, preset] };
+    });
+  }, []);
+
+  const handleAudioPresetDeleted = useCallback((preset: ResolvedPoemAudioPreset) => {
+    setPoem((prev) => {
+      if (!prev) return prev;
+      const current = prev.cachedAudioPresets ?? [];
+      return { ...prev, cachedAudioPresets: current.filter((p) => p !== preset) };
+    });
+  }, []);
+
+  const isNumericPoemId = /^\d{1,12}$/.test(poemId.trim());
+  const availableExcerpt = (initialPoem?.excerpt || '').trim();
 
   return (
     <div
@@ -341,14 +482,117 @@ export function PoemReaderModal({
           </div>
 
           {/* Arabic Poetry Audio Recitation Studio Bar */}
-          {/^\d{1,12}$/.test(poemId.trim()) && (
+          {isNumericPoemId && (
             <PoemAudioPlayer
               poemId={poemId.trim()}
               title={title}
               poetName={poetName}
               eraName={eraName}
               disabled={loading || !body}
+              cachedAudioPresets={poem?.cachedAudioPresets}
+              onAudioPresetCached={handleAudioPresetCached}
+              onAudioPresetDeleted={handleAudioPresetDeleted}
             />
+          )}
+
+          {/* Admin-Only R2 Poem Text Archive Control */}
+          {canAdmin && isNumericPoemId && (
+            <div className="max-w-2xl mx-auto mt-3">
+              <div className="flex justify-center sm:justify-start">
+                <button
+                  type="button"
+                  onClick={handleToggleAdminEditor}
+                  aria-expanded={adminEditorOpen}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11.5px] font-semibold cursor-pointer transition ${
+                    adminEditorOpen
+                      ? 'bg-amber-400/20 border-amber-300/45 text-amber-100'
+                      : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-stone-300'
+                  }`}
+                >
+                  <Shield size={12} className="text-amber-300" aria-hidden="true" />
+                  <Edit3 size={12} aria-hidden="true" />
+                  <span>تعديل / حفظ نص القصيدة في R2 (Admin)</span>
+                </button>
+              </div>
+
+              {adminEditorOpen && (
+                <div className="mt-2.5 rounded-2xl bg-black/35 border border-amber-200/20 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor={`admin-poem-body-${poemId}`}
+                      className="text-xs font-semibold text-amber-200"
+                    >
+                      النص الكامل للقصيدة (يُحفظ دائماً في R2)
+                    </label>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="text-[11px] text-stone-400">التنسيق:</span>
+                      <select
+                        value={adminLayoutDraft}
+                        onChange={(e) =>
+                          setAdminLayoutDraft(e.target.value as PoemDisplayLayout)
+                        }
+                        aria-label="تنسيق عرض القصيدة"
+                        className="rounded-lg bg-[#16121d] border border-white/15 px-2 py-1 text-[11.5px] text-stone-100 focus:border-amber-300/50 focus:outline-none"
+                      >
+                        <option value="hemistichs">أشطر متقابلة (hemistichs)</option>
+                        <option value="lines">أسطر شعرية (lines)</option>
+                        <option value="stanzas">مقاطع (stanzas)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <textarea
+                    id={`admin-poem-body-${poemId}`}
+                    rows={8}
+                    value={adminBodyDraft}
+                    onChange={(e) => setAdminBodyDraft(e.target.value)}
+                    placeholder="ألصق أبيات القصيدة هنا (كل شطر في سطر منفصل لتنسيق hemistichs)..."
+                    className="w-full rounded-xl bg-[#110e17] border border-white/10 focus:border-amber-300/45 focus:outline-none px-3.5 py-2.5 text-sm text-[#f8f4ec] placeholder:text-stone-500 leading-relaxed resize-y"
+                    style={{ fontFamily: ARABIC_SERIF }}
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={adminBusy !== 'idle'}
+                      onClick={() => void handleAdminSavePoem()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-45 border border-amber-300/40 text-xs font-semibold text-amber-100 cursor-pointer transition"
+                    >
+                      {adminBusy === 'saving' ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Save size={13} aria-hidden="true" />
+                      )}
+                      <span>حفظ في R2 وتحديث القارئ</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={adminBusy !== 'idle'}
+                      onClick={() => void handleAdminDeletePoemCache()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 border border-rose-400/35 text-xs font-semibold text-rose-200 cursor-pointer transition"
+                    >
+                      {adminBusy === 'deleting' ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 size={13} aria-hidden="true" />
+                      )}
+                      <span>حذف نص R2</span>
+                    </button>
+                  </div>
+
+                  {adminNotice && (
+                    <p
+                      className={`text-xs font-medium ${
+                        adminNotice.kind === 'success' ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {adminNotice.text}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {/* Poem Body */}
@@ -366,16 +610,36 @@ export function PoemReaderModal({
                 ))}
               </div>
             ) : error ? (
-              <div className="text-center py-10 space-y-3">
-                <p className="text-sm text-stone-300">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => void loadFullPoem()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  <span>إعادة المحاولة</span>
-                </button>
+              <div className="max-w-xl mx-auto text-center py-8 space-y-4">
+                <div className="rounded-2xl bg-amber-400/[0.06] border border-amber-300/20 px-5 py-4 space-y-3">
+                  <div className="flex items-center justify-center gap-2 text-amber-200">
+                    <AlertCircle size={16} aria-hidden="true" />
+                    <span className="text-xs font-semibold">تنبيه جلب النص الكامل</span>
+                  </div>
+                  <p className="text-sm text-stone-200 leading-relaxed">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadFullPoem(undefined, { bypassCache: true })}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
+                  >
+                    <RefreshCw size={14} aria-hidden="true" />
+                    <span>إعادة المحاولة</span>
+                  </button>
+                </div>
+
+                {availableExcerpt && (
+                  <div className="rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md px-5 py-4 text-right space-y-2">
+                    <p className="text-[11.5px] font-semibold text-amber-200/80">
+                      مقتطف متاح من القصيدة
+                    </p>
+                    <p
+                      className="text-[#f3ede0] leading-loose whitespace-pre-line"
+                      style={{ fontFamily: ARABIC_SERIF, fontSize: `${Math.max(17, fontSizePx - 2)}px` }}
+                    >
+                      {availableExcerpt}
+                    </p>
+                  </div>
+                )}
               </div>
             ) : !body ? (
               <p className="text-center text-sm text-stone-400 py-10">

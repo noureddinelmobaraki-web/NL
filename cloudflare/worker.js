@@ -22,10 +22,10 @@ const PLAYERJS_SUB_RE = /\[([^\]]{1,40})\](https?:\/\/[^\s"',\]]+\.(?:vtt|srt)(?
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Preset",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Preset",
 };
 
 const POEM_AUDIO_CORS = {
@@ -35,6 +35,27 @@ const POEM_AUDIO_CORS = {
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Disposition, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Preset",
 };
+
+function buildPoemRecordCors(request, env, isMutation = false) {
+  const origin = (request && request.headers && request.headers.get("Origin")) || "";
+  const workerOrigin = request ? new URL(request.url).origin : "";
+  const allowedOrigin =
+    isMutation && origin && isAllowedOriginUrl(origin, workerOrigin, getAllowedOriginsList(env))
+      ? origin
+      : isMutation && origin
+        ? origin
+        : "*";
+  const headers = {
+    "Access-Control-Allow-Origin": allowedOrigin,
+    "Access-Control-Allow-Methods": "GET, HEAD, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, X-NL-Admin-Email, X-NL-Admin-Token",
+    "Access-Control-Expose-Headers": "X-Poem-Cache, X-NL-Upstream-Status, X-NL-Cache",
+  };
+  if (allowedOrigin !== "*") {
+    headers["Vary"] = "Origin";
+  }
+  return headers;
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -47,6 +68,15 @@ export default {
         return new Response(null, {
           status: 204,
           headers: { ...POEM_AUDIO_CORS, "Access-Control-Max-Age": "86400" },
+        });
+      }
+      if (/^\/poetry\/poems\/\d{1,12}(?:\/audio-status)?$/.test(path)) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...buildPoemRecordCors(request, env, Boolean(request.headers.get("Origin"))),
+            "Access-Control-Max-Age": "86400",
+          },
         });
       }
       return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
@@ -116,7 +146,7 @@ export default {
         return await withCache(request, env, ctx, 86400, () => handlePoetryQuoteOfDay(env));
       }
       if (path === "/poetry/clean-verses-pool") {
-        return await withCache(request, env, ctx, 86400, () => handlePoetryCleanVersesPool(env));
+        return await withCache(request, env, ctx, 86400, () => handlePoetryCleanVersesPool(env, ctx));
       }
       if (path === "/poetry/wiki-poet") {
         return await withCache(request, env, ctx, 2592000, () => handleWikiPoetSummary(reqUrl, env, workerOrigin));
@@ -129,7 +159,7 @@ export default {
       }
       if (path === "/poetry/poem-audio") {
         if (request.method === "DELETE") {
-          return await handleDeletePoemAudio(request, reqUrl, env);
+          return await handleDeletePoemAudio(request, reqUrl, env, ctx);
         }
         if (request.method === "GET" || request.method === "HEAD" || request.method === "POST") {
           return await handlePoemAudioRecitation(request, reqUrl, env, ctx);
@@ -137,6 +167,30 @@ export default {
         return new Response(JSON.stringify({ error: "method_not_allowed" }), {
           status: 405,
           headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+        });
+      }
+      const poemAudioStatusMatch = /^\/poetry\/poems\/(\d{1,12})\/audio-status$/.exec(path);
+      if (poemAudioStatusMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+            status: 405,
+            headers: { "Content-Type": "application/json; charset=utf-8", ...buildPoemRecordCors(request, env) },
+          });
+        }
+        return await handlePoemAudioStatus(poemAudioStatusMatch[1], request, env);
+      }
+      const persistentPoemMatch = /^\/poetry\/poems\/(\d{1,12})$/.exec(path);
+      if (persistentPoemMatch) {
+        const poemId = persistentPoemMatch[1];
+        if (request.method === "GET" || request.method === "HEAD") {
+          return await handlePersistentPoemById(poemId, request, env, ctx);
+        }
+        if (request.method === "PUT" || request.method === "DELETE") {
+          return await handleAdminManagePoemCache(poemId, request, env, ctx);
+        }
+        return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...buildPoemRecordCors(request, env) },
         });
       }
       if (path.startsWith("/poetry/")) {
@@ -3512,7 +3566,537 @@ function extractPoemHemistichLines(poem) {
   return [];
 }
 
-async function handlePoetryCleanVersesPool(env) {
+function getPoetryArchiveBucket(env) {
+  return (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+}
+
+function getPoemArchiveR2Key(poemId) {
+  return `poems/v1/${String(poemId).trim()}.json`;
+}
+
+function getTodayUtcKey() {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(now.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function unwrapPoemPayloadRecord(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  if (parsed.data && typeof parsed.data === "object" && !Array.isArray(parsed.data)) return parsed.data;
+  if (parsed.poem && typeof parsed.poem === "object" && !Array.isArray(parsed.poem)) return parsed.poem;
+  return parsed;
+}
+
+function poemArchiveHasNonEmptyBody(parsed) {
+  const target = unwrapPoemPayloadRecord(parsed);
+  if (!target) return false;
+  for (const field of ["text", "content", "body", "poem_text", "full_text"]) {
+    if (typeof target[field] === "string" && target[field].trim().length > 0) {
+      return true;
+    }
+  }
+  if (Array.isArray(target.verses) && target.verses.length > 0) {
+    return extractPoemHemistichLines(target).length > 0;
+  }
+  if (Array.isArray(target.lines) && target.lines.length > 0) {
+    return target.lines.some((l) => typeof l === "string" && l.trim().length > 0);
+  }
+  return false;
+}
+
+async function listExistingAudioPresetsInR2(poemId, bucket) {
+  const found = {};
+  if (!bucket || typeof bucket.list !== "function") return found;
+  try {
+    const prefix = `audio/poems/v1/${String(poemId).trim()}/`;
+    const listed = await bucket.list({ prefix, limit: 16 });
+    const objects = Array.isArray(listed?.objects) ? listed.objects : [];
+    for (const obj of objects) {
+      const m = /\/(majestic|lyrical|heroic|poetess)\.wav$/i.exec(String(obj.key || ""));
+      if (m) {
+        const preset = m[1].toLowerCase();
+        found[preset] = {
+          key: obj.key,
+          model: obj.customMetadata?.model || "",
+          updatedAt: obj.uploaded ? new Date(obj.uploaded).toISOString() : new Date().toISOString(),
+        };
+      }
+    }
+  } catch {
+    // Ignore R2 list errors
+  }
+  return found;
+}
+
+function buildPoemArchiveEnvelope(poemId, parsedData, existingAudioPresets) {
+  const cleanId = String(poemId).trim();
+  const baseObj =
+    parsedData && typeof parsedData === "object" && !Array.isArray(parsedData)
+      ? parsedData
+      : { data: parsedData };
+  const mergedPresets = {
+    ...((baseObj._nl_archive && baseObj._nl_archive.audioPresets) || {}),
+    ...(existingAudioPresets || {}),
+  };
+  return {
+    ...baseObj,
+    _nl_archive: {
+      version: 1,
+      poemId: cleanId,
+      savedAt: new Date().toISOString(),
+      audioFolder: `audio/poems/v1/${cleanId}/`,
+      audioPresets: mergedPresets,
+    },
+  };
+}
+
+async function readPoemArchiveFromR2(poemId, bucket) {
+  if (!bucket) return null;
+  try {
+    const obj = await bucket.get(getPoemArchiveR2Key(poemId));
+    if (!obj) return null;
+    const text = await obj.text();
+    if (!text) return null;
+    const parsed = JSON.parse(text);
+    if (!poemArchiveHasNonEmptyBody(parsed)) return null;
+    return { text, parsed };
+  } catch {
+    return null;
+  }
+}
+
+async function syncPoemAudioPresetInR2Archive(poemId, preset, audioMeta, workerOrigin, env) {
+  const bucket = getPoetryArchiveBucket(env);
+  if (!bucket || !poemId || !preset) return;
+  const r2Key = getPoemArchiveR2Key(poemId);
+  try {
+    const existingObj = await bucket.get(r2Key);
+    if (!existingObj) return;
+    const parsed = JSON.parse(await existingObj.text());
+    if (!parsed || typeof parsed !== "object") return;
+    const prevArchive =
+      parsed._nl_archive && typeof parsed._nl_archive === "object" ? parsed._nl_archive : {};
+    const nextPresets = {
+      ...(prevArchive.audioPresets && typeof prevArchive.audioPresets === "object"
+        ? prevArchive.audioPresets
+        : {}),
+    };
+    if (audioMeta === null) {
+      delete nextPresets[preset];
+    } else {
+      nextPresets[preset] = audioMeta;
+    }
+    const updated = {
+      ...parsed,
+      _nl_archive: {
+        version: 1,
+        poemId: String(poemId),
+        savedAt: prevArchive.savedAt || new Date().toISOString(),
+        ...(prevArchive.source ? { source: prevArchive.source } : {}),
+        audioFolder: `audio/poems/v1/${String(poemId)}/`,
+        audioPresets: nextPresets,
+      },
+    };
+    await bucket.put(r2Key, JSON.stringify(updated), {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+    });
+    if (workerOrigin) {
+      const canonicalReq = new Request(
+        `${workerOrigin}/poetry/poems/${encodeURIComponent(String(poemId))}`,
+        { method: "GET" },
+      );
+      await caches.default.delete(canonicalReq).catch(() => {});
+    }
+  } catch {
+    // Non-fatal metadata sync failure
+  }
+}
+
+async function handlePersistentPoemById(poemId, request, env, ctx) {
+  const reqUrl = new URL(request.url);
+  const canonicalUrl = `${reqUrl.origin}/poetry/poems/${encodeURIComponent(poemId)}`;
+  const canonicalReq = new Request(canonicalUrl, { method: "GET" });
+  const bucket = getPoetryArchiveBucket(env);
+  const r2Key = getPoemArchiveR2Key(poemId);
+  const corsHeaders = buildPoemRecordCors(request, env, false);
+
+  // Tier 1: Cloudflare Edge Cache
+  try {
+    const edgeHit = await caches.default.match(canonicalReq);
+    if (edgeHit && edgeHit.ok) {
+      const hitHeaders = new Headers(edgeHit.headers);
+      Object.entries(corsHeaders).forEach(([k, v]) => hitHeaders.set(k, v));
+      if (!hitHeaders.get("X-Poem-Cache")) hitHeaders.set("X-Poem-Cache", "EDGE-HIT");
+      return new Response(request.method === "HEAD" ? null : edgeHit.body, {
+        status: 200,
+        headers: hitHeaders,
+      });
+    }
+  } catch {
+    // Continue to Tier 2 R2
+  }
+
+  // Tier 2: Permanent Cloudflare R2 Archive (zero AlDiwan full-text quota consumed!)
+  if (bucket) {
+    const r2Hit = await readPoemArchiveFromR2(poemId, bucket);
+    if (r2Hit) {
+      const headers = {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=604800",
+        "X-Poem-Cache": "R2-HIT",
+      };
+      const outRes = new Response(request.method === "HEAD" ? null : r2Hit.text, {
+        status: 200,
+        headers,
+      });
+      if (request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(
+          caches.default
+            .put(canonicalReq, new Response(r2Hit.text, { status: 200, headers }))
+            .catch(() => {}),
+        );
+      }
+      return outRes;
+    }
+  }
+
+  // Tier 3: AlDiwan Upstream Fetch (save permanently to R2 on HTTP 200 with non-empty body)
+  if (!env || !env.ALDIWAN_KEY) {
+    return new Response(JSON.stringify({ error: "aldiwan_key_missing", status: 503 }), {
+      status: 503,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const upstreamRes = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(poemId)}`, {
+    headers: {
+      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+      Accept: "application/json",
+      "User-Agent": UA,
+    },
+  });
+
+  if (!upstreamRes.ok) {
+    const isQuota = upstreamRes.status === 429 || upstreamRes.status === 403;
+    const outStatus =
+      upstreamRes.status === 429 || upstreamRes.status === 403 || upstreamRes.status === 404
+        ? upstreamRes.status
+        : upstreamRes.status >= 500
+          ? 502
+          : upstreamRes.status;
+    return new Response(
+      JSON.stringify({
+        error: isQuota ? "aldiwan_fulltext_quota_exceeded" : "aldiwan_upstream_error",
+        status: upstreamRes.status,
+      }),
+      {
+        status: outStatus,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-NL-Upstream-Status": String(upstreamRes.status),
+        },
+      },
+    );
+  }
+
+  const rawText = await upstreamRes.text();
+  let parsedData = null;
+  try {
+    parsedData = JSON.parse(rawText);
+  } catch {
+    return new Response(JSON.stringify({ error: "aldiwan_invalid_json", status: 502 }), {
+      status: 502,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  if (!poemArchiveHasNonEmptyBody(parsedData)) {
+    return new Response(rawText, {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Poem-Cache": "UPSTREAM-EMPTY",
+      },
+    });
+  }
+
+  const existingAudioPresets = bucket ? await listExistingAudioPresetsInR2(poemId, bucket) : {};
+  const archivePayload = buildPoemArchiveEnvelope(poemId, parsedData, existingAudioPresets);
+  const archiveJson = JSON.stringify(archivePayload);
+
+  if (bucket && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      bucket
+        .put(r2Key, archiveJson, {
+          httpMetadata: { contentType: "application/json; charset=utf-8" },
+        })
+        .catch(() => {}),
+    );
+  }
+
+  const headers = {
+    ...corsHeaders,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=604800",
+    "X-Poem-Cache": "UPSTREAM-SAVED",
+    "X-NL-Upstream-Status": "200",
+  };
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      caches.default
+        .put(canonicalReq, new Response(archiveJson, { status: 200, headers }))
+        .catch(() => {}),
+    );
+  }
+
+  return new Response(request.method === "HEAD" ? null : archiveJson, {
+    status: 200,
+    headers,
+  });
+}
+
+async function handlePoemAudioStatus(poemId, request, env) {
+  const bucket = getPoetryArchiveBucket(env);
+  const corsHeaders = buildPoemRecordCors(request, env, false);
+  let audioPresets = {};
+
+  if (bucket) {
+    const r2Hit = await readPoemArchiveFromR2(poemId, bucket);
+    if (r2Hit?.parsed?._nl_archive?.audioPresets) {
+      audioPresets = { ...r2Hit.parsed._nl_archive.audioPresets };
+    }
+    const listed = await listExistingAudioPresetsInR2(poemId, bucket);
+    audioPresets = { ...listed, ...audioPresets };
+  }
+
+  return new Response(
+    JSON.stringify({
+      poemId: String(poemId),
+      audioPresets,
+      presets: Object.keys(audioPresets),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60",
+      },
+    },
+  );
+}
+
+async function handleAdminManagePoemCache(poemId, request, env, ctx) {
+  const corsHeaders = buildPoemRecordCors(request, env, true);
+
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return new Response(JSON.stringify({ error: "admin_forbidden" }), {
+      status: 403,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const bucket = getPoetryArchiveBucket(env);
+  if (!bucket) {
+    return new Response(JSON.stringify({ error: "r2_bucket_unavailable" }), {
+      status: 503,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const reqUrl = new URL(request.url);
+  const r2Key = getPoemArchiveR2Key(poemId);
+  const canonicalReq = new Request(
+    `${reqUrl.origin}/poetry/poems/${encodeURIComponent(poemId)}`,
+    { method: "GET" },
+  );
+
+  if (request.method === "DELETE") {
+    try {
+      await bucket.delete(r2Key);
+    } catch {
+      // Ignore missing key
+    }
+    try {
+      await caches.default.delete(canonicalReq);
+    } catch {
+      // Ignore edge purge error
+    }
+    return new Response(JSON.stringify({ ok: true, deleted: r2Key }), {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  // PUT: Save or update poem full text directly in Cloudflare R2
+  let payload = null;
+  try {
+    payload = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "invalid_json_body" }), {
+      status: 400,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const cleanBody = typeof payload?.body === "string" ? payload.body.replace(/\r\n?/g, "\n").trim() : "";
+  if (!cleanBody || cleanBody.length > 100000) {
+    return new Response(JSON.stringify({ error: "invalid_poem_body" }), {
+      status: 400,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const cleanStr = (val, maxLen) =>
+    typeof val === "string" ? val.trim().slice(0, maxLen) : "";
+  const title = cleanStr(payload?.title, 200);
+  const poetName = cleanStr(payload?.poetName, 200);
+  const eraName = cleanStr(payload?.eraName, 120);
+  const meterName = cleanStr(payload?.meterName, 120);
+  const rhymeName = cleanStr(payload?.rhymeName, 120);
+  const rawLayout = String(payload?.displayLayout || "hemistichs").trim().toLowerCase();
+  const displayLayout =
+    rawLayout === "lines" || rawLayout === "stanzas" || rawLayout === "hemistichs"
+      ? rawLayout
+      : "hemistichs";
+
+  let existingData = null;
+  let existingAudioPresets = {};
+  const existingHit = await readPoemArchiveFromR2(poemId, bucket);
+  if (existingHit?.parsed) {
+    existingData = unwrapPoemPayloadRecord(existingHit.parsed);
+    if (existingHit.parsed._nl_archive?.audioPresets) {
+      existingAudioPresets = { ...existingHit.parsed._nl_archive.audioPresets };
+    }
+  }
+  const listedPresets = await listExistingAudioPresetsInR2(poemId, bucket);
+  existingAudioPresets = { ...listedPresets, ...existingAudioPresets };
+
+  const mergedData = {
+    ...(existingData && typeof existingData === "object" ? existingData : {}),
+    id: Number(poemId) || String(poemId),
+    title: title || existingData?.title || "قصيدة",
+    poet_name: poetName || existingData?.poet_name || existingData?.poet?.name || "شاعر عربي",
+    poet: poetName
+      ? { ...(existingData?.poet && typeof existingData.poet === "object" ? existingData.poet : {}), name: poetName }
+      : existingData?.poet,
+    era_name: eraName || existingData?.era_name || existingData?.era?.name || undefined,
+    meter_name: meterName || existingData?.meter_name || existingData?.meter?.name || undefined,
+    rhyme_name: rhymeName || existingData?.rhyme_name || existingData?.rhyme?.name || undefined,
+    text: cleanBody,
+    body: cleanBody,
+    display_layout: displayLayout,
+  };
+
+  const archivePayload = {
+    data: mergedData,
+    _nl_archive: {
+      version: 1,
+      poemId: String(poemId),
+      savedAt: new Date().toISOString(),
+      source: "admin",
+      audioFolder: `audio/poems/v1/${String(poemId)}/`,
+      audioPresets: existingAudioPresets,
+    },
+  };
+
+  const archiveJson = JSON.stringify(archivePayload);
+  await bucket.put(r2Key, archiveJson, {
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+  });
+
+  const purgeEdge = caches.default.delete(canonicalReq).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(purgeEdge);
+  } else {
+    await purgeEdge;
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      saved: r2Key,
+      data: mergedData,
+      _nl_archive: archivePayload._nl_archive,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Poem-Cache": "ADMIN-SAVED",
+      },
+    },
+  );
+}
+
+async function handlePoetryCleanVersesPool(env, ctx) {
+  const bucket = getPoetryArchiveBucket(env);
+  const todayKey = getTodayUtcKey();
+  const poolR2Key = `poems/v1/_pools/clean-verses-${todayKey}.json`;
+
+  // Tier 1: Permanent R2 Daily Pool (0 AlDiwan calls across ALL Cloudflare edge POPs!)
+  if (bucket) {
+    try {
+      const poolObj = await bucket.get(poolR2Key);
+      if (poolObj) {
+        const poolText = await poolObj.text();
+        if (poolText) {
+          const parsedPool = JSON.parse(poolText);
+          if (Array.isArray(parsedPool?.data) && parsedPool.data.length > 0) {
+            return new Response(poolText, {
+              status: 200,
+              headers: {
+                ...CORS,
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "public, max-age=86400",
+                "X-Poem-Cache": "R2-POOL-HIT",
+              },
+            });
+          }
+        }
+      }
+    } catch {
+      // Continue to build pool
+    }
+  }
+
   if (!env || !env.ALDIWAN_KEY) {
     return jsonResponse({ error: "aldiwan_key_missing" }, 503);
   }
@@ -3533,9 +4117,16 @@ async function handlePoetryCleanVersesPool(env) {
     { headers },
   );
   if (!listRes.ok) {
-    return jsonResponse(
-      { error: "aldiwan_upstream_error", status: listRes.status },
-      listRes.status >= 500 ? 502 : listRes.status,
+    return new Response(
+      JSON.stringify({ error: "aldiwan_upstream_error", status: listRes.status }),
+      {
+        status: listRes.status >= 500 ? 502 : listRes.status,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      },
     );
   }
 
@@ -3574,12 +4165,36 @@ async function handlePoetryCleanVersesPool(env) {
 
   const detailResults = await Promise.allSettled(
     picked.map(async (meta) => {
-      const id = encodeURIComponent(String(meta.id));
-      const res = await fetch(`${ALDIWAN_API_BASE}/poems/${id}`, { headers });
+      const idStr = String(meta.id).trim();
+      if (!/^\d{1,12}$/.test(idStr)) return null;
+
+      // Check permanent R2 archive FIRST before touching AlDiwan full-text quota
+      if (bucket) {
+        const r2Hit = await readPoemArchiveFromR2(idStr, bucket);
+        if (r2Hit?.parsed) {
+          const poem = unwrapPoemPayloadRecord(r2Hit.parsed);
+          if (poem) return { meta, poem };
+        }
+      }
+
+      const res = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(idStr)}`, { headers });
       if (!res.ok) return null;
       const json = await res.json();
-      const poem = (json && typeof json === "object" && (json.data || json.poem)) || json;
-      return { meta, poem };
+      if (bucket && poemArchiveHasNonEmptyBody(json)) {
+        const archivePayload = buildPoemArchiveEnvelope(idStr, json, {});
+        const writeTask = bucket
+          .put(getPoemArchiveR2Key(idStr), JSON.stringify(archivePayload), {
+            httpMetadata: { contentType: "application/json; charset=utf-8" },
+          })
+          .catch(() => {});
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(writeTask);
+        } else {
+          await writeTask;
+        }
+      }
+      const poem = unwrapPoemPayloadRecord(json);
+      return poem ? { meta, poem } : null;
     }),
   );
 
@@ -3609,7 +4224,7 @@ async function handlePoetryCleanVersesPool(env) {
     const poemTitle =
       cleanHemistichLine(poem.title || poem.name || meta.title || meta.name || "") || undefined;
 
-    const bucket = [];
+    const bucketItems = [];
     for (let k = 0; k + 1 < lines.length; k += 2) {
       const first = lines[k];
       const second = lines[k + 1];
@@ -3621,7 +4236,7 @@ async function handlePoetryCleanVersesPool(env) {
       const dedupeKey = couplet.replace(/[\u064B-\u065F\u0670\u0640\s]+/g, "");
       if (seenTexts.has(dedupeKey)) continue;
       seenTexts.add(dedupeKey);
-      bucket.push({
+      bucketItems.push({
         id: `poem-${poemId || "x"}-b${Math.floor(k / 2)}`,
         text: couplet,
         poetName,
@@ -3630,7 +4245,7 @@ async function handlePoetryCleanVersesPool(env) {
         poemTitle,
       });
     }
-    if (bucket.length > 0) perPoemBuckets.push(bucket);
+    if (bucketItems.length > 0) perPoemBuckets.push(bucketItems);
   }
 
   // Round-robin across the 4 poems up to 60 couplets so poets are evenly represented
@@ -3638,9 +4253,9 @@ async function handlePoetryCleanVersesPool(env) {
   let round = 0;
   while (items.length < 60) {
     let addedInRound = false;
-    for (const bucket of perPoemBuckets) {
-      if (round < bucket.length && items.length < 60) {
-        items.push(bucket[round]);
+    for (const b of perPoemBuckets) {
+      if (round < b.length && items.length < 60) {
+        items.push(b[round]);
         addedInRound = true;
       }
     }
@@ -3648,7 +4263,30 @@ async function handlePoetryCleanVersesPool(env) {
     round += 1;
   }
 
-  return jsonResponse({ data: items }, 200);
+  const poolBody = JSON.stringify({ data: items, savedAt: new Date().toISOString() });
+
+  if (items.length > 0 && bucket) {
+    const savePoolTask = bucket
+      .put(poolR2Key, poolBody, {
+        httpMetadata: { contentType: "application/json; charset=utf-8" },
+      })
+      .catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(savePoolTask);
+    } else {
+      await savePoolTask;
+    }
+  }
+
+  return new Response(poolBody, {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": items.length > 0 ? "public, max-age=86400" : "no-store",
+      "X-Poem-Cache": items.length > 0 ? "POOL-SAVED" : "POOL-EMPTY",
+    },
+  });
 }
 
 async function handleAldiwanProxy(reqUrl, path, env) {
@@ -5446,22 +6084,34 @@ function parseHttpByteRange(rangeHeader) {
 }
 
 async function fetchPoemForAudioFromAldiwan(poemId, workerOrigin, env, ctx) {
+  const bucket = getPoetryArchiveBucket(env);
   const poemCacheReq = new Request(
     `${workerOrigin}/poetry/poems/${encodeURIComponent(poemId)}`,
     { method: "GET" },
   );
 
-  // Reuse existing Edge-cached AlDiwan poem response if present (saves AlDiwan quota!)
+  // Tier 1: Permanent Cloudflare R2 Archive (0 AlDiwan quota consumed!)
+  if (bucket) {
+    const r2Hit = await readPoemArchiveFromR2(poemId, bucket);
+    if (r2Hit?.parsed) {
+      const unwrapped = unwrapPoemPayloadRecord(r2Hit.parsed);
+      if (unwrapped) return unwrapped;
+    }
+  }
+
+  // Tier 2: Edge Cache fallback
   try {
     const cached = await caches.default.match(poemCacheReq);
     if (cached && cached.ok) {
       const json = await cached.json();
-      return (json && typeof json === "object" && (json.data || json.poem)) || json;
+      const unwrapped = unwrapPoemPayloadRecord(json);
+      if (unwrapped && poemArchiveHasNonEmptyBody(json)) return unwrapped;
     }
   } catch {
     // Fall through to upstream fetch
   }
 
+  // Tier 3: AlDiwan upstream fetch -> persist permanently to R2 & Edge Cache
   if (!env || !env.ALDIWAN_KEY) {
     const err = new Error("aldiwan_key_missing");
     err.status = 503;
@@ -5477,32 +6127,55 @@ async function fetchPoemForAudioFromAldiwan(poemId, workerOrigin, env, ctx) {
   });
 
   if (!res.ok) {
-    const err = new Error(`aldiwan_status_${res.status}`);
-    err.status = res.status === 404 ? 404 : 502;
+    const err = new Error(
+      res.status === 429 || res.status === 403
+        ? "aldiwan_fulltext_quota_exceeded"
+        : `aldiwan_status_${res.status}`,
+    );
+    err.status =
+      res.status === 429 || res.status === 403 || res.status === 404 ? res.status : 502;
     throw err;
   }
 
   const rawText = await res.text();
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(
-      caches.default
-        .put(
-          poemCacheReq,
-          new Response(rawText, {
-            status: 200,
-            headers: {
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "public, max-age=604800",
-              ...CORS,
-            },
-          }),
-        )
-        .catch(() => {}),
-    );
+  const json = JSON.parse(rawText);
+
+  if (poemArchiveHasNonEmptyBody(json)) {
+    const existingAudioPresets = bucket ? await listExistingAudioPresetsInR2(poemId, bucket) : {};
+    const archivePayload = buildPoemArchiveEnvelope(poemId, json, existingAudioPresets);
+    const archiveJson = JSON.stringify(archivePayload);
+
+    if (bucket && ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(
+        bucket
+          .put(getPoemArchiveR2Key(poemId), archiveJson, {
+            httpMetadata: { contentType: "application/json; charset=utf-8" },
+          })
+          .catch(() => {}),
+      );
+    }
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(
+        caches.default
+          .put(
+            poemCacheReq,
+            new Response(archiveJson, {
+              status: 200,
+              headers: {
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "public, max-age=604800",
+                "X-Poem-Cache": "UPSTREAM-SAVED",
+                ...CORS,
+              },
+            }),
+          )
+          .catch(() => {}),
+      );
+    }
   }
 
-  const json = JSON.parse(rawText);
-  return (json && typeof json === "object" && (json.data || json.poem)) || json;
+  return unwrapPoemPayloadRecord(json) || json;
 }
 
 function buildPoemAudioHeaders({
@@ -5811,22 +6484,37 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
   const { bytes, model } = generated;
   const totalSize = bytes.byteLength;
 
-  // Persist FULL audio permanently to R2 & Cloudflare Edge Cache
+  // Persist FULL audio permanently to R2, sync _nl_archive.audioPresets, & warm Cloudflare Edge Cache
   if (audioBucket && ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(
-      audioBucket
-        .put(r2Key, bytes, {
-          httpMetadata: {
-            contentType: "audio/wav",
-            cacheControl: "public, max-age=31536000, immutable",
-          },
-          customMetadata: {
-            model,
-            preset: voiceConfig.resolvedPreset,
-            truncated: String(truncated),
-          },
-        })
-        .catch(() => {}),
+      (async () => {
+        try {
+          await audioBucket.put(r2Key, bytes, {
+            httpMetadata: {
+              contentType: "audio/wav",
+              cacheControl: "public, max-age=31536000, immutable",
+            },
+            customMetadata: {
+              model,
+              preset: voiceConfig.resolvedPreset,
+              truncated: String(truncated),
+            },
+          });
+          await syncPoemAudioPresetInR2Archive(
+            poemId,
+            voiceConfig.resolvedPreset,
+            {
+              key: r2Key,
+              model,
+              updatedAt: new Date().toISOString(),
+            },
+            reqUrl.origin,
+            env,
+          );
+        } catch {
+          // Non-fatal background persistence error
+        }
+      })(),
     );
   }
 
@@ -5894,7 +6582,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
   });
 }
 
-async function handleDeletePoemAudio(request, reqUrl, env) {
+async function handleDeletePoemAudio(request, reqUrl, env, ctx) {
   if (!isAuthorizedPoemAudioAdmin(request, env)) {
     return new Response(JSON.stringify({ error: "admin_forbidden" }), {
       status: 403,
@@ -5931,6 +6619,13 @@ async function handleDeletePoemAudio(request, reqUrl, env) {
     await caches.default.delete(new Request(canonicalCacheUrl, { method: "GET" }));
   } catch {
     // Ignore edge cache purge error
+  }
+
+  const syncTask = syncPoemAudioPresetInR2Archive(poemId, resolvedPreset, null, reqUrl.origin, env);
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(syncTask);
+  } else {
+    await syncTask;
   }
 
   return new Response(JSON.stringify({ ok: true, deleted: r2Key }), {

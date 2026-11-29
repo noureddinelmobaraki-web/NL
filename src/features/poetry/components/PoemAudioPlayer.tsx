@@ -60,6 +60,9 @@ export interface PoemAudioPlayerProps {
   poetName?: string;
   eraName?: string;
   disabled?: boolean;
+  cachedAudioPresets?: string[];
+  onAudioPresetCached?: (preset: ResolvedPoemAudioPreset) => void;
+  onAudioPresetDeleted?: (preset: ResolvedPoemAudioPreset) => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -116,9 +119,23 @@ export function PoemAudioPlayer({
   poetName,
   eraName,
   disabled = false,
+  cachedAudioPresets = [],
+  onAudioPresetCached,
+  onAudioPresetDeleted,
 }: PoemAudioPlayerProps) {
   const { user } = useAuth();
   const canAdmin = isAdmin(user?.email);
+
+  const [knownCachedPresets, setKnownCachedPresets] = useState<string[]>(cachedAudioPresets);
+
+  useEffect(() => {
+    setKnownCachedPresets(cachedAudioPresets);
+  }, [poemId, cachedAudioPresets]);
+
+  const cachedPresetsSet = useMemo(
+    () => new Set(knownCachedPresets.map((p) => p.toLowerCase())),
+    [knownCachedPresets],
+  );
 
   const recommendedPreset = useMemo(
     () => detectDefaultPoemAudioPreset(poetName, eraName),
@@ -283,6 +300,10 @@ export function PoemAudioPlayer({
           blob: result.blob,
           truncated: result.truncated,
         });
+        setKnownCachedPresets((prev) =>
+          prev.includes(targetPreset) ? prev : [...prev, targetPreset],
+        );
+        onAudioPresetCached?.(targetPreset);
         await attachBlobAndPlay(result.blob, targetPreset, result.truncated, true);
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -290,7 +311,7 @@ export function PoemAudioPlayer({
         setErrorMessage(describeAudioError(err));
       }
     },
-    [disabled, poemId, poetName, eraName, title, attachBlobAndPlay],
+    [disabled, poemId, poetName, eraName, title, attachBlobAndPlay, onAudioPresetCached],
   );
 
   const handlePresetClick = (nextPreset: ResolvedPoemAudioPreset) => {
@@ -431,6 +452,8 @@ export function PoemAudioPlayer({
         blob: result.blob,
         truncated: result.truncated,
       });
+      setKnownCachedPresets((prev) => (prev.includes(preset) ? prev : [...prev, preset]));
+      onAudioPresetCached?.(preset);
       await attachBlobAndPlay(result.blob, preset, result.truncated, true);
       setAdminFeedback({
         kind: 'success',
@@ -461,6 +484,8 @@ export function PoemAudioPlayer({
         adminEmail: user.email,
       });
       blobCacheRef.current.delete(preset);
+      setKnownCachedPresets((prev) => prev.filter((p) => p !== preset));
+      onAudioPresetDeleted?.(preset);
       if (activePresetLoadedRef.current === preset) {
         stopAndReleaseAudio();
         setPhase('idle');
@@ -569,6 +594,7 @@ export function PoemAudioPlayer({
       >
         {PRESET_OPTIONS.map((opt) => {
           const active = preset === opt.id;
+          const isCachedInR2 = cachedPresetsSet.has(opt.id);
           return (
             <button
               key={opt.id}
@@ -576,14 +602,21 @@ export function PoemAudioPlayer({
               role="radio"
               aria-checked={active}
               disabled={disabled || adminBusy !== 'idle'}
+              title={isCachedInR2 ? 'محفوظ في السحابة للتشغيل الفوري' : undefined}
               onClick={() => handlePresetClick(opt.id)}
-              className={`px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-semibold border transition cursor-pointer disabled:opacity-45 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-semibold border transition cursor-pointer disabled:opacity-45 ${
                 active
                   ? 'bg-amber-300/20 border-amber-300/50 text-amber-100 shadow-[0_0_18px_rgba(251,191,36,0.16)]'
                   : 'bg-white/[0.035] hover:bg-white/[0.08] border-white/10 text-stone-300'
               }`}
             >
-              {opt.label}
+              <span>{opt.label}</span>
+              {isCachedInR2 && (
+                <span
+                  aria-label="محفوظ في السحابة"
+                  className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)] shrink-0"
+                />
+              )}
             </button>
           );
         })}
