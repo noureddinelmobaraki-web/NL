@@ -53,11 +53,23 @@ export interface PoemFull extends PoemItem {
   displayLayout: PoemDisplayLayout;
 }
 
+export type PoetPortraitSource =
+  | 'admin'
+  | 'wiki'
+  | 'wikidata'
+  | 'commons'
+  | 'ai'
+  | 'museum'
+  | 'medallion';
+
 export interface WikiPoetInfo {
   thumbnail: string | null;
+  aiPortraitUrl?: string | null;
+  portraitSource?: PoetPortraitSource;
   isPortrait?: boolean;
   extract: string | null;
   pageUrl: string | null;
+  enName?: string | null;
 }
 
 export interface PaginatedResult<T> {

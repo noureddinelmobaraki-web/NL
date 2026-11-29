@@ -3,26 +3,42 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * PoetDetailPanel
- * - Displays poet Wikipedia portrait, Arabic biography, external Wikipedia link,
- *   and paginated list of poems with 240-char excerpts and cloud bookmarking.
+ * - Displays poet 5-tier resolved portrait, subtle historical honesty badge when an
+ *   approximate AI/museum depiction is shown, Arabic biography, Wikipedia link,
+ *   Admin portrait governance toolbar (owner only), and paginated poems list.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
+  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
   Feather,
+  Loader2,
+  Palette,
   RefreshCw,
+  Shield,
+  Sparkles,
+  Trash2,
 } from 'lucide-react';
+import { isAdmin } from '../../../config/admin';
+import { useAuth } from '../../../context/AuthContext';
 import { useBackToClose } from '../../../hooks/useBackToClose';
+import { usePoetPortrait } from '../hooks/usePoetPortrait';
 import {
+  buildPoetAiPortraitUrl,
+  clearFailedAiPortrait,
   fetchPoetById,
   fetchPoetPoems,
-  fetchPoetWikiInfo,
+  POETRY_API_BASE,
 } from '../services/poetryApiClient';
+import {
+  deletePoetPortraitOverride,
+  upsertPoetPortraitOverride,
+} from '../services/poetPortraitOverridesService';
 import type { PoemItem, PoetItem, WikiPoetInfo } from '../types/poetry.types';
 import { PoetMedallion } from './PoetMedallion';
 
@@ -47,8 +63,10 @@ export function PoetDetailPanel({
   isPoemSaved,
   onToggleSavePoem,
 }: PoetDetailPanelProps) {
+  const { user } = useAuth();
+  const isOwnerAdmin = isAdmin(user?.email);
+
   const [poet, setPoet] = useState<PoetItem | null>(initialPoet);
-  const [wiki, setWiki] = useState<WikiPoetInfo | null>(initialWiki);
   const [poems, setPoems] = useState<PoemItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -56,13 +74,23 @@ export function PoetDetailPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Admin portrait governance UI state
+  const [overrideInput, setOverrideInput] = useState('');
+  const [adminSaving, setAdminSaving] = useState(false);
+  const [adminClearing, setAdminClearing] = useState(false);
+  const [adminRegenerating, setAdminRegenerating] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
   useBackToClose(true, onBack, { priority: 18, layerId: `poetry-poet-${poetId}` });
 
   useEffect(() => {
     setPoet(initialPoet);
-    setWiki(initialWiki);
     setPage(1);
-  }, [poetId, initialPoet, initialWiki]);
+    setAdminFeedback(null);
+  }, [poetId, initialPoet]);
 
   // Ensure full poet details are loaded (especially on direct deep-link)
   useEffect(() => {
@@ -87,20 +115,27 @@ export function PoetDetailPanel({
     };
   }, [poetId]);
 
-  // Fetch Wikipedia portrait + Arabic extract once poet name is known
+  const {
+    wiki,
+    portraitUrl,
+    portraitSource,
+    isGenerating,
+    hasAdminOverride,
+    adminOverrideUrl,
+    applyForcedPortrait,
+    clearForcedPortrait,
+  } = usePoetPortrait({
+    poetId,
+    poetName: poet?.name,
+    eraName: poet?.eraName,
+    initialWiki,
+    enabled: Boolean(poet?.name),
+    dwellMs: 0,
+  });
+
   useEffect(() => {
-    const name = poet?.name;
-    if (!name || (wiki && (wiki.extract || wiki.thumbnail))) return undefined;
-    const controller = new AbortController();
-    let active = true;
-    void fetchPoetWikiInfo(name, controller.signal).then((info) => {
-      if (active) setWiki(info);
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [poet?.name, wiki]);
+    setOverrideInput(adminOverrideUrl ?? '');
+  }, [adminOverrideUrl, poetId]);
 
   const loadPoems = useCallback(
     async (targetPage: number, signal?: AbortSignal) => {
@@ -135,6 +170,97 @@ export function PoetDetailPanel({
 
   const displayName = poet?.name || 'الشاعر';
   const bioText = wiki?.extract || poet?.bio || null;
+  const isApproximateDepiction =
+    Boolean(portraitUrl) && (portraitSource === 'ai' || portraitSource === 'museum');
+
+  const handleSaveOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwnerAdmin || adminSaving) return;
+    setAdminSaving(true);
+    setAdminFeedback(null);
+    try {
+      await upsertPoetPortraitOverride(
+        poetId,
+        displayName,
+        overrideInput,
+        user?.email ?? null,
+      );
+      clearForcedPortrait();
+      setAdminFeedback({ kind: 'ok', text: 'تم حفظ صورة الشاعر بنجاح.' });
+    } catch (err) {
+      setAdminFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'تعذر حفظ رابط الصورة.',
+      });
+    } finally {
+      setAdminSaving(false);
+    }
+  };
+
+  const handleClearOverride = async () => {
+    if (!isOwnerAdmin || adminClearing) return;
+    setAdminClearing(true);
+    setAdminFeedback(null);
+    try {
+      await deletePoetPortraitOverride(poetId);
+      clearForcedPortrait();
+      setOverrideInput('');
+      setAdminFeedback({ kind: 'ok', text: 'تمت إزالة التخصيص والعودة للنظام التلقائي.' });
+    } catch (err) {
+      setAdminFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'تعذر إزالة التخصيص.',
+      });
+    } finally {
+      setAdminClearing(false);
+    }
+  };
+
+  const handleRegenerateAi = async () => {
+    if (!isOwnerAdmin || adminRegenerating || !poet?.name) return;
+    setAdminRegenerating(true);
+    setAdminFeedback(null);
+    try {
+      clearFailedAiPortrait(`${POETRY_API_BASE}/poet-portrait`);
+      const refreshUrl = buildPoetAiPortraitUrl({
+        poetId,
+        poetName: displayName,
+        eraName: poet.eraName,
+        enName: wiki?.enName,
+        refresh: true,
+      });
+
+      const res = await fetch(refreshUrl, { method: 'GET', cache: 'no-store' });
+      const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+      if (!res.ok || !contentType.startsWith('image/')) {
+        throw new Error('محرك توليد الصور غير مفعّل أو وصل للحد اليومي حالياً.');
+      }
+      await res.arrayBuffer();
+
+      // Point <img> at the canonical non-refresh endpoint + version param so it hits the freshly updated Edge/R2 cache without regenerating twice
+      const freshDisplayUrl = `${buildPoetAiPortraitUrl({
+        poetId,
+        poetName: displayName,
+        eraName: poet.eraName,
+        enName: wiki?.enName,
+        refresh: false,
+      })}&v=${Date.now()}`;
+
+      if (hasAdminOverride) {
+        await deletePoetPortraitOverride(poetId).catch(() => {});
+        setOverrideInput('');
+      }
+      applyForcedPortrait(freshDisplayUrl, 'ai');
+      setAdminFeedback({ kind: 'ok', text: 'تم توليد صورة جديدة وحفظها في الكاش.' });
+    } catch (err) {
+      setAdminFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'تعذر إعادة توليد الصورة بالذكاء الاصطناعي.',
+      });
+    } finally {
+      setAdminRegenerating(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -163,43 +289,138 @@ export function PoetDetailPanel({
       </div>
 
       {/* Poet Biography Header */}
-      <section className="rounded-2xl bg-gradient-to-b from-[#1a1522]/85 to-[#120f18]/85 border border-amber-200/15 p-5 sm:p-7 flex flex-col sm:flex-row items-start gap-5">
-        <PoetMedallion
-          name={displayName}
-          eraName={poet?.eraName}
-          portraitUrl={wiki?.thumbnail}
-          size="detail"
-        />
-
-        <div className="min-w-0 flex-1 space-y-2.5">
-          <div className="space-y-1">
-            <h2
-              className="text-2xl sm:text-3xl font-bold text-[#f8f4ec] leading-snug"
-              style={{ fontFamily: ARABIC_SERIF }}
-            >
-              {displayName}
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
-              {poet?.eraName && <span>{poet.eraName}</span>}
-              {poet?.eraName && poet?.poemsCount !== undefined && (
-                <span aria-hidden="true" className="text-stone-600">
-                  ·
-                </span>
-              )}
-              {poet?.poemsCount !== undefined && (
-                <span className="tabular-nums">
-                  {poet.poemsCount.toLocaleString('ar-EG')} قصيدة في الديوان
-                </span>
-              )}
-            </div>
+      <section className="rounded-2xl bg-gradient-to-b from-[#1a1522]/85 to-[#120f18]/85 border border-amber-200/15 p-5 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row items-start gap-5">
+          <div className="flex flex-col items-center gap-2 shrink-0">
+            <PoetMedallion
+              name={displayName}
+              eraName={poet?.eraName}
+              portraitUrl={portraitUrl}
+              isGenerating={isGenerating || adminRegenerating}
+              size="detail"
+            />
+            {isApproximateDepiction && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-amber-200/15 text-[11px] text-amber-200/75 whitespace-nowrap">
+                {portraitSource === 'ai' ? (
+                  <Sparkles size={11} className="shrink-0 text-amber-300/80" aria-hidden="true" />
+                ) : (
+                  <Palette size={11} className="shrink-0 text-amber-300/80" aria-hidden="true" />
+                )}
+                <span>تصوير فني تقريبي</span>
+              </span>
+            )}
           </div>
 
-          {bioText && (
-            <p className="text-sm text-stone-300/90 leading-[1.9] max-w-3xl">
-              {bioText}
-            </p>
-          )}
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="space-y-1">
+              <h2
+                className="text-2xl sm:text-3xl font-bold text-[#f8f4ec] leading-snug"
+                style={{ fontFamily: ARABIC_SERIF }}
+              >
+                {displayName}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
+                {poet?.eraName && <span>{poet.eraName}</span>}
+                {poet?.eraName && poet?.poemsCount !== undefined && (
+                  <span aria-hidden="true" className="text-stone-600">
+                    ·
+                  </span>
+                )}
+                {poet?.poemsCount !== undefined && (
+                  <span className="tabular-nums">
+                    {poet.poemsCount.toLocaleString('ar-EG')} قصيدة في الديوان
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {bioText && (
+              <p className="text-sm text-stone-300/90 leading-[1.9] max-w-3xl">
+                {bioText}
+              </p>
+            )}
+          </div>
         </div>
+
+        {/* Admin-Only Portrait Governance Toolbar */}
+        {isOwnerAdmin && (
+          <div className="pt-4 border-t border-amber-200/[0.1] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-300/90">
+                <Shield size={13} aria-hidden="true" />
+                <span>إدارة صورة الشاعر (المدير)</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleRegenerateAi()}
+                disabled={adminRegenerating || !poet?.name}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/12 hover:bg-amber-400/20 disabled:opacity-50 border border-amber-300/30 text-[11.5px] font-semibold text-amber-200 cursor-pointer transition whitespace-nowrap"
+              >
+                <RefreshCw
+                  size={12}
+                  className={adminRegenerating ? 'animate-spin' : ''}
+                  aria-hidden="true"
+                />
+                <span>{adminRegenerating ? 'جارٍ التوليد...' : 'إعادة توليد بالذكاء الاصطناعي'}</span>
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveOverride(e)}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+            >
+              <input
+                type="url"
+                dir="ltr"
+                value={overrideInput}
+                onChange={(e) => setOverrideInput(e.target.value)}
+                placeholder="https://... رابط صورة مخصّصة للشاعر"
+                aria-label="رابط صورة الشاعر المخصصة"
+                className="flex-1 min-w-0 rounded-xl bg-black/30 focus:bg-black/45 border border-white/12 focus:border-amber-300/45 px-3 py-2 text-xs text-stone-100 placeholder:text-stone-500 outline-none transition"
+              />
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="submit"
+                  disabled={adminSaving || !overrideInput.trim()}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-45 text-stone-950 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+                >
+                  {adminSaving ? (
+                    <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check size={13} aria-hidden="true" />
+                  )}
+                  <span>حفظ</span>
+                </button>
+                {hasAdminOverride && (
+                  <button
+                    type="button"
+                    onClick={() => void handleClearOverride()}
+                    disabled={adminClearing}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 border border-rose-400/30 text-rose-200 text-xs font-semibold cursor-pointer transition whitespace-nowrap"
+                    title="إزالة الصورة المخصصة"
+                  >
+                    {adminClearing ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Trash2 size={13} aria-hidden="true" />
+                    )}
+                    <span>إزالة التخصيص</span>
+                  </button>
+                )}
+              </div>
+            </form>
+
+            {adminFeedback && (
+              <p
+                className={`text-xs m-0 ${
+                  adminFeedback.kind === 'ok' ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {adminFeedback.text}
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Poems List */}

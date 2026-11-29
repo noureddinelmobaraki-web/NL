@@ -49,6 +49,9 @@ export default {
           tmdb: Boolean(env.TMDB_KEY),
           tunnelSecret: Boolean(env.TUNNEL_SECRET),
           aldiwan: Boolean(env.ALDIWAN_KEY),
+          workersAi: Boolean(env.AI),
+          gemini: Boolean(env.GEMINI_API_KEY),
+          portraitsR2: Boolean(env.PORTRAITS_BUCKET),
         },
         time: new Date().toISOString(),
       });
@@ -99,7 +102,13 @@ export default {
         return await withCache(request, env, ctx, 86400, () => handlePoetryCleanVersesPool(env));
       }
       if (path === "/poetry/wiki-poet") {
-        return await withCache(request, env, ctx, 2592000, () => handleWikiPoetSummary(reqUrl));
+        return await withCache(request, env, ctx, 2592000, () => handleWikiPoetSummary(reqUrl, env, workerOrigin));
+      }
+      if (path === "/poetry/poet-portrait") {
+        return await handlePoetAiPortrait(request, reqUrl, env, ctx);
+      }
+      if (path === "/poetry/museum-pool") {
+        return await withCache(request, env, ctx, 604800, () => handlePoetryMuseumPool());
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -3651,9 +3660,123 @@ async function handleAldiwanProxy(reqUrl, path, env) {
 }
 
 const WIKI_NON_PORTRAIT_RE =
-  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo/i;
+  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo|mosque|building|street|bridge|coin|seal/i;
 
 const WIKI_UA = "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki-web.github.io/NL/)";
+
+const ARABIC_POET_STOP_TOKENS = new Set([
+  "ابو",
+  "ابن",
+  "بن",
+  "بنت",
+  "ام",
+  "عبد",
+  "الدين",
+  "دين",
+  "الله",
+  "شاعر",
+  "الشاعر",
+  "احمد",
+  "محمد",
+  "علي",
+  "حسن",
+  "حسين",
+  "عمر",
+  "سعيد",
+  "خالد",
+  "يوسف",
+  "ابراهيم",
+  "صالح",
+  "سليمان",
+  "محمود",
+  "عبدالله",
+]);
+
+const ENGLISH_COMMON_STOP_TOKENS = new Set([
+  "file",
+  "portrait",
+  "statue",
+  "bust",
+  "photo",
+  "image",
+  "poet",
+  "arab",
+  "arabic",
+  "islamic",
+  "from",
+  "with",
+  "that",
+  "this",
+  "the",
+  "and",
+  "ibn",
+  "abu",
+  "bin",
+  "bint",
+  "abd",
+  "allah",
+  "al",
+  "el",
+  "muhammad",
+  "mohammed",
+  "ahmad",
+  "ahmed",
+  "hassan",
+  "hussein",
+  "omar",
+  "yusuf",
+  "ibrahim",
+  "mahmoud",
+  "suleiman",
+]);
+
+const WIKIDATA_LITERARY_CUE_RE =
+  /شاعر|شاعرة|أديب|أديبة|كاتب|كاتبة|لغوي|نحوي|poet|writer|author|scholar|literary|poetess/i;
+
+const FEMALE_POET_CUE_RE =
+  /الخنساء|ولادة|نازك|فدوى|مي\b|سعاد|رابعة|عائشة|ليلى|بنت\b|(?:^|\s)(?:أم|ام)\s|جميلة|عربية|خنساء|سكينة|عليه\s+بنت|علية\s+بنت/;
+
+function normalizeArabicTokenText(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .toLowerCase();
+}
+
+function extractDistinctiveNameTokens(name) {
+  const norm = normalizeArabicTokenText(name);
+  const rawTokens = norm.split(/[\s\-_.,،؛:()[\]{}"'«»/\\]+/).filter(Boolean);
+  const out = [];
+  for (const tok of rawTokens) {
+    if (ARABIC_POET_STOP_TOKENS.has(tok)) continue;
+    const stripped = tok.startsWith("ال") && tok.length > 3 ? tok.slice(2) : tok;
+    if (ARABIC_POET_STOP_TOKENS.has(stripped)) continue;
+    if (stripped.length >= 3) {
+      out.push(stripped);
+      if (tok !== stripped && tok.length >= 4) out.push(tok);
+    }
+  }
+  return Array.from(new Set(out));
+}
+
+function extractDistinctiveLatinTokens(enName) {
+  if (typeof enName !== "string" || !enName.trim()) return [];
+  const norm = enName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const parts = norm.split(/[^a-z0-9]+/).filter(Boolean);
+  const out = [];
+  for (const part of parts) {
+    if (part.length < 4) continue;
+    if (ENGLISH_COMMON_STOP_TOKENS.has(part)) continue;
+    out.push(part);
+  }
+  return Array.from(new Set(out));
+}
 
 function isValidPortraitCandidate(src, w, h, extraName) {
   if (typeof src !== "string") return false;
@@ -3672,7 +3795,8 @@ function isValidPortraitCandidate(src, w, h, extraName) {
 }
 
 function pickValidWikiPortrait(json) {
-  const candidates = [json?.thumbnail, json?.originalimage].filter(
+  if (!json || json.type === "disambiguation") return null;
+  const candidates = [json.thumbnail, json.originalimage].filter(
     (c) => c && typeof c.source === "string" && c.source.trim().length > 0,
   );
   for (const img of candidates) {
@@ -3683,11 +3807,115 @@ function pickValidWikiPortrait(json) {
   return null;
 }
 
-async function fetchCommonsPoetPortrait(name) {
+async function fetchWikiRestSummary(lang, title) {
+  if (!title) return null;
+  const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, "_"))}`;
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function resolveWikidataPoet(name, initialQid) {
+  let qid = initialQid || null;
+
+  if (!qid) {
+    const searchUrl =
+      `https://www.wikidata.org/w/api.php?action=wbsearchentities` +
+      `&search=${encodeURIComponent(name)}&language=ar&format=json&limit=3`;
+    try {
+      const res = await fetch(searchUrl, {
+        headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const normTarget = normalizeArabicTokenText(name).replace(/\s+/g, " ").trim();
+        const distinctive = extractDistinctiveNameTokens(name);
+        const candidates = Array.isArray(json?.search) ? json.search : [];
+        for (const item of candidates) {
+          const desc = String(item?.description || "");
+          const labelNorm = normalizeArabicTokenText(String(item?.label || "")).replace(/\s+/g, " ").trim();
+          const hasLiteraryCue = WIKIDATA_LITERARY_CUE_RE.test(desc);
+          const closeLabelMatch =
+            labelNorm === normTarget ||
+            (distinctive.length > 0 && distinctive.every((tok) => labelNorm.includes(tok)));
+          if (hasLiteraryCue || closeLabelMatch) {
+            qid = item.id;
+            break;
+          }
+        }
+      }
+    } catch {
+      // Ignore Wikidata search failure
+    }
+  }
+
+  if (!qid) {
+    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+  }
+
+  try {
+    const entityUrl =
+      `https://www.wikidata.org/w/api.php?action=wbgetentities` +
+      `&ids=${encodeURIComponent(qid)}&props=claims|sitelinks|labels&languages=ar|en|fr&format=json`;
+    const res = await fetch(entityUrl, {
+      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+    });
+    if (!res.ok) return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+    const json = await res.json();
+    const entity = json?.entities?.[qid];
+    if (!entity) return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+
+    const enName = entity?.labels?.en?.value || null;
+    const p31Claims = entity?.claims?.P31;
+    if (Array.isArray(p31Claims) && p31Claims.length > 0) {
+      const isHuman = p31Claims.some((c) => c?.mainsnak?.datavalue?.value?.id === "Q5");
+      if (!isHuman) {
+        return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+      }
+    }
+
+    let p18Url = null;
+    const p18Claims = entity?.claims?.P18;
+    if (Array.isArray(p18Claims)) {
+      for (const claim of p18Claims) {
+        const filename = claim?.mainsnak?.datavalue?.value;
+        if (typeof filename !== "string" || !filename.trim()) continue;
+        const candidateUrl = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename.trim())}?width=330`;
+        if (isValidPortraitCandidate(candidateUrl, 330, 440, filename)) {
+          p18Url = candidateUrl;
+          break;
+        }
+      }
+    }
+
+    return {
+      enName,
+      p18Url,
+      enwikiTitle: entity?.sitelinks?.enwiki?.title || null,
+      frwikiTitle: entity?.sitelinks?.frwiki?.title || null,
+    };
+  } catch {
+    return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null };
+  }
+}
+
+async function fetchStrictCommonsPoetPortrait(name, enName) {
+  const arTokens = extractDistinctiveNameTokens(name);
+  const enTokens = extractDistinctiveLatinTokens(enName);
+  if (arTokens.length === 0 && enTokens.length === 0) return null;
+
+  const queryTerm = `"${(enName || name).trim()}"`;
   const commonsUrl =
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6` +
-    `&gsrsearch=${encodeURIComponent(`${name} portrait OR statue`)}` +
-    `&gsrlimit=5&prop=imageinfo&iiprop=url|mime|dimensions&iiurlwidth=330&format=json`;
+    `&gsrsearch=${encodeURIComponent(queryTerm)}` +
+    `&gsrlimit=6&prop=imageinfo&iiprop=url|mime|dimensions&iiurlwidth=330&format=json`;
+
   try {
     const res = await fetch(commonsUrl, {
       headers: { Accept: "application/json", "User-Agent": WIKI_UA },
@@ -3695,67 +3923,494 @@ async function fetchCommonsPoetPortrait(name) {
     if (!res.ok) return null;
     const json = await res.json();
     const pages = Object.values(json?.query?.pages || {});
+
     for (const page of pages) {
       const info = Array.isArray(page?.imageinfo) ? page.imageinfo[0] : null;
       if (!info) continue;
       const mime = String(info.mime || "").toLowerCase();
       if (mime !== "image/jpeg" && mime !== "image/png") continue;
+
+      const rawTitle = String(page?.title || "");
       const candidateUrl = info.thumburl || info.url;
       const w = info.thumbwidth || info.width;
       const h = info.thumbheight || info.height;
-      if (isValidPortraitCandidate(candidateUrl, w, h, String(page?.title || ""))) {
-        return String(candidateUrl).trim();
-      }
+      if (!isValidPortraitCandidate(candidateUrl, w, h, rawTitle)) continue;
+
+      // Strict Identity Verification against the Commons file title
+      const titleArNorm = normalizeArabicTokenText(rawTitle);
+      const titleLatinNorm = rawTitle
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+
+      const matchesAr = arTokens.some((tok) => titleArNorm.includes(tok));
+      const matchesEn = enTokens.some((tok) => titleLatinNorm.includes(tok));
+      if (!matchesAr && !matchesEn) continue;
+
+      return String(candidateUrl).trim();
     }
   } catch {
-    // Graceful fallback to ornamental medallion
+    // Graceful fallback to next tier
   }
   return null;
 }
 
-async function handleWikiPoetSummary(reqUrl) {
+async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
   const name = (reqUrl.searchParams.get("name") || "").trim();
+  const poetId = (reqUrl.searchParams.get("id") || "").trim();
+  const era = (reqUrl.searchParams.get("era") || "").trim();
+
   if (!name || name.length > 140) {
-    return jsonResponse({ thumbnail: null, isPortrait: false, extract: null, pageUrl: null }, 200);
+    return jsonResponse(
+      {
+        thumbnail: null,
+        aiPortraitUrl: null,
+        portraitSource: "none",
+        isPortrait: false,
+        extract: null,
+        pageUrl: null,
+        enName: null,
+      },
+      200,
+    );
   }
 
   let thumbnail = null;
+  let portraitSource = "none";
   let extract = null;
   let pageUrl = null;
+  let wikibaseItem = null;
+  let enName = null;
 
-  // Tier 1: Arabic Wikipedia REST Summary (backed by Wikidata P18)
-  const wikiUrl = `https://ar.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/\s+/g, "_"))}`;
-  try {
-    const res = await fetch(wikiUrl, {
-      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
-    });
-    if (res.ok) {
-      const json = await res.json();
-      thumbnail = pickValidWikiPortrait(json);
-      extract = typeof json?.extract === "string" && json.extract.trim()
-        ? json.extract.trim().slice(0, 450)
+  // Tier 1A: Arabic Wikipedia REST Summary
+  const arSummary = await fetchWikiRestSummary("ar", name);
+  if (arSummary && arSummary.type !== "disambiguation") {
+    wikibaseItem = arSummary.wikibase_item || null;
+    extract =
+      typeof arSummary.extract === "string" && arSummary.extract.trim()
+        ? arSummary.extract.trim().slice(0, 450)
         : null;
-      pageUrl = json?.content_urls?.desktop?.page || null;
+    pageUrl = arSummary.content_urls?.desktop?.page || null;
+    const arThumb = pickValidWikiPortrait(arSummary);
+    if (arThumb) {
+      thumbnail = arThumb;
+      portraitSource = "wiki";
     }
-  } catch {
-    // Continue to Tier 2 fallback
   }
 
-  // Tier 2: Wikimedia Commons Portrait / Statue Search Fallback (standard width 330)
+  // Tier 1B: Wikidata P18 + Multilingual Wikipedia (enwiki / frwiki)
+  const wd = await resolveWikidataPoet(name, wikibaseItem);
+  enName = wd.enName || null;
+
+  if (!thumbnail && wd.p18Url) {
+    thumbnail = wd.p18Url;
+    portraitSource = "wikidata";
+  }
+
+  if (!thumbnail && wd.enwikiTitle) {
+    const enSummary = await fetchWikiRestSummary("en", wd.enwikiTitle);
+    const enThumb = pickValidWikiPortrait(enSummary);
+    if (enThumb) {
+      thumbnail = enThumb;
+      portraitSource = "wiki";
+    }
+  }
+
+  if (!thumbnail && wd.frwikiTitle) {
+    const frSummary = await fetchWikiRestSummary("fr", wd.frwikiTitle);
+    const frThumb = pickValidWikiPortrait(frSummary);
+    if (frThumb) {
+      thumbnail = frThumb;
+      portraitSource = "wiki";
+    }
+  }
+
+  // Tier 2: Strict Exact-Poet Wikimedia Commons Search
   if (!thumbnail) {
-    thumbnail = await fetchCommonsPoetPortrait(name);
+    const commonsThumb = await fetchStrictCommonsPoetPortrait(name, enName);
+    if (commonsThumb) {
+      thumbnail = commonsThumb;
+      portraitSource = "commons";
+    }
   }
 
-  // Tier 3: Return explicit isPortrait flag so UI renders bespoke Calligraphy Medallion when false
+  // Tier 3 Pointer: On-Demand AI Portrait URL (only when an AI binding/key is configured)
+  const hasAiEngine = Boolean(env && (env.AI || env.GEMINI_API_KEY));
+  let aiPortraitUrl = null;
+  if (!thumbnail && hasAiEngine) {
+    aiPortraitUrl =
+      `${workerOrigin}/poetry/poet-portrait` +
+      `?id=${encodeURIComponent(poetId || name)}` +
+      `&name=${encodeURIComponent(name)}` +
+      `&era=${encodeURIComponent(era)}` +
+      `&en=${encodeURIComponent(enName || "")}`;
+    portraitSource = "ai";
+  }
+
   return jsonResponse(
     {
       thumbnail,
+      aiPortraitUrl,
+      portraitSource,
       isPortrait: Boolean(thumbnail),
       extract,
       pageUrl,
+      enName,
     },
     200,
   );
 }
+
+/* ---------------- Tier 3: On-Demand AI Poet Portrait (Edge Cache + R2 + Workers AI / Gemini) ---------------- */
+
+function hashString32(input) {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+async function derivePoetCacheKey(id, name) {
+  const cleanId = (id || "").trim();
+  if (/^[a-zA-Z0-9_-]{1,64}$/.test(cleanId)) {
+    return cleanId;
+  }
+  const data = new TextEncoder().encode(name.trim().toLowerCase());
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < 8; i += 1) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return `p_${hex}`;
+}
+
+const PORTRAIT_PALETTES = [
+  "warm chiaroscuro gold lighting against deep obsidian velvet shadow",
+  "deep emerald velvet shadow with soft amber rim light",
+  "indigo twilight illumination with warm bronze highlights",
+  "burnt umber sepia museum lighting with rich warm shadows",
+  "bronze lantern glow illuminating fine textile textures",
+  "deep crimson tapestry background in soft shadow with golden key light",
+  "slate blue dawn light with subtle antique ochre warmth",
+  "antique parchment warm tonal palette with refined painterly depth",
+];
+
+const PORTRAIT_TRAITS = [
+  "three-quarter gaze turning gently left with composed poetic poise",
+  "three-quarter gaze turning gently right with noble reflective expression",
+  "contemplative angled profile catching soft side light",
+  "dignified frontal gaze with calm literary authority",
+  "mature elder wisdom with refined silver-streaked appearance and serene eyes",
+  "youthful passionate literary expression with luminous eyes",
+];
+
+function resolveEraCostumeCue(eraRaw) {
+  const era = normalizeArabicTokenText(eraRaw || "");
+  if (era.includes("جاهل")) {
+    return "Pre-Islamic 6th-century Arabian desert noble cloak, woven keffiyeh, warm twilight amber dunes in soft bokeh";
+  }
+  if (era.includes("اسلام") || era.includes("مخضرم") || era.includes("اموي")) {
+    return "7th to 8th-century Umayyad Damascus scholar robe, fine linen turban, warm sandstone courtyard shadows";
+  }
+  if (era.includes("عباس")) {
+    return "9th to 11th-century Abbasid Baghdad golden-age silk robe and scholar turban, subtle candlelight and carved cedar arch";
+  }
+  if (era.includes("اندلس")) {
+    return "11th to 14th-century Andalusian Cordoban embroidered tunic, subtle horseshoe archway and twilight courtyard glow";
+  }
+  if (
+    era.includes("فاطم") ||
+    era.includes("ايوبي") ||
+    era.includes("مملوك") ||
+    era.includes("عثمان")
+  ) {
+    return "Classical Levantine and Egyptian embroidered robe and traditional turban, warm painterly museum background";
+  }
+  if (era.includes("حديث") || era.includes("معاصر") || era.includes("مهجر")) {
+    return "Mid-20th-century classical Arab literary figure in vintage tailored wool suit or refined traditional cloak, timeless oil-painted studio portrait";
+  }
+  return "Classical historical Arab scholar robe and finely draped traditional headwear, timeless warm museum studio background";
+}
+
+function buildPoetPortraitPrompt(poetKey, name, enName, era) {
+  const isFemale = FEMALE_POET_CUE_RE.test(name);
+  const subject = isFemale ? "dignified historical Arab poetess" : "dignified historical Arab poet";
+  const eraCue = resolveEraCostumeCue(era);
+  const variant = hashString32(`${poetKey}:${name}`);
+  const palette = PORTRAIT_PALETTES[variant % PORTRAIT_PALETTES.length];
+  const trait = PORTRAIT_TRAITS[(variant >>> 3) % PORTRAIT_TRAITS.length];
+  const identityHint = enName ? `inspired by classical Arab literary heritage (${enName})` : "inspired by classical Arab literary heritage";
+
+  return (
+    `A ${subject}, ${identityHint}, wearing ${eraCue}. ` +
+    `${trait}, rendered in ${palette}. ` +
+    `Classical museum oil painting portrait, fine brushwork, head and shoulders framed cleanly for circular avatar crop, ` +
+    `centered face, no text, no Arabic letters, no calligraphy, no signatures, no borders, no frames, no watermarks, photorealistic painterly texture.`
+  );
+}
+
+function decodeBase64ToBytes(base64Str) {
+  const cleaned = base64Str.replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "");
+  const binary = atob(cleaned);
+  return Uint8Array.from(binary, (c) => c.codePointAt(0) || 0);
+}
+
+async function generatePortraitWithWorkersAi(env, prompt) {
+  if (!env || !env.AI) return null;
+  const aiResult = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+    prompt,
+    steps: 4,
+  });
+  if (aiResult && typeof aiResult.image === "string" && aiResult.image.length > 100) {
+    return decodeBase64ToBytes(aiResult.image);
+  }
+  return null;
+}
+
+async function generatePortraitWithGemini(env, prompt) {
+  if (!env || !env.GEMINI_API_KEY) return null;
+  const geminiRes = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": env.GEMINI_API_KEY,
+    },
+    body: JSON.stringify({
+      model: "gemini-3.1-flash-lite-image",
+      input: prompt,
+      store: false,
+      generation_config: { thinking_level: "minimal" },
+      response_format: {
+        type: "image",
+        mime_type: "image/jpeg",
+        aspect_ratio: "3:4",
+        image_size: "1K",
+      },
+    }),
+  });
+  if (!geminiRes.ok) return null;
+  const data = await geminiRes.json();
+
+  if (data?.output_image && typeof data.output_image.data === "string") {
+    return decodeBase64ToBytes(data.output_image.data);
+  }
+
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const step = steps[i];
+    if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
+    for (const block of step.content) {
+      if (block?.type === "image" && typeof block.data === "string" && block.data.length > 100) {
+        return decodeBase64ToBytes(block.data);
+      }
+    }
+  }
+  return null;
+}
+
+async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405);
+  }
+
+  const id = (reqUrl.searchParams.get("id") || "").trim();
+  const name = (reqUrl.searchParams.get("name") || "").trim();
+  const era = (reqUrl.searchParams.get("era") || "").trim();
+  const enName = (reqUrl.searchParams.get("en") || "").trim();
+  const forceRefresh = reqUrl.searchParams.get("refresh") === "1";
+
+  if (!name && !id) {
+    return jsonResponse({ error: "missing_poet_identity" }, 400);
+  }
+
+  const poetKey = await derivePoetCacheKey(id, name || id);
+  const r2Key = `portraits/poets/v1/${poetKey}.jpg`;
+  const canonicalCacheUrl = `${reqUrl.origin}/poetry/poet-portrait?k=${encodeURIComponent(poetKey)}`;
+  const cacheKeyRequest = new Request(canonicalCacheUrl, { method: "GET" });
+
+  // Layer 1: Cloudflare Edge Cache
+  if (!forceRefresh) {
+    try {
+      const edgeHit = await caches.default.match(cacheKeyRequest);
+      if (edgeHit) {
+        const hitHeaders = new Headers(edgeHit.headers);
+        Object.entries(CORS).forEach(([k, v]) => hitHeaders.set(k, v));
+        hitHeaders.set("X-Portrait-Cache", "EDGE-HIT");
+        return new Response(request.method === "HEAD" ? null : edgeHit.body, {
+          status: 200,
+          headers: hitHeaders,
+        });
+      }
+    } catch {
+      // Continue to Layer 2
+    }
+  }
+
+  // Layer 2: Optional Cloudflare R2 Persistent Storage
+  if (!forceRefresh && env && env.PORTRAITS_BUCKET) {
+    try {
+      const obj = await env.PORTRAITS_BUCKET.get(r2Key);
+      if (obj && obj.body) {
+        const r2Res = new Response(obj.body, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/jpeg",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Portrait-Cache": "R2-HIT",
+            ...CORS,
+          },
+        });
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(caches.default.put(cacheKeyRequest, r2Res.clone()).catch(() => {}));
+        }
+        return request.method === "HEAD"
+          ? new Response(null, { status: 200, headers: r2Res.headers })
+          : r2Res;
+      }
+    } catch {
+      // Continue to Layer 3
+    }
+  }
+
+  // Layer 3: On-Demand AI Generation (Executes ONCE per poet)
+  const prompt = buildPoetPortraitPrompt(poetKey, name || id, enName, era);
+  const preferGemini = Boolean(env && env.PREFER_GEMINI_PORTRAITS === "true");
+
+  let bytes = null;
+  let engineUsed = "none";
+
+  if (preferGemini && env && env.GEMINI_API_KEY) {
+    try {
+      bytes = await generatePortraitWithGemini(env, prompt);
+      if (bytes && bytes.byteLength > 2000) engineUsed = "gemini-3.1-flash-lite-image";
+    } catch {
+      bytes = null;
+    }
+  }
+
+  if ((!bytes || bytes.byteLength <= 2000) && env && env.AI) {
+    try {
+      bytes = await generatePortraitWithWorkersAi(env, prompt);
+      if (bytes && bytes.byteLength > 2000) engineUsed = "flux-1-schnell";
+    } catch {
+      bytes = null;
+    }
+  }
+
+  if ((!bytes || bytes.byteLength <= 2000) && !preferGemini && env && env.GEMINI_API_KEY) {
+    try {
+      bytes = await generatePortraitWithGemini(env, prompt);
+      if (bytes && bytes.byteLength > 2000) engineUsed = "gemini-3.1-flash-lite-image";
+    } catch {
+      bytes = null;
+    }
+  }
+
+  if (bytes && bytes.byteLength > 2000) {
+    if (env && env.PORTRAITS_BUCKET && ctx && typeof ctx.waitUntil === "function") {
+      const putOpts = {
+        httpMetadata: {
+          contentType: "image/jpeg",
+          cacheControl: "public, max-age=31536000, immutable",
+        },
+        ...(forceRefresh ? {} : { onlyIf: { etagDoesNotMatch: "*" } }),
+      };
+      ctx.waitUntil(env.PORTRAITS_BUCKET.put(r2Key, bytes, putOpts).catch(() => {}));
+    }
+
+    const resHeaders = {
+      "Content-Type": "image/jpeg",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Portrait-Engine": engineUsed,
+      "X-Portrait-Cache": forceRefresh ? "REFRESHED" : "MISS",
+      ...CORS,
+    };
+    const response = new Response(bytes, { status: 200, headers: resHeaders });
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(caches.default.put(cacheKeyRequest, response.clone()).catch(() => {}));
+    }
+
+    return request.method === "HEAD"
+      ? new Response(null, { status: 200, headers: resHeaders })
+      : response;
+  }
+
+  return new Response(JSON.stringify({ error: "portrait_unavailable" }), {
+    status: 404,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      ...CORS,
+    },
+  });
+}
+
+/* ---------------- Tier 4: Open-Access Islamic Art Museum Pool (Cleveland + Art Institute of Chicago) ---------------- */
+
+async function handlePoetryMuseumPool() {
+  const clevelandUrl =
+    "https://openaccess-api.clevelandart.org/api/artworks/?department=Islamic+Art&has_image=1&cc0=1&limit=45";
+  const articUrl =
+    "https://api.artic.edu/api/v1/artworks/search?q=islamic+miniature+portrait&fields=id,title,image_id&limit=25";
+
+  const [clevRes, articRes] = await Promise.allSettled([
+    fetch(clevelandUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }),
+    fetch(articUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }),
+  ]);
+
+  const clevItems = [];
+  if (clevRes.status === "fulfilled" && clevRes.value.ok) {
+    try {
+      const json = await clevRes.value.json();
+      const rows = Array.isArray(json?.data) ? json.data : [];
+      for (const row of rows) {
+        const url = row?.images?.web?.url;
+        if (typeof url === "string" && /^https:\/\/openaccess-cdn\.clevelandart\.org\//i.test(url)) {
+          clevItems.push(url.trim());
+        }
+      }
+    } catch {
+      // ignore parse failure
+    }
+  }
+
+  const articItems = [];
+  if (articRes.status === "fulfilled" && articRes.value.ok) {
+    try {
+      const json = await articRes.value.json();
+      const rows = Array.isArray(json?.data) ? json.data : [];
+      for (const row of rows) {
+        const imgId = typeof row?.image_id === "string" ? row.image_id.trim() : "";
+        if (imgId && /^[a-zA-Z0-9_-]+$/.test(imgId)) {
+          articItems.push(`https://www.artic.edu/iiif/2/${imgId}/full/400,/0/default.jpg`);
+        }
+      }
+    } catch {
+      // ignore parse failure
+    }
+  }
+
+  // Interleave both museums and deduplicate up to 60 artworks
+  const seen = new Set();
+  const items = [];
+  const maxLen = Math.max(clevItems.length, articItems.length);
+  for (let i = 0; i < maxLen && items.length < 60; i += 1) {
+    if (i < clevItems.length && !seen.has(clevItems[i])) {
+      seen.add(clevItems[i]);
+      items.push(clevItems[i]);
+    }
+    if (items.length < 60 && i < articItems.length && !seen.has(articItems[i])) {
+      seen.add(articItems[i]);
+      items.push(articItems[i]);
+    }
+  }
+
+  return jsonResponse({ items }, 200);
+}
+
 
 

@@ -6,8 +6,10 @@
  * - Museum-grade Islamic ornamental calligraphy medallion for Arabic poets.
  * - Era-color-coded metallic radial gradient, double hairline geometric ring,
  *   subtle inner sheen, and crisp Arabic serif monogram (`Amiri`).
- * - When a verified portrait URL is available (and passes aspect/load checks),
- *   renders it inside a circular metallic ring with `object-cover object-top`.
+ * - When a verified portrait URL is available (accepting both 1:1 and 3:4 portraits),
+ *   cross-fades smoothly into a circular metallic ring with `object-cover object-top`.
+ * - While an on-demand AI portrait is generating (`isGenerating`), shows a subtle
+ *   rotating golden hairline ring on the medallion with zero blank boxes.
  */
 
 import { useEffect, useState } from 'react';
@@ -18,6 +20,7 @@ export interface PoetMedallionProps {
   name: string;
   eraName?: string;
   portraitUrl?: string | null;
+  isGenerating?: boolean;
   size: 'card' | 'detail';
   className?: string;
 }
@@ -112,13 +115,16 @@ export function PoetMedallion({
   name,
   eraName,
   portraitUrl,
+  isGenerating = false,
   size,
   className = '',
 }: PoetMedallionProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
+    setImgLoaded(false);
   }, [portraitUrl]);
 
   const palette = getEraPalette(eraName);
@@ -135,10 +141,13 @@ export function PoetMedallion({
     const h = img.naturalHeight;
     if (w > 0 && h > 0) {
       const ratio = w / h;
+      // Cleanly accepts both square 1:1 (Flux-1-Schnell 1024x1024) and 3:4 (0.75) portraits
       if (w < 80 || h < 80 || ratio < 0.55 || ratio > 1.35) {
         setImgFailed(true);
+        return;
       }
     }
+    setImgLoaded(true);
   };
 
   return (
@@ -150,7 +159,58 @@ export function PoetMedallion({
         boxShadow: `${palette.glow}, inset 0 1px 1px rgba(255,255,255,0.22)`,
       }}
     >
-      {showPortrait ? (
+      {/* Medallion calligraphy base (always present beneath image for seamless cross-fade & zero blank boxes) */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute ${insetRingCls} rounded-full`}
+        style={{
+          border: `1px solid ${palette.innerRing}`,
+        }}
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-full bg-gradient-to-b from-white/[0.16] to-transparent"
+      />
+      {size === 'detail' && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[13px] rotate-45 rounded-[6px]"
+          style={{
+            border: `1px solid ${palette.innerRing}`,
+            opacity: 0.45,
+          }}
+        />
+      )}
+      <span
+        className={`relative z-10 font-bold leading-none transition-opacity duration-300 ${textCls} ${
+          showPortrait && imgLoaded ? 'opacity-0' : 'opacity-100'
+        }`}
+        style={{
+          fontFamily: ARABIC_SERIF,
+          color: palette.monogramColor,
+          textShadow: '0 2px 8px rgba(0, 0, 0, 0.65)',
+        }}
+        aria-hidden="true"
+      >
+        {monogram}
+      </span>
+
+      {/* Subtle rotating golden hairline ring while an on-demand AI portrait is generating */}
+      {isGenerating && (!showPortrait || !imgLoaded) && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[2px] z-20 rounded-full animate-spin"
+          style={{
+            border: '1.5px solid transparent',
+            borderTopColor: 'rgba(253, 230, 138, 0.9)',
+            borderRightColor: 'rgba(245, 208, 97, 0.35)',
+            animationDuration: '1.8s',
+          }}
+        />
+      )}
+
+      {/* Verified / AI / Museum Portrait Layer with smooth cross-fade */}
+      {showPortrait && (
         <>
           <img
             src={portraitUrl!}
@@ -160,53 +220,17 @@ export function PoetMedallion({
             referrerPolicy="no-referrer"
             onLoad={handleImageLoad}
             onError={() => setImgFailed(true)}
-            className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+            className={`absolute inset-0 z-10 h-full w-full object-cover object-top transition-all duration-500 group-hover:scale-105 ${
+              imgLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full"
+            className="pointer-events-none absolute inset-0 z-20 rounded-full"
             style={{
               boxShadow: `inset 0 0 0 1px ${palette.innerRing}, inset 0 1px 2px rgba(255,255,255,0.25)`,
             }}
           />
-        </>
-      ) : (
-        <>
-          {/* Inner hairline geometric medallion ring */}
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute ${insetRingCls} rounded-full`}
-            style={{
-              border: `1px solid ${palette.innerRing}`,
-            }}
-          />
-          {/* Subtle top specular glass sheen */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-full bg-gradient-to-b from-white/[0.16] to-transparent"
-          />
-          {/* Ornamental rotated diamond hairline accent on detail size */}
-          {size === 'detail' && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[13px] rotate-45 rounded-[6px]"
-              style={{
-                border: `1px solid ${palette.innerRing}`,
-                opacity: 0.45,
-              }}
-            />
-          )}
-          <span
-            className={`relative z-10 font-bold leading-none ${textCls}`}
-            style={{
-              fontFamily: ARABIC_SERIF,
-              color: palette.monogramColor,
-              textShadow: '0 2px 8px rgba(0, 0, 0, 0.65)',
-            }}
-            aria-hidden="true"
-          >
-            {monogram}
-          </span>
         </>
       )}
     </div>

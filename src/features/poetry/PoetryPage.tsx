@@ -40,6 +40,7 @@ import {
   fetchQuotes,
   searchPoetry,
 } from './services/poetryApiClient';
+import { loadPoetPortraitOverrides } from './services/poetPortraitOverridesService';
 import type {
   PoemItem,
   PoetryQuote,
@@ -119,9 +120,10 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     };
   }, []);
 
-  // Load eras & meters once
+  // Load eras, meters & admin portrait overrides once per session
   useEffect(() => {
     const controller = new AbortController();
+    void loadPoetPortraitOverrides();
     Promise.all([
       fetchEras(controller.signal).catch(() => []),
       fetchMeters(controller.signal).catch(() => []),

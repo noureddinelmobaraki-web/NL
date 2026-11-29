@@ -3,13 +3,15 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * PoetCard
- * - Lazily fetches Arabic Wikipedia portrait + summary ONLY when the card enters the viewport.
- * - Falls back gracefully to a refined calligraphic Arabic initial emblem when Wikipedia has no image.
+ * - Lazily resolves the poet's 5-tier portrait ONLY when the card enters the viewport,
+ *   using a 220ms dwell debounce before triggering on-demand AI generation so fast
+ *   scrolling never wastes Workers AI quota.
+ * - Enforces global URL deduplication so two poets never display the same image.
  */
 
 import { memo, useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { fetchPoetWikiInfo } from '../services/poetryApiClient';
+import { usePoetPortrait } from '../hooks/usePoetPortrait';
 import type { PoetItem, WikiPoetInfo } from '../types/poetry.types';
 import { PoetMedallion } from './PoetMedallion';
 
@@ -23,7 +25,6 @@ export interface PoetCardProps {
 export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps) {
   const cardRef = useRef<HTMLButtonElement | null>(null);
   const [inView, setInView] = useState(false);
-  const [wiki, setWiki] = useState<WikiPoetInfo | null>(null);
 
   useEffect(() => {
     const el = cardRef.current;
@@ -45,18 +46,13 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
     return () => observer.disconnect();
   }, [inView]);
 
-  useEffect(() => {
-    if (!inView) return undefined;
-    const controller = new AbortController();
-    let active = true;
-    void fetchPoetWikiInfo(poet.name, controller.signal).then((info) => {
-      if (active) setWiki(info);
-    });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [inView, poet.name]);
+  const { wiki, portraitUrl, isGenerating } = usePoetPortrait({
+    poetId: poet.id,
+    poetName: poet.name,
+    eraName: poet.eraName,
+    enabled: inView,
+    dwellMs: 220,
+  });
 
   return (
     <button
@@ -68,7 +64,8 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
       <PoetMedallion
         name={poet.name}
         eraName={poet.eraName}
-        portraitUrl={wiki?.thumbnail}
+        portraitUrl={portraitUrl}
+        isGenerating={isGenerating}
         size="card"
       />
 

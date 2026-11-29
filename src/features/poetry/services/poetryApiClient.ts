@@ -13,6 +13,7 @@ import type {
   PoemDisplayLayout,
   PoemFull,
   PoemItem,
+  PoetPortraitSource,
   PoetryQuote,
   PoetrySearchResult,
   PoetItem,
@@ -1090,7 +1091,22 @@ export async function fetchRhymes(signal?: AbortSignal): Promise<TaxonomyItem[]>
 }
 
 const NON_PORTRAIT_URL_RE =
-  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo/i;
+  /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo|mosque|building|street|bridge|coin|seal/i;
+
+const MUSEUM_POOL_STORAGE_KEY = 'nl:poetry:museum-pool:v1';
+const MUSEUM_POOL_TTL_MS = 24 * 60 * 60 * 1000;
+const AI_PORTRAIT_FAIL_TTL_MS = 10 * 60 * 1000;
+const MAX_CONCURRENT_AI_PORTRAITS = 2;
+
+const VALID_PORTRAIT_SOURCES = new Set<PoetPortraitSource>([
+  'admin',
+  'wiki',
+  'wikidata',
+  'commons',
+  'ai',
+  'museum',
+  'medallion',
+]);
 
 function sanitizeWikiPortraitUrl(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -1100,29 +1116,343 @@ function sanitizeWikiPortraitUrl(raw: unknown): string | null {
   return trimmed;
 }
 
+function sanitizeAiPortraitUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return null;
+  return trimmed;
+}
+
+function normalizePortraitSource(raw: unknown, hasThumbnail: boolean): PoetPortraitSource {
+  if (typeof raw === 'string' && VALID_PORTRAIT_SOURCES.has(raw as PoetPortraitSource)) {
+    return raw as PoetPortraitSource;
+  }
+  return hasThumbnail ? 'wiki' : 'medallion';
+}
+
+export function buildPoetAiPortraitUrl(params: {
+  poetId?: string;
+  poetName: string;
+  eraName?: string;
+  enName?: string | null;
+  refresh?: boolean;
+}): string {
+  const qs = new URLSearchParams({
+    id: (params.poetId || params.poetName).trim(),
+    name: params.poetName.trim(),
+    era: (params.eraName || '').trim(),
+    en: (params.enName || '').trim(),
+  });
+  if (params.refresh) {
+    qs.set('refresh', '1');
+    qs.set('v', String(Date.now()));
+  }
+  return `${POETRY_API_BASE}/poet-portrait?${qs.toString()}`;
+}
+
 export async function fetchPoetWikiInfo(
   poetName: string,
   signal?: AbortSignal,
+  options?: { poetId?: string; eraName?: string },
 ): Promise<WikiPoetInfo> {
   const cleanName = poetName.trim();
-  if (!cleanName) return { thumbnail: null, isPortrait: false, extract: null, pageUrl: null };
-  const cacheKey = `wiki-poet:${cleanName}`;
+  if (!cleanName) {
+    return {
+      thumbnail: null,
+      aiPortraitUrl: null,
+      portraitSource: 'medallion',
+      isPortrait: false,
+      extract: null,
+      pageUrl: null,
+      enName: null,
+    };
+  }
+
+  const qs = new URLSearchParams({ name: cleanName });
+  const cleanId = options?.poetId?.trim();
+  const cleanEra = options?.eraName?.trim();
+  if (cleanId) qs.set('id', cleanId);
+  if (cleanEra) qs.set('era', cleanEra);
+
+  const cacheKey = `wiki-poet-v2:${cleanId || cleanName}:${cleanEra || ''}`;
   try {
-    const raw = await fetchCachedJson<Partial<WikiPoetInfo>>(
+    const raw = await fetchCachedJson<Partial<WikiPoetInfo> & { portraitSource?: string }>(
       cacheKey,
-      `${POETRY_API_BASE}/wiki-poet?name=${encodeURIComponent(cleanName)}`,
+      `${POETRY_API_BASE}/wiki-poet?${qs.toString()}`,
       signal,
     );
     const thumbnail = sanitizeWikiPortraitUrl(raw?.thumbnail);
+    const aiPortraitUrl = sanitizeAiPortraitUrl(raw?.aiPortraitUrl);
+    const portraitSource = normalizePortraitSource(raw?.portraitSource, Boolean(thumbnail));
     return {
       thumbnail,
+      aiPortraitUrl,
+      portraitSource,
       isPortrait: Boolean(thumbnail) && raw?.isPortrait !== false,
       extract: typeof raw?.extract === 'string' && raw.extract ? raw.extract : null,
       pageUrl: typeof raw?.pageUrl === 'string' && raw.pageUrl ? raw.pageUrl : null,
+      enName: typeof raw?.enName === 'string' && raw.enName ? raw.enName : null,
     };
   } catch {
-    return { thumbnail: null, isPortrait: false, extract: null, pageUrl: null };
+    return {
+      thumbnail: null,
+      aiPortraitUrl: null,
+      portraitSource: 'medallion',
+      isPortrait: false,
+      extract: null,
+      pageUrl: null,
+      enName: null,
+    };
   }
+}
+
+interface StoredMuseumPool {
+  items: string[];
+  expiresAt: number;
+}
+
+/**
+ * Fetches the Open-Access Islamic Art museum portrait pool (Cleveland + Art Institute of Chicago).
+ * Cached in memory and `sessionStorage` for 24 hours.
+ */
+export async function fetchPoetryMuseumPool(signal?: AbortSignal): Promise<string[]> {
+  const mem = getCachedMemory<string[]>('poetry:museum-pool');
+  if (mem) return mem;
+
+  const stored = readSessionJson<StoredMuseumPool>(MUSEUM_POOL_STORAGE_KEY);
+  if (stored && Array.isArray(stored.items) && stored.expiresAt > Date.now()) {
+    setCachedMemory('poetry:museum-pool', stored.items, MUSEUM_POOL_TTL_MS);
+    return stored.items;
+  }
+
+  try {
+    const raw = await fetchCachedJson<{ items?: unknown }>(
+      'poetry:museum-pool-raw',
+      `${POETRY_API_BASE}/museum-pool`,
+      signal,
+    );
+    const items = Array.isArray(raw?.items)
+      ? raw.items.filter(
+          (u): u is string => typeof u === 'string' && /^https:\/\//i.test(u.trim()),
+        )
+      : [];
+    setCachedMemory('poetry:museum-pool', items, MUSEUM_POOL_TTL_MS);
+    writeSessionJson<StoredMuseumPool>(MUSEUM_POOL_STORAGE_KEY, {
+      items,
+      expiresAt: Date.now() + MUSEUM_POOL_TTL_MS,
+    });
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+/* ---------------- Global Client-Side Portrait Deduplication Registry ---------------- */
+
+const claimedPortraitUrlToPoetKey = new Map<string, string>();
+const poetKeyToClaimedUrl = new Map<string, string>();
+
+function normalizeClaimUrl(url: string): string {
+  return url.trim().replace(/#.*$/, '');
+}
+
+function hashPoetKey(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Releases any previously claimed portrait URL for `poetKey` (e.g. when an Admin overrides a portrait).
+ */
+export function releasePoetPortraitClaim(poetKey: string): void {
+  const cleanKey = poetKey.trim();
+  const prevUrl = poetKeyToClaimedUrl.get(cleanKey);
+  if (prevUrl && claimedPortraitUrlToPoetKey.get(prevUrl) === cleanKey) {
+    claimedPortraitUrlToPoetKey.delete(prevUrl);
+  }
+  poetKeyToClaimedUrl.delete(cleanKey);
+}
+
+/**
+ * Guarantees two different poets NEVER display the same image URL.
+ * Returns `candidateUrl` if unclaimed or already owned by `poetKey`; otherwise returns `null`.
+ */
+export function claimUniquePoetPortrait(
+  poetKey: string,
+  candidateUrl: string | null | undefined,
+): string | null {
+  if (!candidateUrl || typeof candidateUrl !== 'string') return null;
+  const cleanKey = poetKey.trim();
+  const normalizedUrl = normalizeClaimUrl(candidateUrl);
+  if (!cleanKey || !normalizedUrl) return null;
+
+  const owner = claimedPortraitUrlToPoetKey.get(normalizedUrl);
+  if (owner && owner !== cleanKey) {
+    return null;
+  }
+
+  const prevUrl = poetKeyToClaimedUrl.get(cleanKey);
+  if (prevUrl && prevUrl !== normalizedUrl && claimedPortraitUrlToPoetKey.get(prevUrl) === cleanKey) {
+    claimedPortraitUrlToPoetKey.delete(prevUrl);
+  }
+
+  claimedPortraitUrlToPoetKey.set(normalizedUrl, cleanKey);
+  poetKeyToClaimedUrl.set(cleanKey, normalizedUrl);
+  return candidateUrl.trim();
+}
+
+/**
+ * Deterministically assigns a unique Open-Access museum artwork to `poetKey` via linear probing.
+ * Returns `null` if the entire pool is already claimed (triggering the bespoke Calligraphy Medallion).
+ */
+export function pickUniqueMuseumFallback(
+  poetKey: string,
+  pool: readonly string[],
+): string | null {
+  const cleanKey = poetKey.trim();
+  if (!cleanKey || pool.length === 0) return null;
+
+  // If this poet already owns a museum URL from the pool, return it deterministically
+  const existing = poetKeyToClaimedUrl.get(cleanKey);
+  if (existing && pool.includes(existing)) {
+    return existing;
+  }
+
+  const start = hashPoetKey(cleanKey) % pool.length;
+  for (let offset = 0; offset < pool.length; offset += 1) {
+    const candidate = pool[(start + offset) % pool.length];
+    const claimed = claimUniquePoetPortrait(cleanKey, candidate);
+    if (claimed) return claimed;
+  }
+  return null;
+}
+
+/* ---------------- Concurrency-Limited AI Portrait Preload Queue (Max 2) ---------------- */
+
+const verifiedAiPortraits = new Set<string>();
+const failedAiPortraits = new Map<string, number>();
+const inFlightAiPortraits = new Map<string, Promise<string | null>>();
+
+interface AiPortraitQueueTask {
+  url: string;
+  signal?: AbortSignal;
+  resolve: (value: string | null) => void;
+}
+
+const aiPortraitQueue: AiPortraitQueueTask[] = [];
+let activeAiPortraitLoads = 0;
+
+export function clearFailedAiPortrait(urlPrefix?: string): void {
+  if (!urlPrefix) {
+    failedAiPortraits.clear();
+    return;
+  }
+  for (const key of Array.from(failedAiPortraits.keys())) {
+    if (key.startsWith(urlPrefix)) {
+      failedAiPortraits.delete(key);
+    }
+  }
+}
+
+export function isAiPortraitVerified(url: string | null | undefined): boolean {
+  return Boolean(url && verifiedAiPortraits.has(url.trim()));
+}
+
+function drainAiPortraitQueue(): void {
+  while (activeAiPortraitLoads < MAX_CONCURRENT_AI_PORTRAITS && aiPortraitQueue.length > 0) {
+    const task = aiPortraitQueue.shift()!;
+    if (task.signal?.aborted) {
+      task.resolve(null);
+      continue;
+    }
+
+    activeAiPortraitLoads += 1;
+    const runPromise = (async (): Promise<string | null> => {
+      try {
+        const res = await fetch(task.url, {
+          method: 'GET',
+          signal: task.signal,
+        });
+        const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
+        if (res.ok && contentType.startsWith('image/')) {
+          // Consume body so the browser HTTP cache stores the immutable JPEG before <img> reads it
+          await res.arrayBuffer();
+          verifiedAiPortraits.add(task.url);
+          failedAiPortraits.delete(task.url);
+          return task.url;
+        }
+        failedAiPortraits.set(task.url, Date.now() + AI_PORTRAIT_FAIL_TTL_MS);
+        return null;
+      } catch {
+        if (!task.signal?.aborted) {
+          failedAiPortraits.set(task.url, Date.now() + AI_PORTRAIT_FAIL_TTL_MS);
+        }
+        return null;
+      } finally {
+        inFlightAiPortraits.delete(task.url);
+        activeAiPortraitLoads = Math.max(0, activeAiPortraitLoads - 1);
+        drainAiPortraitQueue();
+      }
+    })();
+
+    inFlightAiPortraits.set(task.url, runPromise);
+    void runPromise.then(task.resolve);
+  }
+}
+
+/**
+ * Preloads an on-demand Worker AI portrait with a strict concurrency cap of 2 simultaneous
+ * requests, preventing rapid grid scrolling from firing dozens of Workers AI calls at once.
+ */
+export function enqueueAiPortraitLoad(
+  url: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const cleanUrl = url.trim();
+  if (!cleanUrl || signal?.aborted) return Promise.resolve(null);
+
+  if (verifiedAiPortraits.has(cleanUrl)) {
+    return Promise.resolve(cleanUrl);
+  }
+
+  const failedUntil = failedAiPortraits.get(cleanUrl);
+  if (failedUntil && Date.now() < failedUntil) {
+    return Promise.resolve(null);
+  }
+
+  const existing = inFlightAiPortraits.get(cleanUrl);
+  if (existing && !signal) {
+    return existing;
+  }
+
+  return new Promise<string | null>((resolve) => {
+    const onAbort = () => {
+      const idx = aiPortraitQueue.findIndex((t) => t.resolve === resolve);
+      if (idx !== -1) {
+        aiPortraitQueue.splice(idx, 1);
+        resolve(null);
+      }
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    aiPortraitQueue.push({
+      url: cleanUrl,
+      signal,
+      resolve: (val) => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve(val);
+      },
+    });
+
+    drainAiPortraitQueue();
+  });
 }
 
 export interface ParsedHemistichPair {
