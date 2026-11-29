@@ -21,6 +21,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Feather,
   Film,
   Gamepad2,
   Headphones,
@@ -63,6 +64,7 @@ type ShowcaseTabId =
   | 'animation'
   | 'art'
   | 'reading'
+  | 'poetry'
   | 'audio'
   | 'arcade'
   | 'reviews';
@@ -113,6 +115,8 @@ function CategoryGlyph({
       return <Headphones size={size} />;
     case 'magazines':
       return <Newspaper size={size} />;
+    case 'poetry':
+      return <Feather size={size} />;
     case 'albums':
       return <Disc size={size} />;
     case 'sharat':
@@ -148,6 +152,8 @@ function categoryBadgeText(category: ProfileDeepLinkCategory): string {
       return 'Audio';
     case 'magazines':
       return 'Magazine';
+    case 'poetry':
+      return 'قصيدة';
     case 'albums':
       return 'Album';
     case 'sharat':
@@ -287,6 +293,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
 
       let tabGroup: NormalizedShowcaseCard['tabGroup'] = 'art';
       if (item.category === 'art') tabGroup = 'art';
+      else if (item.category === 'poetry') tabGroup = 'poetry';
       else if (
         item.category === 'books' ||
         item.category === 'audiobooks' ||
@@ -301,6 +308,13 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         tabGroup = 'arcade';
       }
 
+      const rawPlatformBadge =
+        item.category === 'games' &&
+        typeof item.metadata?.platformBadge === 'string' &&
+        item.metadata.platformBadge.trim()
+          ? item.metadata.platformBadge.trim().toUpperCase()
+          : null;
+
       out.push({
         key,
         tabGroup,
@@ -310,7 +324,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         title: item.title,
         subtitle: item.subtitle,
         coverUrl: resolveCoverUrl(item.cover_url),
-        badgeLabel: categoryBadgeText(item.category),
+        badgeLabel: rawPlatformBadge || categoryBadgeText(item.category),
         isFeatured: Boolean(item.is_featured_on_profile),
         metadata: item.metadata,
       });
@@ -354,6 +368,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       animation: 0,
       art: 0,
       reading: 0,
+      poetry: 0,
       audio: 0,
       arcade: 0,
       reviews: !isOwner && hiddenSet.has('reviews') ? 0 : data?.reviews.length ?? 0,
@@ -372,6 +387,9 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         counts.reading,
         (lc.books ?? 0) + (lc.audiobooks ?? 0) + (lc.magazines ?? 0),
       );
+    }
+    if (activeTab === 'poetry') {
+      return Math.max(counts.poetry, lc.poetry ?? 0);
     }
     if (activeTab === 'audio') {
       return Math.max(counts.audio, (lc.albums ?? 0) + (lc.sharat ?? 0));
@@ -422,6 +440,13 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         count: counts.reading,
         hidden: hiddenSet.has('reading'),
         icon: <BookOpen size={13} />,
+      },
+      {
+        id: 'poetry',
+        label: 'الشعر والقصائد',
+        count: counts.poetry,
+        hidden: hiddenSet.has('poetry'),
+        icon: <Feather size={13} />,
       },
       {
         id: 'audio',
@@ -563,6 +588,13 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                 };
                 const href = buildProfileItemUrl(target);
                 const cover = resolveCoverUrl(pin.cover_url);
+                const isPoetryPin = pin.category === 'poetry';
+                const pinExcerpt =
+                  typeof pin.metadata?.excerpt === 'string' ? pin.metadata.excerpt : '';
+                const pinPoet =
+                  (typeof pin.metadata?.poetName === 'string' && pin.metadata.poetName) ||
+                  pin.subtitle ||
+                  '';
                 return (
                   <a
                     key={`pin-${pin.category}-${pin.item_id}`}
@@ -571,7 +603,35 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                     className="group flex flex-col gap-1.5 transition-transform hover:-translate-y-0.5"
                   >
                     <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-black/40 border border-amber-300/35 group-hover:border-amber-300/75 transition shadow-md">
-                      {cover ? (
+                      {isPoetryPin ? (
+                        <div
+                          dir="rtl"
+                          lang="ar"
+                          className="w-full h-full flex flex-col justify-between p-3.5 text-right bg-gradient-to-br from-[#23190f] via-[#15110c] to-[#0b0907]"
+                          style={{
+                            fontFamily:
+                              "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif",
+                          }}
+                        >
+                          <div className="flex items-center justify-between text-amber-300/80 border-b border-amber-200/15 pb-1.5">
+                            <Feather size={13} />
+                            <span className="text-[10px] tracking-wide text-amber-200/75 truncate">
+                              {pinPoet || 'قصيدة'}
+                            </span>
+                          </div>
+                          <div className="my-auto space-y-1.5 py-2">
+                            <p className="text-sm font-bold text-amber-50 line-clamp-2 leading-relaxed">
+                              {pin.title}
+                            </p>
+                            {pinExcerpt && (
+                              <p className="text-[11px] text-amber-100/70 line-clamp-3 leading-relaxed">
+                                « {pinExcerpt} »
+                              </p>
+                            )}
+                          </div>
+                          <div className="h-4" />
+                        </div>
+                      ) : cover ? (
                         <img
                           src={cover}
                           alt={pin.title}
@@ -600,7 +660,10 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                         </button>
                       )}
                     </div>
-                    <p className="text-xs font-semibold text-white truncate px-0.5">
+                    <p
+                      dir={isPoetryPin ? 'rtl' : undefined}
+                      className="text-xs font-semibold text-white truncate px-0.5"
+                    >
                       {pin.title}
                     </p>
                   </a>
@@ -776,6 +839,171 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
             ? 'Nothing saved in this category yet.'
             : 'No public items in this showcase yet.'}
         </div>
+      ) : activeTab === 'poetry' ? (
+        <div
+          dir="rtl"
+          lang="ar"
+          className={`grid gap-3.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}
+        >
+          {visibleCards.map((card) => {
+            const target: PendingDeepLinkTarget = {
+              category: card.category,
+              itemId: card.itemId,
+              title: card.title,
+              coverUrl: card.coverUrl,
+              metadata: card.metadata,
+            };
+            const href = buildProfileItemUrl(target);
+            const isPinned = pinnedKeys.has(card.key);
+            const excerpt =
+              typeof card.metadata?.excerpt === 'string' ? card.metadata.excerpt : '';
+            const poetName =
+              (typeof card.metadata?.poetName === 'string' && card.metadata.poetName) ||
+              card.subtitle ||
+              'شاعر عربي';
+            const era =
+              (typeof card.metadata?.eraName === 'string' && card.metadata.eraName) ||
+              (typeof card.metadata?.era === 'string' && card.metadata.era) ||
+              '';
+            const meter =
+              (typeof card.metadata?.meterName === 'string' && card.metadata.meterName) ||
+              (typeof card.metadata?.meter === 'string' && card.metadata.meter) ||
+              '';
+
+            return (
+              <a
+                key={card.key}
+                href={href}
+                onClick={(e) => handleNavigateCard(e, target)}
+                className="group relative flex flex-col justify-between gap-3 rounded-2xl p-4 sm:p-5 text-right bg-gradient-to-br from-[#1f170f]/95 via-[#14100b]/95 to-[#0c0a08]/95 border border-amber-300/20 hover:border-amber-300/50 transition-all duration-200 hover:-translate-y-0.5 shadow-md overflow-hidden"
+                style={{
+                  fontFamily:
+                    "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif",
+                }}
+              >
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-l from-transparent via-amber-300/45 to-transparent" />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] text-amber-300/85">
+                      <Feather size={12} />
+                      <span className="truncate">{poetName}</span>
+                    </div>
+                    <h4 className="text-base sm:text-lg font-bold text-amber-50 group-hover:text-amber-200 transition-colors leading-snug line-clamp-2">
+                      {card.title}
+                    </h4>
+                  </div>
+
+                  {isOwner && (
+                    <div
+                      dir="ltr"
+                      className={`shrink-0 flex items-center gap-1 z-20 transition-opacity ${
+                        editingPinned || isPinned || card.isFeatured
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                      }`}
+                    >
+                      {card.libraryCategory && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            void toggleFeaturedShowcaseItem(
+                              card.libraryCategory!,
+                              card.itemId,
+                              !card.isFeatured,
+                            );
+                          }}
+                          aria-label={
+                            card.isFeatured
+                              ? `Unfeature ${card.title}`
+                              : `Feature ${card.title} on profile`
+                          }
+                          title={
+                            card.isFeatured
+                              ? 'Featured on public profile'
+                              : 'Star for curated profile'
+                          }
+                          className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
+                            card.isFeatured
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
+                          }`}
+                        >
+                          <Star
+                            size={11}
+                            fill={card.isFeatured ? 'currentColor' : 'none'}
+                          />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) =>
+                          handleTogglePin(e, {
+                            category: card.category,
+                            item_id: card.itemId,
+                            title: card.title,
+                            subtitle: card.subtitle,
+                            cover_url: card.coverUrl,
+                            metadata: card.metadata,
+                          })
+                        }
+                        aria-label={
+                          isPinned
+                            ? `Unpin ${card.title}`
+                            : `Pin ${card.title} to Top 4`
+                        }
+                        title={isPinned ? 'Pinned in Top 4' : 'Pin to Top 4'}
+                        className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
+                          isPinned
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
+                        }`}
+                      >
+                        <Pin size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void removeShowcaseItem(
+                            card.category,
+                            card.itemId,
+                            card.extraRemove,
+                          );
+                        }}
+                        aria-label={`Remove ${card.title}`}
+                        title="Remove from Library"
+                        className="h-6 w-6 rounded-full bg-black/75 hover:bg-rose-600 border border-white/20 text-white flex items-center justify-center cursor-pointer transition"
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {excerpt && (
+                  <p className="text-sm text-amber-100/80 leading-[1.95] line-clamp-2 border-r-2 border-amber-300/30 pr-3">
+                    « {excerpt} »
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08] text-[11px] text-amber-200/65">
+                  <div className="flex items-center gap-2 truncate">
+                    {era && <span className="truncate">{era}</span>}
+                    {era && meter && <span aria-hidden="true">·</span>}
+                    {meter && <span className="truncate">بحر {meter}</span>}
+                  </div>
+                  <span className="shrink-0 inline-flex items-center gap-1 text-amber-300/90 font-semibold">
+                    <span>اقرأ القصيدة</span>
+                    <ExternalLink size={11} />
+                  </span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
       ) : (
         <div
           className={`grid gap-3.5 ${
@@ -799,7 +1027,12 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               card.category === 'audiobooks' ||
               card.category === 'magazines';
             const isArt = card.category === 'art';
-            const aspectCls = cardAspectClass(card.category);
+            const isPoetry = card.category === 'poetry';
+            const aspectCls = isPoetry ? 'aspect-[2/3]' : cardAspectClass(card.category);
+            const poetryExcerpt =
+              isPoetry && typeof card.metadata?.excerpt === 'string'
+                ? card.metadata.excerpt
+                : '';
 
             return (
               <a
@@ -812,10 +1045,40 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                   className={`relative w-full ${aspectCls} rounded-xl overflow-hidden border transition-all shadow-md ${
                     isArt
                       ? 'bg-black/45 border-white/18 group-hover:border-white/40 p-1'
-                      : 'bg-white/[0.05] border-white/12 group-hover:border-white/35'
+                      : isPoetry
+                        ? 'bg-gradient-to-br from-[#23190f] via-[#15110c] to-[#0b0907] border-amber-300/25 group-hover:border-amber-300/60'
+                        : 'bg-white/[0.05] border-white/12 group-hover:border-white/35'
                   }`}
                 >
-                  {card.coverUrl ? (
+                  {isPoetry ? (
+                    <div
+                      dir="rtl"
+                      lang="ar"
+                      className="w-full h-full flex flex-col justify-between p-3 text-right"
+                      style={{
+                        fontFamily:
+                          "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif",
+                      }}
+                    >
+                      <div className="flex items-center justify-between text-amber-300/80 border-b border-amber-200/15 pb-1">
+                        <Feather size={12} />
+                        <span className="text-[10px] text-amber-200/75 truncate">
+                          {card.subtitle || 'شعر عربي'}
+                        </span>
+                      </div>
+                      <div className="my-auto space-y-1.5 py-1">
+                        <p className="text-xs sm:text-sm font-bold text-amber-50 line-clamp-2 leading-relaxed">
+                          {card.title}
+                        </p>
+                        {poetryExcerpt && (
+                          <p className="text-[10.5px] text-amber-100/70 line-clamp-3 leading-relaxed">
+                            « {poetryExcerpt} »
+                          </p>
+                        )}
+                      </div>
+                      <div className="h-4" />
+                    </div>
+                  ) : card.coverUrl ? (
                     <img
                       src={card.coverUrl}
                       alt={card.title}
@@ -936,7 +1199,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                 </div>
 
                 {/* Clean 1-line title + 1-line subtitle underneath cover */}
-                <div className="min-w-0 px-0.5">
+                <div className="min-w-0 px-0.5" dir={isPoetry ? 'rtl' : undefined}>
                   <p className="text-xs font-semibold text-white truncate leading-snug group-hover:text-amber-200 transition-colors">
                     {card.title}
                   </p>

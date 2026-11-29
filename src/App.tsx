@@ -68,6 +68,8 @@ function AppStageRouter() {
     closeArt,
     isMagazinesOpen,
     closeMagazines,
+    isPoetryOpen,
+    closePoetry,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -105,7 +107,9 @@ function AppStageRouter() {
                 ? 'art'
                 : isMagazinesOpen
                   ? 'magazines'
-                  : isRetroOpen
+                  : isPoetryOpen
+                    ? 'poetry'
+                    : isRetroOpen
                     ? 'retro'
                     : isXpOpen
                       ? 'xp'
@@ -162,7 +166,9 @@ function AppStageRouter() {
                   ? { onClose: closeArt, initialTab: artTab }
                   : activeOverlayId === 'magazines'
                     ? { onClose: closeMagazines }
-                    : activeOverlayId === 'retro'
+                    : activeOverlayId === 'poetry'
+                      ? { onClose: closePoetry }
+                      : activeOverlayId === 'retro'
                       ? { onClose: closeRetro }
                       : activeOverlayId === 'xp'
                         ? { onClose: closeXp }

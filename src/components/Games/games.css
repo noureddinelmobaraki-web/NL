@@ -169,3 +169,45 @@
 .nl-poke-hp{font-size:.74rem;font-variant-numeric:tabular-nums;color:#6ee7ff;font-weight:700}
 .nl-poke-vs{font-size:1rem;font-weight:900;color:#ffd36e}
 
+/* ===== ألعاب PC WebAssembly & WebGL والإضافات المخصصة ===== */
+.nl-pc-add-bar{display:flex;padding:2px 0 0}
+.nl-pc-add-btn{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:.72rem;font-weight:700;color:#d6f3ff;background:linear-gradient(180deg,rgba(110,231,255,.18),rgba(110,231,255,.07));border:1px solid rgba(110,231,255,.32);cursor:pointer;transition:background .15s,border-color .15s}
+.nl-pc-add-btn:hover{background:linear-gradient(180deg,rgba(110,231,255,.28),rgba(110,231,255,.12));border-color:rgba(150,235,255,.55)}
+.nl-game-remove{flex:0 0 auto;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;background:transparent;border:none;color:rgba(255,255,255,.32);cursor:pointer;transition:color .15s,background .15s}
+.nl-game-remove:hover{color:#fda4af;background:rgba(244,63,94,.16)}
+.nl-screen-btn--fav{color:#fda4af;border-color:rgba(251,113,133,.5);background:linear-gradient(180deg,rgba(244,63,94,.3),rgba(244,63,94,.14))}
+
+.nl-pc-stage{position:absolute;inset:0}
+.nl-pc-corner-tools{position:absolute;top:10px;right:10px;z-index:4;display:flex;align-items:center;gap:6px}
+.nl-pc-pill-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:.7rem;font-weight:700;color:#eaf2ff;text-decoration:none;background:rgba(8,12,22,.72);border:1px solid rgba(255,255,255,.20);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;transition:background .15s,border-color .15s}
+.nl-pc-pill-btn:hover{background:rgba(24,36,58,.88);border-color:rgba(110,231,255,.5)}
+
+.nl-pc-controls-bar{position:absolute;left:10px;right:10px;bottom:10px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:10px;font-size:.72rem;color:#dce8fa;background:rgba(8,12,22,.78);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.nl-pc-controls-text{display:flex;align-items:center;gap:7px;min-width:0;line-height:1.35}
+.nl-pc-controls-dismiss{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border-radius:6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#eaf2ff;cursor:pointer}
+.nl-pc-controls-dismiss:hover{background:rgba(255,255,255,.18)}
+
+.nl-pc-external-stage{display:flex;align-items:center;justify-content:center;padding:24px}
+.nl-pc-external-card{position:relative;z-index:2;max-width:440px;width:100%;padding:24px 22px;border-radius:16px;text-align:center;color:#eaf2ff;background:linear-gradient(180deg,rgba(16,22,36,.88),rgba(10,14,24,.94));border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 50px rgba(0,0,0,.55);backdrop-filter:blur(14px);display:flex;flex-direction:column;align-items:center;gap:12px}
+.nl-pc-external-icon{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;color:#8ee8ff;background:rgba(110,231,255,.14);border:1px solid rgba(110,231,255,.32)}
+.nl-pc-external-title{margin:0;font-size:1.05rem;font-weight:800;color:#fff}
+.nl-pc-external-sub{margin:0;font-size:.79rem;line-height:1.55;color:#b8cae4}
+.nl-pc-external-controls{margin:0;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:.72rem;color:#dce8fa;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}
+.nl-pc-external-actions{display:flex;gap:8px;margin-top:4px}
+.nl-pc-external-actions a{text-decoration:none}
+
+.nl-pc-modal-backdrop{position:fixed;inset:0;z-index:9600;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,8,16,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.nl-pc-modal-card{width:100%;max-width:430px;border-radius:16px;overflow:hidden;color:#eaf2ff;background:linear-gradient(180deg,rgba(20,27,42,.95),rgba(11,15,24,.98));border:1px solid rgba(255,255,255,.20);box-shadow:0 24px 64px rgba(0,0,0,.65)}
+.nl-pc-modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.10)}
+.nl-pc-modal-title-wrap{display:flex;align-items:center;gap:8px;color:#8ee8ff}
+.nl-pc-modal-title-wrap h3{margin:0;font-size:.9rem;font-weight:800;color:#fff}
+.nl-pc-modal-close{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#eaf2ff;cursor:pointer}
+.nl-pc-modal-body{padding:14px 16px;display:flex;flex-direction:column;gap:11px}
+.nl-pc-field{display:flex;flex-direction:column;gap:4px;font-size:.74rem;font-weight:700;color:#b8cae4}
+.nl-pc-field input{padding:8px 10px;border-radius:9px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.14);color:#fff;font-size:.8rem;outline:none}
+.nl-pc-field input:focus{border-color:rgba(110,231,255,.55)}
+.nl-pc-modal-note{margin:0;padding:7px 10px;border-radius:8px;font-size:.71rem;line-height:1.45;color:#cbdcf5;background:rgba(110,231,255,.09);border:1px solid rgba(110,231,255,.24)}
+.nl-pc-modal-error{margin:0;font-size:.74rem;color:#fda4af;font-weight:600}
+.nl-pc-modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:11px 16px;border-top:1px solid rgba(255,255,255,.08)}
+
+

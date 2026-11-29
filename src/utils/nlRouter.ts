@@ -22,6 +22,7 @@ export const VALID_ROUTE_ROOTS = [
   'commercials',
   'art',
   'magazines',
+  'poetry',
   'tv',
   'games',
   'music',
@@ -45,6 +46,7 @@ export interface ParsedNlRoute {
   cinemaTab?: CinemaTab;
   liquidGlassMode?: LiquidGlassMode;
   artTab?: ArtTabId;
+  poetryKind?: 'poet' | 'poem';
   itemId?: string;
   season?: number;
   episode?: number;
@@ -116,6 +118,7 @@ const LEGACY_VIEW_MAP: Record<
   commercials: { page: 'commercials' },
   art: { page: 'art', artTab: 'photos' },
   magazines: { page: 'magazines' },
+  poetry: { page: 'poetry' },
   tv: { page: 'tv' },
   nltv: { page: 'tv' },
   retro: { page: 'retro' },
@@ -291,6 +294,20 @@ export function parseNlLocation(
       return { page: 'magazines', itemId: segs[1] || undefined };
     }
 
+    if (root === 'poetry') {
+      const sub = segs[1]?.toLowerCase();
+      if (sub === 'poet' && segs[2]) {
+        return { page: 'poetry', poetryKind: 'poet', itemId: segs[2] };
+      }
+      if (sub === 'poem' && segs[2]) {
+        return { page: 'poetry', poetryKind: 'poem', itemId: segs[2] };
+      }
+      if (segs[1]) {
+        return { page: 'poetry', poetryKind: 'poem', itemId: segs[1] };
+      }
+      return { page: 'poetry' };
+    }
+
     if (root === 'tv') {
       return { page: 'tv', itemId: segs[1] || undefined };
     }
@@ -451,6 +468,7 @@ export function parseNlLocation(
     ['commercials', { page: 'commercials', isLegacyQuery: true }],
     ['art', { page: 'art', artTab: parseArtTab(params.get('tab')), isLegacyQuery: true }],
     ['magazines', { page: 'magazines', isLegacyQuery: true }],
+    ['poetry', { page: 'poetry', isLegacyQuery: true }],
     ['tv', { page: 'tv', isLegacyQuery: true }],
     ['books', { page: 'liquidGlass', liquidGlassMode: 'books', isLegacyQuery: true }],
     ['audiobooks', { page: 'liquidGlass', liquidGlassMode: 'audiobooks', isLegacyQuery: true }],
@@ -557,11 +575,20 @@ export function buildNlUrl(route: NlRouteInput): string {
     return `${rootPrefix}portal`;
   }
 
+  if (page === 'poetry') {
+    if (route.itemId) {
+      const kind = route.poetryKind === 'poet' ? 'poet' : 'poem';
+      return `${rootPrefix}poetry/${kind}/${encodeURIComponent(String(route.itemId))}`;
+    }
+    return `${rootPrefix}poetry`;
+  }
+
   // Standard sections with optional itemId: sharat, commercials, magazines, tv, games, music, accounts
   const directSections: Partial<Record<PageId, string>> = {
     sharat: 'sharat',
     commercials: 'commercials',
     magazines: 'magazines',
+    poetry: 'poetry',
     tv: 'tv',
     games: 'games',
     music: 'music',

@@ -20,6 +20,7 @@ import {
   Download,
   Upload,
   RotateCcw,
+  Heart,
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -37,6 +38,8 @@ export interface GameScreenTopBarProps {
   isMuted: boolean;
   gamepadConnected: boolean;
   hasSavedState: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   onRevealBar: () => void;
   onToggleTouchControls: () => void;
   onCycleControlProfile: () => void;
@@ -60,6 +63,8 @@ export function GameScreenTopBar({
   isMuted,
   gamepadConnected,
   hasSavedState,
+  isFavorite = false,
+  onToggleFavorite,
   onRevealBar,
   onToggleTouchControls,
   onCycleControlProfile,
@@ -92,6 +97,26 @@ export function GameScreenTopBar({
       </div>
 
       <div className="nl-screen-actions">
+        {hasGame && onToggleFavorite && (
+          <button
+            type="button"
+            className={`nl-screen-btn nl-screen-btn--ghost${isFavorite ? ' nl-screen-btn--fav' : ''}`}
+            aria-pressed={isFavorite}
+            onClick={() => {
+              onRevealBar();
+              onToggleFavorite();
+            }}
+            title={isFavorite ? 'Remove from Favorites' : 'Save to Favorites'}
+            aria-label={isFavorite ? 'Remove from Favorites' : 'Save to Favorites'}
+          >
+            <Heart
+              size={15}
+              fill={isFavorite ? 'currentColor' : 'none'}
+              aria-hidden="true"
+            />
+          </button>
+        )}
+
         {hasGame && engine === 'nostalgist' && onSaveState && (
           <button
             type="button"

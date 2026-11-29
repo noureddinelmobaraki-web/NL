@@ -10,10 +10,12 @@ export type EmulatorEngine =
   | 'nostalgist'
   | 'js-dos'
   | 'html5'
+  | 'pc-wasm'
   | 'mini-api';
 
 export type GameCategory =
   | 'all'
+  | 'pc'
   | 'flash'
   | 'retro'
   | 'dos'
@@ -53,7 +55,7 @@ export interface UnifiedGameItem {
   posterUrl: string;
   engine: EmulatorEngine;
   category: Exclude<GameCategory, 'all' | 'favorites'>;
-  platformBadge: 'SWF' | 'NES' | 'GBA' | 'GB' | 'GBC' | 'GEN' | 'DOS' | 'WEB' | 'API';
+  platformBadge: 'PC' | 'SWF' | 'NES' | 'GBA' | 'GB' | 'GBC' | 'GEN' | 'DOS' | 'WEB' | 'API';
   subGenre?: FlashSubGenre | string;
   /** Direct playable URL (.swf, .gb, .gba, .nes, .jsdos, or iframe URL) if already known */
   bundleUrl?: string;
@@ -67,6 +69,10 @@ export interface UnifiedGameItem {
   miniGameKind?: MiniGameKind;
   /** Author / Developer / Year info */
   subtitle?: string;
+  /** Keyboard/mouse controls summary displayed in PcWasmEngineView */
+  controlsHint?: string;
+  /** True when added by the user via Add Custom PC Game */
+  isCustom?: boolean;
   /** Priority boost so NL Flash games appear first in 'all' */
   priorityRank?: number;
 }

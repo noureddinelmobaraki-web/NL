@@ -1,0 +1,924 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * PoetryPage — Arabic Poetry & Poets Sanctuary (ديوان الشعر العربي)
+ * - Warm obsidian-amber Liquid Glass editorial sanctuary (`dir="rtl"`).
+ * - Quiet reading mode: suppresses ambient site/launcher audio on entry and restores on exit.
+ * - Starts on the Poets directory tab with Era & Meter filters, live debounced search,
+ *   Quotes feed, Saved Poems cloud sync (`useUserLibrary` category: 'poetry'), and clean deep links.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Feather,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { audioManager } from '../../audio/audioManager';
+import { introAudioController } from '../../audio/introAudioController';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+} from '../../context/profileDeepLinkBus';
+import { useUserLibrary } from '../account/useUserLibrary';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import {
+  fetchEras,
+  fetchMeters,
+  fetchPoems,
+  fetchPoets,
+  fetchQuotes,
+  searchPoetry,
+} from './services/poetryApiClient';
+import type {
+  PoemItem,
+  PoetryQuote,
+  PoetItem,
+  TaxonomyItem,
+  WikiPoetInfo,
+} from './types/poetry.types';
+import { PoetCard } from './components/PoetCard';
+import { PoetDetailPanel } from './components/PoetDetailPanel';
+import { PoemReaderModal } from './components/PoemReaderModal';
+
+const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
+
+type PoetryTab = 'poets' | 'poems' | 'quotes' | 'saved';
+
+export interface PoetryPageProps {
+  onClose: () => void;
+}
+
+export function PoetryPage({ onClose }: PoetryPageProps) {
+  const {
+    has: hasInLibrary,
+    getByCategory,
+    getCount,
+    toggle: toggleLibraryItem,
+  } = useUserLibrary();
+
+  // Confirmed preference: start on Poets tab
+  const [activeTab, setActiveTab] = useState<PoetryTab>('poets');
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedQuery = useDebouncedValue(searchInput.trim(), 340);
+
+  // Literary taxonomies
+  const [eras, setEras] = useState<TaxonomyItem[]>([]);
+  const [meters, setMeters] = useState<TaxonomyItem[]>([]);
+  const [selectedEraId, setSelectedEraId] = useState<string>('');
+  const [selectedMeterId, setSelectedMeterId] = useState<string>('');
+  const [showFiltersMobile, setShowFiltersMobile] = useState(false);
+
+  // Directory & feed state
+  const [page, setPage] = useState(1);
+  const [poets, setPoets] = useState<PoetItem[]>([]);
+  const [poems, setPoems] = useState<PoemItem[]>([]);
+  const [quotes, setQuotes] = useState<PoetryQuote[]>([]);
+  const [searchPoets, setSearchPoets] = useState<PoetItem[]>([]);
+  const [searchPoems, setSearchPoems] = useState<PoemItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [lastPage, setLastPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  // Detail & Reader views
+  const [selectedPoetId, setSelectedPoetId] = useState<string | null>(null);
+  const [selectedPoetPreview, setSelectedPoetPreview] = useState<PoetItem | null>(null);
+  const [selectedPoetWiki, setSelectedPoetWiki] = useState<WikiPoetInfo | null>(null);
+  const [activePoemId, setActivePoemId] = useState<string | null>(null);
+  const [activePoemPreview, setActivePoemPreview] = useState<PoemItem | null>(null);
+
+  const deepLinkInitializedRef = useRef(false);
+
+  // Quiet reading mode: pause/suppress ambient site & launcher audio on entry
+  useEffect(() => {
+    introAudioController.fadeOut(350);
+    try {
+      audioManager.stop('bg');
+      audioManager.suppressBg('poetry_reading');
+    } catch {
+      // ignore audio manager errors
+    }
+    return () => {
+      try {
+        audioManager.releaseBg('poetry_reading');
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  // Load eras & meters once
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      fetchEras(controller.signal).catch(() => []),
+      fetchMeters(controller.signal).catch(() => []),
+    ]).then(([eraList, meterList]) => {
+      if (controller.signal.aborted) return;
+      setEras(eraList);
+      setMeters(meterList);
+    });
+    return () => controller.abort();
+  }, []);
+
+  // Resolve initial deep link from Profile bus or clean URL (/NL/poetry/poet/:id or /NL/poetry/poem/:id)
+  useEffect(() => {
+    if (deepLinkInitializedRef.current) return;
+    deepLinkInitializedRef.current = true;
+
+    const busTarget = consumePendingDeepLink('poetry');
+    if (busTarget?.itemId) {
+      const meta = busTarget.metadata ?? {};
+      setActivePoemPreview({
+        id: busTarget.itemId,
+        title: busTarget.title || 'قصيدة',
+        poetName: typeof meta.poetName === 'string' && meta.poetName ? meta.poetName : 'شاعر عربي',
+        poetId: typeof meta.poetId === 'string' ? meta.poetId : undefined,
+        eraName: typeof meta.eraName === 'string' ? meta.eraName : typeof meta.era === 'string' ? meta.era : undefined,
+        meterName: typeof meta.meterName === 'string' ? meta.meterName : typeof meta.meter === 'string' ? meta.meter : undefined,
+        excerpt: typeof meta.excerpt === 'string' ? meta.excerpt : undefined,
+      });
+      setActivePoemId(busTarget.itemId);
+      return;
+    }
+
+    const parsed = parseNlLocation();
+    if (parsed.page === 'poetry' && parsed.itemId) {
+      if (parsed.poetryKind === 'poet') {
+        setSelectedPoetId(parsed.itemId);
+      } else {
+        setActivePoemId(parsed.itemId);
+      }
+    }
+  }, []);
+
+  // Subscribe to subsequent profile deep-links while PoetryPage is already mounted
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== 'poetry') return;
+      consumePendingDeepLink('poetry');
+      const meta = target.metadata ?? {};
+      setActivePoemPreview({
+        id: target.itemId,
+        title: target.title || 'قصيدة',
+        poetName: typeof meta.poetName === 'string' && meta.poetName ? meta.poetName : 'شاعر عربي',
+        poetId: typeof meta.poetId === 'string' ? meta.poetId : undefined,
+        eraName: typeof meta.eraName === 'string' ? meta.eraName : typeof meta.era === 'string' ? meta.era : undefined,
+        meterName: typeof meta.meterName === 'string' ? meta.meterName : typeof meta.meter === 'string' ? meta.meter : undefined,
+        excerpt: typeof meta.excerpt === 'string' ? meta.excerpt : undefined,
+      });
+      setActivePoemId(target.itemId);
+    });
+  }, []);
+
+  // Keep browser clean URL synced with active poem / poet / root
+  useEffect(() => {
+    if (activePoemId) {
+      syncCleanUrl({ page: 'poetry', poetryKind: 'poem', itemId: activePoemId }, 'replace');
+    } else if (selectedPoetId) {
+      syncCleanUrl({ page: 'poetry', poetryKind: 'poet', itemId: selectedPoetId }, 'replace');
+    } else {
+      syncCleanUrl({ page: 'poetry' }, 'replace');
+    }
+  }, [activePoemId, selectedPoetId]);
+
+  // Reset pagination when filters/tab/query change
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, selectedEraId, selectedMeterId, debouncedQuery]);
+
+  // Fetch main feed or search results
+  useEffect(() => {
+    if (selectedPoetId) return undefined;
+    if (activeTab === 'saved' && !debouncedQuery) {
+      setLoading(false);
+      setError(null);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+
+    const run = async () => {
+      try {
+        if (debouncedQuery) {
+          const res = await searchPoetry(debouncedQuery, { page, perPage: 20 }, controller.signal);
+          if (controller.signal.aborted) return;
+          setSearchPoets(res.poets);
+          setSearchPoems(res.poems);
+          setHasMore(res.hasMore);
+          setLastPage(res.hasMore ? page + 1 : page);
+          return;
+        }
+
+        if (activeTab === 'poets') {
+          const res = await fetchPoets(
+            { page, perPage: 24, eraId: selectedEraId || undefined },
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          setPoets(res.items);
+          setHasMore(res.hasMore);
+          setLastPage(res.lastPage);
+        } else if (activeTab === 'poems') {
+          const res = await fetchPoems(
+            {
+              page,
+              perPage: 20,
+              eraId: selectedEraId || undefined,
+              meterId: selectedMeterId || undefined,
+            },
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
+          setPoems(res.items);
+          setHasMore(res.hasMore);
+          setLastPage(res.lastPage);
+        } else if (activeTab === 'quotes') {
+          const res = await fetchQuotes({ page, perPage: 18 }, controller.signal);
+          if (controller.signal.aborted) return;
+          setQuotes(res.items);
+          setHasMore(res.hasMore);
+          setLastPage(res.lastPage);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setError('تعذر الاتصال بديوان الشعر العربي. يرجى المحاولة مجدداً.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    void run();
+    return () => controller.abort();
+  }, [
+    activeTab,
+    debouncedQuery,
+    page,
+    selectedEraId,
+    selectedMeterId,
+    selectedPoetId,
+    reloadNonce,
+  ]);
+
+  const savedPoemsCount = getCount('poetry');
+  const savedLibraryItems = getByCategory('poetry');
+
+  const savedPoems = useMemo<PoemItem[]>(() => {
+    return savedLibraryItems.map((item) => {
+      const meta = item.metadata ?? {};
+      return {
+        id: item.item_id,
+        title: item.title,
+        poetId: typeof meta.poetId === 'string' ? meta.poetId : undefined,
+        poetName:
+          typeof meta.poetName === 'string' && meta.poetName
+            ? meta.poetName
+            : item.subtitle || 'شاعر عربي',
+        eraName: typeof meta.eraName === 'string' ? meta.eraName : undefined,
+        meterName: typeof meta.meterName === 'string' ? meta.meterName : undefined,
+        rhymeName: typeof meta.rhymeName === 'string' ? meta.rhymeName : undefined,
+        excerpt: typeof meta.excerpt === 'string' ? meta.excerpt : undefined,
+      };
+    });
+  }, [savedLibraryItems]);
+
+  const isPoemSaved = useCallback(
+    (poemId: string) => hasInLibrary('poetry', poemId),
+    [hasInLibrary],
+  );
+
+  const handleToggleSavePoem = useCallback(
+    (poem: PoemItem) => {
+      void toggleLibraryItem({
+        category: 'poetry',
+        item_id: poem.id,
+        title: poem.title,
+        subtitle: poem.poetName,
+        route_url: buildNlUrl({ page: 'poetry', poetryKind: 'poem', itemId: poem.id }),
+        metadata: {
+          poetId: poem.poetId ?? '',
+          poetName: poem.poetName,
+          eraName: poem.eraName ?? '',
+          meterName: poem.meterName ?? '',
+          rhymeName: poem.rhymeName ?? '',
+          excerpt: (poem.excerpt || '').slice(0, 220),
+        },
+      });
+    },
+    [toggleLibraryItem],
+  );
+
+  const handleSelectPoet = useCallback((poet: PoetItem, wiki?: WikiPoetInfo | null) => {
+    setSelectedPoetPreview(poet);
+    setSelectedPoetWiki(wiki ?? null);
+    setSelectedPoetId(poet.id);
+  }, []);
+
+  const handleSelectPoem = useCallback((poem: PoemItem) => {
+    setActivePoemPreview(poem);
+    setActivePoemId(poem.id);
+  }, []);
+
+  const handleOpenPoetById = useCallback((poetId: string, poetName: string) => {
+    setSelectedPoetPreview({ id: poetId, name: poetName });
+    setSelectedPoetWiki(null);
+    setSelectedPoetId(poetId);
+  }, []);
+
+  const isSearching = debouncedQuery.length > 0;
+  const showTaxonomyBar =
+    !selectedPoetId && !isSearching && (activeTab === 'poets' || activeTab === 'poems');
+
+  return (
+    <div
+      dir="rtl"
+      lang="ar"
+      className="fixed inset-0 z-[8500] overflow-y-auto bg-[#09080c] text-[#f8f4ec] selection:bg-amber-400/25 selection:text-amber-100"
+    >
+      {/* Warm Obsidian-Amber Atmospheric Backdrop */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          background:
+            'radial-gradient(90% 55% at 50% -8%, rgba(217, 119, 6, 0.14) 0%, rgba(120, 53, 15, 0.06) 35%, transparent 72%), radial-gradient(60% 45% at 85% 95%, rgba(251, 191, 36, 0.06) 0%, transparent 70%), linear-gradient(180deg, #0b0910 0%, #09080c 100%)',
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Sticky Top Glass Header */}
+      <header className="sticky top-0 z-30 border-b border-amber-200/[0.1] bg-[#0b0910]/82 backdrop-blur-xl">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+          {/* Brand & Back to Launcher */}
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="العودة إلى الرئيسية"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition whitespace-nowrap shrink-0"
+            >
+              <ChevronRight size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">الرئيسية</span>
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-xl bg-amber-400/12 border border-amber-300/25 flex items-center justify-center text-amber-300 shrink-0">
+                <Feather size={16} aria-hidden="true" />
+              </span>
+              <h1
+                className="text-lg sm:text-xl font-bold text-[#f8f4ec] whitespace-nowrap"
+                style={{ fontFamily: ARABIC_SERIF }}
+              >
+                ديوان الشعر العربي
+              </h1>
+            </div>
+          </div>
+
+          {/* Search Input */}
+          <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:max-w-md">
+            <div className="relative flex items-center">
+              <Search
+                size={15}
+                className="absolute right-3.5 text-stone-400 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => {
+                  setSearchInput(e.target.value);
+                  if (selectedPoetId) setSelectedPoetId(null);
+                }}
+                placeholder="ابحث عن شاعر أو قصيدة..."
+                aria-label="البحث في الشعراء والقصائد"
+                className="w-full rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-10 pl-9 py-2 text-xs sm:text-sm text-[#f8f4ec] placeholder:text-stone-500 outline-none transition"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => setSearchInput('')}
+                  aria-label="مسح البحث"
+                  className="absolute left-2.5 h-6 w-6 rounded-lg hover:bg-white/10 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition"
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Saved Poems Quick Toggle */}
+          <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPoetId(null);
+                setSearchInput('');
+                setActiveTab((prev) => (prev === 'saved' ? 'poets' : 'saved'));
+              }}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
+                activeTab === 'saved' && !selectedPoetId && !isSearching
+                  ? 'bg-amber-400 text-stone-950 border-amber-300'
+                  : 'bg-white/[0.05] hover:bg-white/[0.11] border-amber-200/15 text-amber-100/90'
+              }`}
+            >
+              {activeTab === 'saved' ? (
+                <BookmarkCheck size={14} aria-hidden="true" />
+              ) : (
+                <Bookmark size={14} aria-hidden="true" />
+              )}
+              <span className="hidden md:inline">قصائدي المحفوظة</span>
+              <span className="tabular-nums text-[11px] opacity-85">{savedPoemsCount}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content Container */}
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-20 space-y-6">
+        {selectedPoetId ? (
+          <PoetDetailPanel
+            poetId={selectedPoetId}
+            initialPoet={selectedPoetPreview}
+            initialWiki={selectedPoetWiki}
+            onBack={() => setSelectedPoetId(null)}
+            onSelectPoem={handleSelectPoem}
+            isPoemSaved={isPoemSaved}
+            onToggleSavePoem={handleToggleSavePoem}
+          />
+        ) : (
+          <>
+            {/* Navigation Mode Tabs + Mobile Filter Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
+              <div
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                role="tablist"
+                aria-label="أقسام ديوان الشعر"
+              >
+                {(
+                  [
+                    { id: 'poets', label: 'الشعراء', icon: Feather },
+                    { id: 'poems', label: 'القصائد', icon: BookOpen },
+                    { id: 'quotes', label: 'اقتباسات', icon: Sparkles },
+                    { id: 'saved', label: 'محفوظاتي', icon: Bookmark, count: savedPoemsCount },
+                  ] as Array<{
+                    id: PoetryTab;
+                    label: string;
+                    icon: typeof Feather;
+                    count?: number;
+                  }>
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = !isSearching && activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSearchInput('');
+                        setActiveTab(tab.id);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                        active
+                          ? 'bg-amber-400/18 border-amber-300/45 text-amber-200'
+                          : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.07] text-stone-300'
+                      }`}
+                    >
+                      <Icon size={14} aria-hidden="true" />
+                      <span>{tab.label}</span>
+                      {tab.count !== undefined && tab.count > 0 && (
+                        <span className="tabular-nums text-[11px] opacity-80">
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showTaxonomyBar && (eras.length > 0 || meters.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setShowFiltersMobile((v) => !v)}
+                  className="sm:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] border border-white/10 text-xs font-semibold text-stone-300 cursor-pointer"
+                >
+                  <SlidersHorizontal size={13} aria-hidden="true" />
+                  <span>تصفية</span>
+                </button>
+              )}
+            </div>
+
+            {/* Era & Meter Filter Bars */}
+            {showTaxonomyBar && (eras.length > 0 || meters.length > 0) && (
+              <div
+                className={`space-y-2.5 ${showFiltersMobile ? 'block' : 'hidden sm:block'}`}
+              >
+                {eras.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <span className="text-[11px] font-semibold text-stone-500 shrink-0 pl-1">
+                      العصر:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEraId('')}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                        selectedEraId === ''
+                          ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                          : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      جميع العصور
+                    </button>
+                    {eras.map((era) => {
+                      const active = selectedEraId === era.id;
+                      return (
+                        <button
+                          key={era.id}
+                          type="button"
+                          onClick={() => setSelectedEraId(active ? '' : era.id)}
+                          className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                            active
+                              ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                              : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          {era.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeTab === 'poems' && meters.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <span className="text-[11px] font-semibold text-stone-500 shrink-0 pl-1">
+                      البحر:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMeterId('')}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                        selectedMeterId === ''
+                          ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                          : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      جميع البحور
+                    </button>
+                    {meters.map((meter) => {
+                      const active = selectedMeterId === meter.id;
+                      return (
+                        <button
+                          key={meter.id}
+                          type="button"
+                          onClick={() => setSelectedMeterId(active ? '' : meter.id)}
+                          className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border ${
+                            active
+                              ? 'bg-amber-300/18 border-amber-300/40 text-amber-200'
+                              : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.08] text-stone-400 hover:text-stone-200'
+                          }`}
+                        >
+                          {meter.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Loading State */}
+            {loading ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {Array.from({ length: 9 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-24 rounded-2xl bg-white/[0.03] border border-white/[0.06] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : error ? (
+              <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center space-y-3">
+                <p className="text-sm text-stone-300">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => setReloadNonce((n) => n + 1)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>إعادة المحاولة</span>
+                </button>
+              </div>
+            ) : isSearching ? (
+              /* Unified Search Results (Poets + Poems) */
+              <div className="space-y-8">
+                {searchPoets.length === 0 && searchPoems.length === 0 ? (
+                  <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center text-sm text-stone-400">
+                    لم يتم العثور على نتائج مطابقة لـ «{debouncedQuery}».
+                  </div>
+                ) : (
+                  <>
+                    {searchPoets.length > 0 && (
+                      <section className="space-y-3">
+                        <h2 className="text-xs font-semibold text-amber-200/90">
+                          الشعراء ({searchPoets.length})
+                        </h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                          {searchPoets.map((poet) => (
+                            <PoetCard
+                              key={poet.id}
+                              poet={poet}
+                              onSelect={handleSelectPoet}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {searchPoems.length > 0 && (
+                      <section className="space-y-3">
+                        <h2 className="text-xs font-semibold text-amber-200/90">
+                          القصائد ({searchPoems.length})
+                        </h2>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          {searchPoems.map((poem) => {
+                            const saved = isPoemSaved(poem.id);
+                            return (
+                              <PoemGridCard
+                                key={poem.id}
+                                poem={poem}
+                                saved={saved}
+                                onOpen={handleSelectPoem}
+                                onToggleSave={handleToggleSavePoem}
+                              />
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : activeTab === 'poets' ? (
+              /* Poets Directory */
+              poets.length === 0 ? (
+                <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center text-sm text-stone-400">
+                  لا يوجد شعراء مطابقون للتصفية الحالية.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {poets.map((poet) => (
+                    <PoetCard key={poet.id} poet={poet} onSelect={handleSelectPoet} />
+                  ))}
+                </div>
+              )
+            ) : activeTab === 'poems' ? (
+              /* Poems Catalog */
+              poems.length === 0 ? (
+                <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center text-sm text-stone-400">
+                  لا توجد قصائد مطابقة للتصفية الحالية.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {poems.map((poem) => (
+                    <PoemGridCard
+                      key={poem.id}
+                      poem={poem}
+                      saved={isPoemSaved(poem.id)}
+                      onOpen={handleSelectPoem}
+                      onToggleSave={handleToggleSavePoem}
+                    />
+                  ))}
+                </div>
+              )
+            ) : activeTab === 'quotes' ? (
+              /* Quotes Gallery */
+              quotes.length === 0 ? (
+                <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center text-sm text-stone-400">
+                  لا توجد اقتباسات متاحة حالياً.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {quotes.map((q, idx) => (
+                    <article
+                      key={q.id || idx}
+                      className="rounded-2xl bg-gradient-to-b from-[#17131e]/85 to-[#110e17]/85 border border-amber-200/[0.12] p-5 sm:p-6 flex flex-col justify-between gap-4"
+                    >
+                      <p
+                        className="text-[17px] sm:text-[18.5px] text-[#f8f4ec] whitespace-pre-line leading-[1.95]"
+                        style={{ fontFamily: ARABIC_SERIF }}
+                      >
+                        « {q.text} »
+                      </p>
+                      <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/[0.06] text-xs text-stone-400">
+                        {q.poetId ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPoetById(q.poetId!, q.poetName)}
+                            className="text-amber-300/90 hover:text-amber-200 font-medium cursor-pointer transition"
+                            style={{ fontFamily: ARABIC_SERIF }}
+                          >
+                            — {q.poetName}
+                          </button>
+                        ) : (
+                          <span
+                            className="text-amber-300/90 font-medium"
+                            style={{ fontFamily: ARABIC_SERIF }}
+                          >
+                            — {q.poetName}
+                          </span>
+                        )}
+
+                        {q.poemId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleSelectPoem({
+                                id: q.poemId!,
+                                title: q.poemTitle || 'القصيدة كاملة',
+                                poetId: q.poetId,
+                                poetName: q.poetName,
+                                excerpt: q.text.slice(0, 220),
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-stone-300 hover:text-amber-200 cursor-pointer transition"
+                          >
+                            <span>قراءة القصيدة</span>
+                            <ChevronLeft size={13} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )
+            ) : (
+              /* Saved Poems Cloud Shelf */
+              savedPoems.length === 0 ? (
+                <div className="rounded-2xl bg-white/[0.03] border border-dashed border-amber-200/15 p-12 text-center space-y-2">
+                  <Bookmark size={24} className="mx-auto text-amber-300/50" aria-hidden="true" />
+                  <p className="text-sm text-stone-300 font-medium">
+                    لم تحفظ أي قصيدة بعد
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    اضغط على أيقونة الحفظ داخل أي قصيدة لتظهر هنا وفي ملفك الشخصي.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {savedPoems.map((poem) => (
+                    <PoemGridCard
+                      key={poem.id}
+                      poem={poem}
+                      saved
+                      onOpen={handleSelectPoem}
+                      onToggleSave={handleToggleSavePoem}
+                    />
+                  ))}
+                </div>
+              )
+            )}
+
+            {/* Pagination Controls */}
+            {!loading && !error && activeTab !== 'saved' && (page > 1 || hasMore) && (
+              <div className="flex items-center justify-center gap-3 pt-4">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
+                >
+                  <ChevronRight size={14} aria-hidden="true" />
+                  <span>السابق</span>
+                </button>
+                <span className="text-xs text-stone-400 tabular-nums px-2">
+                  {page} / {Math.max(page, lastPage)}
+                </span>
+                <button
+                  type="button"
+                  disabled={!hasMore}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
+                >
+                  <span>التالي</span>
+                  <ChevronLeft size={14} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Editorial Poem Reader Modal */}
+      {activePoemId && (
+        <PoemReaderModal
+          poemId={activePoemId}
+          initialPoem={activePoemPreview}
+          isSaved={isPoemSaved(activePoemId)}
+          onToggleSave={handleToggleSavePoem}
+          onOpenPoet={handleOpenPoetById}
+          onClose={() => {
+            setActivePoemId(null);
+            setActivePoemPreview(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface PoemGridCardProps {
+  poem: PoemItem;
+  saved: boolean;
+  onOpen: (poem: PoemItem) => void;
+  onToggleSave: (poem: PoemItem) => void;
+}
+
+function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) {
+  const excerpt = poem.excerpt ? poem.excerpt.slice(0, 240) : '';
+  return (
+    <article className="group rounded-2xl bg-[#15121b]/80 hover:bg-[#1c1724]/92 border border-amber-200/[0.1] hover:border-amber-300/35 p-4 sm:p-5 transition-all duration-200 flex flex-col justify-between gap-3">
+      <button
+        type="button"
+        onClick={() => onOpen(poem)}
+        className="text-right w-full space-y-2 cursor-pointer focus-visible:outline-none"
+      >
+        <h3
+          className="text-[17.5px] font-semibold text-[#f8f4ec] group-hover:text-amber-200 transition-colors leading-snug"
+          style={{ fontFamily: ARABIC_SERIF }}
+        >
+          {poem.title}
+        </h3>
+        {excerpt && (
+          <p
+            className="text-[13.5px] text-stone-300/80 line-clamp-2 leading-[1.85]"
+            style={{ fontFamily: ARABIC_SERIF }}
+          >
+            « {excerpt} »
+          </p>
+        )}
+      </button>
+
+      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06] text-xs text-stone-400">
+        <div className="flex items-center gap-2 min-w-0 truncate">
+          <span
+            className="text-amber-200/90 font-medium truncate"
+            style={{ fontFamily: ARABIC_SERIF }}
+          >
+            {poem.poetName}
+          </span>
+          {poem.eraName && (
+            <>
+              <span aria-hidden="true" className="text-stone-600">
+                ·
+              </span>
+              <span className="truncate">{poem.eraName}</span>
+            </>
+          )}
+          {poem.meterName && (
+            <>
+              <span aria-hidden="true" className="text-stone-600">
+                ·
+              </span>
+              <span className="truncate">{poem.meterName}</span>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSave(poem);
+          }}
+          aria-label={saved ? 'إزالة من محفوظاتي' : 'حفظ القصيدة'}
+          title={saved ? 'محفوظة في مكتبتك' : 'حفظ القصيدة'}
+          className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer transition shrink-0 ${
+            saved
+              ? 'bg-amber-400/20 border-amber-300/45 text-amber-300'
+              : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/10 text-stone-400 hover:text-amber-200'
+          }`}
+        >
+          {saved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+export default PoetryPage;

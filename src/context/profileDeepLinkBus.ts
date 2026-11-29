@@ -19,6 +19,7 @@ export type ProfileDeepLinkCategory =
   | 'books'
   | 'audiobooks'
   | 'magazines'
+  | 'poetry'
   | 'albums'
   | 'sharat'
   | 'songs'
@@ -39,6 +40,7 @@ export interface ProfileAppNavActions {
   openArt: (tab?: 'photos' | 'drawings' | 'avatars') => void;
   openLiquidGlass: (mode?: 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks' | unknown) => void;
   openMagazines: () => void;
+  openPoetry: () => void;
   openMovies: () => void;
   openSeries: () => void;
   openAnime: () => void;
@@ -110,6 +112,8 @@ export function buildProfileItemRoute(
       return { page: 'liquidGlass', liquidGlassMode: 'audiobooks', itemId: target.itemId };
     case 'magazines':
       return { page: 'magazines', itemId: target.itemId };
+    case 'poetry':
+      return { page: 'poetry', poetryKind: 'poem', itemId: target.itemId };
     case 'albums':
       return { page: 'liquidGlass', liquidGlassMode: 'sun', itemId: target.itemId };
     case 'sharat':
@@ -177,6 +181,9 @@ export function openProfileItem(
         break;
       case 'magazines':
         actions.openMagazines();
+        break;
+      case 'poetry':
+        actions.openPoetry();
         break;
       case 'albums':
         actions.openLiquidGlass('sun');

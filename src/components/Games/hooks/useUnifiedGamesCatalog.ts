@@ -23,6 +23,12 @@ import {
 } from '../services/archiveOrgGamesClient';
 import { fetchDosClassicsCatalog } from '../services/dosZoneCatalogClient';
 import { getInstantAndWebCatalog } from '../services/freeBrowserGamesClient';
+import {
+  CURATED_PC_WASM_GAMES,
+  loadCustomPcGames,
+  normalizeSafeHttpUrl,
+  saveCustomPcGames,
+} from '../services/pcGamesCatalog';
 import { useUserLibrary } from '../../../features/account/useUserLibrary';
 import { buildNlUrl } from '../../../utils/nlRouter';
 
@@ -58,6 +64,9 @@ export function useUnifiedGamesCatalog() {
   const [flashGames, setFlashGames] = useState<UnifiedGameItem[]>([]);
   const [retroGames, setRetroGames] = useState<UnifiedGameItem[]>([]);
   const [dosGames, setDosGames] = useState<UnifiedGameItem[]>([]);
+  const [customPcGames, setCustomPcGames] = useState<UnifiedGameItem[]>(() =>
+    loadCustomPcGames(),
+  );
   const [instantAndWebGames] = useState<UnifiedGameItem[]>(() =>
     getInstantAndWebCatalog(),
   );
@@ -114,17 +123,70 @@ export function useUnifiedGamesCatalog() {
     return () => controller.abort();
   }, []);
 
+  const pcGames = useMemo(
+    () => [...customPcGames, ...CURATED_PC_WASM_GAMES],
+    [customPcGames],
+  );
+
+  const cloudGameItems = getByCategory('games');
+
+  const cloudCustomFallbackGames = useMemo<UnifiedGameItem[]>(() => {
+    const out: UnifiedGameItem[] = [];
+    for (const row of cloudGameItems) {
+      const meta = row.metadata;
+      if (!meta || meta.isCustom !== true) continue;
+      const safeUrl = normalizeSafeHttpUrl(String(meta.url ?? ''));
+      if (!safeUrl) continue;
+      out.push({
+        id: row.item_id,
+        title: row.title || row.item_id,
+        posterUrl:
+          row.cover_url ||
+          'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/ico/Games.png',
+        bundleUrl: safeUrl,
+        engine: 'pc-wasm',
+        category: 'pc',
+        platformBadge: 'PC',
+        subGenre: 'Custom',
+        controlProfile: 'flash-pc',
+        subtitle:
+          typeof meta.subtitle === 'string' && meta.subtitle
+            ? meta.subtitle
+            : 'Custom PC Web Game',
+        controlsHint:
+          typeof meta.controlsHint === 'string' ? meta.controlsHint : undefined,
+        isCustom: true,
+        priorityRank: 455,
+      });
+    }
+    return out;
+  }, [cloudGameItems]);
+
   const allCatalog = useMemo(() => {
-    // NL Flash games always come first in 'all', followed by Instant/Brain, Retro, DOS, and Web
-    return [
+    // NL Flash games always come first in 'all', followed by PC WebAssembly, Brain/Web, Retro, and DOS
+    const seen = new Set<string>();
+    const merged: UnifiedGameItem[] = [];
+    for (const g of [
       ...flashGames,
+      ...pcGames,
+      ...cloudCustomFallbackGames,
       ...instantAndWebGames,
       ...retroGames,
       ...dosGames,
-    ];
-  }, [flashGames, instantAndWebGames, retroGames, dosGames]);
-
-  const cloudGameItems = getByCategory('games');
+    ]) {
+      if (seen.has(g.id)) continue;
+      seen.add(g.id);
+      merged.push(g);
+    }
+    return merged;
+  }, [
+    flashGames,
+    pcGames,
+    cloudCustomFallbackGames,
+    instantAndWebGames,
+    retroGames,
+    dosGames,
+  ]);
 
   const favorites = useMemo(() => {
     if (!isAuthenticated) return prefs.favorites;
@@ -138,6 +200,22 @@ export function useUnifiedGamesCatalog() {
     }
     return merged;
   }, [isAuthenticated, cloudGameItems, prefs.favorites]);
+
+  const addCustomPcGame = useCallback((game: UnifiedGameItem) => {
+    setCustomPcGames((prev) => {
+      const next = [game, ...prev.filter((g) => g.id !== game.id)];
+      saveCustomPcGames(next);
+      return next;
+    });
+  }, []);
+
+  const removeCustomPcGame = useCallback((gameId: string) => {
+    setCustomPcGames((prev) => {
+      const next = prev.filter((g) => g.id !== gameId);
+      saveCustomPcGames(next);
+      return next;
+    });
+  }, []);
 
   const toggleFavorite = useCallback(
     (gameId: string, e?: React.MouseEvent) => {
@@ -155,8 +233,12 @@ export function useUnifiedGamesCatalog() {
             id: gameId,
             title: game?.title || gameId,
             subtitle: game?.subtitle || '',
+            engine: game?.engine || '',
             platformBadge: game?.platformBadge || '',
+            url: game?.bundleUrl || '',
             coverUrl: game?.posterUrl || '',
+            controlsHint: game?.controlsHint || '',
+            isCustom: Boolean(game?.isCustom),
           },
         });
       }
@@ -189,7 +271,9 @@ export function useUnifiedGamesCatalog() {
     const q = searchQuery.trim().toLowerCase();
 
     let list = allCatalog;
-    if (activeCategory === 'flash') {
+    if (activeCategory === 'pc') {
+      list = pcGames;
+    } else if (activeCategory === 'flash') {
       list = flashGames;
       if (activeFlashSubGenre !== 'All') {
         list = list.filter((g) => g.subGenre === activeFlashSubGenre);
@@ -203,7 +287,7 @@ export function useUnifiedGamesCatalog() {
     } else if (activeCategory === 'brain') {
       list = instantAndWebGames.filter((g) => g.category === 'brain');
     } else if (activeCategory === 'favorites') {
-      const favSet = new Set([...favorites, ...prefs.recentIds]);
+      const favSet = new Set(favorites);
       list = allCatalog.filter((g) => favSet.has(g.id));
     }
 
@@ -219,6 +303,7 @@ export function useUnifiedGamesCatalog() {
     return list;
   }, [
     allCatalog,
+    pcGames,
     flashGames,
     retroGames,
     dosGames,
@@ -227,7 +312,6 @@ export function useUnifiedGamesCatalog() {
     activeFlashSubGenre,
     searchQuery,
     favorites,
-    prefs.recentIds,
   ]);
 
   return {
@@ -241,6 +325,9 @@ export function useUnifiedGamesCatalog() {
     setSearchQuery,
     favorites,
     recentIds: prefs.recentIds,
+    isAuthenticated,
+    addCustomPcGame,
+    removeCustomPcGame,
     toggleFavorite,
     markGamePlayed,
   };

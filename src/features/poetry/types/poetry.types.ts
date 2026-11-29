@@ -1,0 +1,75 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Type definitions for the Arabic Poetry & Poets Sanctuary (AlDiwan + Arabic Wikipedia).
+ */
+
+export type PoemDisplayLayout = 'hemistichs' | 'lines' | 'stanzas';
+
+export interface PoetryQuote {
+  id?: string;
+  text: string;
+  poetName: string;
+  poetId?: string;
+  poemId?: string;
+  poemTitle?: string;
+}
+
+export interface TaxonomyItem {
+  id: string;
+  name: string;
+  count?: number;
+}
+
+export interface PoetItem {
+  id: string;
+  name: string;
+  eraId?: string;
+  eraName?: string;
+  poemsCount?: number;
+  bio?: string;
+  country?: string;
+}
+
+export interface PoemItem {
+  id: string;
+  title: string;
+  poetId?: string;
+  poetName: string;
+  eraId?: string;
+  eraName?: string;
+  meterId?: string;
+  meterName?: string;
+  rhymeId?: string;
+  rhymeName?: string;
+  excerpt?: string;
+  versesCount?: number;
+  displayLayout?: PoemDisplayLayout;
+}
+
+export interface PoemFull extends PoemItem {
+  body: string;
+  displayLayout: PoemDisplayLayout;
+}
+
+export interface WikiPoetInfo {
+  thumbnail: string | null;
+  extract: string | null;
+  pageUrl: string | null;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  page: number;
+  perPage: number;
+  total: number;
+  lastPage: number;
+  hasMore: boolean;
+}
+
+export interface PoetrySearchResult {
+  poets: PoetItem[];
+  poems: PoemItem[];
+  hasMore: boolean;
+}

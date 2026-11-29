@@ -30,7 +30,8 @@ export type OpenHandler =
   | "openArtPhotos"
   | "openArtDrawings"
   | "openArtAvatars"
-  | "openMagazines";
+  | "openMagazines"
+  | "openPoetry";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -80,6 +81,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "art", artTab: "avatars" });
     case "openMagazines":
       return buildNlUrl({ page: "magazines" });
+    case "openPoetry":
+      return buildNlUrl({ page: "poetry" });
   }
 }
 
@@ -194,6 +197,12 @@ export const ROOTS: GraphNode[] = [
             iconMobile: `${CDN}/mobile/magazines.webp`,
             bgVideo: `${CDN}/video/magazines.mp4`,
             action: { kind: "open", handler: "openMagazines" },
+          },
+          {
+            id: "poetry",
+            label: "الشعر",
+            icon: "lucide:feather",
+            action: { kind: "open", handler: "openPoetry" },
           },
           {
             id: "audiobooks",

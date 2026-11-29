@@ -18,6 +18,7 @@ export type LibraryCategory =
   | 'books'
   | 'audiobooks'
   | 'magazines'
+  | 'poetry'
   | 'albums'
   | 'sharat'
   | 'games'
@@ -52,6 +53,7 @@ const ALL_CATEGORIES: LibraryCategory[] = [
   'books',
   'audiobooks',
   'magazines',
+  'poetry',
   'albums',
   'sharat',
   'games',
@@ -74,6 +76,7 @@ function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
     books: [],
     audiobooks: [],
     magazines: [],
+    poetry: [],
     albums: [],
     sharat: [],
     games: [],

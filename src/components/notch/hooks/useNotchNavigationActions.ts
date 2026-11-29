@@ -52,6 +52,9 @@ export function useNotchNavigationActions({
     isMagazinesOpen,
     openMagazines,
     closeMagazines,
+    isPoetryOpen,
+    openPoetry,
+    closePoetry,
     openTv,
     closeTv,
     isTvOpen,
@@ -101,7 +104,9 @@ export function useNotchNavigationActions({
               ? 'art'
               : isMagazinesOpen
                 ? 'magazines'
-                : isTvOpen
+                : isPoetryOpen
+                  ? 'poetry'
+                  : isTvOpen
                   ? 'tv'
                   : isRetroOpen
                     ? 'retro'
@@ -171,6 +176,9 @@ export function useNotchNavigationActions({
     isMagazinesOpen,
     openMagazines,
     closeMagazines,
+    isPoetryOpen,
+    openPoetry,
+    closePoetry,
     isTvOpen,
     openTv,
     closeTv,

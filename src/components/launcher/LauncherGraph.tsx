@@ -25,9 +25,14 @@ import { useLauncherIntro } from './intro/launcherIntro.context';
 interface LauncherGraphProps {
   glassTier?: GlassTier;
   refract?: boolean;
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
-export function LauncherGraph({ glassTier: propTier, refract: propRefract }: LauncherGraphProps = {}) {
+export function LauncherGraph({
+  glassTier: propTier,
+  refract: propRefract,
+  onExpandedChange,
+}: LauncherGraphProps = {}) {
   const { ref, size } = useStageSize<HTMLDivElement>();
   const pointerRootRef = useRef<HTMLElement | null>(null);
   const reduced = useReducedMotion();
@@ -62,6 +67,7 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
     openLiquidGlass,
     openArt,
     openMagazines,
+    openPoetry,
   } = useAppContext();
   const [activeRoot, setActiveRoot] = useState<string | null>(null);
   const [activeBranch, setActiveBranch] = useState<string | null>(null);
@@ -78,6 +84,11 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
   const effectiveRoot = introScript ? introScript.root : activeRoot;
   const effectiveBranch = introScript ? introScript.branch : activeBranch;
   const effectiveSubBranch = introScript ? introScript.sub : activeSubBranch;
+  const hasExpandedBranch = Boolean(effectiveRoot || effectiveBranch || effectiveSubBranch);
+
+  useEffect(() => {
+    onExpandedChange?.(hasExpandedBranch);
+  }, [hasExpandedBranch, onExpandedChange]);
 
   const graph = useMemo(
     () => computeGraph(size, layout, ROOTS, effectiveRoot, effectiveBranch, effectiveSubBranch),
@@ -148,6 +159,7 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
         openArtDrawings: () => openArt('drawings'),
         openArtAvatars: () => openArt('avatars'),
         openMagazines,
+        openPoetry,
       };
       introAudioController.fadeOut(600);
       if (action.kind === 'open') {
@@ -173,6 +185,7 @@ export function LauncherGraph({ glassTier: propTier, refract: propRefract }: Lau
       openGames,
       openLiquidGlass,
       openMagazines,
+      openPoetry,
       openMovies,
       openMusic,
       openRetro,

@@ -122,6 +122,10 @@ interface AppContextType {
   isMagazinesOpen: boolean;
   openMagazines: () => void;
   closeMagazines: () => void;
+  // ── الشعر والقصائد Poetry ──────────────────────────────
+  isPoetryOpen: boolean;
+  openPoetry: () => void;
+  closePoetry: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -193,6 +197,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isCommercialsOpen = nav.activePage === 'commercials';
   const isArtOpen = nav.activePage === 'art';
   const isMagazinesOpen = nav.activePage === 'magazines';
+  const isPoetryOpen = nav.activePage === 'poetry';
   const isTvOpen = nav.activePage === 'tv';
   const isRetroOpen = nav.activePage === 'retro';
   const isXpOpen = nav.activePage === 'xp';
@@ -348,6 +353,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
+    if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -513,11 +519,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openMagazines = useCallback(() => navigateWithRoute('magazines'), [navigateWithRoute]);
   const closeMagazines = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
+  const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
       openLiquidGlass,
       openMagazines,
+      openPoetry,
       openMovies,
       openSeries,
       openAnime,
@@ -534,6 +544,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openArt,
     openLiquidGlass,
     openMagazines,
+    openPoetry,
     openMovies,
     openSeries,
     openAnime,
@@ -627,6 +638,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
+      isPoetryOpen, openPoetry, closePoetry,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -648,6 +660,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
+      isPoetryOpen, openPoetry, closePoetry,
     ],
   );
 

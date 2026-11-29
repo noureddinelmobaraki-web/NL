@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react';
-import { Star } from 'lucide-react';
+import { Star, X } from 'lucide-react';
 import type { UnifiedGameItem } from '../types/games.types';
 import { buildNlUrl } from '../../../utils/nlRouter';
 import { SmartLink } from '../../common/SmartLink';
@@ -19,6 +19,7 @@ export interface EnhancedGameListItemProps {
   isFavorite: boolean;
   onSelect: (id: string) => void;
   onToggleFavorite: (id: string, e: React.MouseEvent) => void;
+  onRemoveCustom?: (id: string) => void;
 }
 
 const FALLBACK_POSTER =
@@ -30,6 +31,7 @@ export function EnhancedGameListItem({
   isFavorite,
   onSelect,
   onToggleFavorite,
+  onRemoveCustom,
 }: EnhancedGameListItemProps) {
   const [imgSrc, setImgSrc] = useState(game.posterUrl || FALLBACK_POSTER);
 
@@ -64,13 +66,28 @@ export function EnhancedGameListItem({
             {game.subGenre ? ` · ${game.subGenre}` : ''}
           </span>
         </div>
+        {game.isCustom && onRemoveCustom && (
+          <button
+            type="button"
+            data-compact-touch="true"
+            className="nl-game-remove relative z-[2]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemoveCustom(game.id);
+            }}
+            aria-label={`Remove ${game.title}`}
+            title="Remove custom game"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           data-compact-touch="true"
           className={`nl-game-fav relative z-[2]${isFavorite ? ' is-fav' : ''}`}
           onClick={(e) => onToggleFavorite(game.id, e)}
           aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          title={isFavorite ? 'Saved' : 'Save game'}
+          title={isFavorite ? 'Saved to Favorites' : 'Save to Favorites'}
         >
           <Star
             size={13}

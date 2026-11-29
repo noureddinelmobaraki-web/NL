@@ -4,6 +4,7 @@ import { LauncherBackground } from './LauncherBackground';
 import { LauncherHeader } from './LauncherHeader';
 import { LauncherGraph } from './LauncherGraph';
 import { LauncherSound } from './LauncherSound';
+import { LauncherVerseOfDay } from './LauncherVerseOfDay';
 import { supportsRefraction, useGlassTier } from './glass/useGlassTier';
 
 const LazyProfileTethers = lazy(() =>
@@ -14,6 +15,7 @@ export default function LauncherPage() {
   const { isProfileOpen, isAuthModalOpen } = useAuth();
   const modalOpen = isProfileOpen || isAuthModalOpen;
   const [tethersRequested, setTethersRequested] = useState(modalOpen);
+  const [hasExpandedBranch, setHasExpandedBranch] = useState(false);
   const glassTier = useGlassTier();
   const canRefract = glassTier === 'liquid' && supportsRefraction();
 
@@ -46,8 +48,13 @@ export default function LauncherPage() {
       <LauncherBackground />
       <LauncherHeader />
       <div className="nl-intro-camera">
-        <LauncherGraph glassTier={glassTier} refract={canRefract} />
+        <LauncherGraph
+          glassTier={glassTier}
+          refract={canRefract}
+          onExpandedChange={setHasExpandedBranch}
+        />
       </div>
+      <LauncherVerseOfDay visible={!hasExpandedBranch && !modalOpen} />
       <LauncherSound />
       {tethersRequested ? (
         <Suspense fallback={null}>

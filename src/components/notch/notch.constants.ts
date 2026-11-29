@@ -50,6 +50,7 @@ export type PageKey =
   | "liquidGlass"
   | "books"
   | "magazines"
+  | "poetry"
   | "audiobooks"
   | "albums"
   | "x";
@@ -73,6 +74,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   liquidGlass: { icon: Globe, accent: "#7fd0ff" },
   books: { icon: BookOpen, accent: "#34d399" },
   magazines: { icon: Newspaper, accent: "#38bdf8" },
+  poetry: { icon: Feather, accent: "#fbbf24" },
   audiobooks: { icon: Headphones, accent: "#c084fc" },
   albums: { icon: Disc, accent: "#fbbf24" },
   x: { icon: Sparkles, accent: "#60a5fa" },
@@ -109,6 +111,9 @@ export interface BuildNotchDestinationsArgs {
   isMagazinesOpen?: boolean;
   openMagazines?: () => void;
   closeMagazines?: () => void;
+  isPoetryOpen?: boolean;
+  openPoetry?: () => void;
+  closePoetry?: () => void;
   isTvOpen: boolean;
   openTv: () => void;
   closeTv: () => void;
@@ -161,6 +166,9 @@ export function buildNotchDestinations({
   isMagazinesOpen = false,
   openMagazines = () => {},
   closeMagazines = () => {},
+  isPoetryOpen = false,
+  openPoetry = () => {},
+  closePoetry = () => {},
   isTvOpen,
   openTv,
   closeTv,
@@ -327,6 +335,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Newspaper, { size: 16 }),
       isActive: isMagazinesOpen,
       onClick: goto(isMagazinesOpen, openMagazines, closeMagazines),
+    },
+    {
+      id: "poetry",
+      label: "الشعر",
+      title: "الشعر · Arabic Poetry",
+      href: buildNlUrl({ page: "poetry" }),
+      icon: React.createElement(Feather, { size: 16 }),
+      isActive: isPoetryOpen,
+      onClick: goto(isPoetryOpen, openPoetry, closePoetry),
     },
     {
       id: "art",

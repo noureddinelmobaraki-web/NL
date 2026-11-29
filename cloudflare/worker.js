@@ -48,6 +48,7 @@ export default {
           omdb: Boolean(env.OMDB_KEY),
           tmdb: Boolean(env.TMDB_KEY),
           tunnelSecret: Boolean(env.TUNNEL_SECRET),
+          aldiwan: Boolean(env.ALDIWAN_KEY),
         },
         time: new Date().toISOString(),
       });
@@ -91,6 +92,16 @@ export default {
       if (path === "/books/resolve") return await withCache(request, env, ctx, 21600, () => handleBooksResolve(reqUrl, workerOrigin));
       if (path === "/audiobooks/catalog") return await withCache(request, env, ctx, 7200, () => handleAudiobooksCatalog(reqUrl, workerOrigin));
       if (path === "/audiobooks/tracks") return await withCache(request, env, ctx, 43200, () => handleAudiobookTracks(reqUrl, workerOrigin));
+      if (path === "/poetry/quote-of-day") {
+        return await withCache(request, env, ctx, 86400, () => handlePoetryQuoteOfDay(env));
+      }
+      if (path === "/poetry/wiki-poet") {
+        return await withCache(request, env, ctx, 2592000, () => handleWikiPoetSummary(reqUrl));
+      }
+      if (path.startsWith("/poetry/")) {
+        const ttl = resolvePoetryCacheTtl(path);
+        return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
+      }
       return await handleExtract(request, reqUrl, workerOrigin);
     } catch (err) {
       return jsonResponse({ error: "worker_failed", detail: String((err && err.message) || err) }, 502);
@@ -3346,4 +3357,124 @@ async function handleBtTunnel(request, reqUrl, env, ctx) {
 
   return new Response(null, { status: 101, webSocket: clientWs });
 }
+
+/* ---------------- الشعر العربي (AlDiwan API v1 + Arabic Wikipedia) ---------------- */
+
+const ALDIWAN_API_BASE = "https://api.aldiwan.net/v1";
+
+const ALLOWED_POETRY_PATHS = [
+  /^\/poets$/,
+  /^\/poets\/\d+$/,
+  /^\/poets\/\d+\/poems$/,
+  /^\/poems$/,
+  /^\/poems\/\d+$/,
+  /^\/poems\/count$/,
+  /^\/quotes$/,
+  /^\/quotes\/random$/,
+  /^\/quotes\/\d+$/,
+  /^\/search$/,
+  /^\/eras$/,
+  /^\/meters$/,
+  /^\/rhymes$/,
+];
+
+function resolvePoetryCacheTtl(path) {
+  const sub = path.replace(/^\/poetry/, "");
+  // Static literary taxonomies & full poems never change -> 7 days edge cache
+  if (sub === "/eras" || sub === "/meters" || sub === "/rhymes" || /^\/poems\/\d+$/.test(sub)) {
+    return 604800; // 7 days
+  }
+  // Poet details & poem lists -> 3 days
+  if (/^\/poets\/\d+/.test(sub)) {
+    return 259200; // 3 days
+  }
+  // Search & paginated lists -> 24 hours
+  return 86400; // 24 hours
+}
+
+async function handlePoetryQuoteOfDay(env) {
+  if (!env || !env.ALDIWAN_KEY) {
+    return jsonResponse({ error: "aldiwan_key_missing" }, 503);
+  }
+  const res = await fetch(`${ALDIWAN_API_BASE}/quotes/random`, {
+    headers: {
+      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+      Accept: "application/json",
+      "User-Agent": UA,
+    },
+  });
+  if (!res.ok) {
+    return jsonResponse(
+      { error: "aldiwan_upstream_error", status: res.status },
+      res.status >= 500 ? 502 : res.status,
+    );
+  }
+  const data = await res.json();
+  return jsonResponse(data, 200);
+}
+
+async function handleAldiwanProxy(reqUrl, path, env) {
+  if (!env || !env.ALDIWAN_KEY) {
+    return jsonResponse({ error: "aldiwan_key_missing" }, 503);
+  }
+
+  const subPath = path.replace(/^\/poetry/, "");
+  const isAllowed = ALLOWED_POETRY_PATHS.some((re) => re.test(subPath));
+  if (!isAllowed) {
+    return jsonResponse({ error: "poetry_route_not_allowed" }, 404);
+  }
+
+  const upstreamUrl = new URL(`${ALDIWAN_API_BASE}${subPath}`);
+  reqUrl.searchParams.forEach((value, key) => {
+    // Strip unsupported legacy params that return HTTP 422 on AlDiwan v1
+    if (key === "theme" || key === "category" || key === "poem_style") return;
+    upstreamUrl.searchParams.set(key, value);
+  });
+
+  const res = await fetch(upstreamUrl.toString(), {
+    headers: {
+      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+      Accept: "application/json",
+      "User-Agent": UA,
+    },
+  });
+
+  const text = await res.text();
+  return new Response(text, {
+    status: res.status,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "X-NL-Upstream-Status": String(res.status),
+    },
+  });
+}
+
+async function handleWikiPoetSummary(reqUrl) {
+  const name = (reqUrl.searchParams.get("name") || "").trim();
+  if (!name || name.length > 140) {
+    return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+  }
+
+  const wikiUrl = `https://ar.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/\s+/g, "_"))}`;
+  try {
+    const res = await fetch(wikiUrl, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki-web.github.io/NL/)",
+      },
+    });
+    if (!res.ok) {
+      return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+    }
+    const json = await res.json();
+    const thumbnail = json?.thumbnail?.source || json?.originalimage?.source || null;
+    const extract = typeof json?.extract === "string" ? json.extract.slice(0, 420) : null;
+    const pageUrl = json?.content_urls?.desktop?.page || null;
+    return jsonResponse({ thumbnail, extract, pageUrl }, 200);
+  } catch {
+    return jsonResponse({ thumbnail: null, extract: null, pageUrl: null }, 200);
+  }
+}
+
 

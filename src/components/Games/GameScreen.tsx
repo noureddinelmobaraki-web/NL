@@ -24,6 +24,7 @@ import { RuffleEngineView } from './engines/RuffleEngineView';
 import { RetroConsoleEngineView } from './engines/RetroConsoleEngineView';
 import { DosEngineView } from './engines/DosEngineView';
 import { Html5EmbedEngineView } from './engines/Html5EmbedEngineView';
+import { PcWasmEngineView } from './engines/PcWasmEngineView';
 import { MiniGamesNativeView } from './engines/MiniGamesNativeView';
 import { GameScreenTopBar } from './components/GameScreenTopBar';
 import { MobileLandscapePrompt } from './components/MobileLandscapePrompt';
@@ -35,6 +36,8 @@ export interface GameScreenProps {
   resolvingBundle?: boolean;
   resolveError?: string | null;
   isTouch: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
   /** العودة لقائمة الألعاب (إغلاق اللعبة فقط) */
   onBack?: () => void;
   /** إغلاق صفحة الألعاب بالكامل */
@@ -49,6 +52,8 @@ export function GameScreen({
   resolvingBundle = false,
   resolveError = null,
   isTouch,
+  isFavorite = false,
+  onToggleFavorite,
   onBack,
 }: GameScreenProps) {
   const { t } = useTranslation();
@@ -144,6 +149,8 @@ export function GameScreen({
         isMuted={isMuted}
         gamepadConnected={gamepadConnected}
         hasSavedState={hasSavedState}
+        isFavorite={isFavorite}
+        onToggleFavorite={onToggleFavorite}
         onRevealBar={revealBar}
         onToggleTouchControls={toggleTouchControls}
         onCycleControlProfile={cycleControlProfile}
@@ -236,6 +243,18 @@ export function GameScreen({
                 embedUrl={bundle.playableUrl}
                 title={selectedGame?.title ?? null}
                 reloadToken={reloadToken}
+                onReadyStateChange={setEngineReady}
+              />
+            )}
+
+            {bundle.engine === 'pc-wasm' && (
+              <PcWasmEngineView
+                embedUrl={bundle.playableUrl}
+                title={selectedGame?.title ?? null}
+                controlsHint={selectedGame?.controlsHint}
+                posterUrl={selectedGame?.posterUrl ?? null}
+                reloadToken={reloadToken}
+                onReload={handleReload}
                 onReadyStateChange={setEngineReady}
               />
             )}

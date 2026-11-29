@@ -8,6 +8,7 @@
  * .nl-games-main) while integrating the unified multi-engine catalog.
  */
 
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import {
 import { SidebarSearchAndSort } from './components/SidebarSearchAndSort';
 import { SidebarCategoryPills } from './components/SidebarCategoryPills';
 import { EnhancedGameListItem } from './components/EnhancedGameListItem';
+import { AddCustomPcGameModal } from './components/AddCustomPcGameModal';
 import './games.css';
 
 interface GamesPageProps {
@@ -44,9 +46,13 @@ export function GamesPage({ onClose }: GamesPageProps) {
     searchQuery,
     setSearchQuery,
     favorites,
+    isAuthenticated,
+    addCustomPcGame,
+    removeCustomPcGame,
     toggleFavorite,
     markGamePlayed,
   } = useUnifiedGamesCatalog();
+  const [addCustomModalOpen, setAddCustomModalOpen] = useState(false);
 
   const { selectedId, setSelectedId, selectedGame, handleSelectGame } =
     useGameSelection(allCatalog, markGamePlayed);
@@ -89,6 +95,8 @@ export function GamesPage({ onClose }: GamesPageProps) {
         activeFlashSubGenre={activeFlashSubGenre}
         onSelectFlashSubGenre={setActiveFlashSubGenre}
         favoritesCount={favorites.length}
+        isAuthenticated={isAuthenticated}
+        onOpenAddCustomPcGame={() => setAddCustomModalOpen(true)}
       />
       <ul className="nl-game-list">
         {filteredGames.map((g) => (
@@ -99,6 +107,14 @@ export function GamesPage({ onClose }: GamesPageProps) {
             isFavorite={favorites.includes(g.id)}
             onSelect={handleSelectGame}
             onToggleFavorite={toggleFavorite}
+            onRemoveCustom={
+              g.isCustom
+                ? (id) => {
+                    removeCustomPcGame(id);
+                    if (selectedId === id) setSelectedId(null);
+                  }
+                : undefined
+            }
           />
         ))}
         {filteredGames.length === 0 && (
@@ -147,12 +163,24 @@ export function GamesPage({ onClose }: GamesPageProps) {
                 resolvingBundle={resolving}
                 resolveError={resolveError}
                 isTouch
+                isFavorite={selectedId ? favorites.includes(selectedId) : false}
+                onToggleFavorite={
+                  selectedId ? () => toggleFavorite(selectedId) : undefined
+                }
                 onBack={() => setSelectedId(null)}
                 onClose={onClose}
               />
             </main>
           )}
         </div>
+        <AddCustomPcGameModal
+          open={addCustomModalOpen}
+          onClose={() => setAddCustomModalOpen(false)}
+          onAdd={(game) => {
+            addCustomPcGame(game);
+            handleSelectGame(game.id);
+          }}
+        />
       </div>,
       document.body,
     );
@@ -193,12 +221,24 @@ export function GamesPage({ onClose }: GamesPageProps) {
               resolvingBundle={resolving}
               resolveError={resolveError}
               isTouch={false}
+              isFavorite={selectedId ? favorites.includes(selectedId) : false}
+              onToggleFavorite={
+                selectedId ? () => toggleFavorite(selectedId) : undefined
+              }
               onBack={selectedId ? () => setSelectedId(null) : undefined}
               onClose={onClose}
             />
           </main>
         </div>
       </div>
+      <AddCustomPcGameModal
+        open={addCustomModalOpen}
+        onClose={() => setAddCustomModalOpen(false)}
+        onAdd={(game) => {
+          addCustomPcGame(game);
+          handleSelectGame(game.id);
+        }}
+      />
     </div>,
     document.body,
   );
