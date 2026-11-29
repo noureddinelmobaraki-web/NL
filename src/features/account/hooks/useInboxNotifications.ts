@@ -39,7 +39,7 @@ function relativeTime(iso: string): string {
   }
 }
 
-const POLL_MS = 90_000;
+const POLL_MS = 120_000;
 
 export function useInboxNotifications() {
   const auth = useAuthOptional();

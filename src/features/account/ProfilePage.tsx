@@ -3,14 +3,13 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, Camera, Save, Loader2, Star, Clock, ShieldCheck, Trash2, LogOut, Music2, Bell,
+  X, Camera, Save, Loader2, Star, Clock, ShieldCheck, Trash2, LogOut, Music2, Bell, Bookmark,
 } from 'lucide-react';
 import { AvatarFrame } from './components/AvatarFrame';
-import { FavoriteSongsSection } from './components/FavoriteSongsSection';
-import { FavoriteMoviesSection } from './components/FavoriteMoviesSection';
+import { ProfileUniversalShowcase } from './components/ProfileUniversalShowcase';
 import { FeaturedPicker } from './components/FeaturedPicker';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { RoleBadgeChips } from './roleBadge';
@@ -81,6 +80,14 @@ export default function ProfilePage() {
     handleCroppedBlob,
     applyDefaultAvatar,
   } = useProfilePageState();
+
+  useEffect(() => {
+    if (!user) return undefined;
+    document.documentElement.classList.add('nl-modal-open');
+    return () => {
+      document.documentElement.classList.remove('nl-modal-open');
+    };
+  }, [user]);
 
   if (!user) return null;
 
@@ -196,13 +203,12 @@ export default function ProfilePage() {
             </form>
 
             <section className="profile-section">
-              <h3><Star size={16} /> Favorite Songs</h3>
-              <FavoriteSongsSection userId={user.id} />
-            </section>
-
-            <section className="profile-section">
-              <h3><Star size={16} /> Movies & Series</h3>
-              <FavoriteMoviesSection userId={user.id} />
+              <h3><Bookmark size={16} /> My Library &amp; Showcase</h3>
+              <ProfileUniversalShowcase
+                userId={user.id}
+                isOwner={true}
+                onCloseParent={closeProfile}
+              />
             </section>
 
             <ProfileActivityReport listeningReport={listeningReport} />

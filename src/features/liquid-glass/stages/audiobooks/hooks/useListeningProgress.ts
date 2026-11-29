@@ -9,6 +9,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { readStore, writeStore } from '../../../../../utils/storage';
 import type { AudiobookItem } from '../../../services/types';
+import { saveCloudProgress } from '../../../../account/useCloudProgress';
 
 const PROGRESS_STORAGE_KEY = 'nl_liquid_glass_audiobook_progress_v3';
 
@@ -66,6 +67,24 @@ export function useListeningProgress() {
         writeStore(PROGRESS_STORAGE_KEY, next);
         return next;
       });
+
+      void saveCloudProgress(
+        {
+          category: 'audiobooks',
+          item_id: book.id,
+          progress_sec: Math.floor(timeSec),
+          duration_sec: Math.floor(durSec || 0),
+          position_label: `Ch. ${chIdx + 1}`,
+          metadata: {
+            title: book.title,
+            author: book.author,
+            coverUrl: book.coverUrl,
+            iaId: book.iaId,
+            chapterIndex: chIdx,
+          },
+        },
+        { immediate: forceImmediate },
+      );
     },
     [],
   );

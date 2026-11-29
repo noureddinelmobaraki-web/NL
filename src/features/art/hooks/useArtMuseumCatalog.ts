@@ -1,6 +1,51 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import type { ArtMuseumPiece } from '../types/art.types';
-import { fetchUnifiedArtGallery } from '../services/artMuseumService';
+import type { ArtMuseumPiece, MuseumSourceId } from '../types/art.types';
+import { fetchUnifiedArtGallery, getMuseumBadgeLabel } from '../services/artMuseumService';
+import { useUserLibrary, type UserLibraryItem } from '../../account/useUserLibrary';
+import { buildNlUrl } from '../../../utils/nlRouter';
+
+export function reconstructArtPieceFromMetadata(
+  itemId: string,
+  title: string,
+  coverUrl?: string,
+  metadata?: Record<string, unknown>,
+): ArtMuseumPiece {
+  const meta = metadata ?? {};
+  const source = (typeof meta.source === 'string' && meta.source
+    ? meta.source
+    : 'met') as MuseumSourceId;
+  const thumbnailUrl =
+    (typeof meta.thumbnailUrl === 'string' && meta.thumbnailUrl) ||
+    coverUrl ||
+    (typeof meta.imageUrl === 'string' && meta.imageUrl) ||
+    '';
+  const imageUrl =
+    (typeof meta.imageUrl === 'string' && meta.imageUrl) ||
+    thumbnailUrl ||
+    coverUrl ||
+    '';
+  const highResUrl =
+    (typeof meta.highResUrl === 'string' && meta.highResUrl) ||
+    imageUrl ||
+    thumbnailUrl;
+
+  return {
+    id: itemId,
+    source,
+    sourceLabel:
+      (typeof meta.sourceLabel === 'string' && meta.sourceLabel) ||
+      getMuseumBadgeLabel(source),
+    title: (typeof meta.title === 'string' && meta.title) || title || 'Artwork',
+    artist: (typeof meta.artist === 'string' && meta.artist) || 'Unknown Artist',
+    dateDisplay: typeof meta.dateDisplay === 'string' ? meta.dateDisplay : '',
+    mediumDisplay: typeof meta.mediumDisplay === 'string' ? meta.mediumDisplay : '',
+    thumbnailUrl,
+    imageUrl,
+    highResUrl,
+    dimensions: typeof meta.dimensions === 'string' ? meta.dimensions : undefined,
+    externalUrl: typeof meta.externalUrl === 'string' ? meta.externalUrl : undefined,
+  };
+}
 
 const MAX_PREWARM_CACHE = 250;
 const PREWARM_CONCURRENCY = 4;
@@ -90,7 +135,12 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
   const [selectedArtwork, setSelectedArtwork] = useState<ArtMuseumPiece | null>(
     null,
   );
-  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const library = useUserLibrary();
+  const savedLibraryItems = library.getByCategory('art');
+  const savedIds = useMemo(
+    () => new Set(savedLibraryItems.map((entry: UserLibraryItem) => entry.item_id)),
+    [savedLibraryItems],
+  );
   const [showSavedOnly, setShowSavedOnly] = useState<boolean>(false);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -207,20 +257,57 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
     return () => window.clearTimeout(timer);
   }, [genre, query, loadCatalog]);
 
-  const toggleBookmark = useCallback((item: ArtMuseumPiece) => {
-    setSavedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(item.id)) next.delete(item.id);
-      else next.add(item.id);
-      return next;
-    });
-  }, []);
+  const toggleBookmark = useCallback(
+    (item: ArtMuseumPiece) => {
+      void library.toggle({
+        category: 'art',
+        item_id: item.id,
+        title: item.title,
+        subtitle: item.artist,
+        cover_url: item.thumbnailUrl || item.imageUrl,
+        route_url: buildNlUrl({ page: 'art', itemId: item.id }),
+        metadata: {
+          title: item.title,
+          artist: item.artist,
+          source: item.source,
+          sourceLabel: item.sourceLabel,
+          dateDisplay: item.dateDisplay,
+          mediumDisplay: item.mediumDisplay,
+          dimensions: item.dimensions,
+          thumbnailUrl: item.thumbnailUrl || item.imageUrl,
+          imageUrl: item.imageUrl,
+          highResUrl: item.highResUrl || item.imageUrl,
+          externalUrl: item.externalUrl,
+        },
+      });
+    },
+    [library],
+  );
 
   const displayedArtworks = useMemo(() => {
-    let list = [...rawItems];
+    let list: ArtMuseumPiece[];
 
     if (showSavedOnly) {
-      list = list.filter((item) => savedIds.has(item.id));
+      const byId = new Map<string, ArtMuseumPiece>();
+      for (const item of rawItems) {
+        if (savedIds.has(item.id)) byId.set(item.id, item);
+      }
+      for (const rec of savedLibraryItems) {
+        if (!byId.has(rec.item_id)) {
+          byId.set(
+            rec.item_id,
+            reconstructArtPieceFromMetadata(
+              rec.item_id,
+              rec.title,
+              rec.cover_url,
+              rec.metadata,
+            ),
+          );
+        }
+      }
+      list = Array.from(byId.values());
+    } else {
+      list = [...rawItems];
     }
 
     if (museumFilter !== 'all') {
@@ -261,7 +348,7 @@ export function useArtMuseumCatalog(initialGenre = 'all') {
     }
 
     return list;
-  }, [rawItems, showSavedOnly, savedIds, museumFilter, eraFilter, sortOrder]);
+  }, [rawItems, showSavedOnly, savedIds, savedLibraryItems, museumFilter, eraFilter, sortOrder]);
 
   return {
     genre,

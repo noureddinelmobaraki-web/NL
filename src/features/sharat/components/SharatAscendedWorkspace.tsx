@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, SkipBack, SkipForward } from 'lucide-react';
+import { Bookmark, BookmarkCheck, X, SkipBack, SkipForward } from 'lucide-react';
+import { buildNlUrl } from '../../../utils/nlRouter';
+import { useUserLibrary } from '../../account/useUserLibrary';
 import type { SharatTrack } from '../types/sharat.types';
 import { useSharatPlayerEngine } from './useSharatPlayerEngine';
 import { SharatPosterAudioStage } from './SharatPosterAudioStage';
@@ -27,6 +29,8 @@ export const SharatAscendedWorkspace: React.FC<SharatAscendedWorkspaceProps> = (
   } = useSharatPlayerEngine(track);
 
   const [thumbSrc, setThumbSrc] = useState(track.posterUrl);
+  const { has: hasLibraryItem, toggle: toggleLibraryItem } = useUserLibrary();
+  const isSaved = hasLibraryItem('sharat', track.id);
 
   useEffect(() => {
     setThumbSrc(track.posterUrl);
@@ -101,14 +105,47 @@ export const SharatAscendedWorkspace: React.FC<SharatAscendedWorkspaceProps> = (
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق"
-            className="h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition cursor-pointer shrink-0"
-          >
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                void toggleLibraryItem({
+                  category: 'sharat',
+                  item_id: track.id,
+                  title: track.seriesAr,
+                  subtitle: `${track.titleAr} · ${track.artistAr}`,
+                  cover_url: track.posterUrl,
+                  route_url: buildNlUrl({ page: 'sharat', itemId: track.id }),
+                  metadata: {
+                    id: track.id,
+                    titleAr: track.titleAr,
+                    seriesAr: track.seriesAr,
+                    artistAr: track.artistAr,
+                    coverUrl: track.posterUrl,
+                  },
+                });
+              }}
+              aria-pressed={isSaved}
+              aria-label={isSaved ? 'إزالة من المحفوظات' : 'حفظ الشارة'}
+              title={isSaved ? 'محفوظة في مكتبتك' : 'حفظ في المكتبة'}
+              className={`h-11 w-11 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                isSaved
+                  ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
+                  : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+              }`}
+            >
+              {isSaved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق"
+              className="h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition cursor-pointer shrink-0"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Clean Unobstructed Stage */}

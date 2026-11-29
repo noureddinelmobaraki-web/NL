@@ -12,7 +12,13 @@ import { useIdle } from "../../hooks/useIdle";
 import { useDocumentMeta } from "../../hooks/useDocumentMeta";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useBackToClose } from "../../hooks/useBackToClose";
-import { parseNlLocation, syncCleanUrl } from "../../utils/nlRouter";
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from "../../context/profileDeepLinkBus";
+import { useUserLibrary } from "../../features/account/useUserLibrary";
+import { buildNlUrl, parseNlLocation, syncCleanUrl } from "../../utils/nlRouter";
 
 import { TvStatic } from "./TvStatic";
 import { TvPlayer } from "./TvPlayer";
@@ -150,13 +156,65 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
     layerId: "nl-tv-country",
   });
 
+  const { has: hasLibraryItem, toggle: toggleLibraryItem } = useUserLibrary();
+
   const pendingChannelIdRef = useRef<string | null>(null);
+
+  const tryOpenTvDeepLinkTarget = useCallback(
+    (target: PendingDeepLinkTarget) => {
+      const pool = [...channels, ...categoryChannels, ...stremioChannels];
+      const matched = pool.find((c) => c.id === target.itemId);
+      if (matched) {
+        pendingChannelIdRef.current = null;
+        setBroadcastMode("tv");
+        handleSelectChannel(matched);
+        return;
+      }
+      const meta = target.metadata;
+      const streamUrl = typeof meta?.url === "string" ? meta.url : "";
+      if (streamUrl) {
+        pendingChannelIdRef.current = null;
+        setBroadcastMode("tv");
+        handleSelectChannel({
+          id: target.itemId,
+          name:
+            (typeof meta?.name === "string" && meta.name) ||
+            target.title ||
+            target.itemId,
+          url: streamUrl,
+          logo:
+            (typeof meta?.logo === "string" && meta.logo) ||
+            target.coverUrl ||
+            undefined,
+          country:
+            typeof meta?.country === "string" ? meta.country : undefined,
+        });
+        return;
+      }
+      pendingChannelIdRef.current = target.itemId;
+    },
+    [channels, categoryChannels, stremioChannels, setBroadcastMode, handleSelectChannel],
+  );
+
   useEffect(() => {
+    const busTarget = consumePendingDeepLink("tv");
+    if (busTarget?.itemId) {
+      tryOpenTvDeepLinkTarget(busTarget);
+      return;
+    }
     const parsed = parseNlLocation();
     if (parsed.page === "tv" && parsed.itemId) {
       pendingChannelIdRef.current = parsed.itemId;
     }
-  }, []);
+  }, [tryOpenTvDeepLinkTarget]);
+
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== "tv") return;
+      consumePendingDeepLink("tv");
+      tryOpenTvDeepLinkTarget(target);
+    });
+  }, [tryOpenTvDeepLinkTarget]);
 
   useEffect(() => {
     const targetId = pendingChannelIdRef.current;
@@ -566,6 +624,24 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
               isRecording={isRecording}
               onToggleRecording={handleToggleRecording}
               recordingSupported={true}
+              isFavorite={hasLibraryItem("tv", selectedChannel.id)}
+              onToggleFavorite={() => {
+                void toggleLibraryItem({
+                  category: "tv",
+                  item_id: selectedChannel.id,
+                  title: selectedChannel.name,
+                  subtitle: selectedCountry?.name || selectedChannel.country || "Live TV",
+                  cover_url: selectedChannel.logo,
+                  route_url: buildNlUrl({ page: "tv", itemId: selectedChannel.id }),
+                  metadata: {
+                    id: selectedChannel.id,
+                    name: selectedChannel.name,
+                    url: selectedChannel.url,
+                    logo: selectedChannel.logo || "",
+                    country: selectedCountry?.code || selectedChannel.country || "",
+                  },
+                });
+              }}
             />
           </m.div>
         )}

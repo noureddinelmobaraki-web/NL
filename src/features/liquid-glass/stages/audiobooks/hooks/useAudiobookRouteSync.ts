@@ -7,6 +7,12 @@ import { useEffect, useRef } from 'react';
 import { useBackToClose } from '../../../../../hooks/useBackToClose';
 import { parseNlLocation, syncCleanUrl } from '../../../../../utils/nlRouter';
 import type { AudiobookItem } from '../../../booksAudioService';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from '../../../../../context/profileDeepLinkBus';
+import { reconstructAudiobookFromMetadata } from '../AudiobooksStage';
 
 export function useAudiobookRouteSync({
   audiobooks,
@@ -25,16 +31,43 @@ export function useAudiobookRouteSync({
   });
 
   const pendingDeepLinkIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    const parsed = parseNlLocation();
-    if (
-      parsed.page === 'liquidGlass' &&
-      parsed.liquidGlassMode === 'audiobooks' &&
-      parsed.itemId
-    ) {
-      pendingDeepLinkIdRef.current = parsed.itemId;
+    const applyProfileTarget = (target: PendingDeepLinkTarget | null) => {
+      if (!target || target.category !== 'audiobooks') return;
+      pendingDeepLinkIdRef.current = null;
+      const inCatalog = audiobooks.find((b) => b.id === target.itemId);
+      const item =
+        inCatalog ??
+        reconstructAudiobookFromMetadata(
+          target.itemId,
+          target.title || 'Audiobook',
+          target.coverUrl,
+          target.metadata,
+        );
+      void openAudiobook(item, true);
+    };
+
+    const initial = consumePendingDeepLink('audiobooks');
+    if (initial) {
+      applyProfileTarget(initial);
+    } else {
+      const parsed = parseNlLocation();
+      if (
+        parsed.page === 'liquidGlass' &&
+        parsed.liquidGlassMode === 'audiobooks' &&
+        parsed.itemId
+      ) {
+        pendingDeepLinkIdRef.current = parsed.itemId;
+      }
     }
-  }, []);
+
+    return subscribeDeepLink((target) => {
+      if (target.category === 'audiobooks') {
+        applyProfileTarget(consumePendingDeepLink('audiobooks') ?? target);
+      }
+    });
+  }, [audiobooks, openAudiobook]);
 
   useEffect(() => {
     const targetId = pendingDeepLinkIdRef.current;

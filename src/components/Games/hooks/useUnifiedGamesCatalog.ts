@@ -23,6 +23,8 @@ import {
 } from '../services/archiveOrgGamesClient';
 import { fetchDosClassicsCatalog } from '../services/dosZoneCatalogClient';
 import { getInstantAndWebCatalog } from '../services/freeBrowserGamesClient';
+import { useUserLibrary } from '../../../features/account/useUserLibrary';
+import { buildNlUrl } from '../../../utils/nlRouter';
 
 const PREFS_STORAGE_KEY = 'nl_games_prefs_v1';
 
@@ -66,6 +68,11 @@ export function useUnifiedGamesCatalog() {
     useState<FlashSubGenre>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [prefs, setPrefs] = useState<GamesUserPrefs>(() => loadUserPrefs());
+  const {
+    isAuthenticated,
+    getByCategory,
+    toggle: toggleLibraryItem,
+  } = useUserLibrary();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,18 +114,64 @@ export function useUnifiedGamesCatalog() {
     return () => controller.abort();
   }, []);
 
-  const toggleFavorite = useCallback((gameId: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    setPrefs((prev) => {
-      const exists = prev.favorites.includes(gameId);
-      const nextFavs = exists
-        ? prev.favorites.filter((id) => id !== gameId)
-        : [gameId, ...prev.favorites];
-      const next = { ...prev, favorites: nextFavs };
-      saveUserPrefs(next);
-      return next;
-    });
-  }, []);
+  const allCatalog = useMemo(() => {
+    // NL Flash games always come first in 'all', followed by Instant/Brain, Retro, DOS, and Web
+    return [
+      ...flashGames,
+      ...instantAndWebGames,
+      ...retroGames,
+      ...dosGames,
+    ];
+  }, [flashGames, instantAndWebGames, retroGames, dosGames]);
+
+  const cloudGameItems = getByCategory('games');
+
+  const favorites = useMemo(() => {
+    if (!isAuthenticated) return prefs.favorites;
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const item of cloudGameItems) {
+      if (!seen.has(item.item_id)) {
+        seen.add(item.item_id);
+        merged.push(item.item_id);
+      }
+    }
+    return merged;
+  }, [isAuthenticated, cloudGameItems, prefs.favorites]);
+
+  const toggleFavorite = useCallback(
+    (gameId: string, e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      if (isAuthenticated) {
+        const game = allCatalog.find((g) => g.id === gameId);
+        void toggleLibraryItem({
+          category: 'games',
+          item_id: gameId,
+          title: game?.title || gameId,
+          subtitle: game?.platformBadge || game?.subtitle,
+          cover_url: game?.posterUrl,
+          route_url: buildNlUrl({ page: 'games', itemId: gameId }),
+          metadata: {
+            id: gameId,
+            title: game?.title || gameId,
+            subtitle: game?.subtitle || '',
+            platformBadge: game?.platformBadge || '',
+            coverUrl: game?.posterUrl || '',
+          },
+        });
+      }
+      setPrefs((prev) => {
+        const exists = prev.favorites.includes(gameId);
+        const nextFavs = exists
+          ? prev.favorites.filter((id) => id !== gameId)
+          : [gameId, ...prev.favorites];
+        const next = { ...prev, favorites: nextFavs };
+        saveUserPrefs(next);
+        return next;
+      });
+    },
+    [isAuthenticated, allCatalog, toggleLibraryItem],
+  );
 
   const markGamePlayed = useCallback((gameId: string) => {
     setPrefs((prev) => {
@@ -131,16 +184,6 @@ export function useUnifiedGamesCatalog() {
       return next;
     });
   }, []);
-
-  const allCatalog = useMemo(() => {
-    // NL Flash games always come first in 'all', followed by Instant/Brain, Retro, DOS, and Web
-    return [
-      ...flashGames,
-      ...instantAndWebGames,
-      ...retroGames,
-      ...dosGames,
-    ];
-  }, [flashGames, instantAndWebGames, retroGames, dosGames]);
 
   const filteredGames = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -160,7 +203,7 @@ export function useUnifiedGamesCatalog() {
     } else if (activeCategory === 'brain') {
       list = instantAndWebGames.filter((g) => g.category === 'brain');
     } else if (activeCategory === 'favorites') {
-      const favSet = new Set([...prefs.favorites, ...prefs.recentIds]);
+      const favSet = new Set([...favorites, ...prefs.recentIds]);
       list = allCatalog.filter((g) => favSet.has(g.id));
     }
 
@@ -183,7 +226,7 @@ export function useUnifiedGamesCatalog() {
     activeCategory,
     activeFlashSubGenre,
     searchQuery,
-    prefs.favorites,
+    favorites,
     prefs.recentIds,
   ]);
 
@@ -196,7 +239,7 @@ export function useUnifiedGamesCatalog() {
     setActiveFlashSubGenre,
     searchQuery,
     setSearchQuery,
-    favorites: prefs.favorites,
+    favorites,
     recentIds: prefs.recentIds,
     toggleFavorite,
     markGamePlayed,

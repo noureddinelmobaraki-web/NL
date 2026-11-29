@@ -34,6 +34,7 @@ export const VALID_ROUTE_ROOTS = [
   'retro',
   'xp',
   'accounts',
+  'profile',
   'portrait',
 ] as const;
 
@@ -48,9 +49,15 @@ export interface ParsedNlRoute {
   season?: number;
   episode?: number;
   watching?: boolean;
+  /** True when the clean route targets the authenticated user's own `/NL/profile` overlay. */
+  profileOpen?: boolean;
   /** True when the URL used legacy `?view=...` or `?id=...` query parameters and should be canonicalized. */
   isLegacyQuery?: boolean;
 }
+
+export type NlRouteInput = Partial<Omit<ParsedNlRoute, 'page'>> & {
+  page?: PageId | 'profile';
+};
 
 /** Returns base path without trailing slash (e.g. `"/NL"` or `""`). */
 export function getBasePath(): string {
@@ -345,6 +352,9 @@ export function parseNlLocation(
     if (root === 'accounts') {
       return { page: 'accounts', itemId: segs[1] || undefined };
     }
+    if (root === 'profile') {
+      return { page: 'home', profileOpen: true };
+    }
     if (root === 'portrait') return { page: 'portrait' };
   }
 
@@ -448,6 +458,7 @@ export function parseNlLocation(
     ['retro', { page: 'retro', isLegacyQuery: true }],
     ['xp', { page: 'xp', isLegacyQuery: true }],
     ['accounts', { page: 'accounts', isLegacyQuery: true }],
+    ['profile', { page: 'home', profileOpen: true, isLegacyQuery: true }],
     ['portrait', { page: 'portrait', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
@@ -462,9 +473,12 @@ export function parseNlLocation(
 /**
  * Build a clean canonical URL under `${BASE}/...` for any NL route or deep link.
  */
-export function buildNlUrl(route: Partial<ParsedNlRoute>): string {
+export function buildNlUrl(route: NlRouteInput): string {
   const base = getBasePath();
   const rootPrefix = base ? `${base}/` : '/';
+  if (route.page === 'profile' || route.profileOpen) {
+    return `${rootPrefix}profile`;
+  }
   const page = route.page || 'home';
 
   if (page === 'home') {
@@ -620,7 +634,7 @@ export function restoreSpaRedirectFromQuery(): void {
  * (crucial so active layer sentinel IDs in `historyLayerManager` are never clobbered).
  */
 export function syncCleanUrl(
-  route: Partial<ParsedNlRoute>,
+  route: NlRouteInput,
   mode: 'push' | 'replace' = 'replace',
 ): string {
   const target = buildNlUrl(route);

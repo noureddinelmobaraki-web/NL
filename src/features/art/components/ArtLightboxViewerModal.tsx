@@ -8,6 +8,8 @@ import {
   Loader2,
   Volume2,
   VolumeX,
+  Bookmark,
+  BookmarkCheck,
 } from 'lucide-react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { useBackToClose } from '../../../hooks/useBackToClose';
@@ -18,6 +20,8 @@ import { artAmbientAudioController } from '../services/artAmbientAudioController
 export interface ArtLightboxViewerModalProps {
   artwork: ArtMuseumPiece | null;
   onClose: () => void;
+  isSaved?: boolean;
+  onToggleSave?: (artwork: ArtMuseumPiece) => void;
 }
 
 /**
@@ -29,6 +33,8 @@ export interface ArtLightboxViewerModalProps {
 export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   artwork,
   onClose,
+  isSaved = false,
+  onToggleSave,
 }) => {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -281,6 +287,25 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
           hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
+        {onToggleSave && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              wakeHud();
+              onToggleSave(artwork);
+            }}
+            aria-label={isSaved ? 'Remove from saved artworks' : 'Save artwork'}
+            aria-pressed={isSaved}
+            className={`h-10 w-10 rounded-full backdrop-blur-md border transition cursor-pointer flex items-center justify-center ${
+              isSaved
+                ? 'bg-[#f5d061]/25 text-[#f5d061] border-[#f5d061]/65 shadow-lg'
+                : 'bg-black/45 hover:bg-black/75 text-white/85 hover:text-[#f5d061] border-white/25 hover:border-[#f5d061]/45'
+            }`}
+          >
+            {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
+          </button>
+        )}
         <button
           type="button"
           onClick={(e) => {

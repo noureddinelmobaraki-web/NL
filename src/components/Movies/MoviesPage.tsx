@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { useState, useRef, useMemo, useCallback } from "react";
+import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
@@ -18,6 +18,10 @@ import {
 import { useTranslation } from "react-i18next";
 import { m } from "framer-motion";
 import { useAppContext } from "../../context/AppContext";
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+} from "../../context/profileDeepLinkBus";
 import { useMovieItems } from "../../features/account/useMovieItems";
 import { useAuth } from "../../context/AuthContext";
 import { useDeviceType } from "../../hooks/useDeviceType";
@@ -40,7 +44,6 @@ import {
   fetchWithCache,
   normalizeItem,
   getBackdropSrc_static,
-  getPosterSrc_static,
   MOVIE_ROW_SCROLL_STYLE,
   type CastMember,
   type ActorDetails,
@@ -69,6 +72,7 @@ import {
 } from "./hooks";
 import { CinemaHeroBanner } from "./components/CinemaHeroBanner";
 import { CinemaDetailModal } from "./components/CinemaDetailModal";
+import { CinemaLibraryPanel } from "./components/CinemaLibraryPanel";
 import { CinemaHeaderDownloadButton } from "../../features/cinemaDownload";
 import { useVirtualizedShelves } from "../../hooks/useVirtualizedShelves";
 import {
@@ -104,7 +108,7 @@ export function MoviesPage({
   const omdbKey = import.meta.env.VITE_OMDB_API_KEY || PUBLIC_OMDB_KEY;
 
   const { user } = useAuth();
-  const { has, toggle, items: movieItems, watchlistCount } = useMovieItems();
+  const { has, toggle, items: movieItems } = useMovieItems();
 
   const movieShelfDefs = useMemo(
     () => createTmdbMovieShelves(tmdbKey),
@@ -195,6 +199,37 @@ export function MoviesPage({
     setIsLoadingDetails,
     setSelectedItemId,
   } = useCinemaDetailSelection({ activeTab, findPreloadedCinemaItem });
+
+  useEffect(() => {
+    const applyTarget = (
+      category: "movies" | "series",
+      itemIdStr: string,
+    ) => {
+      const numericId = Number(itemIdStr);
+      if (!Number.isFinite(numericId) || numericId <= 0) return;
+      const nextTab = category === "series" ? "series" : "movies";
+      const mediaType = category === "series" ? "tv" : "movie";
+      setShowWatchlist(false);
+      setActiveTab(nextTab);
+      setSelectedItemId(numericId, mediaType);
+    };
+
+    const pendingMovie = consumePendingDeepLink("movies");
+    if (pendingMovie?.itemId) {
+      applyTarget("movies", pendingMovie.itemId);
+    } else {
+      const pendingSeries = consumePendingDeepLink("series");
+      if (pendingSeries?.itemId) {
+        applyTarget("series", pendingSeries.itemId);
+      }
+    }
+
+    return subscribeDeepLink((target) => {
+      if (target.category !== "movies" && target.category !== "series") return;
+      consumePendingDeepLink(target.category);
+      applyTarget(target.category, target.itemId);
+    });
+  }, [setActiveTab, setSelectedItemId, setShowWatchlist]);
 
   const {
     isWatchingInGallery,
@@ -612,7 +647,13 @@ export function MoviesPage({
     ],
   );
 
-  const { watchlistItems, openWatchlistItem } = useCinemaWatchlistPanel({
+  const {
+    watchlistItems,
+    favoriteItems,
+    watchedItems,
+    totalSavedCount,
+    openWatchlistItem,
+  } = useCinemaWatchlistPanel({
     movieItems,
     setActiveTab,
     setShowWatchlist,
@@ -865,16 +906,16 @@ export function MoviesPage({
                   data-compact-touch="true"
                   onClick={() => setShowWatchlist((v) => !v)}
                   aria-pressed={showWatchlist}
-                  aria-label={currentLang === "ar" ? "قائمتي" : "Watchlist"}
-                  title={currentLang === "ar" ? "قائمتي" : "Watchlist"}
+                  aria-label={currentLang === "ar" ? "مكتبتي" : "My Library"}
+                  title={currentLang === "ar" ? "مكتبتي" : "My Library"}
                   className={`lg-cinema-icon-pill relative ${
                     showWatchlist ? "!bg-amber-500/35 !border-amber-300/60 text-amber-200" : ""
                   }`}
                 >
                   <Bookmark size={15} fill={showWatchlist ? "currentColor" : "none"} />
-                  {watchlistCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 border border-white/40 text-white text-[9px] font-black flex items-center justify-center shadow">
-                      {watchlistCount}
+                  {totalSavedCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 border border-white/40 text-white text-[9px] font-black flex items-center justify-center shadow tabular-nums">
+                      {totalSavedCount}
                     </span>
                   )}
                 </button>
@@ -963,103 +1004,24 @@ export function MoviesPage({
           )}
 
           {showWatchlist ? (
-            <main className="pt-24 px-4 sm:px-10 pb-24 relative z-20">
-              <div className="flex items-center gap-3 mb-6">
-                <button
-                  type="button"
-                  onClick={() => setShowWatchlist(false)}
-                  className="lg-cinema-action-pill px-4 py-1.5 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>←</span>
-                  <span>{t("movies.back") || (currentLang === "ar" ? "رجوع" : "Back")}</span>
-                </button>
-                <div className="text-base sm:text-xl font-black flex items-center gap-2">
-                  <Bookmark size={18} className="text-amber-400 fill-current" />
-                  <span>{currentLang === "ar" ? "قائمتي للمشاهدة" : "My Watchlist"}</span>
-                </div>
-              </div>
-
-              {watchlistItems.length === 0 ? (
-                <div className="w-full py-20 flex flex-col items-center gap-3 text-center text-white/50 lg-cinema-glass-modal rounded-3xl p-10 max-w-md mx-auto">
-                  <Bookmark size={32} className="text-amber-300/70" />
-                  <span className="font-semibold text-sm">
-                    {currentLang === "ar"
-                      ? "لا توجد عناصر في قائمتك حتى الآن."
-                      : "Your watchlist is empty."}
-                  </span>
-                </div>
-              ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
-                  {watchlistItems.map((rec) => (
-                    <div
-                      key={`${rec.tmdb_id}-${rec.media_type}`}
-                      className="relative group flex justify-center"
-                    >
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        aria-label={rec.title}
-                        onClick={() => openWatchlistItem(rec)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            openWatchlistItem(rec);
-                          }
-                        }}
-                        className="nl-poster relative w-[135px] sm:w-[160px] md:w-[175px] aspect-[2/3] cursor-pointer select-none flex-shrink-0"
-                      >
-                        <div className="nl-poster__sheen" />
-                        {rec.poster_path ? (
-                          <img
-                            src={getPosterSrc_static(rec.poster_path)}
-                            alt={rec.title}
-                            loading="lazy"
-                            className="w-full h-full object-cover pointer-events-none"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-white/40">
-                            <Film size={28} />
-                          </div>
-                        )}
-                        <span className="absolute top-2 inset-inline-start-2 text-[9px] font-black px-2 py-0.5 rounded-full bg-black/65 border border-white/20 backdrop-blur-md text-white">
-                          {rec.media_type === "tv"
-                            ? currentLang === "ar"
-                              ? "مسلسل"
-                              : "Series"
-                            : currentLang === "ar"
-                              ? "فيلم"
-                              : "Movie"}
-                        </span>
-                        <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent">
-                          <p className="text-[11px] font-bold text-white truncate">{rec.title}</p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggle(
-                            rec.tmdb_id,
-                            rec.media_type,
-                            "watchlist",
-                            rec.title,
-                            rec.poster_path,
-                          );
-                        }}
-                        aria-label={
-                          currentLang === "ar"
-                            ? "إزالة من القائمة"
-                            : "Remove from watchlist"
-                        }
-                        className="absolute top-2 inset-inline-end-4 w-7 h-7 grid place-items-center rounded-full bg-black/75 border border-white/25 text-white opacity-0 group-hover:opacity-100 transition hover:bg-rose-600 cursor-pointer z-20"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </main>
+            <CinemaLibraryPanel
+              hub="movies"
+              currentLang={currentLang}
+              watchlistItems={watchlistItems}
+              favoriteItems={favoriteItems}
+              watchedItems={watchedItems}
+              onOpenItem={openWatchlistItem}
+              onRemoveItem={(rec, status) => {
+                void toggle(
+                  rec.tmdb_id,
+                  rec.media_type,
+                  status,
+                  rec.title,
+                  rec.poster_path,
+                );
+              }}
+              onBack={() => setShowWatchlist(false)}
+            />
           ) : searchQuery.trim() !== "" || selectedGenreId !== null ? (
             <main className="pt-24 px-4 sm:px-10 pb-24 relative z-20">
               <div className="flex items-center gap-3 mb-6">

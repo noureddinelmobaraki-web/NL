@@ -160,6 +160,29 @@ function normalizeBundle(raw: unknown): MediaReviewsBundle {
   };
 }
 
+const NETWORK_ERROR_MESSAGE =
+  'Unable to reach the server right now. Check your connection or disable strict Shields for this site, then retry.';
+
+function translateReviewError(err: unknown, fallback: string): Error {
+  const rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : typeof err === 'string'
+          ? err
+          : '';
+  const isNetworkBlock =
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|load failed|network request failed|fetch failed|err_blocked/i.test(
+      rawMessage,
+    );
+  if (isNetworkBlock) {
+    return new Error(NETWORK_ERROR_MESSAGE);
+  }
+  return new Error(rawMessage.trim() || fallback);
+}
+
 export async function fetchReviewsBundle(
   hub: CommunityHub,
   itemId: string | number,
@@ -178,21 +201,25 @@ export async function fetchReviewsBundle(
     return cached.data;
   }
 
-  const { data, error } = await supabase.rpc('get_media_reviews_bundle', {
-    p_hub: hub,
-    p_item_id: String(itemId),
-    p_media_type: mediaType,
-    p_limit: limit,
-    p_offset: offset,
-  });
+  try {
+    const { data, error } = await supabase.rpc('get_media_reviews_bundle', {
+      p_hub: hub,
+      p_item_id: String(itemId),
+      p_media_type: mediaType,
+      p_limit: limit,
+      p_offset: offset,
+    });
 
-  if (error) {
-    throw new Error(error.message || 'Failed to load reviews');
+    if (error) {
+      throw translateReviewError(error, 'Failed to load reviews');
+    }
+
+    const normalized = normalizeBundle(data);
+    bundleCache.set(key, { data: normalized, ts: Date.now() });
+    return normalized;
+  } catch (err) {
+    throw translateReviewError(err, 'Failed to load reviews');
   }
-
-  const normalized = normalizeBundle(data);
-  bundleCache.set(key, { data: normalized, ts: Date.now() });
-  return normalized;
 }
 
 export async function upsertReview(
@@ -205,28 +232,32 @@ export async function upsertReview(
   const clampedRating = Math.min(5, Math.max(0.5, Math.round(input.rating * 2) / 2));
   const trimmedBody = input.body.trim().slice(0, 1000);
 
-  const { error } = await supabase.from('media_reviews').upsert(
-    {
-      user_id: input.userId,
-      hub: input.hub,
-      item_id: String(input.itemId),
-      media_type: input.mediaType,
-      rating: clampedRating,
-      body: trimmedBody.length > 0 ? trimmedBody : null,
-      contains_spoiler: input.containsSpoiler,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,hub,item_id,media_type' },
-  );
+  try {
+    const { error } = await supabase.from('media_reviews').upsert(
+      {
+        user_id: input.userId,
+        hub: input.hub,
+        item_id: String(input.itemId),
+        media_type: input.mediaType,
+        rating: clampedRating,
+        body: trimmedBody,
+        contains_spoiler: input.containsSpoiler,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,hub,item_id,media_type' },
+    );
 
-  if (error) {
-    throw new Error(error.message || 'Failed to save review');
+    if (error) {
+      throw translateReviewError(error, 'Failed to save review');
+    }
+
+    invalidateReviewsCache(input.hub, input.itemId, input.mediaType);
+    return await fetchReviewsBundle(input.hub, input.itemId, input.mediaType, 10, 0, {
+      force: true,
+    });
+  } catch (err) {
+    throw translateReviewError(err, 'Failed to save review');
   }
-
-  invalidateReviewsCache(input.hub, input.itemId, input.mediaType);
-  return fetchReviewsBundle(input.hub, input.itemId, input.mediaType, 10, 0, {
-    force: true,
-  });
 }
 
 export async function deleteReview(
@@ -239,17 +270,21 @@ export async function deleteReview(
     throw new Error('Account features are currently disabled.');
   }
 
-  const { error } = await supabase
-    .from('media_reviews')
-    .delete()
-    .eq('id', reviewId);
+  try {
+    const { error } = await supabase
+      .from('media_reviews')
+      .delete()
+      .eq('id', reviewId);
 
-  if (error) {
-    throw new Error(error.message || 'Failed to delete review');
+    if (error) {
+      throw translateReviewError(error, 'Failed to delete review');
+    }
+
+    invalidateReviewsCache(hub, itemId, mediaType);
+    return await fetchReviewsBundle(hub, itemId, mediaType, 10, 0, { force: true });
+  } catch (err) {
+    throw translateReviewError(err, 'Failed to delete review');
   }
-
-  invalidateReviewsCache(hub, itemId, mediaType);
-  return fetchReviewsBundle(hub, itemId, mediaType, 10, 0, { force: true });
 }
 
 export async function toggleReviewLike(
@@ -264,19 +299,23 @@ export async function toggleReviewLike(
     throw new Error('Account features are currently disabled.');
   }
 
-  if (currentlyLiked) {
-    const { error } = await supabase
-      .from('media_review_likes')
-      .delete()
-      .eq('review_id', reviewId)
-      .eq('user_id', userId);
-    if (error) throw new Error(error.message || 'Failed to unlike review');
-  } else {
-    const { error } = await supabase
-      .from('media_review_likes')
-      .insert({ review_id: reviewId, user_id: userId });
-    if (error) throw new Error(error.message || 'Failed to like review');
-  }
+  try {
+    if (currentlyLiked) {
+      const { error } = await supabase
+        .from('media_review_likes')
+        .delete()
+        .eq('review_id', reviewId)
+        .eq('user_id', userId);
+      if (error) throw translateReviewError(error, 'Failed to unlike review');
+    } else {
+      const { error } = await supabase
+        .from('media_review_likes')
+        .insert({ review_id: reviewId, user_id: userId });
+      if (error) throw translateReviewError(error, 'Failed to like review');
+    }
 
-  invalidateReviewsCache(hub, itemId, mediaType);
+    invalidateReviewsCache(hub, itemId, mediaType);
+  } catch (err) {
+    throw translateReviewError(err, 'Failed to update review like');
+  }
 }

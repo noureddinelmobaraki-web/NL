@@ -1,4 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
+import {
+  saveCloudProgress,
+  type CloudProgressCategory,
+} from "../../account/useCloudProgress";
 
 export type CinemaHubId = "movies" | "anime" | "cartoon" | "noir" | "commercials";
 
@@ -106,6 +110,38 @@ export function saveProgress(
   if (p.time / p.duration > 0.95) delete all[key];
   else all[key] = { ...p, hub, key, updatedAt: Date.now() };
   commit(all);
+
+  // Sync to Supabase user_progress (strictly throttled >= 45s during playback, immediate when hidden)
+  if (hub !== "commercials") {
+    const cloudCat: CloudProgressCategory =
+      hub === "movies" ? (p.mediaType === "tv" ? "series" : "movies") : hub;
+    const label =
+      p.mediaType === "tv" && p.season && p.episode
+        ? `S${p.season} E${p.episode}`
+        : undefined;
+    const isHidden =
+      typeof document !== "undefined" && document.visibilityState !== "visible";
+    void saveCloudProgress(
+      {
+        category: cloudCat,
+        item_id: String(p.id),
+        progress_sec: Math.floor(p.time),
+        duration_sec: Math.floor(p.duration),
+        position_label: label,
+        metadata: {
+          id: p.id,
+          hub,
+          mediaType: p.mediaType,
+          title: p.title,
+          posterPath: p.posterPath || "",
+          backdropPath: p.backdropPath || "",
+          season: p.season,
+          episode: p.episode,
+        },
+      },
+      { immediate: isHidden },
+    );
+  }
 }
 
 export function getProgress(

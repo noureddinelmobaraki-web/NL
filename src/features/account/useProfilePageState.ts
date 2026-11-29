@@ -96,10 +96,9 @@ export function useProfilePageState() {
     const startPolling = () => {
       if (timerId !== null) return;
       timerId = setInterval(() => {
-        if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-          void fetchUnreadCount();
-        }
-      }, 90_000);
+        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+        void fetchUnreadCount();
+      }, 120_000);
     };
     const stopPolling = () => {
       if (timerId !== null) {

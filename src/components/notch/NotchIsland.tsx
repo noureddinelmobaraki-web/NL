@@ -7,6 +7,7 @@ import {
   Component,
   useRef,
   useEffect,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -58,6 +59,25 @@ function NotchIslandInner() {
   const transport = useNowPlayingNotch();
   const onSongSurface = useSongSurface();
   const isFullscreenHidden = useFullscreenAutoHide();
+  const [isModalClassOpen, setIsModalClassOpen] = useState<boolean>(() =>
+    typeof document !== "undefined" &&
+    document.documentElement.classList.contains("nl-modal-open"),
+  );
+
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
+      return undefined;
+    }
+    const root = document.documentElement;
+    const sync = () => setIsModalClassOpen(root.classList.contains("nl-modal-open"));
+    sync();
+    const obs = new MutationObserver(sync);
+    obs.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+
+  const isNotchSuppressed =
+    isFullscreenHidden || Boolean(auth?.isProfileOpen) || isModalClassOpen;
 
   const { open, branch, toggle, close, openPanel, selectBranch } =
     useSwitcherState();
@@ -121,10 +141,10 @@ function NotchIslandInner() {
   }, [open, schedule, keepAlive]);
 
   useEffect(() => {
-    if (isFullscreenHidden && open) {
+    if (isNotchSuppressed && open) {
       close();
     }
-  }, [isFullscreenHidden, open, close]);
+  }, [isNotchSuppressed, open, close]);
 
   const hasSong = !!transport;
   const isAudioActive = Boolean(transport?.isPlaying);
@@ -170,7 +190,7 @@ function NotchIslandInner() {
 
   const anchorStyle = {
     ["--notch-accent" as string]: accent,
-    ...(isFullscreenHidden
+    ...(isNotchSuppressed
       ? {
           opacity: 0,
           pointerEvents: "none" as const,
@@ -208,7 +228,7 @@ function NotchIslandInner() {
         className="notch-anchor"
         data-device={device}
         data-page={pageKey}
-        data-fullscreen-hidden={isFullscreenHidden ? "true" : "false"}
+        data-fullscreen-hidden={isNotchSuppressed ? "true" : "false"}
         style={anchorStyle}
       >
         <m.div

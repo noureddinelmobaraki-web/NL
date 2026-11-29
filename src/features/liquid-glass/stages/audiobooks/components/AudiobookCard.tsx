@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Headphones, Play } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Headphones, Play } from 'lucide-react';
 import { getBookArtisticPalette, type AudiobookItem } from '../../../booksAudioService';
 import { DualActionPill } from '../../../shared/DualActionPill';
 import type { AudiobookProgressRecord } from '../hooks/useListeningProgress';
@@ -17,6 +17,8 @@ export interface AudiobookCardProps {
   index: number;
   savedRec?: AudiobookProgressRecord;
   hasBookVersion: boolean;
+  isSaved?: boolean;
+  onToggleSave?: (item: AudiobookItem, e?: React.MouseEvent) => void;
   onOpen: (item: AudiobookItem, autoResume?: boolean) => void;
   onReadBook?: (item: AudiobookItem, e?: React.MouseEvent) => void;
 }
@@ -26,6 +28,8 @@ export const AudiobookCard: React.FC<AudiobookCardProps> = ({
   index,
   savedRec,
   hasBookVersion,
+  isSaved = false,
+  onToggleSave,
   onOpen,
   onReadBook,
 }) => {
@@ -85,6 +89,27 @@ export const AudiobookCard: React.FC<AudiobookCardProps> = ({
           <span className="lg-glass-pill lg-poster-resume-badge">
             Ch. {savedRec.chapterIndex + 1}
           </span>
+        )}
+
+        {onToggleSave && (
+          <button
+            type="button"
+            data-compact-touch="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              onToggleSave(item, e);
+            }}
+            aria-label={isSaved ? 'Remove audiobook from saved' : 'Save audiobook'}
+            aria-pressed={isSaved}
+            className={`absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+              isSaved
+                ? 'bg-amber-400/25 border-amber-300/60 text-amber-300 shadow-md'
+                : 'bg-black/45 border-white/25 text-white/85 hover:bg-black/70 hover:text-white'
+            }`}
+          >
+            {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+          </button>
         )}
       </SmartLink>
 

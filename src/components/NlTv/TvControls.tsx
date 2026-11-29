@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { Play, Pause, Volume2, VolumeX, SkipBack, SkipForward, Maximize2, Minimize2, Circle, Square } from "lucide-react";
+import { Play, Pause, Volume2, VolumeX, SkipBack, SkipForward, Maximize2, Minimize2, Circle, Square, Bookmark, BookmarkCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CountryFlagGlassIcon } from "../shared/icons";
 
@@ -23,6 +23,8 @@ interface TvControlsProps {
   isRecording: boolean;
   onToggleRecording: () => void;
   recordingSupported: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 export function TvControls({
@@ -40,7 +42,9 @@ export function TvControls({
   onToggleFullscreen,
   isRecording,
   onToggleRecording,
-  recordingSupported
+  recordingSupported,
+  isFavorite = false,
+  onToggleFavorite,
 }: TvControlsProps) {
   const { t } = useTranslation();
 
@@ -125,6 +129,24 @@ export function TvControls({
               <span className="hidden sm:inline">
                 {isRecording ? t("nltv.recording") : t("nltv.record")}
               </span>
+            </button>
+          )}
+
+          {/* Favorite Channel Toggle */}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={onToggleFavorite}
+              aria-pressed={isFavorite}
+              aria-label={isFavorite ? "Remove from Saved Channels" : "Save Channel"}
+              title={isFavorite ? "Saved in Library" : "Save Channel"}
+              className={`p-2 rounded-lg active:scale-95 transition cursor-pointer border ${
+                isFavorite
+                  ? "bg-amber-400/20 text-amber-300 border-amber-400/40"
+                  : "text-zinc-400 hover:text-white hover:bg-white/10 border-transparent"
+              }`}
+            >
+              {isFavorite ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
             </button>
           )}
 

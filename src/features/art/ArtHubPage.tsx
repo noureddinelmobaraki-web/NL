@@ -15,9 +15,17 @@ import {
   ERA_FILTER_OPTIONS,
   ART_SORT_OPTIONS,
 } from './constants/artGalleryOptions';
-import { useArtMuseumCatalog } from './hooks/useArtMuseumCatalog';
+import {
+  useArtMuseumCatalog,
+  reconstructArtPieceFromMetadata,
+} from './hooks/useArtMuseumCatalog';
 import { ArtGlassDualGrid } from './components/ArtGlassDualGrid';
 import { ArtLightboxViewerModal } from './components/ArtLightboxViewerModal';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from '../../context/profileDeepLinkBus';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
@@ -46,6 +54,35 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
     onClose,
     isInnerLayerOpen: () => Boolean(catalog.selectedArtwork),
   });
+
+  // Consume profile deep-link targets immediately (reconstruct piece from metadata if not in current museum page)
+  useEffect(() => {
+    const applyTarget = (target: PendingDeepLinkTarget | null) => {
+      if (!target || target.category !== 'art') return;
+      pendingPieceIdRef.current = null;
+      const inCatalog = catalog.artworks.find((a) => a.id === target.itemId);
+      if (inCatalog) {
+        catalog.setSelectedArtwork(inCatalog);
+      } else {
+        catalog.setSelectedArtwork(
+          reconstructArtPieceFromMetadata(
+            target.itemId,
+            target.title || 'Artwork',
+            target.coverUrl,
+            target.metadata,
+          ),
+        );
+      }
+    };
+
+    applyTarget(consumePendingDeepLink('art'));
+
+    return subscribeDeepLink((target) => {
+      if (target.category === 'art') {
+        applyTarget(consumePendingDeepLink('art') ?? target);
+      }
+    });
+  }, [catalog.artworks, catalog.setSelectedArtwork]);
 
   // Hydrate deep-linked piece (/NL/art/piece/:pieceId) as artworks arrive
   useEffect(() => {
@@ -177,7 +214,9 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
               loading={catalog.loading}
               loadingMore={catalog.loadingMore}
               onSelect={catalog.setSelectedArtwork}
-              onLoadMore={catalog.loadMore}
+              onLoadMore={catalog.showSavedOnly ? undefined : catalog.loadMore}
+              savedIds={catalog.savedIds}
+              onToggleSave={catalog.toggleBookmark}
               onResetFilters={() => {
                 catalog.setShowSavedOnly(false);
                 catalog.setQuery('');
@@ -192,6 +231,12 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
         <ArtLightboxViewerModal
           artwork={catalog.selectedArtwork}
           onClose={() => catalog.setSelectedArtwork(null)}
+          isSaved={
+            catalog.selectedArtwork
+              ? catalog.savedIds.has(catalog.selectedArtwork.id)
+              : false
+          }
+          onToggleSave={catalog.toggleBookmark}
         />
       </div>
     </div>,

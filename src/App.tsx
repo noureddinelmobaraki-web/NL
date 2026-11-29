@@ -18,6 +18,8 @@ import { isAutomatedEnv } from './utils/env';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { MainHomeScreen } from './components/app/MainHomeScreen';
+import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
+import { useCloudProgressHydrator } from './features/account/useCloudProgress';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -71,6 +73,8 @@ function AppStageRouter() {
   } = useAppContext();
   const isAutomated = isAutomatedEnv();
   const bootedFromDeepLink = usePendingSongDeepLink(loaded, setLoaded, openMusic);
+  useCloudPrefsSync();
+  useCloudProgressHydrator();
 
   useEffect(() => {
     applyThemeUtil(theme);

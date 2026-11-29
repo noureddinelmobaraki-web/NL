@@ -49,6 +49,12 @@ import { useAudiobookPlayer } from './hooks/useAudiobookPlayer';
 import { useAudiobooksCatalog } from './hooks/useAudiobooksCatalog';
 import { useListeningProgress } from './hooks/useListeningProgress';
 import { useAudiobookRouteSync } from './hooks/useAudiobookRouteSync';
+import {
+  reconstructAudiobookFromMetadata,
+  useAudiobooksLibrary,
+} from './hooks/useAudiobooksLibrary';
+
+export { reconstructAudiobookFromMetadata };
 
 export interface AudiobooksStageProps {
   externalMuted: boolean;
@@ -120,6 +126,15 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
   const [selectedBook, setSelectedBook] = useState<AudiobookItem | null>(null);
   const [chapters, setChapters] = useState<AudiobookChapter[]>([]);
   const [loadingChapters, setLoadingChapters] = useState(false);
+
+  const {
+    showSavedOnly,
+    setShowSavedOnly,
+    savedCount,
+    isSaved,
+    toggleAudiobookSave,
+    displayedAudiobooks,
+  } = useAudiobooksLibrary(audiobooks);
 
   const { progressMap, recentProgressList, saveProgress } = useListeningProgress();
 
@@ -220,18 +235,9 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
       if (isTouch) return;
       const target = e.target as HTMLElement;
       if (
-        target.closest('button') ||
-        target.closest('a') ||
-        target.closest('input') ||
-        target.closest('.lg-audiobook-unit') ||
-        target.closest('.lg-topbar-shell') ||
-        target.closest('.lg-catalog-shell__header') ||
-        target.closest('.lg-catalog-shell__left') ||
-        target.closest('.lg-catalog-shell__right') ||
-        target.closest('.lg-catalog-shell__top') ||
-        target.closest('.lg-branch-popover') ||
-        target.closest('.lg-album-player-column') ||
-        target.closest('.lg-resume-tubes-strip')
+        target.closest(
+          'button,a,input,.lg-audiobook-unit,.lg-topbar-shell,.lg-catalog-shell__header,.lg-catalog-shell__left,.lg-catalog-shell__right,.lg-catalog-shell__top,.lg-branch-popover,.lg-album-player-column,.lg-resume-tubes-strip',
+        )
       ) {
         return;
       }
@@ -270,9 +276,11 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                 genres={GENRES}
                 activeGenre={genre}
                 onGenreChange={(g: string) => {
+                  setShowSavedOnly(false);
                   setGenre(g);
                   setPage(1);
                 }}
+                showSavedOnly={showSavedOnly}
                 orientation="vertical"
               />
             }
@@ -285,6 +293,9 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                   setLanguage(l);
                   setPage(1);
                 }}
+                savedCount={savedCount}
+                showSavedOnly={showSavedOnly}
+                onToggleSavedOnly={() => setShowSavedOnly((v) => !v)}
                 externalMuted={externalMuted}
                 onToggleMute={onToggleMute}
               />
@@ -302,13 +313,17 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                 languages={LANGUAGES}
                 activeGenre={genre}
                 onGenreChange={(g: string) => {
+                  setShowSavedOnly(false);
                   setGenre(g);
                   setPage(1);
                 }}
                 genres={GENRES}
+                savedCount={savedCount}
+                showSavedOnly={showSavedOnly}
+                onToggleSavedOnly={() => setShowSavedOnly((v) => !v)}
                 externalMuted={externalMuted}
                 onToggleMute={onToggleMute}
-                resultCount={audiobooks.length}
+                resultCount={displayedAudiobooks.length}
               />
             }
           >
@@ -330,16 +345,19 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                   </div>
                 ))}
               </div>
-            ) : audiobooks.length === 0 ? (
+            ) : displayedAudiobooks.length === 0 ? (
               <div className="lg-empty-glass-state">
                 <div className="lg-track-tube lg-empty-glass-capsule">
                   <span className="lg-orb-capsule-caustic" aria-hidden="true" />
                   <span className="lg-orb-capsule-sheen" aria-hidden="true" />
                   <Headphones size={30} className="lg-empty-glass-icon" />
-                  <p className="lg-empty-glass-title">No matching audiobooks found</p>
+                  <p className="lg-empty-glass-title">
+                    {showSavedOnly ? 'No saved audiobooks yet' : 'No matching audiobooks found'}
+                  </p>
                   <button
                     type="button"
                     onClick={() => {
+                      setShowSavedOnly(false);
                       setQuery('');
                       setGenre('popular');
                       setLanguage('all');
@@ -354,7 +372,7 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
             ) : (
               <>
                 <div className="lg-audiobooks-grid" role="list">
-                  {audiobooks.map((item, idx) => {
+                  {displayedAudiobooks.map((item, idx) => {
                     const instantBook = getInstantBookMatchForAudiobook(item);
                     const matchedBook = probedBookMap[item.id] || instantBook.matchedBook;
                     return (
@@ -364,6 +382,8 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                         index={idx}
                         savedRec={progressMap[item.id]}
                         hasBookVersion={Boolean(matchedBook || instantBook.hasBook)}
+                        isSaved={isSaved(item.id)}
+                        onToggleSave={toggleAudiobookSave}
                         onOpen={openAudiobook}
                         onReadBook={onSwitchToBook ? triggerSwitchToWrittenBook : undefined}
                       />
@@ -371,7 +391,7 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
                   })}
                 </div>
 
-                {audiobooks.length >= 12 && (
+                {!showSavedOnly && audiobooks.length >= 12 && (
                   <div className="lg-load-more-row">
                     <button
                       type="button"
@@ -407,6 +427,8 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
           lowPower={lowPower}
           isPhone={isPhone}
           hasSwitchToBook={Boolean(onSwitchToBook)}
+          isSaved={isSaved(selectedBook.id)}
+          onToggleSave={toggleAudiobookSave}
           onToggleVideoBg={() => setShowVideoBg((v) => !v)}
           onToggleMute={onToggleMute}
           onEmptySpaceClick={handleStageEmptySpaceClick}

@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
-import { Eye, Headphones } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Eye, Headphones } from 'lucide-react';
 import type { AudiobookChapter, AudiobookItem } from '../../../booksAudioService';
 import type { useAudiobookPlayer } from '../hooks/useAudiobookPlayer';
 import { ChapterList } from './ChapterList';
@@ -26,6 +26,8 @@ export interface AudiobookDetailViewProps {
   lowPower: boolean;
   isPhone: boolean;
   hasSwitchToBook: boolean;
+  isSaved?: boolean;
+  onToggleSave?: (item: AudiobookItem, e?: React.MouseEvent) => void;
   onToggleVideoBg: () => void;
   onToggleMute: () => void;
   onEmptySpaceClick: (e: React.MouseEvent<HTMLDivElement>) => void;
@@ -43,6 +45,8 @@ export const AudiobookDetailView: React.FC<AudiobookDetailViewProps> = ({
   lowPower,
   isPhone,
   hasSwitchToBook,
+  isSaved = false,
+  onToggleSave,
   onToggleVideoBg,
   onToggleMute,
   onEmptySpaceClick,
@@ -124,8 +128,24 @@ export const AudiobookDetailView: React.FC<AudiobookDetailViewProps> = ({
               {selectedBook.author} · {chapters.length || selectedBook.chapterCount || 1} Chapters
             </p>
 
-            {hasSwitchToBook && (
-              <div style={{ marginTop: '8px', display: 'flex', justifyContent: 'center' }}>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+              {onToggleSave && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleSave(selectedBook, e);
+                  }}
+                  aria-pressed={isSaved}
+                  className={`lg-glass-pill lg-filter-pill ${
+                    isSaved ? 'lg-filter-pill--active text-amber-300' : ''
+                  }`}
+                >
+                  {isSaved ? <BookmarkCheck size={13} /> : <Bookmark size={13} />}
+                  <span>{isSaved ? 'Saved' : 'Save'}</span>
+                </button>
+              )}
+              {hasSwitchToBook && (
                 <button
                   type="button"
                   onClick={(e) => onSwitchToWrittenBook(selectedBook, e)}
@@ -134,8 +154,8 @@ export const AudiobookDetailView: React.FC<AudiobookDetailViewProps> = ({
                   <Eye size={13} />
                   <span>Read Book Edition</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </header>
 

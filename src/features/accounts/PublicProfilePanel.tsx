@@ -10,6 +10,7 @@ import { useProfileRating } from './useProfileRating';
 import { useMusicStore } from '../music/store/musicStore';
 import { getInitials } from '../music/utils/cover';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
+import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
 import { useSongPreview } from '../music/hooks/useSongPreview';
 import type { Track } from '../music/engine/types';
@@ -216,24 +217,15 @@ export function PublicProfilePanel({ id, onClose, onChanged }: { id: string; onC
               )}
             </div>
 
-            {data!.movies.length > 0 && (
-              <div className="nl-pub__movies-sec">
-                <h3>Favorite Movies & Series</h3>
-                <div className="nl-pub__movies-grid">
-                  {data!.movies.map((m) => (
-                    <div key={`${m.media_type}-${m.tmdb_id}`} className="nl-pub-movie-wrapper">
-                      <img
-                        src={`https://image.tmdb.org/t/p/w154${m.poster_path}`}
-                        alt={m.title}
-                        title={m.title}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <div className="nl-pub__sec">
+              <h3>Library &amp; Showcase</h3>
+              <ProfileUniversalShowcase
+                userId={p.id}
+                isOwner={false}
+                onCloseParent={handleClose}
+                compact
+              />
+            </div>
           </>
         )}
       </div>

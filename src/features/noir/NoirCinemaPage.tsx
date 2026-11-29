@@ -386,6 +386,25 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
               isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
                 controller.has(id, mediaType, 'favorite')
               }
+              isWatchlistedFn={
+                controller.user
+                  ? (id: number, mediaType: 'movie' | 'tv') =>
+                      controller.has(id, mediaType, 'watchlist')
+                  : undefined
+              }
+              onToggleWatchlist={
+                controller.user
+                  ? (item: CinemaItem) => {
+                      void controller.toggle(
+                        item.id,
+                        item.mediaType,
+                        'watchlist',
+                        item.title,
+                        item.posterPath,
+                      );
+                    }
+                  : undefined
+              }
             />
           )}
 
@@ -406,6 +425,25 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                   t={controller.t}
                   isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
                     controller.has(id, mediaType, 'favorite')
+                  }
+                  isWatchlistedFn={
+                    controller.user
+                      ? (id: number, mediaType: 'movie' | 'tv') =>
+                          controller.has(id, mediaType, 'watchlist')
+                      : undefined
+                  }
+                  onToggleWatchlist={
+                    controller.user
+                      ? (item: CinemaItem) => {
+                          void controller.toggle(
+                            item.id,
+                            item.mediaType,
+                            'watchlist',
+                            item.title,
+                            item.posterPath,
+                          );
+                        }
+                      : undefined
                   }
                 />
               ))}
@@ -447,6 +485,24 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                     hoverTimer={hoverTimerRef}
                     t={controller.t}
                     isFavorite={controller.has(item.id, item.mediaType, 'favorite')}
+                    isWatchlisted={
+                      controller.user
+                        ? controller.has(item.id, item.mediaType, 'watchlist')
+                        : undefined
+                    }
+                    onToggleWatchlist={
+                      controller.user
+                        ? (it: CinemaItem) => {
+                            void controller.toggle(
+                              it.id,
+                              it.mediaType,
+                              'watchlist',
+                              it.title,
+                              it.posterPath,
+                            );
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </div>

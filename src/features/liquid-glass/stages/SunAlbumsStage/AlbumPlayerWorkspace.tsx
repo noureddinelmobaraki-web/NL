@@ -9,9 +9,11 @@
  */
 
 import React, { useRef } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Pause, Play } from 'lucide-react';
 import { useIsPhone, useIsTouch } from '../../../../hooks/useMediaQuery';
 import { isLowEndDevice, prefersReducedMotion } from '../../../../utils/perf';
+import { buildNlUrl } from '../../../../utils/nlRouter';
+import { useUserLibrary } from '../../../account/useUserLibrary';
 import type { LiquidGlassAlbum } from '../../albumsData';
 import { ExpandedTrackPlayerCard } from './ExpandedTrackPlayerCard';
 import { formatTrackTime } from './fisheyeMeshMath';
@@ -43,6 +45,8 @@ export const AlbumPlayerWorkspace: React.FC<AlbumPlayerWorkspaceProps> = ({
   const isPhone = useIsPhone();
   const isTouch = useIsTouch();
   const lowPower = isLowEndDevice() || prefersReducedMotion() || isPhone;
+  const { has: hasLibraryItem, toggle: toggleLibraryItem } = useUserLibrary();
+  const isAlbumSaved = hasLibraryItem('albums', album.id);
 
   const seekBarRef = useRef<HTMLDivElement | null>(null);
   const ascendedCoverRef = useRef<HTMLDivElement | null>(null);
@@ -179,6 +183,40 @@ export const AlbumPlayerWorkspace: React.FC<AlbumPlayerWorkspaceProps> = ({
               <p className="lg-ascended-album-artist">
                 {album.artist} • {album.tracks.length} Songs
               </p>
+              <button
+                type="button"
+                data-compact-touch="true"
+                onClick={() => {
+                  void toggleLibraryItem({
+                    category: 'albums',
+                    item_id: album.id,
+                    title: album.title,
+                    subtitle: album.artist,
+                    cover_url: album.coverUrl,
+                    route_url: buildNlUrl({
+                      page: 'liquidGlass',
+                      liquidGlassMode: 'sun',
+                      itemId: album.id,
+                    }),
+                    metadata: {
+                      id: album.id,
+                      title: album.title,
+                      artist: album.artist,
+                      coverUrl: album.coverUrl,
+                    },
+                  });
+                }}
+                aria-pressed={isAlbumSaved}
+                aria-label={isAlbumSaved ? 'Saved to Library' : 'Save Album'}
+                className={`mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md transition cursor-pointer ${
+                  isAlbumSaved
+                    ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
+                    : 'bg-white/10 hover:bg-white/20 border-white/20 text-white/85'
+                }`}
+              >
+                {isAlbumSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}
+                <span>{isAlbumSaved ? 'Saved' : 'Save Album'}</span>
+              </button>
             </div>
           </header>
 

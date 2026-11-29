@@ -1,10 +1,10 @@
 import { supabase } from './supabase';
 
 /**
- * Conservative keep-alive interval (5 minutes).
+ * Conservative keep-alive interval (10 minutes).
  * Pauses completely while the tab is hidden to minimize Supabase Free Tier egress.
  */
-const KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000;
+const KEEPALIVE_INTERVAL_MS = 10 * 60 * 1000;
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let visibilityHandler: (() => void) | null = null;

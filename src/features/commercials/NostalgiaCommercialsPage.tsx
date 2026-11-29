@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
+  BookmarkCheck,
   Search,
   X,
   Download,
@@ -9,9 +11,15 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from '../../context/profileDeepLinkBus';
+import { useUserLibrary } from '../account/useUserLibrary';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
-import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import type { CinemaItem } from '../../components/Movies/moviesDataClient';
 import { MovieRow } from '../../components/Movies/MovieGridComponents';
 import { useVirtualizedShelves } from '../../hooks/useVirtualizedShelves';
@@ -44,6 +52,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
   const [activeClipIndex, setActiveClipIndex] = useState<number>(0);
   const [resolvedClip, setResolvedClip] = useState<CommercialPlayableClip | null>(null);
   const [useEmbedFallback, setUseEmbedFallback] = useState(false);
+  const { has: hasLibraryItem, toggle: toggleLibraryItem } = useUserLibrary();
 
   const shelfDefs = useMemo(
     () => buildCommercialsShelfDefinitions(activeCategoryId),
@@ -151,10 +160,72 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
   // Hydrate deep-linked commercial (/NL/commercials/:id) once shelves load
   const pendingCommercialIdRef = useRef<string | null>(
     (() => {
+      const busTarget = consumePendingDeepLink('commercials');
+      if (busTarget?.itemId) return busTarget.itemId;
       const parsed = parseNlLocation();
       return parsed.page === 'commercials' && parsed.itemId ? parsed.itemId : null;
     })(),
   );
+
+  const tryOpenCommercialTarget = useCallback(
+    (target: PendingDeepLinkTarget) => {
+      for (const shelf of shelves) {
+        const hit = shelf.items.find(
+          (it) =>
+            String(it.id) === target.itemId || it.archiveIds?.includes(target.itemId),
+        );
+        if (hit) {
+          pendingCommercialIdRef.current = null;
+          void startPlaylistFromShelf(hit, shelf.items);
+          return;
+        }
+      }
+      const meta = target.metadata;
+      const archiveIds = Array.isArray(meta?.archiveIds)
+        ? meta.archiveIds.map(String).filter(Boolean)
+        : [];
+      if (archiveIds.length > 0) {
+        pendingCommercialIdRef.current = null;
+        const reconstructed: CinemaItem = {
+          id: Number(meta?.id) || Number(target.itemId) || Date.now(),
+          mediaType: 'movie',
+          title:
+            (typeof meta?.title === 'string' && meta.title) ||
+            target.title ||
+            'Vintage Commercial',
+          overview: '',
+          posterPath:
+            (typeof meta?.posterPath === 'string' && meta.posterPath) ||
+            target.coverUrl ||
+            '',
+          backdropPath:
+            (typeof meta?.posterPath === 'string' && meta.posterPath) ||
+            target.coverUrl ||
+            '',
+          year: '',
+          rating: 0,
+          genreIds: [],
+          genreNames: ['Vintage Commercial'],
+          trailerKey: '',
+          cast: [],
+          similar: [],
+          archiveIds,
+        };
+        void startPlaylistFromShelf(reconstructed, [reconstructed]);
+        return;
+      }
+      pendingCommercialIdRef.current = target.itemId;
+    },
+    [shelves, startPlaylistFromShelf],
+  );
+
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== 'commercials') return;
+      consumePendingDeepLink('commercials');
+      tryOpenCommercialTarget(target);
+    });
+  }, [tryOpenCommercialTarget]);
 
   useEffect(() => {
     const targetId = pendingCommercialIdRef.current;
@@ -320,13 +391,51 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                 </h3>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setPlaylistQueue([])}
-                className="h-10 w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {(() => {
+                  const commId = activeClip.archiveIds?.[0] || String(activeClip.id);
+                  const isSaved = hasLibraryItem('commercials', commId);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void toggleLibraryItem({
+                          category: 'commercials',
+                          item_id: commId,
+                          title: activeClip.title,
+                          subtitle: activeClip.year || 'Vintage Commercial',
+                          cover_url: activeClip.posterPath,
+                          route_url: buildNlUrl({ page: 'commercials', itemId: commId }),
+                          metadata: {
+                            id: activeClip.id,
+                            title: activeClip.title,
+                            posterPath: activeClip.posterPath || '',
+                            archiveIds: activeClip.archiveIds || [commId],
+                          },
+                        });
+                      }}
+                      aria-pressed={isSaved}
+                      aria-label={isSaved ? 'Remove from Saved Commercials' : 'Save Commercial'}
+                      title={isSaved ? 'Saved in Library' : 'Save Commercial'}
+                      className={`h-10 w-10 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                        isSaved
+                          ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
+                          : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                      }`}
+                    >
+                      {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
+                    </button>
+                  );
+                })()}
+
+                <button
+                  type="button"
+                  onClick={() => setPlaylistQueue([])}
+                  className="h-10 w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black border border-white/15">

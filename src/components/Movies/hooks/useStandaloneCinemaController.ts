@@ -27,6 +27,11 @@ import { useServerFailover } from "./useServerFailover";
 import { useStreamExtractor } from "./useStreamExtractor";
 import { usePlayerBridgeSync } from "./usePlayerBridgeSync";
 import { historyLayerManager } from "../../../context/historyLayerManager";
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from "../../../context/profileDeepLinkBus";
 import { parseNlLocation, syncCleanUrl } from "../../../utils/nlRouter";
 
 export interface UseStandaloneCinemaControllerOptions {
@@ -57,7 +62,14 @@ export function useStandaloneCinemaController({
   const currentLang = normLang(i18n.resolvedLanguage || i18n.language);
   const tmdbKey = import.meta.env.VITE_TMDB_API_KEY || PUBLIC_TMDB_KEY;
   const { user } = useAuth();
-  const { has, toggle, items: movieItems, watchlistCount } = useMovieItems(hub);
+  const {
+    has,
+    toggle,
+    items: movieItems,
+    watchlistCount,
+    favoriteCount,
+    watchedCount,
+  } = useMovieItems(hub);
 
   const [detailServersOpen, setDetailServersOpen] = useState(false);
   const [selectedItemId, setSelectedItemIdState] = useState<number | null>(null);
@@ -107,22 +119,34 @@ export function useStandaloneCinemaController({
     itemId: string;
     episode?: number;
     watching?: boolean;
+    fallbackTitle?: string;
+    fallbackCover?: string;
+    fallbackMediaType?: Media;
   } | null>(null);
   const deepLinkHydratedRef = useRef(false);
 
   if (!deepLinkHydratedRef.current) {
     deepLinkHydratedRef.current = true;
-    const parsed = parseNlLocation();
-    if (
-      (hub === "anime" || hub === "cartoon" || hub === "noir") &&
-      parsed.page === hub &&
-      parsed.itemId
-    ) {
-      pendingDeepLinkRef.current = {
-        itemId: parsed.itemId,
-        episode: parsed.episode,
-        watching: parsed.watching,
-      };
+    if (hub === "anime" || hub === "cartoon" || hub === "noir") {
+      const busTarget = consumePendingDeepLink(hub);
+      if (busTarget?.itemId) {
+        pendingDeepLinkRef.current = {
+          itemId: busTarget.itemId,
+          fallbackTitle: busTarget.title,
+          fallbackCover: busTarget.coverUrl,
+          fallbackMediaType:
+            busTarget.metadata?.media_type === "movie" ? "movie" : "tv",
+        };
+      } else {
+        const parsed = parseNlLocation();
+        if (parsed.page === hub && parsed.itemId) {
+          pendingDeepLinkRef.current = {
+            itemId: parsed.itemId,
+            episode: parsed.episode,
+            watching: parsed.watching,
+          };
+        }
+      }
     }
   }
 
@@ -174,10 +198,80 @@ export function useStandaloneCinemaController({
     }
   }, [items, selectedItemId, detailedItem]);
 
-  // Hydrate deep-linked item once items arrive
+  const applyStandaloneBusTarget = useCallback(
+    (target: PendingDeepLinkTarget) => {
+      const targetNum = Number(target.itemId);
+      const matched =
+        items.find(
+          (it) =>
+            (Number.isFinite(targetNum) && it.id === targetNum) ||
+            String(it.id) === target.itemId ||
+            String(it.malId || "") === target.itemId ||
+            String(it.anilistId || "") === target.itemId ||
+            it.archiveIds?.includes(target.itemId),
+        ) || null;
+
+      if (matched) {
+        pendingDeepLinkRef.current = null;
+        setSelectedItemIdState(matched.id);
+        setDetailedItem(matched);
+        setIsLoadingDetails(false);
+        return;
+      }
+
+      const fallbackMedia: Media =
+        target.metadata?.media_type === "movie" || hub === "noir" ? "movie" : "tv";
+      if (Number.isFinite(targetNum) && targetNum > 0 && target.title) {
+        pendingDeepLinkRef.current = {
+          itemId: target.itemId,
+          fallbackTitle: target.title,
+          fallbackCover: target.coverUrl,
+          fallbackMediaType: fallbackMedia,
+        };
+        setSelectedItemIdState(targetNum);
+        setDetailedItem({
+          id: targetNum,
+          hub,
+          mediaType: fallbackMedia,
+          title: target.title,
+          overview: "",
+          posterPath: target.coverUrl || "",
+          backdropPath: target.coverUrl || "",
+          year: "",
+          rating: 0,
+          genreIds: [],
+          genreNames: [],
+          trailerKey: "",
+          cast: [],
+          similar: [],
+        });
+        setIsLoadingDetails(false);
+        return;
+      }
+
+      pendingDeepLinkRef.current = {
+        itemId: target.itemId,
+        fallbackTitle: target.title,
+        fallbackCover: target.coverUrl,
+        fallbackMediaType: fallbackMedia,
+      };
+    },
+    [items, hub],
+  );
+
+  useEffect(() => {
+    if (hub !== "anime" && hub !== "cartoon" && hub !== "noir") return undefined;
+    return subscribeDeepLink((target) => {
+      if (target.category !== hub) return;
+      consumePendingDeepLink(hub);
+      applyStandaloneBusTarget(target);
+    });
+  }, [hub, applyStandaloneBusTarget]);
+
+  // Hydrate deep-linked item once items arrive (or open immediately with fallback metadata)
   useEffect(() => {
     const pending = pendingDeepLinkRef.current;
-    if (!pending || items.length === 0) return;
+    if (!pending) return;
     const targetNum = Number(pending.itemId);
     const matched =
       items.find(
@@ -188,19 +282,46 @@ export function useStandaloneCinemaController({
           String(it.anilistId || "") === pending.itemId ||
           it.archiveIds?.includes(pending.itemId),
       ) || null;
-    if (!matched) return;
-    pendingDeepLinkRef.current = null;
-    setSelectedItemIdState(matched.id);
-    setDetailedItem(matched);
-    setIsLoadingDetails(false);
-    if (pending.episode && pending.episode > 0) {
-      setSelectedEpisode(pending.episode);
+    if (matched) {
+      pendingDeepLinkRef.current = null;
+      setSelectedItemIdState(matched.id);
+      setDetailedItem(matched);
+      setIsLoadingDetails(false);
+      if (pending.episode && pending.episode > 0) {
+        setSelectedEpisode(pending.episode);
+      }
+      if (pending.watching) {
+        setIsPlayerLoading(true);
+        setIsWatchingInGallery(true);
+      }
+      return;
     }
-    if (pending.watching) {
-      setIsPlayerLoading(true);
-      setIsWatchingInGallery(true);
+    if (
+      selectedItemId === null &&
+      Number.isFinite(targetNum) &&
+      targetNum > 0 &&
+      pending.fallbackTitle
+    ) {
+      setSelectedItemIdState(targetNum);
+      setDetailedItem({
+        id: targetNum,
+        hub,
+        mediaType: pending.fallbackMediaType || (hub === "noir" ? "movie" : "tv"),
+        title: pending.fallbackTitle,
+        overview: "",
+        posterPath: pending.fallbackCover || "",
+        backdropPath: pending.fallbackCover || "",
+        year: "",
+        rating: 0,
+        genreIds: [],
+        genreNames: [],
+        trailerKey: "",
+        cast: [],
+        similar: [],
+      });
+      setIsLoadingDetails(false);
     }
-  }, [items]);
+  }, [items, hub, selectedItemId]);
 
   // Keep clean canonical URL synchronized (/NL/anime/:id(/e/:ep)(/watch), /NL/cartoon/..., /NL/noir/...)
   useEffect(() => {
@@ -732,6 +853,8 @@ export function useStandaloneCinemaController({
     toggle,
     movieItems,
     watchlistCount,
+    favoriteCount,
+    watchedCount,
     slideshowSlides,
     heroTrailer,
     selectedItemId,

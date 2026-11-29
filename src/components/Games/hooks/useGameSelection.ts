@@ -4,6 +4,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+} from '../../../context/profileDeepLinkBus';
 import { parseNlLocation, syncCleanUrl } from '../../../utils/nlRouter';
 import type { UnifiedGameItem } from '../types/games.types';
 
@@ -15,11 +19,31 @@ export function useGameSelection(
   const pendingDeepLinkRef = useRef<string | null>(null);
 
   useEffect(() => {
+    const busTarget = consumePendingDeepLink('games');
+    if (busTarget?.itemId) {
+      pendingDeepLinkRef.current = busTarget.itemId;
+      return;
+    }
     const parsed = parseNlLocation();
     if (parsed.page === 'games' && parsed.itemId) {
       pendingDeepLinkRef.current = parsed.itemId;
     }
   }, []);
+
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== 'games') return;
+      consumePendingDeepLink('games');
+      const matched = allCatalog.find((g) => g.id === target.itemId);
+      if (matched) {
+        pendingDeepLinkRef.current = null;
+        setSelectedId(matched.id);
+        markGamePlayed(matched.id);
+      } else {
+        pendingDeepLinkRef.current = target.itemId;
+      }
+    });
+  }, [allCatalog, markGamePlayed]);
 
   useEffect(() => {
     const targetId = pendingDeepLinkRef.current;

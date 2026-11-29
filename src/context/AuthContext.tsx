@@ -14,6 +14,8 @@ import type { Session, User, SupabaseClient } from '@supabase/supabase-js'
 import AuthLauncher from '../features/account/AuthLauncher'
 import { startKeepAlive, stopKeepAlive } from '../config/supabaseKeepAlive'
 import { supabase } from '../config/supabase'
+import { useBackToClose } from '../hooks/useBackToClose'
+import { buildNlUrl, parseNlLocation } from '../utils/nlRouter'
 
 // النافذتان تُحمّلان كسولًا — خارج الحزمة الأولية
 const AuthModal = lazy(() => import('../features/account/AuthModal'))
@@ -79,6 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(isConfigured)
   const [isAuthModalOpen, setAuthModalOpen] = useState(false)
   const [isProfileOpen, setProfileOpen] = useState(false)
+
+  // Track direct boot on `/NL/profile` and previous URL to restore cleanly on close
+  const bootedOnProfileRef = useRef<boolean>(
+    typeof window !== 'undefined' && Boolean(parseNlLocation().profileOpen),
+  )
+  const prevUrlBeforeProfileRef = useRef<string | null>(null)
 
   // عميل supabase مخزّن في ref
   const clientRef = useRef<SupabaseClient | null>(null)
@@ -194,8 +202,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const openAuthModal = useCallback(() => setAuthModalOpen(true), [])
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
-  const openProfile = useCallback(() => setProfileOpen(true), [])
-  const closeProfile = useCallback(() => setProfileOpen(false), [])
+
+  const openProfile = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const currentParsed = parseNlLocation()
+      if (!currentParsed.profileOpen) {
+        prevUrlBeforeProfileRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      }
+    }
+    setProfileOpen(true)
+  }, [])
+
+  const closeProfile = useCallback(() => {
+    setProfileOpen(false)
+  }, [])
+
+  useBackToClose(isProfileOpen, closeProfile, {
+    priority: 25,
+    layerId: 'own-profile',
+  })
+
+  // Auto-open ProfilePage when booting directly on `/NL/profile`
+  useEffect(() => {
+    if (loading || !bootedOnProfileRef.current) return
+    if (user) {
+      bootedOnProfileRef.current = false
+      prevUrlBeforeProfileRef.current = buildNlUrl({ page: 'home' })
+      setProfileOpen(true)
+    } else {
+      setAuthModalOpen(true)
+    }
+  }, [loading, user])
+
+  // Sync browser URL with `/NL/profile` while preserving history layer sentinel state
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    if (isProfileOpen) {
+      const profileUrl = buildNlUrl({ page: 'profile' })
+      const current = `${window.location.pathname}${window.location.search}`
+      if (current !== profileUrl) {
+        try {
+          window.history.replaceState(
+            {
+              ...(typeof window.history.state === 'object' && window.history.state !== null
+                ? window.history.state
+                : {}),
+              nlProfileOpen: true,
+            },
+            '',
+            profileUrl,
+          )
+        } catch {
+          // ignore restricted history contexts
+        }
+      }
+      return
+    }
+
+    // If still showing `/NL/profile` after closing (e.g., direct `/NL/profile` boot closed via X),
+    // restore previous URL or Home cleanly without clobbering deep-link navigation.
+    if (parseNlLocation().profileOpen && !bootedOnProfileRef.current) {
+      const restoreUrl = prevUrlBeforeProfileRef.current || buildNlUrl({ page: 'home' })
+      prevUrlBeforeProfileRef.current = null
+      try {
+        window.history.replaceState(window.history.state, '', restoreUrl)
+      } catch {
+        // ignore restricted history contexts
+      }
+    }
+  }, [isProfileOpen])
 
   const signInWithPassword = useCallback(
     async (email: string, password: string): Promise<AuthResult> => {

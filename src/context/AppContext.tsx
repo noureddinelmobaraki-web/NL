@@ -7,6 +7,7 @@ import { audioManager } from '../audio/audioManager';
 import { navReducer, initialNavState, type PageId, type CinemaTab } from './navigationController';
 import { historyLayerManager } from './historyLayerManager';
 import { buildNlUrl, parseNlLocation, type ParsedNlRoute } from '../utils/nlRouter';
+import { registerAppNavActions } from './profileDeepLinkBus';
 
 interface AppContextType {
   theme: Theme;
@@ -141,7 +142,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [activeSong, setActiveSong] = useState<ActiveSong | null>(null);
   const isAutomatedCtx = isAutomatedEnv();
-  const [loaded, setLoaded] = useState(isAutomatedCtx || initialRoute.page !== 'home');
+  const [loaded, setLoaded] = useState(
+    isAutomatedCtx || initialRoute.page !== 'home' || Boolean(initialRoute.profileOpen),
+  );
   const [currentPage, setCurrentPage] = useState('home');
 
   const isPopStateNavRef = useRef(false);
@@ -509,6 +512,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const openMagazines = useCallback(() => navigateWithRoute('magazines'), [navigateWithRoute]);
   const closeMagazines = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  useEffect(() => {
+    registerAppNavActions({
+      openArt,
+      openLiquidGlass,
+      openMagazines,
+      openMovies,
+      openSeries,
+      openAnime,
+      openCartoon,
+      openSharat,
+      openMusic,
+      openGames,
+      openTv,
+      openNoir,
+      openCommercials,
+    });
+    return () => registerAppNavActions(null);
+  }, [
+    openArt,
+    openLiquidGlass,
+    openMagazines,
+    openMovies,
+    openSeries,
+    openAnime,
+    openCartoon,
+    openSharat,
+    openMusic,
+    openGames,
+    openTv,
+    openNoir,
+    openCommercials,
+  ]);
 
   const returnToWelcome = useCallback(() => {
     historyLayerManager.clearAllLayersForRouteChange();

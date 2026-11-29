@@ -33,6 +33,12 @@ import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBook
 import { useMagazinesCatalog } from './hooks/useMagazinesCatalog';
 import { useMagazineBookmarks } from './hooks/useMagazineBookmarks';
 import { resolveMagazineIssueDetails } from './services/magazineService';
+import { reconstructBookFromMetadata } from '../liquid-glass/stages/books/hooks/useBookmarks';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+  type PendingDeepLinkTarget,
+} from '../../context/profileDeepLinkBus';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
@@ -119,21 +125,49 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
 
   const pendingDeepLinkIdRef = useRef<string | null>(null);
   useEffect(() => {
-    const parsed = parseNlLocation();
-    if (parsed.page === 'magazines' && parsed.itemId) {
-      pendingDeepLinkIdRef.current = parsed.itemId;
+    const applyTarget = (target: PendingDeepLinkTarget | null) => {
+      if (!target || target.category !== 'magazines') return;
+      pendingDeepLinkIdRef.current = null;
+      const inCatalog = catalog.magazines.find((m) => m.id === target.itemId);
+      const magObj =
+        inCatalog ??
+        reconstructBookFromMetadata(
+          target.itemId,
+          target.title || 'Magazine Issue',
+          target.coverUrl,
+          target.metadata,
+        );
+      void openMagazineReader(magObj);
+    };
+
+    const initialTarget = consumePendingDeepLink('magazines');
+    if (initialTarget) {
+      applyTarget(initialTarget);
+    } else {
+      const parsed = parseNlLocation();
+      if (parsed.page === 'magazines' && parsed.itemId) {
+        pendingDeepLinkIdRef.current = parsed.itemId;
+      }
     }
-  }, []);
+
+    return subscribeDeepLink((target) => {
+      if (target.category === 'magazines') {
+        applyTarget(consumePendingDeepLink('magazines') ?? target);
+      }
+    });
+  }, [catalog.magazines, openMagazineReader]);
 
   useEffect(() => {
     const targetId = pendingDeepLinkIdRef.current;
-    if (!targetId || catalog.magazines.length === 0) return;
-    const matched = catalog.magazines.find((m) => m.id === targetId);
+    if (!targetId) return;
+    const matched =
+      catalog.magazines.find((m) => m.id === targetId) ||
+      bookmarks.savedMagazinesCache.find((m) => m.id === targetId);
     if (matched) {
       pendingDeepLinkIdRef.current = null;
       void openMagazineReader(matched);
     }
-  }, [catalog.magazines, openMagazineReader]);
+  }, [catalog.magazines, bookmarks.savedMagazinesCache, openMagazineReader]);
 
   useEffect(() => {
     if (pendingDeepLinkIdRef.current) return;

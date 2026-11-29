@@ -4,6 +4,10 @@ import { useAppContext } from '../../context/AppContext';
 import { useViewportSize } from '../../hooks/useViewportSize';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import {
+  consumePendingDeepLink,
+  subscribeDeepLink,
+} from '../../context/profileDeepLinkBus';
 import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import type { LiquidGlassAlbum } from '../liquid-glass/albumsData';
 import { FisheyeMeshViewport } from '../liquid-glass/stages/SunAlbumsStage/FisheyeMeshViewport';
@@ -130,11 +134,30 @@ export const SharatPage: React.FC = () => {
 
   const pendingDeepLinkIdRef = useRef<string | null>(null);
   useEffect(() => {
+    const busTarget = consumePendingDeepLink('sharat');
+    if (busTarget?.itemId) {
+      pendingDeepLinkIdRef.current = busTarget.itemId;
+      return;
+    }
     const parsed = parseNlLocation();
     if (parsed.page === 'sharat' && parsed.itemId) {
       pendingDeepLinkIdRef.current = parsed.itemId;
     }
   }, []);
+
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== 'sharat') return;
+      consumePendingDeepLink('sharat');
+      const matched = catalogTracks.find((t) => t.id === target.itemId);
+      if (matched) {
+        pendingDeepLinkIdRef.current = null;
+        setActiveTrack(matched);
+      } else {
+        pendingDeepLinkIdRef.current = target.itemId;
+      }
+    });
+  }, [catalogTracks]);
 
   useEffect(() => {
     const targetId = pendingDeepLinkIdRef.current;

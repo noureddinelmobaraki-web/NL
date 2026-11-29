@@ -32,6 +32,30 @@ export function useCinemaWatchlistPanel<T extends WatchlistMovieRecord>({
     [movieItems],
   );
 
+  const favoriteItems = useMemo(
+    () => movieItems.filter((i) => i.status === "favorite"),
+    [movieItems],
+  );
+
+  const watchedItems = useMemo(
+    () => movieItems.filter((i) => i.status === "watched"),
+    [movieItems],
+  );
+
+  const totalSavedCount = useMemo(() => {
+    const unique = new Set<string>();
+    for (const item of movieItems) {
+      if (
+        item.status === "watchlist" ||
+        item.status === "favorite" ||
+        item.status === "watched"
+      ) {
+        unique.add(`${item.tmdb_id}:${item.media_type}`);
+      }
+    }
+    return unique.size;
+  }, [movieItems]);
+
   const openWatchlistItem = useCallback(
     (rec: { tmdb_id: number; media_type: "movie" | "tv" }) => {
       setActiveTab(rec.media_type === "tv" ? "series" : "movies");
@@ -43,6 +67,9 @@ export function useCinemaWatchlistPanel<T extends WatchlistMovieRecord>({
 
   return {
     watchlistItems,
+    favoriteItems,
+    watchedItems,
+    totalSavedCount,
     openWatchlistItem,
   };
 }

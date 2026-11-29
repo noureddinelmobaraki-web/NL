@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { ImageOff } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ImageOff } from 'lucide-react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { buildNlUrl } from '../../../utils/nlRouter';
 import { SmartLink } from '../../../components/common/SmartLink';
@@ -8,6 +8,8 @@ export interface ArtGlassLargeCardProps {
   item: ArtMuseumPiece;
   onSelect: (item: ArtMuseumPiece) => void;
   priority?: boolean;
+  isSaved?: boolean;
+  onToggleSave?: (item: ArtMuseumPiece) => void;
 }
 
 /**
@@ -16,7 +18,7 @@ export interface ArtGlassLargeCardProps {
  * per-card IntersectionObservers and zero layout shift.
  */
 export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
-  ({ item, onSelect, priority = false }) => {
+  ({ item, onSelect, priority = false, isSaved = false, onToggleSave }) => {
     const initialSrc = item.thumbnailUrl || item.imageUrl;
     const [currentSrc, setCurrentSrc] = useState(initialSrc);
     const [isLoaded, setIsLoaded] = useState(false);
@@ -79,6 +81,26 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
             />
           )}
           <span className="lg-main-glass__sheen pointer-events-none" />
+          {onToggleSave && (
+            <button
+              type="button"
+              data-compact-touch="true"
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onToggleSave(item);
+              }}
+              aria-label={isSaved ? 'Remove artwork from saved' : 'Save artwork'}
+              aria-pressed={isSaved}
+              className={`absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+                isSaved
+                  ? 'bg-amber-400/25 border-amber-300/60 text-amber-300 opacity-100 shadow-md'
+                  : 'bg-black/45 border-white/25 text-white/85 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70 hover:text-white'
+              }`}
+            >
+              {isSaved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+            </button>
+          )}
         </div>
 
         <div className="art-glass-large-card__caption">

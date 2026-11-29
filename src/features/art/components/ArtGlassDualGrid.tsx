@@ -18,6 +18,8 @@ export interface ArtGlassDualGridProps {
   onSelect: (item: ArtMuseumPiece) => void;
   onResetFilters: () => void;
   onLoadMore?: () => void;
+  savedIds?: Set<string>;
+  onToggleSave?: (item: ArtMuseumPiece) => void;
 }
 
 interface RowWindow {
@@ -32,6 +34,8 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
   onSelect,
   onResetFilters,
   onLoadMore,
+  savedIds,
+  onToggleSave,
 }) => {
   const isMobile = useMediaQuery('(max-width: 767px)');
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -270,6 +274,8 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
                   item={leftItem}
                   onSelect={onSelect}
                   priority={leftIdx < 4}
+                  isSaved={savedIds?.has(leftItem.id) ?? false}
+                  onToggleSave={onToggleSave}
                 />
               )}
               {rightItem && (
@@ -278,6 +284,8 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
                   item={rightItem}
                   onSelect={onSelect}
                   priority={rightIdx < 4}
+                  isSaved={savedIds?.has(rightItem.id) ?? false}
+                  onToggleSave={onToggleSave}
                 />
               )}
             </div>

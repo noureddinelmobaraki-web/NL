@@ -1,0 +1,632 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Universal Cloud Library Store (`public.user_library_items`)
+ * - Paginates unlimited libraries via `get_my_library_page` (200 per page, instant page 1 + background continuation)
+ *   with on-demand `loadMoreCategory(category)` and explicit-column fallback.
+ * - ZERO Realtime WebSocket channels and ZERO `select('*')`.
+ * - O(1) lookup Map keyed by `${category}::${item_id}` with optimistic toggle/remove/feature mutations.
+ */
+
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { supabase } from '../../config/supabase';
+import { useAuthOptional } from '../../context/AuthContext';
+
+export type LibraryCategory =
+  | 'art'
+  | 'books'
+  | 'audiobooks'
+  | 'magazines'
+  | 'albums'
+  | 'sharat'
+  | 'games'
+  | 'tv'
+  | 'noir'
+  | 'commercials';
+
+export interface UserLibraryItem {
+  category: LibraryCategory;
+  item_id: string;
+  title: string;
+  subtitle?: string;
+  cover_url?: string;
+  route_url?: string;
+  metadata?: Record<string, unknown>;
+  is_featured_on_profile?: boolean;
+  created_at?: string;
+}
+
+interface LibrarySnapshot {
+  userId: string | null;
+  loading: boolean;
+  loaded: boolean;
+  hasMore: boolean;
+  itemsByKey: Map<string, UserLibraryItem>;
+  itemsByCategory: Record<LibraryCategory, UserLibraryItem[]>;
+  allItems: UserLibraryItem[];
+}
+
+const ALL_CATEGORIES: LibraryCategory[] = [
+  'art',
+  'books',
+  'audiobooks',
+  'magazines',
+  'albums',
+  'sharat',
+  'games',
+  'tv',
+  'noir',
+  'commercials',
+];
+
+const VALID_CATEGORY_SET = new Set<string>(ALL_CATEGORIES);
+const PAGE_SIZE = 200;
+const MAX_BG_PAGES = 25;
+
+function makeKey(category: LibraryCategory, itemId: string): string {
+  return `${category}::${itemId}`;
+}
+
+function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
+  return {
+    art: [],
+    books: [],
+    audiobooks: [],
+    magazines: [],
+    albums: [],
+    sharat: [],
+    games: [],
+    tv: [],
+    noir: [],
+    commercials: [],
+  };
+}
+
+function buildSnapshot(
+  userId: string | null,
+  itemsMap: Map<string, UserLibraryItem>,
+  loading: boolean,
+  loaded: boolean,
+  hasMore = false,
+): LibrarySnapshot {
+  const byCat = emptyByCategory();
+  const all: UserLibraryItem[] = [];
+
+  itemsMap.forEach((item) => {
+    all.push(item);
+    if (byCat[item.category]) {
+      byCat[item.category].push(item);
+    }
+  });
+
+  for (const cat of ALL_CATEGORIES) {
+    byCat[cat].sort((a, b) => {
+      const ta = a.created_at ? Date.parse(a.created_at) : 0;
+      const tb = b.created_at ? Date.parse(b.created_at) : 0;
+      return tb - ta;
+    });
+  }
+
+  return {
+    userId,
+    loading,
+    loaded,
+    hasMore,
+    itemsByKey: itemsMap,
+    itemsByCategory: byCat,
+    allItems: all,
+  };
+}
+
+let storeSnapshot: LibrarySnapshot = buildSnapshot(null, new Map(), false, false, false);
+let inFlightUserId: string | null = null;
+let bgLoadToken = 0;
+const storeListeners = new Set<() => void>();
+const mutationListeners = new Set<(userId: string, category: LibraryCategory) => void>();
+
+function emitStore(): void {
+  storeListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+function emitMutation(userId: string, category: LibraryCategory): void {
+  mutationListeners.forEach((cb) => {
+    try {
+      cb(userId, category);
+    } catch {
+      // ignore subscriber errors
+    }
+  });
+}
+
+export function subscribeUserLibraryMutation(
+  cb: (userId: string, category: LibraryCategory) => void,
+): () => void {
+  mutationListeners.add(cb);
+  return () => {
+    mutationListeners.delete(cb);
+  };
+}
+
+function normalizeRawItem(raw: unknown, fallbackCategory?: string): UserLibraryItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const rawCat = String(r.category ?? fallbackCategory ?? '').trim();
+  if (!VALID_CATEGORY_SET.has(rawCat)) return null;
+  const itemId = String(r.item_id ?? r.itemId ?? '').trim();
+  if (!itemId) return null;
+
+  return {
+    category: rawCat as LibraryCategory,
+    item_id: itemId,
+    title: String(r.title ?? '').trim() || itemId,
+    subtitle: typeof r.subtitle === 'string' && r.subtitle ? r.subtitle : undefined,
+    cover_url:
+      typeof r.cover_url === 'string' && r.cover_url
+        ? r.cover_url
+        : typeof r.coverUrl === 'string' && r.coverUrl
+          ? r.coverUrl
+          : undefined,
+    route_url:
+      typeof r.route_url === 'string' && r.route_url
+        ? r.route_url
+        : typeof r.routeUrl === 'string' && r.routeUrl
+          ? r.routeUrl
+          : undefined,
+    metadata:
+      r.metadata && typeof r.metadata === 'object' && !Array.isArray(r.metadata)
+        ? (r.metadata as Record<string, unknown>)
+        : undefined,
+    is_featured_on_profile: Boolean(
+      r.is_featured_on_profile ?? r.isFeaturedOnProfile ?? false,
+    ),
+    created_at: typeof r.created_at === 'string' ? r.created_at : undefined,
+  };
+}
+
+function extractItemsFromPayload(payload: unknown): {
+  items: UserLibraryItem[];
+  hasMore: boolean;
+} {
+  const out: UserLibraryItem[] = [];
+  let hasMore = false;
+  if (!payload) return { items: out, hasMore };
+
+  const pushArray = (arr: unknown[], fallbackCat?: string) => {
+    for (const row of arr) {
+      const normalized = normalizeRawItem(row, fallbackCat);
+      if (normalized) out.push(normalized);
+    }
+  };
+
+  if (Array.isArray(payload)) {
+    pushArray(payload);
+    return { items: out, hasMore: false };
+  }
+
+  if (typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    hasMore = Boolean(obj.has_more ?? obj.hasMore ?? false);
+
+    if (Array.isArray(obj.items)) {
+      pushArray(obj.items);
+      return { items: out, hasMore };
+    }
+    if (Array.isArray(obj.library_items)) {
+      pushArray(obj.library_items);
+      return { items: out, hasMore };
+    }
+    if (Array.isArray(obj.library)) {
+      pushArray(obj.library);
+      return { items: out, hasMore };
+    }
+    if (obj.library && typeof obj.library === 'object' && !Array.isArray(obj.library)) {
+      for (const [cat, list] of Object.entries(obj.library as Record<string, unknown>)) {
+        if (Array.isArray(list)) pushArray(list, cat);
+      }
+      return { items: out, hasMore };
+    }
+    for (const [key, value] of Object.entries(obj)) {
+      if (VALID_CATEGORY_SET.has(key) && Array.isArray(value)) {
+        pushArray(value, key);
+      }
+    }
+  }
+
+  return { items: out, hasMore };
+}
+
+async function fetchLibraryPageRpc(
+  category: LibraryCategory | null,
+  limit: number,
+  offset: number,
+): Promise<{ ok: boolean; items: UserLibraryItem[]; hasMore: boolean }> {
+  if (typeof supabase.rpc !== 'function') {
+    return { ok: false, items: [], hasMore: false };
+  }
+  const { data, error } = await supabase.rpc('get_my_library_page', {
+    p_category: category,
+    p_limit: limit,
+    p_offset: offset,
+  });
+  if (error || data == null) {
+    return { ok: false, items: [], hasMore: false };
+  }
+  const parsed = extractItemsFromPayload(data);
+  return { ok: true, items: parsed.items, hasMore: parsed.hasMore };
+}
+
+async function fetchLibraryFallback(userId: string): Promise<UserLibraryItem[]> {
+  if (typeof supabase.rpc === 'function') {
+    const bundleRes = await supabase.rpc('get_my_library_bundle');
+    if (!bundleRes.error && bundleRes.data != null) {
+      return extractItemsFromPayload(bundleRes.data).items;
+    }
+  }
+  const fb = await supabase
+    .from('user_library_items')
+    .select(
+      'category, item_id, title, subtitle, cover_url, route_url, metadata, is_featured_on_profile, created_at',
+    )
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (!fb.error && Array.isArray(fb.data)) {
+    return extractItemsFromPayload(fb.data).items;
+  }
+  // Fallback if is_featured_on_profile column is not deployed yet
+  const fbLegacy = await supabase
+    .from('user_library_items')
+    .select('category, item_id, title, subtitle, cover_url, route_url, metadata, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  return !fbLegacy.error && Array.isArray(fbLegacy.data)
+    ? extractItemsFromPayload(fbLegacy.data).items
+    : [];
+}
+
+async function continueBackgroundPages(
+  userId: string,
+  token: number,
+  startOffset: number,
+): Promise<void> {
+  let offset = startOffset;
+  for (let page = 0; page < MAX_BG_PAGES; page++) {
+    if (bgLoadToken !== token || storeSnapshot.userId !== userId) return;
+    const res = await fetchLibraryPageRpc(null, PAGE_SIZE, offset);
+    if (bgLoadToken !== token || storeSnapshot.userId !== userId) return;
+    if (!res.ok || res.items.length === 0) {
+      storeSnapshot = buildSnapshot(userId, storeSnapshot.itemsByKey, false, true, false);
+      emitStore();
+      return;
+    }
+
+    const nextMap = new Map(storeSnapshot.itemsByKey);
+    for (const row of res.items) {
+      const k = makeKey(row.category, row.item_id);
+      if (!nextMap.has(k)) nextMap.set(k, row);
+    }
+
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, res.hasMore);
+    emitStore();
+
+    if (!res.hasMore) return;
+    offset += res.items.length;
+  }
+}
+
+async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> {
+  if (!userId) {
+    bgLoadToken += 1;
+    if (storeSnapshot.userId !== null || storeSnapshot.allItems.length > 0) {
+      inFlightUserId = null;
+      storeSnapshot = buildSnapshot(null, new Map(), false, false, false);
+      emitStore();
+    }
+    return;
+  }
+
+  if (storeSnapshot.userId === userId && (storeSnapshot.loaded || inFlightUserId === userId)) {
+    return;
+  }
+
+  inFlightUserId = userId;
+  const token = ++bgLoadToken;
+  storeSnapshot = buildSnapshot(
+    userId,
+    storeSnapshot.userId === userId ? storeSnapshot.itemsByKey : new Map(),
+    true,
+    false,
+    false,
+  );
+  emitStore();
+
+  try {
+    let rows: UserLibraryItem[] = [];
+    let hasMore = false;
+
+    const firstPage = await fetchLibraryPageRpc(null, PAGE_SIZE, 0);
+    if (firstPage.ok) {
+      rows = firstPage.items;
+      hasMore = firstPage.hasMore;
+    } else {
+      rows = await fetchLibraryFallback(userId);
+    }
+
+    if (inFlightUserId !== userId) return;
+
+    const mergedMap = new Map<string, UserLibraryItem>();
+    for (const row of rows) {
+      mergedMap.set(makeKey(row.category, row.item_id), row);
+    }
+    if (storeSnapshot.userId === userId && storeSnapshot.itemsByKey.size > 0) {
+      storeSnapshot.itemsByKey.forEach((v, k) => {
+        if (!mergedMap.has(k)) mergedMap.set(k, v);
+      });
+    }
+
+    storeSnapshot = buildSnapshot(userId, mergedMap, false, true, hasMore);
+    emitStore();
+
+    if (hasMore && rows.length > 0) {
+      void continueBackgroundPages(userId, token, rows.length);
+    }
+  } catch {
+    if (inFlightUserId === userId) {
+      storeSnapshot = buildSnapshot(userId, storeSnapshot.itemsByKey, false, true, false);
+      emitStore();
+    }
+  } finally {
+    if (inFlightUserId === userId) {
+      inFlightUserId = null;
+    }
+  }
+}
+
+export async function loadMoreCategoryDirect(
+  userId: string,
+  category: LibraryCategory,
+  pageSize = 100,
+): Promise<{ added: number; hasMore: boolean }> {
+  const currentOffset = storeSnapshot.itemsByCategory[category]?.length ?? 0;
+  const res = await fetchLibraryPageRpc(category, pageSize, currentOffset);
+  if (!res.ok || res.items.length === 0) {
+    return { added: 0, hasMore: false };
+  }
+
+  let added = 0;
+  const nextMap = new Map(storeSnapshot.itemsByKey);
+  for (const row of res.items) {
+    const k = makeKey(row.category, row.item_id);
+    if (!nextMap.has(k)) {
+      nextMap.set(k, row);
+      added += 1;
+    }
+  }
+
+  if (added > 0 && storeSnapshot.userId === userId) {
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+    emitStore();
+  }
+  return { added, hasMore: res.hasMore };
+}
+
+export function getUserLibrarySnapshot(): LibrarySnapshot {
+  return storeSnapshot;
+}
+
+export async function toggleUserLibraryItemDirect(
+  userId: string,
+  item: UserLibraryItem,
+): Promise<boolean> {
+  const key = makeKey(item.category, item.item_id);
+  const exists = storeSnapshot.itemsByKey.has(key);
+  const nextMap = new Map(storeSnapshot.itemsByKey);
+
+  if (exists) {
+    nextMap.delete(key);
+  } else {
+    nextMap.set(key, {
+      ...item,
+      is_featured_on_profile: item.is_featured_on_profile ?? false,
+      created_at: item.created_at ?? new Date().toISOString(),
+    });
+  }
+
+  storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+  emitStore();
+  emitMutation(userId, item.category);
+
+  try {
+    if (exists) {
+      await supabase
+        .from('user_library_items')
+        .delete()
+        .eq('user_id', userId)
+        .eq('category', item.category)
+        .eq('item_id', item.item_id);
+    } else {
+      await supabase.from('user_library_items').upsert(
+        {
+          user_id: userId,
+          category: item.category,
+          item_id: item.item_id,
+          title: item.title,
+          subtitle: item.subtitle ?? null,
+          cover_url: item.cover_url ?? null,
+          route_url: item.route_url ?? null,
+          metadata: item.metadata ?? {},
+        },
+        { onConflict: 'user_id,category,item_id' },
+      );
+    }
+  } catch {
+    // Keep optimistic UI state on transient network errors
+  }
+
+  return !exists;
+}
+
+export async function toggleFeaturedOnProfileDirect(
+  userId: string,
+  category: LibraryCategory,
+  itemId: string,
+  featured: boolean,
+): Promise<void> {
+  const key = makeKey(category, itemId);
+  const existing = storeSnapshot.itemsByKey.get(key);
+  if (existing) {
+    const nextMap = new Map(storeSnapshot.itemsByKey);
+    nextMap.set(key, { ...existing, is_featured_on_profile: featured });
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+    emitStore();
+  }
+  emitMutation(userId, category);
+
+  try {
+    await supabase
+      .from('user_library_items')
+      .update({ is_featured_on_profile: featured })
+      .eq('user_id', userId)
+      .eq('category', category)
+      .eq('item_id', itemId);
+  } catch {
+    // Keep optimistic state on transient error
+  }
+}
+
+export async function removeUserLibraryItemDirect(
+  userId: string,
+  category: LibraryCategory,
+  itemId: string,
+): Promise<void> {
+  const key = makeKey(category, itemId);
+  if (storeSnapshot.itemsByKey.has(key)) {
+    const nextMap = new Map(storeSnapshot.itemsByKey);
+    nextMap.delete(key);
+    storeSnapshot = buildSnapshot(userId, nextMap, false, true, storeSnapshot.hasMore);
+    emitStore();
+    emitMutation(userId, category);
+  }
+
+  try {
+    await supabase
+      .from('user_library_items')
+      .delete()
+      .eq('user_id', userId)
+      .eq('category', category)
+      .eq('item_id', itemId);
+  } catch {
+    // ignore transient delete errors
+  }
+}
+
+function subscribeStore(cb: () => void): () => void {
+  storeListeners.add(cb);
+  return () => {
+    storeListeners.delete(cb);
+  };
+}
+
+export function useUserLibrary() {
+  const auth = useAuthOptional();
+  const userId = auth?.user?.id ?? null;
+  const openAuthModal = auth?.openAuthModal;
+
+  const snap = useSyncExternalStore(
+    subscribeStore,
+    getUserLibrarySnapshot,
+    getUserLibrarySnapshot,
+  );
+
+  useEffect(() => {
+    void ensureLibraryLoadedForUser(userId);
+  }, [userId]);
+
+  const has = useCallback(
+    (category: LibraryCategory, itemId: string): boolean => {
+      if (!userId || snap.userId !== userId) return false;
+      return snap.itemsByKey.has(makeKey(category, itemId));
+    },
+    [userId, snap.userId, snap.itemsByKey],
+  );
+
+  const getByCategory = useCallback(
+    (category: LibraryCategory): UserLibraryItem[] => {
+      if (!userId || snap.userId !== userId) return [];
+      return snap.itemsByCategory[category] ?? [];
+    },
+    [userId, snap.userId, snap.itemsByCategory],
+  );
+
+  const getCount = useCallback(
+    (category: LibraryCategory): number => {
+      if (!userId || snap.userId !== userId) return 0;
+      return snap.itemsByCategory[category]?.length ?? 0;
+    },
+    [userId, snap.userId, snap.itemsByCategory],
+  );
+
+  const toggle = useCallback(
+    async (
+      item: UserLibraryItem,
+      options?: { silentGuest?: boolean },
+    ): Promise<boolean> => {
+      if (!userId) {
+        if (!options?.silentGuest && openAuthModal) {
+          openAuthModal();
+        }
+        return false;
+      }
+      return toggleUserLibraryItemDirect(userId, item);
+    },
+    [userId, openAuthModal],
+  );
+
+  const remove = useCallback(
+    async (category: LibraryCategory, itemId: string): Promise<void> => {
+      if (!userId) return;
+      await removeUserLibraryItemDirect(userId, category, itemId);
+    },
+    [userId],
+  );
+
+  const loadMoreCategory = useCallback(
+    async (category: LibraryCategory, pageSize = 100) => {
+      if (!userId) return { added: 0, hasMore: false };
+      return loadMoreCategoryDirect(userId, category, pageSize);
+    },
+    [userId],
+  );
+
+  const toggleFeaturedOnProfile = useCallback(
+    async (category: LibraryCategory, itemId: string, featured: boolean): Promise<void> => {
+      if (!userId) return;
+      await toggleFeaturedOnProfileDirect(userId, category, itemId, featured);
+    },
+    [userId],
+  );
+
+  return {
+    userId,
+    isAuthenticated: Boolean(userId),
+    loading: snap.loading,
+    loaded: snap.loaded,
+    hasMore: snap.hasMore,
+    items: userId && snap.userId === userId ? snap.allItems : [],
+    has,
+    getByCategory,
+    getCount,
+    toggle,
+    remove,
+    loadMoreCategory,
+    toggleFeaturedOnProfile,
+  };
+}
