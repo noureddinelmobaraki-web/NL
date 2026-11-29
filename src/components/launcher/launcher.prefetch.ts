@@ -65,5 +65,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openSub':
       void import('../../features/sub/SubPage').catch(() => undefined);
       break;
+    case 'openTxtToAudio':
+      void import('../../features/txtToAudio/TxtToAudioPage').catch(() => undefined);
+      break;
   }
 }

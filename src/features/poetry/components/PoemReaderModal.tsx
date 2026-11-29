@@ -37,6 +37,7 @@ import {
   fetchPoemFullText,
   parseHemistichPairs,
   parseStanzas,
+  sanitizePoemVersesForDisplay,
   saveAdminPoemToCloudCache,
   type ResolvedPoemAudioPreset,
 } from '../services/poetryApiClient';
@@ -164,7 +165,10 @@ export function PoemReaderModal({
   const eraName = poem?.eraName || initialPoem?.eraName;
   const meterName = poem?.meterName || initialPoem?.meterName;
   const rhymeName = poem?.rhymeName || initialPoem?.rhymeName;
-  const body = poem?.body || '';
+  const body = useMemo(
+    () => sanitizePoemVersesForDisplay(poem?.body || '', title, poetName),
+    [poem?.body, title, poetName],
+  );
   const layout = poem?.displayLayout || 'hemistichs';
   const fontSizePx = FONT_STEPS[fontIdx] ?? 21;
 

@@ -72,6 +72,8 @@ function AppStageRouter() {
     closePoetry,
     isSubOpen,
     closeSub,
+    isTxtToAudioOpen,
+    closeTxtToAudio,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -125,7 +127,9 @@ function AppStageRouter() {
                               ? 'liquidGlass'
                               : isSubOpen
                                 ? 'sub'
-                                : null;
+                                : isTxtToAudioOpen
+                                  ? 'txtToAudio'
+                                  : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -182,7 +186,9 @@ function AppStageRouter() {
                             ? { onClose: closeLiquidGlass, initialMode: liquidGlassMode }
                             : activeOverlayId === 'sub'
                               ? { onClose: closeSub }
-                              : {};
+                              : activeOverlayId === 'txtToAudio'
+                                ? { onClose: closeTxtToAudio }
+                                : {};
 
   return (
     <>

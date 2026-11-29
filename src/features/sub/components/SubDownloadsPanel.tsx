@@ -11,6 +11,7 @@ import {
   Download,
   Eye,
   FileText,
+  RefreshCw,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -22,6 +23,8 @@ interface SubDownloadsPanelProps {
   stem: string;
   exportsList: SubtitleExportFile[];
   audioReleased: boolean;
+  isDirty?: boolean;
+  onRebuildExports?: () => void;
 }
 
 const CATEGORY_META: Array<{ id: ExportCategory; title: string; subtitle: string }> = [
@@ -60,6 +63,8 @@ export function SubDownloadsPanel({
   stem,
   exportsList,
   audioReleased,
+  isDirty = false,
+  onRebuildExports,
 }: SubDownloadsPanelProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<SubtitleExportFile | null>(null);
@@ -95,13 +100,34 @@ export function SubDownloadsPanel({
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>اكتملت المحاذاة وتوليد حزمة الترجمات بنجاح</span>
           </div>
-          {audioReleased && (
+          {audioReleased ? (
             <div className="flex items-center gap-1.5 text-xs text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <span>تم تحرير ذاكرة الصوت المؤقتة — لا يُحفظ أي صوت على السيرفر</span>
             </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>الصوت جاهز في ذاكرة متصفحك للمراجعة الفورية — صفر تخزين على السيرفر</span>
+            </div>
           )}
         </div>
+
+        {isDirty && onRebuildExports && (
+          <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs font-medium text-amber-100">
+              قمت بتعديل التوقيت أو الإعدادات — اضغط لإعادة توليد كل الملفات وحزمة ZIP محلياً فوراً دون استهلاك Whisper.
+            </span>
+            <button
+              type="button"
+              onClick={onRebuildExports}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>إعادة توليد كل ملفات الترجمة و ZIP من التعديلات</span>
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-3 border-t border-white/10">
           <div className="flex flex-col gap-0.5">

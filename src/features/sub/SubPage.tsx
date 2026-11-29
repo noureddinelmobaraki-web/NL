@@ -36,6 +36,7 @@ import {
   transcribeAudioFileInChunks,
 } from './audioChunker';
 import { buildAllSubtitleExports, sanitizeStem } from './subtitleExporters';
+import { consumePendingSubHandoff } from './subHandoffStore';
 import {
   clearAllSubLocalCache,
   loadSubDraft,
@@ -62,10 +63,10 @@ export interface SubPageProps {
 }
 
 const PROGRESS_STEPS = [
-  { id: 1, label: 'فك وتجهيز الصوت محلياً' },
+  { id: 1, label: 'فك وضغط الصوت (MP3)' },
   { id: 2, label: 'تحليل Whisper' },
   { id: 3, label: 'المحاذاة الدقيقة (DP)' },
-  { id: 4, label: 'تجهيز الملفات وحذف الصوت المؤقت' },
+  { id: 4, label: 'تجهيز الحزمة والمحرر المتزامن' },
 ] as const;
 
 function formatBytes(bytes: number): string {
@@ -94,6 +95,13 @@ export function SubPage({ onClose }: SubPageProps) {
   const [result, setResult] = useState<AlignedResult | null>(
     () => initialDraft?.lastResult ?? null,
   );
+  const [exportedResult, setExportedResult] = useState<AlignedResult | null>(
+    () => initialDraft?.lastResult ?? null,
+  );
+  const [exportedSettings, setExportedSettings] = useState<KaraokeExportSettings>(
+    () => initialDraft?.settings ?? DEFAULT_KARAOKE_SETTINGS,
+  );
+  const [isExportsDirty, setIsExportsDirty] = useState<boolean>(false);
   const [history, setHistory] = useState<SubHistoryEntry[]>(() => loadSubHistory());
 
   // Transient in-memory audio session state (NEVER persisted)
@@ -232,6 +240,22 @@ export function SubPage({ onClose }: SubPageProps) {
     [revokeActiveAudio],
   );
 
+  // Consume optional in-memory handoff from Txt to Audio Studio on mount
+  useEffect(() => {
+    const handoff = consumePendingSubHandoff();
+    if (!handoff) return;
+    handleSelectAudioFile(handoff.file);
+    if (handoff.lyrics.trim()) {
+      setLyrics(handoff.lyrics);
+      setMode('align');
+    }
+    if (handoff.stem.trim()) {
+      setStem(sanitizeStem(handoff.stem));
+    }
+    setNoticeMessage('تم استلام الصوت والنص النظيف من استوديو Txt to Audio — اضغط بدء المحاذاة.');
+    window.setTimeout(() => setNoticeMessage(null), 3800);
+  }, [handleSelectAudioFile]);
+
   const handleImportTextFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -271,7 +295,10 @@ export function SubPage({ onClose }: SubPageProps) {
     setHistory([]);
     setLyrics('');
     setResult(null);
+    setExportedResult(null);
+    setIsExportsDirty(false);
     setSettings(DEFAULT_KARAOKE_SETTINGS);
+    setExportedSettings(DEFAULT_KARAOKE_SETTINGS);
     setStem('subtitles');
     setNoticeMessage('تم مسح الكاش المحلي ومسودات النصوص من المتصفح.');
     window.setTimeout(() => setNoticeMessage(null), 2800);
@@ -285,13 +312,6 @@ export function SubPage({ onClose }: SubPageProps) {
     } else {
       el.pause();
     }
-  }, [audioPreviewUrl]);
-
-  const handleSeekAudio = useCallback((sec: number) => {
-    const el = audioElRef.current;
-    if (!el || !audioPreviewUrl) return;
-    el.currentTime = Math.max(0, sec);
-    void el.play().catch(() => {});
   }, [audioPreviewUrl]);
 
   const handleRunAlignment = useCallback(async () => {
@@ -350,9 +370,14 @@ export function SubPage({ onClose }: SubPageProps) {
 
       setActiveStep(4);
       setProgressPercent(100);
-      setProgressMessage('4. تم تجهيز جميع الملفات وحذف الصوت المؤقت من الذاكرة.');
+      setProgressMessage(
+        '4. تم تجهيز جميع ملفات الترجمة — يمكنك الآن الاستماع وتعديل التوقيت فوراً من المحرر.',
+      );
 
       setResult(aligned);
+      setExportedResult(aligned);
+      setExportedSettings(settings);
+      setIsExportsDirty(false);
       const currentStem = sanitizeStem(audioFile.name || stem);
       setStem(currentStem);
 
@@ -371,10 +396,9 @@ export function SubPage({ onClose }: SubPageProps) {
         result: aligned,
       });
       setHistory(updatedHistory);
-
-      // Clean up temporary decoded/preview audio buffers right after completion
-      revokeActiveAudio();
-      setAudioReleased(true);
+      // Keep original uploaded audio in-memory (ObjectURL) for interactive timing testing;
+      // PCM arrays & compressed chunks were already discarded inside transcribeAudioFileInChunks.
+      setAudioReleased(false);
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       setErrorMessage(
@@ -385,7 +409,7 @@ export function SubPage({ onClose }: SubPageProps) {
     } finally {
       setIsRunning(false);
     }
-  }, [audioFile, mode, lyrics, language, workerStatus, audioDuration, stem, revokeActiveAudio]);
+  }, [audioFile, mode, lyrics, language, workerStatus, audioDuration, stem, settings]);
 
   const handleUpdateLines = useCallback((nextLines: AlignedLine[]) => {
     setResult((prev) => {
@@ -408,18 +432,36 @@ export function SubPage({ onClose }: SubPageProps) {
         },
       };
     });
+    setIsExportsDirty(true);
   }, []);
 
+  const handleChangeKaraokeSettings = useCallback((next: KaraokeExportSettings) => {
+    setSettings(next);
+    if (result && result.lines.length > 0) {
+      setIsExportsDirty(true);
+    }
+  }, [result]);
+
+  const handleRebuildExports = useCallback(() => {
+    if (!result || result.lines.length === 0) return;
+    setExportedResult(result);
+    setExportedSettings(settings);
+    setIsExportsDirty(false);
+    setNoticeMessage('تمت إعادة توليد جميع الـ 13 ملفاً وحزمة ZIP من تعديلاتك محلياً بنجاح.');
+    window.setTimeout(() => setNoticeMessage(null), 2800);
+  }, [result, settings]);
+
+  const activeExportSource = exportedResult ?? result;
   const exportsList = useMemo(() => {
-    if (!result || result.lines.length === 0) return [];
+    if (!activeExportSource || activeExportSource.lines.length === 0) return [];
     return buildAllSubtitleExports(
-      result,
+      activeExportSource,
       stem,
-      settings,
+      exportedSettings,
       language,
       audioFile?.name || `${sanitizeStem(stem)}.wav`,
     );
-  }, [result, stem, settings, language, audioFile]);
+  }, [activeExportSource, stem, exportedSettings, language, audioFile]);
 
   const providerLabel = statusLoading
     ? 'جاري فحص المحرك...'
@@ -779,6 +821,9 @@ export function SubPage({ onClose }: SubPageProps) {
                     onClick={() => {
                       setStem(item.stem);
                       setResult(item.result);
+                      setExportedResult(item.result);
+                      setExportedSettings(settings);
+                      setIsExportsDirty(false);
                       setLanguage(item.language);
                       setMode(item.mode);
                       setNoticeMessage(`تم تحميل النتيجة النصية المحفوظة محلياً: ${item.stem}`);
@@ -795,7 +840,7 @@ export function SubPage({ onClose }: SubPageProps) {
         </div>
 
         {/* Minimal Karaoke Settings Accordion */}
-        <SubKaraokeSettingsAccordion settings={settings} onChange={setSettings} />
+        <SubKaraokeSettingsAccordion settings={settings} onChange={handleChangeKaraokeSettings} />
 
         {/* Action & 4-Step Progress Bar */}
         <div className="rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl p-5 flex flex-col gap-4">
@@ -805,7 +850,7 @@ export function SubPage({ onClose }: SubPageProps) {
                 توليد التوقيت الدقيق وحزمة الترجمات
               </span>
               <span className="text-xs text-slate-400">
-                ينتج 12 ملفاً قياسياً (YouTube SRV3 · Karaoke ASS · Style 134 · SRT · VTT · LRC · JSON) + ملف ZIP شامل
+                ينتج 13 ملفاً قياسياً (Style 134 · Style 109 YouTube Roll-Up · Classic \kf · SRV3 · SRT · VTT · LRC · JSON) + ملف ZIP شامل
               </span>
             </div>
             <button
@@ -864,21 +909,26 @@ export function SubPage({ onClose }: SubPageProps) {
           )}
         </div>
 
-        {/* Results, Organized Downloads & Interactive Timing Inspector */}
+        {/* Interactive Timing Inspector & Organized Downloads */}
         {result && result.lines.length > 0 && (
           <>
+            <SubTimingInspector
+              lines={result.lines}
+              audioDuration={audioDuration || result.stats.audioDuration}
+              audioElRef={audioElRef}
+              hasAudioPreview={Boolean(audioPreviewUrl)}
+              isPlaying={isPlaying}
+              isDirty={isExportsDirty}
+              onUpdateLines={handleUpdateLines}
+              onRebuildExports={handleRebuildExports}
+            />
             <SubDownloadsPanel
-              result={result}
+              result={activeExportSource ?? result}
               stem={stem}
               exportsList={exportsList}
               audioReleased={audioReleased}
-            />
-            <SubTimingInspector
-              lines={result.lines}
-              audioDuration={result.stats.audioDuration}
-              hasAudioPreview={Boolean(audioPreviewUrl)}
-              onSeekAudio={handleSeekAudio}
-              onUpdateLines={handleUpdateLines}
+              isDirty={isExportsDirty}
+              onRebuildExports={handleRebuildExports}
             />
           </>
         )}

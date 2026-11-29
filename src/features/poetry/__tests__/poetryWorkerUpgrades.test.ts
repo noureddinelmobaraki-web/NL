@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { sanitizePoemVersesForDisplay } from '../services/poetryApiClient';
+
 interface WorkerPoetryHelpers {
   decodeHtmlEntitiesForTts: (raw: string) => string;
   extractWikisourcePoemText: (html: string, expectedTitle?: string, expectedPoet?: string) => string;
@@ -12,6 +14,28 @@ interface WorkerPoetryHelpers {
     voiceStylePrompt: string;
   }) => Record<string, unknown>;
   extractAudioBytesFromGeminiResponse: (json: unknown) => Uint8Array | null;
+  resolvePoemVoiceConfig: (params: {
+    preset?: string;
+    poetName?: string;
+    eraName?: string;
+    customStyle?: string;
+  }) => { resolvedPreset: string; voiceName: string; voiceStylePrompt: string };
+  formatArabicPoemForTts: (params: {
+    title?: string;
+    poetName?: string;
+    rawBody: string;
+    layout?: string;
+    resolvedPreset?: string;
+  }) => { transcript: string; truncated: boolean; verseCount: number };
+  buildStudioTtsRequestPayload: (params: {
+    model: string;
+    mode: 'single' | 'multi';
+    voice?: string;
+    style?: string;
+    text?: string;
+    speakers?: Array<{ name: string; voice: string }>;
+    turns?: Array<{ speaker: string; text: string }>;
+  }) => Record<string, unknown>;
 }
 
 let worker: WorkerPoetryHelpers;
@@ -73,6 +97,69 @@ describe('Cloudflare Worker — Arabic Poetry Hub Upgrades', () => {
       expect(cleaned).toContain('&');
       expect(cleaned).toContain('…');
       expect(cleaned).not.toContain('&#99999999;');
+    });
+  });
+
+  describe('sanitizePoemVersesForDisplay (client self-healing cache sanitizer)', () => {
+    it('cleans stale cached Wikisource entities and banner lines while preserving vocalized verses', () => {
+      const stale = [
+        '&#8203;قفا نبك من ذكرى حبيب ومنزل',
+        '&#160;المؤلف&#160;امرؤ القيس',
+        'قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ',
+        'بِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ',
+      ].join('\n');
+
+      const cleaned = sanitizePoemVersesForDisplay(
+        stale,
+        'قفا نبك من ذكرى حبيب ومنزل',
+        'امرؤ القيس',
+      );
+      const lines = cleaned.split('\n');
+      expect(cleaned).not.toContain('&#8203;');
+      expect(cleaned).not.toContain('&#160;');
+      expect(cleaned).not.toContain('المؤلف');
+      expect(lines).toEqual([
+        'قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ',
+        'بِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ',
+      ]);
+    });
+  });
+
+  describe('XD melodic singing preset', () => {
+    it('resolves exact verbatim XD style prompt and Charon voice', () => {
+      const cfg = worker.resolvePoemVoiceConfig({
+        preset: 'xd',
+        poetName: 'امرؤ القيس',
+        eraName: 'الجاهلي',
+      });
+      expect(cfg.resolvedPreset).toBe('xd');
+      expect(cfg.voiceName).toBe('Charon');
+      expect(cfg.voiceStylePrompt).toContain(
+        'A mature male vocalist sings slowly and calmly with rich, deeply melodic, Auto-Tuned vocals',
+      );
+      expect(cfg.voiceStylePrompt).toContain(
+        'Pure melodic singing, never rapping or speaking',
+      );
+    });
+
+    it('formats Arabic verses for XD with pure inline vocal cues and zero spoken prose intro', () => {
+      const formatted = worker.formatArabicPoemForTts({
+        title: 'قفا نبك',
+        poetName: 'امرؤ القيس',
+        rawBody: [
+          'قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ',
+          'بِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ',
+          'فَتُوضِحَ فالمِقْراةِ لمْ يَعْفُ رَسْمُها',
+          'لِمَا نَسَجَتْهَا مِنْ جَنُوبٍ وشَمْألِ',
+        ].join('\n'),
+        layout: 'hemistichs',
+        resolvedPreset: 'xd',
+      });
+      expect(formatted.transcript).toContain('<short pause>');
+      expect(formatted.transcript).toContain('<breath>');
+      expect(formatted.transcript).not.toContain('للشاعر');
+      expect(formatted.transcript).not.toContain('قصيدة');
+      expect(formatted.transcript).toContain('قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ');
     });
   });
 
@@ -139,17 +226,17 @@ describe('Cloudflare Worker — Arabic Poetry Hub Upgrades', () => {
     });
   });
 
-  describe('buildGeminiTtsRequestPayload', () => {
+  describe('buildGeminiTtsRequestPayload & buildStudioTtsRequestPayload', () => {
     it('omits store and uses response_format: { type: "audio" } matching v1beta/interactions unary schema', () => {
       const payload = worker.buildGeminiTtsRequestPayload({
-        model: 'gemini-3.8-flash',
+        model: 'gemini-3.8-flash-tts',
         transcript: 'قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ ومَنْزِلِ',
         voiceName: 'Charon',
         voiceStylePrompt: 'إلقاء شعري عربي فصيح رزِين',
       });
 
       expect('store' in payload).toBe(false);
-      expect(payload.model).toBe('gemini-3.8-flash');
+      expect(payload.model).toBe('gemini-3.8-flash-tts');
       expect(payload.response_format).toEqual({ type: 'audio' });
       expect(payload.generation_config).toEqual({
         speech_config: [{ voice: 'Charon' }],
@@ -173,6 +260,44 @@ describe('Cloudflare Worker — Arabic Poetry Hub Upgrades', () => {
           style: 'إلقاء شعري عربي فصيح رزِين',
         },
       ]);
+    });
+
+    it('builds valid single-speaker and multi-speaker payloads for stateless /studio/tts', () => {
+      const single = worker.buildStudioTtsRequestPayload({
+        model: 'gemini-3.8-flash-tts',
+        mode: 'single',
+        voice: 'Charon',
+        style: 'Calm documentary narrator',
+        text: 'مرحباً <short pause> بكم في الاستوديو.',
+      });
+      expect(single.response_format).toEqual({ type: 'audio' });
+      expect(single.generation_config).toEqual({ speech_config: [{ voice: 'Charon' }] });
+
+      const multi = worker.buildStudioTtsRequestPayload({
+        model: 'gemini-3.8-flash-lite-tts',
+        mode: 'multi',
+        style: 'Warm Arabic podcast conversation',
+        speakers: [
+          { name: 'المذيع', voice: 'Charon' },
+          { name: 'الضيفة', voice: 'Aoede' },
+        ],
+        turns: [
+          { speaker: 'المذيع', text: 'أهلاً بك في الحلقة.' },
+          { speaker: 'الضيفة', text: '<short pause> سعيدة بوجودي هنا.' },
+        ],
+      });
+      expect(multi.generation_config).toEqual({
+        speech_config: [
+          { speaker: 'المذيع', voice: 'Charon' },
+          { speaker: 'الضيفة', voice: 'Aoede' },
+        ],
+      });
+      const input = multi.input as Array<{
+        content: Array<{ text: string; annotations?: Array<{ speaker?: string }> }>;
+      }>;
+      expect(input[0].content).toHaveLength(2);
+      expect(input[0].content[0].annotations?.[0]?.speaker).toBe('المذيع');
+      expect(input[0].content[1].annotations?.[0]?.speaker).toBe('الضيفة');
     });
   });
 

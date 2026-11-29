@@ -8,6 +8,7 @@ import {
   exportTimedWordsJson,
   exportWinRetroWordTimedAss,
   exportWinRetroWordTimedJson,
+  exportYouTubeRollUp109Ass,
   exportYouTubeSrv3,
   exportYouTubeWordTimedVtt,
 } from '../subtitleExporters';
@@ -51,7 +52,7 @@ const SAMPLE_RESULT: AlignedResult = {
 };
 
 describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
-  it('generates valid Karaoke ASS (\\kf) and exact Style 134 WinRetroClean ASS', () => {
+  it('generates valid Classic Karaoke ASS (\\kf), Style 134 WinRetroClean ASS, and Style 109 YouTube Roll-Up ASS', () => {
     const karaokeAss = exportKaraokeAss(SAMPLE_RESULT.lines, DEFAULT_KARAOKE_SETTINGS, 'Test');
     expect(karaokeAss).toContain('ScriptType: v4.00+');
     expect(karaokeAss).toContain('PlayResX: 1920');
@@ -63,18 +64,29 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     expect(retroAss).toContain('Title: ASS_Studio_Win_Retro_Word_Timed_134');
     expect(retroAss).toContain('Style: WinRetroClean,Cairo,62');
     expect(retroAss).toContain('Dialogue: 0,0:00:00.50,0:00:02.40,WinRetroClean,,0,0,0,,{\\k50}سلام');
-    // Zero motion/color overrides
     expect(retroAss).not.toContain('\\move(');
     expect(retroAss).not.toContain('\\pos(');
     expect(retroAss).not.toContain('\\c&H');
+
+    const rollupAss = exportYouTubeRollUp109Ass(SAMPLE_RESULT.lines, 'Cairo');
+    expect(rollupAss).toContain('Title: ASS_Studio_YouTube_RollUp_109');
+    expect(rollupAss).toContain('PlayResX: 1920');
+    expect(rollupAss).toContain('PlayResY: 1080');
+    expect(rollupAss).toContain('&H40080808');
+    expect(rollupAss).toContain(',3,14,0,2,80,80,54,1');
+    // Second line stacks previous line above via \N
+    expect(rollupAss).toContain('سلام يا عالم\\N{\\r}');
   });
 
-  it('generates valid XML-escaped YouTube SRV3 and Word-Timed VTT', () => {
+  it('generates valid XML-escaped YouTube SRV3 with styled pen and Word-Timed VTT', () => {
     const srv3 = exportYouTubeSrv3(SAMPLE_RESULT.lines);
     expect(srv3).toContain('<?xml version="1.0" encoding="utf-8"?>');
     expect(srv3).toContain('<timedtext format="3">');
-    expect(srv3).toContain('<p t="500" d="1900"');
-    expect(srv3).toContain('<s t="0">سلام</s>');
+    expect(srv3).toContain('<pen id="1" fc="#FFFFFF" fo="254" bc="#080808" bo="191" />');
+    expect(srv3).toContain('<ws id="1" ju="2" />');
+    expect(srv3).toContain('<wp id="1" ap="7" ah="50" av="95" />');
+    expect(srv3).toContain('<p t="500" d="1900" wp="1" ws="1">');
+    expect(srv3).toContain('<s t="0" p="1">سلام</s>');
     expect(srv3).toContain('&amp;');
     expect(srv3).toContain('&lt;World&gt;');
 
@@ -118,7 +130,7 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     expect(retroJson.lines).toHaveLength(2);
   });
 
-  it('builds all 12 files and packages a valid PKZIP archive with UTF-8 Arabic filename support', () => {
+  it('builds all 13 files with exact filenames and packages a valid PKZIP archive with UTF-8 Arabic filename support', () => {
     const files = buildAllSubtitleExports(
       SAMPLE_RESULT,
       'أغنية_تجريبية',
@@ -126,7 +138,14 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
       'auto',
       'أغنية_تجريبية.mp3',
     );
-    expect(files).toHaveLength(12);
+    expect(files).toHaveLength(13);
+
+    const names = files.map((f) => f.filename);
+    expect(names).toContain('أغنية_تجريبية_Style_134_Win_Retro_Word_Timed.ass');
+    expect(names).toContain('أغنية_تجريبية_Style_109_YouTube_RollUp.ass');
+    expect(names).toContain('أغنية_تجريبية_Style_Classic_kf_Karaoke.ass');
+    expect(names).toContain('أغنية_تجريبية_YouTube.srv3');
+    expect(names).toContain('أغنية_تجريبية_win_retro_word_timed.json');
 
     const zipBytes = buildZipUint8Array(
       files.map((f) => ({ filename: f.filename, content: f.content })),
@@ -143,14 +162,15 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     const gpbf = view.getUint16(6, true);
     expect(gpbf & 0x0800).toBe(0x0800);
 
-    // Verify UTF-8 encoded Arabic filename is embedded in the archive bytes
+    // Verify UTF-8 encoded Arabic filenames are embedded in the archive bytes
     const decodedStr = new TextDecoder('utf-8', { fatal: false }).decode(zipBytes);
     expect(decodedStr).toContain('أغنية_تجريبية_YouTube.srv3');
-    expect(decodedStr).toContain('أغنية_تجريبية_win_retro_word_timed.ass');
+    expect(decodedStr).toContain('أغنية_تجريبية_Style_134_Win_Retro_Word_Timed.ass');
+    expect(decodedStr).toContain('أغنية_تجريبية_Style_109_YouTube_RollUp.ass');
 
     // End of Central Directory signature: PK\x05\x06 at zipBytes.length - 22
     const eocdOffset = zipBytes.length - 22;
     expect(view.getUint32(eocdOffset, true)).toBe(0x06054b50);
-    expect(view.getUint16(eocdOffset + 10, true)).toBe(12);
+    expect(view.getUint16(eocdOffset + 10, true)).toBe(13);
   });
 });

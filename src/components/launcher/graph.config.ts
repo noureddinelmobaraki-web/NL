@@ -32,7 +32,8 @@ export type OpenHandler =
   | "openArtAvatars"
   | "openMagazines"
   | "openPoetry"
-  | "openSub";
+  | "openSub"
+  | "openTxtToAudio";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -86,6 +87,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "poetry" });
     case "openSub":
       return buildNlUrl({ page: "sub" });
+    case "openTxtToAudio":
+      return buildNlUrl({ page: "txtToAudio" });
   }
 }
 
@@ -302,6 +305,12 @@ export const ROOTS: GraphNode[] = [
             label: "Sub",
             icon: "lucide:captions",
             action: { kind: "open", handler: "openSub" },
+          },
+          {
+            id: "txt-to-audio",
+            label: "Txt to Audio",
+            icon: "lucide:audio-waveform",
+            action: { kind: "open", handler: "openTxtToAudio" },
           },
         ],
       },

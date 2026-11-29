@@ -130,6 +130,10 @@ interface AppContextType {
   isSubOpen: boolean;
   openSub: () => void;
   closeSub: () => void;
+  // ── استوديو تحويل النص إلى صوت Txt to Audio ──────────────
+  isTxtToAudioOpen: boolean;
+  openTxtToAudio: () => void;
+  closeTxtToAudio: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -210,6 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
   const isSubOpen = nav.activePage === 'sub';
+  const isTxtToAudioOpen = nav.activePage === 'txtToAudio';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -360,6 +365,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
     if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
     if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
+    if (prev === 'txtToAudio') { try { audioManager.releaseBg('txtToAudio_mode'); audioManager.releaseBg('txt_to_audio_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -531,6 +537,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openSub = useCallback(() => navigateWithRoute('sub'), [navigateWithRoute]);
   const closeSub = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openTxtToAudio = useCallback(() => navigateWithRoute('txtToAudio'), [navigateWithRoute]);
+  const closeTxtToAudio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -649,6 +658,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
       isSubOpen, openSub, closeSub,
+      isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -672,6 +682,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
       isSubOpen, openSub, closeSub,
+      isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
     ],
   );
 

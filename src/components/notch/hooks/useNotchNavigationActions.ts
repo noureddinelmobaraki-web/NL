@@ -77,6 +77,9 @@ export function useNotchNavigationActions({
     isSubOpen,
     openSub,
     closeSub,
+    isTxtToAudioOpen,
+    openTxtToAudio,
+    closeTxtToAudio,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -131,7 +134,9 @@ export function useNotchNavigationActions({
                                     : "liquidGlass"
                             : isSubOpen
                               ? "sub"
-                              : "home";
+                              : isTxtToAudioOpen
+                                ? "txtToAudio"
+                                : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -206,6 +211,9 @@ export function useNotchNavigationActions({
     isSubOpen,
     openSub,
     closeSub,
+    isTxtToAudioOpen,
+    openTxtToAudio,
+    closeTxtToAudio,
   });
 
   const handleModeSelect = (id: Theme) => {

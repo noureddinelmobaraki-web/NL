@@ -50,6 +50,7 @@ const PRESET_OPTIONS: readonly PresetOption[] = [
   { id: 'lyrical', label: 'شاعري هادئ' },
   { id: 'heroic', label: 'حماسي جهوري' },
   { id: 'poetess', label: 'صوت شاعرة' },
+  { id: 'xd', label: 'XD' },
 ];
 
 type PlayerPhase = 'idle' | 'loading' | 'ready' | 'error';

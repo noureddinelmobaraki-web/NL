@@ -30,7 +30,8 @@ const MEMORY_CACHE_TTL_MS = 15 * 60 * 1000;
 const QUOTE_STORAGE_PREFIX = 'nl:poetry:quote-of-day-v2:';
 const QUOTES_POOL_STORAGE_PREFIX = 'nl:poetry:quotes-pool-v2:';
 const VERSE_BAG_STORAGE_KEY = 'nl:poetry:verse-bag-v2';
-const POEM_STORAGE_PREFIX = 'nl:poetry:poem:';
+const POEM_STORAGE_PREFIX = 'nl:poetry:poem-v2:';
+const LEGACY_POEM_STORAGE_PREFIX = 'nl:poetry:poem:';
 
 export const FALLBACK_DAILY_VERSE: PoetryQuote = {
   id: 'curated-mutanabbi',
@@ -169,6 +170,24 @@ export function hasSuspiciousArabicGluing(text: string): boolean {
   return false;
 }
 
+const ZERO_WIDTH_AND_BIDI_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+const WIKISOURCE_META_LINE_RE =
+  /^(?:المؤلف|الشاعر|تأليف|مصدر|المصدر|تصنيف|بوابة|الصفحة السابقة|الصفحة التالية|نص منسق|نصوص مرتبطة)\s*[:：\-–—]?/i;
+const ARABIC_DIACRITICS_COMPARE_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+
+function normalizePoemCompareKey(value: string): string {
+  return value
+    .replace(ZERO_WIDTH_AND_BIDI_RE, '')
+    .replace(ARABIC_DIACRITICS_COMPARE_RE, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[^\u0621-\u064A0-9a-zA-Z]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 function decodeHtmlEntities(input: string): string {
   return input
     .replace(/&nbsp;/gi, ' ')
@@ -182,6 +201,8 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&ndash;/gi, '–')
     .replace(/&mdash;/gi, '—')
     .replace(/&hellip;/gi, '…')
+    .replace(/&zwj;/gi, '')
+    .replace(/&zwnj;/gi, '')
     .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex: string) => {
       const cp = parseInt(hex, 16);
       return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
@@ -189,7 +210,82 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&#(\d+);/g, (_m, dec: string) => {
       const cp = parseInt(dec, 10);
       return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
-    });
+    })
+    .replace(/\u00A0/g, ' ')
+    .replace(ZERO_WIDTH_AND_BIDI_RE, '');
+}
+
+/**
+ * Client-side self-healing sanitizer for Arabic poem verses:
+ * - Decodes numeric decimal (`&#8203;`), hex (`&#x200b;`), and named HTML entities (`&nbsp;`).
+ * - Strips invisible zero-width and bidi control characters (`\u200B-\u200F`, `\u202A-\u202E`, `\u2060`, `\uFEFF`).
+ * - Removes Wikisource header/banner metadata rows (`المؤلف`, `الشاعر:`, duplicate title/poet banners)
+ *   while preserving authentic vocalized opening verses.
+ */
+export function sanitizePoemVersesForDisplay(
+  rawBody: string,
+  expectedTitle?: string,
+  expectedPoet?: string,
+): string {
+  if (!rawBody || typeof rawBody !== 'string') return '';
+
+  const decoded = decodeHtmlEntities(
+    rawBody
+      .replace(/\r\n?/g, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|div|li|tr|blockquote|h[1-6])>/gi, '\n')
+      .replace(/<[^>]+>/g, ' '),
+  );
+
+  const rawLines = decoded.split('\n');
+  const titleKey = expectedTitle ? normalizePoemCompareKey(decodeHtmlEntities(expectedTitle)) : '';
+  const poetKey = expectedPoet ? normalizePoemCompareKey(decodeHtmlEntities(expectedPoet)) : '';
+  const combinedKey = titleKey && poetKey ? `${titleKey} ${poetKey}` : '';
+
+  const cleaned: string[] = [];
+  let leadingBannerChecked = 0;
+
+  for (const rawLine of rawLines) {
+    const line = rawLine.replace(/[ \t]+/g, ' ').trim();
+    if (!line) {
+      if (cleaned.length > 0 && cleaned[cleaned.length - 1] !== '') {
+        cleaned.push('');
+      }
+      continue;
+    }
+
+    if (WIKISOURCE_META_LINE_RE.test(line)) {
+      continue;
+    }
+
+    if (leadingBannerChecked < 4 && cleaned.length < 2) {
+      const lineKey = normalizePoemCompareKey(line);
+      const isAuthorBanner =
+        Boolean(poetKey) &&
+        (lineKey === poetKey ||
+          lineKey === `الشاعر ${poetKey}` ||
+          lineKey === `المؤلف ${poetKey}`);
+      const isCombinedBanner =
+        Boolean(combinedKey) &&
+        (lineKey === combinedKey || lineKey === `${poetKey} ${titleKey}`);
+      const hasDiacritics = /[\u064B-\u0652\u0670]/.test(line);
+      const isUnvocalizedTitleBanner =
+        Boolean(titleKey) && !hasDiacritics && lineKey === titleKey && line.length <= 80;
+
+      if (isAuthorBanner || isCombinedBanner || isUnvocalizedTitleBanner) {
+        leadingBannerChecked += 1;
+        continue;
+      }
+      leadingBannerChecked += 1;
+    }
+
+    cleaned.push(line);
+  }
+
+  while (cleaned.length > 0 && cleaned[0] === '') cleaned.shift();
+  while (cleaned.length > 0 && cleaned[cleaned.length - 1] === '') cleaned.pop();
+
+  return cleaned.join('\n');
 }
 
 /**
@@ -1054,6 +1150,7 @@ export function invalidateCachedPoemFullText(poemId: string): void {
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.removeItem(`${POEM_STORAGE_PREFIX}${trimmed}`);
+      window.sessionStorage.removeItem(`${LEGACY_POEM_STORAGE_PREFIX}${trimmed}`);
     } catch {
       // ignore storage errors
     }
@@ -1071,7 +1168,25 @@ export async function fetchPoemFullText(
   if (!options?.bypassCache) {
     const stored = readSessionJson<PoemFull>(storageKey);
     if (stored && stored.id && stored.body) {
-      return stored;
+      const sanitizedTitle = decodeHtmlEntities(stored.title || '').trim() || stored.title;
+      const sanitizedPoet = decodeHtmlEntities(stored.poetName || '').trim() || stored.poetName;
+      const sanitizedBody = sanitizePoemVersesForDisplay(
+        stored.body,
+        sanitizedTitle || hints?.title,
+        sanitizedPoet || hints?.poetName,
+      );
+      if (sanitizedBody) {
+        const healed: PoemFull = {
+          ...stored,
+          title: sanitizedTitle,
+          poetName: sanitizedPoet,
+          body: sanitizedBody,
+        };
+        if (sanitizedBody !== stored.body) {
+          writeSessionJson(storageKey, healed);
+        }
+        return healed;
+      }
     }
   } else {
     invalidateCachedPoemFullText(trimmed);
@@ -1095,7 +1210,13 @@ export async function fetchPoemFullText(
     title: pickStr(target.title, target.name) || 'قصيدة',
     poetName: 'شاعر عربي',
   };
-  const body = extractPoemBody(target);
+  const cleanTitle = decodeHtmlEntities(base.title || '').trim() || base.title;
+  const cleanPoet = decodeHtmlEntities(base.poetName || '').trim() || base.poetName;
+  const body = sanitizePoemVersesForDisplay(
+    extractPoemBody(target),
+    cleanTitle || hints?.title,
+    cleanPoet || hints?.poetName,
+  );
   const displayLayout = normalizeDisplayLayout(
     target.display_layout ?? target.layout ?? target.style,
   );
@@ -1109,6 +1230,8 @@ export async function fetchPoemFullText(
 
   const full: PoemFull = {
     ...base,
+    title: cleanTitle,
+    poetName: cleanPoet,
     body,
     displayLayout,
     poetBio,
@@ -1772,7 +1895,7 @@ export function parseStanzas(body: string): string[][] {
 
 /* ---------------- Arabic Poetry Audio Recitation (Gemini 3.8 TTS via Cloudflare Worker) ---------------- */
 
-export type PoemAudioPreset = 'auto' | 'majestic' | 'lyrical' | 'heroic' | 'poetess';
+export type PoemAudioPreset = 'auto' | 'majestic' | 'lyrical' | 'heroic' | 'poetess' | 'xd';
 export type ResolvedPoemAudioPreset = Exclude<PoemAudioPreset, 'auto'>;
 
 export interface PoemAudioFetchResult {

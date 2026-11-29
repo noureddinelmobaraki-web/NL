@@ -20,6 +20,7 @@ import {
   Palette,
   Newspaper,
   Captions,
+  AudioWaveform,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -55,7 +56,8 @@ export type PageKey =
   | "audiobooks"
   | "albums"
   | "x"
-  | "sub";
+  | "sub"
+  | "txtToAudio";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -81,6 +83,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   albums: { icon: Disc, accent: "#fbbf24" },
   x: { icon: Sparkles, accent: "#60a5fa" },
   sub: { icon: Captions, accent: "#38bdf8" },
+  txtToAudio: { icon: AudioWaveform, accent: "#a78bfa" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -139,6 +142,9 @@ export interface BuildNotchDestinationsArgs {
   isSubOpen?: boolean;
   openSub?: () => void;
   closeSub?: () => void;
+  isTxtToAudioOpen?: boolean;
+  openTxtToAudio?: () => void;
+  closeTxtToAudio?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -197,6 +203,9 @@ export function buildNotchDestinations({
   isSubOpen = false,
   openSub = () => {},
   closeSub = () => {},
+  isTxtToAudioOpen = false,
+  openTxtToAudio = () => {},
+  closeTxtToAudio = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -398,6 +407,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Captions, { size: 16 }),
       isActive: isSubOpen,
       onClick: goto(isSubOpen, openSub, closeSub),
+    },
+    {
+      id: "txt-to-audio",
+      label: "Txt to Audio",
+      title: "Txt to Audio — Gemini 3.8 TTS",
+      href: buildNlUrl({ page: "txtToAudio" }),
+      icon: React.createElement(AudioWaveform, { size: 16 }),
+      isActive: isTxtToAudioOpen,
+      onClick: goto(isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio),
     },
   ];
 }

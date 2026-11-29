@@ -95,6 +95,13 @@ export const SubPage = lazyWithRetry(
   () => import('../features/sub/SubPage').then((m) => ({ default: m.SubPage || m.default })),
   'SubPage',
 );
+export const TxtToAudioPage = lazyWithRetry(
+  () =>
+    import('../features/txtToAudio/TxtToAudioPage').then((m) => ({
+      default: m.TxtToAudioPage || m.default,
+    })),
+  'TxtToAudioPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -240,5 +247,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: SubPage,
+  },
+  txtToAudio: {
+    id: 'txtToAudio',
+    key: 'txt-to-audio-screen',
+    sectionName: 'txtToAudio',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: TxtToAudioPage,
   },
 };

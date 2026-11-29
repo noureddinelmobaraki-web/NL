@@ -1,93 +1,409 @@
 /**
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Full Synchronized Audio + Interactive Word-Timing Editor for Sub Studio:
+ * - requestAnimationFrame playhead tracking with live active-word & active-line illumination
+ * - Auto-scroll to active line + Play/Loop selected line
+ * - Global timing shift (-200ms/-50ms/+50ms/+200ms/custom ms) + Undo stack + Re-normalize overlaps
+ * - Inline word editor with text, start/end nudges (-50ms/+50ms), Snap Start/End to Playhead,
+ *   Add word after, and Delete word
+ * - Instant in-browser regeneration of all subtitle formats & ZIP without re-running Whisper
  */
 
-import { useState } from 'react';
-import { Clock, Play, CheckCircle2 } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Crosshair,
+  Play,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import type { AlignedLine } from '../types';
-import { enforceNoOverlap, getWordScript } from '../alignmentEngine';
+import {
+  applyTimingOffsetToLines,
+  enforceNoOverlap,
+  getWordScript,
+} from '../alignmentEngine';
+import { SubSyncedPlayerBar } from './SubSyncedPlayerBar';
 
-interface SubTimingInspectorProps {
+export interface SubTimingInspectorProps {
   lines: AlignedLine[];
   audioDuration: number;
+  audioElRef: React.RefObject<HTMLAudioElement | null>;
   hasAudioPreview: boolean;
-  onSeekAudio?: (sec: number) => void;
+  isPlaying: boolean;
+  isDirty: boolean;
   onUpdateLines: (nextLines: AlignedLine[]) => void;
+  onRebuildExports: () => void;
+}
+
+interface SelectedWordEdit {
+  lineIdx: number;
+  wordIdx: number;
+  word: string;
+  start: string;
+  end: string;
 }
 
 function fmtSec(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = (sec % 60).toFixed(2).padStart(5, '0');
+  const m = Math.floor(Math.max(0, sec) / 60);
+  const s = (Math.max(0, sec) % 60).toFixed(2).padStart(5, '0');
   return `${String(m).padStart(2, '0')}:${s}`;
+}
+
+function roundTime(v: number): number {
+  return Math.round(Math.max(0, v) * 1000) / 1000;
 }
 
 export function SubTimingInspector({
   lines,
   audioDuration,
+  audioElRef,
   hasAudioPreview,
-  onSeekAudio,
+  isPlaying,
+  isDirty,
   onUpdateLines,
+  onRebuildExports,
 }: SubTimingInspectorProps) {
-  const [editing, setEditing] = useState<{
-    lineIdx: number;
-    wordIdx: number;
-    word: string;
-    start: string;
-    end: string;
-  } | null>(null);
+  const [editing, setEditing] = useState<SelectedWordEdit | null>(null);
+  const [undoStack, setUndoStack] = useState<AlignedLine[][]>([]);
+  const [playhead, setPlayhead] = useState<number>(0);
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [autoScroll, setAutoScroll] = useState<boolean>(true);
+  const [loopSelectedLine, setLoopSelectedLine] = useState<boolean>(false);
 
-  const openEditor = (lineIdx: number, wordIdx: number) => {
-    const target = lines[lineIdx]?.words[wordIdx];
-    if (!target) return;
-    setEditing({
-      lineIdx,
-      wordIdx,
-      word: target.word,
-      start: target.start.toFixed(2),
-      end: target.end.toFixed(2),
-    });
-  };
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
+  const lineRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const lastScrolledLineRef = useRef<number>(-1);
 
-  const commitEdit = () => {
-    if (!editing) return;
-    const parsedStart = Number.parseFloat(editing.start);
-    const parsedEnd = Number.parseFloat(editing.end);
-    const trimmedWord = editing.word.trim();
+  const effectiveDuration = useMemo(() => {
+    const elDur = audioElRef.current?.duration;
+    if (elDur && Number.isFinite(elDur) && elDur > 0) return elDur;
+    if (audioDuration > 0) return audioDuration;
+    const last = lines[lines.length - 1];
+    return last ? last.end : 1;
+  }, [audioDuration, audioElRef, lines]);
 
-    if (!trimmedWord || !Number.isFinite(parsedStart) || !Number.isFinite(parsedEnd)) {
-      setEditing(null);
+  // Keep playbackRate synced to the shared <audio> element
+  useEffect(() => {
+    const el = audioElRef.current;
+    if (el) {
+      el.playbackRate = playbackRate;
+    }
+  }, [playbackRate, audioElRef, hasAudioPreview]);
+
+  // Smooth 60fps requestAnimationFrame playhead tracking + optional selected-line loop
+  useEffect(() => {
+    const el = audioElRef.current;
+    if (!el || !hasAudioPreview) return;
+
+    const syncNow = () => {
+      const t = el.currentTime;
+      setPlayhead(t);
+      if (loopSelectedLine && editing) {
+        const selLine = lines[editing.lineIdx];
+        if (selLine && t >= selLine.end - 0.015) {
+          el.currentTime = selLine.start;
+          setPlayhead(selLine.start);
+        }
+      }
+    };
+
+    if (!isPlaying) {
+      syncNow();
       return;
     }
 
-    const safeStart = Math.max(0, parsedStart);
-    const safeEnd = Math.max(safeStart + 0.04, parsedEnd);
+    let rafId = 0;
+    const tick = () => {
+      syncNow();
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, hasAudioPreview, audioElRef, loopSelectedLine, editing, lines]);
 
-    const cloned: AlignedLine[] = lines.map((line, lIdx) => {
+  // Determine currently active line & word from live playhead
+  const activePos = useMemo(() => {
+    if (!hasAudioPreview) return { lineIdx: -1, wordIdx: -1 };
+    for (let l = 0; l < lines.length; l++) {
+      const line = lines[l];
+      if (playhead >= line.start - 0.02 && playhead <= line.end + 0.03) {
+        for (let w = 0; w < line.words.length; w++) {
+          const word = line.words[w];
+          if (playhead >= word.start - 0.015 && playhead <= word.end + 0.015) {
+            return { lineIdx: l, wordIdx: w };
+          }
+        }
+        return { lineIdx: l, wordIdx: -1 };
+      }
+    }
+    return { lineIdx: -1, wordIdx: -1 };
+  }, [hasAudioPreview, lines, playhead]);
+
+  // Auto-scroll active line inside the inspector container
+  useEffect(() => {
+    if (!autoScroll || !isPlaying || activePos.lineIdx < 0) return;
+    if (lastScrolledLineRef.current === activePos.lineIdx) return;
+    lastScrolledLineRef.current = activePos.lineIdx;
+    const rowEl = lineRefs.current.get(activePos.lineIdx);
+    const container = listContainerRef.current;
+    if (rowEl && container) {
+      const targetTop =
+        rowEl.offsetTop - container.offsetTop - container.clientHeight * 0.35;
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    }
+  }, [autoScroll, isPlaying, activePos.lineIdx]);
+
+  const pushUndoAndUpdate = useCallback(
+    (nextLines: AlignedLine[]) => {
+      setUndoStack((prev) => [...prev.slice(-24), lines]);
+      onUpdateLines(nextLines);
+    },
+    [lines, onUpdateLines],
+  );
+
+  const seekAudioTo = useCallback(
+    (sec: number, playImmediately = false) => {
+      const el = audioElRef.current;
+      const clamped = Math.max(0, Math.min(effectiveDuration, sec));
+      setPlayhead(clamped);
+      if (!el || !hasAudioPreview) return;
+      el.currentTime = clamped;
+      if (playImmediately) {
+        void el.play().catch(() => {});
+      }
+    },
+    [audioElRef, effectiveDuration, hasAudioPreview],
+  );
+
+  const handleTogglePlay = useCallback(() => {
+    const el = audioElRef.current;
+    if (!el || !hasAudioPreview) return;
+    if (el.paused) {
+      el.playbackRate = playbackRate;
+      void el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [audioElRef, hasAudioPreview, playbackRate]);
+
+  const openEditor = useCallback(
+    (lineIdx: number, wordIdx: number, seekOnSelect = true) => {
+      const target = lines[lineIdx]?.words[wordIdx];
+      if (!target) return;
+      setEditing({
+        lineIdx,
+        wordIdx,
+        word: target.word,
+        start: target.start.toFixed(2),
+        end: target.end.toFixed(2),
+      });
+      if (seekOnSelect && hasAudioPreview) {
+        seekAudioTo(target.start, false);
+      }
+    },
+    [lines, hasAudioPreview, seekAudioTo],
+  );
+
+  const applyEditedWordValues = useCallback(
+    (draft: SelectedWordEdit, keepOpen = true) => {
+      const parsedStart = Number.parseFloat(draft.start);
+      const parsedEnd = Number.parseFloat(draft.end);
+      const trimmedWord = draft.word.trim();
+      if (!trimmedWord || !Number.isFinite(parsedStart) || !Number.isFinite(parsedEnd)) {
+        return;
+      }
+
+      const safeStart = roundTime(Math.max(0, parsedStart));
+      const safeEnd = roundTime(Math.max(safeStart + 0.04, parsedEnd));
+
+      const cloned: AlignedLine[] = lines.map((line, lIdx) => {
+        if (lIdx !== draft.lineIdx) return line;
+        const nextWords = line.words.map((w, wIdx) =>
+          wIdx === draft.wordIdx
+            ? {
+                ...w,
+                word: trimmedWord,
+                start: safeStart,
+                end: safeEnd,
+                matched: true,
+              }
+            : w,
+        );
+        return {
+          ...line,
+          text: nextWords.map((w) => w.word).join(' '),
+          start: Math.min(safeStart, nextWords[0]?.start ?? line.start),
+          end: Math.max(safeEnd, nextWords[nextWords.length - 1]?.end ?? line.end),
+          words: nextWords,
+        };
+      });
+
+      const healed = enforceNoOverlap(cloned, 0.02, 0.2, effectiveDuration);
+      pushUndoAndUpdate(healed);
+
+      if (keepOpen) {
+        const refreshed = healed[draft.lineIdx]?.words[draft.wordIdx];
+        if (refreshed) {
+          setEditing({
+            lineIdx: draft.lineIdx,
+            wordIdx: draft.wordIdx,
+            word: refreshed.word,
+            start: refreshed.start.toFixed(2),
+            end: refreshed.end.toFixed(2),
+          });
+        }
+      } else {
+        setEditing(null);
+      }
+    },
+    [lines, effectiveDuration, pushUndoAndUpdate],
+  );
+
+  const nudgeSelectedTime = (field: 'start' | 'end', deltaSec: number) => {
+    if (!editing) return;
+    const currentVal = Number.parseFloat(editing[field]);
+    if (!Number.isFinite(currentVal)) return;
+    const nextVal = Math.max(0, Math.min(effectiveDuration, currentVal + deltaSec));
+    const nextDraft: SelectedWordEdit = {
+      ...editing,
+      [field]: nextVal.toFixed(2),
+    };
+    if (field === 'start' && nextVal >= Number.parseFloat(nextDraft.end)) {
+      nextDraft.end = Math.min(effectiveDuration, nextVal + 0.08).toFixed(2);
+    }
+    if (field === 'end' && nextVal <= Number.parseFloat(nextDraft.start)) {
+      nextDraft.start = Math.max(0, nextVal - 0.08).toFixed(2);
+    }
+    setEditing(nextDraft);
+    applyEditedWordValues(nextDraft, true);
+  };
+
+  const snapSelectedToPlayhead = (field: 'start' | 'end') => {
+    if (!editing) return;
+    const liveTime = audioElRef.current ? audioElRef.current.currentTime : playhead;
+    const clamped = Math.max(0, Math.min(effectiveDuration, liveTime));
+    const nextDraft: SelectedWordEdit = {
+      ...editing,
+      [field]: clamped.toFixed(2),
+    };
+    if (field === 'start' && clamped >= Number.parseFloat(nextDraft.end)) {
+      nextDraft.end = Math.min(effectiveDuration, clamped + 0.15).toFixed(2);
+    }
+    if (field === 'end' && clamped <= Number.parseFloat(nextDraft.start)) {
+      nextDraft.start = Math.max(0, clamped - 0.15).toFixed(2);
+    }
+    setEditing(nextDraft);
+    applyEditedWordValues(nextDraft, true);
+  };
+
+  const handleDeleteSelectedWord = () => {
+    if (!editing) return;
+    const cloned: AlignedLine[] = [];
+    for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+      const line = lines[lIdx];
+      if (lIdx !== editing.lineIdx) {
+        cloned.push(line);
+        continue;
+      }
+      const remaining = line.words.filter((_, idx) => idx !== editing.wordIdx);
+      if (remaining.length === 0) continue;
+      cloned.push({
+        ...line,
+        text: remaining.map((w) => w.word).join(' '),
+        start: remaining[0].start,
+        end: remaining[remaining.length - 1].end,
+        words: remaining,
+      });
+    }
+    const healed = enforceNoOverlap(cloned, 0.02, 0.2, effectiveDuration);
+    pushUndoAndUpdate(healed);
+    setEditing(null);
+  };
+
+  const handleAddWordAfterSelected = () => {
+    if (!editing) return;
+    const targetLine = lines[editing.lineIdx];
+    const targetWord = targetLine?.words[editing.wordIdx];
+    if (!targetLine || !targetWord) return;
+
+    const newStart = roundTime(targetWord.end);
+    const newEnd = roundTime(Math.min(effectiveDuration, newStart + 0.25));
+    const insertedWord = {
+      word: 'كلمة',
+      start: newStart,
+      end: Math.max(newStart + 0.05, newEnd),
+      confidence: 1,
+      matched: true,
+      line_idx: editing.lineIdx,
+      word_idx: editing.wordIdx + 1,
+    };
+
+    const cloned = lines.map((line, lIdx) => {
       if (lIdx !== editing.lineIdx) return line;
-      const nextWords = line.words.map((w, wIdx) =>
-        wIdx === editing.wordIdx
-          ? {
-              ...w,
-              word: trimmedWord,
-              start: safeStart,
-              end: safeEnd,
-              matched: true,
-            }
-          : w,
-      );
+      const nextWords = [
+        ...line.words.slice(0, editing.wordIdx + 1),
+        insertedWord,
+        ...line.words.slice(editing.wordIdx + 1),
+      ];
       return {
         ...line,
         text: nextWords.map((w) => w.word).join(' '),
-        start: Math.min(line.start, nextWords[0]?.start ?? line.start),
-        end: Math.max(line.end, nextWords[nextWords.length - 1]?.end ?? line.end),
+        end: Math.max(line.end, insertedWord.end),
         words: nextWords,
       };
     });
 
-    const healed = enforceNoOverlap(cloned, 0.02, 0.25, audioDuration);
-    onUpdateLines(healed);
+    const healed = enforceNoOverlap(cloned, 0.02, 0.2, effectiveDuration);
+    pushUndoAndUpdate(healed);
+    const added = healed[editing.lineIdx]?.words[editing.wordIdx + 1];
+    if (added) {
+      setEditing({
+        lineIdx: editing.lineIdx,
+        wordIdx: editing.wordIdx + 1,
+        word: added.word,
+        start: added.start.toFixed(2),
+        end: added.end.toFixed(2),
+      });
+    }
+  };
+
+  const handleGlobalShift = (offsetMs: number) => {
+    const shifted = applyTimingOffsetToLines(lines, offsetMs, effectiveDuration);
+    pushUndoAndUpdate(shifted);
+    if (editing) {
+      const refreshed = shifted[editing.lineIdx]?.words[editing.wordIdx];
+      if (refreshed) {
+        setEditing({
+          ...editing,
+          start: refreshed.start.toFixed(2),
+          end: refreshed.end.toFixed(2),
+        });
+      }
+    }
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevLines = undoStack[undoStack.length - 1];
+    setUndoStack((s) => s.slice(0, -1));
+    onUpdateLines(prevLines);
     setEditing(null);
+  };
+
+  const handleRenormalize = () => {
+    const healed = enforceNoOverlap(lines, 0.02, 0.25, effectiveDuration);
+    pushUndoAndUpdate(healed);
+  };
+
+  const handlePlaySelectedLine = () => {
+    if (!editing) return;
+    const selLine = lines[editing.lineIdx];
+    if (!selLine) return;
+    seekAudioTo(selLine.start, true);
   };
 
   if (lines.length === 0) return null;
@@ -95,119 +411,275 @@ export function SubTimingInspector({
   return (
     <section
       className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl overflow-hidden"
-      aria-label="فاحص وتعديل توقيت الكلمات"
+      aria-label="فاحص وتعديل توقيت الكلمات المتزامن"
     >
+      {/* Header */}
       <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <Clock className="w-4 h-4 text-sky-400 shrink-0" />
-          <h3 className="text-sm font-bold text-white">فاحص توقيت الكلمات التفاعلي</h3>
+          <h3 className="text-sm font-bold text-white">
+            المحرر التفاعلي المتزامن لتوقيت الكلمات
+          </h3>
+          {isDirty && (
+            <span className="text-xs font-semibold text-amber-300">
+              · توجد تعديلات غير مُصدّرة بعد
+            </span>
+          )}
         </div>
         <span className="text-xs text-slate-400">
-          اضغط على أي كلمة لتعديل نصها أو توقيتها — تتحدث كل الملفات وملف ZIP فوراً
+          اضغط على أي كلمة للانتقال الفوري وتعديل النص أو البداية والنهاية دون إعادة تشغيل Whisper
         </span>
       </div>
 
-      {/* Inline Editor Bar when a word is selected */}
+      {/* Sticky Synchronized Audio Player + Global Timing Shift + Rebuild CTA */}
+      <SubSyncedPlayerBar
+        hasAudio={hasAudioPreview}
+        isPlaying={isPlaying}
+        playhead={playhead}
+        duration={effectiveDuration}
+        playbackRate={playbackRate}
+        autoScroll={autoScroll}
+        loopSelectedLine={loopSelectedLine}
+        hasSelectedLine={Boolean(editing)}
+        canUndo={undoStack.length > 0}
+        isDirty={isDirty}
+        onTogglePlay={handleTogglePlay}
+        onSeek={(sec) => seekAudioTo(sec, false)}
+        onChangeSpeed={setPlaybackRate}
+        onToggleAutoScroll={() => setAutoScroll((v) => !v)}
+        onPlaySelectedLine={handlePlaySelectedLine}
+        onToggleLoopSelectedLine={() => setLoopSelectedLine((v) => !v)}
+        onGlobalShift={handleGlobalShift}
+        onUndo={handleUndo}
+        onRenormalize={handleRenormalize}
+        onRebuildExports={onRebuildExports}
+      />
+
+      {/* Selected Word Inline Editor Bar */}
       {editing && (
-        <div className="px-5 py-3 bg-sky-500/10 border-b border-sky-400/20 flex flex-wrap items-center gap-3">
-          <span className="text-xs font-semibold text-sky-300">
-            تعديل الكلمة (سطر {editing.lineIdx + 1}):
-          </span>
-          <input
-            type="text"
-            value={editing.word}
-            onChange={(e) => setEditing({ ...editing, word: e.target.value })}
-            dir="auto"
-            className="h-9 px-3 rounded-lg bg-slate-950/90 border border-white/15 text-sm text-white min-w-[130px] focus:outline-none focus:border-sky-400"
-          />
-          <label className="flex items-center gap-1.5 text-xs text-slate-300" dir="ltr">
-            <span>Start (s)</span>
+        <div className="px-4 sm:px-5 py-3.5 bg-sky-500/10 border-b border-sky-400/25 flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-semibold text-sky-300 shrink-0">
+              تعديل الكلمة (سطر {editing.lineIdx + 1}):
+            </span>
+
             <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={editing.start}
-              onChange={(e) => setEditing({ ...editing, start: e.target.value })}
-              className="w-24 h-9 px-2.5 rounded-lg bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
+              type="text"
+              value={editing.word}
+              onChange={(e) => setEditing({ ...editing, word: e.target.value })}
+              dir="auto"
+              aria-label="نص الكلمة"
+              className="h-8 px-3 rounded-lg bg-slate-950/90 border border-white/15 text-sm text-white min-w-[120px] focus:outline-none focus:border-sky-400"
             />
-          </label>
-          <label className="flex items-center gap-1.5 text-xs text-slate-300" dir="ltr">
-            <span>End (s)</span>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={editing.end}
-              onChange={(e) => setEditing({ ...editing, end: e.target.value })}
-              className="w-24 h-9 px-2.5 rounded-lg bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={commitEdit}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs cursor-pointer"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>حفظ التعديل</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(null)}
-            className="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-slate-200 cursor-pointer"
-          >
-            إلغاء
-          </button>
+
+            {/* Start Time + Nudge */}
+            <div className="inline-flex items-center gap-1" dir="ltr">
+              <span className="text-[11px] text-slate-300">Start</span>
+              <button
+                type="button"
+                onClick={() => nudgeSelectedTime('start', -0.05)}
+                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                title="-50ms"
+              >
+                -50
+              </button>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={editing.start}
+                onChange={(e) => setEditing({ ...editing, start: e.target.value })}
+                aria-label="بداية الكلمة بالثواني"
+                className="w-20 h-8 px-2 rounded-md bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
+              />
+              <button
+                type="button"
+                onClick={() => nudgeSelectedTime('start', 0.05)}
+                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                title="+50ms"
+              >
+                +50
+              </button>
+            </div>
+
+            {/* End Time + Nudge */}
+            <div className="inline-flex items-center gap-1" dir="ltr">
+              <span className="text-[11px] text-slate-300">End</span>
+              <button
+                type="button"
+                onClick={() => nudgeSelectedTime('end', -0.05)}
+                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                title="-50ms"
+              >
+                -50
+              </button>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={editing.end}
+                onChange={(e) => setEditing({ ...editing, end: e.target.value })}
+                aria-label="نهاية الكلمة بالثواني"
+                className="w-20 h-8 px-2 rounded-md bg-slate-950/90 border border-white/15 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-400"
+              />
+              <button
+                type="button"
+                onClick={() => nudgeSelectedTime('end', 0.05)}
+                className="h-8 px-1.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+                title="+50ms"
+              >
+                +50
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => applyEditedWordValues(editing, true)}
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>حفظ</span>
+            </button>
+          </div>
+
+          {/* Second sub-row: Snap to Playhead + Add/Delete Word */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {hasAudioPreview && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => snapSelectedToPlayhead('start')}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-sky-400/35 text-sky-200 cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>تعيين البداية للوقت الحالي</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => snapSelectedToPlayhead('end')}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-sky-400/35 text-sky-200 cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5" />
+                  <span>تعيين النهاية للوقت الحالي</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleAddWordAfterSelected}
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>إضافة كلمة بعدها</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDeleteSelectedWord}
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>حذف الكلمة</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="h-7 px-2.5 rounded-md bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 cursor-pointer mr-auto"
+            >
+              إغلاق المحرر
+            </button>
+          </div>
         </div>
       )}
 
       {/* Scrollable Aligned Lines */}
-      <div className="max-h-[460px] overflow-y-auto divide-y divide-white/[0.06]">
+      <div
+        ref={listContainerRef}
+        className="max-h-[520px] overflow-y-auto divide-y divide-white/[0.06]"
+      >
         {lines.map((line, lIdx) => {
           const isRtlLine = getWordScript(line.text) === 'ar';
+          const isLineActive = activePos.lineIdx === lIdx;
+          const isLineSelected = editing?.lineIdx === lIdx;
+
           return (
-            <div key={line.line_idx} className="px-5 py-3.5 flex flex-col gap-2.5 hover:bg-white/[0.02]">
+            <div
+              key={`${line.line_idx}-${lIdx}`}
+              ref={(node) => {
+                if (node) lineRefs.current.set(lIdx, node);
+                else lineRefs.current.delete(lIdx);
+              }}
+              className={`px-5 py-3.5 flex flex-col gap-2.5 transition-colors ${
+                isLineActive
+                  ? 'bg-sky-500/[0.11]'
+                  : isLineSelected
+                    ? 'bg-white/[0.03]'
+                    : 'hover:bg-white/[0.02]'
+              }`}
+            >
               <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
-                <div className="flex items-center gap-2 font-mono tabular-nums" dir="ltr">
-                  <span className="text-slate-500">#{lIdx + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (line.words.length > 0) openEditor(lIdx, 0, false);
+                    seekAudioTo(line.start, true);
+                  }}
+                  className="inline-flex items-center gap-2 font-mono tabular-nums hover:text-sky-300 transition-colors cursor-pointer"
+                  dir="ltr"
+                  title="اضغط للاستماع من بداية هذا السطر"
+                >
+                  <span className={isLineActive ? 'text-sky-300 font-bold' : 'text-slate-500'}>
+                    #{lIdx + 1}
+                  </span>
                   <span>
                     {fmtSec(line.start)} → {fmtSec(line.end)}
                   </span>
-                </div>
-                {hasAudioPreview && onSeekAudio && (
+                </button>
+
+                {hasAudioPreview && (
                   <button
                     type="button"
-                    onClick={() => onSeekAudio(line.start)}
+                    onClick={() => {
+                      if (line.words.length > 0) openEditor(lIdx, 0, false);
+                      seekAudioTo(line.start, true);
+                    }}
                     className="inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 transition-colors cursor-pointer"
                   >
                     <Play className="w-3 h-3" />
-                    <span>استماع للسطر</span>
+                    <span>تشغيل السطر</span>
                   </button>
                 )}
               </div>
 
-              <div
-                className="flex flex-wrap gap-1.5"
-                dir={isRtlLine ? 'rtl' : 'ltr'}
-              >
+              <div className="flex flex-wrap gap-1.5" dir={isRtlLine ? 'rtl' : 'ltr'}>
                 {line.words.map((w, wIdx) => {
-                  const isSelected =
-                    editing?.lineIdx === lIdx && editing?.wordIdx === wIdx;
+                  const isSelected = editing?.lineIdx === lIdx && editing?.wordIdx === wIdx;
+                  const isActiveWord = isLineActive && activePos.wordIdx === wIdx;
+
                   return (
                     <button
                       key={`${lIdx}-${wIdx}`}
                       type="button"
-                      onClick={() => openEditor(lIdx, wIdx)}
+                      onClick={() => openEditor(lIdx, wIdx, true)}
                       className={`group inline-flex flex-col items-start px-2.5 py-1.5 rounded-lg border text-right transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-sky-500/25 border-sky-400 text-white'
-                          : w.matched
-                            ? 'bg-slate-950/75 border-white/10 hover:border-sky-400/50 text-slate-100'
-                            : 'bg-amber-500/10 border-amber-400/30 hover:border-amber-300/60 text-amber-100'
+                        isActiveWord
+                          ? 'bg-sky-400 border-sky-300 text-slate-950 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
+                          : isSelected
+                            ? 'bg-sky-500/25 border-sky-400 text-white'
+                            : w.matched
+                              ? 'bg-slate-950/75 border-white/10 hover:border-sky-400/50 text-slate-100'
+                              : 'bg-amber-500/10 border-amber-400/30 hover:border-amber-300/60 text-amber-100'
                       }`}
                     >
                       <span className="text-sm font-medium leading-tight">{w.word}</span>
                       <span
-                        className="text-[10px] font-mono tabular-nums text-slate-400 group-hover:text-sky-300 mt-0.5"
+                        className={`text-[10px] font-mono tabular-nums mt-0.5 ${
+                          isActiveWord
+                            ? 'text-slate-900 font-semibold'
+                            : 'text-slate-400 group-hover:text-sky-300'
+                        }`}
                         dir="ltr"
                       >
                         {w.start.toFixed(2)}–{w.end.toFixed(2)}

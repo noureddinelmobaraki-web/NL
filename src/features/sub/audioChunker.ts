@@ -8,6 +8,7 @@
  * - Immediately releases all temporary buffers once transcription completes.
  */
 
+import { Mp3Encoder } from '@breezystack/lamejs';
 import { normalizeAnyWordForMatch } from './alignmentEngine';
 import type {
   SubActiveProvider,
@@ -20,9 +21,11 @@ import type {
 
 export const WORKER_STUDIO_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev';
 const TARGET_SAMPLE_RATE = 16000;
+const MP3_BITRATE_KBPS = 64;
+const MP3_FRAME_SAMPLES = 1152;
 const RMS_FRAME_SEC = 0.02; // 20ms RMS envelope
-const GROQ_MAX_CHUNK_SEC = 8 * 60; // 8 minutes (~15.3 MB 16-bit mono WAV)
-const WORKERS_AI_MAX_CHUNK_SEC = 24; // 24 seconds (~768 KB 16-bit mono WAV)
+const GROQ_MAX_CHUNK_SEC = 8 * 60; // 8 minutes (~3.8 MB at 64 kbps mono MP3)
+const WORKERS_AI_MAX_CHUNK_SEC = 24; // 24 seconds (~192 KB at 64 kbps mono MP3)
 const BOUNDARY_SNAP_WINDOW_SEC = 2.5;
 const CHUNK_OVERLAP_SEC = 0.6;
 
@@ -270,6 +273,45 @@ export function encodeMonoPcmWavBlob(
 }
 
 /**
+ * Encodes a mono Float32Array slice into a compact 64 kbps mono MP3 Blob in-browser
+ * using `@breezystack/lamejs`. Shrinks upload payloads by ~4x–5x vs 16-bit WAV.
+ */
+export function encodeMonoMp3Blob(
+  samples: Float32Array,
+  sampleRate = TARGET_SAMPLE_RATE,
+  kbps = MP3_BITRATE_KBPS,
+): Blob {
+  const numSamples = samples.length;
+  const pcm16 = new Int16Array(numSamples);
+  for (let i = 0; i < numSamples; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    pcm16[i] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+  }
+
+  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const mp3Parts: Uint8Array<ArrayBuffer>[] = [];
+
+  for (let offset = 0; offset < numSamples; offset += MP3_FRAME_SAMPLES) {
+    const frame = pcm16.subarray(offset, Math.min(numSamples, offset + MP3_FRAME_SAMPLES));
+    const encoded = encoder.encodeBuffer(frame);
+    if (encoded.length > 0) {
+      mp3Parts.push(new Uint8Array(encoded));
+    }
+  }
+
+  const tail = encoder.flush();
+  if (tail.length > 0) {
+    mp3Parts.push(new Uint8Array(tail));
+  }
+
+  if (mp3Parts.length === 0) {
+    throw new Error('MP3 encoder produced empty output');
+  }
+
+  return new Blob(mp3Parts, { type: 'audio/mpeg' });
+}
+
+/**
  * Deduplicates words falling inside the 0.6s chunk overlap seam cleanly.
  */
 export function stitchChunkWords(
@@ -335,7 +377,8 @@ function buildLyricsHintForChunk(
 }
 
 async function uploadChunkToWhisper(
-  wavBlob: Blob,
+  chunkBlob: Blob,
+  chunkFilename: string,
   chunkIndex: number,
   language: SubLanguage,
   prompt: string,
@@ -343,7 +386,7 @@ async function uploadChunkToWhisper(
   signal?: AbortSignal,
 ): Promise<WhisperTranscribeResponse> {
   const form = new FormData();
-  form.append('file', wavBlob, `chunk_${chunkIndex}.wav`);
+  form.append('file', chunkBlob, chunkFilename);
   form.append('language', language);
   form.append('provider', provider);
   if (prompt) {
@@ -395,7 +438,7 @@ export async function transcribeAudioFileInChunks(options: {
 
   onProgress?.({
     stage: 'decode',
-    message: 'جاري فك تشفير الصوت وتحويله محلياً إلى 16kHz Mono...',
+    message: 'جاري فك تشفير الصوت وضغطه محلياً إلى MP3 خفيف (16kHz / 64kbps)...',
     percent: 12,
   });
 
@@ -429,20 +472,29 @@ export async function transcribeAudioFileInChunks(options: {
         stage: 'whisper',
         message:
           plans.length === 1
-            ? 'جاري تحليل الصوت عبر Whisper واستخراج توقيت الكلمات...'
-            : `جاري تحليل الجزء ${i + 1} من ${plans.length} عبر Whisper...`,
+            ? 'جاري ضغط MP3 وتحليل الصوت عبر Whisper واستخراج توقيت الكلمات...'
+            : `جاري تحليل الجزء ${i + 1} من ${plans.length} (MP3) عبر Whisper...`,
         chunkIndex: i + 1,
         totalChunks: plans.length,
         percent: Math.min(82, 22 + Math.round(((i + 0.5) / plans.length) * 60)),
       });
 
       let slice: Float32Array | null = decoded.samples.subarray(plan.startSample, plan.endSample);
-      let wavBlob: Blob | null = encodeMonoPcmWavBlob(slice, decoded.sampleRate);
+      let chunkBlob: Blob | null = null;
+      let chunkFilename = `chunk_${i}.mp3`;
+      try {
+        chunkBlob = encodeMonoMp3Blob(slice, decoded.sampleRate, MP3_BITRATE_KBPS);
+      } catch {
+        // Automatic fallback to 16-bit mono WAV if MP3 encoding fails in any environment
+        chunkBlob = encodeMonoPcmWavBlob(slice, decoded.sampleRate);
+        chunkFilename = `chunk_${i}.wav`;
+      }
       const chunkPrompt = buildLyricsHintForChunk(lyricsHint, i, plans.length);
 
       try {
         const res = await uploadChunkToWhisper(
-          wavBlob,
+          chunkBlob,
+          chunkFilename,
           i,
           language,
           chunkPrompt,
@@ -452,19 +504,19 @@ export async function transcribeAudioFileInChunks(options: {
         activeProvider = res.provider || activeProvider;
         stitchedWords = stitchChunkWords(stitchedWords, res.words || [], plan.startSec);
       } finally {
-        // Explicitly release temporary references immediately after each chunk
-        wavBlob = null;
+        // Explicitly release temporary chunk references immediately after each upload
+        chunkBlob = null;
         slice = null;
       }
     }
   } finally {
-    // Discard full PCM buffer immediately
+    // Discard full resampled PCM buffer immediately
     decoded = null;
   }
 
   onProgress?.({
     stage: 'done',
-    message: 'اكتمل تحليل الصوت وتم تحرير الذاكرة المؤقتة.',
+    message: 'اكتمل تحليل الصوت وتم تحرير مصفوفات PCM المؤقتة.',
     percent: 88,
   });
 

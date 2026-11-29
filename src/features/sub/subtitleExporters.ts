@@ -218,7 +218,52 @@ export function exportWinRetroWordTimedAss(lines: AlignedLine[]): string {
 }
 
 /**
- * 3. Native YouTube Timed Text v3 XML (.srv3) with per-word `<s t="offset_ms">`.
+ * 2b. Exact Style 109 — YouTube 2-Line Roll-Up Box (`PlayResX: 1920`, `PlayResY: 1080`,
+ * `BorderStyle: 3`, translucent dark box `#080808` (`&H40080808`), pure white `#FFFFFF`,
+ * `Alignment: 2`, `MarginV: 54`). Renders a clean 2-line rolling window (previous line
+ * stacked above current active line) with crisp word-level highlighting and zero jitter.
+ */
+export function exportYouTubeRollUp109Ass(
+  lines: AlignedLine[],
+  fontName = 'Cairo',
+): string {
+  const cleanFont = (fontName || 'Cairo').replace(/,/g, ' ').trim();
+  const header = [
+    '[Script Info]',
+    '; Style 109 — YouTube 2-Line Roll-Up Box (NL Sub Studio)',
+    'Title: ASS_Studio_YouTube_RollUp_109',
+    'ScriptType: v4.00+',
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    'PlayResX: 1920',
+    'PlayResY: 1080',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: YouTubeRollUp109,${cleanFont},50,&H00FFFFFF,&H00B8B8B8,&H40080808,&H40080808,-1,0,0,0,100,100,0,0,3,14,0,2,80,80,54,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+
+  const events = lines.map((line, idx) => {
+    const start = formatAssTime(line.start);
+    const end = formatAssTime(line.end);
+    const activeBody = buildKaraokeWordSequence(line, 'k');
+    const prevLine = idx > 0 ? lines[idx - 1] : null;
+    // Stack previous line subtly above current line when gap <= 4.5s for smooth YouTube 2-line roll-up
+    const showPrev = prevLine && line.start - prevLine.end <= 4.5;
+    const text = showPrev
+      ? `{\\c&H00C8C8C8&}${escapeAssText(prevLine.text)}\\N{\\r}${activeBody}`
+      : activeBody;
+    return `Dialogue: 0,${start},${end},YouTubeRollUp109,,0,0,0,,${text}`;
+  });
+
+  return [...header, ...events, ''].join('\n');
+}
+
+/**
+ * 3. Native YouTube Timed Text v3 XML (.srv3) with styled pen and per-word `<s t="offset_ms" p="1">`.
  */
 export function exportYouTubeSrv3(lines: AlignedLine[]): string {
   const bodyLines = lines.map((line) => {
@@ -226,14 +271,14 @@ export function exportYouTubeSrv3(lines: AlignedLine[]): string {
     const lineDurMs = Math.max(100, Math.round((line.end - line.start) * 1000));
 
     if (line.words.length === 0) {
-      return `    <p t="${lineStartMs}" d="${lineDurMs}" wp="1" ws="1">${escapeXml(line.text)}</p>`;
+      return `    <p t="${lineStartMs}" d="${lineDurMs}" wp="1" ws="1"><s t="0" p="1">${escapeXml(line.text)}</s></p>`;
     }
 
     const segments = line.words
       .map((w, idx) => {
         const offsetMs = Math.max(0, Math.round(w.start * 1000) - lineStartMs);
         const prefix = idx > 0 ? ' ' : '';
-        return `<s t="${offsetMs}">${escapeXml(prefix + w.word)}</s>`;
+        return `<s t="${offsetMs}" p="1">${escapeXml(prefix + w.word)}</s>`;
       })
       .join('');
 
@@ -244,8 +289,9 @@ export function exportYouTubeSrv3(lines: AlignedLine[]): string {
     '<?xml version="1.0" encoding="utf-8"?>',
     '<timedtext format="3">',
     '  <head>',
-    '    <ws id="1" ju="2" pd="0" sd="0" />',
-    '    <wp id="1" ap="7" ah="50" av="92" />',
+    '    <pen id="1" fc="#FFFFFF" fo="254" bc="#080808" bo="191" />',
+    '    <ws id="1" ju="2" />',
+    '    <wp id="1" ap="7" ah="50" av="95" />',
     '  </head>',
     '  <body>',
     ...bodyLines,
@@ -437,7 +483,7 @@ export function exportAlignedTxt(lines: AlignedLine[]): string {
 }
 
 /**
- * Generates all 12 organized subtitle/timing files with offset applied.
+ * Generates all 13 organized subtitle/timing files with offset applied.
  */
 export function buildAllSubtitleExports(
   result: AlignedResult,
@@ -460,11 +506,21 @@ export function buildAllSubtitleExports(
       id: 'youtube_srv3',
       filename: `${stem}_YouTube.srv3`,
       label: 'YouTube Word-Timed XML',
-      description: 'صيغة YouTube الرسمية بتوقيت كل كلمة (SRV3)',
+      description: 'صيغة YouTube الرسمية بتوقيت كل كلمة وصندوق داكن شفاف (SRV3)',
       category: 'youtube',
       mimeType: 'application/xml; charset=utf-8',
       extension: '.srv3',
       content: exportYouTubeSrv3(effectiveLines),
+    },
+    {
+      id: 'youtube_rollup_109_ass',
+      filename: `${stem}_Style_109_YouTube_RollUp.ass`,
+      label: 'Style 109 — YouTube 2-Line Roll-Up',
+      description: 'صندوق يوتيوب سطرين متدحرج (BorderStyle 3 · 1080p) بتوقيت كل كلمة',
+      category: 'youtube',
+      mimeType: 'text/plain; charset=utf-8',
+      extension: '.ass',
+      content: exportYouTubeRollUp109Ass(effectiveLines, settings.fontName),
     },
     {
       id: 'youtube_vtt',
@@ -489,24 +545,24 @@ export function buildAllSubtitleExports(
 
     // Karaoke Word-by-Word category
     {
-      id: 'karaoke_ass',
-      filename: `${stem}_karaoke.ass`,
-      label: 'Karaoke ASS',
-      description: `ملف ASS v4.00+ قياسي بوسوم \\${settings.tagStyle} وإعداداتك المخصصة`,
-      category: 'karaoke',
-      mimeType: 'text/plain; charset=utf-8',
-      extension: '.ass',
-      content: exportKaraokeAss(effectiveLines, settings, stem),
-    },
-    {
       id: 'win_retro_ass',
-      filename: `${stem}_win_retro_word_timed.ass`,
-      label: 'Win Retro Style 134 ASS',
-      description: 'طبقة واحدة نظيفة WinRetroClean متوافقة مع ASS Studio / Colab',
+      filename: `${stem}_Style_134_Win_Retro_Word_Timed.ass`,
+      label: 'Style 134 — Win Retro Word-Timed',
+      description: 'طبقة واحدة نظيفة WinRetroClean متوافقة 100% مع ASS Studio / Colab',
       category: 'karaoke',
       mimeType: 'text/plain; charset=utf-8',
       extension: '.ass',
       content: exportWinRetroWordTimedAss(effectiveLines),
+    },
+    {
+      id: 'karaoke_ass',
+      filename: `${stem}_Style_Classic_kf_Karaoke.ass`,
+      label: 'Classic \\kf Karaoke ASS',
+      description: `مسح كاريوكي كلاسيكي بوسوم \\${settings.tagStyle} وخطك وألوانك المخصصة`,
+      category: 'karaoke',
+      mimeType: 'text/plain; charset=utf-8',
+      extension: '.ass',
+      content: exportKaraokeAss(effectiveLines, settings, stem),
     },
     {
       id: 'karaoke_lrc',

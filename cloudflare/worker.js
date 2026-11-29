@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model",
 };
 
 const POEM_AUDIO_CORS = {
@@ -240,9 +240,15 @@ export default {
       }
       if (path === "/studio/whisper") {
         if (request.method !== "POST") {
-          return jsonResponse({ error: "method_not_allowed" }, 405);
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioWhisperTranscribe(request, env);
+      }
+      if (path === "/studio/tts") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioTtsSynthesize(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -8062,8 +8068,10 @@ const POEM_AUDIO_ADMIN_EMAIL = "noureddinelmobaraki@gmail.com";
 const POEM_AUDIO_MAX_VERSES = 26;
 const POEM_AUDIO_MAX_CHARS = 1800;
 const GEMINI_TTS_ATTEMPT_TIMEOUT_MS = 28000;
-const POEM_AUDIO_VALID_PRESETS = new Set(["auto", "majestic", "lyrical", "heroic", "poetess"]);
+const POEM_AUDIO_VALID_PRESETS = new Set(["auto", "majestic", "lyrical", "heroic", "poetess", "xd"]);
 const POEM_AUDIO_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const XD_MELODIC_STYLE_PROMPT =
+  "A mature male vocalist sings slowly and calmly with rich, deeply melodic, Auto-Tuned vocals, using smooth pitch slides, expressive melisma, sustained notes and delicate vocal inflections. Pure melodic singing, never rapping or speaking; unhurried phrasing, soulful emotional delivery, subtle rhythmic breathing and intricate vocal manipulation, with every word sung clearly and beautifully.";
 const geminiKeyCooldowns = new Map(); // keyIndex -> timestampMs until ready again
 
 function getGeminiApiKeys(env) {
@@ -8174,7 +8182,13 @@ function sanitizePoemHtmlForTts(raw) {
 
 function resolveEffectivePoemPreset(requestedPreset, poetName, eraName) {
   const cleanPreset = String(requestedPreset || "auto").trim().toLowerCase();
-  if (cleanPreset === "majestic" || cleanPreset === "lyrical" || cleanPreset === "heroic" || cleanPreset === "poetess") {
+  if (
+    cleanPreset === "majestic" ||
+    cleanPreset === "lyrical" ||
+    cleanPreset === "heroic" ||
+    cleanPreset === "poetess" ||
+    cleanPreset === "xd"
+  ) {
     return cleanPreset;
   }
   const gender = detectPoetGender(poetName || "", "", "");
@@ -8191,11 +8205,24 @@ function resolveEffectivePoemPreset(requestedPreset, poetName, eraName) {
   return "majestic";
 }
 
-function resolvePoemVoiceConfig({ preset, poetName, eraName, customStyle }) {
+export function resolvePoemVoiceConfig({ preset, poetName, eraName, customStyle }) {
   const gender = detectPoetGender(poetName || "", "", "");
   const resolvedPreset = resolveEffectivePoemPreset(preset, poetName, eraName);
   const eraNorm = normalizeArabicTokenText(eraName || "");
   const nameNorm = normalizeArabicTokenText(poetName || "");
+
+  const cleanCustom = typeof customStyle === "string" ? customStyle.replace(/[\r\n]+/g, " ").trim().slice(0, 400) : "";
+
+  if (resolvedPreset === "xd") {
+    return {
+      gender,
+      resolvedPreset: "xd",
+      voiceName: "Charon",
+      voiceStylePrompt: cleanCustom
+        ? `Primary artistic direction: ${cleanCustom}. ${XD_MELODIC_STYLE_PROMPT}`
+        : XD_MELODIC_STYLE_PROMPT,
+    };
+  }
 
   let voiceName = "Charon";
   let baseStyle = "";
@@ -8241,7 +8268,6 @@ function resolvePoemVoiceConfig({ preset, poetName, eraName, customStyle }) {
     eraCue = "Evoke expressive modern Arab literary warmth and intimate human reflection.";
   }
 
-  const cleanCustom = typeof customStyle === "string" ? customStyle.replace(/[\r\n]+/g, " ").trim().slice(0, 400) : "";
   const voiceStylePrompt = cleanCustom
     ? `Primary artistic direction: ${cleanCustom}. ${baseStyle} ${eraCue}`
     : `${baseStyle} ${eraCue}`;
@@ -8300,14 +8326,17 @@ function extractRawPoemTextForTts(poem) {
   return { rawBody: "", layout };
 }
 
-function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs", resolvedPreset = "majestic" }) {
+export function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs", resolvedPreset = "majestic" }) {
   const cleanTitle = sanitizePoemHtmlForTts(title || "قصيدة").replace(/\n+/g, " ").trim() || "قصيدة";
   const cleanPoetName = sanitizePoemHtmlForTts(poetName || "شاعر عربي").replace(/\n+/g, " ").trim() || "شاعر عربي";
   const cleanBody = sanitizePoemHtmlForTts(rawBody || "");
   const gender = detectPoetGender(cleanPoetName, "", "");
+  const isXdSinging = resolvedPreset === "xd";
 
-  const opening =
-    gender === "f"
+  // In XD melodic singing mode, jump directly into pure sung verses with official angle-bracket tags only
+  const opening = isXdSinging
+    ? ""
+    : gender === "f"
       ? `${cleanTitle}.. <short pause> للشاعرة ${cleanPoetName}. <breath>`
       : `${cleanTitle}.. <short pause> للشاعر ${cleanPoetName}. <breath>`;
 
@@ -8346,7 +8375,7 @@ function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs
       }
       const v = verses[vIdx];
       const rendered = v.ajuz ? `${v.sadr} <short pause> ${v.ajuz}.` : `${v.sadr}.`;
-      if (keptVerses.length > 0 && totalChars + rendered.length + 12 > POEM_AUDIO_MAX_CHARS) {
+      if (keptVerses.length > 0 && totalChars + rendered.length + 14 > POEM_AUDIO_MAX_CHARS) {
         truncated = true;
         break;
       }
@@ -8354,14 +8383,24 @@ function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs
       totalChars += rendered.length + 1;
     }
 
-    const segments = [opening];
+    const segments = opening ? [opening] : [];
+    const xdReflectiveIdx = keptVerses.length >= 4 ? Math.floor(keptVerses.length / 2) : -1;
     for (let i = 0; i < keptVerses.length; i += 1) {
-      if (resolvedPreset === "lyrical" && keptVerses.length >= 6 && i === keptVerses.length - 1) {
-        segments.push("<sigh>");
+      if (isXdSinging) {
+        if (i === xdReflectiveIdx || (keptVerses.length >= 6 && i === keptVerses.length - 1)) {
+          segments.push("<sigh>");
+        }
+        const line = keptVerses[i];
+        const needsBreath = (i + 1) % 2 === 0 || (keptVerses.length <= 4 && i < keptVerses.length - 1);
+        segments.push(needsBreath && i < keptVerses.length - 1 ? `${line} <breath>` : line);
+      } else {
+        if (resolvedPreset === "lyrical" && keptVerses.length >= 6 && i === keptVerses.length - 1) {
+          segments.push("<sigh>");
+        }
+        const line = keptVerses[i];
+        const needsBreath = (i + 1) % 2 === 0 && i < keptVerses.length - 1;
+        segments.push(needsBreath ? `${line} <breath>` : line);
       }
-      const line = keptVerses[i];
-      const needsBreath = (i + 1) % 2 === 0 && i < keptVerses.length - 1;
-      segments.push(needsBreath ? `${line} <breath>` : line);
     }
 
     return {
@@ -8382,12 +8421,15 @@ function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs
     )
     .filter((block) => block.length > 0);
 
-  const outputBlocks = [opening];
+  const outputBlocks = opening ? [opening] : [];
   let lineCounter = 0;
 
   outer: for (let sIdx = 0; sIdx < rawStanzas.length; sIdx += 1) {
     const stanza = rawStanzas[sIdx];
     const stanzaLines = [];
+    if (isXdSinging && rawStanzas.length >= 3 && sIdx === Math.floor(rawStanzas.length / 2)) {
+      stanzaLines.push("<sigh>");
+    }
     for (let lIdx = 0; lIdx < stanza.length; lIdx += 1) {
       if (lineCounter >= POEM_AUDIO_MAX_VERSES * 2) {
         truncated = true;
@@ -8397,11 +8439,17 @@ function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs
       if (!/[.،؛؟!…]$/.test(lineText)) {
         lineText += lIdx === stanza.length - 1 ? "." : "،";
       }
-      const withPause = (lIdx + 1) % 2 === 0 && lIdx < stanza.length - 1
-        ? `${lineText} <short pause>`
-        : lineText;
+      const withPause = isXdSinging
+        ? lIdx < stanza.length - 1
+          ? (lIdx + 1) % 2 === 0
+            ? `${lineText} <breath>`
+            : `${lineText} <short pause>`
+          : lineText
+        : (lIdx + 1) % 2 === 0 && lIdx < stanza.length - 1
+          ? `${lineText} <short pause>`
+          : lineText;
 
-      if (lineCounter > 0 && totalChars + withPause.length + 12 > POEM_AUDIO_MAX_CHARS) {
+      if (lineCounter > 0 && totalChars + withPause.length + 14 > POEM_AUDIO_MAX_CHARS) {
         truncated = true;
         break outer;
       }
@@ -8516,7 +8564,7 @@ export function extractAudioBytesFromGeminiResponse(json) {
   return null;
 }
 
-async function callGeminiTtsWithFailover(env, payloadBuilder) {
+async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_AUDIO_MODELS) {
   const keys = getGeminiApiKeys(env);
   if (keys.length === 0) {
     const err = new Error("gemini_api_keys_missing");
@@ -8528,8 +8576,9 @@ async function callGeminiTtsWithFailover(env, payloadBuilder) {
   let lastStatus = 503;
   let lastDetail = "all_keys_exhausted";
   const attempts = [];
+  const modelsToTry = Array.isArray(modelList) && modelList.length > 0 ? modelList : POEM_AUDIO_MODELS;
 
-  for (const model of POEM_AUDIO_MODELS) {
+  for (const model of modelsToTry) {
     const startIdx = Math.floor(Math.random() * keys.length);
     const now = Date.now();
     const allInCooldown = keys.every((_, idx) => (geminiKeyCooldowns.get(`${model}:${idx}`) || 0) > now);
@@ -9475,6 +9524,22 @@ async function handleStudioWhisperTranscribe(request, env) {
   const groqKeys = getGroqApiKeys(env);
   let lastGroqError = null;
 
+  // Preserve uploaded chunk MIME/filename cleanly (compact MP3 or WAV fallback)
+  const rawName = typeof file.name === "string" ? file.name.trim().toLowerCase() : "";
+  const rawMime = typeof file.type === "string" ? file.type.trim().toLowerCase() : "";
+  let safeExt = "wav";
+  if (rawMime.includes("mpeg") || rawMime.includes("mp3") || rawName.endsWith(".mp3")) {
+    safeExt = "mp3";
+  } else if (rawMime.includes("wav") || rawName.endsWith(".wav")) {
+    safeExt = "wav";
+  } else {
+    const extMatch = /\.([a-z0-9]{2,5})$/.exec(rawName);
+    if (extMatch && ["mp3", "wav", "m4a", "ogg", "webm", "flac", "mp4"].includes(extMatch[1])) {
+      safeExt = extMatch[1];
+    }
+  }
+  const safeUploadFilename = `chunk.${safeExt}`;
+
   // 1. Primary: Groq Whisper (whisper-large-v3-turbo)
   if (providerPref !== "workers_ai" && groqKeys.length > 0) {
     const startIdx = studioGroqKeyCursor % groqKeys.length;
@@ -9484,7 +9549,7 @@ async function handleStudioWhisperTranscribe(request, env) {
       const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
       try {
         const groqForm = new FormData();
-        groqForm.append("file", file, "chunk.wav");
+        groqForm.append("file", file, safeUploadFilename);
         groqForm.append("model", "whisper-large-v3-turbo");
         groqForm.append("response_format", "verbose_json");
         groqForm.append("timestamp_granularities[]", "word");
@@ -9608,6 +9673,228 @@ async function handleStudioWhisperTranscribe(request, env) {
     0,
   );
 }
+
+/* ---------------- Stateless Txt to Audio Studio Proxy (POST /studio/tts) ---------------- */
+// Zero persistence: never writes user text or synthesized audio to R2, Hugging Face, KV, or Supabase.
+
+const STUDIO_TTS_OFFICIAL_VOICES = new Set([
+  "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
+  "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
+  "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird",
+  "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
+]);
+const STUDIO_TTS_CUSTOM_VOICE_RE = /^voice_[a-zA-Z0-9_-]{3,80}$/;
+const STUDIO_TTS_MAX_CHARS = 2400;
+const STUDIO_TTS_MAX_STYLE_CHARS = 600;
+const STUDIO_TTS_MAX_TURNS = 24;
+const STUDIO_TTS_MAX_SPEAKERS = 4;
+
+function sanitizeStudioVoiceName(rawVoice) {
+  if (typeof rawVoice !== "string") return "Charon";
+  const trimmed = rawVoice.trim();
+  if (STUDIO_TTS_OFFICIAL_VOICES.has(trimmed)) return trimmed;
+  if (STUDIO_TTS_CUSTOM_VOICE_RE.test(trimmed)) return trimmed;
+  return "Charon";
+}
+
+function sanitizeStudioStylePrompt(rawStyle) {
+  if (typeof rawStyle !== "string") return "";
+  return rawStyle.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, STUDIO_TTS_MAX_STYLE_CHARS);
+}
+
+export function buildStudioTtsRequestPayload({ model, mode, voice, style, text, speakers, turns }) {
+  const safeModel = POEM_AUDIO_MODELS.includes(model) ? model : "gemini-3.8-flash-tts";
+  const safeMode = mode === "multi" ? "multi" : "single";
+  const cleanGlobalStyle = sanitizeStudioStylePrompt(style);
+
+  if (safeMode === "multi") {
+    const cleanSpeakers = Array.isArray(speakers)
+      ? speakers
+          .slice(0, STUDIO_TTS_MAX_SPEAKERS)
+          .map((s, idx) => {
+            const rawName = typeof s?.speaker === "string" ? s.speaker : typeof s?.name === "string" ? s.name : "";
+            return {
+              speaker: rawName.replace(/[\r\n]+/g, " ").trim().slice(0, 48) || `Speaker ${idx + 1}`,
+              voice: sanitizeStudioVoiceName(s?.voice),
+            };
+          })
+      : [];
+
+    const validSpeakers =
+      cleanSpeakers.length >= 2
+        ? cleanSpeakers
+        : [
+            { speaker: "Speaker 1", voice: "Charon" },
+            { speaker: "Speaker 2", voice: "Kore" },
+          ];
+
+    const speakerNames = new Set(validSpeakers.map((s) => s.speaker));
+    const defaultSpeaker = validSpeakers[0].speaker;
+
+    const cleanTurns = Array.isArray(turns)
+      ? turns
+          .slice(0, STUDIO_TTS_MAX_TURNS)
+          .map((t) => {
+            const turnText = typeof t?.text === "string" ? t.text.replace(/\r\n?/g, "\n").trim() : "";
+            const rawSpk = typeof t?.speaker === "string" ? t.speaker.replace(/[\r\n]+/g, " ").trim().slice(0, 48) : "";
+            const speaker = speakerNames.has(rawSpk) ? rawSpk : defaultSpeaker;
+            const turnStyle = sanitizeStudioStylePrompt(t?.style) || cleanGlobalStyle;
+            return { speaker, style: turnStyle, text: turnText };
+          })
+          .filter((t) => t.text.length > 0)
+      : [];
+
+    return {
+      model: safeModel,
+      input: [
+        {
+          type: "user_input",
+          content: cleanTurns.map((turn) => ({
+            type: "text",
+            text: turn.text,
+            annotations: [
+              {
+                type: "speech_metadata",
+                speaker: turn.speaker,
+                ...(turn.style ? { style: turn.style } : {}),
+              },
+            ],
+          })),
+        },
+      ],
+      response_format: {
+        type: "audio",
+      },
+      generation_config: {
+        speech_config: validSpeakers,
+      },
+    };
+  }
+
+  const cleanVoice = sanitizeStudioVoiceName(voice);
+  const cleanText = typeof text === "string" ? text.replace(/\r\n?/g, "\n").trim() : "";
+
+  return {
+    model: safeModel,
+    input: [
+      {
+        type: "user_input",
+        content: [
+          {
+            type: "text",
+            text: cleanText,
+            ...(cleanGlobalStyle
+              ? {
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: cleanGlobalStyle,
+                    },
+                  ],
+                }
+              : {}),
+          },
+        ],
+      },
+    ],
+    response_format: {
+      type: "audio",
+    },
+    generation_config: {
+      speech_config: [{ voice: cleanVoice }],
+    },
+  };
+}
+
+async function handleStudioTtsSynthesize(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  if (!body || typeof body !== "object") {
+    return jsonResponse({ error: "invalid_payload" }, 400, 0);
+  }
+
+  const requestedModel = POEM_AUDIO_MODELS.includes(body.model) ? body.model : "gemini-3.8-flash-tts";
+  const mode = body.mode === "multi" ? "multi" : "single";
+
+  let totalTextChars = 0;
+  if (mode === "multi") {
+    if (!Array.isArray(body.turns) || body.turns.length === 0) {
+      return jsonResponse({ error: "missing_turns", detail: "At least one dialogue turn is required." }, 400, 0);
+    }
+    for (const t of body.turns.slice(0, STUDIO_TTS_MAX_TURNS)) {
+      if (t && typeof t.text === "string") {
+        totalTextChars += t.text.trim().length;
+      }
+    }
+  } else {
+    const rawText = typeof body.text === "string" ? body.text.trim() : "";
+    totalTextChars = rawText.length;
+  }
+
+  if (totalTextChars === 0) {
+    return jsonResponse({ error: "empty_text", detail: "Text cannot be empty." }, 400, 0);
+  }
+  if (totalTextChars > STUDIO_TTS_MAX_CHARS) {
+    return jsonResponse(
+      {
+        error: "text_too_long",
+        maxChars: STUDIO_TTS_MAX_CHARS,
+        detail: `Single request limit is ${STUDIO_TTS_MAX_CHARS} characters.`,
+      },
+      413,
+      0,
+    );
+  }
+
+  const orderedModels = [
+    requestedModel,
+    ...POEM_AUDIO_MODELS.filter((m) => m !== requestedModel),
+  ];
+
+  try {
+    const { bytes, model: usedModel } = await callGeminiTtsWithFailover(
+      env,
+      (activeModel) =>
+        buildStudioTtsRequestPayload({
+          model: activeModel,
+          mode,
+          voice: body.voice,
+          style: body.style,
+          text: body.text,
+          speakers: body.speakers,
+          turns: body.turns,
+        }),
+      orderedModels,
+    );
+
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "audio/wav",
+        "Content-Length": String(bytes.byteLength),
+        "Cache-Control": "no-store",
+        "X-TTS-Model": usedModel,
+      },
+    });
+  } catch (err) {
+    const status = err && typeof err.status === "number" ? err.status : 503;
+    return jsonResponse(
+      {
+        error: status === 429 ? "tts_rate_limited" : "tts_generation_failed",
+        detail: sanitizeErrorSnippet((err && err.message) || err) || "tts_unavailable",
+      },
+      status,
+      0,
+    );
+  }
+}
+
 
 
 
