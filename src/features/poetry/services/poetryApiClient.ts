@@ -996,7 +996,7 @@ const VALID_POEM_PROVIDERS = new Set<PoemProviderName>([
   'admin',
 ]);
 
-const VALID_POEM_CACHE_TIERS = new Set<PoemCacheTier>(['r2', 'edge', 'live']);
+const VALID_POEM_CACHE_TIERS = new Set<PoemCacheTier>(['r2', 'edge', 'hf', 'live']);
 
 function extractCachedAudioPresets(raw: unknown): string[] {
   const root = asRecord(raw);
@@ -1783,15 +1783,31 @@ export interface PoemAudioFetchResult {
   preset: ResolvedPoemAudioPreset;
 }
 
+export interface PoemAudioDiagnosticAttempt {
+  model: string;
+  status: number;
+  snippet?: string;
+}
+
 export class PoemAudioError extends Error {
   status: number;
   code: string;
+  detail?: string;
+  attempts?: PoemAudioDiagnosticAttempt[];
 
-  constructor(message: string, status: number, code: string) {
+  constructor(
+    message: string,
+    status: number,
+    code: string,
+    detail?: string,
+    attempts?: PoemAudioDiagnosticAttempt[],
+  ) {
     super(message);
     this.name = 'PoemAudioError';
     this.status = status;
     this.code = code;
+    this.detail = detail;
+    this.attempts = attempts;
   }
 }
 
@@ -1882,6 +1898,7 @@ export async function fetchPoemAudioRecitation(params: {
   excerpt?: string;
   download?: boolean;
   cacheBust?: number;
+  adminEmail?: string;
   signal?: AbortSignal;
 }): Promise<PoemAudioFetchResult> {
   const url = buildPoemAudioUrl({
@@ -1895,20 +1912,47 @@ export async function fetchPoemAudioRecitation(params: {
     cacheBust: params.cacheBust,
   });
 
+  const headers: Record<string, string> = {};
+  if (params.adminEmail?.trim()) {
+    headers['X-NL-Admin-Email'] = params.adminEmail.trim();
+  }
+
   const res = await fetch(url, {
     method: 'GET',
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
     signal: params.signal,
   });
 
   if (!res.ok) {
     let code = 'audio_failed';
+    let detail: string | undefined;
+    let attempts: PoemAudioDiagnosticAttempt[] | undefined;
     try {
-      const errJson = (await res.json()) as { error?: string };
+      const errJson = (await res.json()) as {
+        error?: string;
+        detail?: string;
+        attempts?: PoemAudioDiagnosticAttempt[];
+      };
       if (errJson?.error) code = errJson.error;
+      if (typeof errJson?.detail === 'string' && errJson.detail.trim()) {
+        detail = errJson.detail.trim();
+      }
+      if (Array.isArray(errJson?.attempts)) {
+        attempts = errJson.attempts.filter(
+          (a): a is PoemAudioDiagnosticAttempt =>
+            Boolean(a) && typeof a.model === 'string' && typeof a.status === 'number',
+        );
+      }
     } catch {
       // Non-JSON error response
     }
-    throw new PoemAudioError(`Poem audio request failed (${res.status})`, res.status, code);
+    throw new PoemAudioError(
+      `Poem audio request failed (${res.status})`,
+      res.status,
+      code,
+      detail,
+      attempts,
+    );
   }
 
   const blob = await res.blob();
@@ -1917,9 +1961,11 @@ export async function fetchPoemAudioRecitation(params: {
   }
 
   const resolvedHeader = (res.headers.get('X-Audio-Preset') || params.preset) as ResolvedPoemAudioPreset;
+  const isTruncated =
+    res.headers.get('X-Audio-Truncated') === 'true' || res.headers.get('X-Poem-Truncated') === 'true';
   return {
     blob,
-    truncated: res.headers.get('X-Poem-Truncated') === 'true',
+    truncated: isTruncated,
     model: res.headers.get('X-Audio-Model'),
     cacheStatus: res.headers.get('X-Audio-Cache'),
     preset: resolvedHeader,
@@ -1927,7 +1973,7 @@ export async function fetchPoemAudioRecitation(params: {
 }
 
 /**
- * Admin-only: regenerates the poem recitation via Gemini 3.8 TTS and overwrites Cloudflare R2 & Edge Cache.
+ * Admin-only: regenerates the poem recitation via Gemini 3.8 TTS and overwrites Cloudflare R2, HF Archive & Edge Cache.
  */
 export async function regeneratePoemAudio(params: {
   poemId: string;
@@ -1961,13 +2007,34 @@ export async function regeneratePoemAudio(params: {
 
   if (!res.ok) {
     let code = 'regenerate_failed';
+    let detail: string | undefined;
+    let attempts: PoemAudioDiagnosticAttempt[] | undefined;
     try {
-      const errJson = (await res.json()) as { error?: string };
+      const errJson = (await res.json()) as {
+        error?: string;
+        detail?: string;
+        attempts?: PoemAudioDiagnosticAttempt[];
+      };
       if (errJson?.error) code = errJson.error;
+      if (typeof errJson?.detail === 'string' && errJson.detail.trim()) {
+        detail = errJson.detail.trim();
+      }
+      if (Array.isArray(errJson?.attempts)) {
+        attempts = errJson.attempts.filter(
+          (a): a is PoemAudioDiagnosticAttempt =>
+            Boolean(a) && typeof a.model === 'string' && typeof a.status === 'number',
+        );
+      }
     } catch {
       // Non-JSON error response
     }
-    throw new PoemAudioError(`Admin regenerate failed (${res.status})`, res.status, code);
+    throw new PoemAudioError(
+      `Admin regenerate failed (${res.status})`,
+      res.status,
+      code,
+      detail,
+      attempts,
+    );
   }
 
   const blob = await res.blob();
@@ -1976,9 +2043,11 @@ export async function regeneratePoemAudio(params: {
   }
 
   const resolvedHeader = (res.headers.get('X-Audio-Preset') || params.preset) as ResolvedPoemAudioPreset;
+  const isTruncated =
+    res.headers.get('X-Audio-Truncated') === 'true' || res.headers.get('X-Poem-Truncated') === 'true';
   return {
     blob,
-    truncated: res.headers.get('X-Poem-Truncated') === 'true',
+    truncated: isTruncated,
     model: res.headers.get('X-Audio-Model'),
     cacheStatus: res.headers.get('X-Audio-Cache'),
     preset: resolvedHeader,

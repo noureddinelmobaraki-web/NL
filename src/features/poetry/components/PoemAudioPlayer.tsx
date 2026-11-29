@@ -101,7 +101,15 @@ function triggerWavDownload(blob: Blob, poetName: string | undefined, title: str
 
 function describeAdminAudioDiagnostic(err: unknown): string {
   if (err instanceof PoemAudioError) {
-    return `HTTP ${err.status} (${err.code}): ${err.message}`;
+    const base = `HTTP ${err.status} (${err.code})${err.detail ? ` — ${err.detail}` : ''}`;
+    if (Array.isArray(err.attempts) && err.attempts.length > 0) {
+      const summary = err.attempts
+        .slice(0, 4)
+        .map((a) => `${a.model} [${a.status}]${a.snippet ? `: ${a.snippet}` : ''}`)
+        .join(' | ');
+      return `${base} :: ${summary}`;
+    }
+    return base;
   }
   if (err instanceof Error && err.message) {
     return err.message;
@@ -290,6 +298,7 @@ export function PoemAudioPlayer({
           title,
           excerpt,
           cacheBust: options?.cacheBust,
+          adminEmail: canAdmin ? user?.email : undefined,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -309,7 +318,7 @@ export function PoemAudioPlayer({
         setErrorMessage(describeAdminAudioDiagnostic(err));
       }
     },
-    [disabled, poemId, poetName, eraName, title, excerpt, attachBlobAndPlay, onAudioPresetCached],
+    [disabled, poemId, poetName, eraName, title, excerpt, canAdmin, user?.email, attachBlobAndPlay, onAudioPresetCached],
   );
 
   const handlePresetClick = (nextPreset: ResolvedPoemAudioPreset) => {
@@ -406,6 +415,7 @@ export function PoemAudioPlayer({
         title,
         excerpt,
         download: true,
+        adminEmail: canAdmin ? user?.email : undefined,
       });
       blobCacheRef.current.set(preset, {
         blob: result.blob,
@@ -457,7 +467,7 @@ export function PoemAudioPlayer({
       await attachBlobAndPlay(result.blob, preset, result.truncated, true);
       setAdminFeedback({
         kind: 'success',
-        text: 'تمت إعادة توليد الإلقاء وتحديث ذاكرة R2 بنجاح.',
+        text: 'تمت إعادة توليد الإلقاء وتحديث الأرشيف الدائم بنجاح.',
       });
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -559,7 +569,7 @@ export function PoemAudioPlayer({
           <span>الإلقاء الصوتي للقصيدة</span>
           {truncated && phase === 'ready' && (
             <span className="text-[11px] font-normal text-amber-200/75 bg-amber-400/10 border border-amber-300/20 rounded-lg px-2 py-0.5">
-              أول 55 بيتاً
+              أول 26 بيتاً
             </span>
           )}
         </div>

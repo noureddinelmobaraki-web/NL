@@ -56,7 +56,7 @@ export type PoemProviderName =
   | 'wikisource'
   | 'admin';
 
-export type PoemCacheTier = 'r2' | 'edge' | 'live';
+export type PoemCacheTier = 'r2' | 'edge' | 'hf' | 'live';
 
 export interface PoemResolutionMeta {
   provider: PoemProviderName;
