@@ -95,6 +95,9 @@ export default {
       if (path === "/poetry/quote-of-day") {
         return await withCache(request, env, ctx, 86400, () => handlePoetryQuoteOfDay(env));
       }
+      if (path === "/poetry/clean-verses-pool") {
+        return await withCache(request, env, ctx, 86400, () => handlePoetryCleanVersesPool(env));
+      }
       if (path === "/poetry/wiki-poet") {
         return await withCache(request, env, ctx, 2592000, () => handleWikiPoetSummary(reqUrl));
       }
@@ -3411,6 +3414,203 @@ async function handlePoetryQuoteOfDay(env) {
   }
   const data = await res.json();
   return jsonResponse(data, 200);
+}
+
+function cleanHemistichLine(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, "&")
+    .replace(/&laquo;/gi, "«")
+    .replace(/&raquo;/gi, "»")
+    .replace(/[ \t\u00A0]+/g, " ")
+    .trim();
+}
+
+function extractPoemHemistichLines(poem) {
+  if (!poem || typeof poem !== "object") return [];
+  const rawBody =
+    (typeof poem.text === "string" && poem.text) ||
+    (typeof poem.content === "string" && poem.content) ||
+    (typeof poem.body === "string" && poem.body) ||
+    (typeof poem.poem_text === "string" && poem.poem_text) ||
+    (typeof poem.full_text === "string" && poem.full_text) ||
+    "";
+
+  if (rawBody) {
+    const normalized = rawBody
+      .replace(/\r\n?/g, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li)>/gi, "\n");
+    const lines = normalized
+      .split("\n")
+      .map(cleanHemistichLine)
+      .filter(Boolean);
+    if (lines.length >= 2) return lines;
+  }
+
+  if (Array.isArray(poem.verses)) {
+    const lines = [];
+    for (const v of poem.verses) {
+      if (typeof v === "string") {
+        const cleaned = cleanHemistichLine(v);
+        if (cleaned) lines.push(cleaned);
+      } else if (v && typeof v === "object") {
+        const first = cleanHemistichLine(v.first || v.sadr || v.right || v.hemistich_1 || v.text || "");
+        const second = cleanHemistichLine(v.second || v.ajuz || v.left || v.hemistich_2 || "");
+        if (first) lines.push(first);
+        if (second) lines.push(second);
+      }
+    }
+    if (lines.length >= 2) return lines;
+  }
+
+  if (Array.isArray(poem.lines)) {
+    return poem.lines.map(cleanHemistichLine).filter(Boolean);
+  }
+
+  return [];
+}
+
+async function handlePoetryCleanVersesPool(env) {
+  if (!env || !env.ALDIWAN_KEY) {
+    return jsonResponse({ error: "aldiwan_key_missing" }, 503);
+  }
+
+  const headers = {
+    Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+    Accept: "application/json",
+    "User-Agent": UA,
+  };
+
+  const now = new Date();
+  const startOfYear = Date.UTC(now.getUTCFullYear(), 0, 0);
+  const dayOfYear = Math.max(1, Math.floor((now.getTime() - startOfYear) / 86400000));
+  const page = (dayOfYear % 20) + 1;
+
+  const listRes = await fetch(
+    `${ALDIWAN_API_BASE}/poems?per_page=12&page=${page}`,
+    { headers },
+  );
+  if (!listRes.ok) {
+    return jsonResponse(
+      { error: "aldiwan_upstream_error", status: listRes.status },
+      listRes.status >= 500 ? 502 : listRes.status,
+    );
+  }
+
+  const listJson = await listRes.json();
+  const rawList = Array.isArray(listJson)
+    ? listJson
+    : Array.isArray(listJson?.data)
+      ? listJson.data
+      : Array.isArray(listJson?.poems)
+        ? listJson.poems
+        : Array.isArray(listJson?.data?.data)
+          ? listJson.data.data
+          : [];
+
+  // Prefer classical hemistich poems with distinct poets when available
+  const candidates = rawList.filter((p) => p && (typeof p.id === "number" || typeof p.id === "string"));
+  const hemistichFirst = [
+    ...candidates.filter((p) => String(p.display_layout || "").toLowerCase() === "hemistichs"),
+    ...candidates.filter((p) => String(p.display_layout || "").toLowerCase() !== "hemistichs"),
+  ];
+
+  const picked = [];
+  const usedPoets = new Set();
+  for (const p of hemistichFirst) {
+    if (picked.length >= 4) break;
+    const poetKey = String(p?.poet?.id || p?.poet_id || p?.poet?.name || p?.poet_name || p.id);
+    if (!usedPoets.has(poetKey)) {
+      usedPoets.add(poetKey);
+      picked.push(p);
+    }
+  }
+  for (const p of hemistichFirst) {
+    if (picked.length >= 4) break;
+    if (!picked.includes(p)) picked.push(p);
+  }
+
+  const detailResults = await Promise.allSettled(
+    picked.map(async (meta) => {
+      const id = encodeURIComponent(String(meta.id));
+      const res = await fetch(`${ALDIWAN_API_BASE}/poems/${id}`, { headers });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const poem = (json && typeof json === "object" && (json.data || json.poem)) || json;
+      return { meta, poem };
+    }),
+  );
+
+  const perPoemBuckets = [];
+  const seenTexts = new Set();
+
+  for (const settled of detailResults) {
+    if (settled.status !== "fulfilled" || !settled.value || !settled.value.poem) continue;
+    const { meta, poem } = settled.value;
+    const layout = String(poem.display_layout || meta.display_layout || "").toLowerCase();
+    const lines = extractPoemHemistichLines(poem);
+    if (lines.length < 2) continue;
+    if (layout && layout !== "hemistichs" && lines.length < 4) continue;
+
+    const poetObj = poem.poet || poem.author || meta.poet || meta.author || null;
+    const poetName =
+      cleanHemistichLine(
+        (poetObj && (poetObj.name || poetObj.full_name)) ||
+          poem.poet_name ||
+          poem.author_name ||
+          meta.poet_name ||
+          meta.author_name ||
+          "",
+      ) || "شاعر عربي";
+    const poetId = String((poetObj && poetObj.id) || poem.poet_id || meta.poet_id || "") || undefined;
+    const poemId = String(poem.id || meta.id || "") || undefined;
+    const poemTitle =
+      cleanHemistichLine(poem.title || poem.name || meta.title || meta.name || "") || undefined;
+
+    const bucket = [];
+    for (let k = 0; k + 1 < lines.length; k += 2) {
+      const first = lines[k];
+      const second = lines[k + 1];
+      if (!first || !second) continue;
+      if (first.length < 8 || second.length < 8) continue;
+      if (first.length > 90 || second.length > 90) continue;
+      const couplet = `${first}\n${second}`;
+      if (couplet.length < 24 || couplet.length > 170) continue;
+      const dedupeKey = couplet.replace(/[\u064B-\u065F\u0670\u0640\s]+/g, "");
+      if (seenTexts.has(dedupeKey)) continue;
+      seenTexts.add(dedupeKey);
+      bucket.push({
+        id: `poem-${poemId || "x"}-b${Math.floor(k / 2)}`,
+        text: couplet,
+        poetName,
+        poetId,
+        poemId,
+        poemTitle,
+      });
+    }
+    if (bucket.length > 0) perPoemBuckets.push(bucket);
+  }
+
+  // Round-robin across the 4 poems up to 60 couplets so poets are evenly represented
+  const items = [];
+  let round = 0;
+  while (items.length < 60) {
+    let addedInRound = false;
+    for (const bucket of perPoemBuckets) {
+      if (round < bucket.length && items.length < 60) {
+        items.push(bucket[round]);
+        addedInRound = true;
+      }
+    }
+    if (!addedInRound) break;
+    round += 1;
+  }
+
+  return jsonResponse({ data: items }, 200);
 }
 
 async function handleAldiwanProxy(reqUrl, path, env) {

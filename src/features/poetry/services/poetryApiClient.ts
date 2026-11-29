@@ -23,9 +23,9 @@ import type {
 export const POETRY_API_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev/poetry';
 
 const MEMORY_CACHE_TTL_MS = 15 * 60 * 1000;
-const QUOTE_STORAGE_PREFIX = 'nl:poetry:quote-of-day:';
-const QUOTES_POOL_STORAGE_PREFIX = 'nl:poetry:quotes-pool:';
-const VERSE_BAG_STORAGE_KEY = 'nl:poetry:verse-bag-v1';
+const QUOTE_STORAGE_PREFIX = 'nl:poetry:quote-of-day-v2:';
+const QUOTES_POOL_STORAGE_PREFIX = 'nl:poetry:quotes-pool-v2:';
+const VERSE_BAG_STORAGE_KEY = 'nl:poetry:verse-bag-v2';
 const POEM_STORAGE_PREFIX = 'nl:poetry:poem:';
 
 export const FALLBACK_DAILY_VERSE: PoetryQuote = {
@@ -94,6 +94,76 @@ export const CURATED_CLASSICAL_VERSES: readonly PoetryQuote[] = [
 ];
 
 const ARABIC_TASHKEEL_RE = /[\u064B-\u065F\u0670]/g;
+const AR_LETTER = '[\\u0621-\\u064A\\u0671]';
+const AR_MARKS = '[\\u064B-\\u065F\\u0670]*';
+const AR_DIACRITIC_AND_TATWEEL_RE = /[\u064B-\u065F\u0670\u0640]/g;
+const DEFINITE_PREFIX_SET = new Set(['ال', 'وال', 'فال', 'بال', 'كال', 'لل']);
+
+const FATHATAN_WITH_TRAILER_RE = new RegExp(`(\\u064B[\\u0627\\u0649])(?=${AR_LETTER})`, 'g');
+const ALIF_FATHATAN_BOUNDARY_RE = new RegExp(`(\\u0627\\u064B)(?=${AR_LETTER})`, 'g');
+const FATHATAN_BARE_BOUNDARY_RE = new RegExp(`(\\u064B)(?=(?![\\u0627\\u0649])${AR_LETTER})`, 'g');
+const DAMMATAN_KASRATAN_BOUNDARY_RE = new RegExp(`([\\u064C\\u064D])(?=${AR_LETTER})`, 'g');
+const TAA_MARBUTA_BOUNDARY_RE = new RegExp(`(\\u0629${AR_MARKS})(?=${AR_LETTER})`, 'g');
+const ALIF_MAKSURA_BOUNDARY_RE = new RegExp(`(\\u0649${AR_MARKS})(?=${AR_LETTER})`, 'g');
+const HAMZA_BELOW_ALIF_BOUNDARY_RE = new RegExp(`((?:${AR_LETTER}${AR_MARKS}){2,})(?=\\u0625)`, 'g');
+
+/**
+ * Zero-false-positive boundary repair for classical vocalized Arabic text
+ * where adjacent hemistichs were flattened without whitespace:
+ * - Tanween (ً ٌ ٍ, including silent Alif/Alif-Maksura in either Unicode order) can only terminate a word.
+ * - Taa Marbuta (ة) can only terminate a word.
+ * - Alif Maksura (ى) can only terminate a word.
+ * - Hamza-below-Alif (إ) after >=2 stem letters (excluding ال/وال/فال/بال/كال/لل) starts a new word.
+ */
+export function repairGluedArabicBoundaries(text: string): string {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(FATHATAN_WITH_TRAILER_RE, '$1 ')
+    .replace(ALIF_FATHATAN_BOUNDARY_RE, '$1 ')
+    .replace(FATHATAN_BARE_BOUNDARY_RE, '$1 ')
+    .replace(DAMMATAN_KASRATAN_BOUNDARY_RE, '$1 ')
+    .replace(TAA_MARBUTA_BOUNDARY_RE, '$1 ')
+    .replace(ALIF_MAKSURA_BOUNDARY_RE, '$1 ')
+    .replace(HAMZA_BELOW_ALIF_BOUNDARY_RE, (match: string, stem: string) => {
+      const bare = stem.replace(AR_DIACRITIC_AND_TATWEEL_RE, '');
+      if (DEFINITE_PREFIX_SET.has(bare)) return match;
+      return `${stem} `;
+    });
+}
+
+/**
+ * Strict glued-word guard for Arabic poetic quotes:
+ * - Rejects any single Arabic token longer than 10 base letters (after stripping diacritics/tatweel).
+ * - Rejects word-initial أ/آ glued after >= 3 stem letters (unless prefixed with ال/وال/فال/بال/كال/لل).
+ * - Rejects long single-line vocalized quotes (> 55 base chars without `\n`) which indicate flattened hemistichs.
+ */
+export function hasSuspiciousArabicGluing(text: string): boolean {
+  if (!text || typeof text !== 'string') return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+
+  const clean = trimmed.replace(AR_DIACRITIC_AND_TATWEEL_RE, '');
+  if (clean.length > 55 && !trimmed.includes('\n')) {
+    return true;
+  }
+
+  const tokens = clean.split(/[\s.,،؛:!؟«»"'()[\]{}\-–—/\\*]+/).filter(Boolean);
+  for (const token of tokens) {
+    const arabicSegments = token.match(/[\u0621-\u064A\u0671]+/g);
+    if (!arabicSegments) continue;
+    for (const seg of arabicSegments) {
+      if (seg.length > 10) return true;
+      if (
+        /^[\u0621-\u064A\u0671]{3,}[أآ]/.test(seg) &&
+        !/^(?:ال|وال|فال|بال|كال|لل)[أآ]/.test(seg)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -122,7 +192,7 @@ function decodeHtmlEntities(input: string): string {
  * HTML-safe Arabic verse sanitizer:
  * - Converts `<br>` and block-tag boundaries into clean line breaks BEFORE stripping tags.
  * - Replaces any remaining tags with a single space so adjacent hemistichs never glue together.
- * - Decodes HTML entities and normalizes whitespace per line while preserving verse breaks.
+ * - Decodes HTML entities, repairs deterministic Arabic word boundaries, and normalizes whitespace.
  */
 export function sanitizeArabicVerseText(raw: string): string {
   if (!raw || typeof raw !== 'string') return '';
@@ -137,7 +207,7 @@ export function sanitizeArabicVerseText(raw: string): string {
     .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ');
 
-  s = decodeHtmlEntities(s);
+  s = repairGluedArabicBoundaries(decodeHtmlEntities(s));
 
   return s
     .split('\n')
@@ -155,18 +225,11 @@ export function isCleanArabicQuote(quote: PoetryQuote | null | undefined): boole
   }
   const text = quote.text.trim();
   if (text.length < 12 || text.length > 260) return false;
+  if (hasSuspiciousArabicGluing(text)) return false;
 
-  const withoutDiacritics = text.replace(ARABIC_TASHKEEL_RE, '').replace(/\u0640/g, '');
+  const withoutDiacritics = text.replace(AR_DIACRITIC_AND_TATWEEL_RE, '');
   const tokens = withoutDiacritics.split(/[\s.,،؛:!؟«»"'()[\]{}\-–—/\\*]+/).filter(Boolean);
   if (tokens.length < 2) return false;
-
-  for (const token of tokens) {
-    const arabicSegments = token.match(/[\u0621-\u064A\u0671]+/g);
-    if (!arabicSegments) continue;
-    for (const seg of arabicSegments) {
-      if (seg.length > 12) return false;
-    }
-  }
 
   return true;
 }
@@ -363,6 +426,7 @@ export function normalizeQuotePayload(payload: unknown): PoetryQuote | null {
       pickStr(
         authorObj?.name,
         authorObj?.full_name,
+        inner.poetName,
         inner.poet_name,
         inner.author_name,
         typeof inner.author === 'string' ? inner.author : '',
@@ -371,9 +435,9 @@ export function normalizeQuotePayload(payload: unknown): PoetryQuote | null {
     ) || 'شاعر عربي';
 
   const id = pickId(inner.id);
-  const poetId = pickId(authorObj?.id, inner.poet_id, inner.author_id);
-  const poemId = pickId(poemObj?.id, inner.poem_id);
-  const poemTitle = pickStr(poemObj?.title, inner.poem_title);
+  const poetId = pickId(authorObj?.id, inner.poetId, inner.poet_id, inner.author_id);
+  const poemId = pickId(poemObj?.id, inner.poemId, inner.poem_id);
+  const poemTitle = pickStr(poemObj?.title, inner.poemTitle, inner.poem_title);
 
   return {
     id: id || undefined,
@@ -514,6 +578,17 @@ export async function fetchQuoteOfDay(signal?: AbortSignal): Promise<PoetryQuote
     }
   }
 
+  // Prefer the clean 2-hemistich couplets pool first so daily verses never contain glued words
+  try {
+    const pool = await fetchCleanQuotesPool(signal);
+    if (pool.length > 0 && isCleanArabicQuote(pool[0])) {
+      writeSessionJson(storageKey, pool[0]);
+      return pool[0];
+    }
+  } catch {
+    // Fall through to /quote-of-day check and classical fallback
+  }
+
   try {
     const raw = await fetchCachedJson<unknown>(
       `quote-of-day:${getTodayKey()}`,
@@ -541,55 +616,83 @@ function dedupeCleanQuotes(items: PoetryQuote[]): PoetryQuote[] {
   const seen = new Set<string>();
   const out: PoetryQuote[] = [];
   for (const item of items) {
-    if (!isCleanArabicQuote(item)) continue;
-    const key = getQuoteBagKey(item);
-    const textNorm = item.text.replace(ARABIC_TASHKEEL_RE, '').replace(/\s+/g, ' ').trim();
+    const repaired: PoetryQuote = {
+      ...item,
+      text: sanitizeArabicVerseText(item.text),
+      poetName: sanitizeArabicVerseText(item.poetName) || item.poetName,
+    };
+    if (!isCleanArabicQuote(repaired)) continue;
+    const key = getQuoteBagKey(repaired);
+    const textNorm = repaired.text.replace(ARABIC_TASHKEEL_RE, '').replace(/\s+/g, ' ').trim();
     if (seen.has(key) || seen.has(textNorm)) continue;
     seen.add(key);
     seen.add(textNorm);
-    out.push(item);
+    out.push(repaired);
   }
   return out;
 }
 
 /**
- * Fetches a fast daily-cached pool of up to 50 clean AlDiwan quotes merged with
- * 12 curated vowelized classical verses so shuffle clicks execute with 0ms latency.
+ * Fetches a fast daily-cached pool of clean, properly spaced Arabic couplets:
+ * 1. Primary source: `/poetry/clean-verses-pool` (real `\n`-separated hemistichs from full poems).
+ * 2. Secondary supplement/fallback: `/poetry/quotes?per_page=50&page=1` repaired and strictly
+ *    filtered through `repairGluedArabicBoundaries` + `!hasSuspiciousArabicGluing`.
+ * 3. Always merged with 12 curated vocalized classical verses so shuffle clicks execute in 0ms.
  */
 export async function fetchCleanQuotesPool(signal?: AbortSignal): Promise<PoetryQuote[]> {
   const todayKey = getTodayKey();
   const storageKey = `${QUOTES_POOL_STORAGE_PREFIX}${todayKey}`;
 
-  const mem = getCachedMemory<PoetryQuote[]>(`clean-quotes-pool:${todayKey}`);
+  const mem = getCachedMemory<PoetryQuote[]>(`clean-quotes-pool-v2:${todayKey}`);
   if (mem && mem.length > 0) return mem;
 
   const stored = readSessionJson<PoetryQuote[]>(storageKey);
   if (Array.isArray(stored) && stored.length >= CURATED_CLASSICAL_VERSES.length) {
     const validated = dedupeCleanQuotes(stored);
     if (validated.length >= CURATED_CLASSICAL_VERSES.length) {
-      setCachedMemory(`clean-quotes-pool:${todayKey}`, validated);
+      setCachedMemory(`clean-quotes-pool-v2:${todayKey}`, validated);
       return validated;
     }
   }
 
-  let remoteQuotes: PoetryQuote[] = [];
+  let cleanCouplets: PoetryQuote[] = [];
   try {
-    const raw = await fetchCachedJson<unknown>(
-      `quotes-pool-raw:${todayKey}`,
-      `${POETRY_API_BASE}/quotes?per_page=50&page=1`,
+    const rawPool = await fetchCachedJson<unknown>(
+      `clean-verses-pool-raw:${todayKey}`,
+      `${POETRY_API_BASE}/clean-verses-pool`,
       signal,
     );
-    remoteQuotes = extractArray(raw, ['data', 'quotes', 'items'])
+    cleanCouplets = extractArray(rawPool, ['data', 'items', 'verses'])
       .map(normalizeQuotePayload)
       .filter((q): q is PoetryQuote => q !== null && isCleanArabicQuote(q));
   } catch {
-    // Graceful fallback to curated classical pool
+    // Fall back gracefully to secondary /quotes endpoint + curated verses
   }
 
-  const merged = dedupeCleanQuotes([...remoteQuotes, ...CURATED_CLASSICAL_VERSES]);
+  let secondaryQuotes: PoetryQuote[] = [];
+  if (cleanCouplets.length < 24) {
+    try {
+      const rawQuotes = await fetchCachedJson<unknown>(
+        `quotes-pool-raw-v2:${todayKey}`,
+        `${POETRY_API_BASE}/quotes?per_page=50&page=1`,
+        signal,
+      );
+      secondaryQuotes = extractArray(rawQuotes, ['data', 'quotes', 'items'])
+        .map(normalizeQuotePayload)
+        .filter((q): q is PoetryQuote => q !== null && isCleanArabicQuote(q));
+    } catch {
+      // Graceful fallback to curated classical pool
+    }
+  }
+
+  const merged = dedupeCleanQuotes([
+    ...cleanCouplets,
+    ...secondaryQuotes,
+    ...CURATED_CLASSICAL_VERSES,
+  ]);
   const finalPool = merged.length > 0 ? merged : [...CURATED_CLASSICAL_VERSES];
 
-  setCachedMemory(`clean-quotes-pool:${todayKey}`, finalPool);
+  setCachedMemory(`clean-quotes-pool-v2:${todayKey}`, finalPool);
   writeSessionJson(storageKey, finalPool);
   return finalPool;
 }

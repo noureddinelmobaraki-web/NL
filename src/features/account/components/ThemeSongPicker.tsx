@@ -1,18 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  X,
-  Search,
-  Play,
-  Pause,
-  Check,
-  Music2,
-  Disc3,
-  Library,
-  Sparkles,
-  Loader2,
-} from 'lucide-react';
+import { X, Search, Play, Pause, Check, Music2, Loader2 } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
 import { useAuth } from '../../../context/AuthContext';
 import { invalidateProfile } from '../../accounts/profileCache';
@@ -26,6 +15,11 @@ import {
   type ThemeSongMeta,
   type ThemeSongSource,
 } from '../themeSongTypes';
+import {
+  buildSongIndex,
+  normalizeMusicText,
+  searchSongIndex,
+} from '../utils/songFuzzySearch';
 import '../../../styles/components/theme-song-picker.css';
 
 interface PickerSongItem {
@@ -44,6 +38,9 @@ interface RawMySong {
   url?: string;
   coverUrl?: string;
 }
+
+const ROW_HEIGHT = 60;
+const OVERSCAN = 8;
 
 let cachedMySongs: PickerSongItem[] | null = null;
 let cachedAlbumTracks: PickerSongItem[] | null = null;
@@ -100,12 +97,13 @@ const SHARAT_PICKER_ITEMS: PickerSongItem[] = SHARAT_VERIFIED_CATALOG.map((t) =>
   };
 }).filter((item) => /^https?:\/\//i.test(item.url));
 
-const TABS: Array<{ id: ThemeSongSource; label: string; icon: typeof Music2 }> = [
-  { id: 'nl-music', label: 'NL Music', icon: Music2 },
-  { id: 'my-songs', label: 'My Songs', icon: Disc3 },
-  { id: 'og-albums', label: 'OG Albums', icon: Library },
-  { id: 'sharat', label: 'Sharat', icon: Sparkles },
-];
+function coverToneVariant(title: string): number {
+  let hash = 0;
+  for (let i = 0; i < title.length; i += 1) {
+    hash = (hash * 31 + title.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 4;
+}
 
 export function ThemeSongPicker({
   open,
@@ -117,22 +115,40 @@ export function ThemeSongPicker({
   onSaved?: () => void;
 }) {
   const nlTracks = useMusicStore(useShallow(selectDisplayTracks));
+  const rawTrackCount = useMusicStore((s) => s.tracks.length);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<ThemeSongSource>('nl-music');
   const [q, setQ] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [mySongs, setMySongs] = useState<PickerSongItem[]>(cachedMySongs ?? []);
   const [albumTracks, setAlbumTracks] = useState<PickerSongItem[]>(cachedAlbumTracks ?? []);
-  const [loadingTab, setLoadingTab] = useState<ThemeSongSource | null>(null);
+  const [isLoadingCatalogs, setIsLoadingCatalogs] = useState(false);
+
+  // Track broken cover URLs so we never render broken <img> icons
+  const [failedCovers, setFailedCovers] = useState<Set<string>>(() => new Set());
+  const markCoverFailed = useCallback((url: string) => {
+    setFailedCovers((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  }, []);
+
+  // Virtualized scroll container state
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(420);
 
   // Universal audio preview (supports both standard audio and .m3u8 HLS)
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewHlsCleanupRef = useRef<(() => void) | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
 
-  const stopPreview = () => {
+  const stopPreview = useCallback(() => {
     try {
       previewHlsCleanupRef.current?.();
     } catch {
@@ -149,49 +165,82 @@ export function ThemeSongPicker({
       previewAudioRef.current = null;
     }
     setPreviewId(null);
-  };
+  }, []);
 
+  // Clean up audio preview only when modal closes or unmounts
   useEffect(() => {
     if (!open) {
       stopPreview();
       return;
     }
-    if (useMusicStore.getState().tracks.length === 0) {
-      void useMusicStore.getState().hydrateTracks();
-    }
     return () => {
       stopPreview();
     };
-  }, [open]);
+  }, [open, stopPreview]);
 
+  const rawTrackCountRef = useRef(rawTrackCount);
+  rawTrackCountRef.current = rawTrackCount;
+
+  // Load ALL 4 catalogs simultaneously in parallel when modal opens
   useEffect(() => {
     if (!open) return;
+
     let cancelled = false;
-    if (activeTab === 'my-songs' && mySongs.length === 0) {
-      setLoadingTab('my-songs');
-      void fetchMySongsCatalog()
-        .then((items) => {
-          if (!cancelled) setMySongs(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setLoadingTab(null);
-        });
-    } else if (activeTab === 'og-albums' && albumTracks.length === 0) {
-      setLoadingTab('og-albums');
-      void fetchOgAlbumsCatalog()
-        .then((items) => {
-          if (!cancelled) setAlbumTracks(items);
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setLoadingTab(null);
-        });
+    const needsHydrate = rawTrackCountRef.current === 0;
+    const needsMySongs = !cachedMySongs;
+    const needsAlbums = !cachedAlbumTracks;
+
+    if (needsHydrate || needsMySongs || needsAlbums) {
+      setIsLoadingCatalogs(true);
     }
+
+    const tasks: Array<Promise<unknown>> = [
+      needsHydrate ? hydrateTracks() : Promise.resolve(),
+      fetchMySongsCatalog().then((items) => {
+        if (!cancelled) setMySongs(items);
+      }),
+      fetchOgAlbumsCatalog().then((items) => {
+        if (!cancelled) setAlbumTracks(items);
+      }),
+    ];
+
+    void Promise.allSettled(tasks).finally(() => {
+      if (!cancelled) setIsLoadingCatalogs(false);
+    });
+
     return () => {
       cancelled = true;
     };
-  }, [open, activeTab, mySongs.length, albumTracks.length]);
+  }, [open, hydrateTracks]);
+
+  // Measure virtualized scroll viewport height via ResizeObserver
+  useEffect(() => {
+    if (!open) return;
+    const el = listRef.current;
+    if (!el) return;
+
+    const updateHeight = () => {
+      const h = el.clientHeight;
+      if (h > 0) setViewportHeight(h);
+    };
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateHeight);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [open]);
+
+  // Reset scroll position to top whenever query changes
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, [q]);
 
   const nlItems = useMemo<PickerSongItem[]>(
     () =>
@@ -206,31 +255,38 @@ export function ThemeSongPicker({
     [nlTracks],
   );
 
-  const activeItems = useMemo(() => {
-    switch (activeTab) {
-      case 'nl-music':
-        return nlItems;
-      case 'my-songs':
-        return mySongs;
-      case 'og-albums':
-        return albumTracks;
-      case 'sharat':
-        return SHARAT_PICKER_ITEMS;
-    }
-  }, [activeTab, nlItems, mySongs, albumTracks]);
+  // Merge all 4 catalogs into ONE deduplicated master list
+  const allSongs = useMemo<PickerSongItem[]>(() => {
+    const merged: PickerSongItem[] = [];
+    const seenUrls = new Set<string>();
+    const seenSignatures = new Set<string>();
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    const list = term
-      ? activeItems.filter(
-          (t) =>
-            t.title.toLowerCase().includes(term) ||
-            t.artist.toLowerCase().includes(term),
-        )
-      : activeItems;
-    // Cap rendered rows slightly if OG Albums has 1000+ tracks without search query
-    return term ? list.slice(0, 160) : list.slice(0, 120);
-  }, [activeItems, q]);
+    const append = (items: readonly PickerSongItem[]) => {
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const urlKey = item.url.trim().toLowerCase();
+        if (!urlKey || seenUrls.has(urlKey)) continue;
+
+        const titleNorm = normalizeMusicText(item.title);
+        const artistNorm = normalizeMusicText(item.artist);
+        const sigKey = titleNorm && artistNorm ? `${titleNorm}::${artistNorm}` : '';
+        if (sigKey && seenSignatures.has(sigKey)) continue;
+
+        seenUrls.add(urlKey);
+        if (sigKey) seenSignatures.add(sigKey);
+        merged.push(item);
+      }
+    };
+
+    append(nlItems);
+    append(mySongs);
+    append(albumTracks);
+    append(SHARAT_PICKER_ITEMS);
+    return merged;
+  }, [nlItems, mySongs, albumTracks]);
+
+  const songIndex = useMemo(() => buildSongIndex(allSongs), [allSongs]);
+  const filtered = useMemo(() => searchSongIndex(songIndex, q), [songIndex, q]);
 
   if (!open) return null;
 
@@ -292,7 +348,6 @@ export function ThemeSongPicker({
         p_end: 0,
       });
       if (rpcError) {
-        // Fallback: direct profile update (supports all sources)
         const { error: updErr } = await supabase
           .from('profiles')
           .update({
@@ -315,13 +370,14 @@ export function ThemeSongPicker({
     }
   };
 
-  const tabCount = (id: ThemeSongSource): number | null => {
-    if (id === 'nl-music') return nlItems.length || null;
-    if (id === 'my-songs') return mySongs.length || null;
-    if (id === 'og-albums') return albumTracks.length || null;
-    if (id === 'sharat') return SHARAT_PICKER_ITEMS.length;
-    return null;
-  };
+  const totalCount = filtered.length;
+  const totalHeight = totalCount * ROW_HEIGHT;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const endIdx = Math.min(
+    totalCount,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN,
+  );
+  const visibleSlice = filtered.slice(startIdx, endIdx);
 
   return createPortal(
     <div className="nl-tsp-overlay" onMouseDown={close}>
@@ -340,59 +396,61 @@ export function ThemeSongPicker({
           </button>
         </header>
 
-        <div className="nl-tsp__tabs" role="tablist" aria-label="Music sources">
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const count = tabCount(tab.id);
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={`nl-tsp__tab${active ? ' is-active' : ''}`}
-                onClick={() => {
-                  stopPreview();
-                  setActiveTab(tab.id);
-                }}
-              >
-                <Icon size={13} />
-                <span>{tab.label}</span>
-                {count !== null && (
-                  <span className="nl-tsp__tab-count">{count}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <label className="nl-tsp__search">
-          <Search size={15} />
+        <div className="nl-tsp__search">
+          <Search size={15} className="nl-tsp__search-icon" />
           <input
+            ref={searchInputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search by song, album, or artist..."
+            placeholder="Search by song or artist..."
+            aria-label="Search by song or artist"
           />
-        </label>
+          {q.length > 0 && (
+            <button
+              type="button"
+              className="nl-tsp__search-clear"
+              onClick={() => {
+                setQ('');
+                searchInputRef.current?.focus();
+              }}
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
 
         {saveError && (
           <p className="text-xs text-rose-300 px-1 m-0">{saveError}</p>
         )}
 
-        <div className="nl-tsp__list">
-          {loadingTab === activeTab ? (
+        <div
+          ref={listRef}
+          className="nl-tsp__list"
+          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        >
+          {totalCount === 0 && isLoadingCatalogs ? (
             <div className="nl-tsp__empty flex items-center justify-center gap-2">
               <Loader2 size={16} className="animate-spin" />
               <span>Loading tracks...</span>
             </div>
+          ) : totalCount === 0 ? (
+            <p className="nl-tsp__empty">No matching songs found.</p>
           ) : (
-            <>
-              {filtered.map((t) => {
+            <div className="nl-tsp__vlist" style={{ height: totalHeight }}>
+              {visibleSlice.map((t, offset) => {
+                const rowIndex = startIdx + offset;
                 const isPlaying = previewId === t.id;
                 const isSaving = savingId === t.id;
+                const showImg = Boolean(t.coverUrl && !failedCovers.has(t.coverUrl));
+                const tone = coverToneVariant(t.title);
+
                 return (
-                  <div key={`${t.source}:${t.id}`} className="nl-tsp__row">
+                  <div
+                    key={`${t.source}:${t.id}`}
+                    className="nl-tsp__row nl-tsp__row--virtual"
+                    style={{ top: rowIndex * ROW_HEIGHT }}
+                  >
                     <button
                       type="button"
                       className="nl-tsp__play"
@@ -401,13 +459,22 @@ export function ThemeSongPicker({
                     >
                       {isPlaying ? <Pause size={15} /> : <Play size={15} />}
                     </button>
-                    <span className="nl-tsp__cover bg-white/10">
-                      {t.coverUrl ? (
+                    <span
+                      className={
+                        showImg
+                          ? 'nl-tsp__cover'
+                          : `nl-tsp__cover nl-tsp__cover--fallback nl-tsp__cover--tone-${tone}`
+                      }
+                    >
+                      {showImg ? (
                         <img
                           src={t.coverUrl}
                           alt=""
                           loading="lazy"
                           decoding="async"
+                          onError={() => {
+                            if (t.coverUrl) markCoverFailed(t.coverUrl);
+                          }}
                         />
                       ) : (
                         <span>{getInitials(t.title)}</span>
@@ -437,10 +504,7 @@ export function ThemeSongPicker({
                   </div>
                 );
               })}
-              {filtered.length === 0 && (
-                <p className="nl-tsp__empty">No matching songs found.</p>
-              )}
-            </>
+            </div>
           )}
         </div>
       </div>
