@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
+import { PoemAudioPlayer } from './PoemAudioPlayer';
 import {
   fetchPoemFullText,
   parseHemistichPairs,
@@ -338,6 +339,17 @@ export function PoemReaderModal({
               )}
             </div>
           </div>
+
+          {/* Arabic Poetry Audio Recitation Studio Bar */}
+          {/^\d{1,12}$/.test(poemId.trim()) && (
+            <PoemAudioPlayer
+              poemId={poemId.trim()}
+              title={title}
+              poetName={poetName}
+              eraName={eraName}
+              disabled={loading || !body}
+            />
+          )}
 
           {/* Poem Body */}
           <div className="py-8 max-w-3xl mx-auto">

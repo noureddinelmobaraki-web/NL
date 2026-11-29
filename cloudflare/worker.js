@@ -22,10 +22,18 @@ const PLAYERJS_SUB_RE = /\[([^\]]{1,40})\](https?:\/\/[^\s"',\]]+\.(?:vtt|srt)(?
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Preset",
+};
+
+const POEM_AUDIO_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Range, X-NL-Admin-Email, X-NL-Admin-Token",
+  "Access-Control-Expose-Headers":
+    "Content-Length, Content-Range, Accept-Ranges, Content-Disposition, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Preset",
 };
 
 export default {
@@ -35,9 +43,16 @@ export default {
     const path = reqUrl.pathname;
 
     if (request.method === "OPTIONS") {
+      if (path === "/poetry/poem-audio") {
+        return new Response(null, {
+          status: 204,
+          headers: { ...POEM_AUDIO_CORS, "Access-Control-Max-Age": "86400" },
+        });
+      }
       return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
     }
     if (path === "/health") {
+      const geminiKeys = getGeminiApiKeys(env);
       return jsonResponse({
         ok: true,
         btTunnel: true,
@@ -50,8 +65,10 @@ export default {
           tunnelSecret: Boolean(env.TUNNEL_SECRET),
           aldiwan: Boolean(env.ALDIWAN_KEY),
           workersAi: Boolean(env.AI),
-          gemini: Boolean(env.GEMINI_API_KEY),
+          gemini: geminiKeys.length > 0,
+          geminiKeyCount: geminiKeys.length,
           portraitsR2: Boolean(env.PORTRAITS_BUCKET),
+          poetryAudioR2: Boolean(env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET),
         },
         time: new Date().toISOString(),
       });
@@ -109,6 +126,18 @@ export default {
       }
       if (path === "/poetry/museum-pool") {
         return await withCache(request, env, ctx, 604800, () => handlePoetryMuseumPool());
+      }
+      if (path === "/poetry/poem-audio") {
+        if (request.method === "DELETE") {
+          return await handleDeletePoemAudio(request, reqUrl, env);
+        }
+        if (request.method === "GET" || request.method === "HEAD" || request.method === "POST") {
+          return await handlePoemAudioRecitation(request, reqUrl, env, ctx);
+        }
+        return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+        });
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -4945,6 +4974,973 @@ async function handlePoetryMuseumPool() {
   }
 
   return jsonResponse({ items }, 200);
+}
+
+/* ---------------- Arabic Poetry Audio Recitation (Gemini 3.8 TTS + Multi-Key Failover + R2 Cache) ---------------- */
+
+const POEM_AUDIO_ADMIN_EMAIL = "noureddinelmobaraki@gmail.com";
+const POEM_AUDIO_MAX_VERSES = 55;
+const POEM_AUDIO_MAX_CHARS = 3600;
+const POEM_AUDIO_VALID_PRESETS = new Set(["auto", "majestic", "lyrical", "heroic", "poetess"]);
+const POEM_AUDIO_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const geminiKeyCooldowns = new Map(); // keyIndex -> timestampMs until ready again
+
+function getGeminiApiKeys(env) {
+  if (!env || typeof env !== "object") return [];
+  const collected = [];
+  const seen = new Set();
+
+  const pushKey = (raw) => {
+    if (typeof raw !== "string") return;
+    const trimmed = raw.trim();
+    if (trimmed.length < 15 || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    collected.push(trimmed);
+  };
+
+  if (typeof env.GEMINI_API_KEYS === "string" && env.GEMINI_API_KEYS.trim()) {
+    for (const part of env.GEMINI_API_KEYS.split(/[\s,;]+/)) {
+      pushKey(part);
+    }
+  }
+
+  pushKey(env.GEMINI_API_KEY);
+
+  for (let i = 1; i <= 20; i += 1) {
+    pushKey(env[`GEMINI_API_KEY_${i}`]);
+  }
+
+  return collected;
+}
+
+function isAuthorizedPoemAudioAdmin(request, env) {
+  const email = (request.headers.get("X-NL-Admin-Email") || "").trim().toLowerCase();
+  if (email !== POEM_AUDIO_ADMIN_EMAIL) return false;
+  if (env && typeof env.ADMIN_AUDIO_TOKEN === "string" && env.ADMIN_AUDIO_TOKEN.trim()) {
+    const providedToken = (request.headers.get("X-NL-Admin-Token") || "").trim();
+    if (providedToken !== env.ADMIN_AUDIO_TOKEN.trim()) return false;
+  }
+  return true;
+}
+
+function decodeHtmlEntitiesForTts(raw) {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&laquo;/gi, "«")
+    .replace(/&raquo;/gi, "»")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
+function sanitizePoemHtmlForTts(raw) {
+  if (typeof raw !== "string") return "";
+  // Preserve ALL Arabic diacritics (Tashkeel) while cleanly converting HTML line breaks
+  return decodeHtmlEntitiesForTts(
+    raw
+      .replace(/\r\n?/g, "\n")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li|tr|section|article)>\s*<(?:p|div|h[1-6]|li|tr|section|article)[^>]*>/gi, "\n")
+      .replace(/<\/(?:p|div|h[1-6]|li)>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .replace(/[ \t\u00A0]+/g, " ")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
+}
+
+function resolveEffectivePoemPreset(requestedPreset, poetName, eraName) {
+  const cleanPreset = String(requestedPreset || "auto").trim().toLowerCase();
+  if (cleanPreset === "majestic" || cleanPreset === "lyrical" || cleanPreset === "heroic" || cleanPreset === "poetess") {
+    return cleanPreset;
+  }
+  const gender = detectPoetGender(poetName || "", "", "");
+  if (gender === "f") return "poetess";
+  const eraNorm = normalizeArabicTokenText(eraName || "");
+  if (
+    eraNorm.includes("اندلس") ||
+    eraNorm.includes("حديث") ||
+    eraNorm.includes("معاصر") ||
+    eraNorm.includes("مهجر")
+  ) {
+    return "lyrical";
+  }
+  return "majestic";
+}
+
+function resolvePoemVoiceConfig({ preset, poetName, eraName, customStyle }) {
+  const gender = detectPoetGender(poetName || "", "", "");
+  const resolvedPreset = resolveEffectivePoemPreset(preset, poetName, eraName);
+  const eraNorm = normalizeArabicTokenText(eraName || "");
+  const nameNorm = normalizeArabicTokenText(poetName || "");
+
+  let voiceName = "Charon";
+  let baseStyle = "";
+
+  if (resolvedPreset === "majestic") {
+    voiceName = eraNorm.includes("جاهل") ? "Gacrux" : "Charon";
+    baseStyle =
+      "Deep, resonant classical Arabic poetry recitation in refined Modern Standard Arabic (Fusha). Solemn, majestic, and unhurried delivery honoring classical Arabic poetic meter and rhyme endings. Warm baritone timbre, crystal-clear Arabic consonant and vowel articulation, slight graceful elongation on final rhyme syllables, calm studio room acoustics, zero rushed pacing.";
+  } else if (resolvedPreset === "lyrical") {
+    voiceName = gender === "f" ? "Sulafat" : "Enceladus";
+    baseStyle =
+      "Intimate, tender, and deeply emotional Arabic poetry recitation in expressive Fusha. Soft contemplative cadence, delicate musical pauses between hemistichs, gentle nostalgia and warmth, close-microphone studio clarity, subtle emotional swell on poignant imagery, never robotic or flat.";
+  } else if (resolvedPreset === "heroic") {
+    voiceName = gender === "f" ? "Kore" : "Orus";
+    baseStyle =
+      "Commanding, proud, and dramatic Arabic epic poetry declamation in classical Fusha. Strong resonant projection, noble rhythmic cadence with decisive pauses, passionate rhetorical gravity suitable for classical Fakhr and Hamasa verse, crisp articulation and powerful presence.";
+  } else {
+    // poetess
+    if (
+      eraNorm.includes("اندلس") ||
+      eraNorm.includes("حديث") ||
+      eraNorm.includes("معاصر") ||
+      eraNorm.includes("مهجر")
+    ) {
+      voiceName = "Vindemiatrix";
+    } else if (nameNorm.includes("خنساء") || eraNorm.includes("جاهل")) {
+      voiceName = "Kore";
+    } else {
+      voiceName = "Sulafat";
+    }
+    baseStyle =
+      "Dignified, eloquent classical Arab woman poet reciting in crystal-clear Fusha. Poised, expressive feminine voice with warm emotional resonance, graceful rhythmic cadence respecting classical hemistich balance, clear Arabic diacritic pronunciation, and refined literary salon acoustics.";
+  }
+
+  let eraCue = "Maintain authentic classical Arabic literary poise and natural rhythmic breathing.";
+  if (eraNorm.includes("جاهل")) {
+    eraCue = "Evoke Pre-Islamic Arabian desert noble gravity and ancient oral storytelling dignity.";
+  } else if (eraNorm.includes("عباس")) {
+    eraCue = "Evoke Baghdad golden-age scholarly eloquence and refined courtly artistry.";
+  } else if (eraNorm.includes("اندلس")) {
+    eraCue = "Evoke musical Andalusian lyricism, twilight grace, and wistful poetic melody.";
+  } else if (eraNorm.includes("حديث") || eraNorm.includes("معاصر") || eraNorm.includes("مهجر")) {
+    eraCue = "Evoke expressive modern Arab literary warmth and intimate human reflection.";
+  }
+
+  const cleanCustom = typeof customStyle === "string" ? customStyle.replace(/[\r\n]+/g, " ").trim().slice(0, 400) : "";
+  const voiceStylePrompt = cleanCustom
+    ? `Primary artistic direction: ${cleanCustom}. ${baseStyle} ${eraCue}`
+    : `${baseStyle} ${eraCue}`;
+
+  return {
+    gender,
+    resolvedPreset,
+    voiceName,
+    voiceStylePrompt,
+  };
+}
+
+function extractRawPoemTextForTts(poem) {
+  if (!poem || typeof poem !== "object") return { rawBody: "", layout: "hemistichs" };
+  const rawLayout = String(poem.display_layout || poem.layout || poem.style || "").toLowerCase();
+  const layout = rawLayout.includes("stanza")
+    ? "stanzas"
+    : rawLayout.includes("line") || rawLayout.includes("free") || rawLayout.includes("taf")
+      ? "lines"
+      : "hemistichs";
+
+  const strBody =
+    (typeof poem.text === "string" && poem.text) ||
+    (typeof poem.content === "string" && poem.content) ||
+    (typeof poem.body === "string" && poem.body) ||
+    (typeof poem.poem_text === "string" && poem.poem_text) ||
+    (typeof poem.verses_text === "string" && poem.verses_text) ||
+    "";
+
+  if (strBody.trim()) {
+    return { rawBody: strBody, layout };
+  }
+
+  if (Array.isArray(poem.verses) && poem.verses.length > 0) {
+    const out = [];
+    for (const v of poem.verses) {
+      if (typeof v === "string" && v.trim()) {
+        out.push(v.trim());
+      } else if (v && typeof v === "object") {
+        const first = String(v.first || v.sadr || v.right || v.hemistich_1 || v.text || "").trim();
+        const second = String(v.second || v.ajuz || v.left || v.hemistich_2 || "").trim();
+        if (first) out.push(first);
+        if (second) out.push(second);
+      }
+    }
+    return { rawBody: out.join("\n"), layout };
+  }
+
+  if (Array.isArray(poem.lines) && poem.lines.length > 0) {
+    return {
+      rawBody: poem.lines.filter((l) => typeof l === "string" && l.trim()).join("\n"),
+      layout,
+    };
+  }
+
+  return { rawBody: "", layout };
+}
+
+function formatArabicPoemForTts({ title, poetName, rawBody, layout = "hemistichs", resolvedPreset = "majestic" }) {
+  const cleanTitle = sanitizePoemHtmlForTts(title || "قصيدة").replace(/\n+/g, " ").trim() || "قصيدة";
+  const cleanPoetName = sanitizePoemHtmlForTts(poetName || "شاعر عربي").replace(/\n+/g, " ").trim() || "شاعر عربي";
+  const cleanBody = sanitizePoemHtmlForTts(rawBody || "");
+  const gender = detectPoetGender(cleanPoetName, "", "");
+
+  const opening =
+    gender === "f"
+      ? `${cleanTitle}.. <short pause> للشاعرة ${cleanPoetName}. <breath>`
+      : `${cleanTitle}.. <short pause> للشاعر ${cleanPoetName}. <breath>`;
+
+  let truncated = false;
+  let totalChars = opening.length;
+
+  if (layout === "hemistichs") {
+    const rawLines = cleanBody
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    // Pair into (صدر وعجز), supporting inline delimiters if present
+    const verses = [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const line = rawLines[i];
+      const inlineSplit = line.split(/\s*(?:\*{2,}|—{2,}|\t+)\s*/).filter(Boolean);
+      if (inlineSplit.length === 2) {
+        verses.push({ sadr: inlineSplit[0], ajuz: inlineSplit[1] });
+        continue;
+      }
+      const next = rawLines[i + 1];
+      if (next !== undefined) {
+        verses.push({ sadr: line, ajuz: next });
+        i += 1;
+      } else {
+        verses.push({ sadr: line, ajuz: "" });
+      }
+    }
+
+    const keptVerses = [];
+    for (let vIdx = 0; vIdx < verses.length; vIdx += 1) {
+      if (keptVerses.length >= POEM_AUDIO_MAX_VERSES) {
+        truncated = true;
+        break;
+      }
+      const v = verses[vIdx];
+      const rendered = v.ajuz ? `${v.sadr} <short pause> ${v.ajuz}.` : `${v.sadr}.`;
+      if (keptVerses.length > 0 && totalChars + rendered.length + 12 > POEM_AUDIO_MAX_CHARS) {
+        truncated = true;
+        break;
+      }
+      keptVerses.push(rendered);
+      totalChars += rendered.length + 1;
+    }
+
+    const segments = [opening];
+    for (let i = 0; i < keptVerses.length; i += 1) {
+      if (resolvedPreset === "lyrical" && keptVerses.length >= 6 && i === keptVerses.length - 1) {
+        segments.push("<sigh>");
+      }
+      const line = keptVerses[i];
+      const needsBreath = (i + 1) % 2 === 0 && i < keptVerses.length - 1;
+      segments.push(needsBreath ? `${line} <breath>` : line);
+    }
+
+    return {
+      transcript: segments.join("\n"),
+      truncated,
+      verseCount: keptVerses.length,
+    };
+  }
+
+  // Stanzas or Free Verse (تفعيلة / خطوط)
+  const rawStanzas = cleanBody
+    .split(/\n{2,}/)
+    .map((block) =>
+      block
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    )
+    .filter((block) => block.length > 0);
+
+  const outputBlocks = [opening];
+  let lineCounter = 0;
+
+  outer: for (let sIdx = 0; sIdx < rawStanzas.length; sIdx += 1) {
+    const stanza = rawStanzas[sIdx];
+    const stanzaLines = [];
+    for (let lIdx = 0; lIdx < stanza.length; lIdx += 1) {
+      if (lineCounter >= POEM_AUDIO_MAX_VERSES * 2) {
+        truncated = true;
+        break outer;
+      }
+      let lineText = stanza[lIdx];
+      if (!/[.،؛؟!…]$/.test(lineText)) {
+        lineText += lIdx === stanza.length - 1 ? "." : "،";
+      }
+      const withPause = (lIdx + 1) % 2 === 0 && lIdx < stanza.length - 1
+        ? `${lineText} <short pause>`
+        : lineText;
+
+      if (lineCounter > 0 && totalChars + withPause.length + 12 > POEM_AUDIO_MAX_CHARS) {
+        truncated = true;
+        break outer;
+      }
+      stanzaLines.push(withPause);
+      totalChars += withPause.length + 1;
+      lineCounter += 1;
+    }
+    if (stanzaLines.length > 0) {
+      const joined = stanzaLines.join("\n");
+      outputBlocks.push(sIdx < rawStanzas.length - 1 ? `${joined} <breath>` : joined);
+    }
+  }
+
+  return {
+    transcript: outputBlocks.join("\n"),
+    truncated,
+    verseCount: lineCounter,
+  };
+}
+
+function extractAudioBytesFromGeminiResponse(json) {
+  if (!json || typeof json !== "object") return null;
+
+  // Primary: inspect json.steps where step.type === "model_output" and content block.type === "audio"
+  const steps = Array.isArray(json.steps) ? json.steps : [];
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const step = steps[i];
+    if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
+    for (const block of step.content) {
+      if (block?.type === "audio" && typeof block.data === "string" && block.data.length > 500) {
+        const bytes = decodeBase64ToBytes(block.data);
+        if (bytes.byteLength > 1000) return bytes;
+      }
+    }
+  }
+
+  // Fallback convenience property
+  if (json.output_audio && typeof json.output_audio.data === "string" && json.output_audio.data.length > 500) {
+    const bytes = decodeBase64ToBytes(json.output_audio.data);
+    if (bytes.byteLength > 1000) return bytes;
+  }
+
+  return null;
+}
+
+async function callGeminiTtsWithFailover(env, payloadBuilder) {
+  const keys = getGeminiApiKeys(env);
+  if (keys.length === 0) {
+    const err = new Error("gemini_api_keys_missing");
+    err.status = 503;
+    throw err;
+  }
+
+  let lastStatus = 503;
+  let lastDetail = "all_keys_exhausted";
+
+  for (const model of POEM_AUDIO_MODELS) {
+    const startIdx = Math.floor(Math.random() * keys.length);
+    const now = Date.now();
+    const allInCooldown = keys.every((_, idx) => (geminiKeyCooldowns.get(`${model}:${idx}`) || 0) > now);
+
+    for (let offset = 0; offset < keys.length; offset += 1) {
+      const idx = (startIdx + offset) % keys.length;
+      const cooldownKey = `${model}:${idx}`;
+      if (!allInCooldown && (geminiKeyCooldowns.get(cooldownKey) || 0) > Date.now()) {
+        continue;
+      }
+
+      const payload = payloadBuilder(model);
+      try {
+        let res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": keys[idx],
+          },
+          body: JSON.stringify(payload),
+        });
+
+        // Graceful fallback if sample_rate/mime_type override is rejected with 400 on a specific endpoint revision
+        if (res.status === 400 && payload?.response_format?.sample_rate) {
+          const errText = await res.text().catch(() => "");
+          if (/sample_rate|mime_type|response_format/i.test(errText)) {
+            const fallbackPayload = {
+              ...payload,
+              response_format: { type: "audio" },
+            };
+            res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": keys[idx],
+              },
+              body: JSON.stringify(fallbackPayload),
+            });
+          } else {
+            lastStatus = 400;
+            lastDetail = errText.slice(0, 200) || "bad_request";
+            continue;
+          }
+        }
+
+        if (res.status === 429 || res.status === 503 || res.status === 500 || res.status === 403) {
+          geminiKeyCooldowns.set(cooldownKey, Date.now() + 65000);
+          lastStatus = res.status === 429 ? 429 : 503;
+          lastDetail = `http_${res.status}`;
+          try { await res.body?.cancel(); } catch {}
+          continue;
+        }
+
+        if (!res.ok) {
+          lastStatus = res.status >= 500 ? 503 : res.status;
+          lastDetail = `http_${res.status}`;
+          try { await res.body?.cancel(); } catch {}
+          continue;
+        }
+
+        const json = await res.json();
+        const bytes = extractAudioBytesFromGeminiResponse(json);
+        if (bytes && bytes.byteLength > 1000) {
+          return { bytes, model };
+        }
+        lastDetail = "empty_audio_payload";
+      } catch (e) {
+        geminiKeyCooldowns.set(cooldownKey, Date.now() + 20000);
+        lastStatus = 503;
+        lastDetail = String((e && e.message) || e);
+      }
+    }
+  }
+
+  const finalErr = new Error(lastDetail);
+  finalErr.status = lastStatus === 429 ? 429 : 503;
+  throw finalErr;
+}
+
+function parseHttpByteRange(rangeHeader) {
+  if (!rangeHeader || typeof rangeHeader !== "string") return null;
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!m) return null;
+  const startStr = m[1];
+  const endStr = m[2];
+  if (!startStr && !endStr) return null;
+
+  if (!startStr && endStr) {
+    const suffix = parseInt(endStr, 10);
+    if (!Number.isFinite(suffix) || suffix <= 0) return null;
+    return { suffix };
+  }
+
+  const offset = parseInt(startStr, 10);
+  if (!Number.isFinite(offset) || offset < 0) return null;
+
+  if (!endStr) {
+    return { offset };
+  }
+
+  const end = parseInt(endStr, 10);
+  if (!Number.isFinite(end) || end < offset) return null;
+  return { offset, length: end - offset + 1, end };
+}
+
+async function fetchPoemForAudioFromAldiwan(poemId, workerOrigin, env, ctx) {
+  const poemCacheReq = new Request(
+    `${workerOrigin}/poetry/poems/${encodeURIComponent(poemId)}`,
+    { method: "GET" },
+  );
+
+  // Reuse existing Edge-cached AlDiwan poem response if present (saves AlDiwan quota!)
+  try {
+    const cached = await caches.default.match(poemCacheReq);
+    if (cached && cached.ok) {
+      const json = await cached.json();
+      return (json && typeof json === "object" && (json.data || json.poem)) || json;
+    }
+  } catch {
+    // Fall through to upstream fetch
+  }
+
+  if (!env || !env.ALDIWAN_KEY) {
+    const err = new Error("aldiwan_key_missing");
+    err.status = 503;
+    throw err;
+  }
+
+  const res = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(poemId)}`, {
+    headers: {
+      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+      Accept: "application/json",
+      "User-Agent": UA,
+    },
+  });
+
+  if (!res.ok) {
+    const err = new Error(`aldiwan_status_${res.status}`);
+    err.status = res.status === 404 ? 404 : 502;
+    throw err;
+  }
+
+  const rawText = await res.text();
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      caches.default
+        .put(
+          poemCacheReq,
+          new Response(rawText, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "public, max-age=604800",
+              ...CORS,
+            },
+          }),
+        )
+        .catch(() => {}),
+    );
+  }
+
+  const json = JSON.parse(rawText);
+  return (json && typeof json === "object" && (json.data || json.poem)) || json;
+}
+
+function buildPoemAudioHeaders({
+  cacheStatus,
+  preset,
+  model,
+  truncated,
+  download,
+  poemId,
+  contentLength,
+  contentRange,
+}) {
+  const headers = new Headers({
+    "Content-Type": "audio/wav",
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Audio-Cache": cacheStatus,
+    "X-Audio-Preset": preset,
+    ...POEM_AUDIO_CORS,
+  });
+  if (model) headers.set("X-Audio-Model", model);
+  if (truncated !== undefined && truncated !== null) {
+    headers.set("X-Poem-Truncated", String(Boolean(truncated)));
+  }
+  if (contentLength !== undefined && contentLength !== null) {
+    headers.set("Content-Length", String(contentLength));
+  }
+  if (contentRange) {
+    headers.set("Content-Range", contentRange);
+  }
+  if (download) {
+    headers.set(
+      "Content-Disposition",
+      `attachment; filename="NL-poem-${poemId}-${preset}.wav"`,
+    );
+  }
+  return headers;
+}
+
+async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
+  let bodyJson = null;
+  if (request.method === "POST") {
+    try {
+      bodyJson = await request.json();
+    } catch {
+      bodyJson = null;
+    }
+  }
+
+  const poemId = String(bodyJson?.poemId ?? reqUrl.searchParams.get("poemId") ?? "").trim();
+  const rawPreset = String(bodyJson?.preset ?? reqUrl.searchParams.get("preset") ?? "auto").trim().toLowerCase();
+  const download = reqUrl.searchParams.get("download") === "1" || bodyJson?.download === true;
+  const requestedRefresh = reqUrl.searchParams.get("refresh") === "1" || bodyJson?.refresh === true;
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  const forceRefresh = requestedRefresh && isAdminCaller;
+  const customStyle = forceRefresh
+    ? String(bodyJson?.customStyle ?? reqUrl.searchParams.get("customStyle") ?? "").trim().slice(0, 400)
+    : "";
+
+  let poetNameHint = String(bodyJson?.poetName ?? reqUrl.searchParams.get("poetName") ?? "").trim();
+  let eraHint = String(bodyJson?.era ?? reqUrl.searchParams.get("era") ?? "").trim();
+  let titleHint = String(bodyJson?.title ?? reqUrl.searchParams.get("title") ?? "").trim();
+
+  if (!/^\d{1,12}$/.test(poemId)) {
+    return new Response(JSON.stringify({ error: "invalid_poem_id" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+    });
+  }
+
+  const safePreset = POEM_AUDIO_VALID_PRESETS.has(rawPreset) ? rawPreset : "auto";
+  const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+  const rangeHeader = request.headers.get("Range") || "";
+  const parsedRange = parseHttpByteRange(rangeHeader);
+
+  // If preset is "auto" and we have no poetName hint yet, fetch poem metadata first so we pick the right preset key
+  let fetchedPoem = null;
+  if (safePreset === "auto" && !poetNameHint) {
+    try {
+      fetchedPoem = await fetchPoemForAudioFromAldiwan(poemId, reqUrl.origin, env, ctx);
+      const poetObj = fetchedPoem?.poet || fetchedPoem?.author || null;
+      poetNameHint = (poetObj && (poetObj.name || poetObj.full_name)) || fetchedPoem?.poet_name || "";
+      eraHint = eraHint || (fetchedPoem?.era && fetchedPoem.era.name) || fetchedPoem?.era_name || "";
+      titleHint = titleHint || fetchedPoem?.title || fetchedPoem?.name || "";
+    } catch (err) {
+      return new Response(JSON.stringify({ error: "poem_fetch_failed", detail: String(err?.message || err) }), {
+        status: err?.status || 502,
+        headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+      });
+    }
+  }
+
+  const resolvedPreset = resolveEffectivePoemPreset(safePreset, poetNameHint, eraHint);
+  const r2Key = `audio/poems/v1/${poemId}/${resolvedPreset}.wav`;
+  const canonicalCacheUrl = `${reqUrl.origin}/poetry/poem-audio?poemId=${encodeURIComponent(poemId)}&preset=${encodeURIComponent(resolvedPreset)}`;
+  const canonicalCacheReq = new Request(canonicalCacheUrl, { method: "GET" });
+
+  // Layer 1: Cloudflare R2 Permanent Cache (with full HTTP Range / 206 Partial Content support)
+  if (!forceRefresh && audioBucket) {
+    try {
+      const r2GetOpts = parsedRange
+        ? {
+            range:
+              parsedRange.suffix !== undefined
+                ? { suffix: parsedRange.suffix }
+                : parsedRange.length !== undefined
+                  ? { offset: parsedRange.offset, length: parsedRange.length }
+                  : { offset: parsedRange.offset },
+          }
+        : undefined;
+      const obj = await audioBucket.get(r2Key, r2GetOpts);
+      if (obj && obj.body) {
+        const totalSize = Number(obj.size) || 0;
+        const metaModel = obj.customMetadata?.model || "";
+        const metaTruncated = obj.customMetadata?.truncated === "true";
+
+        if (parsedRange && totalSize > 0) {
+          let start = 0;
+          let end = totalSize - 1;
+          if (parsedRange.suffix !== undefined) {
+            const len = Math.min(totalSize, parsedRange.suffix);
+            start = totalSize - len;
+            end = totalSize - 1;
+          } else {
+            start = Math.min(parsedRange.offset, totalSize - 1);
+            end = parsedRange.end !== undefined ? Math.min(parsedRange.end, totalSize - 1) : totalSize - 1;
+          }
+          if (parsedRange.offset !== undefined && parsedRange.offset >= totalSize) {
+            try { await obj.body?.cancel(); } catch {}
+            return new Response(null, {
+              status: 416,
+              headers: {
+                "Content-Range": `bytes */${totalSize}`,
+                ...POEM_AUDIO_CORS,
+              },
+            });
+          }
+          const sliceLen = Math.max(0, end - start + 1);
+          const headers = buildPoemAudioHeaders({
+            cacheStatus: "R2-HIT",
+            preset: resolvedPreset,
+            model: metaModel,
+            truncated: metaTruncated,
+            download,
+            poemId,
+            contentLength: sliceLen,
+            contentRange: `bytes ${start}-${end}/${totalSize}`,
+          });
+          return new Response(request.method === "HEAD" ? null : obj.body, {
+            status: 206,
+            headers,
+          });
+        }
+
+        const headers = buildPoemAudioHeaders({
+          cacheStatus: "R2-HIT",
+          preset: resolvedPreset,
+          model: metaModel,
+          truncated: metaTruncated,
+          download,
+          poemId,
+          contentLength: totalSize || undefined,
+        });
+        const fullRes = new Response(request.method === "HEAD" ? null : obj.body, {
+          status: 200,
+          headers,
+        });
+
+        if (request.method === "GET" && !download && ctx && typeof ctx.waitUntil === "function") {
+          const cacheCopy = fullRes.clone();
+          ctx.waitUntil(caches.default.put(canonicalCacheReq, cacheCopy).catch(() => {}));
+        }
+        return fullRes;
+      }
+    } catch {
+      // Continue to Edge Cache / Generation
+    }
+  }
+
+  // Layer 2: Cloudflare Edge Cache (for non-Range GETs or when R2 bucket is unbound)
+  if (!forceRefresh && !parsedRange) {
+    try {
+      const edgeHit = await caches.default.match(canonicalCacheReq);
+      if (edgeHit) {
+        const hitHeaders = new Headers(edgeHit.headers);
+        Object.entries(POEM_AUDIO_CORS).forEach(([k, v]) => hitHeaders.set(k, v));
+        hitHeaders.set("X-Audio-Cache", "EDGE-HIT");
+        hitHeaders.set("X-Audio-Preset", resolvedPreset);
+        if (download) {
+          hitHeaders.set(
+            "Content-Disposition",
+            `attachment; filename="NL-poem-${poemId}-${resolvedPreset}.wav"`,
+          );
+        }
+        return new Response(request.method === "HEAD" ? null : edgeHit.body, {
+          status: 200,
+          headers: hitHeaders,
+        });
+      }
+    } catch {
+      // Continue to generation
+    }
+  }
+
+  // Layer 3: Cache Miss (or Admin Refresh) — Fetch official AlDiwan poem & generate ONCE with Gemini 3.8 TTS
+  if (!fetchedPoem) {
+    try {
+      fetchedPoem = await fetchPoemForAudioFromAldiwan(poemId, reqUrl.origin, env, ctx);
+    } catch (err) {
+      return new Response(JSON.stringify({ error: "poem_fetch_failed", detail: String(err?.message || err) }), {
+        status: err?.status || 502,
+        headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+      });
+    }
+  }
+
+  const poetObj = fetchedPoem?.poet || fetchedPoem?.author || null;
+  const poetName =
+    (poetObj && (poetObj.name || poetObj.full_name)) ||
+    fetchedPoem?.poet_name ||
+    poetNameHint ||
+    "شاعر عربي";
+  const eraName =
+    (fetchedPoem?.era && fetchedPoem.era.name) ||
+    fetchedPoem?.era_name ||
+    eraHint ||
+    "";
+  const poemTitle =
+    fetchedPoem?.title ||
+    fetchedPoem?.name ||
+    titleHint ||
+    "قصيدة";
+
+  const { rawBody, layout } = extractRawPoemTextForTts(fetchedPoem);
+  if (!rawBody || !rawBody.trim()) {
+    return new Response(JSON.stringify({ error: "poem_text_empty" }), {
+      status: 404,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+    });
+  }
+
+  const voiceConfig = resolvePoemVoiceConfig({
+    preset: resolvedPreset,
+    poetName,
+    eraName,
+    customStyle,
+  });
+
+  const { transcript, truncated } = formatArabicPoemForTts({
+    title: poemTitle,
+    poetName,
+    rawBody,
+    layout,
+    resolvedPreset: voiceConfig.resolvedPreset,
+  });
+
+  let generated;
+  try {
+    generated = await callGeminiTtsWithFailover(env, (model) => ({
+      model,
+      store: false,
+      input: [
+        {
+          type: "user_input",
+          content: [
+            {
+              type: "text",
+              text: transcript,
+              annotations: [
+                {
+                  type: "speech_metadata",
+                  style: voiceConfig.voiceStylePrompt,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      response_format: {
+        type: "audio",
+        mime_type: "audio/wav",
+        sample_rate: 16000,
+      },
+      generation_config: {
+        speech_config: [{ voice: voiceConfig.voiceName }],
+      },
+    }));
+  } catch (err) {
+    const status = err?.status === 429 ? 429 : 503;
+    return new Response(
+      JSON.stringify({
+        error: status === 429 ? "tts_rate_limited" : "tts_unavailable",
+        detail: String(err?.message || err),
+      }),
+      {
+        status,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          ...POEM_AUDIO_CORS,
+        },
+      },
+    );
+  }
+
+  const { bytes, model } = generated;
+  const totalSize = bytes.byteLength;
+
+  // Persist FULL audio permanently to R2 & Cloudflare Edge Cache
+  if (audioBucket && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      audioBucket
+        .put(r2Key, bytes, {
+          httpMetadata: {
+            contentType: "audio/wav",
+            cacheControl: "public, max-age=31536000, immutable",
+          },
+          customMetadata: {
+            model,
+            preset: voiceConfig.resolvedPreset,
+            truncated: String(truncated),
+          },
+        })
+        .catch(() => {}),
+    );
+  }
+
+  const fullCacheHeaders = buildPoemAudioHeaders({
+    cacheStatus: forceRefresh ? "REFRESHED" : "GENERATED",
+    preset: voiceConfig.resolvedPreset,
+    model,
+    truncated,
+    download: false,
+    poemId,
+    contentLength: totalSize,
+  });
+  const fullResponseForCache = new Response(bytes, { status: 200, headers: fullCacheHeaders });
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(canonicalCacheReq, fullResponseForCache.clone()).catch(() => {}));
+  }
+
+  // Honor HTTP Range even on initial generation (critical for Safari/iOS initial `bytes=0-1` probe!)
+  if (parsedRange && totalSize > 0) {
+    let start = 0;
+    let end = totalSize - 1;
+    if (parsedRange.suffix !== undefined) {
+      const len = Math.min(totalSize, parsedRange.suffix);
+      start = totalSize - len;
+      end = totalSize - 1;
+    } else {
+      if (parsedRange.offset >= totalSize) {
+        return new Response(null, {
+          status: 416,
+          headers: { "Content-Range": `bytes */${totalSize}`, ...POEM_AUDIO_CORS },
+        });
+      }
+      start = parsedRange.offset;
+      end = parsedRange.end !== undefined ? Math.min(parsedRange.end, totalSize - 1) : totalSize - 1;
+    }
+    const slice = bytes.subarray(start, end + 1);
+    const rangeHeaders = buildPoemAudioHeaders({
+      cacheStatus: forceRefresh ? "REFRESHED" : "GENERATED",
+      preset: voiceConfig.resolvedPreset,
+      model,
+      truncated,
+      download,
+      poemId,
+      contentLength: slice.byteLength,
+      contentRange: `bytes ${start}-${end}/${totalSize}`,
+    });
+    return new Response(request.method === "HEAD" ? null : slice, {
+      status: 206,
+      headers: rangeHeaders,
+    });
+  }
+
+  const outHeaders = buildPoemAudioHeaders({
+    cacheStatus: forceRefresh ? "REFRESHED" : "GENERATED",
+    preset: voiceConfig.resolvedPreset,
+    model,
+    truncated,
+    download,
+    poemId,
+    contentLength: totalSize,
+  });
+  return new Response(request.method === "HEAD" ? null : bytes, {
+    status: 200,
+    headers: outHeaders,
+  });
+}
+
+async function handleDeletePoemAudio(request, reqUrl, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return new Response(JSON.stringify({ error: "admin_forbidden" }), {
+      status: 403,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+    });
+  }
+
+  const poemId = (reqUrl.searchParams.get("poemId") || "").trim();
+  const rawPreset = (reqUrl.searchParams.get("preset") || "majestic").trim().toLowerCase();
+  const poetNameHint = (reqUrl.searchParams.get("poetName") || "").trim();
+  const eraHint = (reqUrl.searchParams.get("era") || "").trim();
+
+  if (!/^\d{1,12}$/.test(poemId)) {
+    return new Response(JSON.stringify({ error: "invalid_poem_id" }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...POEM_AUDIO_CORS },
+    });
+  }
+
+  const resolvedPreset = resolveEffectivePoemPreset(rawPreset, poetNameHint, eraHint);
+  const r2Key = `audio/poems/v1/${poemId}/${resolvedPreset}.wav`;
+  const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+
+  if (audioBucket) {
+    try {
+      await audioBucket.delete(r2Key);
+    } catch {
+      // Ignore missing R2 key error
+    }
+  }
+
+  const canonicalCacheUrl = `${reqUrl.origin}/poetry/poem-audio?poemId=${encodeURIComponent(poemId)}&preset=${encodeURIComponent(resolvedPreset)}`;
+  try {
+    await caches.default.delete(new Request(canonicalCacheUrl, { method: "GET" }));
+  } catch {
+    // Ignore edge cache purge error
+  }
+
+  return new Response(JSON.stringify({ ok: true, deleted: r2Key }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...POEM_AUDIO_CORS,
+    },
+  });
 }
 
 

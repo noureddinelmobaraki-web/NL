@@ -1516,3 +1516,251 @@ export function parseStanzas(body: string): string[][] {
     )
     .filter((block) => block.length > 0);
 }
+
+/* ---------------- Arabic Poetry Audio Recitation (Gemini 3.8 TTS via Cloudflare Worker) ---------------- */
+
+export type PoemAudioPreset = 'auto' | 'majestic' | 'lyrical' | 'heroic' | 'poetess';
+export type ResolvedPoemAudioPreset = Exclude<PoemAudioPreset, 'auto'>;
+
+export interface PoemAudioFetchResult {
+  blob: Blob;
+  truncated: boolean;
+  model: string | null;
+  cacheStatus: string | null;
+  preset: ResolvedPoemAudioPreset;
+}
+
+export class PoemAudioError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code: string) {
+    super(message);
+    this.name = 'PoemAudioError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const ARABIC_DIACRITICS_FOR_AUDIO_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+
+const FEMALE_POET_PREFIX_AUDIO_RE =
+  /^(?:ابنة|بنت|أم|ام|أخت|اخت|السيدة|سيدة|الشيخة|شيخة|الشاعرة|شاعرة)\s+/;
+
+const MALE_POET_PREFIX_AUDIO_RE =
+  /^(?:أبو|ابو|أبي|ابي|ابن|بن|عبد|ذو|امرؤ|امرو|الإمام|الامام|الشيخ|الملك|الأمير|الامير)\s+/;
+
+const FEMALE_POET_EXACT_AUDIO_RE =
+  /(?:^|\s)(?:الخنساء|ولادة|نازك|فدوى|مي\s+زيادة|ليلى\s+الأخيلية|ليلى\s+الاخيلية|علية\s+بنت|حفصة|سكينة|رابعة\s+العدوية|عائشة\s+الباعونية|عائشة\s+التيمورية|سعاد\s+الصباح|أحلام\s+مستغانمي|غادة\s+السمان|ميسون\s+صقر|روضة\s+الحاج|فاطمة|زينب|مريم|سلمى|سعاد|نوال|هند|أروى|خديجة|صفية|سمية|عمرة|تماضر|عاتكة|أسماء|اسماء|رقية|أميمة|اميمة|نوار|مية|دعد|عبلة|بثينة|عزة|جميلة|كريمة|سهام|حنان|ليلى|نجوى|وداد|لمياء|أمل\s+الجبوري|بروين|عشتار|نبيلة|هدى|سمر|رنا|ريما|ديما|ندى|نهى|منال|أماني|اماني|جمانة|شيرين|نادية|لطيفة|مليكة|صباح\s+الحكيم)(?:\s|$)/;
+
+const LYRICAL_ERA_AUDIO_RE = /(?:الأندلسي|الاندلسي|الحديث|المعاصر|المهجر|الرومانسي)/;
+
+function normalizeArabicForAudioDetect(text: string): string {
+  return text
+    .replace(ARABIC_DIACRITICS_FOR_AUDIO_RE, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Predicts the most authentic recitation persona for a poem based on the poet's name and literary era.
+ * Mirrors the Cloudflare Worker's gender & era resolver so UI preset pills pre-select accurately.
+ */
+export function detectDefaultPoemAudioPreset(
+  poetName?: string,
+  eraName?: string,
+): ResolvedPoemAudioPreset {
+  const rawName = (poetName || '').trim();
+  const normalizedName = normalizeArabicForAudioDetect(rawName);
+  const rawEra = (eraName || '').trim();
+
+  if (normalizedName) {
+    if (FEMALE_POET_PREFIX_AUDIO_RE.test(rawName) || FEMALE_POET_PREFIX_AUDIO_RE.test(normalizedName)) {
+      return 'poetess';
+    }
+    const isStrongMalePrefix =
+      MALE_POET_PREFIX_AUDIO_RE.test(rawName) || MALE_POET_PREFIX_AUDIO_RE.test(normalizedName);
+    if (!isStrongMalePrefix && (FEMALE_POET_EXACT_AUDIO_RE.test(rawName) || FEMALE_POET_EXACT_AUDIO_RE.test(normalizedName))) {
+      return 'poetess';
+    }
+  }
+
+  if (rawEra && LYRICAL_ERA_AUDIO_RE.test(rawEra)) {
+    return 'lyrical';
+  }
+
+  return 'majestic';
+}
+
+export function buildPoemAudioUrl(params: {
+  poemId: string;
+  preset: PoemAudioPreset;
+  poetName?: string;
+  eraName?: string;
+  title?: string;
+  download?: boolean;
+  refresh?: boolean;
+  customStyle?: string;
+  cacheBust?: number;
+}): string {
+  const qs = new URLSearchParams({
+    poemId: params.poemId.trim(),
+    preset: params.preset,
+  });
+  if (params.poetName?.trim()) qs.set('poetName', params.poetName.trim());
+  if (params.eraName?.trim()) qs.set('era', params.eraName.trim());
+  if (params.title?.trim()) qs.set('title', params.title.trim());
+  if (params.download) qs.set('download', '1');
+  if (params.refresh) qs.set('refresh', '1');
+  if (params.customStyle?.trim()) qs.set('customStyle', params.customStyle.trim().slice(0, 400));
+  if (params.cacheBust) qs.set('v', String(params.cacheBust));
+  return `${POETRY_API_BASE}/poem-audio?${qs.toString()}`;
+}
+
+export async function fetchPoemAudioRecitation(params: {
+  poemId: string;
+  preset: ResolvedPoemAudioPreset;
+  poetName?: string;
+  eraName?: string;
+  title?: string;
+  download?: boolean;
+  cacheBust?: number;
+  signal?: AbortSignal;
+}): Promise<PoemAudioFetchResult> {
+  const url = buildPoemAudioUrl({
+    poemId: params.poemId,
+    preset: params.preset,
+    poetName: params.poetName,
+    eraName: params.eraName,
+    title: params.title,
+    download: params.download,
+    cacheBust: params.cacheBust,
+  });
+
+  const res = await fetch(url, {
+    method: 'GET',
+    signal: params.signal,
+  });
+
+  if (!res.ok) {
+    let code = 'audio_failed';
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      if (errJson?.error) code = errJson.error;
+    } catch {
+      // Non-JSON error response
+    }
+    throw new PoemAudioError(`Poem audio request failed (${res.status})`, res.status, code);
+  }
+
+  const blob = await res.blob();
+  if (!blob.size) {
+    throw new PoemAudioError('Empty audio payload', 502, 'empty_audio');
+  }
+
+  const resolvedHeader = (res.headers.get('X-Audio-Preset') || params.preset) as ResolvedPoemAudioPreset;
+  return {
+    blob,
+    truncated: res.headers.get('X-Poem-Truncated') === 'true',
+    model: res.headers.get('X-Audio-Model'),
+    cacheStatus: res.headers.get('X-Audio-Cache'),
+    preset: resolvedHeader,
+  };
+}
+
+/**
+ * Admin-only: regenerates the poem recitation via Gemini 3.8 TTS and overwrites Cloudflare R2 & Edge Cache.
+ */
+export async function regeneratePoemAudio(params: {
+  poemId: string;
+  preset: ResolvedPoemAudioPreset;
+  poetName?: string;
+  eraName?: string;
+  title?: string;
+  customStyle?: string;
+  adminEmail: string;
+  signal?: AbortSignal;
+}): Promise<PoemAudioFetchResult> {
+  const res = await fetch(`${POETRY_API_BASE}/poem-audio`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-NL-Admin-Email': params.adminEmail,
+    },
+    body: JSON.stringify({
+      poemId: params.poemId.trim(),
+      preset: params.preset,
+      poetName: params.poetName?.trim() || undefined,
+      era: params.eraName?.trim() || undefined,
+      title: params.title?.trim() || undefined,
+      refresh: true,
+      customStyle: params.customStyle?.trim().slice(0, 400) || undefined,
+    }),
+    signal: params.signal,
+  });
+
+  if (!res.ok) {
+    let code = 'regenerate_failed';
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      if (errJson?.error) code = errJson.error;
+    } catch {
+      // Non-JSON error response
+    }
+    throw new PoemAudioError(`Admin regenerate failed (${res.status})`, res.status, code);
+  }
+
+  const blob = await res.blob();
+  if (!blob.size) {
+    throw new PoemAudioError('Empty audio payload', 502, 'empty_audio');
+  }
+
+  const resolvedHeader = (res.headers.get('X-Audio-Preset') || params.preset) as ResolvedPoemAudioPreset;
+  return {
+    blob,
+    truncated: res.headers.get('X-Poem-Truncated') === 'true',
+    model: res.headers.get('X-Audio-Model'),
+    cacheStatus: res.headers.get('X-Audio-Cache'),
+    preset: resolvedHeader,
+  };
+}
+
+/**
+ * Admin-only: deletes cached recitation WAV from Cloudflare R2 & Edge Cache for a given poem and preset.
+ */
+export async function deleteCachedPoemAudio(params: {
+  poemId: string;
+  preset: ResolvedPoemAudioPreset;
+  poetName?: string;
+  eraName?: string;
+  adminEmail: string;
+}): Promise<boolean> {
+  const qs = new URLSearchParams({
+    poemId: params.poemId.trim(),
+    preset: params.preset,
+  });
+  if (params.poetName?.trim()) qs.set('poetName', params.poetName.trim());
+  if (params.eraName?.trim()) qs.set('era', params.eraName.trim());
+
+  const res = await fetch(`${POETRY_API_BASE}/poem-audio?${qs.toString()}`, {
+    method: 'DELETE',
+    headers: {
+      'X-NL-Admin-Email': params.adminEmail,
+    },
+  });
+
+  if (!res.ok) {
+    let code = 'delete_failed';
+    try {
+      const errJson = (await res.json()) as { error?: string };
+      if (errJson?.error) code = errJson.error;
+    } catch {
+      // ignore
+    }
+    throw new PoemAudioError(`Admin delete failed (${res.status})`, res.status, code);
+  }
+
+  return true;
+}
+
