@@ -98,19 +98,14 @@ function triggerWavDownload(blob: Blob, poetName: string | undefined, title: str
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function describeAudioError(err: unknown): string {
+function describeAdminAudioDiagnostic(err: unknown): string {
   if (err instanceof PoemAudioError) {
-    if (err.status === 429 || err.code === 'tts_rate_limited') {
-      return 'خدمة الإلقاء الصوتي مزدحمة مؤقتاً؛ يرجى المحاولة بعد لحظات.';
-    }
-    if (err.status === 404 || err.code === 'poem_text_empty') {
-      return 'نص هذه القصيدة غير متاح للتوليد الصوتي حالياً.';
-    }
-    if (err.status === 403 || err.code === 'admin_forbidden') {
-      return 'غير مصرح بهذا الإجراء الإداري.';
-    }
+    return `HTTP ${err.status} (${err.code}): ${err.message}`;
   }
-  return 'تعذر توليد أو تشغيل الإلقاء الصوتي حالياً. يمكنك المحاولة مرة أخرى.';
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return 'audio_playback_or_generation_failed';
 }
 
 export function PoemAudioPlayer({
@@ -308,7 +303,7 @@ export function PoemAudioPlayer({
       } catch (err) {
         if (controller.signal.aborted) return;
         setPhase('error');
-        setErrorMessage(describeAudioError(err));
+        setErrorMessage(describeAdminAudioDiagnostic(err));
       }
     },
     [disabled, poemId, poetName, eraName, title, attachBlobAndPlay, onAudioPresetCached],
@@ -416,7 +411,7 @@ export function PoemAudioPlayer({
       setDownloadedNotice(true);
       window.setTimeout(() => setDownloadedNotice(false), 2000);
     } catch (err) {
-      setErrorMessage(describeAudioError(err));
+      setErrorMessage(describeAdminAudioDiagnostic(err));
       if (phase === 'idle') setPhase('error');
     } finally {
       setDownloading(false);
@@ -461,7 +456,7 @@ export function PoemAudioPlayer({
       });
     } catch (err) {
       if (controller.signal.aborted) return;
-      const msg = describeAudioError(err);
+      const msg = describeAdminAudioDiagnostic(err);
       setPhase('error');
       setErrorMessage(msg);
       setAdminFeedback({ kind: 'error', text: msg });
@@ -497,7 +492,7 @@ export function PoemAudioPlayer({
     } catch (err) {
       setAdminFeedback({
         kind: 'error',
-        text: describeAudioError(err),
+        text: describeAdminAudioDiagnostic(err),
       });
     } finally {
       setAdminBusy('idle');
@@ -545,7 +540,7 @@ export function PoemAudioPlayer({
           if (phase === 'ready') {
             setIsPlaying(false);
             setPhase('error');
-            setErrorMessage('تعذر تشغيل الملف الصوتي في المتصفح. يرجى إعادة المحاولة.');
+            setErrorMessage('browser_audio_decode_error');
           }
         }}
       />
@@ -602,7 +597,7 @@ export function PoemAudioPlayer({
               role="radio"
               aria-checked={active}
               disabled={disabled || adminBusy !== 'idle'}
-              title={isCachedInR2 ? 'محفوظ في السحابة للتشغيل الفوري' : undefined}
+              title={isCachedInR2 ? 'جاهز للتشغيل الفوري' : undefined}
               onClick={() => handlePresetClick(opt.id)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11.5px] sm:text-xs font-semibold border transition cursor-pointer disabled:opacity-45 ${
                 active
@@ -613,7 +608,7 @@ export function PoemAudioPlayer({
               <span>{opt.label}</span>
               {isCachedInR2 && (
                 <span
-                  aria-label="محفوظ في السحابة"
+                  aria-label="جاهز للتشغيل الفوري"
                   className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.85)] shrink-0"
                 />
               )}
@@ -665,7 +660,7 @@ export function PoemAudioPlayer({
             <Loader2 size={16} className="animate-spin text-amber-300 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <p className="text-xs sm:text-[13px] font-semibold text-amber-100">
-                جاري توليد الإلقاء الصوتي...
+                جاري تحضير الإلقاء الصوتي...
               </p>
               <p className="text-[11px] text-stone-400">
                 يُحفظ التسجيل تلقائياً ليصبح فورياً في الزيارات القادمة
@@ -684,21 +679,14 @@ export function PoemAudioPlayer({
       )}
 
       {phase === 'error' && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-rose-500/10 border border-rose-300/25 px-3.5 py-2.5"
-        >
-          <div className="flex items-center gap-2 text-xs text-rose-100 min-w-0">
-            <AlertCircle size={15} className="text-rose-300 shrink-0" aria-hidden="true" />
-            <span>{errorMessage || 'تعذر تشغيل الإلقاء الصوتي حالياً.'}</span>
-          </div>
+        <div className="pt-0.5 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void loadAndPlayPreset(preset)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-xs font-semibold text-amber-100 cursor-pointer transition shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-amber-300/25 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20 transition cursor-pointer"
           >
-            <RefreshCw size={12} aria-hidden="true" />
-            <span>إعادة المحاولة</span>
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>أعد المحاولة لاحقاً</span>
           </button>
         </div>
       )}
@@ -798,6 +786,15 @@ export function PoemAudioPlayer({
       {/* Admin-Only Governance Panel */}
       {canAdmin && adminOpen && (
         <div className="pt-3 mt-2 border-t border-amber-200/15 space-y-2.5">
+          {errorMessage && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-300/25 px-3 py-2 flex items-start gap-2 text-[11.5px] text-rose-200">
+              <AlertCircle size={13} className="text-rose-300 shrink-0 mt-0.5" aria-hidden="true" />
+              <span dir="ltr" className="break-all">
+                {errorMessage}
+              </span>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label

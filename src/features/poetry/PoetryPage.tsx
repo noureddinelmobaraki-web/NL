@@ -2,7 +2,7 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * PoetryPage — Arabic Poetry & Poets Sanctuary (ديوان الشعر العربي)
+ * PoetryPage — Arabic Poetry & Poets Sanctuary (الشعر العربي)
  * - Warm obsidian-amber Liquid Glass editorial sanctuary (`dir="rtl"`).
  * - Quiet reading mode: suppresses ambient site/launcher audio on entry and restores on exit.
  * - Starts on the Poets directory tab with Era & Meter filters, live debounced search,
@@ -23,6 +23,8 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { isAdmin } from '../../config/admin';
+import { useAuth } from '../../context/AuthContext';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import {
@@ -33,6 +35,7 @@ import { useUserLibrary } from '../account/useUserLibrary';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import {
+  PoetryApiError,
   fetchEras,
   fetchMeters,
   fetchPoems,
@@ -61,6 +64,9 @@ export interface PoetryPageProps {
 }
 
 export function PoetryPage({ onClose }: PoetryPageProps) {
+  const { user } = useAuth();
+  const isAdminUser = isAdmin(user?.email);
+
   const {
     has: hasInLibrary,
     getByCategory,
@@ -101,6 +107,15 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   const [activePoemPreview, setActivePoemPreview] = useState<PoemItem | null>(null);
 
   const deepLinkInitializedRef = useRef(false);
+
+  // Clean page document title while inside Poetry section
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'الشعر العربي | NL';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
 
   // Quiet reading mode: pause/suppress ambient site & launcher audio on entry
   useEffect(() => {
@@ -256,9 +271,13 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
           setHasMore(res.hasMore);
           setLastPage(res.lastPage);
         }
-      } catch {
+      } catch (err) {
         if (!controller.signal.aborted) {
-          setError('تعذر الاتصال بديوان الشعر العربي. يرجى المحاولة مجدداً.');
+          if (err instanceof PoetryApiError) {
+            setError(`HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`);
+          } else {
+            setError(err instanceof Error && err.message ? err.message : 'network_error');
+          }
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -385,7 +404,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 className="text-lg sm:text-xl font-bold text-[#f8f4ec] whitespace-nowrap"
                 style={{ fontFamily: ARABIC_SERIF }}
               >
-                ديوان الشعر العربي
+                الشعر العربي
               </h1>
             </div>
           </div>
@@ -468,7 +487,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               <div
                 className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:overflow-x-auto no-scrollbar"
                 role="tablist"
-                aria-label="أقسام ديوان الشعر"
+                aria-label="أقسام الشعر العربي"
               >
                 {(
                   [
@@ -615,16 +634,20 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 ))}
               </div>
             ) : error ? (
-              <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-10 text-center space-y-3">
-                <p className="text-sm text-stone-300">{error}</p>
+              <div className="py-5 flex flex-col items-center justify-center gap-2 text-center">
                 <button
                   type="button"
                   onClick={() => setReloadNonce((n) => n + 1)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-amber-300/25 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20 transition cursor-pointer"
                 >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  <span>إعادة المحاولة</span>
+                  <RefreshCw size={13} aria-hidden="true" />
+                  <span>أعد المحاولة لاحقاً</span>
                 </button>
+                {isAdminUser && (
+                  <p dir="ltr" className="text-[11px] text-stone-400 tabular-nums">
+                    Admin diagnostic: {error}
+                  </p>
+                )}
               </div>
             ) : isSearching ? (
               /* Unified Search Results (Poets + Poems) */

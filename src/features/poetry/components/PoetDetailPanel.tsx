@@ -15,13 +15,10 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Feather,
   Loader2,
-  Palette,
   RefreshCw,
   Shield,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
@@ -29,6 +26,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { usePoetPortrait } from '../hooks/usePoetPortrait';
 import {
+  PoetryApiError,
   buildPoetAiPortraitUrl,
   clearFailedAiPortrait,
   fetchPoetById,
@@ -118,7 +116,6 @@ export function PoetDetailPanel({
   const {
     wiki,
     portraitUrl,
-    portraitSource,
     isGenerating,
     hasAdminOverride,
     adminOverrideUrl,
@@ -151,9 +148,13 @@ export function PoetDetailPanel({
         setPoems(res.items);
         setHasMore(res.hasMore);
         setLastPage(res.lastPage);
-      } catch {
+      } catch (err) {
         if (!signal?.aborted) {
-          setError('تعذر تحميل قصائد الشاعر في الوقت الحالي.');
+          if (err instanceof PoetryApiError) {
+            setError(`HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`);
+          } else {
+            setError(err instanceof Error && err.message ? err.message : 'network_error');
+          }
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
@@ -170,8 +171,6 @@ export function PoetDetailPanel({
 
   const displayName = poet?.name || 'الشاعر';
   const bioText = wiki?.extract || poet?.bio || null;
-  const isApproximateDepiction =
-    Boolean(portraitUrl) && (portraitSource === 'ai' || portraitSource === 'museum');
 
   const handleSaveOverride = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -276,24 +275,12 @@ export function PoetDetailPanel({
           <ChevronRight size={15} aria-hidden="true" />
           <span>العودة إلى الشعراء</span>
         </button>
-
-        {wiki?.pageUrl && (
-          <a
-            href={wiki.pageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300/90 hover:text-amber-200 transition whitespace-nowrap shrink-0"
-          >
-            <span>المقالة في ويكيبيديا</span>
-            <ExternalLink size={13} aria-hidden="true" />
-          </a>
-        )}
       </div>
 
       {/* Poet Biography Header */}
       <section className="rounded-2xl bg-gradient-to-b from-[#1a1522]/85 to-[#120f18]/85 border border-amber-200/15 p-5 sm:p-7 space-y-5">
         <div className="flex flex-col sm:flex-row items-start gap-5">
-          <div className="flex flex-col items-center gap-2 shrink-0">
+          <div className="flex flex-col items-center shrink-0">
             <PoetMedallion
               name={displayName}
               eraName={poet?.eraName}
@@ -301,16 +288,6 @@ export function PoetDetailPanel({
               isGenerating={isGenerating || adminRegenerating}
               size="detail"
             />
-            {isApproximateDepiction && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] border border-amber-200/15 text-[11px] text-amber-200/75 whitespace-nowrap">
-                {portraitSource === 'ai' ? (
-                  <Sparkles size={11} className="shrink-0 text-amber-300/80" aria-hidden="true" />
-                ) : (
-                  <Palette size={11} className="shrink-0 text-amber-300/80" aria-hidden="true" />
-                )}
-                <span>تصوير فني تقريبي</span>
-              </span>
-            )}
           </div>
 
           <div className="min-w-0 flex-1 space-y-2.5">
@@ -330,7 +307,7 @@ export function PoetDetailPanel({
                 )}
                 {poet?.poemsCount !== undefined && (
                   <span className="tabular-nums">
-                    {poet.poemsCount.toLocaleString('ar-EG')} قصيدة في الديوان
+                    {poet.poemsCount.toLocaleString('ar-EG')} قصيدة
                   </span>
                 )}
               </div>
@@ -430,7 +407,7 @@ export function PoetDetailPanel({
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
           <h3 className="text-sm font-semibold text-amber-200/95 inline-flex items-center gap-2">
             <Feather size={14} aria-hidden="true" />
-            <span>قصائد الديوان</span>
+            <span>القصائد</span>
           </h3>
           {lastPage > 1 && (
             <span className="text-xs text-stone-400 tabular-nums">
@@ -449,16 +426,20 @@ export function PoetDetailPanel({
             ))}
           </div>
         ) : error ? (
-          <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-8 text-center space-y-3">
-            <p className="text-sm text-stone-300">{error}</p>
+          <div className="py-4 flex flex-col items-center justify-center gap-2 text-center">
             <button
               type="button"
               onClick={() => void loadPoems(page)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-amber-300/25 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20 transition cursor-pointer"
             >
-              <RefreshCw size={14} aria-hidden="true" />
-              <span>إعادة المحاولة</span>
+              <RefreshCw size={13} aria-hidden="true" />
+              <span>أعد المحاولة لاحقاً</span>
             </button>
+            {isOwnerAdmin && (
+              <p dir="ltr" className="text-[11px] text-stone-400 tabular-nums">
+                Admin diagnostic: {error}
+              </p>
+            )}
           </div>
         ) : poems.length === 0 ? (
           <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-8 text-center text-sm text-stone-400">

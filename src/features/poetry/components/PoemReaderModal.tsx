@@ -18,7 +18,6 @@ import {
   Check,
   Copy,
   Edit3,
-  Feather,
   ListPlus,
   Loader2,
   RefreshCw,
@@ -84,21 +83,23 @@ export function PoemReaderModal({
 
   useBackToClose(true, onClose, { priority: 25, layerId: `poetry-poem-${poemId}` });
 
-  const formatPoemLoadError = useCallback((err: unknown): string => {
+  const formatAdminDiagnostic = useCallback((err: unknown): string => {
     if (err instanceof PoetryApiError) {
       if (
         err.status === 429 ||
         err.status === 403 ||
         err.code === 'aldiwan_fulltext_quota_exceeded'
       ) {
-        return 'تم بلوغ الحد اليومي المؤقت لنصوص الديوان الكاملة (429). أي قصيدة تُفتح تُحفظ تلقائياً في السحابة ولن تستهلك الحصة مجدداً.';
+        return `HTTP ${err.status} (${err.code || 'quota_exceeded'}): تم بلوغ الحد اليومي المؤقت لنصوص API الكاملة. أي قصيدة محفوظة في R2 تعمل دون استهلاك الحصة.`;
       }
       if (err.status === 503 || err.code === 'aldiwan_key_missing') {
-        return 'مفتاح الديوان غير مفعّل في الخادم حالياً.';
+        return `HTTP 503 (${err.code || 'key_missing'}): مفتاح المصدر غير مفعّل في الخادم حالياً.`;
       }
-      return `تعذر تحميل نص القصيدة الكامل حالياً (رمز الخطأ: ${err.status}).`;
+      return `HTTP ${err.status}${err.code ? ` (${err.code})` : ''}: تعذر جلب النص الكامل من الخادم.`;
     }
-    return 'تعذر تحميل نص القصيدة الكامل حالياً.';
+    return err instanceof Error && err.message
+      ? `Network/Client error: ${err.message}`
+      : 'تعذر تحميل نص القصيدة الكامل حالياً.';
   }, []);
 
   const loadFullPoem = useCallback(
@@ -119,13 +120,13 @@ export function PoemReaderModal({
         });
       } catch (err) {
         if (!signal?.aborted) {
-          setError(formatPoemLoadError(err));
+          setError(formatAdminDiagnostic(err));
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [poemId, initialPoem, formatPoemLoadError],
+    [poemId, initialPoem, formatAdminDiagnostic],
   );
 
   useEffect(() => {
@@ -495,10 +496,10 @@ export function PoemReaderModal({
             />
           )}
 
-          {/* Admin-Only R2 Poem Text Archive Control */}
+          {/* Admin-Only R2 Poem Text Archive Control & Technical Diagnostics */}
           {canAdmin && isNumericPoemId && (
-            <div className="max-w-2xl mx-auto mt-3">
-              <div className="flex justify-center sm:justify-start">
+            <div className="max-w-2xl mx-auto mt-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <button
                   type="button"
                   onClick={handleToggleAdminEditor}
@@ -514,6 +515,23 @@ export function PoemReaderModal({
                   <span>تعديل / حفظ نص القصيدة في R2 (Admin)</span>
                 </button>
               </div>
+
+              {error && (
+                <div className="rounded-xl bg-amber-400/[0.07] border border-amber-300/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-right">
+                  <div className="flex items-start gap-2 text-xs text-amber-100/95 min-w-0 flex-1">
+                    <AlertCircle size={14} className="text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span className="leading-relaxed">{error}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadFullPoem(undefined, { bypassCache: true })}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-[11px] font-semibold text-amber-200 cursor-pointer transition shrink-0"
+                  >
+                    <RefreshCw size={12} aria-hidden="true" />
+                    <span>إعادة الجلب</span>
+                  </button>
+                </div>
+              )}
 
               {adminEditorOpen && (
                 <div className="mt-2.5 rounded-2xl bg-black/35 border border-amber-200/20 p-4 space-y-3">
@@ -610,35 +628,25 @@ export function PoemReaderModal({
                 ))}
               </div>
             ) : error ? (
-              <div className="max-w-xl mx-auto text-center py-8 space-y-4">
-                <div className="rounded-2xl bg-amber-400/[0.06] border border-amber-300/20 px-5 py-4 space-y-3">
-                  <div className="flex items-center justify-center gap-2 text-amber-200">
-                    <AlertCircle size={16} aria-hidden="true" />
-                    <span className="text-xs font-semibold">تنبيه جلب النص الكامل</span>
-                  </div>
-                  <p className="text-sm text-stone-200 leading-relaxed">{error}</p>
+              <div className="max-w-xl mx-auto text-center py-3 space-y-4">
+                <div className="flex justify-center">
                   <button
                     type="button"
                     onClick={() => void loadFullPoem(undefined, { bypassCache: true })}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30 text-xs font-semibold text-amber-200 cursor-pointer transition"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-amber-300/25 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20 transition cursor-pointer"
                   >
-                    <RefreshCw size={14} aria-hidden="true" />
-                    <span>إعادة المحاولة</span>
+                    <RefreshCw size={13} aria-hidden="true" />
+                    <span>أعد المحاولة لاحقاً</span>
                   </button>
                 </div>
 
                 {availableExcerpt && (
-                  <div className="rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md px-5 py-4 text-right space-y-2">
-                    <p className="text-[11.5px] font-semibold text-amber-200/80">
-                      مقتطف متاح من القصيدة
-                    </p>
-                    <p
-                      className="text-[#f3ede0] leading-loose whitespace-pre-line"
-                      style={{ fontFamily: ARABIC_SERIF, fontSize: `${Math.max(17, fontSizePx - 2)}px` }}
-                    >
-                      {availableExcerpt}
-                    </p>
-                  </div>
+                  <p
+                    className="text-[#f3ede0] leading-loose whitespace-pre-line text-center pt-1"
+                    style={{ fontFamily: ARABIC_SERIF, fontSize: `${Math.max(18, fontSizePx - 1)}px` }}
+                  >
+                    {availableExcerpt}
+                  </p>
                 )}
               </div>
             ) : !body ? (
@@ -687,12 +695,6 @@ export function PoemReaderModal({
               </div>
             )}
           </div>
-
-          {/* Editorial Footer Attribution */}
-          <footer className="pt-6 mt-4 border-t border-white/[0.06] flex items-center justify-center gap-2 text-[11.5px] text-stone-500">
-            <Feather size={12} className="text-amber-300/60" aria-hidden="true" />
-            <span>مصدر النصوص: الديوان · AlDiwan</span>
-          </footer>
         </div>
       </div>
 
