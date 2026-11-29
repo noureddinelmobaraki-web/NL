@@ -1,21 +1,158 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<style id="nl-editorial-clean-chrome">
+  /* Hide legacy local-server / Colab / XP / Retro chrome while keeping all 18 engines 100% intact */
+  .top-env-switch,
+  #ed_colab_status_pill,
+  a.pill[href="/retro"],
+  a.pill[href="/xp"],
+  a.pill[href="/"],
+  #ed_btn_quick_discover,
+  #ed_cluster_panel {
+    display: none !important;
+  }
+  .nl-hw-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+    white-space: nowrap;
+  }
+  .nl-hw-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.75);
+    flex-shrink: 0;
+  }
+  .nl-hw-pill[data-tier="mobile"] {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.38);
+    color: #fde68a;
+  }
+</style>
+
 <script>
 (function(){
   const HF_BASE = 'https://huggingface.co/datasets/Nordinegb/nl-studio-assets/resolve/main';
   const origFetch = window.fetch.bind(window);
   const NL_LOCAL = {
+    uploads: Object.create(null),
     audioBlob: null,
     audioUrl: '',
     audioName: '',
     audioDuration: 0,
     coverBlob: null,
     coverUrl: '',
-    jobs: {},
+    jobs: Object.create(null),
     jobSeq: 0,
+    hw: {
+      tier: 'desktop',
+      gpuName: '',
+      hasWebGL: false,
+      hasHwEncode: false,
+      cores: navigator.hardwareConcurrency || 4,
+      memoryGb: navigator.deviceMemory || 0,
+      isMobile: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''),
+      recommendedFps: 30,
+      recommendedBitrate: 10000000,
+      label: 'فحص قدرات الجهاز...'
+    }
   };
   window.__NL_EDITORIAL_LOCAL__ = NL_LOCAL;
+
+  async function detectDeviceHardware() {
+    const hw = NL_LOCAL.hw;
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (gl) {
+        hw.hasWebGL = true;
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg) {
+          hw.gpuName = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').trim();
+        }
+      }
+    } catch (_) {}
+
+    try {
+      if (typeof window.VideoEncoder === 'function' && typeof window.VideoEncoder.isConfigSupported === 'function') {
+        const res = await window.VideoEncoder.isConfigSupported({
+          codec: 'avc1.42E01E',
+          width: 1080,
+          height: 1920,
+          bitrate: 10000000,
+          framerate: 30,
+          hardwareAcceleration: 'prefer-hardware'
+        });
+        hw.hasHwEncode = Boolean(res && res.supported);
+      }
+    } catch (_) {}
+
+    const strongGpuRe = /(NVIDIA|GeForce|RTX|GTX|Radeon|RX\s|Apple\sM\d|Apple\sGPU|Arc\s|Iris\sXe)/i;
+    const isStrongGpu = strongGpuRe.test(hw.gpuName);
+
+    if (hw.isMobile) {
+      hw.tier = 'mobile';
+      hw.recommendedFps = 30;
+      hw.recommendedBitrate = 6000000;
+      hw.label = hw.hasWebGL
+        ? 'رندرة المتصفح (هاتف • GPU WebGL • 30fps مقترح)'
+        : 'رندرة المتصفح (هاتف • CPU • 30fps مقترح)';
+    } else if (isStrongGpu || (hw.hasHwEncode && hw.cores >= 6)) {
+      hw.tier = 'gpu-high';
+      hw.recommendedFps = 60;
+      hw.recommendedBitrate = 14000000;
+      const shortGpu = hw.gpuName ? hw.gpuName.replace(/^ANGLE\s*\([^,]*,\s*/i, '').replace(/\).*$/, '').slice(0, 32) : 'GPU عتادي';
+      hw.label = 'رندرة المتصفح: تسريع GPU عتادي (' + shortGpu + ' • ' + hw.cores + ' أنوية)';
+    } else {
+      hw.tier = 'desktop';
+      hw.recommendedFps = 30;
+      hw.recommendedBitrate = 10000000;
+      hw.label = hw.hasWebGL
+        ? 'رندرة المتصفح: GPU WebGL + CPU (' + hw.cores + ' أنوية)'
+        : 'رندرة المتصفح: معالج CPU (' + hw.cores + ' أنوية)';
+    }
+
+    updateHardwareBadges();
+    return hw;
+  }
+
+  function updateHardwareBadges() {
+    const hw = NL_LOCAL.hw;
+    const badge = document.getElementById('ed_render_target_badge');
+    if (badge) {
+      badge.textContent = hw.label;
+      badge.style.color = hw.tier === 'mobile' ? '#fde68a' : '#7dd3fc';
+    }
+    const headerBar = document.querySelector('.topbar, .top-bar, header');
+    if (headerBar && !document.getElementById('nl_hw_status_pill')) {
+      const pill = document.createElement('div');
+      pill.id = 'nl_hw_status_pill';
+      pill.className = 'nl-hw-pill';
+      pill.dataset.tier = hw.tier;
+      pill.innerHTML = '<span class="nl-hw-dot"></span><span id="nl_hw_status_text"></span>';
+      headerBar.appendChild(pill);
+    }
+    const pillEl = document.getElementById('nl_hw_status_pill');
+    const txtEl = document.getElementById('nl_hw_status_text');
+    if (pillEl) pillEl.dataset.tier = hw.tier;
+    if (txtEl) txtEl.textContent = hw.label;
+
+    const btnFull = document.getElementById('ed_btn_start_render') || document.querySelector('button[onclick*="startEditorialRender(false)"]');
+    if (btnFull && /كولاب|CPU/i.test(btnFull.textContent || '')) {
+      btnFull.textContent = 'بدء الرندرة المباشرة في المتصفح (' + (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') + ')';
+    }
+  }
 
   function jsonRes(obj, status = 200) {
     return new Response(JSON.stringify(obj), {
@@ -48,10 +185,10 @@
     const ch0 = buf.getChannelData(0);
     const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
     const dur = buf.duration;
+    NL_LOCAL.audioDuration = dur;
     const totalFrames = Math.max(1, Math.ceil(dur * fps));
     const hop = Math.max(1, Math.floor(sr / fps));
 
-    // Simple 1-pole lowpass (~160Hz) for bass band + broadband RMS + onset + flux
     const dt = 1 / sr;
     const rc = 1 / (2 * Math.PI * 160);
     const alpha = dt / (rc + dt);
@@ -99,12 +236,14 @@
 
   async function runInBrowserCanvasRender(jobId, payload) {
     const job = NL_LOCAL.jobs[jobId];
+    const hw = NL_LOCAL.hw;
     try {
-      const canvas = document.querySelector('#ed_preview_canvas, canvas.editorial-canvas, #ed_webgl_canvas, canvas');
+      const canvas = document.getElementById('ed_preview_canvas') || document.querySelector('canvas');
       if (!canvas || typeof canvas.captureStream !== 'function') {
         throw new Error('لم يتم العثور على لوحة المعاينة للتسجيل المباشر في المتصفح.');
       }
-      const fps = Math.min(60, Math.max(24, Number(payload?.fps || 30)));
+      const requestedFps = Number(payload?.fps || hw.recommendedFps || 30);
+      const fps = Math.min(hw.isMobile ? 30 : 60, Math.max(24, requestedFps));
       const isPreview = Boolean(payload?.preview);
       const previewSec = Number(payload?.preview_sec || 10);
       const audioEl = document.getElementById('ed_audio_el') || document.querySelector('audio');
@@ -115,37 +254,45 @@
           : (audioEl && isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (NL_LOCAL.audioDuration || 15))
       );
 
-      job.stage = 'جاري تجهيز التسجيل المباشر في المتصفح (' + fps + 'fps)...';
-      job.pct = 5;
+      job.stage = 'جاري تجهيز الرندرة على ' + (hw.tier === 'gpu-high' ? 'GPU العتادي' : 'متصفحك') + ' (' + fps + 'fps)...';
+      job.pct = 4;
 
       const videoStream = canvas.captureStream(fps);
       const tracks = [...videoStream.getVideoTracks()];
 
       let ac = null;
-      let dest = null;
       if (audioEl && (audioEl.src || NL_LOCAL.audioUrl)) {
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
-          ac = new AC();
-          dest = ac.createMediaStreamDestination();
-          if (!audioEl.__nlMediaSource) {
+          if (!audioEl.__nlAudioCtx) {
+            ac = new AC();
+            audioEl.__nlAudioCtx = ac;
             audioEl.__nlMediaSource = ac.createMediaElementSource(audioEl);
+            audioEl.__nlStreamDest = ac.createMediaStreamDestination();
+            audioEl.__nlMediaSource.connect(audioEl.__nlStreamDest);
+            audioEl.__nlMediaSource.connect(ac.destination);
+          } else {
+            ac = audioEl.__nlAudioCtx;
+            if (ac.state === 'suspended') await ac.resume();
           }
-          audioEl.__nlMediaSource.connect(dest);
-          audioEl.__nlMediaSource.connect(ac.destination);
-          tracks.push(...dest.stream.getAudioTracks());
+          if (audioEl.__nlStreamDest) {
+            tracks.push(...audioEl.__nlStreamDest.stream.getAudioTracks());
+          }
         } catch (_) {}
       }
 
       const combined = new MediaStream(tracks);
       const mimeTypes = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
-        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
         'video/webm'
       ];
       const chosenMime = mimeTypes.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-      const recorder = new MediaRecorder(combined, chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: 12000000 } : undefined);
+      const recorder = new MediaRecorder(
+        combined,
+        chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: hw.recommendedBitrate } : undefined
+      );
       const chunks = [];
       recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
 
@@ -165,7 +312,10 @@
         if (job.cancelled) break;
         const elapsed = (performance.now() - t0) / 1000;
         job.pct = Math.min(97, Math.round((elapsed / totalDur) * 100));
-        job.stage = 'جاري الرندرة المباشرة في المتصفح (' + elapsed.toFixed(1) + 's / ' + totalDur.toFixed(1) + 's)...';
+        job.current_fps = fps;
+        job.frame = Math.round(elapsed * fps);
+        job.total_frames = Math.round(totalDur * fps);
+        job.stage = 'جاري الرندرة (' + (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') + ' • ' + elapsed.toFixed(1) + 's / ' + totalDur.toFixed(1) + 's)...';
         if (elapsed >= totalDur) break;
         await new Promise(r => setTimeout(r, 150));
       }
@@ -173,14 +323,20 @@
       if (audioEl) { try { audioEl.pause(); } catch (_) {} }
       if (recorder.state !== 'inactive') recorder.stop();
       await donePromise;
-      if (ac) { try { await ac.close(); } catch (_) {} }
 
       const ext = chosenMime.includes('mp4') ? 'mp4' : 'webm';
       const outBlob = new Blob(chunks, { type: chosenMime || 'video/webm' });
       const outUrl = URL.createObjectURL(outBlob);
       const fname = 'NL_Editorial_Cinema_' + Date.now() + '.' + ext;
 
-      // Auto-trigger clean download
+      const resBox = document.getElementById('ed_result_box');
+      const resVid = document.getElementById('ed_result_video');
+      if (resVid) {
+        resVid.src = outUrl;
+        resVid.load();
+      }
+      if (resBox) resBox.style.display = '';
+
       const a = document.createElement('a');
       a.href = outUrl;
       a.download = fname;
@@ -190,7 +346,7 @@
 
       job.status = 'done';
       job.pct = 100;
-      job.stage = 'اكتملت الرندرة في المتصفح وتم تحميل الفيديو بنجاح!';
+      job.stage = 'اكتملت الرندرة في متصفحك وتم تحميل الفيديو بنجاح!';
       job.output = outUrl;
       job.files = [outUrl];
       job.download_name = fname;
@@ -203,6 +359,51 @@
 
   window.fetch = async function(input, init) {
     const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+
+    // Intercept local file uploads (cover image/video, audio, overlays, frames, fonts)
+    if (urlStr.startsWith('/upload')) {
+      try {
+        const u = new URL(urlStr, window.location.origin);
+        const name = u.searchParams.get('name') || ('file_' + Date.now());
+        const kind = u.searchParams.get('kind') || '';
+        const body = init && init.body;
+        const blob = body instanceof Blob ? body : new Blob([body || '']);
+        const blobUrl = URL.createObjectURL(blob);
+        const relPath = 'uploads/' + name;
+        const isVideo = /\.(mp4|webm|mov|m4v|ogv|mkv|avi)$/i.test(name) || String(blob.type || '').startsWith('video/');
+        NL_LOCAL.uploads[relPath] = { blob, url: blobUrl, name, kind, isVideo };
+        NL_LOCAL.uploads[name] = NL_LOCAL.uploads[relPath];
+
+        if (name.startsWith('ed_audio_') || String(blob.type || '').startsWith('audio/')) {
+          NL_LOCAL.audioBlob = blob;
+          NL_LOCAL.audioUrl = blobUrl;
+          NL_LOCAL.audioName = name;
+        } else if (name.startsWith('ed_cov')) {
+          NL_LOCAL.coverBlob = blob;
+          NL_LOCAL.coverUrl = blobUrl;
+        } else if (kind === 'font') {
+          try {
+            const fam = name.replace(/\.[^.]+$/, '').replace(/^ed_font_\d+_/, '');
+            const ab = await blob.arrayBuffer();
+            const ff = new FontFace(fam, ab);
+            await ff.load();
+            document.fonts.add(ff);
+          } catch (_) {}
+        }
+        return jsonRes({ ok: true, name, path: relPath, url: blobUrl });
+      } catch (e) {
+        return jsonRes({ ok: false, error: String(e) }, 500);
+      }
+    }
+
+    // Intercept reading back locally uploaded files if requested as /uploads/... or /files/...
+    if (urlStr.startsWith('/uploads/') || urlStr.startsWith('/files/uploads/')) {
+      const key = urlStr.replace(/^\/(?:files\/)?/, '');
+      const entry = NL_LOCAL.uploads[key];
+      if (entry && entry.blob) {
+        return new Response(entry.blob, { status: 200, headers: { 'Content-Type': entry.blob.type || 'application/octet-stream' } });
+      }
+    }
 
     if (urlStr.startsWith('/api/editorial/assets')) {
       try {
@@ -260,7 +461,17 @@
     }
 
     if (urlStr.startsWith('/api/editorial/prepare_cover_preview')) {
-      return jsonRes({ ok: true, url: NL_LOCAL.coverUrl || '' });
+      const u = new URL(urlStr, window.location.origin);
+      const p = u.searchParams.get('p') || '';
+      const entry = NL_LOCAL.uploads[p];
+      if (entry) {
+        return jsonRes({ ok: true, kind: entry.isVideo ? 'video' : 'image', url: entry.url, preview_url: entry.url });
+      }
+      return jsonRes({ ok: true, kind: 'image', url: NL_LOCAL.coverUrl || '', preview_url: NL_LOCAL.coverUrl || '' });
+    }
+
+    if (urlStr.startsWith('/api/xp/files')) {
+      return jsonRes({ ok: true, files: [] });
     }
 
     if (urlStr.startsWith('/api/profiles')) {
@@ -296,8 +507,8 @@
       const id = 'browser_job_' + (++NL_LOCAL.jobSeq);
       let payload = {};
       try { payload = JSON.parse(init?.body || '{}'); } catch (_) {}
-      NL_LOCAL.jobs[id] = { id, status: 'running', pct: 2, stage: 'بدء الرندرة في المتصفح...', created_at: Date.now() / 1000 };
-      setTimeout(() => runInBrowserCanvasRender(id, payload), 50);
+      NL_LOCAL.jobs[id] = { id, status: 'running', pct: 2, stage: 'بدء الرندرة في متصفحك...', created_at: Date.now() / 1000 };
+      setTimeout(() => runInBrowserCanvasRender(id, payload), 60);
       return jsonRes({ ok: true, id });
     }
 
@@ -313,6 +524,11 @@
 
     return origFetch(input, init);
   };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    detectDeviceHardware().catch(() => {});
+    setTimeout(updateHardwareBadges, 800);
+  });
 
   // Bridge from NL /sub page via postMessage
   window.addEventListener('message', async (ev) => {
