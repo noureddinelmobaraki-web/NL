@@ -244,6 +244,12 @@ export default {
         }
         return await handleStudioWhisperTranscribe(request, env);
       }
+      if (path === "/studio/tts/sample") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioTtsVoiceSample(request, reqUrl, env, ctx);
+      }
       if (path === "/studio/tts") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -9515,6 +9521,9 @@ async function handleStudioWhisperTranscribe(request, env) {
   const rawProvider = String(formData.get("provider") || "auto").trim().toLowerCase();
   const providerPref = ["auto", "groq", "workers_ai"].includes(rawProvider) ? rawProvider : "auto";
 
+  const rawTier = String(formData.get("tier") || "fast").trim().toLowerCase();
+  const tier = ["fast", "accurate", "alt"].includes(rawTier) ? rawTier : "fast";
+
   const rawPrompt = String(formData.get("prompt") || "")
     .replace(/[\x00-\x1f\x7f]/g, " ")
     .replace(/\s+/g, " ")
@@ -9540,78 +9549,96 @@ async function handleStudioWhisperTranscribe(request, env) {
   }
   const safeUploadFilename = `chunk.${safeExt}`;
 
-  // 1. Primary: Groq Whisper (whisper-large-v3-turbo)
-  if (providerPref !== "workers_ai" && groqKeys.length > 0) {
+  // 1. Primary: Groq Whisper
+  // - tier === "accurate": tries "whisper-large-v3" first, with automatic fallback to "whisper-large-v3-turbo" on 429/5xx
+  // - tier === "fast": routes directly to "whisper-large-v3-turbo"
+  // - tier === "alt": skips Groq and routes to Cloudflare Workers AI (@cf/deepgram/nova-3 -> @cf/openai/whisper-large-v3-turbo)
+  if (tier !== "alt" && providerPref !== "workers_ai" && groqKeys.length > 0) {
+    const groqModelsToTry =
+      tier === "accurate"
+        ? ["whisper-large-v3", "whisper-large-v3-turbo"]
+        : ["whisper-large-v3-turbo"];
+
     const startIdx = studioGroqKeyCursor % groqKeys.length;
     studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
 
-    for (let attempt = 0; attempt < groqKeys.length; attempt++) {
-      const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
-      try {
-        const groqForm = new FormData();
-        groqForm.append("file", file, safeUploadFilename);
-        groqForm.append("model", "whisper-large-v3-turbo");
-        groqForm.append("response_format", "verbose_json");
-        groqForm.append("timestamp_granularities[]", "word");
-        groqForm.append("timestamp_granularities[]", "segment");
-        groqForm.append("temperature", "0");
-        if (language === "ar" || language === "en" || language === "fr") {
-          groqForm.append("language", language);
-        }
-        if (rawPrompt) {
-          groqForm.append("prompt", rawPrompt);
-        }
-
-        const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: groqForm,
-        });
-
-        if (groqRes.ok) {
-          const data = await groqRes.json();
-          const { words, segments } = normalizeWhisperWords(data.words, data.segments, null);
-          const duration =
-            typeof data.duration === "number" && Number.isFinite(data.duration)
-              ? data.duration
-              : words.length > 0
-                ? words[words.length - 1].end
-                : 0;
-
-          return jsonResponse(
-            {
-              provider: "groq",
-              model: "whisper-large-v3-turbo",
-              text: String(data.text || "").trim(),
-              words,
-              segments,
-              duration,
-            },
-            200,
-            0,
-          );
-        }
-
-        const status = groqRes.status;
-        lastGroqError = `Groq HTTP ${status}`;
+    for (const groqModel of groqModelsToTry) {
+      let shouldTryFallbackModel = false;
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
         try {
-          await groqRes.body?.cancel();
-        } catch {}
+          const groqForm = new FormData();
+          groqForm.append("file", file, safeUploadFilename);
+          groqForm.append("model", groqModel);
+          groqForm.append("response_format", "verbose_json");
+          groqForm.append("timestamp_granularities[]", "word");
+          groqForm.append("timestamp_granularities[]", "segment");
+          groqForm.append("temperature", "0");
+          if (language === "ar" || language === "en" || language === "fr") {
+            groqForm.append("language", language);
+          }
+          if (rawPrompt) {
+            groqForm.append("prompt", rawPrompt);
+          }
 
-        // Rotate keys on 429 or 5xx; break out on 4xx client errors
-        if (status === 429 || status >= 500) {
-          continue;
+          const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: groqForm,
+          });
+
+          if (groqRes.ok) {
+            const data = await groqRes.json();
+            const { words, segments } = normalizeWhisperWords(data.words, data.segments, null);
+            const duration =
+              typeof data.duration === "number" && Number.isFinite(data.duration)
+                ? data.duration
+                : words.length > 0
+                  ? words[words.length - 1].end
+                  : 0;
+
+            return jsonResponse(
+              {
+                provider: "groq",
+                model: groqModel,
+                tier,
+                text: String(data.text || "").trim(),
+                words,
+                segments,
+                duration,
+              },
+              200,
+              0,
+            );
+          }
+
+          const status = groqRes.status;
+          lastGroqError = `Groq (${groqModel}) HTTP ${status}`;
+          try {
+            await groqRes.body?.cancel();
+          } catch {}
+
+          // Rotate keys on 429 or 5xx; if all keys rate-limit on whisper-large-v3, fall back to whisper-large-v3-turbo
+          if (status === 429 || status >= 500) {
+            shouldTryFallbackModel = true;
+            continue;
+          }
+          break;
+        } catch (err) {
+          lastGroqError = String((err && err.message) || err);
+          shouldTryFallbackModel = true;
         }
+      }
+      if (!shouldTryFallbackModel) {
         break;
-      } catch (err) {
-        lastGroqError = String((err && err.message) || err);
       }
     }
   }
 
-  // 2. Automatic Fallback: Cloudflare Workers AI (@cf/openai/whisper-large-v3-turbo)
+  // 2. Cloudflare Workers AI (Primary when tier === "alt", or automatic fallback when Groq fails)
+  // Tries @cf/deepgram/nova-3 first when tier === "alt", then falls back to @cf/openai/whisper-large-v3-turbo.
   if (env && env.AI && typeof env.AI.run === "function") {
     if (fileSize > 4 * 1024 * 1024) {
       return jsonResponse(
@@ -9624,8 +9651,58 @@ async function handleStudioWhisperTranscribe(request, env) {
         0,
       );
     }
+
+    const arrayBuf = await file.arrayBuffer();
+
+    if (tier === "alt") {
+      try {
+        const dgRes = await env.AI.run("@cf/deepgram/nova-3", {
+          audio: {
+            body: Array.from(new Uint8Array(arrayBuf)),
+            contentType: rawMime || (safeExt === "mp3" ? "audio/mpeg" : "audio/wav"),
+          },
+          ...(language !== "auto" ? { language } : { detect_language: true }),
+          smart_format: true,
+        });
+
+        const dgAlt =
+          dgRes?.results?.channels?.[0]?.alternatives?.[0] ||
+          dgRes?.channels?.[0]?.alternatives?.[0] ||
+          dgRes;
+        const dgRawWords = Array.isArray(dgAlt?.words)
+          ? dgAlt.words
+          : Array.isArray(dgRes?.words)
+            ? dgRes.words
+            : [];
+        const dgText = String(
+          dgAlt?.transcript || dgRes?.text || dgRes?.transcript || "",
+        ).trim();
+        const { words, segments } = normalizeWhisperWords(
+          dgRawWords,
+          dgRes?.segments,
+          dgRes?.vtt,
+        );
+
+        if (words.length > 0 || dgText.length > 0) {
+          return jsonResponse(
+            {
+              provider: "workers_ai",
+              model: "@cf/deepgram/nova-3",
+              tier,
+              text: dgText || words.map((w) => w.word).join(" "),
+              words,
+              segments,
+            },
+            200,
+            0,
+          );
+        }
+      } catch {
+        // Automatic fallback to @cf/openai/whisper-large-v3-turbo below
+      }
+    }
+
     try {
-      const arrayBuf = await file.arrayBuffer();
       const base64 = arrayBufferToBase64Chunked(arrayBuf);
       const aiPayload = {
         audio: base64,
@@ -9644,6 +9721,7 @@ async function handleStudioWhisperTranscribe(request, env) {
         {
           provider: "workers_ai",
           model: "@cf/openai/whisper-large-v3-turbo",
+          tier,
           text: String((aiRes && aiRes.text) || "").trim(),
           words,
           segments,
@@ -9674,8 +9752,9 @@ async function handleStudioWhisperTranscribe(request, env) {
   );
 }
 
-/* ---------------- Stateless Txt to Audio Studio Proxy (POST /studio/tts) ---------------- */
-// Zero persistence: never writes user text or synthesized audio to R2, Hugging Face, KV, or Supabase.
+/* ---------------- Stateless Txt to Audio Studio Proxy (POST /studio/tts & GET /studio/tts/sample) ---------------- */
+// Zero user persistence for /studio/tts: never writes user text or synthesized audio to R2, Hugging Face, KV, or Supabase.
+// Permanent shared caching for /studio/tts/sample?voice=<VoiceName>: caches the 30 official 2.5s voice previews in Edge Cache + R2 + Hugging Face Archive.
 
 const STUDIO_TTS_OFFICIAL_VOICES = new Set([
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede", "Callirrhoe", "Autonoe",
@@ -9688,6 +9767,198 @@ const STUDIO_TTS_MAX_CHARS = 2400;
 const STUDIO_TTS_MAX_STYLE_CHARS = 600;
 const STUDIO_TTS_MAX_TURNS = 24;
 const STUDIO_TTS_MAX_SPEAKERS = 4;
+const STUDIO_VOICE_SAMPLE_PHRASE =
+  "مرحباً، هذا نموذج تجريبي لصوتي، يمكنك استخدامي في مشاريعك الصوتية.";
+
+async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
+  const rawVoice = String(reqUrl.searchParams.get("voice") || "").trim();
+  if (!STUDIO_TTS_OFFICIAL_VOICES.has(rawVoice)) {
+    return jsonResponse(
+      {
+        error: "invalid_voice",
+        detail: "Voice must be one of the 30 official studio voices.",
+      },
+      400,
+      0,
+    );
+  }
+
+  const voice = rawVoice;
+  const r2Key = `voice-samples/${voice}.wav`;
+  const hfPath = `voice-samples/${voice}.wav`;
+  const canonicalCacheUrl = `${reqUrl.origin}/studio/tts/sample?voice=${encodeURIComponent(voice)}`;
+  const canonicalCacheReq = new Request(canonicalCacheUrl, { method: "GET" });
+  const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+
+  const buildSampleHeaders = (cacheStatus, contentLength, modelName = "") => {
+    const h = {
+      ...CORS,
+      "Content-Type": "audio/wav",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Audio-Cache": cacheStatus,
+    };
+    if (contentLength) h["Content-Length"] = String(contentLength);
+    if (modelName) h["X-TTS-Model"] = modelName;
+    return h;
+  };
+
+  // 1. Check Cloudflare Edge Cache (caches.default)
+  try {
+    const edgeHit = await caches.default.match(canonicalCacheReq);
+    if (edgeHit) {
+      const hitHeaders = new Headers(edgeHit.headers);
+      Object.entries(CORS).forEach(([k, v]) => hitHeaders.set(k, v));
+      hitHeaders.set("Cache-Control", "public, max-age=31536000, immutable");
+      hitHeaders.set("X-Audio-Cache", "EDGE-HIT");
+      return new Response(request.method === "HEAD" ? null : edgeHit.body, {
+        status: 200,
+        headers: hitHeaders,
+      });
+    }
+  } catch {
+    // Continue to R2
+  }
+
+  // 2. Check Cloudflare R2 (POETRY_AUDIO_BUCKET, key `voice-samples/${voice}.wav`)
+  if (audioBucket) {
+    try {
+      const r2Obj = await audioBucket.get(r2Key);
+      if (r2Obj && r2Obj.body) {
+        const buf = await r2Obj.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.byteLength > 500) {
+          const headers = buildSampleHeaders(
+            "R2-HIT",
+            bytes.byteLength,
+            r2Obj.customMetadata?.model || "",
+          );
+          const fullRes = new Response(request.method === "HEAD" ? null : bytes, {
+            status: 200,
+            headers,
+          });
+          if (ctx && typeof ctx.waitUntil === "function") {
+            ctx.waitUntil(
+              caches.default
+                .put(canonicalCacheReq, new Response(bytes, { status: 200, headers }))
+                .catch(() => {}),
+            );
+          }
+          return fullRes;
+        }
+      }
+    } catch {
+      // Continue to Hugging Face Archive
+    }
+  }
+
+  // 3. Check Permanent Hugging Face Archive (`Nordinegb/nl-poetry-archive/resolve/main/voice-samples/${voice}.wav`)
+  try {
+    const hfRes = await readFromHfArchive(hfPath, env, true, null, 4500);
+    if (hfRes && hfRes.body) {
+      const buf = await hfRes.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      if (bytes.byteLength > 500) {
+        const headers = buildSampleHeaders("HF-HIT", bytes.byteLength);
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(
+            (async () => {
+              if (audioBucket) {
+                await audioBucket
+                  .put(r2Key, bytes, {
+                    httpMetadata: {
+                      contentType: "audio/wav",
+                      cacheControl: "public, max-age=31536000, immutable",
+                    },
+                    customMetadata: { voice, source: "hf-rehydrated" },
+                  })
+                  .catch(() => {});
+              }
+              await caches.default
+                .put(canonicalCacheReq, new Response(bytes, { status: 200, headers }))
+                .catch(() => {});
+            })(),
+          );
+        }
+        return new Response(request.method === "HEAD" ? null : bytes, {
+          status: 200,
+          headers,
+        });
+      }
+    }
+  } catch {
+    // Continue to first-ever generation
+  }
+
+  // 4. First-ever miss: generate crisp 2.5s preview phrase using gemini-3.8-flash-lite-tts (fallback gemini-3.8-flash-tts)
+  const sampleModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+  try {
+    const { bytes, model: usedModel } = await callGeminiTtsWithFailover(
+      env,
+      (activeModel) =>
+        buildStudioTtsRequestPayload({
+          model: activeModel,
+          mode: "single",
+          voice,
+          style: "Clear, warm, natural studio voice preview with balanced pacing.",
+          text: STUDIO_VOICE_SAMPLE_PHRASE,
+        }),
+      sampleModels,
+    );
+
+    const headers = buildSampleHeaders("MISS-GENERATED", bytes.byteLength, usedModel);
+
+    const persistPromise = (async () => {
+      try {
+        await caches.default
+          .put(canonicalCacheReq, new Response(bytes, { status: 200, headers }))
+          .catch(() => {});
+        if (audioBucket) {
+          await audioBucket
+            .put(r2Key, bytes, {
+              httpMetadata: {
+                contentType: "audio/wav",
+                cacheControl: "public, max-age=31536000, immutable",
+              },
+              customMetadata: {
+                voice,
+                model: usedModel,
+                createdAt: new Date().toISOString(),
+              },
+            })
+            .catch(() => {});
+        }
+        await commitFilesToHfArchive(
+          [{ path: hfPath, bytes, isBinary: true }],
+          `Add voice sample ${voice}.wav`,
+          env,
+        ).catch(() => {});
+      } catch {
+        // Non-fatal background persistence error
+      }
+    })();
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(persistPromise);
+    } else {
+      await persistPromise;
+    }
+
+    return new Response(request.method === "HEAD" ? null : bytes, {
+      status: 200,
+      headers,
+    });
+  } catch (err) {
+    const status = err && typeof err.status === "number" ? err.status : 503;
+    return jsonResponse(
+      {
+        error: status === 429 ? "tts_rate_limited" : "voice_sample_generation_failed",
+        detail: sanitizeErrorSnippet((err && err.message) || err) || "tts_unavailable",
+      },
+      status,
+      0,
+    );
+  }
+}
 
 function sanitizeStudioVoiceName(rawVoice) {
   if (typeof rawVoice !== "string") return "Charon";
@@ -9894,6 +10165,7 @@ async function handleStudioTtsSynthesize(request, env) {
     );
   }
 }
+
 
 
 

@@ -12,6 +12,7 @@ import {
   type AlignedResult,
   type KaraokeExportSettings,
   type SubDraftCache,
+  type SubEngineTier,
   type SubHistoryEntry,
   type SubInputMode,
   type SubLanguage,
@@ -37,6 +38,10 @@ export function loadSubDraft(): SubDraftCache | null {
         parsed.language === 'auto'
           ? parsed.language
           : 'auto',
+      tier:
+        parsed.tier === 'fast' || parsed.tier === 'accurate' || parsed.tier === 'alt'
+          ? parsed.tier
+          : 'fast',
       settings: {
         ...DEFAULT_KARAOKE_SETTINGS,
         ...(parsed.settings || {}),
@@ -58,6 +63,7 @@ export function saveSubDraft(draft: {
   lyrics: string;
   mode: SubInputMode;
   language: SubLanguage;
+  tier?: SubEngineTier;
   settings: KaraokeExportSettings;
   stem: string;
   lastResult: AlignedResult | null;

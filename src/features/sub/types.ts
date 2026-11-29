@@ -4,6 +4,8 @@
  */
 
 export type SubLanguage = 'auto' | 'ar' | 'en' | 'fr';
+export type SubEngineTier = 'fast' | 'accurate' | 'alt';
+export type SubStudioTab = 'align' | 'editorial';
 export type SubProviderPreference = 'auto' | 'groq' | 'workers_ai';
 export type SubActiveProvider = 'groq' | 'workers_ai';
 export type SubInputMode = 'align' | 'transcribe';
@@ -34,6 +36,7 @@ export interface WhisperStatusResponse {
 export interface WhisperTranscribeResponse {
   provider: SubActiveProvider;
   model: string;
+  tier?: SubEngineTier;
   text: string;
   words: WhisperWord[];
   segments?: WhisperSegment[];
@@ -101,6 +104,7 @@ export interface SubDraftCache {
   lyrics: string;
   mode: SubInputMode;
   language: SubLanguage;
+  tier?: SubEngineTier;
   settings: KaraokeExportSettings;
   stem: string;
   lastResult: AlignedResult | null;

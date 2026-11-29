@@ -2,9 +2,9 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Stateless Cloudflare Worker client for `/studio/tts`.
+ * Stateless Cloudflare Worker client for `/studio/tts` and cached `/studio/tts/sample`.
  * Supports single-speaker (with automatic multi-chunk synthesis + lossless WAV stitching)
- * and multi-speaker dialogue synthesis. Never persists audio or user text on any server.
+ * and multi-speaker dialogue synthesis. Never persists user text or main audio on any server.
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
@@ -30,6 +30,38 @@ export interface StudioTtsSynthesisResult {
   wavBlob: Blob;
   model: string | null;
   chunksCount: number;
+}
+
+// Session-scoped in-memory cache for the 30 prebuilt voice preview samples
+const voiceSampleBlobCache = new Map<string, Blob>();
+
+export async function fetchVoicePreviewSampleBlob(
+  voiceName: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const cleanVoice = voiceName.trim();
+  const cached = voiceSampleBlobCache.get(cleanVoice);
+  if (cached) return cached;
+
+  const res = await fetch(
+    `${WORKER_STUDIO_BASE}/studio/tts/sample?voice=${encodeURIComponent(cleanVoice)}`,
+    {
+      method: 'GET',
+      signal,
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error(`تعذّر تحميل نموذج معاينة الصوت (${cleanVoice})`);
+  }
+
+  const blob = await res.blob();
+  if (!blob.size) {
+    throw new Error('ملف معاينة الصوت فارغ.');
+  }
+
+  voiceSampleBlobCache.set(cleanVoice, blob);
+  return blob;
 }
 
 async function postStudioTtsChunk(
@@ -124,7 +156,7 @@ export async function synthesizeStudioTts(params: {
     onProgress?.({
       chunkIndex: 1,
       totalChunks: 1,
-      message: 'جاري توليد الحوار الصوتي عبر Gemini 3.8 TTS...',
+      message: 'جاري توليد الحوار الصوتي الفوري...',
     });
 
     const res = await postStudioTtsChunk(
@@ -170,7 +202,7 @@ export async function synthesizeStudioTts(params: {
       totalChunks: chunks.length,
       message:
         chunks.length === 1
-          ? 'جاري توليد الصوت عبر Gemini 3.8 TTS...'
+          ? 'جاري توليد التسجيل الصوتي الفوري...'
           : `جاري توليد المقطع ${i + 1} من ${chunks.length} ودمجه تلقائياً...`,
     });
 

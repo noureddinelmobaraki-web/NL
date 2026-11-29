@@ -2,7 +2,7 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Multi-Speaker Dialogue Editor for Gemini 3.8 TTS Studio (2-4 speakers, up to 24 turns).
+ * Multi-Speaker Dialogue Editor for NL Text-to-Audio Studio (2-4 speakers, up to 24 turns).
  */
 
 import { Plus, Trash2, Users } from 'lucide-react';

@@ -8,12 +8,12 @@ import {
   stitchWavBlobs,
   stripInlineAcousticTags,
 } from '../ttsAudioUtils';
-import { encodeMonoMp3Blob } from '../../sub/audioChunker';
+import { canDirectUploadAudioFile, encodeMonoMp3Blob } from '../../sub/audioChunker';
 import { buildNlUrl, parseNlLocation } from '../../../utils/nlRouter';
 import { ROOTS } from '../../../components/launcher/graph.config';
 import { LAUNCHER } from '../../../components/launcher/launcher.config';
 import { buildNotchDestinations } from '../../../components/notch/notch.constants';
-import { OFFICIAL_TTS_VOICES, TTS_STYLE_PRESETS } from '../ttsConstants';
+import { OFFICIAL_TTS_VOICES, TTS_STYLE_PRESETS, TTS_TEST_SCRIPTS } from '../ttsConstants';
 
 function makeSinePcm16(sampleRate: number, durationSec: number): Uint8Array {
   const numSamples = Math.round(sampleRate * durationSec);
@@ -27,11 +27,30 @@ function makeSinePcm16(sampleRate: number, durationSec: number): Uint8Array {
 }
 
 describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher', () => {
-  it('includes all 30 official Gemini voices and the XD style preset', () => {
+  it('includes all 30 official voices, 7 general-purpose style presets, and 5 multilingual test scripts', () => {
     expect(OFFICIAL_TTS_VOICES).toHaveLength(30);
+    expect(TTS_STYLE_PRESETS).toHaveLength(7);
+    expect(TTS_STYLE_PRESETS.map((p) => p.label)).toEqual([
+      'مذيع راديو كلاسيكي',
+      'شخص متحمس وحيوي',
+      'مذيع أخبار رسمي',
+      'بودكاست عفوي',
+      'راوي وثائقي سينمائي',
+      'همس درامي غامض',
+      'غناء لحني (XD)',
+    ]);
     const xdPreset = TTS_STYLE_PRESETS.find((p) => p.id === 'xd');
     expect(xdPreset).toBeDefined();
     expect(xdPreset?.stylePrompt).toContain('Pure melodic singing, never rapping or speaking');
+
+    expect(TTS_TEST_SCRIPTS).toHaveLength(5);
+    expect(TTS_TEST_SCRIPTS.map((s) => s.label)).toEqual([
+      'العربية (مشكّلة)',
+      'الدارجة المغربية',
+      'العامية المصرية',
+      'English',
+      'Français',
+    ]);
   });
 
   it('strips inline acoustic tags cleanly for Sub handoff and auto-weaves breath/pause cues', () => {
@@ -59,7 +78,7 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
     }
   });
 
-  it('losslessly stitches multiple WAV blobs and encodes both WAV->MP3 and Float32->64kbps MP3 in-browser', async () => {
+  it('losslessly stitches multiple WAV blobs, encodes 128kbps MP3 in-browser, and validates direct upload pass-through', async () => {
     const pcmA = makeSinePcm16(24000, 0.25);
     const pcmB = makeSinePcm16(24000, 0.25);
     const wavA = buildWavBlobFromPcm([pcmA], 24000, 1, 16);
@@ -80,11 +99,17 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
     for (let i = 0; i < floatSamples.length; i++) {
       floatSamples[i] = Math.sin((2 * Math.PI * 330 * i) / 16000) * 0.4;
     }
-    const subChunkMp3 = encodeMonoMp3Blob(floatSamples, 16000, 64);
+    const subChunkMp3 = encodeMonoMp3Blob(floatSamples, 16000, 128);
     expect(subChunkMp3.type).toBe('audio/mpeg');
     expect(subChunkMp3.size).toBeGreaterThan(1000);
-    // 64 kbps MP3 should be significantly smaller than uncompressed 16-bit PCM WAV (~12.8 KB)
     expect(subChunkMp3.size).toBeLessThan(floatSamples.length * 2);
+
+    const smallMp3 = new File([new Uint8Array(1024)], 'song.mp3', { type: 'audio/mpeg' });
+    const smallWav = new File([new Uint8Array(1024)], 'song.wav', { type: 'audio/wav' });
+    expect(canDirectUploadAudioFile(smallMp3, 'fast')).toBe(true);
+    expect(canDirectUploadAudioFile(smallMp3, 'accurate')).toBe(true);
+    expect(canDirectUploadAudioFile(smallMp3, 'alt')).toBe(false);
+    expect(canDirectUploadAudioFile(smallWav, 'fast')).toBe(false);
   });
 
   it('routes /NL/txt-to-audio and legacy query params cleanly alongside /NL/sub', () => {

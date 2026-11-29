@@ -427,7 +427,7 @@ export function SubTimingInspector({
           )}
         </div>
         <span className="text-xs text-slate-400">
-          اضغط على أي كلمة للانتقال الفوري وتعديل النص أو البداية والنهاية دون إعادة تشغيل Whisper
+          اضغط على أي كلمة للانتقال الفوري وتعديل النص أو البداية والنهاية محلياً في المتصفح
         </span>
       </div>
 

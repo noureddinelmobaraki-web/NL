@@ -2,10 +2,11 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * TxtToAudioPage — Gemini 3.8 TTS Playground Studio (`/NL/txt-to-audio`)
+ * TxtToAudioPage — NL Text-to-Audio Studio (`/NL/txt-to-audio`)
  * - Single-speaker & Multi-speaker dialogue synthesis via stateless `/studio/tts`
- * - All 30 official Gemini 3.8 voices + custom Voice ID (`voice_...`)
- * - Style / Direction prompt (`speech_metadata.style`) with 6 starter presets including `XD`
+ * - All 30 studio voices with instant cached voice sample previews + custom Voice ID (`voice_...`)
+ * - Style / Direction prompt (`speech_metadata.style`) with 7 general-purpose studio presets including `غناء لحني (XD)`
+ * - One-click multilingual interactive test scripts packed with acoustic tags
  * - Inline acoustic tag palette (`<short pause>`, `<breath>`, `<sigh>`, `<laugh>`, `<gasp>`, `<chuckle>`, `<cough>`)
  * - Automatic multi-chunk generation + lossless WAV stitching + in-browser MP3 conversion
  * - One-click handoff to `/NL/sub` with generated audio File + clean tag-stripped text
@@ -27,6 +28,7 @@ import {
   Upload,
   User,
   Users,
+  Wand2,
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -40,6 +42,7 @@ import {
   DEFAULT_TURNS,
   TTS_ACOUSTIC_TAGS,
   TTS_STYLE_PRESETS,
+  TTS_TEST_SCRIPTS,
   clearTtsDraft,
   loadTtsDraft,
   saveTtsDraft,
@@ -75,9 +78,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     () => initialDraft?.customVoiceId || '',
   );
   const [stylePrompt, setStylePrompt] = useState<string>(
-    () => initialDraft?.stylePrompt ?? TTS_STYLE_PRESETS[1].stylePrompt,
+    () => initialDraft?.stylePrompt ?? TTS_STYLE_PRESETS[0].stylePrompt,
   );
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [activeTestScriptId, setActiveTestScriptId] = useState<string | null>(null);
   const [script, setScript] = useState<string>(() => initialDraft?.script || '');
   const [autoInsertTags, setAutoInsertTags] = useState<boolean>(
     () => Boolean(initialDraft?.autoInsertTags),
@@ -101,7 +105,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   const [outputWavBlob, setOutputWavBlob] = useState<Blob | null>(null);
   const [outputAudioUrl, setOutputAudioUrl] = useState<string | null>(null);
   const [outputChunksCount, setOutputChunksCount] = useState<number>(1);
-  const [outputStem, setOutputStem] = useState<string>('nl_tts_audio');
+  const [outputStem, setOutputStem] = useState<string>('nl_studio_audio');
 
   const scriptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const txtImportRef = useRef<HTMLInputElement | null>(null);
@@ -187,6 +191,13 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     }
   };
 
+  const handleApplyTestScript = (testId: string) => {
+    const item = TTS_TEST_SCRIPTS.find((s) => s.id === testId);
+    if (!item) return;
+    setActiveTestScriptId(item.id);
+    setScript(item.script);
+  };
+
   const handleInsertAcousticTag = (tag: string) => {
     const el = scriptTextareaRef.current;
     if (!el) {
@@ -201,6 +212,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     const padRight = after.length > 0 && !/^\s/.test(after) ? ' ' : '';
     const next = `${before}${padLeft}${tag}${padRight}${after}`;
     setScript(next);
+    setActiveTestScriptId(null);
     const nextCaret = start + padLeft.length + tag.length + padRight.length;
     window.requestAnimationFrame(() => {
       el.focus();
@@ -215,6 +227,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     try {
       const content = await file.text();
       setScript(content);
+      setActiveTestScriptId(null);
       setMode('single');
       setOutputStem(sanitizeStem(file.name));
       setNoticeMessage(`تم استيراد النص من ${file.name}`);
@@ -238,7 +251,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     clearTtsDraft();
     releaseOutputAudio();
     setScript('');
-    setStylePrompt(TTS_STYLE_PRESETS[1].stylePrompt);
+    setActiveTestScriptId(null);
+    setStylePrompt(TTS_STYLE_PRESETS[0].stylePrompt);
     setActivePresetId(null);
     setVoice('Charon');
     setCustomVoiceId('');
@@ -256,7 +270,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
     setIsGenerating(true);
     setErrorMessage(null);
-    setProgressMsg('جاري إرسال النص إلى Gemini 3.8 TTS...');
+    setProgressMsg('جاري تجهيز وتوليد التسجيل الصوتي...');
 
     try {
       const res = await synthesizeStudioTts({
@@ -284,8 +298,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
       const firstSnippet =
         mode === 'multi'
           ? turns[0]?.text || 'dialogue'
-          : stripInlineAcousticTags(script).split('\n')[0] || 'nl_tts';
-      setOutputStem(sanitizeStem(firstSnippet.slice(0, 42)) || 'nl_tts_audio');
+          : stripInlineAcousticTags(script).split('\n')[0] || 'nl_audio';
+      setOutputStem(sanitizeStem(firstSnippet.slice(0, 42)) || 'nl_studio_audio');
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
       setErrorMessage(
@@ -412,9 +426,9 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
           </div>
         )}
 
-        {/* Top Row: Mode + Model Selector */}
+        {/* Top Row: Mode + Quality/Speed Selector */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column (7 cols): Script / Dialogue + Inline Acoustic Tags */}
+          {/* Left Column (7 cols): Script / Dialogue + Test Scripts + Inline Acoustic Tags */}
           <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Single vs Multi-Speaker Switch */}
@@ -445,8 +459,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 </button>
               </div>
 
-              {/* Model Selector */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10" dir="ltr">
+              {/* Clean Arabic Quality / Speed Selector */}
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10">
                 <button
                   type="button"
                   onClick={() => setModel('gemini-3.8-flash-tts')}
@@ -456,7 +470,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Flash 3.8 (أعلى جودة)
+                  النسخة الأدق (أعلى جودة)
                 </button>
                 <button
                   type="button"
@@ -467,7 +481,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Flash Lite 3.8 (أسرع)
+                  النسخة السريعة (استجابة فورية)
                 </button>
               </div>
             </div>
@@ -499,6 +513,31 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   </div>
                 </div>
 
+                {/* One-Click Multilingual Interactive Test Scripts Bar */}
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300 ml-1">
+                    <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>نصوص تجريبية جاهزة بالتأثيرات:</span>
+                  </span>
+                  {TTS_TEST_SCRIPTS.map((item) => {
+                    const isActive = activeTestScriptId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleApplyTestScript(item.id)}
+                        className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-violet-400/70 bg-violet-500/25 text-white'
+                            : 'border-white/10 bg-slate-900/90 hover:border-violet-400/40 text-slate-200'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* Inline Acoustic Tag Palette */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-slate-400 ml-1">إدراج وسم صوتي:</span>
@@ -523,7 +562,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   rows={9}
                   dir="auto"
                   value={script}
-                  onChange={(e) => setScript(e.target.value)}
+                  onChange={(e) => {
+                    setScript(e.target.value);
+                    setActiveTestScriptId(null);
+                  }}
                   placeholder="اكتب أو الصق النص العربي أو الإنجليزي هنا... النصوص الطويلة تُقسَّم وتُدمَج تلقائياً في ملف WAV واحد سلس."
                   className="w-full min-h-[210px] rounded-xl border border-white/10 bg-slate-950/75 p-4 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/70 resize-y"
                 />
@@ -555,7 +597,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
           {/* Right Column (5 cols): Style Presets + Voice Picker */}
           <div className="lg:col-span-5 flex flex-col gap-5">
-            {/* Style / Direction Prompt & 6 Starter Presets */}
+            {/* Style / Direction Prompt & 7 Pro Presets */}
             <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
@@ -597,12 +639,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   setStylePrompt(e.target.value);
                   setActivePresetId(null);
                 }}
-                placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُرسل في speech_metadata.style ولن يُقرأ بصوت عالٍ)..."
+                placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُطبَّق كموجه أسلوب صوتي ولن يُقرأ بصوت عالٍ)..."
                 className="w-full rounded-xl border border-white/10 bg-slate-950/75 p-3 text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/60 resize-y"
               />
             </div>
 
-            {/* 30 Official Voices Picker (Single Speaker Mode) */}
+            {/* 30 Studio Voices Picker (Single Speaker Mode) */}
             {mode === 'single' && (
               <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5">
                 <TtsVoicePicker
@@ -620,7 +662,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         <div className="rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-bold text-white">
-              توليد التسجيل الصوتي الفوري (Gemini 3.8 TTS)
+              توليد التسجيل الصوتي الفوري بجودة استوديو
             </span>
             <span className="text-xs text-slate-400">
               {progressMsg ||
