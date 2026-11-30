@@ -3,14 +3,16 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * TxtToAudioPage — NL Text-to-Audio Studio (`/NL/txt-to-audio`)
+ * - Pure Black & White Noir Studio Theme (`#000000` canvas, `#09090b` obsidian cards, crisp white controls)
  * - Single-speaker & Multi-speaker dialogue synthesis via stateless `/studio/tts`
- * - All 30 studio voices with instant cached voice sample previews + custom Voice ID (`voice_...`)
+ * - Full Extended Voice Library (Featured 30 + Extended Catalog via `/studio/tts/voices` + Local Favorites)
+ * - Instant cached voice sample previews (`/studio/tts/sample`) + custom Voice ID (`voice_...`)
  * - Style / Direction prompt (`speech_metadata.style`) with 7 general-purpose studio presets including `غناء لحني (XD)`
  * - One-click multilingual interactive test scripts packed with acoustic tags
  * - Inline acoustic tag palette (`<short pause>`, `<breath>`, `<sigh>`, `<laugh>`, `<gasp>`, `<chuckle>`, `<cough>`)
  * - Automatic multi-chunk generation + lossless WAV stitching + in-browser MP3 conversion
  * - One-click handoff to `/NL/sub` with generated audio File + clean tag-stripped text
- * - Zero server persistence; browser localStorage caches lightweight text drafts only (never audio blobs)
+ * - Zero server persistence; browser localStorage caches lightweight text drafts & favorite voice metadata only
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -62,7 +64,7 @@ import {
 } from './ttsConstants';
 import { chunkTtsScript, stripInlineAcousticTags } from './ttsAudioUtils';
 import { synthesizeStudioTts } from './ttsClient';
-import { TtsVoicePicker } from './components/TtsVoicePicker';
+import { VoiceLibraryPicker } from './VoiceLibraryPicker';
 import { TtsMultiSpeakerEditor } from './components/TtsMultiSpeakerEditor';
 import { TtsOutputStudioPlayer } from './components/TtsOutputStudioPlayer';
 
@@ -104,6 +106,11 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     Array.isArray(initialDraft?.turns) && initialDraft.turns.length > 0
       ? initialDraft.turns
       : DEFAULT_TURNS,
+  );
+  const [activeTargetSpeakerId, setActiveTargetSpeakerId] = useState<string>(
+    () =>
+      (Array.isArray(initialDraft?.speakers) && initialDraft.speakers[0]?.id) ||
+      DEFAULT_SPEAKERS[0].id,
   );
 
   // Transient in-memory synthesis output (NEVER persisted)
@@ -195,6 +202,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     }
     setOutputAudioUrl(null);
     setOutputWavBlob(null);
+  }, []);
+
+  const handleAssignSpeakerVoice = useCallback((speakerId: string, nextVoice: string) => {
+    setSpeakers((prev) =>
+      prev.map((sp) => (sp.id === speakerId ? { ...sp, voice: nextVoice } : sp)),
+    );
   }, []);
 
   const handleApplyPreset = (presetId: string) => {
@@ -398,6 +411,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     setAutoInsertTags(false);
     setSpeakers(DEFAULT_SPEAKERS);
     setTurns(DEFAULT_TURNS);
+    setActiveTargetSpeakerId(DEFAULT_SPEAKERS[0].id);
     setNoticeMessage('تم مسح المسودة المحلية من المتصفح.');
     window.setTimeout(() => setNoticeMessage(null), 2400);
   };
@@ -483,29 +497,23 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-[8500] overflow-y-auto bg-[#070b14] text-slate-100 selection:bg-violet-500/30 selection:text-white"
+      className="fixed inset-0 z-[8500] overflow-y-auto bg-black text-white selection:bg-white selection:text-black"
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
     >
-      {/* Subtle atmospheric dark liquid-glass backdrop */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 right-1/4 w-[520px] h-[520px] rounded-full bg-violet-500/[0.08] blur-[130px]" />
-        <div className="absolute bottom-0 left-1/5 w-[460px] h-[460px] rounded-full bg-sky-500/[0.07] blur-[130px]" />
-      </div>
-
-      {/* Top Studio Header */}
-      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#070b14]/85 backdrop-blur-xl">
+      {/* Top Noir Studio Header */}
+      <header className="sticky top-0 z-20 border-b border-white/15 bg-black/90 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] text-xs font-semibold text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
               <span>الرئيسية</span>
             </button>
             <div className="flex items-center gap-2.5 min-w-0">
-              <AudioWaveform className="w-5 h-5 text-violet-400 shrink-0" />
+              <AudioWaveform className="w-5 h-5 text-white shrink-0" />
               <h1 className="text-sm sm:text-base font-bold text-white truncate">
                 Txt to Audio — استوديو تحويل النص إلى صوت
               </h1>
@@ -513,25 +521,25 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="hidden lg:flex items-center gap-2 text-xs text-slate-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-400">
+              <ShieldCheck className="w-3.5 h-3.5 text-white shrink-0" />
               <span>توليد فوري بدون تخزين على السيرفر</span>
             </div>
 
             <button
               type="button"
               onClick={handleClearSession}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.09] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-neutral-200 transition-colors whitespace-nowrap cursor-pointer"
               title="حذف الصوت الناتج من الذاكرة المؤقتة"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-violet-400" />
+              <RefreshCw className="w-3.5 h-3.5 text-white" />
               <span className="hidden sm:inline">تنظيف الجلسة</span>
             </button>
 
             <button
               type="button"
               onClick={handleClearLocalDraft}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-rose-400/20 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-medium text-rose-200 transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-neutral-300 transition-colors whitespace-nowrap cursor-pointer"
               title="مسح المسودة النصية من المتصفح"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -543,8 +551,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 flex flex-col gap-6">
         {noticeMessage && (
-          <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <div className="rounded-xl border border-white/25 bg-[#09090b] px-4 py-3 text-xs text-white flex items-center gap-2 shadow-[0_12px_40px_rgba(0,0,0,0.9)]">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
             <span>{noticeMessage}</span>
           </div>
         )}
@@ -552,33 +560,33 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 py-3 text-sm text-rose-100 flex items-center justify-between gap-3"
+            className="rounded-xl border border-white/25 bg-[#09090b] px-4 py-3 text-sm text-white flex items-center justify-between gap-3 shadow-[0_12px_40px_rgba(0,0,0,0.9)]"
           >
             <span>{errorMessage}</span>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="text-xs text-rose-200 hover:text-white underline shrink-0 cursor-pointer"
+              className="text-xs text-neutral-300 hover:text-white underline shrink-0 cursor-pointer"
             >
               إغلاق
             </button>
           </div>
         )}
 
-        {/* Top Row: Mode + Quality/Speed Selector */}
+        {/* Top Row: Script/Dialogue + Style Presets & Extended Voice Library */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Column (7 cols): Script / Dialogue + Test Scripts + Inline Acoustic Tags */}
-          <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5 flex flex-col gap-4">
+          <div className="lg:col-span-7 rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Single vs Multi-Speaker Switch */}
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black border border-white/15">
                 <button
                   type="button"
                   onClick={() => setMode('single')}
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'single'
-                      ? 'bg-violet-500/25 text-violet-100 border border-violet-400/45'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black shadow-[0_4px_20px_rgba(0,0,0,0.85)]'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   <User className="w-3.5 h-3.5" />
@@ -587,10 +595,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 <button
                   type="button"
                   onClick={() => setMode('multi')}
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                     mode === 'multi'
-                      ? 'bg-violet-500/25 text-violet-100 border border-violet-400/45'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black shadow-[0_4px_20px_rgba(0,0,0,0.85)]'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" />
@@ -599,14 +607,14 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
               </div>
 
               {/* Clean Arabic Quality / Speed Selector */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/10">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black border border-white/15">
                 <button
                   type="button"
                   onClick={() => setModel('gemini-3.8-flash-tts')}
-                  className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                     model === 'gemini-3.8-flash-tts'
-                      ? 'bg-violet-400 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   النسخة الأدق (أعلى جودة)
@@ -614,10 +622,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 <button
                   type="button"
                   onClick={() => setModel('gemini-3.8-flash-lite-tts')}
-                  className={`h-8 px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                     model === 'gemini-3.8-flash-lite-tts'
-                      ? 'bg-violet-400 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
+                      ? 'bg-white text-black'
+                      : 'text-neutral-400 hover:text-white'
                   }`}
                 >
                   النسخة السريعة (استجابة فورية)
@@ -628,8 +636,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
             {mode === 'single' ? (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
-                    <FileText className="w-4 h-4 text-violet-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <FileText className="w-4 h-4 text-white shrink-0" />
                     <span>النص (عربي / إنجليزي / متعدد اللغات)</span>
                   </div>
 
@@ -651,9 +659,9 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     <button
                       type="button"
                       onClick={() => txtImportRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/15 text-xs text-neutral-200 cursor-pointer"
                     >
-                      <Upload className="w-3.5 h-3.5 text-violet-400" />
+                      <Upload className="w-3.5 h-3.5 text-white" />
                       <span>استيراد .txt</span>
                     </button>
 
@@ -664,13 +672,13 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                         setOcrDiacritizedMode('clean_text');
                         ocrImportRef.current?.click();
                       }}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-200 cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/15 text-xs text-neutral-200 cursor-pointer disabled:opacity-50"
                       title="استخراج النص من أي صورة أو صفحة كتاب أو لقطة شاشة"
                     >
                       {isOcrBusy && ocrDiacritizedMode === 'clean_text' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-400" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
                       ) : (
-                        <ScanText className="w-3.5 h-3.5 text-violet-400" />
+                        <ScanText className="w-3.5 h-3.5 text-white" />
                       )}
                       <span>استخراج نص من صورة</span>
                     </button>
@@ -682,13 +690,13 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                         setOcrDiacritizedMode('diacritized_ar');
                         ocrImportRef.current?.click();
                       }}
-                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-xs font-semibold text-violet-100 cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white text-black hover:bg-neutral-200 border border-white text-xs font-bold cursor-pointer disabled:opacity-50"
                       title="استخراج النص من الصورة مع تشكيل عربي كامل جاهز للنطق الصوتي"
                     >
                       {isOcrBusy && ocrDiacritizedMode === 'diacritized_ar' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-300" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
                       ) : (
-                        <ScanText className="w-3.5 h-3.5 text-violet-300" />
+                        <ScanText className="w-3.5 h-3.5 text-black" />
                       )}
                       <span>استخراج مع تشكيل عربي</span>
                     </button>
@@ -696,8 +704,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 </div>
 
                 {/* One-Click Multilingual Interactive Test Scripts Bar */}
-                <div className="rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-300 ml-1">
+                <div className="rounded-xl border border-white/15 bg-black px-3 py-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white ml-1">
                     <Wand2 className="w-3.5 h-3.5 shrink-0" />
                     <span>نصوص تجريبية جاهزة بالتأثيرات:</span>
                   </span>
@@ -708,10 +716,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                         key={item.id}
                         type="button"
                         onClick={() => handleApplyTestScript(item.id)}
-                        className={`h-7 px-2.5 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`h-7 px-2.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
                           isActive
-                            ? 'border-violet-400/70 bg-violet-500/25 text-white'
-                            : 'border-white/10 bg-slate-900/90 hover:border-violet-400/40 text-slate-200'
+                            ? 'border-white bg-white text-black'
+                            : 'border-white/15 bg-[#09090b] hover:border-white/40 text-neutral-200'
                         }`}
                       >
                         {item.label}
@@ -722,27 +730,27 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
                 {/* Inline Acoustic Tag Palette */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-slate-400 ml-1">إدراج وسم صوتي:</span>
+                  <span className="text-[11px] text-neutral-400 ml-1">إدراج وسم صوتي:</span>
                   {TTS_ACOUSTIC_TAGS.map((item) => (
                     <button
                       key={item.tag}
                       type="button"
                       onClick={() => handleInsertAcousticTag(item.tag)}
                       title={`إدراج ${item.tag} في موضع المؤشر`}
-                      className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-slate-950/80 hover:bg-violet-500/20 border border-white/10 hover:border-violet-400/40 text-[11px] text-slate-200 cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-white/[0.1] border border-white/15 hover:border-white/40 text-[11px] text-neutral-200 cursor-pointer transition-colors"
                     >
-                      <span className="font-mono text-violet-300" dir="ltr">
+                      <span className="font-mono text-white" dir="ltr">
                         {item.tag}
                       </span>
-                      <span className="text-slate-400 hidden sm:inline">· {item.label}</span>
+                      <span className="text-neutral-400 hidden sm:inline">· {item.label}</span>
                     </button>
                   ))}
                 </div>
 
                 {/* Smart Arabic Diacritizer, Auto Acoustic-Tag Distributor & Creative Style Inventor Toolbar */}
-                <div className="rounded-xl border border-violet-400/25 bg-slate-950/75 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-xl border border-white/15 bg-black px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-violet-300 ml-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white ml-1">
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>أدوات النص الذكية:</span>
                     </span>
@@ -751,12 +759,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('diacritize')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/10 bg-slate-900 hover:border-violet-400/50 hover:bg-violet-500/20 disabled:opacity-40 text-[11px] font-semibold text-slate-100 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'diacritize' ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-violet-300" />
+                        <Loader2 className="w-3 h-3 animate-spin text-white" />
                       ) : (
-                        <Wand2 className="w-3 h-3 text-violet-300" />
+                        <Wand2 className="w-3 h-3 text-white" />
                       )}
                       <span>تشكيل النص العربي</span>
                     </button>
@@ -765,12 +773,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('auto_tags')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/10 bg-slate-900 hover:border-violet-400/50 hover:bg-violet-500/20 disabled:opacity-40 text-[11px] font-semibold text-slate-100 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'auto_tags' ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-violet-300" />
+                        <Loader2 className="w-3 h-3 animate-spin text-white" />
                       ) : (
-                        <AudioWaveform className="w-3 h-3 text-violet-300" />
+                        <AudioWaveform className="w-3 h-3 text-white" />
                       )}
                       <span>توزيع التأثيرات تلقائياً</span>
                     </button>
@@ -779,12 +787,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('invent_style')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-violet-400/35 bg-violet-500/15 hover:bg-violet-500/25 disabled:opacity-40 text-[11px] font-semibold text-violet-100 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white bg-white text-black hover:bg-neutral-200 disabled:opacity-40 text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'invent_style' ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-violet-200" />
+                        <Loader2 className="w-3 h-3 animate-spin text-black" />
                       ) : (
-                        <Sparkles className="w-3 h-3 text-violet-200" />
+                        <Sparkles className="w-3 h-3 text-black" />
                       )}
                       <span>ابتكار أسلوب وتأثيرات جديدة</span>
                     </button>
@@ -794,7 +802,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     <button
                       type="button"
                       onClick={handleUndoTextAssist}
-                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       <Undo2 className="w-3 h-3" />
                       <span>تراجع</span>
@@ -812,16 +820,16 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     setActiveTestScriptId(null);
                   }}
                   placeholder="اكتب أو الصق النص العربي أو الإنجليزي هنا... النصوص الطويلة تُقسَّم وتُدمَج تلقائياً في ملف WAV واحد سلس."
-                  className="w-full min-h-[210px] rounded-xl border border-white/10 bg-slate-950/75 p-4 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/70 resize-y"
+                  className="w-full min-h-[210px] rounded-xl border border-white/15 bg-black p-4 text-sm leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
                 />
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
                   <label className="inline-flex items-center gap-2 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={autoInsertTags}
                       onChange={(e) => setAutoInsertTags(e.target.checked)}
-                      className="accent-violet-400 w-3.5 h-3.5 cursor-pointer"
+                      className="accent-white w-3.5 h-3.5 cursor-pointer"
                     />
                     <span>إدراج وقفات وأنفاس تلقائية خفيفة بين الأسطر (&lt;short pause&gt; / &lt;breath&gt;)</span>
                   </label>
@@ -834,22 +842,24 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
               <TtsMultiSpeakerEditor
                 speakers={speakers}
                 turns={turns}
+                activeTargetSpeakerId={activeTargetSpeakerId}
+                onChangeActiveTargetSpeakerId={setActiveTargetSpeakerId}
                 onChangeSpeakers={setSpeakers}
                 onChangeTurns={setTurns}
               />
             )}
           </div>
 
-          {/* Right Column (5 cols): Style Presets + Voice Picker */}
+          {/* Right Column (5 cols): Style Presets + Full Extended Voice Library Picker */}
           <div className="lg:col-span-5 flex flex-col gap-5">
             {/* Style / Direction Prompt & 7 Pro Presets */}
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5 flex flex-col gap-3.5">
+            <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-3.5">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
-                  <SlidersHorizontal className="w-4 h-4 text-violet-400 shrink-0" />
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <SlidersHorizontal className="w-4 h-4 text-white shrink-0" />
                   <span>التوجيه الصوتي والأنماط الجاهزة</span>
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400" dir="ltr">
+                <span className="text-[11px] font-mono tabular-nums text-neutral-400" dir="ltr">
                   {stylePrompt.length}/600
                 </span>
               </div>
@@ -863,10 +873,10 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       onClick={() => handleApplyPreset(preset.id)}
                       title={preset.description}
-                      className={`h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`h-8 px-3 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
                         isActive
-                          ? 'border-violet-400/70 bg-violet-500/25 text-white'
-                          : 'border-white/10 bg-slate-950/75 hover:border-violet-400/40 text-slate-300'
+                          ? 'border-white bg-white text-black'
+                          : 'border-white/15 bg-black hover:border-white/40 text-neutral-300'
                       }`}
                     >
                       {preset.label}
@@ -885,31 +895,34 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   setActivePresetId(null);
                 }}
                 placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُطبَّق كموجه أسلوب صوتي ولن يُقرأ بصوت عالٍ)..."
-                className="w-full rounded-xl border border-white/10 bg-slate-950/75 p-3 text-xs leading-relaxed text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/60 resize-y"
+                className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
               />
             </div>
 
-            {/* 30 Studio Voices Picker (Single Speaker Mode) */}
-            {mode === 'single' && (
-              <div className="rounded-2xl border border-white/10 bg-slate-900/60 backdrop-blur-xl p-5">
-                <TtsVoicePicker
-                  selectedVoice={voice}
-                  customVoiceId={customVoiceId}
-                  onSelectVoice={setVoice}
-                  onChangeCustomVoiceId={setCustomVoiceId}
-                />
-              </div>
-            )}
+            {/* Full Extended Voice Library Picker (Supports both Single & Multi-Speaker assignment) */}
+            <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5">
+              <VoiceLibraryPicker
+                selectedVoice={voice}
+                customVoiceId={customVoiceId}
+                onSelectVoice={setVoice}
+                onChangeCustomVoiceId={setCustomVoiceId}
+                mode={mode}
+                speakers={speakers}
+                activeTargetSpeakerId={activeTargetSpeakerId}
+                onChangeActiveTargetSpeakerId={setActiveTargetSpeakerId}
+                onAssignSpeakerVoice={handleAssignSpeakerVoice}
+              />
+            </div>
           </div>
         </div>
 
         {/* Primary Generate CTA Bar */}
-        <div className="rounded-2xl border border-white/10 bg-slate-900/70 backdrop-blur-xl p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-bold text-white">
               توليد التسجيل الصوتي الفوري بجودة استوديو
             </span>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-neutral-400">
               {progressMsg ||
                 'ينتج صوت WAV نقي 24kHz مع إمكانية التحويل الفوري إلى MP3 والإرسال المباشر إلى Sub للمحاذاة.'}
             </span>
@@ -917,9 +930,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
           <button
             type="button"
-            disabled={isGenerating || (mode === 'single' ? !script.trim() : turns.every((t) => !t.text.trim()))}
+            disabled={
+              isGenerating ||
+              (mode === 'single' ? !script.trim() : turns.every((t) => !t.text.trim()))
+            }
             onClick={() => void handleGenerate()}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-violet-400 hover:bg-violet-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-neutral-900 disabled:text-neutral-600 text-black font-bold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-[0_10px_30px_rgba(0,0,0,0.85)]"
           >
             {isGenerating ? (
               <>

@@ -3,9 +3,11 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Multi-Speaker Dialogue Editor for NL Text-to-Audio Studio (2-4 speakers, up to 24 turns).
+ * - Pure Black & White Noir Studio Theme (`#000000` / `#09090b`, crisp white text/buttons)
+ * - Supports all 30 featured studio voices + any Extended Voice Library ID assigned via VoiceLibraryPicker.
  */
 
-import { Plus, Trash2, Users } from 'lucide-react';
+import { Mic2, Plus, Trash2, Users } from 'lucide-react';
 import {
   OFFICIAL_TTS_VOICES,
   TTS_ACOUSTIC_TAGS,
@@ -16,6 +18,8 @@ import {
 export interface TtsMultiSpeakerEditorProps {
   speakers: TtsSpeakerConfig[];
   turns: TtsDialogueTurn[];
+  activeTargetSpeakerId?: string;
+  onChangeActiveTargetSpeakerId?: (speakerId: string) => void;
   onChangeSpeakers: (next: TtsSpeakerConfig[]) => void;
   onChangeTurns: (next: TtsDialogueTurn[]) => void;
 }
@@ -23,6 +27,8 @@ export interface TtsMultiSpeakerEditorProps {
 export function TtsMultiSpeakerEditor({
   speakers,
   turns,
+  activeTargetSpeakerId,
+  onChangeActiveTargetSpeakerId,
   onChangeSpeakers,
   onChangeTurns,
 }: TtsMultiSpeakerEditorProps) {
@@ -30,29 +36,37 @@ export function TtsMultiSpeakerEditor({
     if (speakers.length >= 4) return;
     const idx = speakers.length + 1;
     const defaultVoices = ['Charon', 'Kore', 'Fenrir', 'Leda'];
+    const newId = `sp-${Date.now()}`;
     onChangeSpeakers([
       ...speakers,
       {
-        id: `sp-${Date.now()}`,
+        id: newId,
         name: `المتحدث ${idx}`,
         voice: defaultVoices[speakers.length] || 'Zephyr',
       },
     ]);
+    onChangeActiveTargetSpeakerId?.(newId);
   };
 
   const handleSpeakerNameChange = (id: string, nextName: string) => {
     const oldSpeaker = speakers.find((s) => s.id === id);
     const prevName = oldSpeaker?.name;
-    onChangeSpeakers(speakers.map((s) => (s.id === id ? { ...s, name: nextName } : s)));
+    onChangeSpeakers(
+      speakers.map((s) => (s.id === id ? { ...s, name: nextName } : s)),
+    );
     if (prevName) {
       onChangeTurns(
-        turns.map((t) => (t.speaker === prevName ? { ...t, speaker: nextName } : t)),
+        turns.map((t) =>
+          t.speaker === prevName ? { ...t, speaker: nextName } : t,
+        ),
       );
     }
   };
 
   const handleSpeakerVoiceChange = (id: string, nextVoice: string) => {
-    onChangeSpeakers(speakers.map((s) => (s.id === id ? { ...s, voice: nextVoice } : s)));
+    onChangeSpeakers(
+      speakers.map((s) => (s.id === id ? { ...s, voice: nextVoice } : s)),
+    );
   };
 
   const handleRemoveSpeaker = (id: string) => {
@@ -60,6 +74,9 @@ export function TtsMultiSpeakerEditor({
     const target = speakers.find((s) => s.id === id);
     const remaining = speakers.filter((s) => s.id !== id);
     onChangeSpeakers(remaining);
+    if (activeTargetSpeakerId === id && remaining[0]) {
+      onChangeActiveTargetSpeakerId?.(remaining[0].id);
+    }
     if (target && remaining[0]) {
       onChangeTurns(
         turns.map((t) =>
@@ -97,15 +114,15 @@ export function TtsMultiSpeakerEditor({
       {/* Speakers Config */}
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
-            <Users className="w-4 h-4 text-violet-400 shrink-0" />
-            <span>المتحدثون (2 إلى 4 أصوات)</span>
+          <div className="flex items-center gap-2 text-xs font-bold text-white">
+            <Users className="w-4 h-4 text-white shrink-0" />
+            <span>المتحدثون (2 إلى 4 أصوات — اضغط على المتحدث لتغيير صوته من المكتبة)</span>
           </div>
           {speakers.length < 4 && (
             <button
               type="button"
               onClick={handleAddSpeaker}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-xs font-semibold text-violet-100 cursor-pointer"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white text-black hover:bg-zinc-200 text-xs font-bold cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.85)]"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة متحدث</span>
@@ -114,57 +131,106 @@ export function TtsMultiSpeakerEditor({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {speakers.map((sp) => (
-            <div
-              key={sp.id}
-              className="rounded-xl border border-white/10 bg-slate-950/75 p-2.5 flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={sp.name}
-                onChange={(e) => handleSpeakerNameChange(sp.id, e.target.value)}
-                aria-label="اسم المتحدث"
-                className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-slate-900 border border-white/10 text-xs text-white focus:outline-none focus:border-violet-400"
-              />
-              <select
-                value={sp.voice}
-                onChange={(e) => handleSpeakerVoiceChange(sp.id, e.target.value)}
-                aria-label={`صوت ${sp.name}`}
-                dir="ltr"
-                className="h-8 px-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-mono text-violet-200 focus:outline-none focus:border-violet-400 cursor-pointer"
+          {speakers.map((sp, idx) => {
+            const isTarget =
+              (activeTargetSpeakerId || speakers[0]?.id) === sp.id;
+            const isCustomOrExtended = !OFFICIAL_TTS_VOICES.some(
+              (v) => v.name === sp.voice,
+            );
+            return (
+              <div
+                key={sp.id}
+                onClick={() => onChangeActiveTargetSpeakerId?.(sp.id)}
+                className={`rounded-xl border p-2.5 flex items-center gap-2 transition cursor-pointer ${
+                  isTarget
+                    ? 'border-white bg-white/[0.06]'
+                    : 'border-white/10 bg-black hover:border-white/30'
+                }`}
               >
-                {OFFICIAL_TTS_VOICES.map((v) => (
-                  <option key={v.name} value={v.name} className="bg-slate-950">
-                    {v.displayLabel || v.name}
-                  </option>
-                ))}
-              </select>
-              {speakers.length > 2 && (
                 <button
                   type="button"
-                  onClick={() => handleRemoveSpeaker(sp.id)}
-                  aria-label={`حذف ${sp.name}`}
-                  className="h-8 w-8 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 flex items-center justify-center shrink-0 cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChangeActiveTargetSpeakerId?.(sp.id);
+                  }}
+                  title={`تحديد ${sp.name} لاختيار صوته من المكتبة`}
+                  className={`h-8 px-2 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer ${
+                    isTarget
+                      ? 'bg-white text-black'
+                      : 'border border-white/15 bg-[#09090b] text-zinc-300 hover:text-white'
+                  }`}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Mic2 className="w-3 h-3" />
+                  <span>#{idx + 1}</span>
                 </button>
-              )}
-            </div>
-          ))}
+
+                <input
+                  type="text"
+                  value={sp.name}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    handleSpeakerNameChange(sp.id, e.target.value)
+                  }
+                  aria-label="اسم المتحدث"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-black border border-white/15 text-xs text-white focus:outline-none focus:border-white"
+                />
+
+                <select
+                  value={sp.voice}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) =>
+                    handleSpeakerVoiceChange(sp.id, e.target.value)
+                  }
+                  aria-label={`صوت ${sp.name}`}
+                  dir="ltr"
+                  className="h-8 px-2 rounded-lg bg-black border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-white cursor-pointer max-w-[135px]"
+                >
+                  {isCustomOrExtended && (
+                    <option value={sp.voice} className="bg-black text-white">
+                      {sp.voice}
+                    </option>
+                  )}
+                  {OFFICIAL_TTS_VOICES.map((v) => (
+                    <option
+                      key={v.name}
+                      value={v.name}
+                      className="bg-black text-white"
+                    >
+                      {v.displayLabel || v.name}
+                    </option>
+                  ))}
+                </select>
+
+                {speakers.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveSpeaker(sp.id);
+                    }}
+                    aria-label={`حذف ${sp.name}`}
+                    className="h-8 w-8 rounded-lg border border-white/15 bg-black hover:bg-white/10 text-zinc-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Turns List */}
       <div className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-100">
+          <span className="text-xs font-bold text-white">
             نص الحوار ({turns.length} / 24 جملة)
           </span>
           <button
             type="button"
             disabled={turns.length >= 24}
             onClick={handleAddTurn}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/20 bg-black hover:border-white hover:bg-white/10 disabled:opacity-40 text-xs font-semibold text-white cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>إضافة جملة</span>
@@ -175,11 +241,11 @@ export function TtsMultiSpeakerEditor({
           {turns.map((turn, idx) => (
             <div
               key={turn.id}
-              className="rounded-xl border border-white/10 bg-slate-950/70 p-3 flex flex-col gap-2"
+              className="rounded-xl border border-white/10 bg-black p-3 flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-mono text-slate-500" dir="ltr">
+                  <span className="text-[11px] font-mono text-zinc-400" dir="ltr">
                     #{idx + 1}
                   </span>
                   <select
@@ -187,14 +253,20 @@ export function TtsMultiSpeakerEditor({
                     onChange={(e) =>
                       onChangeTurns(
                         turns.map((t) =>
-                          t.id === turn.id ? { ...t, speaker: e.target.value } : t,
+                          t.id === turn.id
+                            ? { ...t, speaker: e.target.value }
+                            : t,
                         ),
                       )
                     }
-                    className="h-7 px-2 rounded-lg bg-slate-900 border border-white/10 text-xs font-semibold text-violet-200 focus:outline-none focus:border-violet-400 cursor-pointer"
+                    className="h-7 px-2 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-white focus:outline-none focus:border-white cursor-pointer"
                   >
                     {speakers.map((s) => (
-                      <option key={s.id} value={s.name} className="bg-slate-950">
+                      <option
+                        key={s.id}
+                        value={s.name}
+                        className="bg-black text-white"
+                      >
                         {s.name} ({s.voice})
                       </option>
                     ))}
@@ -208,7 +280,7 @@ export function TtsMultiSpeakerEditor({
                       type="button"
                       onClick={() => handleAppendTagToTurn(turn.id, tagObj.tag)}
                       dir="ltr"
-                      className="h-6 px-1.5 rounded bg-white/[0.05] hover:bg-violet-500/20 border border-white/10 text-[10px] font-mono text-slate-300 cursor-pointer"
+                      className="h-6 px-1.5 rounded bg-white/[0.04] hover:bg-white hover:text-black border border-white/15 text-[10px] font-mono text-zinc-200 cursor-pointer transition"
                       title={tagObj.label}
                     >
                       {tagObj.tag}
@@ -217,9 +289,11 @@ export function TtsMultiSpeakerEditor({
                   {turns.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => onChangeTurns(turns.filter((t) => t.id !== turn.id))}
+                      onClick={() =>
+                        onChangeTurns(turns.filter((t) => t.id !== turn.id))
+                      }
                       aria-label="حذف الجملة"
-                      className="h-7 w-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 flex items-center justify-center cursor-pointer"
+                      className="h-7 w-7 rounded-lg border border-white/15 bg-black hover:bg-white/10 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -233,11 +307,13 @@ export function TtsMultiSpeakerEditor({
                 value={turn.text}
                 onChange={(e) =>
                   onChangeTurns(
-                    turns.map((t) => (t.id === turn.id ? { ...t, text: e.target.value } : t)),
+                    turns.map((t) =>
+                      t.id === turn.id ? { ...t, text: e.target.value } : t,
+                    ),
                   )
                 }
                 placeholder="اكتب جملة هذا المتحدث..."
-                className="w-full rounded-lg bg-slate-900/90 border border-white/10 px-3 py-2 text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/60 resize-y"
+                className="w-full rounded-lg bg-[#09090b] border border-white/15 px-3 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white resize-y"
               />
             </div>
           ))}

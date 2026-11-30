@@ -262,6 +262,12 @@ export default {
         }
         return await handleStudioWhisperTranscribe(request, env);
       }
+      if (path === "/studio/tts/voices") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx);
+      }
       if (path === "/studio/tts/sample") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -11637,12 +11643,383 @@ const STUDIO_TTS_OFFICIAL_VOICES = new Set([
   "gulf_arabic_special",
 ]);
 const STUDIO_TTS_CUSTOM_VOICE_RE = /^voice_[a-zA-Z0-9_-]{3,80}$/;
+const STUDIO_TTS_EXTENDED_VOICE_ID_RE = /^[a-zA-Z0-9_.-]{2,96}$/;
 const STUDIO_TTS_MAX_CHARS = 2400;
 const STUDIO_TTS_MAX_STYLE_CHARS = 600;
 const STUDIO_TTS_MAX_TURNS = 24;
 const STUDIO_TTS_MAX_SPEAKERS = 4;
 const STUDIO_VOICE_SAMPLE_PHRASE =
   "مرحباً، هذا نموذج تجريبي لصوتي، يمكنك استخدامي في مشاريعك الصوتية.";
+
+const STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG = {
+  ar: "مرحباً، هذا نموذج تجريبي لصوتي، يمكنك استخدامي في مشاريعك الصوتية.",
+  fr: "Bonjour, voici un aperçu naturel de ma voix pour vos projets audio en studio.",
+  es: "Hola, esta es una muestra natural de mi voz para tus proyectos de estudio.",
+  de: "Hallo, dies ist eine natürliche Hörprobe meiner Stimme für Ihre Audioprojekte.",
+  ja: "こんにちは。こちらはスタジオ音声プロジェクト向けの自然なサンプルボイスです。",
+  en: "Hello, this is a natural studio preview of my voice for your audio projects.",
+};
+
+function isValidExtendedVoiceId(rawVoice) {
+  if (typeof rawVoice !== "string") return false;
+  const trimmed = rawVoice.trim();
+  if (!trimmed || trimmed.includes("..")) return false;
+  if (STUDIO_TTS_OFFICIAL_VOICES.has(trimmed)) return true;
+  if (STUDIO_TTS_CUSTOM_VOICE_RE.test(trimmed)) return true;
+  return STUDIO_TTS_EXTENDED_VOICE_ID_RE.test(trimmed);
+}
+
+function sanitizeVoiceStorageKeyId(rawVoice) {
+  return String(rawVoice || "Charon")
+    .trim()
+    .replace(/[^a-zA-Z0-9_.-]/g, "_")
+    .replace(/\.{2,}/g, "_")
+    .slice(0, 96);
+}
+
+function resolveSamplePhraseForVoice(voiceId, rawLangParam = "") {
+  const hint = `${rawLangParam} ${voiceId}`.toLowerCase();
+  if (/\bar(?:-|_|\b)|arabic|gulf/.test(hint) || STUDIO_TTS_OFFICIAL_VOICES.has(voiceId)) {
+    if (!rawLangParam || /^ar/i.test(rawLangParam)) {
+      return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ar;
+    }
+  }
+  if (/^fr|\bfr(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.fr;
+  if (/^es|\bes(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.es;
+  if (/^de|\bde(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.de;
+  if (/^ja|\bja(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ja;
+  if (/^en|\ben(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.en;
+  return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ar;
+}
+
+function stripVoiceCatalogBrandTerms(text) {
+  if (typeof text !== "string") return "";
+  return text
+    .replace(/\b(Google|Gemini|DeepMind|Cloud\s*TTS|Chirp|Journey|Standard|Wavenet|Neural2)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function inferAccentLabel(languageCode) {
+  const code = String(languageCode || "").trim();
+  const map = {
+    "ar-XA": "العربية (فصحى / عام)",
+    "ar-EG": "العربية (مصر)",
+    "ar-SA": "العربية (الخليج / السعودية)",
+    "en-US": "الإنجليزية (أمريكي)",
+    "en-GB": "الإنجليزية (بريطاني)",
+    "en-AU": "الإنجليزية (أسترالي)",
+    "en-IN": "الإنجليزية (هندي)",
+    "fr-FR": "الفرنسية (فرنسا)",
+    "fr-CA": "الفرنسية (كندا)",
+    "es-ES": "الإسبانية (إسبانيا)",
+    "es-US": "الإسبانية (لاتيني)",
+    "de-DE": "الألمانية",
+    "ja-JP": "اليابانية",
+  };
+  if (map[code]) return map[code];
+  if (code.toLowerCase().startsWith("ar")) return "العربية";
+  if (code.toLowerCase().startsWith("en")) return "الإنجليزية";
+  if (code.toLowerCase().startsWith("fr")) return "الفرنسية";
+  if (code.toLowerCase().startsWith("es")) return "الإسبانية";
+  if (code.toLowerCase().startsWith("de")) return "الألمانية";
+  if (code.toLowerCase().startsWith("ja")) return "اليابانية";
+  return code || "متعدد اللغات";
+}
+
+function normalizeUpstreamVoiceEntry(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawId = String(
+    raw.voiceId || raw.voice_id || raw.id || raw.name || "",
+  )
+    .trim()
+    .replace(/^voices\//i, "");
+  if (!isValidExtendedVoiceId(rawId)) return null;
+
+  const rawDisplayName = stripVoiceCatalogBrandTerms(
+    String(raw.displayName || raw.display_name || raw.name || rawId).replace(/^voices\//i, ""),
+  ) || rawId;
+
+  const langList = Array.isArray(raw.languageCodes)
+    ? raw.languageCodes
+    : Array.isArray(raw.language_codes)
+      ? raw.language_codes
+      : [];
+  const languageCode = String(
+    raw.languageCode || raw.language_code || langList[0] || "ar-XA",
+  ).trim();
+
+  const rawGender = String(raw.ssmlGender || raw.gender || "neutral")
+    .trim()
+    .toLowerCase();
+  const gender =
+    rawGender === "male" || rawGender === "ssml_voice_gender_male"
+      ? "male"
+      : rawGender === "female" || rawGender === "ssml_voice_gender_female"
+        ? "female"
+        : "neutral";
+
+  const rawPitch = String(raw.pitch || raw.naturalPitch || "medium")
+    .trim()
+    .toLowerCase();
+  const pitch =
+    rawPitch === "low" || rawPitch === "deep"
+      ? "low"
+      : rawPitch === "high" || rawPitch === "bright"
+        ? "high"
+        : "medium";
+
+  const rawContexts = Array.isArray(raw.contexts)
+    ? raw.contexts
+    : Array.isArray(raw.useCases)
+      ? raw.useCases
+      : raw.context
+        ? [raw.context]
+        : ["Conversational", "Audiobook"];
+  const contexts = rawContexts
+    .map((c) => stripVoiceCatalogBrandTerms(String(c || "")))
+    .filter(Boolean);
+
+  const rawAccent = stripVoiceCatalogBrandTerms(String(raw.accent || ""));
+  const accent = rawAccent || inferAccentLabel(languageCode);
+
+  const rawDesc = stripVoiceCatalogBrandTerms(
+    String(raw.description || raw.characteristics || ""),
+  );
+  const description =
+    rawDesc ||
+    `${accent} • ${gender === "male" ? "صوت رجالي" : gender === "female" ? "صوت نسائي" : "صوت متوازن"} (${pitch === "low" ? "طبقة عميقة" : pitch === "high" ? "طبقة مشرقة" : "طبقة متوسطة"})`;
+
+  return {
+    id: rawId,
+    name: rawDisplayName,
+    languageCode,
+    accent,
+    gender,
+    pitch,
+    description,
+    contexts: contexts.length > 0 ? contexts : ["Conversational"],
+  };
+}
+
+const CURATED_EXTENDED_VOICE_CATALOG = [
+  { id: "Charon", name: "Charon — رخيم سينمائي", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "صوت عميق رزين وممتلئ النبرة للسرد والقصائد والوثائقيات.", contexts: ["Audiobook", "News", "Conversational"] },
+  { id: "Orus", name: "Orus — وثائقي رصين", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "نبرة ثابتة وعميقة مثالية للكتب الصوتية والأفلام الوثائقية.", contexts: ["Audiobook", "News"] },
+  { id: "Kore", name: "Kore — متزن وواضح", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "medium", description: "صوت صافٍ ومتماسك للإلقاء الأدبي والمحتوى المعرفي.", contexts: ["Audiobook", "Conversational", "News"] },
+  { id: "Fenrir", name: "Fenrir — جهوري درامي", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "أداء قوي وحماسي للعروض التشويقية والإعلانات.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Leda", name: "Leda — هادئ سينمائي", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "medium", description: "نبرة رقيقة وهادئة للسرد القصصي والتأملات.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Zephyr", name: "Zephyr — مشرق وسلس", languageCode: "ar-EG", accent: "العربية (مصر / عام)", gender: "female", pitch: "high", description: "إلقاء مشرق وحيوي للحوارات اليومية والشروحات.", contexts: ["Conversational", "News"] },
+  { id: "Puck", name: "Puck — حيوي سريع التفاعل", languageCode: "ar-EG", accent: "العربية (مصر / عام)", gender: "male", pitch: "high", description: "صوت مفعم بالحيوية والطاقة للبودكاست والمحادثات.", contexts: ["Conversational"] },
+  { id: "Aoede", name: "Aoede — انسيابي معبّر", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "medium", description: "أداء نغمي مرن ومعبّر للقصائد والروايات.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Callirrhoe", name: "Callirrhoe — طبيعي منساب", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "medium", description: "نبرة طبيعية مريحة للاستماع الطويل والكتب الصوتية.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Autonoe", name: "Autonoe — دقيق المخارج", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "high", description: "مخارج حروف واضحة ومشرقة للتقارير الإخبارية والتعليم.", contexts: ["News", "Conversational"] },
+  { id: "Enceladus", name: "Enceladus — همس دافئ", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "صوت ناعم قريب من الميكروفون للسرد الهادئ.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Iapetus", name: "Iapetus — باريتون إذاعي", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "نبرة إذاعية كلاسيكية متزنة للأخبار والبرامج.", contexts: ["News", "Audiobook"] },
+  { id: "Umbriel", name: "Umbriel — تأملي هادئ", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "medium", description: "أداء متأمل ومريح للبودكاست والسرد الفكري.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Algieba", name: "Algieba — مخملي دافئ", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "medium", description: "خامة صوتية مخملية دافئة للمقالات والكتب.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Despina", name: "Despina — سلس حميمي", languageCode: "ar-EG", accent: "العربية (مصر / عام)", gender: "female", pitch: "medium", description: "نبرة قريبة وسلسة للحوارات والقصص.", contexts: ["Conversational", "Audiobook"] },
+  { id: "Erinome", name: "Erinome — نقي استوديو", languageCode: "en-US", accent: "الإنجليزية (أمريكي)", gender: "female", pitch: "high", description: "وضوح استوديو فائق للشروحات والمحتوى التعليمي.", contexts: ["News", "Conversational"] },
+  { id: "Algenib", name: "Algenib — درامي مؤثر", languageCode: "en-US", accent: "الإنجليزية (أمريكي)", gender: "male", pitch: "low", description: "خامة صوتية درامية عميقة للسرد السينمائي.", contexts: ["Audiobook"] },
+  { id: "Rasalgethi", name: "Rasalgethi — راوي وثائقي", languageCode: "en-GB", accent: "الإنجليزية (بريطاني)", gender: "male", pitch: "low", description: "إلقاء وثائقي رصين وواضح المعالم.", contexts: ["Audiobook", "News"] },
+  { id: "Laomedeia", name: "Laomedeia — حواري نشيط", languageCode: "en-US", accent: "الإنجليزية (أمريكي)", gender: "female", pitch: "high", description: "طابع حواري مشرق ومباشر للمحادثات.", contexts: ["Conversational"] },
+  { id: "Achernar", name: "Achernar — حكواتي لطيف", languageCode: "fr-FR", accent: "الفرنسية", gender: "female", pitch: "medium", description: "أداء سردي ناعم ولطيف للقصص والكتب.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Alnilam", name: "Alnilam — إخباري حازم", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "male", pitch: "low", description: "إلقاء رسمي حازم لنشرات الأخبار والتقارير.", contexts: ["News"] },
+  { id: "Schedar", name: "Schedar — سرد مستقر", languageCode: "de-DE", accent: "الألمانية / متعدد اللغات", gender: "male", pitch: "medium", description: "إيقاع متزن ومستقر للكتب الصوتية الطويلة.", contexts: ["Audiobook", "News"] },
+  { id: "Gacrux", name: "Gacrux — وقور ناضج", languageCode: "en-GB", accent: "الإنجليزية (بريطاني)", gender: "male", pitch: "low", description: "نبرة ناضجة وقورة ذات هيبة سردية.", contexts: ["Audiobook", "News"] },
+  { id: "Pulcherrima", name: "Pulcherrima — تعبيري لامع", languageCode: "es-ES", accent: "الإسبانية / متعدد اللغات", gender: "female", pitch: "high", description: "حضور صوتي معبّر وبارز النبرة.", contexts: ["Conversational", "Audiobook"] },
+  { id: "Achird", name: "Achird — ودود قريب", languageCode: "ar-EG", accent: "العربية (مصر / عام)", gender: "male", pitch: "medium", description: "متحدث ودود وعفوي مثالي للبودكاست.", contexts: ["Conversational"] },
+  { id: "Zubenelgenubi", name: "Zubenelgenubi — عفوي مريح", languageCode: "fr-FR", accent: "الفرنسية / متعدد اللغات", gender: "male", pitch: "medium", description: "نبرة حوارية مسترخية وطبيعية.", contexts: ["Conversational"] },
+  { id: "Vindemiatrix", name: "Vindemiatrix — لطيف متأمل", languageCode: "ja-JP", accent: "اليابانية / متعدد اللغات", gender: "female", pitch: "medium", description: "إلقاء هادئ ومتأمل للسرد الأدبي.", contexts: ["Audiobook", "Conversational"] },
+  { id: "Sadachbia", name: "Sadachbia — متدفق حيوي", languageCode: "es-ES", accent: "الإسبانية / متعدد اللغات", gender: "male", pitch: "high", description: "إيقاع حيوي متدفق للعروض والمحادثات.", contexts: ["Conversational", "News"] },
+  { id: "Sadaltager", name: "Sadaltager — معرفي رصين", languageCode: "de-DE", accent: "الألمانية / متعدد اللغات", gender: "male", pitch: "low", description: "هدوء معرفي رصين للمقالات والوثائقيات.", contexts: ["Audiobook", "News"] },
+  { id: "Sulafat", name: "Sulafat — عمق عاطفي", languageCode: "ar-XA", accent: "العربية / متعدد اللغات", gender: "female", pitch: "medium", description: "صوت دافئ ذو عمق تعبيري وشعري.", contexts: ["Audiobook", "Conversational"] },
+  { id: "gulf_arabic_special", name: "صوت عربي خليجي خاص", languageCode: "ar-XA", accent: "العربية (الخليج)", gender: "male", pitch: "medium", description: "نبرة خليجية عربية أصيلة ودافئة للسرد والشعر والحوار.", contexts: ["Audiobook", "Conversational", "News"] },
+];
+
+async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
+  // Parse filter parameters
+  const rawLangParams = reqUrl.searchParams.getAll("language_code");
+  const languageCodes = [];
+  for (const item of rawLangParams) {
+    for (const part of String(item || "").split(",")) {
+      const clean = part.trim();
+      if (clean && !languageCodes.includes(clean)) {
+        languageCodes.push(clean);
+      }
+    }
+  }
+
+  const genderFilter = String(reqUrl.searchParams.get("gender") || "").trim().toLowerCase();
+  const pitchFilter = String(reqUrl.searchParams.get("pitch") || "").trim().toLowerCase();
+  const contextFilter = String(reqUrl.searchParams.get("context") || "").trim();
+  const searchFilter = String(reqUrl.searchParams.get("search") || "").trim();
+  const rawPageSize = parseInt(reqUrl.searchParams.get("page_size") || "60", 10);
+  const pageSize = Number.isFinite(rawPageSize)
+    ? Math.max(10, Math.min(200, rawPageSize))
+    : 60;
+  const pageToken = String(reqUrl.searchParams.get("page_token") || "").trim();
+
+  // Normalized Edge Cache key (24-Hour TTL)
+  const cacheUrl = new URL(`${reqUrl.origin}/studio/tts/voices`);
+  if (languageCodes.length > 0) cacheUrl.searchParams.set("language_code", languageCodes.join(","));
+  if (genderFilter) cacheUrl.searchParams.set("gender", genderFilter);
+  if (pitchFilter) cacheUrl.searchParams.set("pitch", pitchFilter);
+  if (contextFilter) cacheUrl.searchParams.set("context", contextFilter);
+  if (searchFilter) cacheUrl.searchParams.set("search", searchFilter.toLowerCase());
+  cacheUrl.searchParams.set("page_size", String(pageSize));
+  if (pageToken) cacheUrl.searchParams.set("page_token", pageToken);
+
+  const cacheReq = new Request(cacheUrl.toString(), { method: "GET" });
+
+  try {
+    const edgeHit = await caches.default.match(cacheReq);
+    if (edgeHit) {
+      const hitHeaders = new Headers(edgeHit.headers);
+      Object.entries(CORS).forEach(([k, v]) => hitHeaders.set(k, v));
+      hitHeaders.set("Cache-Control", "public, max-age=86400");
+      hitHeaders.set("X-Voices-Cache", "EDGE-HIT");
+      return new Response(request.method === "HEAD" ? null : edgeHit.body, {
+        status: 200,
+        headers: hitHeaders,
+      });
+    }
+  } catch {
+    // Proceed to upstream fetch
+  }
+
+  const geminiKeys = getGeminiApiKeys(env);
+  let upstreamVoices = [];
+  let nextPageToken = "";
+
+  if (geminiKeys.length > 0) {
+    const upstreamUrl = new URL("https://generativelanguage.googleapis.com/v1beta/voices");
+    upstreamUrl.searchParams.set("type", "prebuilt");
+    for (const lc of languageCodes) {
+      upstreamUrl.searchParams.append("language_code", lc);
+    }
+    if (genderFilter && ["male", "female", "neutral"].includes(genderFilter)) {
+      upstreamUrl.searchParams.set("gender", genderFilter);
+    }
+    if (pitchFilter && ["low", "medium", "high"].includes(pitchFilter)) {
+      upstreamUrl.searchParams.set("pitch", pitchFilter);
+    }
+    if (contextFilter) {
+      upstreamUrl.searchParams.set("context", contextFilter);
+    }
+    if (searchFilter) {
+      upstreamUrl.searchParams.set("search", searchFilter);
+    }
+    upstreamUrl.searchParams.set("page_size", String(pageSize));
+    if (pageToken) {
+      upstreamUrl.searchParams.set("page_token", pageToken);
+    }
+
+    for (let i = 0; i < Math.min(geminiKeys.length, 4); i++) {
+      const apiKey = geminiKeys[i];
+      try {
+        const res = await fetch(upstreamUrl.toString(), {
+          method: "GET",
+          headers: {
+            "x-goog-api-key": apiKey,
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(7500),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const rawList = Array.isArray(data?.voices) ? data.voices : [];
+          for (const item of rawList) {
+            const norm = normalizeUpstreamVoiceEntry(item);
+            if (norm) upstreamVoices.push(norm);
+          }
+          if (typeof data?.nextPageToken === "string" && data.nextPageToken.trim()) {
+            nextPageToken = data.nextPageToken.trim();
+          } else if (typeof data?.next_page_token === "string" && data.next_page_token.trim()) {
+            nextPageToken = data.next_page_token.trim();
+          }
+          if (upstreamVoices.length > 0) break;
+        } else {
+          try {
+            await res.body?.cancel();
+          } catch {}
+          if (res.status !== 429 && res.status < 500) break;
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  // Merge or fallback with curated extended voices so filters always return rich results
+  const seenIds = new Set(upstreamVoices.map((v) => v.id));
+  const combined = [...upstreamVoices];
+  if (!pageToken) {
+    for (const curated of CURATED_EXTENDED_VOICE_CATALOG) {
+      if (!seenIds.has(curated.id)) {
+        seenIds.add(curated.id);
+        combined.push(curated);
+      }
+    }
+  }
+
+  // Apply server-side filter matching on combined catalog
+  const qLower = searchFilter.toLowerCase();
+  const filtered = combined.filter((v) => {
+    if (languageCodes.length > 0) {
+      const vLang = String(v.languageCode || "").toLowerCase();
+      const matchesLang = languageCodes.some((lc) => {
+        const target = lc.toLowerCase();
+        if (target.startsWith("ar") && vLang.startsWith("ar")) return true;
+        return vLang === target || vLang.startsWith(target.split("-")[0]);
+      });
+      if (!matchesLang) return false;
+    }
+    if (genderFilter && ["male", "female", "neutral"].includes(genderFilter)) {
+      if (v.gender !== genderFilter) return false;
+    }
+    if (pitchFilter && ["low", "medium", "high"].includes(pitchFilter)) {
+      if (v.pitch !== pitchFilter) return false;
+    }
+    if (contextFilter) {
+      const ctxLower = contextFilter.toLowerCase();
+      const hasCtx =
+        Array.isArray(v.contexts) &&
+        v.contexts.some((c) => String(c).toLowerCase().includes(ctxLower));
+      if (!hasCtx) return false;
+    }
+    if (qLower) {
+      const hay = `${v.id} ${v.name} ${v.accent} ${v.description} ${v.languageCode}`.toLowerCase();
+      if (!hay.includes(qLower)) return false;
+    }
+    return true;
+  });
+
+  const payloadJson = JSON.stringify({
+    ok: true,
+    voices: filtered.slice(0, pageSize),
+    nextPageToken: nextPageToken || undefined,
+  });
+
+  const headers = {
+    ...CORS,
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=86400",
+    "X-Voices-Cache": "MISS",
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(
+      caches.default
+        .put(cacheReq, new Response(payloadJson, { status: 200, headers }))
+        .catch(() => {}),
+    );
+  }
+
+  return new Response(request.method === "HEAD" ? null : payloadJson, {
+    status: 200,
+    headers,
+  });
+}
 
 async function callGroqGulfArabicTts(env, textInput) {
   const groqKeys = getGroqApiKeys(env);
@@ -11693,11 +12070,12 @@ async function callGroqGulfArabicTts(env, textInput) {
 
 async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const rawVoice = String(reqUrl.searchParams.get("voice") || "").trim();
-  if (!STUDIO_TTS_OFFICIAL_VOICES.has(rawVoice)) {
+  const rawLang = String(reqUrl.searchParams.get("lang") || "").trim();
+  if (!isValidExtendedVoiceId(rawVoice)) {
     return jsonResponse(
       {
         error: "invalid_voice",
-        detail: "Voice must be one of the official studio voices.",
+        detail: "Voice ID must match /^[a-zA-Z0-9_.-]{2,96}$/.",
       },
       400,
       0,
@@ -11705,9 +12083,10 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   }
 
   const voice = rawVoice;
-  const r2Key = `voice-samples/${voice}.wav`;
-  const hfPath = `voice-samples/${voice}.wav`;
-  const canonicalCacheUrl = `${reqUrl.origin}/studio/tts/sample?voice=${encodeURIComponent(voice)}`;
+  const safeId = sanitizeVoiceStorageKeyId(voice);
+  const r2Key = `voice-samples/${safeId}.wav`;
+  const hfPath = `voice-samples/${safeId}.wav`;
+  const canonicalCacheUrl = `${reqUrl.origin}/studio/tts/sample?voice=${encodeURIComponent(safeId)}`;
   const canonicalCacheReq = new Request(canonicalCacheUrl, { method: "GET" });
   const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
 
@@ -11740,7 +12119,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
     // Continue to R2
   }
 
-  // 2. Check Cloudflare R2 (POETRY_AUDIO_BUCKET, key `voice-samples/${voice}.wav`)
+  // 2. Check Cloudflare R2 (POETRY_AUDIO_BUCKET, key `voice-samples/${safeId}.wav`)
   if (audioBucket) {
     try {
       const r2Obj = await audioBucket.get(r2Key);
@@ -11772,7 +12151,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
     }
   }
 
-  // 3. Check Permanent Hugging Face Archive (`Nordinegb/nl-poetry-archive/resolve/main/voice-samples/${voice}.wav`)
+  // 3. Check Permanent Hugging Face Archive (`Nordinegb/nl-poetry-archive/resolve/main/voice-samples/${safeId}.wav`)
   try {
     const hfRes = await readFromHfArchive(hfPath, env, true, null, 4500);
     if (hfRes && hfRes.body) {
@@ -11810,8 +12189,9 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
     // Continue to first-ever generation
   }
 
-  // 4. First-ever miss: generate crisp 2.5s preview phrase
+  // 4. First-ever miss: generate crisp natural preview phrase matching the voice's language
   const sampleModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+  const samplePhrase = resolveSamplePhraseForVoice(voice, rawLang);
   try {
     let generated = null;
     if (voice === "gulf_arabic_special") {
@@ -11831,7 +12211,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
             mode: "single",
             voice: fallbackVoice,
             style: fallbackStyle,
-            text: STUDIO_VOICE_SAMPLE_PHRASE,
+            text: samplePhrase,
           }),
         sampleModels,
       );
@@ -11862,7 +12242,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
         }
         await commitFilesToHfArchive(
           [{ path: hfPath, bytes, isBinary: true }],
-          `Add voice sample ${voice}.wav`,
+          `Add voice sample ${safeId}.wav`,
           env,
         ).catch(() => {});
       } catch {
@@ -11897,8 +12277,7 @@ function sanitizeStudioVoiceName(rawVoice) {
   if (typeof rawVoice !== "string") return "Charon";
   const trimmed = rawVoice.trim();
   if (trimmed === "gulf_arabic_special") return "Charon";
-  if (STUDIO_TTS_OFFICIAL_VOICES.has(trimmed)) return trimmed;
-  if (STUDIO_TTS_CUSTOM_VOICE_RE.test(trimmed)) return trimmed;
+  if (isValidExtendedVoiceId(trimmed)) return trimmed;
   return "Charon";
 }
 

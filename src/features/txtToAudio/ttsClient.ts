@@ -2,9 +2,12 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Stateless Cloudflare Worker client for `/studio/tts` and cached `/studio/tts/sample`.
- * Supports single-speaker (with automatic multi-chunk synthesis + lossless WAV stitching)
- * and multi-speaker dialogue synthesis. Never persists user text or main audio on any server.
+ * Stateless Cloudflare Worker client for:
+ * - `GET /studio/tts/voices` (24-Hour Edge-Cached Extended Voice Library Catalog)
+ * - `GET /studio/tts/sample` (3-Tier Permanently Cached Voice Preview Samples)
+ * - `POST /studio/tts` (Stateless Single-Speaker & Multi-Speaker Dialogue Synthesis)
+ *
+ * Never persists user text or main synthesized audio on any server.
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
@@ -13,11 +16,15 @@ import {
   chunkTtsScript,
   stitchWavBlobs,
 } from './ttsAudioUtils';
-import type {
-  TtsDialogueTurn,
-  TtsMode,
-  TtsModel,
-  TtsSpeakerConfig,
+import {
+  EXTENDED_VOICE_ID_RE,
+  OFFICIAL_TTS_VOICES,
+  featuredVoiceToCatalogEntry,
+  type ExtendedVoiceCatalogEntry,
+  type TtsDialogueTurn,
+  type TtsMode,
+  type TtsModel,
+  type TtsSpeakerConfig,
 } from './ttsConstants';
 
 export interface StudioTtsProgress {
@@ -32,19 +39,98 @@ export interface StudioTtsSynthesisResult {
   chunksCount: number;
 }
 
-// Session-scoped in-memory cache for the 30 prebuilt voice preview samples
+export interface FetchExtendedVoicesParams {
+  languageCode?: string;
+  gender?: string;
+  pitch?: string;
+  context?: string;
+  search?: string;
+  pageSize?: number;
+  pageToken?: string;
+  signal?: AbortSignal;
+}
+
+export interface FetchExtendedVoicesResponse {
+  ok: boolean;
+  voices: ExtendedVoiceCatalogEntry[];
+  nextPageToken?: string;
+}
+
+// Session-scoped in-memory cache for voice preview sample blobs
 const voiceSampleBlobCache = new Map<string, Blob>();
+
+/**
+ * Fetches the Extended Voice Library catalog from `GET /studio/tts/voices`.
+ */
+export async function fetchExtendedVoiceCatalog(
+  params: FetchExtendedVoicesParams = {},
+): Promise<FetchExtendedVoicesResponse> {
+  const url = new URL(`${WORKER_STUDIO_BASE}/studio/tts/voices`);
+  if (params.languageCode && params.languageCode !== 'all') {
+    url.searchParams.set('language_code', params.languageCode);
+  }
+  if (params.gender && params.gender !== 'all') {
+    url.searchParams.set('gender', params.gender);
+  }
+  if (params.pitch && params.pitch !== 'all') {
+    url.searchParams.set('pitch', params.pitch);
+  }
+  if (params.context && params.context !== 'all') {
+    url.searchParams.set('context', params.context);
+  }
+  if (params.search && params.search.trim()) {
+    url.searchParams.set('search', params.search.trim());
+  }
+  url.searchParams.set('page_size', String(params.pageSize ?? 60));
+  if (params.pageToken && params.pageToken.trim()) {
+    url.searchParams.set('page_token', params.pageToken.trim());
+  }
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    signal: params.signal,
+  });
+
+  if (!res.ok) {
+    throw new Error('تعذّر تحميل المكتبة الموسّعة للأصوات حالياً.');
+  }
+
+  const data = (await res.json()) as {
+    ok?: boolean;
+    voices?: ExtendedVoiceCatalogEntry[];
+    nextPageToken?: string;
+  };
+
+  const voices = Array.isArray(data?.voices)
+    ? data.voices
+    : OFFICIAL_TTS_VOICES.map(featuredVoiceToCatalogEntry);
+
+  return {
+    ok: true,
+    voices,
+    nextPageToken:
+      typeof data?.nextPageToken === 'string' && data.nextPageToken.trim()
+        ? data.nextPageToken.trim()
+        : undefined,
+  };
+}
 
 export async function fetchVoicePreviewSampleBlob(
   voiceName: string,
   signal?: AbortSignal,
+  languageCode?: string,
 ): Promise<Blob> {
   const cleanVoice = voiceName.trim();
   const cached = voiceSampleBlobCache.get(cleanVoice);
   if (cached) return cached;
 
+  const langQuery =
+    languageCode && languageCode.trim()
+      ? `&lang=${encodeURIComponent(languageCode.trim())}`
+      : '';
+
   const res = await fetch(
-    `${WORKER_STUDIO_BASE}/studio/tts/sample?voice=${encodeURIComponent(cleanVoice)}`,
+    `${WORKER_STUDIO_BASE}/studio/tts/sample?voice=${encodeURIComponent(cleanVoice)}${langQuery}`,
     {
       method: 'GET',
       signal,
@@ -80,8 +166,12 @@ async function postStudioTtsChunk(
     try {
       const errJson = (await res.json()) as { error?: string; detail?: string };
       if (errJson?.error === 'text_too_long') {
-        errText = 'النص أطول من الحد المسموح للمقطع الواحد. تم تقليل الحجم تلقائياً أو قسّمه لمقاطع أصغر.';
-      } else if (errJson?.error === 'tts_all_models_failed' || errJson?.error === 'tts_key_missing') {
+        errText =
+          'النص أطول من الحد المسموح للمقطع الواحد. تم تقليل الحجم تلقائياً أو قسّمه لمقاطع أصغر.';
+      } else if (
+        errJson?.error === 'tts_all_models_failed' ||
+        errJson?.error === 'tts_key_missing'
+      ) {
         errText = 'خدمة التوليد الصوتي مشغولة مؤقتاً. أعد المحاولة بعد قليل.';
       } else if (errJson?.detail) {
         errText = errJson.detail;
@@ -147,7 +237,13 @@ export async function synthesizeStudioTts(params: {
     const activeSpeakerNames = new Set(validTurns.map((t) => t.speaker));
     const activeSpeakers = speakers
       .filter((s) => activeSpeakerNames.has(s.name.trim()))
-      .map((s) => ({ name: s.name.trim(), voice: s.voice.trim() || 'Charon' }));
+      .map((s) => ({
+        name: s.name.trim(),
+        voice:
+          s.voice.trim() && EXTENDED_VOICE_ID_RE.test(s.voice.trim())
+            ? s.voice.trim()
+            : 'Charon',
+      }));
 
     if (activeSpeakers.length === 0) {
       throw new Error('يرجى تحديد متحدث واحد على الأقل بأصوات صالحة.');
@@ -184,10 +280,13 @@ export async function synthesizeStudioTts(params: {
     throw new Error('يرجى كتابة أو لصق النص المراد تحويله إلى صوت.');
   }
 
+  const trimmedCustom = customVoiceId ? customVoiceId.trim() : '';
   const effectiveVoice =
-    customVoiceId && /^voice_[a-zA-Z0-9_-]{3,80}$/.test(customVoiceId.trim())
-      ? customVoiceId.trim()
-      : voice.trim() || 'Charon';
+    trimmedCustom && EXTENDED_VOICE_ID_RE.test(trimmedCustom)
+      ? trimmedCustom
+      : voice.trim() && EXTENDED_VOICE_ID_RE.test(voice.trim())
+        ? voice.trim()
+        : 'Charon';
 
   const wavPieces: Blob[] = [];
   let lastModel: string | null = null;

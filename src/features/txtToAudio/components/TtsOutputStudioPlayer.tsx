@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Output Studio Audio Player for `Txt to Audio` Studio:
+ * - Pure Black & White Noir Studio Theme (`#000000` / `#09090b`, crisp white buttons/text)
  * - Seekable timeline + playback speed (`0.75x`, `1x`, `1.25x`, `1.5x`)
  * - Direct `.wav` download + fast in-browser `.mp3` encoding (`@breezystack/lamejs`)
  * - One-click handoff to `/NL/sub` with generated audio File + clean lyrics (stripped of `<...>` tags)
@@ -118,7 +119,7 @@ export function TtsOutputStudioPlayer({
 
   return (
     <section
-      className="rounded-2xl border border-violet-400/30 bg-gradient-to-l from-violet-500/15 via-slate-900/85 to-slate-900/95 backdrop-blur-xl p-5 flex flex-col gap-4"
+      className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4"
       aria-label="مشغل الصوت الناتج والتحميل"
     >
       <audio
@@ -137,15 +138,15 @@ export function TtsOutputStudioPlayer({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-bold text-white">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
           <span>الصوت جاهز للاستماع والتحميل</span>
-          <span className="text-xs font-mono text-slate-400 tabular-nums" dir="ltr">
+          <span className="text-xs font-mono text-zinc-400 tabular-nums" dir="ltr">
             · {wavSizeMb} MB WAV{chunksCount > 1 ? ` · ${chunksCount} مقاطع مدمجة` : ''}
           </span>
         </div>
 
         <div
-          className="inline-flex items-center rounded-lg border border-white/10 bg-slate-950/80 p-0.5"
+          className="inline-flex items-center rounded-lg border border-white/15 bg-black p-0.5"
           role="group"
           aria-label="سرعة التشغيل"
           dir="ltr"
@@ -155,10 +156,10 @@ export function TtsOutputStudioPlayer({
               key={rate}
               type="button"
               onClick={() => setSpeed(rate)}
-              className={`px-2 py-1 rounded-md text-[11px] font-mono tabular-nums cursor-pointer transition-colors ${
+              className={`px-2 py-1 rounded-md text-[11px] font-mono tabular-nums cursor-pointer transition ${
                 speed === rate
-                  ? 'bg-violet-400 text-slate-950 font-bold'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-white text-black font-bold'
+                  : 'text-zinc-300 hover:text-white'
               }`}
             >
               {rate}x
@@ -168,12 +169,12 @@ export function TtsOutputStudioPlayer({
       </div>
 
       {/* Transport + Scrubber */}
-      <div className="rounded-xl border border-white/10 bg-slate-950/80 px-4 py-3 flex items-center gap-3">
+      <div className="rounded-xl border border-white/15 bg-black px-4 py-3 flex items-center gap-3">
         <button
           type="button"
           onClick={handleTogglePlay}
           aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل الصوت'}
-          className="w-10 h-10 rounded-xl bg-violet-400 hover:bg-violet-300 text-slate-950 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+          className="w-10 h-10 rounded-xl bg-white hover:bg-zinc-200 text-black flex items-center justify-center shrink-0 cursor-pointer transition shadow-[0_8px_20px_rgba(0,0,0,0.85)]"
         >
           {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
         </button>
@@ -183,13 +184,13 @@ export function TtsOutputStudioPlayer({
           onClick={handleReplay}
           aria-label="إعادة من البداية"
           title="إعادة من البداية"
-          className="w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+          className="w-9 h-9 rounded-xl bg-[#09090b] hover:bg-white/10 border border-white/15 text-white flex items-center justify-center shrink-0 cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
 
         <div className="flex-1 flex items-center gap-2.5 min-w-0" dir="ltr">
-          <span className="text-xs font-mono tabular-nums text-violet-200 shrink-0">
+          <span className="text-xs font-mono tabular-nums text-white shrink-0">
             {fmtTime(currentTime)}
           </span>
           <input
@@ -204,28 +205,26 @@ export function TtsOutputStudioPlayer({
               if (audioRef.current) audioRef.current.currentTime = next;
             }}
             aria-label="شريط تقديم الصوت"
-            className="flex-1 accent-violet-400 cursor-pointer"
+            className="flex-1 accent-white cursor-pointer"
           />
-          <span className="text-xs font-mono tabular-nums text-slate-400 shrink-0">
+          <span className="text-xs font-mono tabular-nums text-zinc-400 shrink-0">
             {fmtTime(duration)}
           </span>
         </div>
 
-        <Volume2 className="w-4 h-4 text-slate-400 hidden sm:block shrink-0" />
+        <Volume2 className="w-4 h-4 text-zinc-400 hidden sm:block shrink-0" />
       </div>
 
-      {mp3Error && (
-        <p className="text-xs text-amber-300">{mp3Error}</p>
-      )}
+      {mp3Error && <p className="text-xs text-zinc-300">{mp3Error}</p>}
 
       {/* Action Buttons: WAV, MP3, and One-Click Sub Handoff */}
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={handleDownloadWav}
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
+          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-black hover:bg-white/10 border border-white/20 text-xs sm:text-sm font-semibold text-white cursor-pointer transition"
         >
-          <Download className="w-4 h-4 text-violet-300" />
+          <Download className="w-4 h-4 text-white" />
           <span>تحميل WAV عالي الجودة</span>
         </button>
 
@@ -233,12 +232,12 @@ export function TtsOutputStudioPlayer({
           type="button"
           disabled={encodingMp3}
           onClick={() => void handleDownloadMp3()}
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-50 border border-white/15 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
+          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-black hover:bg-white/10 disabled:opacity-50 border border-white/20 text-xs sm:text-sm font-semibold text-white cursor-pointer transition"
         >
           {encodingMp3 ? (
-            <Loader2 className="w-4 h-4 animate-spin text-violet-300" />
+            <Loader2 className="w-4 h-4 animate-spin text-white" />
           ) : (
-            <Download className="w-4 h-4 text-violet-300" />
+            <Download className="w-4 h-4 text-white" />
           )}
           <span>{encodingMp3 ? 'جاري تحويل MP3...' : 'تحميل MP3 مضغوط'}</span>
         </button>
@@ -246,7 +245,7 @@ export function TtsOutputStudioPlayer({
         <button
           type="button"
           onClick={onSendToSub}
-          className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer transition-colors mr-auto"
+          className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold cursor-pointer transition shadow-[0_10px_25px_rgba(0,0,0,0.85)] mr-auto"
         >
           <Captions className="w-4 h-4" />
           <span>إرسال الصوت والنص إلى Sub للمحاذاة</span>

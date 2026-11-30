@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyAutoInlineBreathTags,
   buildWavBlobFromPcm,
@@ -13,7 +13,21 @@ import { buildNlUrl, parseNlLocation } from '../../../utils/nlRouter';
 import { ROOTS } from '../../../components/launcher/graph.config';
 import { LAUNCHER } from '../../../components/launcher/launcher.config';
 import { buildNotchDestinations } from '../../../components/notch/notch.constants';
-import { OFFICIAL_TTS_VOICES, TTS_STYLE_PRESETS, TTS_TEST_SCRIPTS } from '../ttsConstants';
+import {
+  EXTENDED_VOICE_ID_RE,
+  OFFICIAL_TTS_VOICES,
+  TTS_FAVORITE_VOICES_STORAGE_KEY,
+  TTS_STYLE_PRESETS,
+  TTS_TEST_SCRIPTS,
+  featuredVoiceToCatalogEntry,
+  loadFavoriteVoices,
+  saveFavoriteVoices,
+} from '../ttsConstants';
+import {
+  fetchExtendedVoiceCatalog,
+  fetchVoicePreviewSampleBlob,
+  synthesizeStudioTts,
+} from '../ttsClient';
 
 function makeSinePcm16(sampleRate: number, durationSec: number): Uint8Array {
   const numSamples = Math.round(sampleRate * durationSec);
@@ -26,7 +40,12 @@ function makeSinePcm16(sampleRate: number, durationSec: number): Uint8Array {
   return out;
 }
 
-describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher', () => {
+describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encoding & Routing', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.removeItem(TTS_FAVORITE_VOICES_STORAGE_KEY);
+  });
+
   it('includes all 31 studio voices (including Gulf Arabic Special), 7 general-purpose style presets, and 5 multilingual test scripts', () => {
     expect(OFFICIAL_TTS_VOICES).toHaveLength(31);
     const gulfVoice = OFFICIAL_TTS_VOICES.find((v) => v.name === 'gulf_arabic_special');
@@ -55,6 +74,131 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
     ]);
   });
 
+  it('persists and reloads favorite voices in localStorage (nl_tts_favorite_voices_v1) and converts featured voices to catalog entries', () => {
+    expect(loadFavoriteVoices()).toEqual([]);
+    const sampleFav = featuredVoiceToCatalogEntry(OFFICIAL_TTS_VOICES[0]);
+    expect(sampleFav.id).toBe(OFFICIAL_TTS_VOICES[0].name);
+
+    const extendedFav = {
+      id: 'ar-XA-Wavenet-B',
+      name: 'راوٍ عربي فصيح — جهوري',
+      languageCode: 'ar-XA',
+      accent: 'العربية الفصحى',
+      gender: 'male' as const,
+      pitch: 'low' as const,
+      description: 'صوت عربي فصيح عميق مناسب للوثائقيات والكتب الصوتية.',
+      contexts: ['Audiobook', 'News'],
+    };
+
+    saveFavoriteVoices([sampleFav, extendedFav]);
+    const reloaded = loadFavoriteVoices();
+    expect(reloaded).toHaveLength(2);
+    expect(reloaded[0].id).toBe(sampleFav.id);
+    expect(reloaded[1].id).toBe('ar-XA-Wavenet-B');
+    expect(reloaded[1].languageCode).toBe('ar-XA');
+  });
+
+  it('queries GET /studio/tts/voices with filter parameters and parses normalized voices + nextPageToken', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    fetchSpy.mockClear();
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          voices: [
+            {
+              id: 'ar-EG-Standard-A',
+              name: 'متحدثة مصرية — دافئة',
+              languageCode: 'ar-EG',
+              accent: 'عربي مصري',
+              gender: 'female',
+              pitch: 'medium',
+              description: 'صوت عربي مصري طبيعي وواضح للسرد والحوار.',
+              contexts: ['Conversational', 'Audiobook'],
+            },
+          ],
+          nextPageToken: 'page_2_token',
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    );
+
+    const result = await fetchExtendedVoiceCatalog({
+      languageCode: 'ar-EG',
+      gender: 'female',
+      pitch: 'medium',
+      context: 'Conversational',
+      search: 'مصرية',
+      pageSize: 60,
+      pageToken: 'page_1_token',
+    });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const calledUrl = String(fetchSpy.mock.calls[0][0]);
+    expect(calledUrl).toContain('/studio/tts/voices?');
+    expect(calledUrl).toContain('language_code=ar-EG');
+    expect(calledUrl).toContain('gender=female');
+    expect(calledUrl).toContain('pitch=medium');
+    expect(calledUrl).toContain('context=Conversational');
+    expect(calledUrl).toContain('page_size=60');
+    expect(calledUrl).toContain('page_token=page_1_token');
+
+    expect(result.voices).toHaveLength(1);
+    expect(result.voices[0].id).toBe('ar-EG-Standard-A');
+    expect(result.nextPageToken).toBe('page_2_token');
+  });
+
+  it('accepts any valid Extended Voice Library ID in /studio/tts/sample and POST /studio/tts (Single & Multi-Speaker)', async () => {
+    expect(EXTENDED_VOICE_ID_RE.test('Charon')).toBe(true);
+    expect(EXTENDED_VOICE_ID_RE.test('ar-XA-Wavenet-B')).toBe(true);
+    expect(EXTENDED_VOICE_ID_RE.test('en-US-Journey-D')).toBe(true);
+    expect(EXTENDED_VOICE_ID_RE.test('voice_custom_123')).toBe(true);
+
+    const sampleWav = buildWavBlobFromPcm([makeSinePcm16(24000, 0.1)], 24000, 1, 16);
+    const sampleBuf = await sampleWav.arrayBuffer();
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    fetchSpy.mockClear();
+    fetchSpy
+      .mockResolvedValueOnce(
+        new Response(sampleBuf, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(sampleBuf, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        }),
+      );
+
+    const previewBlob = await fetchVoicePreviewSampleBlob('ar-XA-Wavenet-B', undefined, 'ar-XA');
+    expect(previewBlob.size).toBeGreaterThan(44);
+    expect(String(fetchSpy.mock.calls[0][0])).toContain(
+      '/studio/tts/sample?voice=ar-XA-Wavenet-B&lang=ar-XA',
+    );
+
+    const synthRes = await synthesizeStudioTts({
+      mode: 'single',
+      model: 'gemini-3.8-flash-tts',
+      voice: 'ar-XA-Wavenet-B',
+      customVoiceId: '',
+      stylePrompt: 'Warm documentary narrator',
+      script: 'مرحباً بكم في المكتبة الصوتية الموسعة.',
+      autoInsertTags: false,
+      speakers: [],
+      turns: [],
+    });
+
+    expect(synthRes.wavBlob.size).toBeGreaterThan(44);
+    const bodySent = JSON.parse(String(fetchSpy.mock.calls[1][1]?.body || '{}'));
+    expect(bodySent.voice).toBe('ar-XA-Wavenet-B');
+  });
+
   it('strips inline acoustic tags cleanly for Sub handoff and auto-weaves breath/pause cues', () => {
     const raw = 'السطر الأول <short pause> هنا\n<breath> السطر الثاني <sigh>';
     expect(stripInlineAcousticTags(raw)).toBe('السطر الأول هنا\nالسطر الثاني');
@@ -73,7 +217,6 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
     expect(chunks.length).toBeGreaterThan(2);
     for (const chunk of chunks) {
       expect(chunk.length).toBeLessThanOrEqual(200);
-      // Verify balanced `<` and `>` counts (never severed an acoustic tag)
       const opens = (chunk.match(/</g) || []).length;
       const closes = (chunk.match(/>/g) || []).length;
       expect(opens).toBe(closes);

@@ -2,20 +2,40 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Studio voices, general-purpose style presets, multilingual interactive test scripts,
+ * Studio voices, Extended Voice Library types & favorites persistence,
+ * general-purpose style presets, multilingual interactive test scripts,
  * inline acoustic tags, and lightweight browser-only text draft persistence (NEVER stores audio).
+ * STRICT RULE: Zero provider/model brand names exposed in UI labels or descriptions.
  */
 
 export type TtsModel = 'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts';
 export type TtsMode = 'single' | 'multi';
 export type TtsVoiceTone = 'all' | 'deep' | 'warm' | 'bright' | 'calm' | 'dramatic';
+export type TtsVoiceGender = 'male' | 'female' | 'neutral';
+export type TtsVoicePitch = 'low' | 'medium' | 'high';
 
 export interface TtsVoiceOption {
   name: string;
   displayLabel?: string;
   tone: Exclude<TtsVoiceTone, 'all'>;
+  gender: TtsVoiceGender;
+  pitch: TtsVoicePitch;
+  languageCode: string;
+  accent: string;
   character: string;
   arNote: string;
+  contexts: string[];
+}
+
+export interface ExtendedVoiceCatalogEntry {
+  id: string;
+  name: string;
+  languageCode: string;
+  accent: string;
+  gender: TtsVoiceGender;
+  pitch: TtsVoicePitch;
+  description: string;
+  contexts: string[];
 }
 
 export interface TtsStylePreset {
@@ -63,6 +83,9 @@ export interface TtsDraftCache {
 }
 
 export const TTS_DRAFT_STORAGE_KEY = 'nl_tts_draft_v1';
+export const TTS_FAVORITE_VOICES_STORAGE_KEY = 'nl_tts_favorite_voices_v1';
+
+export const EXTENDED_VOICE_ID_RE = /^[a-zA-Z0-9_.-]{2,96}$/;
 
 export const XD_MELODIC_STYLE_PROMPT =
   'A mature male vocalist sings slowly and calmly with rich, deeply melodic, Auto-Tuned vocals, using smooth pitch slides, expressive melisma, sustained notes and delicate vocal inflections. Pure melodic singing, never rapping or speaking; unhurried phrasing, soulful emotional delivery, subtle rhythmic breathing and intricate vocal manipulation, with every word sung clearly and beautifully.';
@@ -72,40 +95,386 @@ export const OFFICIAL_TTS_VOICES: readonly TtsVoiceOption[] = [
     name: 'gulf_arabic_special',
     displayLabel: 'صوت عربي خليجي خاص',
     tone: 'warm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية (الخليج)',
     character: 'Gulf Arabic Special',
     arNote: 'نبرة خليجية عربية أصيلة ودافئة',
+    contexts: ['Audiobook', 'Conversational', 'News'],
   },
-  { name: 'Charon', tone: 'deep', character: 'Deep & Resonant', arNote: 'عميق رزين وممتلئ النبرة' },
-  { name: 'Orus', tone: 'deep', character: 'Firm & Grounded', arNote: 'ثابت رصين للوثائقيات والسرد' },
-  { name: 'Fenrir', tone: 'dramatic', character: 'Bold & Commanding', arNote: 'جهوري قوي للحماسة والعروض' },
-  { name: 'Enceladus', tone: 'calm', character: 'Breathy & Soft', arNote: 'هادئ ناعم ودافئ التنفس' },
-  { name: 'Kore', tone: 'warm', character: 'Balanced & Clear', arNote: 'واضح متزن ومتماسك' },
-  { name: 'Zephyr', tone: 'bright', character: 'Crisp & Airy', arNote: 'مشرق صافٍ وسلس' },
-  { name: 'Puck', tone: 'bright', character: 'Energetic & Lively', arNote: 'حيوي مرح وسريع التفاعل' },
-  { name: 'Leda', tone: 'calm', character: 'Gentle & Cinematic', arNote: 'رقيق سينمائي وهادئ' },
-  { name: 'Aoede', tone: 'warm', character: 'Melodic & Expressive', arNote: 'انسيابي معبّر ومرن' },
-  { name: 'Callirrhoe', tone: 'calm', character: 'Natural Flow', arNote: 'مريح طبيعي الانسياب' },
-  { name: 'Autonoe', tone: 'bright', character: 'Bright & Articulated', arNote: 'مشرق دقيق المخارج' },
-  { name: 'Iapetus', tone: 'deep', character: 'Measured Baritone', arNote: 'باريتون واضح ومتزن' },
-  { name: 'Umbriel', tone: 'calm', character: 'Easy-going & Mellow', arNote: 'ناعم هادئ ومتأمل' },
-  { name: 'Algieba', tone: 'warm', character: 'Velvet Warmth', arNote: 'مخملي دافئ وناعم' },
-  { name: 'Despina', tone: 'warm', character: 'Smooth & Intimate', arNote: 'سلس قريب وهادئ' },
-  { name: 'Erinome', tone: 'bright', character: 'Studio Crisp', arNote: 'نقي وواضح للمحتوى التعليمي' },
-  { name: 'Algenib', tone: 'dramatic', character: 'Textured Drama', arNote: 'خشن درامي مؤثر' },
-  { name: 'Rasalgethi', tone: 'deep', character: 'Documentary Tone', arNote: 'وثائقي رصين وواضح' },
-  { name: 'Laomedeia', tone: 'bright', character: 'Upbeat Conversational', arNote: 'حواري نشيط وطبيعي' },
-  { name: 'Achernar', tone: 'calm', character: 'Tender Storytelling', arNote: 'ناعم للسرد الهادئ' },
-  { name: 'Alnilam', tone: 'dramatic', character: 'Firm & Authoritative', arNote: 'حازم ومؤثر للإعلانات' },
-  { name: 'Schedar', tone: 'warm', character: 'Steady Narrative', arNote: 'متزن ومستقر للكتب الصوتية' },
-  { name: 'Gacrux', tone: 'deep', character: 'Mature Gravity', arNote: 'ناضج وقور وعميق' },
-  { name: 'Pulcherrima', tone: 'bright', character: 'Expressive Spark', arNote: 'معبر وبارز النبرة' },
-  { name: 'Achird', tone: 'warm', character: 'Friendly & Approachable', arNote: 'ودود وقريب للمستمع' },
-  { name: 'Zubenelgenubi', tone: 'calm', character: 'Casual & Relaxed', arNote: 'عفوي ومريح للحوارات' },
-  { name: 'Vindemiatrix', tone: 'calm', character: 'Gentle & Reflective', arNote: 'لطيف تأملي' },
-  { name: 'Sadachbia', tone: 'bright', character: 'Lively & Dynamic', arNote: 'حيوي متدفق' },
-  { name: 'Sadaltager', tone: 'deep', character: 'Calm Authority', arNote: 'معرفي هادئ ورصين' },
-  { name: 'Sulafat', tone: 'warm', character: 'Emotional Depth', arNote: 'دافئ ذو عمق تعبيري' },
+  {
+    name: 'Charon',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Deep & Resonant',
+    arNote: 'عميق رزين وممتلئ النبرة',
+    contexts: ['Audiobook', 'News', 'Conversational'],
+  },
+  {
+    name: 'Orus',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Firm & Grounded',
+    arNote: 'ثابت رصين للوثائقيات والسرد',
+    contexts: ['Audiobook', 'News'],
+  },
+  {
+    name: 'Fenrir',
+    tone: 'dramatic',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Bold & Commanding',
+    arNote: 'جهوري قوي للحماسة والعروض',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Enceladus',
+    tone: 'calm',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Breathy & Soft',
+    arNote: 'هادئ ناعم ودافئ التنفس',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Kore',
+    tone: 'warm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Balanced & Clear',
+    arNote: 'واضح متزن ومتماسك',
+    contexts: ['Audiobook', 'Conversational', 'News'],
+  },
+  {
+    name: 'Zephyr',
+    tone: 'bright',
+    gender: 'female',
+    pitch: 'high',
+    languageCode: 'ar-EG',
+    accent: 'العربية (مصر / عام)',
+    character: 'Crisp & Airy',
+    arNote: 'مشرق صافٍ وسلس',
+    contexts: ['Conversational', 'News'],
+  },
+  {
+    name: 'Puck',
+    tone: 'bright',
+    gender: 'male',
+    pitch: 'high',
+    languageCode: 'ar-EG',
+    accent: 'العربية (مصر / عام)',
+    character: 'Energetic & Lively',
+    arNote: 'حيوي مرح وسريع التفاعل',
+    contexts: ['Conversational'],
+  },
+  {
+    name: 'Leda',
+    tone: 'calm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Gentle & Cinematic',
+    arNote: 'رقيق سينمائي وهادئ',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Aoede',
+    tone: 'warm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Melodic & Expressive',
+    arNote: 'انسيابي معبّر ومرن',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Callirrhoe',
+    tone: 'calm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Natural Flow',
+    arNote: 'مريح طبيعي الانسياب',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Autonoe',
+    tone: 'bright',
+    gender: 'female',
+    pitch: 'high',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Bright & Articulated',
+    arNote: 'مشرق دقيق المخارج',
+    contexts: ['News', 'Conversational'],
+  },
+  {
+    name: 'Iapetus',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Measured Baritone',
+    arNote: 'باريتون واضح ومتزن',
+    contexts: ['News', 'Audiobook'],
+  },
+  {
+    name: 'Umbriel',
+    tone: 'calm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Easy-going & Mellow',
+    arNote: 'ناعم هادئ ومتأمل',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Algieba',
+    tone: 'warm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Velvet Warmth',
+    arNote: 'مخملي دافئ وناعم',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Despina',
+    tone: 'warm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-EG',
+    accent: 'العربية (مصر / عام)',
+    character: 'Smooth & Intimate',
+    arNote: 'سلس قريب وهادئ',
+    contexts: ['Conversational', 'Audiobook'],
+  },
+  {
+    name: 'Erinome',
+    tone: 'bright',
+    gender: 'female',
+    pitch: 'high',
+    languageCode: 'en-US',
+    accent: 'الإنجليزية (أمريكي)',
+    character: 'Studio Crisp',
+    arNote: 'نقي وواضح للمحتوى التعليمي',
+    contexts: ['News', 'Conversational'],
+  },
+  {
+    name: 'Algenib',
+    tone: 'dramatic',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'en-US',
+    accent: 'الإنجليزية (أمريكي)',
+    character: 'Textured Drama',
+    arNote: 'خشن درامي مؤثر',
+    contexts: ['Audiobook'],
+  },
+  {
+    name: 'Rasalgethi',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'en-GB',
+    accent: 'الإنجليزية (بريطاني)',
+    character: 'Documentary Tone',
+    arNote: 'وثائقي رصين وواضح',
+    contexts: ['Audiobook', 'News'],
+  },
+  {
+    name: 'Laomedeia',
+    tone: 'bright',
+    gender: 'female',
+    pitch: 'high',
+    languageCode: 'en-US',
+    accent: 'الإنجليزية (أمريكي)',
+    character: 'Upbeat Conversational',
+    arNote: 'حواري نشيط وطبيعي',
+    contexts: ['Conversational'],
+  },
+  {
+    name: 'Achernar',
+    tone: 'calm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'fr-FR',
+    accent: 'الفرنسية',
+    character: 'Tender Storytelling',
+    arNote: 'ناعم للسرد الهادئ',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Alnilam',
+    tone: 'dramatic',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Firm & Authoritative',
+    arNote: 'حازم ومؤثر للإعلانات',
+    contexts: ['News'],
+  },
+  {
+    name: 'Schedar',
+    tone: 'warm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'de-DE',
+    accent: 'الألمانية / متعدد اللغات',
+    character: 'Steady Narrative',
+    arNote: 'متزن ومستقر للكتب الصوتية',
+    contexts: ['Audiobook', 'News'],
+  },
+  {
+    name: 'Gacrux',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'en-GB',
+    accent: 'الإنجليزية (بريطاني)',
+    character: 'Mature Gravity',
+    arNote: 'ناضج وقور وعميق',
+    contexts: ['Audiobook', 'News'],
+  },
+  {
+    name: 'Pulcherrima',
+    tone: 'bright',
+    gender: 'female',
+    pitch: 'high',
+    languageCode: 'es-ES',
+    accent: 'الإسبانية / متعدد اللغات',
+    character: 'Expressive Spark',
+    arNote: 'معبر وبارز النبرة',
+    contexts: ['Conversational', 'Audiobook'],
+  },
+  {
+    name: 'Achird',
+    tone: 'warm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'ar-EG',
+    accent: 'العربية (مصر / عام)',
+    character: 'Friendly & Approachable',
+    arNote: 'ودود وقريب للمستمع',
+    contexts: ['Conversational'],
+  },
+  {
+    name: 'Zubenelgenubi',
+    tone: 'calm',
+    gender: 'male',
+    pitch: 'medium',
+    languageCode: 'fr-FR',
+    accent: 'الفرنسية / متعدد اللغات',
+    character: 'Casual & Relaxed',
+    arNote: 'عفوي ومريح للحوارات',
+    contexts: ['Conversational'],
+  },
+  {
+    name: 'Vindemiatrix',
+    tone: 'calm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ja-JP',
+    accent: 'اليابانية / متعدد اللغات',
+    character: 'Gentle & Reflective',
+    arNote: 'لطيف تأملي',
+    contexts: ['Audiobook', 'Conversational'],
+  },
+  {
+    name: 'Sadachbia',
+    tone: 'bright',
+    gender: 'male',
+    pitch: 'high',
+    languageCode: 'es-ES',
+    accent: 'الإسبانية / متعدد اللغات',
+    character: 'Lively & Dynamic',
+    arNote: 'حيوي متدفق',
+    contexts: ['Conversational', 'News'],
+  },
+  {
+    name: 'Sadaltager',
+    tone: 'deep',
+    gender: 'male',
+    pitch: 'low',
+    languageCode: 'de-DE',
+    accent: 'الألمانية / متعدد اللغات',
+    character: 'Calm Authority',
+    arNote: 'معرفي هادئ ورصين',
+    contexts: ['Audiobook', 'News'],
+  },
+  {
+    name: 'Sulafat',
+    tone: 'warm',
+    gender: 'female',
+    pitch: 'medium',
+    languageCode: 'ar-XA',
+    accent: 'العربية / متعدد اللغات',
+    character: 'Emotional Depth',
+    arNote: 'دافئ ذو عمق تعبيري',
+    contexts: ['Audiobook', 'Conversational'],
+  },
 ];
+
+export function featuredVoiceToCatalogEntry(v: TtsVoiceOption): ExtendedVoiceCatalogEntry {
+  return {
+    id: v.name,
+    name: v.displayLabel || v.name,
+    languageCode: v.languageCode,
+    accent: v.accent,
+    gender: v.gender,
+    pitch: v.pitch,
+    description: v.arNote,
+    contexts: v.contexts,
+  };
+}
+
+export function loadFavoriteVoices(): ExtendedVoiceCatalogEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(TTS_FAVORITE_VOICES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ExtendedVoiceCatalogEntry =>
+        Boolean(item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim()),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavoriteVoices(voices: ExtendedVoiceCatalogEntry[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      TTS_FAVORITE_VOICES_STORAGE_KEY,
+      JSON.stringify(voices.slice(0, 120)),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export const TTS_STYLE_PRESETS: readonly TtsStylePreset[] = [
   {
