@@ -74,6 +74,8 @@ function AppStageRouter() {
     closeSub,
     isTxtToAudioOpen,
     closeTxtToAudio,
+    isBgReOpen,
+    closeBgRe,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -129,7 +131,9 @@ function AppStageRouter() {
                                 ? 'sub'
                                 : isTxtToAudioOpen
                                   ? 'txtToAudio'
-                                  : null;
+                                  : isBgReOpen
+                                    ? 'bgRe'
+                                    : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -188,7 +192,9 @@ function AppStageRouter() {
                               ? { onClose: closeSub }
                               : activeOverlayId === 'txtToAudio'
                                 ? { onClose: closeTxtToAudio }
-                                : {};
+                                : activeOverlayId === 'bgRe'
+                                  ? { onClose: closeBgRe }
+                                  : {};
 
   return (
     <>

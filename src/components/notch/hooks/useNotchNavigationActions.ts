@@ -80,6 +80,9 @@ export function useNotchNavigationActions({
     isTxtToAudioOpen,
     openTxtToAudio,
     closeTxtToAudio,
+    isBgReOpen,
+    openBgRe,
+    closeBgRe,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -136,7 +139,9 @@ export function useNotchNavigationActions({
                               ? "sub"
                               : isTxtToAudioOpen
                                 ? "txtToAudio"
-                                : "home";
+                                : isBgReOpen
+                                  ? "bgRe"
+                                  : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -214,6 +219,9 @@ export function useNotchNavigationActions({
     isTxtToAudioOpen,
     openTxtToAudio,
     closeTxtToAudio,
+    isBgReOpen,
+    openBgRe,
+    closeBgRe,
   });
 
   const handleModeSelect = (id: Theme) => {

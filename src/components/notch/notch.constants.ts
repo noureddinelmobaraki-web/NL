@@ -21,6 +21,7 @@ import {
   Newspaper,
   Captions,
   AudioWaveform,
+  Scissors,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -57,7 +58,8 @@ export type PageKey =
   | "albums"
   | "x"
   | "sub"
-  | "txtToAudio";
+  | "txtToAudio"
+  | "bgRe";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -84,6 +86,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   x: { icon: Sparkles, accent: "#60a5fa" },
   sub: { icon: Captions, accent: "#38bdf8" },
   txtToAudio: { icon: AudioWaveform, accent: "#a78bfa" },
+  bgRe: { icon: Scissors, accent: "#e5e7eb" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -145,6 +148,9 @@ export interface BuildNotchDestinationsArgs {
   isTxtToAudioOpen?: boolean;
   openTxtToAudio?: () => void;
   closeTxtToAudio?: () => void;
+  isBgReOpen?: boolean;
+  openBgRe?: () => void;
+  closeBgRe?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -206,6 +212,9 @@ export function buildNotchDestinations({
   isTxtToAudioOpen = false,
   openTxtToAudio = () => {},
   closeTxtToAudio = () => {},
+  isBgReOpen = false,
+  openBgRe = () => {},
+  closeBgRe = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -416,6 +425,15 @@ export function buildNotchDestinations({
       icon: React.createElement(AudioWaveform, { size: 16 }),
       isActive: isTxtToAudioOpen,
       onClick: goto(isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio),
+    },
+    {
+      id: "bg-re",
+      label: "BG RE",
+      title: "BG RE — AI Background Remover & Photo Studio",
+      href: buildNlUrl({ page: "bgRe" }),
+      icon: React.createElement(Scissors, { size: 16 }),
+      isActive: isBgReOpen,
+      onClick: goto(isBgReOpen, openBgRe, closeBgRe),
     },
   ];
 }

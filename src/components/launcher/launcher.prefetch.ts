@@ -68,5 +68,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openTxtToAudio':
       void import('../../features/txtToAudio/TxtToAudioPage').catch(() => undefined);
       break;
+    case 'openBgRe':
+      void import('../../features/bgRe/BgRePage').catch(() => undefined);
+      break;
   }
 }

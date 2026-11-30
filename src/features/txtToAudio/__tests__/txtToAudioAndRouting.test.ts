@@ -128,14 +128,14 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
   it('registers both Sub and Txt to Audio in Launcher Tools and Dynamic Island', () => {
     const entGraph = ROOTS.find((r) => r.id === 'ent');
     const toolsGraph = entGraph?.children?.find((b) => b.id === 'tools');
-    expect(toolsGraph?.children?.map((c) => c.id)).toEqual(['sub', 'txt-to-audio']);
+    expect(toolsGraph?.children?.map((c) => c.id)).toEqual(['sub', 'txt-to-audio', 'bg-re']);
 
     const entConfig = LAUNCHER.find((c) => c.id === 'ent');
     const toolsConfig =
       entConfig && entConfig.kind === 'two-level'
         ? entConfig.branches.find((b) => b.id === 'tools')
         : undefined;
-    expect(toolsConfig?.items.map((i) => i.id)).toEqual(['sub', 'txt-to-audio']);
+    expect(toolsConfig?.items.map((i) => i.id)).toEqual(['sub', 'txt-to-audio', 'bg-re']);
 
     const noop = () => {};
     const dests = buildNotchDestinations({

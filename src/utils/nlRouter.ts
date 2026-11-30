@@ -39,6 +39,7 @@ export const VALID_ROUTE_ROOTS = [
   'portrait',
   'sub',
   'txt-to-audio',
+  'bg-re',
 ] as const;
 
 export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
@@ -141,6 +142,9 @@ const LEGACY_VIEW_MAP: Record<
   'txt-to-audio': { page: 'txtToAudio' },
   txttoaudio: { page: 'txtToAudio' },
   tts: { page: 'txtToAudio' },
+  'bg-re': { page: 'bgRe' },
+  bgre: { page: 'bgRe' },
+  'bg-remover': { page: 'bgRe' },
 };
 
 function parseArtTab(raw?: string | null): ArtTabId {
@@ -385,6 +389,7 @@ export function parseNlLocation(
     if (root === 'portrait') return { page: 'portrait' };
     if (root === 'sub') return { page: 'sub' };
     if (root === 'txt-to-audio') return { page: 'txtToAudio' };
+    if (root === 'bg-re') return { page: 'bgRe' };
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -492,6 +497,7 @@ export function parseNlLocation(
     ['portrait', { page: 'portrait', isLegacyQuery: true }],
     ['sub', { page: 'sub', isLegacyQuery: true }],
     ['txt-to-audio', { page: 'txtToAudio', isLegacyQuery: true }],
+    ['bg-re', { page: 'bgRe', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
     if (params.has(key)) {
@@ -612,6 +618,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     portrait: 'portrait',
     sub: 'sub',
     txtToAudio: 'txt-to-audio',
+    bgRe: 'bg-re',
   };
 
   const slug = directSections[page];

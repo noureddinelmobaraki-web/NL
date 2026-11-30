@@ -239,12 +239,13 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
 
   const canModerate = isOwner || isAdminViewer;
 
-  const allTracks = useMusicStore((s) => s.tracks);
-  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
-  const songFavoritesCount = data?.song_favorites.length ?? 0;
+  const rawTracks = useMusicStore((s) => s?.tracks);
+  const allTracks = useMemo(() => rawTracks ?? [], [rawTracks]);
+  const hydrateTracks = useMusicStore((s) => s?.hydrateTracks);
+  const songFavoritesCount = data?.song_favorites?.length ?? 0;
 
   useEffect(() => {
-    if (songFavoritesCount > 0 && allTracks.length === 0) {
+    if (songFavoritesCount > 0 && allTracks.length === 0 && typeof hydrateTracks === 'function') {
       void hydrateTracks();
     }
   }, [songFavoritesCount, allTracks.length, hydrateTracks]);

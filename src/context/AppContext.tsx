@@ -134,6 +134,10 @@ interface AppContextType {
   isTxtToAudioOpen: boolean;
   openTxtToAudio: () => void;
   closeTxtToAudio: () => void;
+  // ── استوديو إزالة الخلفية والقص الذكي BG RE ──────────────
+  isBgReOpen: boolean;
+  openBgRe: () => void;
+  closeBgRe: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -215,6 +219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
   const isSubOpen = nav.activePage === 'sub';
   const isTxtToAudioOpen = nav.activePage === 'txtToAudio';
+  const isBgReOpen = nav.activePage === 'bgRe';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -366,6 +371,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
     if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
     if (prev === 'txtToAudio') { try { audioManager.releaseBg('txtToAudio_mode'); audioManager.releaseBg('txt_to_audio_mode'); } catch {} }
+    if (prev === 'bgRe') { try { audioManager.releaseBg('bgRe_mode'); audioManager.releaseBg('bg_re_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -540,6 +546,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openTxtToAudio = useCallback(() => navigateWithRoute('txtToAudio'), [navigateWithRoute]);
   const closeTxtToAudio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openBgRe = useCallback(() => navigateWithRoute('bgRe'), [navigateWithRoute]);
+  const closeBgRe = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -659,6 +668,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isPoetryOpen, openPoetry, closePoetry,
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
+      isBgReOpen, openBgRe, closeBgRe,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -683,6 +693,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isPoetryOpen, openPoetry, closePoetry,
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
+      isBgReOpen, openBgRe, closeBgRe,
     ],
   );
 

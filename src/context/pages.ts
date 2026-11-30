@@ -102,6 +102,13 @@ export const TxtToAudioPage = lazyWithRetry(
     })),
   'TxtToAudioPage',
 );
+export const BgRePage = lazyWithRetry(
+  () =>
+    import('../features/bgRe/BgRePage').then((m) => ({
+      default: m.BgRePage || m.default,
+    })),
+  'BgRePage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -255,5 +262,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: TxtToAudioPage,
+  },
+  bgRe: {
+    id: 'bgRe',
+    key: 'bg-re-screen',
+    sectionName: 'bgRe',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: BgRePage,
   },
 };
