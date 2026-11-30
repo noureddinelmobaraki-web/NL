@@ -29,6 +29,8 @@ import {
   Film,
   MessageSquare,
   LayoutTemplate,
+  ArrowLeftRight,
+  Phone,
   type LucideIcon,
 } from 'lucide-react';
 import type { PlacedNode } from './graph.geometry';
@@ -66,6 +68,8 @@ const LUCIDE: Record<string, LucideIcon> = {
   film: Film,
   'message-square': MessageSquare,
   'layout-template': LayoutTemplate,
+  'arrow-left-right': ArrowLeftRight,
+  phone: Phone,
 };
 
 /* ---- Module-level press & hover physics constants (React Compiler friendly) ---- */

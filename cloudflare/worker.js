@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -327,6 +327,21 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioDesignAi(request, env);
+      }
+      if (path === "/studio/convert-ai") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioConvertAi(request, env);
+      }
+      if (path === "/studio/live/token") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioLiveToken(request, env);
+      }
+      if (path === "/studio/live/ws") {
+        return await handleStudioLiveWsRelay(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -15879,4 +15894,648 @@ async function handleStudioDesignAi(request, env) {
     0,
   );
 }
+
+/* ---------------- Stateless AI Conversion Planner (POST /studio/convert-ai) ---------------- */
+/* Zero persistence & zero file upload: receives ONLY file metadata + natural-language instruction. */
+
+const CONVERT_AI_NVIDIA_MODELS = [
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3.1-pro",
+];
+
+const CONVERT_AI_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+];
+
+const CONVERT_AI_ENGINES = new Set(["ffmpeg", "image_canvas", "subtitle_data"]);
+
+const CONVERT_ALLOWED_FFMPEG_FLAGS = new Set([
+  "-y",
+  "-n",
+  "-ss",
+  "-to",
+  "-t",
+  "-i",
+  "-vf",
+  "-af",
+  "-filter:v",
+  "-filter:a",
+  "-filter_complex",
+  "-map",
+  "-c:v",
+  "-vcodec",
+  "-c:a",
+  "-acodec",
+  "-b:v",
+  "-b:a",
+  "-ar",
+  "-ac",
+  "-r",
+  "-crf",
+  "-preset",
+  "-pix_fmt",
+  "-profile:v",
+  "-level",
+  "-an",
+  "-vn",
+  "-sn",
+  "-dn",
+  "-map_metadata",
+  "-movflags",
+  "-compression_level",
+  "-q:v",
+  "-q:a",
+  "-loop",
+  "-f",
+  "-tune",
+  "-shortest",
+  "-frames:v",
+  "-vsync",
+  "-fps_mode",
+  "-fs",
+  "-maxrate",
+  "-bufsize",
+  "-aspect",
+  "-s",
+]);
+
+const CONVERT_FILTER_FLAGS = new Set(["-vf", "-af", "-filter:v", "-filter:a", "-filter_complex"]);
+
+const CONVERT_UNSAFE_GENERAL_RE =
+  /(?:\.\.|https?:\/\/|ftp:\/\/|file:|pipe:|concat:|data:|;|&&|\|\||`|\$\(|\$\{|>|<|\r|\n|\0|(?:^|[^a-zA-Z])(?:a?movie|sendcmd|zmq)\s*=)/i;
+
+const CONVERT_UNSAFE_FILTER_COMPLEX_RE =
+  /(?:\.\.|https?:\/\/|ftp:\/\/|file:|pipe:|concat:|data:|&&|\|\||`|\$\(|\$\{|>|<|\r|\n|\0|(?:^|[^a-zA-Z])(?:a?movie|sendcmd|zmq)\s*=)/i;
+
+const CONVERT_SAFE_FILTER_EXPR_RE = /^[a-zA-Z0-9_\s.,:;=\[\]\(\)\+\-\*\/'%]+$/;
+
+const CONVERT_IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "avif", "bmp", "ico", "pdf"]);
+const CONVERT_DATA_FORMATS = new Set(["srt", "vtt", "ass", "lrc", "txt", "json", "csv", "tsv", "yaml", "md", "html"]);
+
+function sanitizeConvertFfmpegArgs(rawArgs) {
+  if (!Array.isArray(rawArgs) || rawArgs.length < 3 || rawArgs.length > 44) {
+    throw new Error("invalid_ffmpeg_args_length");
+  }
+  const args = [];
+  let hasInput = false;
+  let hasOutput = false;
+  let inputPrecededByDashI = false;
+
+  for (let i = 0; i < rawArgs.length; i++) {
+    const token = String(rawArgs[i] ?? "").trim();
+    const prevFlag = i > 0 ? String(rawArgs[i - 1] ?? "").trim() : "";
+    const isFilterComplex = prevFlag === "-filter_complex";
+    const isSimpleFilter = CONVERT_FILTER_FLAGS.has(prevFlag) && !isFilterComplex;
+
+    if (!token || token.length > 320) {
+      throw new Error("invalid_ffmpeg_arg_token");
+    }
+    if (token !== "{{INPUT}}" && token !== "{{OUTPUT}}") {
+      if (token.startsWith("/") || token.includes("\\")) {
+        throw new Error("unsafe_ffmpeg_arg");
+      }
+      if (isFilterComplex) {
+        if (CONVERT_UNSAFE_FILTER_COMPLEX_RE.test(token) || !CONVERT_SAFE_FILTER_EXPR_RE.test(token)) {
+          throw new Error("unsafe_ffmpeg_filter");
+        }
+      } else if (isSimpleFilter) {
+        if (CONVERT_UNSAFE_GENERAL_RE.test(token) || !CONVERT_SAFE_FILTER_EXPR_RE.test(token)) {
+          throw new Error("unsafe_ffmpeg_filter");
+        }
+      } else if (CONVERT_UNSAFE_GENERAL_RE.test(token)) {
+        throw new Error("unsafe_ffmpeg_arg");
+      }
+      if (token.startsWith("-") && !/^-\d/.test(token)) {
+        if (!CONVERT_ALLOWED_FFMPEG_FLAGS.has(token)) {
+          throw new Error(`disallowed_ffmpeg_flag:${token.slice(0, 32)}`);
+        }
+      }
+    }
+    if (token === "{{INPUT}}") {
+      hasInput = true;
+      if (prevFlag === "-i") {
+        inputPrecededByDashI = true;
+      }
+    }
+    if (token === "{{OUTPUT}}") {
+      hasOutput = true;
+    }
+    args.push(token);
+  }
+
+  if (!hasInput || !hasOutput || !inputPrecededByDashI) {
+    throw new Error("missing_input_or_output_placeholder");
+  }
+  if (args[args.length - 1] !== "{{OUTPUT}}") {
+    throw new Error("output_must_be_final_arg");
+  }
+  return args;
+}
+
+function validateAndClampConvertAiPlan(parsed) {
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("invalid_convert_ai_json");
+  }
+  const engine = String(parsed.engine || "").trim();
+  if (!CONVERT_AI_ENGINES.has(engine)) {
+    throw new Error("invalid_convert_engine");
+  }
+
+  let outputExt = String(parsed.outputExt || "")
+    .toLowerCase()
+    .replace(/^\./, "")
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 8);
+  if (outputExt === "jpeg") outputExt = "jpg";
+  if (!outputExt) {
+    throw new Error("invalid_output_ext");
+  }
+
+  const summaryArabic =
+    String(parsed.summaryArabic || "").trim().slice(0, 280) ||
+    `تحويل الملفات إلى صيغة ${outputExt.toUpperCase()} داخل المتصفح.`;
+
+  const result = {
+    ok: true,
+    summaryArabic,
+    engine,
+    outputExt,
+  };
+
+  if (engine === "ffmpeg") {
+    result.ffmpegArgs = sanitizeConvertFfmpegArgs(parsed.ffmpegArgs);
+  } else if (engine === "image_canvas") {
+    const raw = parsed.imagePipeline && typeof parsed.imagePipeline === "object" ? parsed.imagePipeline : {};
+    let fmt = String(raw.format || outputExt).toLowerCase().replace(/^\./, "");
+    if (fmt === "jpeg") fmt = "jpg";
+    if (!CONVERT_IMAGE_FORMATS.has(fmt)) fmt = "webp";
+    result.outputExt = fmt;
+    const crop = ["none", "1:1", "16:9", "9:16"].includes(raw.cropAspect) ? raw.cropAspect : "none";
+    const rotateDeg = [0, 90, 180, 270].includes(Number(raw.rotateDeg)) ? Number(raw.rotateDeg) : 0;
+    result.imagePipeline = {
+      format: fmt,
+      quality: Number(vidAiClampNum(raw.quality, 0.1, 1, 0.88).toFixed(2)),
+      maxWidth: raw.maxWidth ? Math.round(vidAiClampNum(raw.maxWidth, 32, 8192, 1920)) : null,
+      maxHeight: raw.maxHeight ? Math.round(vidAiClampNum(raw.maxHeight, 32, 8192, 1920)) : null,
+      cropAspect: crop,
+      rotateDeg,
+      flipH: Boolean(raw.flipH),
+      flipV: Boolean(raw.flipV),
+      grayscale: Boolean(raw.grayscale),
+      mergePdf: Boolean(raw.mergePdf) && fmt === "pdf",
+    };
+  } else if (engine === "subtitle_data") {
+    const raw = parsed.dataPipeline && typeof parsed.dataPipeline === "object" ? parsed.dataPipeline : {};
+    let targetFormat = String(raw.targetFormat || outputExt).toLowerCase().replace(/^\./, "");
+    if (targetFormat === "markdown") targetFormat = "md";
+    if (targetFormat === "yml") targetFormat = "yaml";
+    if (!CONVERT_DATA_FORMATS.has(targetFormat)) targetFormat = "txt";
+    result.outputExt = targetFormat;
+    result.dataPipeline = {
+      targetFormat,
+      timeShiftMs: Math.round(vidAiClampNum(raw.timeShiftMs, -3600000, 3600000, 0)),
+      prettyPrint: raw.prettyPrint !== false,
+    };
+  }
+
+  return result;
+}
+
+function buildConvertAiSystemPrompt() {
+  return (
+    "You are an expert browser media, FFmpeg.wasm, Canvas image, subtitle, and structured data conversion planner.\n" +
+    "Given the user's Arabic or English instruction and metadata of local browser files (NO file bytes exist on server), return ONLY a single valid JSON execution plan.\n\n" +
+    "ENGINES:\n" +
+    '1) engine="ffmpeg" for video/audio conversions, GIF creation, trimming, compression, resolution scaling, frame rate, audio extraction, or LUFS loudness normalization.\n' +
+    '   - Provide `outputExt` (e.g. "mp4", "webm", "gif", "mp3", "wav", "m4a", "ogg", "opus", "flac", "mov", "mkv", "avi") and `ffmpegArgs` string array.\n' +
+    '   - `ffmpegArgs` MUST contain "-i", "{{INPUT}}" and MUST end with "{{OUTPUT}}".\n' +
+    "   - Single-Thread FFmpeg.wasm rules: prefer fast single-thread compatible flags (`-c:v libx264 -preset veryfast -pix_fmt yuv420p` for MP4, `-c:v libvpx -b:v 1M` or `-c:v vp8` for WebM, `-c:a libmp3lame` for MP3, `-filter_complex \"[0:v] fps=12,scale=480:-1:flags=lanczos,split [a][b];[a] palettegen [p];[b][p] paletteuse\"` for crisp GIF). Avoid external URLs or scripts.\n" +
+    '2) engine="image_canvas" for images (PNG, JPG, WebP, AVIF, BMP, ICO, PDF, resize, crop, grayscale, rotate, merge images into 1 PDF).\n' +
+    '   - Provide `outputExt` and `imagePipeline`: { format, quality (0.1..1), maxWidth (number|null), maxHeight (number|null), cropAspect ("none"|"1:1"|"16:9"|"9:16"), rotateDeg (0|90|180|270), flipH (bool), flipV (bool), grayscale (bool), mergePdf (bool) }.\n' +
+    '3) engine="subtitle_data" for SRT/VTT/ASS/LRC/TXT subtitles (including timeShiftMs in ms) or JSON/CSV/TSV/YAML/MD/HTML data transformations.\n' +
+    '   - Provide `outputExt` and `dataPipeline`: { targetFormat, timeShiftMs (number), prettyPrint (bool) }.\n\n' +
+    "OUTPUT FORMAT (strict JSON only, no markdown):\n" +
+    '{ "summaryArabic": "وصف موجز وواضح للتحويل بالعربية", "engine": "ffmpeg"|"image_canvas"|"subtitle_data", "outputExt": string, "ffmpegArgs"?: string[], "imagePipeline"?: {...}, "dataPipeline"?: {...} }'
+  );
+}
+
+function buildConvertAiUserPrompt(body) {
+  const instruction = String(body?.instruction || "").trim().slice(0, 1500);
+  const rawFiles = Array.isArray(body?.files) ? body.files.slice(0, 25) : [];
+  const cleanFiles = rawFiles.map((f) => ({
+    name: String(f?.name || "file").slice(0, 120),
+    ext: String(f?.ext || "").toLowerCase().slice(0, 12),
+    mime: String(f?.mime || "").slice(0, 80),
+    sizeMb: Number(vidAiClampNum(f?.sizeMb, 0, 4096, 0).toFixed(2)),
+    category: String(f?.category || "unknown").slice(0, 24),
+    durationSec: f?.durationSec ? Number(vidAiClampNum(f.durationSec, 0, 86400, 0).toFixed(1)) : undefined,
+    width: f?.width ? Math.round(vidAiClampNum(f.width, 1, 16384, 0)) : undefined,
+    height: f?.height ? Math.round(vidAiClampNum(f.height, 1, 16384, 0)) : undefined,
+  }));
+  return `Instruction:\n${instruction}\n\nLocal Files Metadata (${cleanFiles.length}):\n${JSON.stringify(cleanFiles)}`;
+}
+
+async function callConvertAiProviderAndValidate(endpoint, apiKey, model, messages, useJsonFormat) {
+  const payload = {
+    model,
+    messages,
+    temperature: 0.2,
+    max_tokens: 1200,
+  };
+  if (useJsonFormat) {
+    payload.response_format = { type: "json_object" };
+  }
+
+  const res = await fetchWithHeaderTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+    30000,
+  );
+
+  if (!res.ok) {
+    const status = res.status;
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const err = new Error(`HTTP ${status}`);
+    err.httpStatus = status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const content = String(data?.choices?.[0]?.message?.content || "").trim();
+  if (!content) {
+    throw new Error("empty_model_output");
+  }
+  const parsed = extractFirstJsonObject(content);
+  return validateAndClampConvertAiPlan(parsed);
+}
+
+async function handleStudioConvertAi(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const instruction = String(body?.instruction || "").trim();
+  if (!instruction) {
+    return jsonResponse({ error: "empty_instruction" }, 400, 0);
+  }
+
+  const messages = [
+    { role: "system", content: buildConvertAiSystemPrompt() },
+    { role: "user", content: buildConvertAiUserPrompt(body) },
+  ];
+
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  const groqKeys = getGroqApiKeys(env);
+  let lastErr = null;
+
+  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro)
+  if (nvidiaKeys.length > 0) {
+    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+    for (const model of CONVERT_AI_NVIDIA_MODELS) {
+      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+        try {
+          const validated = await callConvertAiProviderAndValidate(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Convert-Ai-Mode": validated.engine,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 404 || status === 422) {
+            try {
+              const validated = await callConvertAiProviderAndValidate(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                false,
+              );
+              return new Response(JSON.stringify(validated), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "Pragma": "no-cache",
+                  "X-Convert-Ai-Mode": validated.engine,
+                },
+              });
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break;
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+    for (const model of CONVERT_AI_GROQ_MODELS) {
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+        try {
+          const validated = await callConvertAiProviderAndValidate(
+            "https://api.groq.com/openai/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Convert-Ai-Mode": validated.engine,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "convert_ai_unavailable",
+      detail: sanitizeErrorSnippet(lastErr) || "AI conversion planner temporarily unavailable.",
+    },
+    502,
+    0,
+  );
+}
+
+/* ---------------- Gemini 3.8 Live Ephemeral Token & WebSocket Relay ---------------- */
+
+const LIVE_ALLOWED_MODELS = new Set([
+  "gemini-3.8-live",
+  "gemini-3.8-live-extended-thinking",
+]);
+let studioLiveKeyCursor = 0;
+
+function sanitizeWsCloseCode(code) {
+  const n = Number(code);
+  if (n === 1000 || (n >= 3000 && n <= 4999)) return n;
+  return 1000;
+}
+
+function sanitizeLiveReason(reason) {
+  return String(reason || "closed")
+    .replace(/key=[^&\s]+/gi, "key=[redacted]")
+    .slice(0, 120);
+}
+
+async function handleStudioLiveToken(request, env) {
+  let body = {};
+  try {
+    const rawText = await request.text();
+    if (rawText && rawText.trim()) {
+      body = JSON.parse(rawText);
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const requestedModel = typeof body?.model === "string" ? body.model.trim() : "gemini-3.8-live";
+  const model = LIVE_ALLOWED_MODELS.has(requestedModel) ? requestedModel : "gemini-3.8-live";
+
+  const keys = getGeminiApiKeys(env);
+  if (keys.length === 0) {
+    return jsonResponse({ ok: false, error: "gemini_keys_missing" }, 503, 0);
+  }
+
+  const nowMs = Date.now();
+  const expireTime = new Date(nowMs + 30 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(nowMs + 2 * 60 * 1000).toISOString();
+  const startIdx = studioLiveKeyCursor % keys.length;
+  studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
+
+  let lastStatus = 502;
+  let lastError = "ephemeral_token_failed";
+
+  for (let attempt = 0; attempt < keys.length; attempt++) {
+    const apiKey = keys[(startIdx + attempt) % keys.length];
+    try {
+      const upstream = await fetchWithHeaderTimeout(
+        "https://generativelanguage.googleapis.com/v1alpha/auth_tokens",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            uses: 1,
+            expireTime,
+            newSessionExpireTime,
+          }),
+        },
+        10000,
+      );
+
+      if (upstream.ok) {
+        const data = await upstream.json();
+        const tokenName = String(data?.name || data?.token || "").trim();
+        if (tokenName) {
+          return jsonResponse(
+            {
+              ok: true,
+              model,
+              token: tokenName,
+              wsUrl:
+                "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" +
+                encodeURIComponent(tokenName),
+            },
+            200,
+            0,
+          );
+        }
+      }
+
+      lastStatus = upstream.status || 502;
+      try {
+        const errText = await upstream.text();
+        lastError = sanitizeErrorSnippet(errText) || `HTTP ${lastStatus}`;
+      } catch {
+        lastError = `HTTP ${lastStatus}`;
+      }
+
+      if (lastStatus === 429 || lastStatus >= 500 || lastStatus === 401 || lastStatus === 403) {
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastError = sanitizeErrorSnippet(String((err && err.message) || err)) || "network_error";
+      continue;
+    }
+  }
+
+  return jsonResponse(
+    {
+      ok: false,
+      error: "ephemeral_token_unavailable",
+      upstreamStatus: lastStatus,
+      detail: lastError,
+    },
+    lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502,
+    0,
+  );
+}
+
+async function handleStudioLiveWsRelay(request, env) {
+  const upgrade = (request.headers.get("Upgrade") || "").toLowerCase();
+  if (upgrade !== "websocket") {
+    return jsonResponse({ ok: false, liveWsEndpoint: true, upgradeRequired: true }, 426, 0);
+  }
+
+  const keys = getGeminiApiKeys(env);
+  if (keys.length === 0) {
+    return jsonResponse({ ok: false, error: "gemini_keys_missing" }, 503, 0);
+  }
+
+  const startIdx = studioLiveKeyCursor % keys.length;
+  studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
+
+  let upstreamWs = null;
+  let lastStatus = 502;
+
+  for (let attempt = 0; attempt < keys.length; attempt++) {
+    const apiKey = keys[(startIdx + attempt) % keys.length];
+    try {
+      const upstreamUrl =
+        "https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=" +
+        encodeURIComponent(apiKey);
+      const upstreamRes = await fetch(upstreamUrl, {
+        headers: {
+          Upgrade: "websocket",
+        },
+      });
+      if (upstreamRes && upstreamRes.webSocket) {
+        upstreamWs = upstreamRes.webSocket;
+        break;
+      }
+      lastStatus = upstreamRes ? upstreamRes.status : 502;
+      try {
+        await upstreamRes?.body?.cancel();
+      } catch {}
+    } catch {
+      continue;
+    }
+  }
+
+  if (!upstreamWs) {
+    return jsonResponse(
+      { ok: false, error: "live_ws_upstream_failed", upstreamStatus: lastStatus },
+      502,
+      0,
+    );
+  }
+
+  const pair = new WebSocketPair();
+  const clientWs = pair[0];
+  const serverWs = pair[1];
+
+  upstreamWs.accept();
+  serverWs.accept();
+
+  let closed = false;
+  const closeBoth = (code = 1000, reason = "closed") => {
+    if (closed) return;
+    closed = true;
+    const safeCode = sanitizeWsCloseCode(code);
+    const safeReason = sanitizeLiveReason(reason);
+    try {
+      upstreamWs.close(safeCode, safeReason);
+    } catch {}
+    try {
+      serverWs.close(safeCode, safeReason);
+    } catch {}
+  };
+
+  serverWs.addEventListener("message", (ev) => {
+    if (closed) return;
+    try {
+      upstreamWs.send(ev.data);
+    } catch {
+      closeBoth(1011, "upstream_send_failed");
+    }
+  });
+
+  upstreamWs.addEventListener("message", (ev) => {
+    if (closed) return;
+    try {
+      serverWs.send(ev.data);
+    } catch {
+      closeBoth(1011, "client_send_failed");
+    }
+  });
+
+  serverWs.addEventListener("close", (ev) => {
+    closeBoth(ev?.code, ev?.reason || "client_closed");
+  });
+
+  upstreamWs.addEventListener("close", (ev) => {
+    closeBoth(ev?.code, ev?.reason || "upstream_closed");
+  });
+
+  serverWs.addEventListener("error", () => {
+    closeBoth(1011, "client_ws_error");
+  });
+
+  upstreamWs.addEventListener("error", () => {
+    closeBoth(1011, "upstream_ws_error");
+  });
+
+  return new Response(null, {
+    status: 101,
+    webSocket: clientWs,
+  });
+}
+
+
 

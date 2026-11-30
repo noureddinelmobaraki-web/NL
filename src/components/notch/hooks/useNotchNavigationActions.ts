@@ -95,6 +95,12 @@ export function useNotchNavigationActions({
     isDesignOpen,
     openDesign,
     closeDesign,
+    isConverterOpen,
+    openConverter,
+    closeConverter,
+    isCallOpen,
+    openCall,
+    closeCall,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -161,7 +167,11 @@ export function useNotchNavigationActions({
                                         ? "vidEdit"
                                         : isDesignOpen
                                           ? "design"
-                                          : "home";
+                                          : isConverterOpen
+                                            ? "converter"
+                                            : isCallOpen
+                                              ? "call"
+                                              : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -254,6 +264,12 @@ export function useNotchNavigationActions({
     isDesignOpen,
     openDesign,
     closeDesign,
+    isConverterOpen,
+    openConverter,
+    closeConverter,
+    isCallOpen,
+    openCall,
+    closeCall,
   });
 
   const handleModeSelect = (id: Theme) => {

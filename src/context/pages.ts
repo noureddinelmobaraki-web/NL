@@ -137,6 +137,20 @@ export const DesignPage = lazyWithRetry(
     })),
   'DesignPage',
 );
+export const ConverterPage = lazyWithRetry(
+  () =>
+    import('../features/converter/ConverterPage').then((m) => ({
+      default: m.ConverterPage || m.default,
+    })),
+  'ConverterPage',
+);
+export const CallPage = lazyWithRetry(
+  () =>
+    import('../features/call/CallPage').then((m) => ({
+      default: m.CallPage || m.default,
+    })),
+  'CallPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -330,5 +344,21 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: DesignPage,
+  },
+  converter: {
+    id: 'converter',
+    key: 'converter-screen',
+    sectionName: 'converter',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: ConverterPage,
+  },
+  call: {
+    id: 'call',
+    key: 'call-screen',
+    sectionName: 'call',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500] bg-white',
+    component: CallPage,
   },
 };

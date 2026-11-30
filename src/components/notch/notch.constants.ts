@@ -26,6 +26,8 @@ import {
   MessageSquare,
   Clapperboard,
   LayoutTemplate,
+  ArrowLeftRight,
+  Phone,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -67,7 +69,9 @@ export type PageKey =
   | "aiImages"
   | "chat"
   | "vidEdit"
-  | "design";
+  | "design"
+  | "converter"
+  | "call";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -99,6 +103,8 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   chat: { icon: MessageSquare, accent: "#ffffff" },
   vidEdit: { icon: Clapperboard, accent: "#ffffff" },
   design: { icon: LayoutTemplate, accent: "#ffffff" },
+  converter: { icon: ArrowLeftRight, accent: "#ffffff" },
+  call: { icon: Phone, accent: "#111827" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -175,6 +181,12 @@ export interface BuildNotchDestinationsArgs {
   isDesignOpen?: boolean;
   openDesign?: () => void;
   closeDesign?: () => void;
+  isConverterOpen?: boolean;
+  openConverter?: () => void;
+  closeConverter?: () => void;
+  isCallOpen?: boolean;
+  openCall?: () => void;
+  closeCall?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -251,6 +263,12 @@ export function buildNotchDestinations({
   isDesignOpen = false,
   openDesign = () => {},
   closeDesign = () => {},
+  isConverterOpen = false,
+  openConverter = () => {},
+  closeConverter = () => {},
+  isCallOpen = false,
+  openCall = () => {},
+  closeCall = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -506,6 +524,24 @@ export function buildNotchDestinations({
       icon: React.createElement(LayoutTemplate, { size: 16 }),
       isActive: isDesignOpen,
       onClick: goto(isDesignOpen, openDesign, closeDesign),
+    },
+    {
+      id: "converter",
+      label: "Converter",
+      title: "Converter — Universal File & Media Converter",
+      href: buildNlUrl({ page: "converter" }),
+      icon: React.createElement(ArrowLeftRight, { size: 16 }),
+      isActive: isConverterOpen,
+      onClick: goto(isConverterOpen, openConverter, closeConverter),
+    },
+    {
+      id: "call",
+      label: "Call",
+      title: "Call — Real-Time Voice & Video",
+      href: buildNlUrl({ page: "call" }),
+      icon: React.createElement(Phone, { size: 16 }),
+      isActive: isCallOpen,
+      onClick: goto(isCallOpen, openCall, closeCall),
     },
   ];
 }

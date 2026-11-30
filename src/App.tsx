@@ -84,6 +84,10 @@ function AppStageRouter() {
     closeVidEdit,
     isDesignOpen,
     closeDesign,
+    isConverterOpen,
+    closeConverter,
+    isCallOpen,
+    closeCall,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -149,7 +153,11 @@ function AppStageRouter() {
                                           ? 'vidEdit'
                                           : isDesignOpen
                                             ? 'design'
-                                            : null;
+                                            : isConverterOpen
+                                              ? 'converter'
+                                              : isCallOpen
+                                                ? 'call'
+                                                : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -218,7 +226,11 @@ function AppStageRouter() {
                                         ? { onClose: closeVidEdit }
                                         : activeOverlayId === 'design'
                                           ? { onClose: closeDesign }
-                                          : {};
+                                          : activeOverlayId === 'converter'
+                                            ? { onClose: closeConverter }
+                                            : activeOverlayId === 'call'
+                                              ? { onClose: closeCall }
+                                              : {};
 
   return (
     <>

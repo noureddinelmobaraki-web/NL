@@ -83,5 +83,11 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openDesign':
       void import('../../features/design/DesignPage').catch(() => undefined);
       break;
+    case 'openConverter':
+      void import('../../features/converter/ConverterPage').catch(() => undefined);
+      break;
+    case 'openCall':
+      void import('../../features/call/CallPage').catch(() => undefined);
+      break;
   }
 }

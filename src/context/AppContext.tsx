@@ -154,6 +154,14 @@ interface AppContextType {
   isDesignOpen: boolean;
   openDesign: () => void;
   closeDesign: () => void;
+  // ── محوّل الملفات والوسائط الشامل Converter ──────────────
+  isConverterOpen: boolean;
+  openConverter: () => void;
+  closeConverter: () => void;
+  // ── المكالمة الصوتية والمرئية الفورية Call ───────────────
+  isCallOpen: boolean;
+  openCall: () => void;
+  closeCall: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -240,6 +248,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isChatOpen = nav.activePage === 'chat';
   const isVidEditOpen = nav.activePage === 'vidEdit';
   const isDesignOpen = nav.activePage === 'design';
+  const isConverterOpen = nav.activePage === 'converter';
+  const isCallOpen = nav.activePage === 'call';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -396,6 +406,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'chat') { try { audioManager.releaseBg('chat_mode'); } catch {} }
     if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
     if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
+    if (prev === 'converter') { try { audioManager.releaseBg('converter_mode'); } catch {} }
+    if (prev === 'call') { try { audioManager.releaseBg('call_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -585,6 +597,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openDesign = useCallback(() => navigateWithRoute('design'), [navigateWithRoute]);
   const closeDesign = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openConverter = useCallback(() => navigateWithRoute('converter'), [navigateWithRoute]);
+  const closeConverter = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openCall = useCallback(() => navigateWithRoute('call'), [navigateWithRoute]);
+  const closeCall = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -709,6 +727,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
       isDesignOpen, openDesign, closeDesign,
+      isConverterOpen, openConverter, closeConverter,
+      isCallOpen, openCall, closeCall,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -738,6 +758,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
       isDesignOpen, openDesign, closeDesign,
+      isConverterOpen, openConverter, closeConverter,
+      isCallOpen, openCall, closeCall,
     ],
   );
 

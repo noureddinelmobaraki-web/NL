@@ -281,6 +281,8 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'chat',
       'vid-edit',
       'design',
+      'converter',
+      'call',
     ]);
 
     const entConfig = LAUNCHER.find((c) => c.id === 'ent');
@@ -296,6 +298,8 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'chat',
       'vid-edit',
       'design',
+      'converter',
+      'call',
     ]);
 
     const noop = () => {};

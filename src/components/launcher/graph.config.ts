@@ -38,7 +38,9 @@ export type OpenHandler =
   | "openAiImages"
   | "openChat"
   | "openVidEdit"
-  | "openDesign";
+  | "openDesign"
+  | "openConverter"
+  | "openCall";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -104,6 +106,10 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "vidEdit" });
     case "openDesign":
       return buildNlUrl({ page: "design" });
+    case "openConverter":
+      return buildNlUrl({ page: "converter" });
+    case "openCall":
+      return buildNlUrl({ page: "call" });
   }
 }
 
@@ -356,6 +362,18 @@ export const ROOTS: GraphNode[] = [
             label: "Design",
             icon: "lucide:layout-template",
             action: { kind: "open", handler: "openDesign" },
+          },
+          {
+            id: "converter",
+            label: "Converter",
+            icon: "lucide:arrow-left-right",
+            action: { kind: "open", handler: "openConverter" },
+          },
+          {
+            id: "call",
+            label: "Call",
+            icon: "lucide:phone",
+            action: { kind: "open", handler: "openCall" },
           },
         ],
       },

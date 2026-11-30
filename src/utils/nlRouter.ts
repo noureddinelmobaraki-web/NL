@@ -44,6 +44,8 @@ export const VALID_ROUTE_ROOTS = [
   'chat',
   'vid-edit',
   'design',
+  'converter',
+  'call',
 ] as const;
 
 export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
@@ -160,6 +162,11 @@ const LEGACY_VIEW_MAP: Record<
   design: { page: 'design' },
   canva: { page: 'design' },
   'studio-design': { page: 'design' },
+  converter: { page: 'converter' },
+  convert: { page: 'converter' },
+  call: { page: 'call' },
+  live: { page: 'call' },
+  'voice-call': { page: 'call' },
 };
 
 function parseArtTab(raw?: string | null): ArtTabId {
@@ -409,6 +416,8 @@ export function parseNlLocation(
     if (root === 'chat') return { page: 'chat' };
     if (root === 'vid-edit') return { page: 'vidEdit' };
     if (root === 'design') return { page: 'design' };
+    if (root === 'converter') return { page: 'converter' };
+    if (root === 'call') return { page: 'call' };
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -521,6 +530,8 @@ export function parseNlLocation(
     ['chat', { page: 'chat', isLegacyQuery: true }],
     ['vid-edit', { page: 'vidEdit', isLegacyQuery: true }],
     ['design', { page: 'design', isLegacyQuery: true }],
+    ['converter', { page: 'converter', isLegacyQuery: true }],
+    ['call', { page: 'call', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
     if (params.has(key)) {
@@ -646,6 +657,8 @@ export function buildNlUrl(route: NlRouteInput): string {
     chat: 'chat',
     vidEdit: 'vid-edit',
     design: 'design',
+    converter: 'converter',
+    call: 'call',
   };
 
   const slug = directSections[page];
