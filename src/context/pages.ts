@@ -116,6 +116,13 @@ export const AiImagesPage = lazyWithRetry(
     })),
   'AiImagesPage',
 );
+export const ChatPage = lazyWithRetry(
+  () =>
+    import('../features/chat/ChatPage').then((m) => ({
+      default: m.ChatPage || m.default,
+    })),
+  'ChatPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -285,5 +292,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: AiImagesPage,
+  },
+  chat: {
+    id: 'chat',
+    key: 'chat-screen',
+    sectionName: 'chat',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: ChatPage,
   },
 };

@@ -27,6 +27,7 @@ import {
   Gamepad2,
   Disc3,
   Film,
+  MessageSquare,
   type LucideIcon,
 } from 'lucide-react';
 import type { PlacedNode } from './graph.geometry';
@@ -62,6 +63,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   'gamepad-2': Gamepad2,
   'disc-3': Disc3,
   film: Film,
+  'message-square': MessageSquare,
 };
 
 /* ---- Module-level press & hover physics constants (React Compiler friendly) ---- */

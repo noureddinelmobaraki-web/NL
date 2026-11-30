@@ -74,5 +74,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openAiImages':
       void import('../../features/aiImages/AiImagesPage').catch(() => undefined);
       break;
+    case 'openChat':
+      void import('../../features/chat/ChatPage').catch(() => undefined);
+      break;
   }
 }

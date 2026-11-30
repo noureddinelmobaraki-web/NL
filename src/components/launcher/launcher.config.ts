@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' }
   | { kind: 'auth' }                       // openAuthModal
   | { kind: 'me'; theme?: 'light' | 'dark' | 'midnight' | 'bit' | 'lite' };
 
@@ -66,6 +66,7 @@ export const LAUNCHER: Category[] = [
           { id: 'txt-to-audio', label: 'Txt to Audio', icon: 'audio-waveform', action: { kind: 'open', handler: 'openTxtToAudio' } },
           { id: 'bg-re', label: 'BG RE', icon: 'scissors', action: { kind: 'open', handler: 'openBgRe' } },
           { id: 'ai-images', label: 'AI Images', icon: 'image-plus', action: { kind: 'open', handler: 'openAiImages' } },
+          { id: 'chat', label: 'Chat', icon: 'message-square', action: { kind: 'open', handler: 'openChat' } },
         ],
       },
     ] 

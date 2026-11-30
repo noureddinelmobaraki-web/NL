@@ -78,6 +78,8 @@ function AppStageRouter() {
     closeBgRe,
     isAiImagesOpen,
     closeAiImages,
+    isChatOpen,
+    closeChat,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -137,7 +139,9 @@ function AppStageRouter() {
                                     ? 'bgRe'
                                     : isAiImagesOpen
                                       ? 'aiImages'
-                                      : null;
+                                      : isChatOpen
+                                        ? 'chat'
+                                        : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -200,7 +204,9 @@ function AppStageRouter() {
                                   ? { onClose: closeBgRe }
                                   : activeOverlayId === 'aiImages'
                                     ? { onClose: closeAiImages }
-                                    : {};
+                                    : activeOverlayId === 'chat'
+                                      ? { onClose: closeChat }
+                                      : {};
 
   return (
     <>

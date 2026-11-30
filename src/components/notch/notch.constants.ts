@@ -23,6 +23,7 @@ import {
   AudioWaveform,
   Scissors,
   ImagePlus,
+  MessageSquare,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -61,7 +62,8 @@ export type PageKey =
   | "sub"
   | "txtToAudio"
   | "bgRe"
-  | "aiImages";
+  | "aiImages"
+  | "chat";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -90,6 +92,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   txtToAudio: { icon: AudioWaveform, accent: "#a78bfa" },
   bgRe: { icon: Scissors, accent: "#e5e7eb" },
   aiImages: { icon: ImagePlus, accent: "#f5f5f5" },
+  chat: { icon: MessageSquare, accent: "#ffffff" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -157,6 +160,9 @@ export interface BuildNotchDestinationsArgs {
   isAiImagesOpen?: boolean;
   openAiImages?: () => void;
   closeAiImages?: () => void;
+  isChatOpen?: boolean;
+  openChat?: () => void;
+  closeChat?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -224,6 +230,9 @@ export function buildNotchDestinations({
   isAiImagesOpen = false,
   openAiImages = () => {},
   closeAiImages = () => {},
+  isChatOpen = false,
+  openChat = () => {},
+  closeChat = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -452,6 +461,15 @@ export function buildNotchDestinations({
       icon: React.createElement(ImagePlus, { size: 16 }),
       isActive: isAiImagesOpen,
       onClick: goto(isAiImagesOpen, openAiImages, closeAiImages),
+    },
+    {
+      id: "chat",
+      label: "Chat",
+      title: "Chat — Multi-Model AI Studio",
+      href: buildNlUrl({ page: "chat" }),
+      icon: React.createElement(MessageSquare, { size: 16 }),
+      isActive: isChatOpen,
+      onClick: goto(isChatOpen, openChat, closeChat),
     },
   ];
 }

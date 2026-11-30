@@ -41,6 +41,7 @@ export const VALID_ROUTE_ROOTS = [
   'txt-to-audio',
   'bg-re',
   'ai-images',
+  'chat',
 ] as const;
 
 export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
@@ -149,6 +150,8 @@ const LEGACY_VIEW_MAP: Record<
   'ai-images': { page: 'aiImages' },
   aiimages: { page: 'aiImages' },
   images: { page: 'aiImages' },
+  chat: { page: 'chat' },
+  'ai-chat': { page: 'chat' },
 };
 
 function parseArtTab(raw?: string | null): ArtTabId {
@@ -395,6 +398,7 @@ export function parseNlLocation(
     if (root === 'txt-to-audio') return { page: 'txtToAudio' };
     if (root === 'bg-re') return { page: 'bgRe' };
     if (root === 'ai-images') return { page: 'aiImages' };
+    if (root === 'chat') return { page: 'chat' };
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -504,6 +508,7 @@ export function parseNlLocation(
     ['txt-to-audio', { page: 'txtToAudio', isLegacyQuery: true }],
     ['bg-re', { page: 'bgRe', isLegacyQuery: true }],
     ['ai-images', { page: 'aiImages', isLegacyQuery: true }],
+    ['chat', { page: 'chat', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
     if (params.has(key)) {
@@ -626,6 +631,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     txtToAudio: 'txt-to-audio',
     bgRe: 'bg-re',
     aiImages: 'ai-images',
+    chat: 'chat',
   };
 
   const slug = directSections[page];

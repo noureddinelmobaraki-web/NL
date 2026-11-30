@@ -86,6 +86,9 @@ export function useNotchNavigationActions({
     isAiImagesOpen,
     openAiImages,
     closeAiImages,
+    isChatOpen,
+    openChat,
+    closeChat,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -146,7 +149,9 @@ export function useNotchNavigationActions({
                                   ? "bgRe"
                                   : isAiImagesOpen
                                     ? "aiImages"
-                                    : "home";
+                                    : isChatOpen
+                                      ? "chat"
+                                      : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -230,6 +235,9 @@ export function useNotchNavigationActions({
     isAiImagesOpen,
     openAiImages,
     closeAiImages,
+    isChatOpen,
+    openChat,
+    closeChat,
   });
 
   const handleModeSelect = (id: Theme) => {

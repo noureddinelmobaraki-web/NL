@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model",
 };
 
 const POEM_AUDIO_CORS = {
@@ -309,6 +309,12 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioTextAssist(request, env);
+      }
+      if (path === "/studio/chat") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioChatStream(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -13894,6 +13900,489 @@ async function handleStudioImageGenerate(request, env) {
     0,
   );
 }
+
+/* ---------------- Stateless Multi-Model Streaming Chat Studio (POST /studio/chat) ---------------- */
+/* Zero persistence: NEVER stores chat messages, system prompts, or attachments anywhere on server. */
+
+const STUDIO_CHAT_MODEL_REGISTRY = {
+  "mistralai/mistral-large-4-1t-a52b": {
+    provider: "nvidia",
+    upstreamModel: "mistralai/mistral-large-4-1t-a52b",
+    vision: true,
+    maxTokens: 4096,
+  },
+  "moonshotai/kimi-k3.1-pro": {
+    provider: "nvidia",
+    upstreamModel: "moonshotai/kimi-k3.1-pro",
+    vision: false,
+    maxTokens: 8192,
+  },
+  "z-ai/glm-5-3-flash": {
+    provider: "nvidia",
+    upstreamModel: "z-ai/glm-5-3-flash",
+    vision: true,
+    maxTokens: 4096,
+  },
+  "minimaxai/minimax-m3.1-flash": {
+    provider: "nvidia",
+    upstreamModel: "minimaxai/minimax-m3.1-flash",
+    vision: false,
+    maxTokens: 4096,
+  },
+  "stepfun-ai/step-5-preview": {
+    provider: "nvidia",
+    upstreamModel: "stepfun-ai/step-5-preview",
+    vision: false,
+    maxTokens: 4096,
+  },
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": {
+    provider: "nvidia",
+    upstreamModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    vision: true,
+    maxTokens: 4096,
+  },
+  "nvidia/nemotron-3.5-parse": {
+    provider: "nvidia",
+    upstreamModel: "nvidia/nemotron-3.5-parse",
+    vision: true,
+    maxTokens: 4096,
+  },
+  "groq:qwen/qwen3.8-27b": {
+    provider: "groq",
+    upstreamModel: "qwen/qwen3.8-27b",
+    vision: false,
+    maxTokens: 4096,
+  },
+  "groq:openai/gpt-oss-120b": {
+    provider: "groq",
+    upstreamModel: "openai/gpt-oss-120b",
+    vision: false,
+    maxTokens: 4096,
+  },
+  "groq:llama-3.3-70b-versatile": {
+    provider: "groq",
+    upstreamModel: "llama-3.3-70b-versatile",
+    vision: false,
+    maxTokens: 4096,
+  },
+};
+
+const CHAT_SAFE_DATA_IMAGE_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+function normalizeChatMessagesInput(rawMessages, systemPrompt, rawAttachments) {
+  const validRoles = new Set(["system", "user", "assistant"]);
+  const out = [];
+
+  if (typeof systemPrompt === "string" && systemPrompt.trim()) {
+    out.push({
+      role: "system",
+      content: systemPrompt.trim().slice(0, 8000),
+    });
+  }
+
+  for (const item of rawMessages.slice(-60)) {
+    if (!item || typeof item !== "object") continue;
+    const role = validRoles.has(String(item.role)) ? String(item.role) : "user";
+    if (role === "system" && out.some((m) => m.role === "system")) {
+      continue;
+    }
+
+    if (Array.isArray(item.content)) {
+      const parts = [];
+      for (const part of item.content) {
+        if (!part || typeof part !== "object") continue;
+        if (part.type === "text" && typeof part.text === "string") {
+          const t = part.text.slice(0, 120000);
+          if (t) parts.push({ type: "text", text: t });
+        } else if (part.type === "image_url" && part.image_url && typeof part.image_url.url === "string") {
+          const imgUrl = part.image_url.url.trim();
+          if (CHAT_SAFE_DATA_IMAGE_RE.test(imgUrl) && imgUrl.length <= 12 * 1024 * 1024) {
+            parts.push({ type: "image_url", image_url: { url: imgUrl } });
+          }
+        }
+      }
+      if (parts.length > 0) {
+        out.push({ role, content: parts });
+      }
+    } else if (typeof item.content === "string") {
+      const text = item.content.slice(0, 120000);
+      if (text.trim()) {
+        out.push({ role, content: text });
+      }
+    }
+  }
+
+  // Merge optional top-level attachments onto the latest user turn
+  if (Array.isArray(rawAttachments) && rawAttachments.length > 0 && out.length > 0) {
+    let lastUserIdx = -1;
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (out[i].role === "user") {
+        lastUserIdx = i;
+        break;
+      }
+    }
+    if (lastUserIdx >= 0) {
+      const current = out[lastUserIdx];
+      const parts = Array.isArray(current.content)
+        ? [...current.content]
+        : [{ type: "text", text: String(current.content || "") }];
+      for (const att of rawAttachments.slice(0, 4)) {
+        if (!att || typeof att !== "object") continue;
+        const urlCandidate = String(att.dataUrl || att.url || "").trim();
+        if (CHAT_SAFE_DATA_IMAGE_RE.test(urlCandidate) && urlCandidate.length <= 12 * 1024 * 1024) {
+          parts.push({ type: "image_url", image_url: { url: urlCandidate } });
+        } else if (typeof att.textContent === "string" && att.textContent.trim()) {
+          const fileName = String(att.name || "attachment.txt").slice(0, 120);
+          parts.push({
+            type: "text",
+            text: `\n\n[File: ${fileName}]\n${att.textContent.slice(0, 60000)}`,
+          });
+        }
+      }
+      out[lastUserIdx] = { role: "user", content: parts };
+    }
+  }
+
+  return out;
+}
+
+function inspectChatTurnContext(messages) {
+  let totalChars = 0;
+  let lastUserHasImage = false;
+  let lastUserText = "";
+
+  let lastUserIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "user") {
+      lastUserIdx = i;
+      break;
+    }
+  }
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (Array.isArray(msg.content)) {
+      for (const p of msg.content) {
+        if (p.type === "text") {
+          totalChars += p.text.length;
+          if (i === lastUserIdx) lastUserText += " " + p.text;
+        } else if (p.type === "image_url" && i === lastUserIdx) {
+          lastUserHasImage = true;
+        }
+      }
+    } else if (typeof msg.content === "string") {
+      totalChars += msg.content.length;
+      if (i === lastUserIdx) lastUserText += " " + msg.content;
+    }
+  }
+
+  const trimmedLast = lastUserText.trim();
+  const isOcrIntent =
+    /\b(ocr|parse|extract|tables?|markdown|csv|scan|transcribe)\b/i.test(trimmedLast) ||
+    /(استخراج|استخرج|نسخ النص|قراءة النص|جدول|جداول|تفريغ|مستند|وثيقة|اقرأ النص)/.test(trimmedLast);
+  const isHeavyCoding =
+    /```[\s\S]*```/.test(trimmedLast) ||
+    /\b(refactor|stack\s*trace|traceback|typescript|webpack|architecture|algorithm|debug)\b/i.test(
+      trimmedLast,
+    );
+
+  return { totalChars, lastUserHasImage, isOcrIntent, isHeavyCoding };
+}
+
+function buildChatCandidateChain(requestedModel, contextInfo) {
+  const { totalChars, lastUserHasImage, isOcrIntent, isHeavyCoding } = contextInfo;
+
+  let autoChain;
+  if (lastUserHasImage && isOcrIntent) {
+    autoChain = [
+      "nvidia/nemotron-3.5-parse",
+      "mistralai/mistral-large-4-1t-a52b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "z-ai/glm-5-3-flash",
+    ];
+  } else if (lastUserHasImage) {
+    autoChain = [
+      "mistralai/mistral-large-4-1t-a52b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "z-ai/glm-5-3-flash",
+      "nvidia/nemotron-3.5-parse",
+    ];
+  } else if (totalChars > 16000 || isHeavyCoding) {
+    autoChain = [
+      "moonshotai/kimi-k3.1-pro",
+      "mistralai/mistral-large-4-1t-a52b",
+      "minimaxai/minimax-m3.1-flash",
+      "groq:qwen/qwen3.8-27b",
+      "groq:openai/gpt-oss-120b",
+      "z-ai/glm-5-3-flash",
+      "groq:llama-3.3-70b-versatile",
+    ];
+  } else {
+    autoChain = [
+      "mistralai/mistral-large-4-1t-a52b",
+      "z-ai/glm-5-3-flash",
+      "groq:qwen/qwen3.8-27b",
+      "groq:openai/gpt-oss-120b",
+      "moonshotai/kimi-k3.1-pro",
+      "minimaxai/minimax-m3.1-flash",
+      "stepfun-ai/step-5-preview",
+      "groq:llama-3.3-70b-versatile",
+    ];
+  }
+
+  if (!requestedModel || requestedModel === "auto" || !STUDIO_CHAT_MODEL_REGISTRY[requestedModel]) {
+    return autoChain;
+  }
+
+  const deduped = [requestedModel];
+  for (const fallbackId of autoChain) {
+    if (!deduped.includes(fallbackId)) {
+      deduped.push(fallbackId);
+    }
+  }
+  return deduped;
+}
+
+function adaptMessagesForModel(messages, supportsVision) {
+  if (supportsVision) {
+    return messages;
+  }
+  return messages.map((msg) => {
+    if (!Array.isArray(msg.content)) {
+      return msg;
+    }
+    const textParts = msg.content
+      .filter((p) => p.type === "text" && p.text)
+      .map((p) => p.text);
+    const hadImage = msg.content.some((p) => p.type === "image_url");
+    let combined = textParts.join("\n").trim();
+    if (!combined && hadImage) {
+      combined = "[صورة مرفقة — تم التبديل إلى نموذج نصي]";
+    }
+    return {
+      role: msg.role,
+      content: combined || " ",
+    };
+  });
+}
+
+function buildSyntheticSseResponse(text, reasoning, modelId) {
+  const encoder = new TextEncoder();
+  const payload = {
+    choices: [
+      {
+        index: 0,
+        delta: {
+          ...(reasoning ? { reasoning_content: reasoning } : {}),
+          content: text || "",
+        },
+        finish_reason: "stop",
+      },
+    ],
+  };
+  const sseBody = encoder.encode(`data: ${JSON.stringify(payload)}\n\ndata: [DONE]\n\n`);
+  return new Response(sseBody, {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Chat-Model": modelId,
+    },
+  });
+}
+
+async function handleStudioChatStream(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
+  if (rawMessages.length === 0) {
+    return jsonResponse({ error: "empty_messages" }, 400, 0);
+  }
+
+  const normalizedMessages = normalizeChatMessagesInput(
+    rawMessages,
+    body?.systemPrompt,
+    body?.attachments,
+  );
+  if (normalizedMessages.length === 0) {
+    return jsonResponse({ error: "empty_messages" }, 400, 0);
+  }
+
+  const requestedModel = String(body?.model || "auto").trim();
+  const wantStream = body?.stream !== false;
+  const rawTemp = Number(body?.temperature);
+  const temperature = Number.isFinite(rawTemp)
+    ? Math.max(0, Math.min(1.5, rawTemp))
+    : 0.6;
+
+  const contextInfo = inspectChatTurnContext(normalizedMessages);
+  const candidateModels = buildChatCandidateChain(requestedModel, contextInfo);
+
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  const groqKeys = getGroqApiKeys(env);
+  let lastError = null;
+
+  for (const modelId of candidateModels) {
+    const spec = STUDIO_CHAT_MODEL_REGISTRY[modelId];
+    if (!spec) continue;
+
+    const keys = spec.provider === "groq" ? groqKeys : nvidiaKeys;
+    if (keys.length === 0) continue;
+
+    const endpoint =
+      spec.provider === "groq"
+        ? "https://api.groq.com/openai/v1/chat/completions"
+        : "https://integrate.api.nvidia.com/v1/chat/completions";
+
+    const preparedMessages = adaptMessagesForModel(normalizedMessages, spec.vision);
+    const startIdx =
+      spec.provider === "groq"
+        ? studioGroqKeyCursor % keys.length
+        : studioNvidiaKeyCursor % keys.length;
+    if (spec.provider === "groq") {
+      studioGroqKeyCursor = (studioGroqKeyCursor + 1) % keys.length;
+    } else {
+      studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % keys.length;
+    }
+
+    for (let attempt = 0; attempt < keys.length; attempt++) {
+      const apiKey = keys[(startIdx + attempt) % keys.length];
+      try {
+        const res = await fetchWithHeaderTimeout(
+          endpoint,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              Accept: wantStream ? "text/event-stream" : "application/json",
+            },
+            body: JSON.stringify({
+              model: spec.upstreamModel,
+              messages: preparedMessages,
+              stream: wantStream,
+              temperature,
+              max_tokens: spec.maxTokens,
+            }),
+          },
+          30000,
+        );
+
+        if (res.ok) {
+          const ct = (res.headers.get("Content-Type") || "").toLowerCase();
+          if (!wantStream) {
+            const data = await res.json();
+            return new Response(JSON.stringify(data), {
+              status: 200,
+              headers: {
+                ...CORS,
+                "Content-Type": "application/json; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Chat-Model": modelId,
+              },
+            });
+          }
+
+          if (ct.includes("application/json")) {
+            const data = await res.json();
+            const msg = data?.choices?.[0]?.message || {};
+            return buildSyntheticSseResponse(
+              String(msg.content || ""),
+              String(msg.reasoning_content || ""),
+              modelId,
+            );
+          }
+
+          if (res.body) {
+            return new Response(res.body, {
+              status: 200,
+              headers: {
+                ...CORS,
+                "Content-Type": "text/event-stream; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Chat-Model": modelId,
+              },
+            });
+          }
+        }
+
+        const status = res.status;
+        lastError = `HTTP ${status} (${modelId})`;
+        try {
+          await res.body?.cancel();
+        } catch {}
+
+        // Fail over to next key/model on rate-limit, upstream error, or unsupported payload
+        if (status === 429 || status >= 500 || status === 404 || status === 400 || status === 422) {
+          if (status === 400 || status === 404 || status === 422) {
+            break; // try next model in chain immediately
+          }
+          continue; // try next key, then next model
+        }
+        break;
+      } catch (err) {
+        lastError = String((err && err.message) || err);
+        continue;
+      }
+    }
+  }
+
+  // Final stateless failover to Cloudflare Workers AI if configured
+  if (env && env.AI && typeof env.AI.run === "function") {
+    const cfModels = [
+      "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+      "@cf/meta/llama-3.1-8b-instruct",
+    ];
+    const textOnlyMessages = adaptMessagesForModel(normalizedMessages, false);
+    for (const cfModel of cfModels) {
+      try {
+        const cfRes = await env.AI.run(cfModel, {
+          messages: textOnlyMessages,
+          max_tokens: 2048,
+          temperature,
+        });
+        const content = String(cfRes?.response || "").trim();
+        if (content) {
+          if (!wantStream) {
+            return new Response(
+              JSON.stringify({
+                choices: [{ index: 0, message: { role: "assistant", content } }],
+              }),
+              {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "X-Chat-Model": cfModel,
+                },
+              },
+            );
+          }
+          return buildSyntheticSseResponse(content, "", cfModel);
+        }
+      } catch (err) {
+        lastError = String((err && err.message) || err);
+      }
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "chat_all_models_failed",
+      detail: sanitizeErrorSnippet(lastError) || "All chat models are temporarily busy.",
+    },
+    502,
+    0,
+  );
+}
+
 
 
 
