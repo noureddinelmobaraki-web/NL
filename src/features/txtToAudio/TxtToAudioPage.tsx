@@ -21,10 +21,12 @@ import {
   FileText,
   Loader2,
   RefreshCw,
+  ScanText,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
   User,
   Users,
@@ -35,6 +37,13 @@ import { introAudioController } from '../../audio/introAudioController';
 import { useAppContext } from '../../context/AppContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import {
+  compressImageFileForOcr,
+  runStudioOcrExtract,
+  runStudioTextAssist,
+  type StudioOcrMode,
+  type TextAssistAction,
+} from '../studioAssist/textAssistClient';
 import { sanitizeStem } from '../sub/subtitleExporters';
 import { setPendingSubHandoff } from '../sub/subHandoffStore';
 import {
@@ -106,9 +115,18 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   const [outputAudioUrl, setOutputAudioUrl] = useState<string | null>(null);
   const [outputChunksCount, setOutputChunksCount] = useState<number>(1);
   const [outputStem, setOutputStem] = useState<string>('nl_studio_audio');
+  const [assistBusyAction, setAssistBusyAction] = useState<TextAssistAction | null>(null);
+  const [isOcrBusy, setIsOcrBusy] = useState(false);
+  const [ocrDiacritizedMode, setOcrDiacritizedMode] = useState<StudioOcrMode>('clean_text');
+  const [undoSnapshot, setUndoSnapshot] = useState<{
+    script: string;
+    stylePrompt: string;
+    voice: string;
+  } | null>(null);
 
   const scriptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const txtImportRef = useRef<HTMLInputElement | null>(null);
+  const ocrImportRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const outputUrlRef = useRef<string | null>(null);
 
@@ -220,6 +238,82 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     });
   };
 
+  const handleRunTextAssist = async (
+    action: 'diacritize' | 'auto_tags' | 'invent_style',
+  ) => {
+    const cleanScript = script.trim();
+    if (!cleanScript) {
+      setErrorMessage('يرجى كتابة أو لصق النص أولاً قبل استخدام أدوات النص الذكية.');
+      return;
+    }
+    if (assistBusyAction) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setAssistBusyAction(action);
+
+    const prevSnapshot = {
+      script,
+      stylePrompt,
+      voice,
+    };
+
+    try {
+      const res = await runStudioTextAssist({
+        action,
+        text: cleanScript,
+      });
+
+      setUndoSnapshot(prevSnapshot);
+      setActiveTestScriptId(null);
+
+      if (action === 'invent_style') {
+        if (res.taggedText) {
+          setScript(res.taggedText);
+        } else if (res.text) {
+          setScript(res.text);
+        }
+        if (res.stylePrompt) {
+          setStylePrompt(res.stylePrompt);
+          setActivePresetId(null);
+        }
+        if (res.suggestedVoice) {
+          setVoice(res.suggestedVoice);
+          setCustomVoiceId('');
+        }
+        setNoticeMessage(
+          'تم ابتكار أسلوب إلقاء مخصص وتوزيع التأثيرات الصوتية واختيار الصوت الأنسب.',
+        );
+      } else if (action === 'diacritize') {
+        setScript(res.text);
+        setNoticeMessage('تم تشكيل النص العربي بالكامل لضمان نطق دقيق وسليم.');
+      } else {
+        setScript(res.text);
+        setNoticeMessage('تم توزيع التأثيرات والوقفات التعبيرية تلقائياً داخل النص.');
+      }
+
+      window.setTimeout(() => setNoticeMessage(null), 3200);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'تعذّر تشغيل أداة النص الذكية حالياً، يرجى المحاولة مرة أخرى.',
+      );
+    } finally {
+      setAssistBusyAction(null);
+    }
+  };
+
+  const handleUndoTextAssist = () => {
+    if (!undoSnapshot) return;
+    setScript(undoSnapshot.script);
+    setStylePrompt(undoSnapshot.stylePrompt);
+    setVoice(undoSnapshot.voice);
+    setUndoSnapshot(null);
+    setNoticeMessage('تم التراجع واستعادة النص السابق.');
+    window.setTimeout(() => setNoticeMessage(null), 2400);
+  };
+
   const handleImportTxt = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -234,6 +328,51 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
       window.setTimeout(() => setNoticeMessage(null), 2600);
     } catch {
       setErrorMessage('تعذّر قراءة الملف النصي.');
+    }
+  };
+
+  const handleImportOcrImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || isOcrBusy) return;
+
+    setErrorMessage(null);
+    setNoticeMessage(null);
+    setIsOcrBusy(true);
+
+    const prevSnapshot = {
+      script,
+      stylePrompt,
+      voice,
+    };
+
+    try {
+      const compressed = await compressImageFileForOcr(file, 1600);
+      const res = await runStudioOcrExtract({
+        imageBase64: compressed.base64,
+        mimeType: compressed.mimeType,
+        mode: ocrDiacritizedMode,
+      });
+
+      setUndoSnapshot(prevSnapshot);
+      setScript(res.text);
+      setActiveTestScriptId(null);
+      setMode('single');
+      setOutputStem(sanitizeStem(file.name));
+      setNoticeMessage(
+        ocrDiacritizedMode === 'diacritized_ar'
+          ? 'تم استخراج النص من الصورة مع التشكيل العربي بنجاح.'
+          : 'تم استخراج النص من الصورة وإدراجه بنجاح.',
+      );
+      window.setTimeout(() => setNoticeMessage(null), 3200);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'تعذّر استخراج النص من الصورة حالياً، يرجى المحاولة مرة أخرى.',
+      );
+    } finally {
+      setIsOcrBusy(false);
     }
   };
 
@@ -494,12 +633,19 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     <span>النص (عربي / إنجليزي / متعدد اللغات)</span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       ref={txtImportRef}
                       type="file"
                       accept=".txt,text/plain"
                       onChange={handleImportTxt}
+                      className="hidden"
+                    />
+                    <input
+                      ref={ocrImportRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImportOcrImage}
                       className="hidden"
                     />
                     <button
@@ -509,6 +655,42 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     >
                       <Upload className="w-3.5 h-3.5 text-violet-400" />
                       <span>استيراد .txt</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isOcrBusy}
+                      onClick={() => {
+                        setOcrDiacritizedMode('clean_text');
+                        ocrImportRef.current?.click();
+                      }}
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-200 cursor-pointer disabled:opacity-50"
+                      title="استخراج النص من أي صورة أو صفحة كتاب أو لقطة شاشة"
+                    >
+                      {isOcrBusy && ocrDiacritizedMode === 'clean_text' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-400" />
+                      ) : (
+                        <ScanText className="w-3.5 h-3.5 text-violet-400" />
+                      )}
+                      <span>استخراج نص من صورة</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isOcrBusy}
+                      onClick={() => {
+                        setOcrDiacritizedMode('diacritized_ar');
+                        ocrImportRef.current?.click();
+                      }}
+                      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-xs font-semibold text-violet-100 cursor-pointer disabled:opacity-50"
+                      title="استخراج النص من الصورة مع تشكيل عربي كامل جاهز للنطق الصوتي"
+                    >
+                      {isOcrBusy && ocrDiacritizedMode === 'diacritized_ar' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-300" />
+                      ) : (
+                        <ScanText className="w-3.5 h-3.5 text-violet-300" />
+                      )}
+                      <span>استخراج مع تشكيل عربي</span>
                     </button>
                   </div>
                 </div>
@@ -555,6 +737,69 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       <span className="text-slate-400 hidden sm:inline">· {item.label}</span>
                     </button>
                   ))}
+                </div>
+
+                {/* Smart Arabic Diacritizer, Auto Acoustic-Tag Distributor & Creative Style Inventor Toolbar */}
+                <div className="rounded-xl border border-violet-400/25 bg-slate-950/75 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-violet-300 ml-1">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>أدوات النص الذكية:</span>
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(assistBusyAction) || !script.trim()}
+                      onClick={() => void handleRunTextAssist('diacritize')}
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/10 bg-slate-900 hover:border-violet-400/50 hover:bg-violet-500/20 disabled:opacity-40 text-[11px] font-semibold text-slate-100 transition-colors cursor-pointer"
+                    >
+                      {assistBusyAction === 'diacritize' ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-violet-300" />
+                      ) : (
+                        <Wand2 className="w-3 h-3 text-violet-300" />
+                      )}
+                      <span>تشكيل النص العربي</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(assistBusyAction) || !script.trim()}
+                      onClick={() => void handleRunTextAssist('auto_tags')}
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/10 bg-slate-900 hover:border-violet-400/50 hover:bg-violet-500/20 disabled:opacity-40 text-[11px] font-semibold text-slate-100 transition-colors cursor-pointer"
+                    >
+                      {assistBusyAction === 'auto_tags' ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-violet-300" />
+                      ) : (
+                        <AudioWaveform className="w-3 h-3 text-violet-300" />
+                      )}
+                      <span>توزيع التأثيرات تلقائياً</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(assistBusyAction) || !script.trim()}
+                      onClick={() => void handleRunTextAssist('invent_style')}
+                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-violet-400/35 bg-violet-500/15 hover:bg-violet-500/25 disabled:opacity-40 text-[11px] font-semibold text-violet-100 transition-colors cursor-pointer"
+                    >
+                      {assistBusyAction === 'invent_style' ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-violet-200" />
+                      ) : (
+                        <Sparkles className="w-3 h-3 text-violet-200" />
+                      )}
+                      <span>ابتكار أسلوب وتأثيرات جديدة</span>
+                    </button>
+                  </div>
+
+                  {undoSnapshot && (
+                    <button
+                      type="button"
+                      onClick={handleUndoTextAssist}
+                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                    >
+                      <Undo2 className="w-3 h-3" />
+                      <span>تراجع</span>
+                    </button>
+                  )}
                 </div>
 
                 <textarea

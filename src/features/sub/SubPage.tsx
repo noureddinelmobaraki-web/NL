@@ -24,18 +24,28 @@ import {
   FileAudio,
   FileText,
   Languages,
+  Loader2,
   Pause,
   Play,
   RefreshCw,
+  ScanText,
   ShieldCheck,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import {
+  compressImageFileForOcr,
+  runStudioOcrExtract,
+  runStudioTextAssist,
+  type LyricsTranslateLang,
+} from '../studioAssist/textAssistClient';
 import {
   alignLinesWithWhisperWords,
   applyTimingOffsetToLines,
@@ -49,7 +59,10 @@ import {
   exportTimedWordsJson,
   sanitizeStem,
 } from './subtitleExporters';
-import { consumePendingSubHandoff } from './subHandoffStore';
+import {
+  consumePendingEditorialCoverHandoff,
+  consumePendingSubHandoff,
+} from './subHandoffStore';
 import {
   clearAllSubLocalCache,
   loadSubDraft,
@@ -167,18 +180,24 @@ export function SubPage({ onClose }: SubPageProps) {
   const [progressMessage, setProgressMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [lyricsAssistBusy, setLyricsAssistBusy] = useState<'diacritize' | 'translate_lyrics' | null>(null);
+  const [isOcrBusy, setIsOcrBusy] = useState(false);
+  const [translateTargetLang, setTranslateTargetLang] = useState<LyricsTranslateLang>('ar');
+  const [lyricsUndoSnapshot, setLyricsUndoSnapshot] = useState<string | null>(null);
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textImportRef = useRef<HTMLInputElement | null>(null);
+  const ocrImportRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
   const editorialIframeRef = useRef<HTMLIFrameElement | null>(null);
   const pendingEditorialPayloadRef = useRef<{
     type: 'NL_SUB_LOAD_PROJECT';
-    audioBlob: File | null;
-    audioName: string;
-    timedWordsJson: Record<string, unknown>;
+    audioBlob?: File | null;
+    audioName?: string;
+    timedWordsJson?: Record<string, unknown>;
+    coverBlob?: File | null;
   } | null>(null);
 
   useOverlayPageFrame({ onClose });
@@ -308,21 +327,94 @@ export function SubPage({ onClose }: SubPageProps) {
     [revokeActiveAudio],
   );
 
-  // Consume optional in-memory handoff from Txt to Audio Studio on mount
+  // Consume optional in-memory handoff from Txt to Audio Studio or AI Images Cover on mount
   useEffect(() => {
     const handoff = consumePendingSubHandoff();
-    if (!handoff) return;
-    handleSelectAudioFile(handoff.file);
-    if (handoff.lyrics.trim()) {
-      setLyrics(handoff.lyrics);
-      setMode('align');
+    if (handoff) {
+      handleSelectAudioFile(handoff.file);
+      if (handoff.lyrics.trim()) {
+        setLyrics(handoff.lyrics);
+        setMode('align');
+      }
+      if (handoff.stem.trim()) {
+        setStem(sanitizeStem(handoff.stem));
+      }
+      setNoticeMessage('تم استلام الصوت والنص النظيف من استوديو Txt to Audio — اضغط بدء المحاذاة.');
+      window.setTimeout(() => setNoticeMessage(null), 3800);
     }
-    if (handoff.stem.trim()) {
-      setStem(sanitizeStem(handoff.stem));
+
+    const coverHandoff = consumePendingEditorialCoverHandoff();
+    if (coverHandoff) {
+      const payload = {
+        type: 'NL_SUB_LOAD_PROJECT' as const,
+        coverBlob: coverHandoff.file,
+      };
+      setHasOpenedEditorial(true);
+      setActiveWorkspaceTab('editorial');
+      if (editorialIframeRef.current?.contentWindow) {
+        editorialIframeRef.current.contentWindow.postMessage(
+          payload,
+          window.location.origin,
+        );
+      } else {
+        pendingEditorialPayloadRef.current = payload;
+      }
+      setNoticeMessage('تم إرسال الغلاف المولد إلى استوديو الكلمات السينمائية.');
+      window.setTimeout(() => setNoticeMessage(null), 3200);
     }
-    setNoticeMessage('تم استلام الصوت والنص النظيف من استوديو Txt to Audio — اضغط بدء المحاذاة.');
-    window.setTimeout(() => setNoticeMessage(null), 3800);
   }, [handleSelectAudioFile]);
+
+  const handleRunLyricsAssist = useCallback(
+    async (action: 'diacritize' | 'translate_lyrics') => {
+      const cleanLyrics = lyrics.trim();
+      if (!cleanLyrics) {
+        setErrorMessage('يرجى لصق أو كتابة الكلمات أولاً.');
+        return;
+      }
+      if (lyricsAssistBusy) return;
+
+      setErrorMessage(null);
+      setNoticeMessage(null);
+      setLyricsAssistBusy(action);
+      const snapshot = lyrics;
+
+      try {
+        const res = await runStudioTextAssist({
+          action,
+          text: cleanLyrics,
+          ...(action === 'translate_lyrics' ? { targetLang: translateTargetLang } : {}),
+        });
+        if (res.text) {
+          setLyricsUndoSnapshot(snapshot);
+          setLyrics(res.text);
+          setMode('align');
+          setNoticeMessage(
+            action === 'diacritize'
+              ? 'تم تشكيل النص العربي بالكامل مع الحفاظ على ترتيب الأسطر.'
+              : 'تمت ترجمة الأسطر بنجاح مع الحفاظ على تطابق عدد الأسطر.',
+          );
+          window.setTimeout(() => setNoticeMessage(null), 3200);
+        }
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'تعذّر إتمام المعالجة الذكية للنص حالياً.',
+        );
+      } finally {
+        setLyricsAssistBusy(null);
+      }
+    },
+    [lyrics, lyricsAssistBusy, translateTargetLang],
+  );
+
+  const handleUndoLyricsAssist = useCallback(() => {
+    if (lyricsUndoSnapshot === null) return;
+    setLyrics(lyricsUndoSnapshot);
+    setLyricsUndoSnapshot(null);
+    setNoticeMessage('تم التراجع واستعادة النص السابق.');
+    window.setTimeout(() => setNoticeMessage(null), 2400);
+  }, [lyricsUndoSnapshot]);
 
   const handleImportTextFile = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -343,6 +435,46 @@ export function SubPage({ onClose }: SubPageProps) {
       }
     },
     [audioFile],
+  );
+
+  const handleImportOcrLyricsImage = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file || isOcrBusy) return;
+
+      setErrorMessage(null);
+      setNoticeMessage(null);
+      setIsOcrBusy(true);
+      const snapshot = lyrics;
+
+      try {
+        const compressed = await compressImageFileForOcr(file, 1600);
+        const res = await runStudioOcrExtract({
+          imageBase64: compressed.base64,
+          mimeType: compressed.mimeType,
+          mode: 'clean_text',
+        });
+
+        setLyricsUndoSnapshot(snapshot);
+        setLyrics(res.text);
+        setMode('align');
+        if (!audioFile) {
+          setStem(sanitizeStem(file.name));
+        }
+        setNoticeMessage('تم استخراج الكلمات من الصورة وإدراجها بنجاح.');
+        window.setTimeout(() => setNoticeMessage(null), 3200);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'تعذّر استخراج الكلمات من الصورة حالياً، يرجى المحاولة مرة أخرى.',
+        );
+      } finally {
+        setIsOcrBusy(false);
+      }
+    },
+    [audioFile, isOcrBusy, lyrics],
   );
 
   const handleClearSession = useCallback(() => {
@@ -547,9 +679,10 @@ export function SubPage({ onClose }: SubPageProps) {
   const postPayloadToEditorialIframe = useCallback(
     (payload: {
       type: 'NL_SUB_LOAD_PROJECT';
-      audioBlob: File | null;
-      audioName: string;
-      timedWordsJson: Record<string, unknown>;
+      audioBlob?: File | null;
+      audioName?: string;
+      timedWordsJson?: Record<string, unknown>;
+      coverBlob?: File | null;
     }) => {
       const win = editorialIframeRef.current?.contentWindow;
       if (!win) return;
@@ -997,6 +1130,13 @@ export function SubPage({ onClose }: SubPageProps) {
                       onChange={handleImportTextFile}
                       className="hidden"
                     />
+                    <input
+                      ref={ocrImportRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImportOcrLyricsImage}
+                      className="hidden"
+                    />
                     <button
                       type="button"
                       onClick={() => textImportRef.current?.click()}
@@ -1004,6 +1144,21 @@ export function SubPage({ onClose }: SubPageProps) {
                     >
                       <Upload className="w-3.5 h-3.5 text-white" />
                       <span>استيراد ملف نصي (.txt / .lrc / .srt)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isOcrBusy}
+                      onClick={() => ocrImportRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
+                      title="استخراج الكلمات أو القصيدة من صورة أو لقطة شاشة"
+                    >
+                      {isOcrBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                      ) : (
+                        <ScanText className="w-3.5 h-3.5 text-white" />
+                      )}
+                      <span>استخراج نص من صورة</span>
                     </button>
                   </div>
                 </div>
@@ -1090,6 +1245,64 @@ export function SubPage({ onClose }: SubPageProps) {
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Smart Lyrics Diacritization & Line-by-Line Translation Bar */}
+                <div className="rounded-xl border border-white/12 bg-[#0c0c0e] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
+                      onClick={() => void handleRunLyricsAssist('diacritize')}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/15 bg-[#111113] hover:bg-white hover:text-black disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                    >
+                      {lyricsAssistBusy === 'diacritize' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>تشكيل النص</span>
+                    </button>
+
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#111113] p-0.5">
+                      <select
+                        value={translateTargetLang}
+                        onChange={(e) =>
+                          setTranslateTargetLang(e.target.value as LyricsTranslateLang)
+                        }
+                        aria-label="لغة ترجمة الأسطر"
+                        className="h-7 rounded-md bg-[#050507] px-2 text-xs text-white focus:outline-none cursor-pointer"
+                      >
+                        <option value="ar">إلى العربية</option>
+                        <option value="en">إلى English</option>
+                        <option value="fr">إلى Français</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
+                        onClick={() => void handleRunLyricsAssist('translate_lyrics')}
+                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-white/10 hover:bg-white hover:text-black disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                      >
+                        {lyricsAssistBusy === 'translate_lyrics' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Languages className="w-3.5 h-3.5" />
+                        )}
+                        <span>ترجمة الأسطر</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {lyricsUndoSnapshot !== null && (
+                    <button
+                      type="button"
+                      onClick={handleUndoLyricsAssist}
+                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-white/15 bg-[#111113] hover:bg-white/10 text-xs font-semibold text-neutral-200 transition-colors cursor-pointer"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      <span>تراجع</span>
+                    </button>
+                  )}
                 </div>
 
                 <textarea

@@ -109,6 +109,13 @@ export const BgRePage = lazyWithRetry(
     })),
   'BgRePage',
 );
+export const AiImagesPage = lazyWithRetry(
+  () =>
+    import('../features/aiImages/AiImagesPage').then((m) => ({
+      default: m.AiImagesPage || m.default,
+    })),
+  'AiImagesPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -270,5 +277,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: BgRePage,
+  },
+  aiImages: {
+    id: 'aiImages',
+    key: 'ai-images-screen',
+    sectionName: 'aiImages',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AiImagesPage,
   },
 };

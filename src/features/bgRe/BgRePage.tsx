@@ -48,6 +48,7 @@ import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { consumePendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
 import { removeImageBackground } from './aiBgEngine';
 import {
@@ -351,6 +352,14 @@ export function BgRePage({ onClose }: BgRePageProps) {
     },
     [loadHtmlImage, t.progress],
   );
+
+  // Consume in-memory handoff from `AI Images` Studio if present
+  useEffect(() => {
+    const handoff = consumePendingBgReHandoff();
+    if (!handoff) return;
+    setMode('single');
+    void loadAndCutImageFile(handoff.file, engine);
+  }, [engine, loadAndCutImageFile]);
 
   const handleTrySample = async (kind: 'portrait' | 'product') => {
     const sample = await createStudioSampleArtwork(kind);

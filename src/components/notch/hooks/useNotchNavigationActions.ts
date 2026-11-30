@@ -83,6 +83,9 @@ export function useNotchNavigationActions({
     isBgReOpen,
     openBgRe,
     closeBgRe,
+    isAiImagesOpen,
+    openAiImages,
+    closeAiImages,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -141,7 +144,9 @@ export function useNotchNavigationActions({
                                 ? "txtToAudio"
                                 : isBgReOpen
                                   ? "bgRe"
-                                  : "home";
+                                  : isAiImagesOpen
+                                    ? "aiImages"
+                                    : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -222,6 +227,9 @@ export function useNotchNavigationActions({
     isBgReOpen,
     openBgRe,
     closeBgRe,
+    isAiImagesOpen,
+    openAiImages,
+    closeAiImages,
   });
 
   const handleModeSelect = (id: Theme) => {

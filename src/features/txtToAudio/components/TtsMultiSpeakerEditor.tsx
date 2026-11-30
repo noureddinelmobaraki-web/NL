@@ -135,7 +135,7 @@ export function TtsMultiSpeakerEditor({
               >
                 {OFFICIAL_TTS_VOICES.map((v) => (
                   <option key={v.name} value={v.name} className="bg-slate-950">
-                    {v.name}
+                    {v.displayLabel || v.name}
                   </option>
                 ))}
               </select>

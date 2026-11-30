@@ -12,6 +12,7 @@ export type TtsVoiceTone = 'all' | 'deep' | 'warm' | 'bright' | 'calm' | 'dramat
 
 export interface TtsVoiceOption {
   name: string;
+  displayLabel?: string;
   tone: Exclude<TtsVoiceTone, 'all'>;
   character: string;
   arNote: string;
@@ -67,6 +68,13 @@ export const XD_MELODIC_STYLE_PROMPT =
   'A mature male vocalist sings slowly and calmly with rich, deeply melodic, Auto-Tuned vocals, using smooth pitch slides, expressive melisma, sustained notes and delicate vocal inflections. Pure melodic singing, never rapping or speaking; unhurried phrasing, soulful emotional delivery, subtle rhythmic breathing and intricate vocal manipulation, with every word sung clearly and beautifully.';
 
 export const OFFICIAL_TTS_VOICES: readonly TtsVoiceOption[] = [
+  {
+    name: 'gulf_arabic_special',
+    displayLabel: 'صوت عربي خليجي خاص',
+    tone: 'warm',
+    character: 'Gulf Arabic Special',
+    arNote: 'نبرة خليجية عربية أصيلة ودافئة',
+  },
   { name: 'Charon', tone: 'deep', character: 'Deep & Resonant', arNote: 'عميق رزين وممتلئ النبرة' },
   { name: 'Orus', tone: 'deep', character: 'Firm & Grounded', arNote: 'ثابت رصين للوثائقيات والسرد' },
   { name: 'Fenrir', tone: 'dramatic', character: 'Bold & Commanding', arNote: 'جهوري قوي للحماسة والعروض' },

@@ -13,7 +13,17 @@ export interface PendingSubHandoff {
   stem: string;
 }
 
+export interface PendingBgReHandoff {
+  file: File;
+}
+
+export interface PendingEditorialCoverHandoff {
+  file: File;
+}
+
 let pendingHandoff: PendingSubHandoff | null = null;
+let pendingBgReHandoff: PendingBgReHandoff | null = null;
+let pendingEditorialCoverHandoff: PendingEditorialCoverHandoff | null = null;
 
 export function setPendingSubHandoff(payload: PendingSubHandoff): void {
   pendingHandoff = payload;
@@ -24,3 +34,24 @@ export function consumePendingSubHandoff(): PendingSubHandoff | null {
   pendingHandoff = null;
   return current;
 }
+
+export function setPendingBgReHandoff(payload: PendingBgReHandoff): void {
+  pendingBgReHandoff = payload;
+}
+
+export function consumePendingBgReHandoff(): PendingBgReHandoff | null {
+  const current = pendingBgReHandoff;
+  pendingBgReHandoff = null;
+  return current;
+}
+
+export function setPendingEditorialCoverHandoff(payload: PendingEditorialCoverHandoff): void {
+  pendingEditorialCoverHandoff = payload;
+}
+
+export function consumePendingEditorialCoverHandoff(): PendingEditorialCoverHandoff | null {
+  const current = pendingEditorialCoverHandoff;
+  pendingEditorialCoverHandoff = null;
+  return current;
+}
+

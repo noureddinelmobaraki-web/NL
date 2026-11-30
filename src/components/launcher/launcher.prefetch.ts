@@ -71,5 +71,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openBgRe':
       void import('../../features/bgRe/BgRePage').catch(() => undefined);
       break;
+    case 'openAiImages':
+      void import('../../features/aiImages/AiImagesPage').catch(() => undefined);
+      break;
   }
 }

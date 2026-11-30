@@ -570,6 +570,9 @@
           window.renderEditorialFrameNow();
         }
       }
+      if (msg.coverBlob && typeof window.uploadEditorialCover === 'function') {
+        window.uploadEditorialCover(msg.coverBlob);
+      }
     } catch (e) {
       console.warn('[NL Editorial Bridge]', e);
     }

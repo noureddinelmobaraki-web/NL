@@ -34,7 +34,8 @@ export type OpenHandler =
   | "openPoetry"
   | "openSub"
   | "openTxtToAudio"
-  | "openBgRe";
+  | "openBgRe"
+  | "openAiImages";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -92,6 +93,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "txtToAudio" });
     case "openBgRe":
       return buildNlUrl({ page: "bgRe" });
+    case "openAiImages":
+      return buildNlUrl({ page: "aiImages" });
   }
 }
 
@@ -320,6 +323,12 @@ export const ROOTS: GraphNode[] = [
             label: "BG RE",
             icon: "lucide:scissors",
             action: { kind: "open", handler: "openBgRe" },
+          },
+          {
+            id: "ai-images",
+            label: "AI Images",
+            icon: "lucide:image-plus",
+            action: { kind: "open", handler: "openAiImages" },
           },
         ],
       },

@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action",
 };
 
 const POEM_AUDIO_CORS = {
@@ -86,6 +86,7 @@ export default {
     }
     if (path === "/health") {
       const geminiKeys = getGeminiApiKeys(env);
+      const nvidiaKeys = getNvidiaApiKeys(env);
       return jsonResponse({
         ok: true,
         btTunnel: true,
@@ -102,6 +103,8 @@ export default {
           hfWriteToken: Boolean(env.HF_WRITE_TOKEN),
           workersAi: Boolean(env.AI),
           groq: Boolean(env.GROQ_API_KEY || env.GROQ_API_KEYS),
+          nvidia: nvidiaKeys.length > 0,
+          nvidiaKeyCount: nvidiaKeys.length,
           gemini: geminiKeys.length > 0,
           geminiKeyCount: geminiKeys.length,
           portraitsR2: Boolean(env.PORTRAITS_BUCKET),
@@ -270,6 +273,36 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioTtsSynthesize(request, env);
+      }
+      if (path === "/studio/image") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImageGenerate(request, env);
+      }
+      if (path === "/studio/vision") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVisionPrompt(request, env);
+      }
+      if (path === "/studio/3d") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudio3dGenerate(request, env);
+      }
+      if (path === "/studio/ocr") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioOcrExtract(request, env);
+      }
+      if (path === "/studio/text-assist") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioTextAssist(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -11601,6 +11634,7 @@ const STUDIO_TTS_OFFICIAL_VOICES = new Set([
   "Enceladus", "Iapetus", "Umbriel", "Algieba", "Despina", "Erinome", "Algenib", "Rasalgethi",
   "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima", "Achird",
   "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
+  "gulf_arabic_special",
 ]);
 const STUDIO_TTS_CUSTOM_VOICE_RE = /^voice_[a-zA-Z0-9_-]{3,80}$/;
 const STUDIO_TTS_MAX_CHARS = 2400;
@@ -11610,13 +11644,60 @@ const STUDIO_TTS_MAX_SPEAKERS = 4;
 const STUDIO_VOICE_SAMPLE_PHRASE =
   "مرحباً، هذا نموذج تجريبي لصوتي، يمكنك استخدامي في مشاريعك الصوتية.";
 
+async function callGroqGulfArabicTts(env, textInput) {
+  const groqKeys = getGroqApiKeys(env);
+  if (groqKeys.length === 0) return null;
+  const cleanText = String(textInput || "").trim();
+  if (!cleanText) return null;
+
+  const startIdx = studioGroqKeyCursor % groqKeys.length;
+  studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+
+  for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+    const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "canopylabs/orpheus-arabic-saudi",
+          voice: "sultan",
+          input: cleanText,
+          response_format: "wav",
+        }),
+      });
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.byteLength > 500) {
+          return { bytes, model: "gulf_arabic_special" };
+        }
+      }
+      const status = res.status;
+      try {
+        await res.body?.cancel();
+      } catch {}
+      if (status === 429 || status >= 500) {
+        continue;
+      }
+      break;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const rawVoice = String(reqUrl.searchParams.get("voice") || "").trim();
   if (!STUDIO_TTS_OFFICIAL_VOICES.has(rawVoice)) {
     return jsonResponse(
       {
         error: "invalid_voice",
-        detail: "Voice must be one of the 30 official studio voices.",
+        detail: "Voice must be one of the official studio voices.",
       },
       400,
       0,
@@ -11729,21 +11810,33 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
     // Continue to first-ever generation
   }
 
-  // 4. First-ever miss: generate crisp 2.5s preview phrase using gemini-3.8-flash-lite-tts (fallback gemini-3.8-flash-tts)
+  // 4. First-ever miss: generate crisp 2.5s preview phrase
   const sampleModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
   try {
-    const { bytes, model: usedModel } = await callGeminiTtsWithFailover(
-      env,
-      (activeModel) =>
-        buildStudioTtsRequestPayload({
-          model: activeModel,
-          mode: "single",
-          voice,
-          style: "Clear, warm, natural studio voice preview with balanced pacing.",
-          text: STUDIO_VOICE_SAMPLE_PHRASE,
-        }),
-      sampleModels,
-    );
+    let generated = null;
+    if (voice === "gulf_arabic_special") {
+      generated = await callGroqGulfArabicTts(env, STUDIO_VOICE_SAMPLE_PHRASE);
+    }
+    if (!generated) {
+      const fallbackVoice = voice === "gulf_arabic_special" ? "Charon" : voice;
+      const fallbackStyle =
+        voice === "gulf_arabic_special"
+          ? "Speak in a warm, authentic Saudi Gulf Arabic accent with clear studio articulation."
+          : "Clear, warm, natural studio voice preview with balanced pacing.";
+      generated = await callGeminiTtsWithFailover(
+        env,
+        (activeModel) =>
+          buildStudioTtsRequestPayload({
+            model: activeModel,
+            mode: "single",
+            voice: fallbackVoice,
+            style: fallbackStyle,
+            text: STUDIO_VOICE_SAMPLE_PHRASE,
+          }),
+        sampleModels,
+      );
+    }
+    const { bytes, model: usedModel } = generated;
 
     const headers = buildSampleHeaders("MISS-GENERATED", bytes.byteLength, usedModel);
 
@@ -11803,6 +11896,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
 function sanitizeStudioVoiceName(rawVoice) {
   if (typeof rawVoice !== "string") return "Charon";
   const trimmed = rawVoice.trim();
+  if (trimmed === "gulf_arabic_special") return "Charon";
   if (STUDIO_TTS_OFFICIAL_VOICES.has(trimmed)) return trimmed;
   if (STUDIO_TTS_CUSTOM_VOICE_RE.test(trimmed)) return trimmed;
   return "Charon";
@@ -11816,7 +11910,12 @@ function sanitizeStudioStylePrompt(rawStyle) {
 export function buildStudioTtsRequestPayload({ model, mode, voice, style, text, speakers, turns }) {
   const safeModel = POEM_AUDIO_MODELS.includes(model) ? model : "gemini-3.8-flash-tts";
   const safeMode = mode === "multi" ? "multi" : "single";
-  const cleanGlobalStyle = sanitizeStudioStylePrompt(style);
+  const isGulfSpecial = typeof voice === "string" && voice.trim() === "gulf_arabic_special";
+  const baseStyle = sanitizeStudioStylePrompt(style);
+  const cleanGlobalStyle =
+    isGulfSpecial && !baseStyle
+      ? "Speak in a warm, authentic Gulf / Saudi Arabic accent with natural pacing."
+      : baseStyle;
 
   if (safeMode === "multi") {
     const cleanSpeakers = Array.isArray(speakers)
@@ -11962,6 +12061,23 @@ async function handleStudioTtsSynthesize(request, env) {
     );
   }
 
+  // If single-speaker Gulf/Saudi Arabic special voice is selected, try Groq Orpheus first, then fall back to primary TTS pool
+  if (mode === "single" && typeof body.voice === "string" && body.voice.trim() === "gulf_arabic_special") {
+    const groqResult = await callGroqGulfArabicTts(env, body.text);
+    if (groqResult && groqResult.bytes) {
+      return new Response(groqResult.bytes, {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "audio/wav",
+          "Content-Length": String(groqResult.bytes.byteLength),
+          "Cache-Control": "no-store",
+          "X-TTS-Model": groqResult.model,
+        },
+      });
+    }
+  }
+
   const orderedModels = [
     requestedModel,
     ...POEM_AUDIO_MODELS.filter((m) => m !== requestedModel),
@@ -12005,6 +12121,1402 @@ async function handleStudioTtsSynthesize(request, env) {
     );
   }
 }
+
+/* ---------------- Stateless Studio Text-Assist, Vision, 3D & OCR Proxies ---------------- */
+/* Zero persistence: NEVER saves user prompts, photos, texts, images, or 3D GLBs to R2, HF, KV, or Supabase. */
+
+let studioNvidiaKeyCursor = 0;
+
+function getNvidiaApiKeys(env) {
+  const keys = [];
+  if (env && typeof env.NVIDIA_API_KEY === "string" && env.NVIDIA_API_KEY.trim()) {
+    keys.push(env.NVIDIA_API_KEY.trim());
+  }
+  if (env && typeof env.NVIDIA_API_KEYS === "string" && env.NVIDIA_API_KEYS.trim()) {
+    for (const part of env.NVIDIA_API_KEYS.split(",")) {
+      const trimmed = part.trim();
+      if (trimmed && !keys.includes(trimmed)) {
+        keys.push(trimmed);
+      }
+    }
+  }
+  return keys;
+}
+
+const STUDIO_TEXT_ASSIST_ACTIONS = new Set([
+  "diacritize",
+  "auto_tags",
+  "invent_style",
+  "enhance_image_prompt",
+  "translate_lyrics",
+]);
+
+const STUDIO_GROQ_ASSIST_MODELS = [
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-120b",
+  "llama-3.3-70b-versatile",
+];
+
+const STUDIO_NVIDIA_ASSIST_MODELS = [
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3.1-pro",
+  "minimaxai/minimax-m3.1-flash",
+];
+
+function stripMarkdownFences(rawText) {
+  let text = String(rawText || "").trim();
+  text = text.replace(/^```(?:json|text|markdown)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  return text;
+}
+
+function extractFirstJsonObject(rawText) {
+  const cleaned = stripMarkdownFences(rawText);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("invalid_json_object");
+  }
+}
+
+async function runNvidiaChatCompletionWithFailover(
+  env,
+  messages,
+  modelsList = STUDIO_NVIDIA_ASSIST_MODELS,
+  expectJson = false,
+  maxTokens = 2048,
+) {
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  if (nvidiaKeys.length === 0) {
+    throw new Error("nvidia_key_unconfigured");
+  }
+
+  let lastErr = null;
+  const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+  studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+
+  for (const model of modelsList) {
+    let tryNextModel = false;
+    for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+      const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+      try {
+        const payload = {
+          model,
+          messages,
+          temperature: 0.3,
+          max_tokens: maxTokens,
+        };
+        if (expectJson) {
+          payload.response_format = { type: "json_object" };
+        }
+
+        const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          const content = String(data?.choices?.[0]?.message?.content || "").trim();
+          if (content) {
+            return { content: stripMarkdownFences(content), engine: "deep" };
+          }
+        }
+
+        const status = res.status;
+        lastErr = `HTTP ${status}`;
+        try {
+          await res.body?.cancel();
+        } catch {}
+
+        if (status === 400 || status === 404 || status === 422) {
+          // If response_format json_object was rejected by a model, retry once without response_format
+          if (expectJson) {
+            try {
+              const retryRes = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${apiKey}`,
+                  "Content-Type": "application/json",
+                  Accept: "application/json",
+                },
+                body: JSON.stringify({
+                  model,
+                  messages,
+                  temperature: 0.3,
+                  max_tokens: maxTokens,
+                }),
+              });
+              if (retryRes.ok) {
+                const retryData = await retryRes.json();
+                const retryContent = String(retryData?.choices?.[0]?.message?.content || "").trim();
+                if (retryContent) {
+                  return { content: stripMarkdownFences(retryContent), engine: "deep" };
+                }
+              }
+            } catch {}
+          }
+          tryNextModel = true;
+          break;
+        }
+        if (status === 429 || status >= 500) {
+          tryNextModel = true;
+          continue;
+        }
+        break;
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        tryNextModel = true;
+      }
+    }
+    if (!tryNextModel) break;
+  }
+
+  throw new Error(lastErr || "deep_text_engine_failed");
+}
+
+async function runDualProviderTextAssist(
+  env,
+  systemPrompt,
+  userPrompt,
+  expectJson = false,
+  quality = "fast",
+) {
+  const groqKeys = getGroqApiKeys(env);
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  let lastErr = null;
+
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+
+  // When quality === "deep" and NVIDIA is configured, try NVIDIA flagship models first
+  if (quality === "deep" && nvidiaKeys.length > 0) {
+    try {
+      return await runNvidiaChatCompletionWithFailover(
+        env,
+        messages,
+        STUDIO_NVIDIA_ASSIST_MODELS,
+        expectJson,
+        2400,
+      );
+    } catch (err) {
+      lastErr = String((err && err.message) || err);
+    }
+  }
+
+  // Fast Primary: Groq (qwen/qwen3.8-27b -> openai/gpt-oss-120b -> llama-3.3-70b-versatile)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+
+    for (const model of STUDIO_GROQ_ASSIST_MODELS) {
+      let tryNextModel = false;
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+        try {
+          const payload = {
+            model,
+            messages,
+            temperature: 0.35,
+            max_tokens: 2048,
+          };
+          if (expectJson) {
+            payload.response_format = { type: "json_object" };
+          }
+
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+          });
+
+          if (res.ok) {
+            const data = await res.json();
+            const content = String(data?.choices?.[0]?.message?.content || "").trim();
+            if (content) {
+              return { content: stripMarkdownFences(content), engine: "primary" };
+            }
+          }
+
+          const status = res.status;
+          lastErr = `HTTP ${status}`;
+          try {
+            await res.body?.cancel();
+          } catch {}
+
+          if (status === 400 || status === 404 || status === 422) {
+            tryNextModel = true;
+            break;
+          }
+          if (status === 429 || status >= 500) {
+            tryNextModel = true;
+            continue;
+          }
+          break;
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          tryNextModel = true;
+        }
+      }
+      if (!tryNextModel) break;
+    }
+  }
+
+  // Automatic Failover to NVIDIA 1T / Long-Context Models (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> minimax-m3.1-flash)
+  if (nvidiaKeys.length > 0) {
+    try {
+      return await runNvidiaChatCompletionWithFailover(
+        env,
+        messages,
+        STUDIO_NVIDIA_ASSIST_MODELS,
+        expectJson,
+        2400,
+      );
+    } catch (err) {
+      lastErr = String((err && err.message) || err);
+    }
+  }
+
+  // Final Fallback to Cloudflare Workers AI text generation if available
+  if (env && env.AI && typeof env.AI.run === "function") {
+    try {
+      const cfRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        messages,
+        max_tokens: 1800,
+      });
+      const content = String(cfRes?.response || "").trim();
+      if (content) {
+        return { content: stripMarkdownFences(content), engine: "fallback" };
+      }
+    } catch (err) {
+      lastErr = String((err && err.message) || err);
+    }
+  }
+
+  throw new Error(lastErr || "text_assist_unavailable");
+}
+
+function buildTextAssistPrompts(action, text, targetLang) {
+  switch (action) {
+    case "diacritize":
+      return {
+        expectJson: false,
+        systemPrompt:
+          "You are an expert classical and modern standard Arabic linguist. Add accurate, full Arabic diacritics (التشكيل الكامل والدقيق حسب السياق والإعراب) to the user's Arabic text so it is pronounced flawlessly by a text-to-speech engine. Preserve all line breaks, punctuation, and any existing bracketed tags like [pause] or [whispering] untouched. Return ONLY the diacritized text with zero commentary.",
+        userPrompt: text,
+      };
+    case "auto_tags":
+      return {
+        expectJson: false,
+        systemPrompt:
+          "You are a professional voice director. Insert natural, context-appropriate expressive acoustic tags from this exact supported set: [sigh], [laughing], [chuckle], [gasp], [whispering], [excited], [serious], [sad], [slowly], [fast], [pause], [short pause], [long pause], [clears throat], [breathing] into the user's script at natural emotional turning points. Do NOT alter or delete any of the user's words. Return ONLY the tagged script with zero extra explanation.",
+        userPrompt: text,
+      };
+    case "invent_style":
+      return {
+        expectJson: true,
+        systemPrompt:
+          'You are a creative audio director. Analyze the mood, genre, and rhythm of the user\'s script, then invent a rich bespoke vocal style direction (in Arabic or English), weave expressive acoustic tags ([pause], [short pause], [long pause], [whispering], [sigh], [excited], [serious], [sad], [slowly]) into the script, and recommend the best matching voice from: ["Charon", "Kore", "Fenrir", "Aoede", "Orus", "Leda", "Zephyr", "Callirrhoe", "Schedar", "Sulafat", "gulf_arabic_special"]. Return strict JSON ONLY with keys: {"stylePrompt": string, "taggedText": string, "suggestedVoice": string}.',
+        userPrompt: text,
+      };
+    case "enhance_image_prompt":
+      return {
+        expectJson: false,
+        systemPrompt:
+          "You are an elite visual director and cinematographer. Translate and expand the user's Arabic or short image prompt into a vivid, detailed English visual prompt optimized for high-end studio image generation (specifying lighting, composition, lens depth, texture, atmosphere, and color grading while remaining faithful to the user's subject). Return ONLY the final English prompt with no quotes or preamble.",
+        userPrompt: text,
+      };
+    case "translate_lyrics": {
+      const langMap = {
+        ar: "Arabic (العربية)",
+        en: "English",
+        fr: "French (Français)",
+      };
+      const targetLabel = langMap[targetLang] || "Arabic (العربية)";
+      return {
+        expectJson: false,
+        systemPrompt: `You are a poetic subtitle and lyric translator. Translate the user's lyrics line-by-line into ${targetLabel}. CRITICAL: You MUST preserve the exact line count and line-by-line correspondence (1 input line = 1 output line). Return ONLY the translated lines with no numbering or commentary.`,
+        userPrompt: text,
+      };
+    }
+    default:
+      return {
+        expectJson: false,
+        systemPrompt: "Return the user's text clearly.",
+        userPrompt: text,
+      };
+  }
+}
+
+async function handleStudioTextAssist(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const action = String(body?.action || "").trim();
+  if (!STUDIO_TEXT_ASSIST_ACTIONS.has(action)) {
+    return jsonResponse({ error: "invalid_action" }, 400, 0);
+  }
+
+  const rawText = String(body?.text || "").replace(/\r\n?/g, "\n").trim();
+  if (!rawText) {
+    return jsonResponse({ error: "empty_text" }, 400, 0);
+  }
+  if (rawText.length > 12000) {
+    return jsonResponse({ error: "text_too_long", maxChars: 12000 }, 413, 0);
+  }
+
+  const rawTargetLang = String(body?.targetLang || "ar").trim().toLowerCase();
+  const targetLang = ["ar", "en", "fr"].includes(rawTargetLang) ? rawTargetLang : "ar";
+  const quality = String(body?.quality || "fast").trim().toLowerCase() === "deep" ? "deep" : "fast";
+
+  const { systemPrompt, userPrompt, expectJson } = buildTextAssistPrompts(
+    action,
+    rawText,
+    targetLang,
+  );
+
+  try {
+    const { content } = await runDualProviderTextAssist(
+      env,
+      systemPrompt,
+      userPrompt,
+      expectJson,
+      quality,
+    );
+
+    let responsePayload = {
+      ok: true,
+      action,
+      text: content,
+    };
+
+    if (action === "invent_style") {
+      try {
+        const parsed = extractFirstJsonObject(content);
+        responsePayload = {
+          ok: true,
+          action,
+          stylePrompt: String(parsed?.stylePrompt || "").trim(),
+          taggedText: String(parsed?.taggedText || rawText).trim(),
+          suggestedVoice: String(parsed?.suggestedVoice || "Charon").trim(),
+          text: String(parsed?.taggedText || rawText).trim(),
+        };
+      } catch {
+        responsePayload = {
+          ok: true,
+          action,
+          stylePrompt:
+            "إلقاء درامي سينمائي عميق، بنبرة دافئة وإيقاع متزن مع وقفات تعبيرية مدروسة.",
+          taggedText: content || rawText,
+          suggestedVoice: "Charon",
+          text: content || rawText,
+        };
+      }
+    }
+
+    return new Response(JSON.stringify(responsePayload), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Studio-Assist-Action": action,
+      },
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        error: "text_assist_failed",
+        detail: sanitizeErrorSnippet((err && err.message) || err) || "assist_unavailable",
+      },
+      502,
+      0,
+    );
+  }
+}
+
+/* ---------------- Stateless Image-to-Prompt Reverse Engineering (POST /studio/vision) ---------------- */
+
+const STUDIO_VISION_MODELS = [
+  "mistralai/mistral-large-4-1t-a52b",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+];
+
+async function handleStudioVisionPrompt(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const rawBase64 = String(body?.imageBase64 || "")
+    .trim()
+    .replace(/^data:[^;]+;base64,/, "")
+    .replace(/\s+/g, "");
+  if (!rawBase64 || rawBase64.length < 64) {
+    return jsonResponse({ error: "missing_image" }, 400, 0);
+  }
+
+  const rawMime = String(body?.mimeType || "image/jpeg").trim().toLowerCase();
+  const mimeType = ["image/jpeg", "image/png", "image/webp"].includes(rawMime)
+    ? rawMime
+    : "image/jpeg";
+  const detailLevel =
+    String(body?.detailLevel || "cinema_pro").trim() === "concise"
+      ? "concise"
+      : "cinema_pro";
+
+  const systemInstruction =
+    detailLevel === "concise"
+      ? 'You are an expert visual analyst. Reverse-engineer the uploaded image into a clean, concise image generation prompt. Return strict JSON ONLY with keys: {"englishPrompt": string, "arabicSummary": string, "negativePrompt": string, "suggestedAspect": "1:1" | "16:9" | "9:16" | "4:3" | "3:4", "styleTags": string[]}.'
+      : 'You are a master cinematographer and visual prompt engineer. Analyze the uploaded image in deep detail (subject, composition, camera lens & focal length, lighting rig, color grading, surface textures, and atmosphere) so it can be recreated at studio quality. Return strict JSON ONLY with keys: {"englishPrompt": string, "arabicSummary": string, "negativePrompt": string, "suggestedAspect": "1:1" | "16:9" | "9:16" | "4:3" | "3:4", "styleTags": string[]}.';
+
+  const messages = [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: systemInstruction },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${mimeType};base64,${rawBase64}`,
+          },
+        },
+      ],
+    },
+  ];
+
+  try {
+    const { content } = await runNvidiaChatCompletionWithFailover(
+      env,
+      messages,
+      STUDIO_VISION_MODELS,
+      true,
+      1600,
+    );
+
+    let parsed;
+    try {
+      parsed = extractFirstJsonObject(content);
+    } catch {
+      parsed = {
+        englishPrompt: content,
+        arabicSummary: "تحليل بصري شامل للصورة المرفوعة مع تفاصيل الإضاءة والتكوين.",
+        negativePrompt: "blurry, low quality, watermark, distorted",
+        suggestedAspect: "1:1",
+        styleTags: ["واقعي سينمائي"],
+      };
+    }
+
+    const validAspects = ["1:1", "16:9", "9:16", "4:3", "3:4"];
+    const suggestedAspect = validAspects.includes(String(parsed?.suggestedAspect))
+      ? String(parsed.suggestedAspect)
+      : "1:1";
+
+    const payload = {
+      ok: true,
+      englishPrompt: String(parsed?.englishPrompt || content || "").trim(),
+      arabicSummary: String(parsed?.arabicSummary || "").trim(),
+      negativePrompt: String(
+        parsed?.negativePrompt || "blurry, low quality, distorted, watermark",
+      ).trim(),
+      suggestedAspect,
+      styleTags: Array.isArray(parsed?.styleTags)
+        ? parsed.styleTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 8)
+        : [],
+    };
+
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        error: "vision_analysis_failed",
+        detail: sanitizeErrorSnippet((err && err.message) || err) || "vision_unavailable",
+      },
+      502,
+      0,
+    );
+  }
+}
+
+/* ---------------- Stateless Document & Image OCR Proxy (POST /studio/ocr) ---------------- */
+
+async function handleStudioOcrExtract(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const rawBase64 = String(body?.imageBase64 || "")
+    .trim()
+    .replace(/^data:[^;]+;base64,/, "")
+    .replace(/\s+/g, "");
+  if (!rawBase64 || rawBase64.length < 64) {
+    return jsonResponse({ error: "missing_image" }, 400, 0);
+  }
+
+  const rawMime = String(body?.mimeType || "image/jpeg").trim().toLowerCase();
+  const mimeType = ["image/jpeg", "image/png", "image/webp"].includes(rawMime)
+    ? rawMime
+    : "image/jpeg";
+
+  const rawMode = String(body?.mode || "clean_text").trim();
+  const mode = ["clean_text", "diacritized_ar", "markdown_tables"].includes(rawMode)
+    ? rawMode
+    : "clean_text";
+
+  let instruction =
+    "Extract all visible text from this image accurately, preserving original line breaks and paragraph order. Return ONLY the extracted text with zero commentary.";
+  let modelsOrder = [
+    "mistralai/mistral-large-4-1t-a52b",
+    "nvidia/nemotron-3.5-parse",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  ];
+
+  if (mode === "diacritized_ar") {
+    instruction =
+      "Extract all Arabic and multilingual text from this image accurately, and apply full, grammatically accurate Arabic diacritics (التشكيل الكامل والدقيق) to all Arabic words while preserving exact line breaks. Return ONLY the extracted diacritized text with zero commentary.";
+    modelsOrder = [
+      "mistralai/mistral-large-4-1t-a52b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia/nemotron-3.5-parse",
+    ];
+  } else if (mode === "markdown_tables") {
+    instruction =
+      "Extract all text, structured layouts, and tables from this document image into clean Markdown format. Return ONLY the extracted Markdown content.";
+    modelsOrder = [
+      "nvidia/nemotron-3.5-parse",
+      "mistralai/mistral-large-4-1t-a52b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    ];
+  }
+
+  const messages = [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: instruction },
+        {
+          type: "image_url",
+          image_url: {
+            url: `data:${mimeType};base64,${rawBase64}`,
+          },
+        },
+      ],
+    },
+  ];
+
+  try {
+    const { content } = await runNvidiaChatCompletionWithFailover(
+      env,
+      messages,
+      modelsOrder,
+      false,
+      3000,
+    );
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        mode,
+        text: content.trim(),
+      }),
+      {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  } catch (err) {
+    return jsonResponse(
+      {
+        error: "ocr_extraction_failed",
+        detail: sanitizeErrorSnippet((err && err.message) || err) || "ocr_unavailable",
+      },
+      502,
+      0,
+    );
+  }
+}
+
+/* ---------------- Stateless Text-to-3D GLB Studio Proxy (POST /studio/3d) ---------------- */
+
+async function handleStudio3dGenerate(request, env) {
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  if (nvidiaKeys.length === 0) {
+    return jsonResponse(
+      {
+        error: "3d_engine_unavailable",
+        detail: "3D generation service is not configured.",
+      },
+      503,
+      0,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const rawPrompt = String(body?.prompt || "").trim();
+  if (!rawPrompt) {
+    return jsonResponse({ error: "empty_prompt" }, 400, 0);
+  }
+  if (rawPrompt.length > 2000) {
+    return jsonResponse({ error: "prompt_too_long", maxChars: 2000 }, 413, 0);
+  }
+
+  let effectivePrompt = rawPrompt;
+  const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
+  if (hasArabicChars || body?.enhancePrompt) {
+    try {
+      const enhanced = await runDualProviderTextAssist(
+        env,
+        "You are a 3D asset technical director. Translate and expand the user's description into a clear, concise English 3D object prompt specifying geometry, materials, and clean isolated object framing suitable for 3D mesh generation. Return ONLY the English prompt.",
+        rawPrompt,
+        false,
+        "fast",
+      );
+      if (enhanced && enhanced.content && enhanced.content.length > 4) {
+        effectivePrompt = enhanced.content.slice(0, 900);
+      }
+    } catch {
+      // Proceed with original prompt
+    }
+  }
+
+  const safeSeed =
+    body?.seed !== undefined && body?.seed !== null && body?.seed !== "" && Number.isFinite(Number(body.seed))
+      ? Math.max(0, Math.floor(Number(body.seed)))
+      : 0;
+  const slCfg = Number(body?.sl_cfg_scale);
+  const ssCfg = Number(body?.ss_cfg_scale);
+
+  const payload = {
+    prompt: effectivePrompt,
+    seed: safeSeed,
+    ...(Number.isFinite(slCfg) && slCfg > 0
+      ? { slat_cfg_scale: Math.max(1, Math.min(15, slCfg)) }
+      : {}),
+    ...(Number.isFinite(ssCfg) && ssCfg > 0
+      ? { ss_cfg_scale: Math.max(1, Math.min(15, ssCfg)) }
+      : {}),
+  };
+
+  const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+  studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+
+  let lastError = null;
+  for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+    const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+    try {
+      const res = await fetch("https://ai.api.nvidia.com/v1/genai/microsoft/trellis", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const ct = (res.headers.get("Content-Type") || "").toLowerCase();
+        let glbBytes = null;
+        if (ct.includes("application/json")) {
+          const data = await res.json();
+          const b64 =
+            data?.artifacts?.[0]?.base64 ||
+            data?.model ||
+            data?.glb ||
+            data?.data?.[0]?.b64_json ||
+            "";
+          if (typeof b64 === "string" && b64.length > 64) {
+            glbBytes = decodeBase64ToBytes(b64);
+          }
+        } else {
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength > 64) {
+            glbBytes = new Uint8Array(buf);
+          }
+        }
+
+        if (glbBytes && glbBytes.byteLength > 64) {
+          return new Response(glbBytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "model/gltf-binary",
+              "Content-Disposition": 'attachment; filename="nl-3d-model.glb"',
+              "Content-Length": String(glbBytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Image-Seed": String(safeSeed),
+            },
+          });
+        }
+      }
+
+      const status = res.status;
+      lastError = `HTTP ${status}`;
+      try {
+        await res.body?.cancel();
+      } catch {}
+      if (status === 429 || status >= 500) {
+        continue;
+      }
+      break;
+    } catch (err) {
+      lastError = String((err && err.message) || err);
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "3d_generation_failed",
+      detail: sanitizeErrorSnippet(lastError) || "Failed to generate 3D model.",
+    },
+    502,
+    0,
+  );
+}
+
+/* ---------------- Stateless Dual-Cloud Multi-Tier Image Studio Proxy (POST /studio/image) ---------------- */
+/* Zero persistence: NEVER writes prompts, reference images, or generated images to R2, HF, KV, or Cache API. */
+
+const STUDIO_TEXT_TO_IMAGE_LADDER = [
+  {
+    id: "nextgen_ultra",
+    provider: "nvidia",
+    endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.3-image-klein",
+    defaultSteps: 32,
+    maxSteps: 50,
+    supportsSamples: true,
+    supportsCfg: true,
+  },
+  {
+    id: "cinematic_pro",
+    provider: "nvidia",
+    endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev",
+    defaultSteps: 30,
+    maxSteps: 50,
+    supportsSamples: false,
+    supportsCfg: true,
+  },
+  {
+    id: "photoreal_alt",
+    provider: "workers_ai",
+    model: "@cf/black-forest-labs/flux-2-dev",
+    defaultSteps: 24,
+    maxSteps: 40,
+    supportsRefs: true,
+  },
+  {
+    id: "design_covers",
+    provider: "workers_ai",
+    model: "@cf/leonardo/lucid-origin",
+    defaultSteps: 22,
+    maxSteps: 36,
+    supportsRefs: false,
+  },
+  {
+    id: "creative_art",
+    provider: "workers_ai",
+    model: "@cf/leonardo/phoenix-1.0",
+    defaultSteps: 20,
+    maxSteps: 36,
+    supportsRefs: false,
+  },
+  {
+    id: "fast_nextgen",
+    provider: "dual_fast",
+    endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b",
+    fallbackModel: "@cf/black-forest-labs/flux-2-klein-4b",
+    defaultSteps: 12,
+    maxSteps: 28,
+    supportsCfg: true,
+  },
+  {
+    id: "instant",
+    provider: "dual_instant",
+    endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell",
+    fallbackModel: "@cf/black-forest-labs/flux-1-schnell",
+    defaultSteps: 4,
+    maxSteps: 8,
+    supportsCfg: false,
+  },
+];
+
+const STUDIO_IMAGE_EDIT_LADDER = [
+  {
+    id: "edit_multi_ultra",
+    model: "@cf/black-forest-labs/flux-2-dev",
+    defaultSteps: 24,
+    maxSteps: 40,
+  },
+  {
+    id: "edit_smart_balanced",
+    model: "@cf/black-forest-labs/flux-2-klein-9b",
+    defaultSteps: 16,
+    maxSteps: 28,
+  },
+  {
+    id: "edit_fast",
+    model: "@cf/black-forest-labs/flux-2-klein-4b",
+    defaultSteps: 10,
+    maxSteps: 20,
+  },
+];
+
+const LEGACY_TIER_ALIAS_MAP = {
+  ultra_realistic: "nextgen_ultra",
+  smart_edit: "edit_smart_balanced",
+  fast_edit: "fast_nextgen",
+};
+
+function clampAndSnapImageDimensions(rawW, rawH) {
+  let w = Number(rawW);
+  let h = Number(rawH);
+  if (!Number.isFinite(w)) w = 1024;
+  if (!Number.isFinite(h)) h = 1024;
+
+  w = Math.max(512, Math.min(1568, Math.round(w / 16) * 16));
+  h = Math.max(512, Math.min(1568, Math.round(h / 16) * 16));
+
+  const maxPixels = 1062400;
+  if (w * h > maxPixels) {
+    const scale = Math.sqrt(maxPixels / (w * h));
+    w = Math.max(512, Math.floor((w * scale) / 16) * 16);
+    h = Math.max(512, Math.floor((h * scale) / 16) * 16);
+  }
+  return { width: w, height: h };
+}
+
+async function normalizeWorkersAiImageOutput(aiResult) {
+  if (!aiResult) return null;
+
+  if (typeof aiResult.image === "string" && aiResult.image.length > 64) {
+    return decodeBase64ToBytes(aiResult.image);
+  }
+  if (Array.isArray(aiResult.images) && typeof aiResult.images[0] === "string") {
+    return decodeBase64ToBytes(aiResult.images[0]);
+  }
+  if (aiResult instanceof Uint8Array) {
+    return aiResult.byteLength > 64 ? aiResult : null;
+  }
+  if (aiResult instanceof ArrayBuffer) {
+    return aiResult.byteLength > 64 ? new Uint8Array(aiResult) : null;
+  }
+  if (typeof ReadableStream !== "undefined" && aiResult instanceof ReadableStream) {
+    const resp = new Response(aiResult);
+    const buf = await resp.arrayBuffer();
+    return buf.byteLength > 64 ? new Uint8Array(buf) : null;
+  }
+  if (aiResult && typeof aiResult.arrayBuffer === "function") {
+    const buf = await aiResult.arrayBuffer();
+    return buf.byteLength > 64 ? new Uint8Array(buf) : null;
+  }
+  return null;
+}
+
+function detectImageMimeFromBytes(bytes) {
+  if (!bytes || bytes.byteLength < 4) return "image/png";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46
+  ) {
+    return "image/webp";
+  }
+  return "image/png";
+}
+
+async function callNvidiaImageEndpoint(
+  env,
+  endpointUrl,
+  { prompt, width, height, steps, cfgScale, seed, includeSamples },
+) {
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  if (nvidiaKeys.length === 0) return null;
+
+  const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+  studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+
+  const cleanPrompt = String(prompt || "").slice(0, 2000);
+  const payload = {
+    prompt: cleanPrompt,
+    width,
+    height,
+    steps,
+    seed: Number.isFinite(seed) && seed >= 0 ? Math.floor(seed) : 0,
+  };
+  if (includeSamples) {
+    payload.samples = 1;
+  }
+  if (Number.isFinite(cfgScale)) {
+    payload.cfg_scale = Math.max(1.1, Math.min(20, Number(cfgScale)));
+  }
+
+  for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+    const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+    try {
+      const res = await fetch(endpointUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const artifact = data?.artifacts?.[0] || data?.data?.[0] || data;
+        const b64 = artifact?.base64 || artifact?.b64_json || data?.image || "";
+        if (typeof b64 === "string" && b64.length > 64) {
+          const bytes = decodeBase64ToBytes(b64);
+          const resolvedSeed =
+            artifact?.seed !== undefined && artifact?.seed !== null
+              ? Number(artifact.seed)
+              : payload.seed;
+          return { bytes, seed: resolvedSeed };
+        }
+      }
+
+      const status = res.status;
+      try {
+        await res.body?.cancel();
+      } catch {}
+      if (status === 429 || status >= 500) {
+        continue;
+      }
+      break;
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
+async function callWorkersAiImageModel(
+  env,
+  modelName,
+  { prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List },
+) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") return null;
+
+  // Workers AI dimensions snap cleanly to 64px multiples within 512..1536
+  const cfW = Math.max(512, Math.min(1536, Math.round(width / 64) * 64));
+  const cfH = Math.max(512, Math.min(1536, Math.round(height / 64) * 64));
+
+  const aiPayload = {
+    prompt: String(prompt || "").slice(0, 2000),
+    width: cfW,
+    height: cfH,
+    steps,
+    num_steps: steps,
+    guidance: Math.max(1.1, Math.min(15, Number(guidance) || 3.5)),
+  };
+  if (negativePrompt) {
+    aiPayload.negative_prompt = String(negativePrompt).slice(0, 500);
+  }
+  if (Number.isFinite(seed) && seed > 0) {
+    aiPayload.seed = Math.floor(seed);
+  }
+  if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
+    aiPayload.image_b64 = referenceBase64List[0];
+    if (referenceBase64List.length > 1) {
+      aiPayload.images = referenceBase64List;
+    }
+  }
+
+  const aiResult = await env.AI.run(modelName, aiPayload);
+  const bytes = await normalizeWorkersAiImageOutput(aiResult);
+  if (bytes && bytes.byteLength > 100) {
+    return {
+      bytes,
+      seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+    };
+  }
+  return null;
+}
+
+async function handleStudioImageGenerate(request, env) {
+  const hasWorkersAi = Boolean(env && env.AI && typeof env.AI.run === "function");
+  const hasNvidia = getNvidiaApiKeys(env).length > 0;
+
+  if (!hasWorkersAi && !hasNvidia) {
+    return jsonResponse(
+      {
+        error: "image_engine_unavailable",
+        detail: "Image generation bindings are not configured.",
+      },
+      503,
+      0,
+    );
+  }
+
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  let rawPrompt = "";
+  let rawNegativePrompt = "";
+  let requestedTier = "nextgen_ultra";
+  let rawWidth = 1024;
+  let rawHeight = 1024;
+  let steps = null;
+  let guidance = 3.5;
+  let seed = null;
+  let enhancePrompt = false;
+  const referenceBase64List = [];
+
+  if (ct.includes("multipart/form-data")) {
+    let formData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return jsonResponse({ error: "invalid_form_data" }, 400, 0);
+    }
+    rawPrompt = String(formData.get("prompt") || "").trim();
+    rawNegativePrompt = String(formData.get("negativePrompt") || "").trim();
+    requestedTier = String(formData.get("tier") || "nextgen_ultra").trim();
+    rawWidth = formData.get("width");
+    rawHeight = formData.get("height");
+    if (formData.get("steps") !== null && formData.get("steps") !== "") {
+      steps = Number(formData.get("steps"));
+    }
+    if (formData.get("guidance") !== null && formData.get("guidance") !== "") {
+      guidance = Number(formData.get("guidance"));
+    }
+    if (formData.get("cfg_scale") !== null && formData.get("cfg_scale") !== "") {
+      guidance = Number(formData.get("cfg_scale"));
+    }
+    if (formData.get("seed") !== null && formData.get("seed") !== "") {
+      seed = Number(formData.get("seed"));
+    }
+    enhancePrompt = String(formData.get("enhancePrompt") || "") === "true";
+
+    for (let i = 0; i < 3; i++) {
+      const f = formData.get(`image_${i}`) || (i === 0 ? formData.get("image") : null);
+      if (f && typeof f === "object" && typeof f.arrayBuffer === "function") {
+        const buf = await f.arrayBuffer();
+        if (buf.byteLength > 0 && buf.byteLength <= 8 * 1024 * 1024) {
+          referenceBase64List.push(arrayBufferToBase64Chunked(buf));
+        }
+      } else if (typeof f === "string" && f.trim().length > 64) {
+        referenceBase64List.push(f.trim().replace(/^data:[^;]+;base64,/, ""));
+      }
+    }
+  } else {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ error: "invalid_json" }, 400, 0);
+    }
+    rawPrompt = String(body?.prompt || "").trim();
+    rawNegativePrompt = String(body?.negativePrompt || "").trim();
+    requestedTier = String(body?.tier || "nextgen_ultra").trim();
+    rawWidth = body?.width;
+    rawHeight = body?.height;
+    if (body?.steps !== undefined && body?.steps !== null) {
+      steps = Number(body.steps);
+    }
+    if (body?.cfg_scale !== undefined && body?.cfg_scale !== null) {
+      guidance = Number(body.cfg_scale);
+    } else if (body?.guidance !== undefined && body?.guidance !== null) {
+      guidance = Number(body.guidance);
+    }
+    if (body?.seed !== undefined && body?.seed !== null && body?.seed !== "") {
+      seed = Number(body.seed);
+    }
+    enhancePrompt = Boolean(body?.enhancePrompt);
+
+    if (Array.isArray(body?.referenceImages)) {
+      for (const ref of body.referenceImages.slice(0, 3)) {
+        if (typeof ref === "string" && ref.trim().length > 64) {
+          referenceBase64List.push(ref.trim().replace(/^data:[^;]+;base64,/, ""));
+        }
+      }
+    }
+  }
+
+  if (!rawPrompt) {
+    return jsonResponse({ error: "empty_prompt" }, 400, 0);
+  }
+  if (rawPrompt.length > 3000) {
+    return jsonResponse({ error: "prompt_too_long", maxChars: 3000 }, 413, 0);
+  }
+
+  if (LEGACY_TIER_ALIAS_MAP[requestedTier]) {
+    requestedTier = LEGACY_TIER_ALIAS_MAP[requestedTier];
+  }
+
+  const { width, height } = clampAndSnapImageDimensions(rawWidth, rawHeight);
+  const resolvedSeed =
+    Number.isFinite(seed) && seed > 0
+      ? Math.floor(seed)
+      : Math.floor(Math.random() * 2147483647) + 1;
+
+  let effectivePrompt = rawPrompt;
+  const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
+
+  if (enhancePrompt || hasArabicChars) {
+    try {
+      const { systemPrompt, userPrompt } = buildTextAssistPrompts(
+        "enhance_image_prompt",
+        rawPrompt,
+        "en",
+      );
+      const enhanced = await runDualProviderTextAssist(
+        env,
+        systemPrompt,
+        userPrompt,
+        false,
+        "fast",
+      );
+      if (enhanced && enhanced.content && enhanced.content.length > 8) {
+        effectivePrompt = enhanced.content.slice(0, 1900);
+      }
+    } catch {
+      // Non-fatal: proceed with user's raw prompt
+    }
+  }
+
+  if (rawNegativePrompt) {
+    effectivePrompt = `${effectivePrompt}. Avoid: ${rawNegativePrompt.slice(0, 400)}`.slice(0, 2000);
+  }
+
+  const hasReferences = referenceBase64List.length > 0;
+
+  // 1. Image-to-Image / Multi-Reference Editing Mode -> Route strictly to Cloudflare Workers AI reference-capable models
+  if (hasReferences) {
+    const startIdx = Math.max(
+      0,
+      STUDIO_IMAGE_EDIT_LADDER.findIndex((t) => t.id === requestedTier),
+    );
+    const orderedEditTiers = [
+      ...STUDIO_IMAGE_EDIT_LADDER.slice(startIdx),
+      ...STUDIO_IMAGE_EDIT_LADDER.slice(0, startIdx),
+    ];
+
+    let lastEditErr = null;
+    for (const editSpec of orderedEditTiers) {
+      try {
+        const safeSteps = Number.isFinite(steps)
+          ? Math.max(1, Math.min(editSpec.maxSteps, Math.round(steps)))
+          : editSpec.defaultSteps;
+        const out = await callWorkersAiImageModel(env, editSpec.model, {
+          prompt: effectivePrompt,
+          negativePrompt: rawNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance,
+          seed: resolvedSeed,
+          referenceBase64List,
+        });
+        if (out && out.bytes) {
+          const mimeType = detectImageMimeFromBytes(out.bytes);
+          return new Response(out.bytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": mimeType,
+              "Content-Length": String(out.bytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Studio-Image-Tier": editSpec.id,
+              "X-Image-Seed": String(out.seed || resolvedSeed),
+            },
+          });
+        }
+      } catch (err) {
+        lastEditErr = String((err && err.message) || err);
+      }
+    }
+
+    return jsonResponse(
+      {
+        error: "image_edit_failed",
+        detail: sanitizeErrorSnippet(lastEditErr) || "Reference image editing failed.",
+      },
+      502,
+      0,
+    );
+  }
+
+  // 2. Text-to-Image 7-Tier Capability Ladder (Strongest -> Fastest with automatic failover)
+  const startIdx = Math.max(
+    0,
+    STUDIO_TEXT_TO_IMAGE_LADDER.findIndex((t) => t.id === requestedTier),
+  );
+  const candidateTiers = [
+    ...STUDIO_TEXT_TO_IMAGE_LADDER.slice(startIdx),
+    ...STUDIO_TEXT_TO_IMAGE_LADDER.slice(0, startIdx),
+  ];
+
+  let lastError = null;
+  for (const tierSpec of candidateTiers) {
+    const safeSteps = Number.isFinite(steps)
+      ? Math.max(1, Math.min(tierSpec.maxSteps, Math.round(steps)))
+      : tierSpec.defaultSteps;
+    const safeCfg = Number.isFinite(guidance)
+      ? Math.max(1.1, Math.min(20, Number(guidance)))
+      : 3.5;
+
+    try {
+      if (tierSpec.provider === "nvidia") {
+        const nvOut = await callNvidiaImageEndpoint(env, tierSpec.endpoint, {
+          prompt: effectivePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          cfgScale: tierSpec.supportsCfg ? safeCfg : undefined,
+          seed: resolvedSeed,
+          includeSamples: tierSpec.supportsSamples,
+        });
+        if (nvOut && nvOut.bytes) {
+          const mimeType = detectImageMimeFromBytes(nvOut.bytes);
+          return new Response(nvOut.bytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": mimeType,
+              "Content-Length": String(nvOut.bytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Studio-Image-Tier": tierSpec.id,
+              "X-Image-Seed": String(nvOut.seed || resolvedSeed),
+            },
+          });
+        }
+      } else if (tierSpec.provider === "dual_fast" || tierSpec.provider === "dual_instant") {
+        const nvOut = await callNvidiaImageEndpoint(env, tierSpec.endpoint, {
+          prompt: effectivePrompt,
+          width,
+          height,
+          steps: tierSpec.provider === "dual_instant" ? Math.min(4, safeSteps) : safeSteps,
+          cfgScale: tierSpec.supportsCfg ? safeCfg : undefined,
+          seed: resolvedSeed,
+          includeSamples: false,
+        });
+        if (nvOut && nvOut.bytes) {
+          const mimeType = detectImageMimeFromBytes(nvOut.bytes);
+          return new Response(nvOut.bytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": mimeType,
+              "Content-Length": String(nvOut.bytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Studio-Image-Tier": tierSpec.id,
+              "X-Image-Seed": String(nvOut.seed || resolvedSeed),
+            },
+          });
+        }
+        const cfOut = await callWorkersAiImageModel(env, tierSpec.fallbackModel, {
+          prompt: effectivePrompt,
+          negativePrompt: rawNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance: safeCfg,
+          seed: resolvedSeed,
+          referenceBase64List: [],
+        });
+        if (cfOut && cfOut.bytes) {
+          const mimeType = detectImageMimeFromBytes(cfOut.bytes);
+          return new Response(cfOut.bytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": mimeType,
+              "Content-Length": String(cfOut.bytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Studio-Image-Tier": tierSpec.id,
+              "X-Image-Seed": String(cfOut.seed || resolvedSeed),
+            },
+          });
+        }
+      } else {
+        const cfOut = await callWorkersAiImageModel(env, tierSpec.model, {
+          prompt: effectivePrompt,
+          negativePrompt: rawNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance: safeCfg,
+          seed: resolvedSeed,
+          referenceBase64List: [],
+        });
+        if (cfOut && cfOut.bytes) {
+          const mimeType = detectImageMimeFromBytes(cfOut.bytes);
+          return new Response(cfOut.bytes, {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": mimeType,
+              "Content-Length": String(cfOut.bytes.byteLength),
+              "Cache-Control": "no-store",
+              "X-Studio-Image-Tier": tierSpec.id,
+              "X-Image-Seed": String(cfOut.seed || resolvedSeed),
+            },
+          });
+        }
+      }
+    } catch (err) {
+      lastError = String((err && err.message) || err);
+      continue;
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "image_generation_failed",
+      detail: sanitizeErrorSnippet(lastError) || "All image generation tiers failed.",
+    },
+    502,
+    0,
+  );
+}
+
+
 
 
 

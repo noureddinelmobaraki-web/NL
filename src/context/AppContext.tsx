@@ -138,6 +138,10 @@ interface AppContextType {
   isBgReOpen: boolean;
   openBgRe: () => void;
   closeBgRe: () => void;
+  // ── استوديو توليد وتعديل الصور بالذكاء الاصطناعي AI Images ─
+  isAiImagesOpen: boolean;
+  openAiImages: () => void;
+  closeAiImages: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -220,6 +224,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isSubOpen = nav.activePage === 'sub';
   const isTxtToAudioOpen = nav.activePage === 'txtToAudio';
   const isBgReOpen = nav.activePage === 'bgRe';
+  const isAiImagesOpen = nav.activePage === 'aiImages';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -372,6 +377,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
     if (prev === 'txtToAudio') { try { audioManager.releaseBg('txtToAudio_mode'); audioManager.releaseBg('txt_to_audio_mode'); } catch {} }
     if (prev === 'bgRe') { try { audioManager.releaseBg('bgRe_mode'); audioManager.releaseBg('bg_re_mode'); } catch {} }
+    if (prev === 'aiImages') { try { audioManager.releaseBg('aiImages_mode'); audioManager.releaseBg('ai_images_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -549,6 +555,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openBgRe = useCallback(() => navigateWithRoute('bgRe'), [navigateWithRoute]);
   const closeBgRe = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openAiImages = useCallback(() => navigateWithRoute('aiImages'), [navigateWithRoute]);
+  const closeAiImages = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -669,6 +678,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,
+      isAiImagesOpen, openAiImages, closeAiImages,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -694,6 +704,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,
+      isAiImagesOpen, openAiImages, closeAiImages,
     ],
   );
 

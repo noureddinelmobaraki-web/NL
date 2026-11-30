@@ -27,8 +27,10 @@ function makeSinePcm16(sampleRate: number, durationSec: number): Uint8Array {
 }
 
 describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher', () => {
-  it('includes all 30 official voices, 7 general-purpose style presets, and 5 multilingual test scripts', () => {
-    expect(OFFICIAL_TTS_VOICES).toHaveLength(30);
+  it('includes all 31 studio voices (including Gulf Arabic Special), 7 general-purpose style presets, and 5 multilingual test scripts', () => {
+    expect(OFFICIAL_TTS_VOICES).toHaveLength(31);
+    const gulfVoice = OFFICIAL_TTS_VOICES.find((v) => v.name === 'gulf_arabic_special');
+    expect(gulfVoice?.displayLabel).toBe('صوت عربي خليجي خاص');
     expect(TTS_STYLE_PRESETS).toHaveLength(7);
     expect(TTS_STYLE_PRESETS.map((p) => p.label)).toEqual([
       'مذيع راديو كلاسيكي',
@@ -125,17 +127,27 @@ describe('Txt to Audio Studio — Audio Utils, MP3 Encoding, Routing & Launcher'
     expect(parseNlLocation({ pathname: '/', search: '?view=txttoaudio', hash: '' }).page).toBe('txtToAudio');
   });
 
-  it('registers both Sub and Txt to Audio in Launcher Tools and Dynamic Island', () => {
+  it('registers Sub, Txt to Audio, BG RE, and AI Images in Launcher Tools and Dynamic Island', () => {
     const entGraph = ROOTS.find((r) => r.id === 'ent');
     const toolsGraph = entGraph?.children?.find((b) => b.id === 'tools');
-    expect(toolsGraph?.children?.map((c) => c.id)).toEqual(['sub', 'txt-to-audio', 'bg-re']);
+    expect(toolsGraph?.children?.map((c) => c.id)).toEqual([
+      'sub',
+      'txt-to-audio',
+      'bg-re',
+      'ai-images',
+    ]);
 
     const entConfig = LAUNCHER.find((c) => c.id === 'ent');
     const toolsConfig =
       entConfig && entConfig.kind === 'two-level'
         ? entConfig.branches.find((b) => b.id === 'tools')
         : undefined;
-    expect(toolsConfig?.items.map((i) => i.id)).toEqual(['sub', 'txt-to-audio', 'bg-re']);
+    expect(toolsConfig?.items.map((i) => i.id)).toEqual([
+      'sub',
+      'txt-to-audio',
+      'bg-re',
+      'ai-images',
+    ]);
 
     const noop = () => {};
     const dests = buildNotchDestinations({

@@ -19,7 +19,7 @@ export interface TtsVoicePickerProps {
 }
 
 const TONE_FILTERS: ReadonlyArray<{ id: TtsVoiceTone; label: string }> = [
-  { id: 'all', label: 'الكل (30)' },
+  { id: 'all', label: `الكل (${OFFICIAL_TTS_VOICES.length})` },
   { id: 'deep', label: 'عميق' },
   { id: 'warm', label: 'دافئ' },
   { id: 'calm', label: 'هادئ' },
@@ -114,6 +114,7 @@ export function TtsVoicePicker({
       if (!q) return true;
       return (
         v.name.toLowerCase().includes(q) ||
+        (v.displayLabel && v.displayLabel.toLowerCase().includes(q)) ||
         v.character.toLowerCase().includes(q) ||
         v.arNote.toLowerCase().includes(q)
       );
@@ -124,15 +125,21 @@ export function TtsVoicePicker({
     customVoiceId.trim().length > 0 &&
     /^voice_[a-zA-Z0-9_-]{3,80}$/.test(customVoiceId.trim());
 
+  const activeVoiceLabel = useMemo(() => {
+    if (customValid) return customVoiceId.trim();
+    const found = OFFICIAL_TTS_VOICES.find((v) => v.name === selectedVoice);
+    return found?.displayLabel || selectedVoice;
+  }, [customValid, customVoiceId, selectedVoice]);
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
           <Mic2 className="w-4 h-4 text-violet-400 shrink-0" />
-          <span>مكتبة الأصوات (30 صوتاً)</span>
+          <span>مكتبة الأصوات ({OFFICIAL_TTS_VOICES.length} صوتاً)</span>
         </div>
-        <span className="text-xs font-mono text-violet-300" dir="ltr">
-          {customValid ? customVoiceId.trim() : selectedVoice}
+        <span className="text-xs font-mono text-violet-300" dir="auto">
+          {activeVoiceLabel}
         </span>
       </div>
 
@@ -144,7 +151,7 @@ export function TtsVoicePicker({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث باسم الصوت أو الطابع (مثل Charon, دافئ, وثائقي)..."
+            placeholder="ابحث باسم الصوت أو الطابع (مثل خليجي، Charon، دافئ، وثائقي)..."
             className="w-full h-9 pr-9 pl-3 rounded-xl bg-slate-950/80 border border-white/10 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-violet-400/60"
           />
         </div>
@@ -172,6 +179,7 @@ export function TtsVoicePicker({
           const isActive = !customValid && selectedVoice === v.name;
           const isSampleLoading = loadingVoice === v.name;
           const isSamplePlaying = previewingVoice === v.name;
+          const label = v.displayLabel || v.name;
 
           return (
             <div
@@ -201,13 +209,13 @@ export function TtsVoicePicker({
                   onClick={(e) => void handleTogglePreview(e, v.name)}
                   aria-label={
                     isSamplePlaying
-                      ? `إيقاف معاينة ${v.name}`
-                      : `استماع لنموذج صوت ${v.name}`
+                      ? `إيقاف معاينة ${label}`
+                      : `استماع لنموذج صوت ${label}`
                   }
                   title={
                     isSamplePlaying
-                      ? `إيقاف معاينة ${v.name}`
-                      : `استماع لنموذج صوت ${v.name}`
+                      ? `إيقاف معاينة ${label}`
+                      : `استماع لنموذج صوت ${label}`
                   }
                   className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                     isSamplePlaying
@@ -223,8 +231,8 @@ export function TtsVoicePicker({
                     <Play className="w-3 h-3" />
                   )}
                 </button>
-                <span className="text-xs font-bold font-mono truncate" dir="ltr">
-                  {v.name}
+                <span className="text-xs font-bold font-mono truncate" dir="auto">
+                  {label}
                 </span>
               </div>
               <span className="text-[11px] text-slate-400 leading-snug line-clamp-1">

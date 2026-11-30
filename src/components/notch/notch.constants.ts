@@ -22,6 +22,7 @@ import {
   Captions,
   AudioWaveform,
   Scissors,
+  ImagePlus,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -59,7 +60,8 @@ export type PageKey =
   | "x"
   | "sub"
   | "txtToAudio"
-  | "bgRe";
+  | "bgRe"
+  | "aiImages";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -87,6 +89,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   sub: { icon: Captions, accent: "#38bdf8" },
   txtToAudio: { icon: AudioWaveform, accent: "#a78bfa" },
   bgRe: { icon: Scissors, accent: "#e5e7eb" },
+  aiImages: { icon: ImagePlus, accent: "#f5f5f5" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -151,6 +154,9 @@ export interface BuildNotchDestinationsArgs {
   isBgReOpen?: boolean;
   openBgRe?: () => void;
   closeBgRe?: () => void;
+  isAiImagesOpen?: boolean;
+  openAiImages?: () => void;
+  closeAiImages?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -215,6 +221,9 @@ export function buildNotchDestinations({
   isBgReOpen = false,
   openBgRe = () => {},
   closeBgRe = () => {},
+  isAiImagesOpen = false,
+  openAiImages = () => {},
+  closeAiImages = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -420,7 +429,7 @@ export function buildNotchDestinations({
     {
       id: "txt-to-audio",
       label: "Txt to Audio",
-      title: "Txt to Audio — Gemini 3.8 TTS",
+      title: "Txt to Audio — Studio Voice Synthesis",
       href: buildNlUrl({ page: "txtToAudio" }),
       icon: React.createElement(AudioWaveform, { size: 16 }),
       isActive: isTxtToAudioOpen,
@@ -434,6 +443,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Scissors, { size: 16 }),
       isActive: isBgReOpen,
       onClick: goto(isBgReOpen, openBgRe, closeBgRe),
+    },
+    {
+      id: "ai-images",
+      label: "AI Images",
+      title: "AI Images — Creative Image Generation & Editing Studio",
+      href: buildNlUrl({ page: "aiImages" }),
+      icon: React.createElement(ImagePlus, { size: 16 }),
+      isActive: isAiImagesOpen,
+      onClick: goto(isAiImagesOpen, openAiImages, closeAiImages),
     },
   ];
 }
