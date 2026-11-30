@@ -6,7 +6,7 @@
  * Zero server storage: never uploads conversations, messages, or images to R2/KV/Supabase.
  */
 
-import type { ChatConversation, ChatModelId } from './chatTypes';
+import type { ChatConversation, ChatModelId, ChatThinkingMode } from './chatTypes';
 
 const DB_NAME = 'nl_chat_studio_db';
 const DB_VERSION = 1;
@@ -14,6 +14,7 @@ const STORE_CONVERSATIONS = 'conversations';
 const LS_FALLBACK_KEY = 'nl_chat_conversations_v1';
 const LS_ACTIVE_ID_KEY = 'nl_chat_active_id_v1';
 const LS_DEFAULT_MODEL_KEY = 'nl_chat_default_model_v1';
+const LS_THINKING_MODE_KEY = 'nl_chat_thinking_mode_v1';
 
 export type ChatDateGroupKey = 'today' | 'yesterday' | 'week' | 'older';
 
@@ -212,6 +213,26 @@ export function saveDefaultChatModel(modelId: ChatModelId): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(LS_DEFAULT_MODEL_KEY, modelId);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadDefaultThinkingMode(): ChatThinkingMode {
+  if (typeof window === 'undefined') return 'off';
+  try {
+    const val = window.localStorage.getItem(LS_THINKING_MODE_KEY);
+    if (val === 'off' || val === 'light' || val === 'deep') return val;
+    return 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+export function saveDefaultThinkingMode(mode: ChatThinkingMode): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LS_THINKING_MODE_KEY, mode);
   } catch {
     /* ignore */
   }

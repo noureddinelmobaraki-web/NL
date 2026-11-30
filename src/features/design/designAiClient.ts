@@ -14,6 +14,7 @@
  */
 
 import { generateStudioImage } from '../aiImages/aiImagesClient';
+import type { AiImageTierId } from '../aiImages/aiImagesTypes';
 import { removeImageBackground } from '../bgRe/aiBgEngine';
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 import {
@@ -217,6 +218,7 @@ export async function generateAiDesignVisual(params: {
   width?: number;
   height?: number;
   asSticker?: boolean;
+  tier?: AiImageTierId;
   enhancePrompt?: boolean;
   onStatus?: (msg: string) => void;
   signal?: AbortSignal;
@@ -229,7 +231,7 @@ export async function generateAiDesignVisual(params: {
   params.onStatus?.('جاري توليد الصورة بالذكاء الاصطناعي...');
   const imgRes = await generateStudioImage({
     prompt: finalPrompt,
-    tier: 'design_covers',
+    tier: params.tier ?? 'design_covers',
     width: dims.width,
     height: dims.height,
     enhancePrompt: params.enhancePrompt !== false,
@@ -299,118 +301,167 @@ async function hydratePagesImageSlots(
     elements: p.elements.map((e) => ({ ...e })),
   }));
 
-  let generatedCount = 0;
   const maxImagesPerRun = 6;
+  const tasks: Array<() => Promise<void>> = [];
 
   // 1. Optional poster backdrop prompt -> applied to first page backdrop if requested
-  if (options.backgroundImagePrompt && nextPages[0]) {
-    try {
-      const { dataUrl } = await generateAiDesignVisual({
-        prompt: options.backgroundImagePrompt,
-        width: canvasWidth,
-        height: canvasHeight,
-        asSticker: false,
-        onStatus: options.onStatus,
-        signal: options.signal,
-      });
-      nextPages[0].background = {
-        type: 'image',
-        imageUrl: dataUrl,
-        blur: 0,
-        opacity: 0.72,
-      };
-      generatedCount++;
-    } catch {
-      /* gracefully keep solid/gradient background */
-    }
-  }
-
-  // 2. Optional poster sticker hero prompt -> generates & cuts out via BG RE
-  if (options.stickerImagePrompt && nextPages[0] && generatedCount < maxImagesPerRun) {
-    try {
-      const { dataUrl } = await generateAiDesignVisual({
-        prompt: options.stickerImagePrompt,
-        width: 1024,
-        height: 1024,
-        asSticker: true,
-        onStatus: options.onStatus,
-        signal: options.signal,
-      });
-      const size = Math.round(Math.min(canvasWidth, canvasHeight) * 0.42);
-      const stickerEl: DesignImageElement = {
-        id: createDesignId('stk'),
-        name: 'AI Sticker Visual',
-        kind: 'image',
-        x: Math.round((canvasWidth - size) / 2),
-        y: Math.round(canvasHeight * 0.34),
-        width: size,
-        height: size,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        hidden: false,
-        src: dataUrl,
-        fit: 'contain',
-        filters: { ...DEFAULT_IMAGE_FILTERS },
-        stickerStroke: { enabled: true, width: 10, color: '#ffffff' },
-        shadow: { enabled: true, color: 'rgba(0,0,0,0.45)', blur: 22, offsetX: 0, offsetY: 12 },
-      };
-      // Insert behind top text layers or right above backdrop shapes
-      const firstTextIdx = nextPages[0].elements.findIndex((el) => el.kind === 'text');
-      if (firstTextIdx >= 0) {
-        nextPages[0].elements.splice(firstTextIdx, 0, stickerEl);
-      } else {
-        nextPages[0].elements.push(stickerEl);
-      }
-      generatedCount++;
-    } catch {
-      /* keep typography/shape layout cleanly */
-    }
-  }
-
-  // 3. Populate per-element `aiImagePrompt` slots across pages
-  for (const page of nextPages) {
-    if (page.background.type === 'image' && page.background.aiImagePrompt && !page.background.imageUrl && generatedCount < maxImagesPerRun) {
+  if (options.backgroundImagePrompt && nextPages[0] && tasks.length < maxImagesPerRun) {
+    const bgPrompt = options.backgroundImagePrompt;
+    tasks.push(async () => {
       try {
         const { dataUrl } = await generateAiDesignVisual({
-          prompt: page.background.aiImagePrompt,
+          prompt: bgPrompt,
           width: canvasWidth,
           height: canvasHeight,
           asSticker: false,
+          tier: 'fast_nextgen',
+          enhancePrompt: false,
           onStatus: options.onStatus,
           signal: options.signal,
         });
-        page.background.imageUrl = dataUrl;
-        generatedCount++;
+        nextPages[0].background = {
+          type: 'image',
+          imageUrl: dataUrl,
+          blur: 0,
+          opacity: 0.72,
+        };
       } catch {
-        page.background = { type: 'solid', color: '#09090b' };
+        /* gracefully keep solid/gradient background */
       }
+    });
+  }
+
+  // 2. Optional poster sticker hero prompt -> generates & cuts out via BG RE
+  let generatedStickerEl: DesignImageElement | null = null;
+  if (options.stickerImagePrompt && nextPages[0] && tasks.length < maxImagesPerRun) {
+    const stickerPrompt = options.stickerImagePrompt;
+    tasks.push(async () => {
+      try {
+        const { dataUrl } = await generateAiDesignVisual({
+          prompt: stickerPrompt,
+          width: 1024,
+          height: 1024,
+          asSticker: true,
+          tier: 'fast_nextgen',
+          enhancePrompt: false,
+          onStatus: options.onStatus,
+          signal: options.signal,
+        });
+        const size = Math.round(Math.min(canvasWidth, canvasHeight) * 0.42);
+        generatedStickerEl = {
+          id: createDesignId('stk'),
+          name: 'AI Sticker Visual',
+          kind: 'image',
+          x: Math.round((canvasWidth - size) / 2),
+          y: Math.round(canvasHeight * 0.34),
+          width: size,
+          height: size,
+          rotation: 0,
+          opacity: 1,
+          locked: false,
+          hidden: false,
+          src: dataUrl,
+          fit: 'contain',
+          filters: { ...DEFAULT_IMAGE_FILTERS },
+          stickerStroke: { enabled: true, width: 10, color: '#ffffff' },
+          shadow: { enabled: true, color: 'rgba(0,0,0,0.45)', blur: 22, offsetX: 0, offsetY: 12 },
+        };
+      } catch {
+        /* keep typography/shape layout cleanly */
+      }
+    });
+  }
+
+  // 3. Collect per-page & per-element `aiImagePrompt` slots across pages
+  const failedElementIds = new Set<string>();
+  for (const page of nextPages) {
+    if (
+      page.background.type === 'image' &&
+      page.background.aiImagePrompt &&
+      !page.background.imageUrl &&
+      tasks.length < maxImagesPerRun
+    ) {
+      const prompt = page.background.aiImagePrompt;
+      tasks.push(async () => {
+        try {
+          const { dataUrl } = await generateAiDesignVisual({
+            prompt,
+            width: canvasWidth,
+            height: canvasHeight,
+            asSticker: false,
+            tier: 'fast_nextgen',
+            enhancePrompt: false,
+            onStatus: options.onStatus,
+            signal: options.signal,
+          });
+          page.background.imageUrl = dataUrl;
+        } catch {
+          page.background = { type: 'solid', color: '#09090b' };
+        }
+      });
     }
 
     for (let i = 0; i < page.elements.length; i++) {
       const el = page.elements[i];
-      if (el.kind === 'image' && el.aiImagePrompt && !el.src && generatedCount < maxImagesPerRun) {
-        try {
-          const isSticker = Boolean(el.stickerStroke?.enabled);
-          options.onStatus?.(`جاري توليد صورة (${generatedCount + 1})...`);
-          const { dataUrl } = await generateAiDesignVisual({
-            prompt: el.aiImagePrompt,
-            width: el.width,
-            height: el.height,
-            asSticker: isSticker,
-            signal: options.signal,
-          });
-          page.elements[i] = { ...el, src: dataUrl };
-          generatedCount++;
-        } catch {
-          /* replace broken empty slot gracefully by removing empty slot */
-          page.elements.splice(i, 1);
-          i--;
-        }
+      if (el.kind === 'image' && el.aiImagePrompt && !el.src && tasks.length < maxImagesPerRun) {
+        const slotIndex = i;
+        const slotEl = el;
+        const slotPrompt = el.aiImagePrompt;
+        const isSticker = Boolean(el.stickerStroke?.enabled);
+        const taskNum = tasks.length + 1;
+        tasks.push(async () => {
+          try {
+            options.onStatus?.(`جاري توليد صورة (${taskNum})...`);
+            const { dataUrl } = await generateAiDesignVisual({
+              prompt: slotPrompt,
+              width: slotEl.width,
+              height: slotEl.height,
+              asSticker: isSticker,
+              tier: 'fast_nextgen',
+              enhancePrompt: false,
+              signal: options.signal,
+            });
+            page.elements[slotIndex] = { ...slotEl, src: dataUrl };
+          } catch {
+            failedElementIds.add(slotEl.id);
+          }
+        });
       } else if (el.kind === 'image' && !el.src) {
-        page.elements.splice(i, 1);
-        i--;
+        failedElementIds.add(el.id);
       }
+    }
+  }
+
+  // Execute visual slot hydration with concurrency = 2 for fast multi-slide generation
+  if (tasks.length > 0) {
+    let cursor = 0;
+    const workerCount = Math.min(2, tasks.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < tasks.length) {
+          if (options.signal?.aborted) break;
+          const idx = cursor++;
+          await tasks[idx]();
+        }
+      }),
+    );
+  }
+
+  // Prune any unresolved empty image slots and insert poster sticker cleanly
+  for (const page of nextPages) {
+    page.elements = page.elements.filter((el) => {
+      if (el.kind !== 'image') return true;
+      if (failedElementIds.has(el.id)) return false;
+      return Boolean(el.src);
+    });
+  }
+
+  if (generatedStickerEl && nextPages[0]) {
+    const firstTextIdx = nextPages[0].elements.findIndex((el) => el.kind === 'text');
+    if (firstTextIdx >= 0) {
+      nextPages[0].elements.splice(firstTextIdx, 0, generatedStickerEl);
+    } else {
+      nextPages[0].elements.push(generatedStickerEl);
     }
   }
 
@@ -642,6 +693,8 @@ export async function executeDesignAiEditCommand(params: {
             width: params.project.width,
             height: params.project.height,
             asSticker: false,
+            tier: 'fast_nextgen',
+            enhancePrompt: false,
             onStatus: params.onStatus,
             signal: params.signal,
           });
@@ -673,6 +726,8 @@ export async function executeDesignAiEditCommand(params: {
             width: el.width,
             height: el.height,
             asSticker,
+            tier: 'fast_nextgen',
+            enhancePrompt: false,
             onStatus: params.onStatus,
             signal: params.signal,
           });

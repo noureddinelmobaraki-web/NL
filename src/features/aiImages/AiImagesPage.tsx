@@ -20,9 +20,12 @@ import {
   ChevronDown,
   ChevronUp,
   Clapperboard,
+  Compass,
   Copy,
   Download,
   Eye,
+  FolderOpen,
+  Globe,
   Image as ImageIcon,
   ImagePlus,
   Layers,
@@ -33,6 +36,7 @@ import {
   RefreshCw,
   ScanSearch,
   Scissors,
+  Shield,
   ShieldCheck,
   Sliders,
   Sparkles,
@@ -43,7 +47,9 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
 import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { runStudioTextAssist } from '../studioAssist/textAssistClient';
@@ -71,12 +77,25 @@ import {
   type AiImageTierId,
   type Generated3dModelItem,
   type GeneratedSessionImage,
+  type GenerationProgressStage,
   type ImageExportFormat,
   type ReferenceImageSlot,
+  type VaultUploadRecord,
   type VisionDetailLevel,
   type VisionPromptAnalysisResult,
 } from './aiImagesTypes';
+import {
+  fetchVaultImageAsReference,
+  saveGeneratedImageToVault,
+  saveUploadedRefToVault,
+  updateVaultImageItem,
+} from './aiImagesVaultClient';
+import { AdminModerationTab } from './components/AdminModerationTab';
+import { ExploreGalleryTab } from './components/ExploreGalleryTab';
+import { GenerationProgressCard } from './components/GenerationProgressCard';
 import { GlbOrbitViewer } from './components/GlbOrbitViewer';
+import { MyVaultTab } from './components/MyVaultTab';
+import { UploadedVaultPickerModal } from './components/UploadedVaultPickerModal';
 
 export interface AiImagesPageProps {
   onClose: () => void;
@@ -84,8 +103,20 @@ export interface AiImagesPageProps {
 
 export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const { openBgRe, openSub } = useAppContext();
+  const auth = useAuthOptional();
+  const signedInUserId = auth?.user?.id ?? null;
+  const signedInEmail = auth?.user?.email ?? null;
+  const isAdminUser = isAdmin(signedInEmail);
+  const authorDisplayName = useMemo(() => {
+    const meta = auth?.user?.user_metadata as Record<string, unknown> | undefined;
+    const rawName =
+      (typeof meta?.full_name === 'string' && meta.full_name.trim()) ||
+      (typeof meta?.name === 'string' && meta.name.trim()) ||
+      (signedInEmail ? signedInEmail.split('@')[0] : '');
+    return (rawName || 'مبدع NL').slice(0, 60);
+  }, [auth?.user?.user_metadata, signedInEmail]);
 
-  // Active 4-tab switcher
+  // Active 7-tab switcher
   const [activeTab, setActiveTab] = useState<AiImageStudioTab>('create');
 
   // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) state
@@ -102,7 +133,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   // Full Studio Sliders: Steps (1-50), CFG Scale / Guidance (1.5-15), Seed Lock / Randomize
   const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(true);
-  const [steps, setSteps] = useState<number>(32);
+  const [steps, setSteps] = useState<number>(20);
   const [guidance, setGuidance] = useState<number>(3.5);
   const [seedInput, setSeedInput] = useState<string>('');
   const [isSeedLocked, setIsSeedLocked] = useState<boolean>(false);
@@ -112,6 +143,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [isDraggingRef, setIsDraggingRef] = useState<boolean>(false);
   const [splitComparePercent, setSplitComparePercent] = useState<number>(50);
   const [showBeforeAfterCompare, setShowBeforeAfterCompare] = useState<boolean>(true);
+  const [showUploadPicker, setShowUploadPicker] = useState<boolean>(false);
 
   // Tab 3: Image-to-Prompt (`POST /studio/vision`)
   const [visionFile, setVisionFile] = useState<File | null>(null);
@@ -133,18 +165,27 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [models3d, setModels3d] = useState<Generated3dModelItem[]>([]);
   const [active3dId, setActive3dId] = useState<string | null>(null);
 
-  // Shared Status & Gallery states
+  // Shared Status, Live Progress & Gallery states
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [generationStage, setGenerationStage] =
+    useState<GenerationProgressStage>('enhancing');
+  const [generationElapsedMs, setGenerationElapsedMs] = useState<number>(0);
   const [isEnhancingText, setIsEnhancingText] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
-  // Session-only generated images gallery
+  // Session-only generated images gallery + Cloud Vault / Explore coordination
   const [gallery, setGallery] = useState<GeneratedSessionImage[]>([]);
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<GeneratedSessionImage | null>(null);
+  const [remoteLightbox, setRemoteLightbox] = useState<{
+    url: string;
+    prompt: string;
+  } | null>(null);
   const [downloadFormat, setDownloadFormat] = useState<ImageExportFormat>('image/png');
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [publishingImageId, setPublishingImageId] = useState<string | null>(null);
+  const [vaultRefreshSignal, setVaultRefreshSignal] = useState<number>(0);
 
   const refUploadInputRef = useRef<HTMLInputElement | null>(null);
   const visionUploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -279,9 +320,49 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       if (createdSlots.length > 0) {
         setReferences((prev) => [...prev, ...createdSlots].slice(0, 3));
         setActiveTab('edit');
+
+        // Silently archive uploaded references to the user's cloud upload vault when signed in
+        if (signedInUserId) {
+          for (const slot of createdSlots) {
+            void saveUploadedRefToVault({ userId: signedInUserId, file: slot.file })
+              .then(() => setVaultRefreshSignal((n) => n + 1))
+              .catch(() => {
+                /* non-fatal background upload */
+              });
+          }
+        }
       }
     },
-    [],
+    [signedInUserId],
+  );
+
+  const handleSelectVaultUploadAsReference = useCallback(
+    async (upload: VaultUploadRecord) => {
+      const refData = await fetchVaultImageAsReference({
+        imageUrl: upload.imageUrl,
+        name: upload.name,
+      });
+      objectUrlsRef.current.push(refData.previewUrl);
+      const slot: ReferenceImageSlot = {
+        id: `ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        file: refData.file,
+        previewUrl: refData.previewUrl,
+        base64: refData.base64,
+      };
+      setReferences((prev) => [...prev, slot].slice(0, 3));
+      setActiveTab('edit');
+      showTransientNotice('تم استدعاء الصورة من خزينتك وإضافتها كمرجع للتعديل.');
+    },
+    [showTransientNotice],
+  );
+
+  const handleReusePromptFromGallery = useCallback(
+    (savedPrompt: string) => {
+      setPrompt(savedPrompt);
+      setActiveTab('create');
+      showTransientNotice('تم نسخ الوصف إلى محرر الإنشاء — جاهز للتوليد.');
+    },
+    [showTransientNotice],
   );
 
   const handleRemoveReference = (slotId: string) => {
@@ -315,6 +396,75 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
   };
 
+  const handleCancelGeneration = useCallback(() => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsGenerating(false);
+    setGenerationElapsedMs(0);
+    showTransientNotice('تم إلغاء المهمة البصرية بنجاح.');
+  }, [showTransientNotice]);
+
+  const handleTogglePublishActiveImage = async (item: GeneratedSessionImage) => {
+    if (!signedInUserId) {
+      setErrorMessage('يرجى تسجيل الدخول أولاً لنشر أعمالك في المعرض العام (Explore).');
+      return;
+    }
+    setPublishingImageId(item.id);
+    setErrorMessage(null);
+    try {
+      const nextPublic = !item.isPublic;
+      if (item.vaultRecordId) {
+        const updated = await updateVaultImageItem({
+          id: item.vaultRecordId,
+          userId: signedInUserId,
+          isPublic: nextPublic,
+        });
+        setGallery((prev) =>
+          prev.map((img) =>
+            img.id === item.id
+              ? { ...img, isPublic: updated.isPublic, vaultSyncState: 'saved' }
+              : img,
+          ),
+        );
+      } else {
+        const saved = await saveGeneratedImageToVault({
+          userId: signedInUserId,
+          authorName: authorDisplayName,
+          blob: item.blob,
+          prompt: item.prompt,
+          enhancedPrompt: item.enhancedPrompt,
+          tier: item.usedTierId,
+          width: item.width,
+          height: item.height,
+          seed: item.seed,
+          isPublic: nextPublic,
+        });
+        setGallery((prev) =>
+          prev.map((img) =>
+            img.id === item.id
+              ? {
+                  ...img,
+                  vaultRecordId: saved.id,
+                  isPublic: saved.isPublic,
+                  vaultSyncState: 'saved',
+                }
+              : img,
+          ),
+        );
+      }
+      setVaultRefreshSignal((n) => n + 1);
+      showTransientNotice(
+        nextPublic
+          ? 'تم نشر صورتك في المعرض العام (Explore) بنجاح.'
+          : 'تمت إعادة الصورة إلى الوضع الخاص في خزينتك.',
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'تعذر تحديث حالة النشر.');
+    } finally {
+      setPublishingImageId(null);
+    }
+  };
+
   const handleGenerateImage = async () => {
     const isEditMode = activeTab === 'edit';
     const cleanPrompt = prompt.trim();
@@ -330,10 +480,20 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     setErrorMessage(null);
     setNoticeMessage(null);
     setIsGenerating(true);
+    setGenerationStage(autoEnhancePrompt ? 'enhancing' : 'generating');
+    setGenerationElapsedMs(0);
 
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    const startedAt = Date.now();
+    const tickId = window.setInterval(() => {
+      setGenerationElapsedMs(Date.now() - startedAt);
+    }, 100);
+    const stageTimeoutId = window.setTimeout(() => {
+      setGenerationStage((prev) => (prev === 'enhancing' ? 'generating' : prev));
+    }, 850);
 
     try {
       const styleSuffixes = AI_IMAGE_STYLE_CHIPS.filter((c) =>
@@ -368,6 +528,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         signal: controller.signal,
       });
 
+      setGenerationStage('finalizing');
+
       const objectUrl = URL.createObjectURL(result.blob);
       objectUrlsRef.current.push(objectUrl);
 
@@ -375,11 +537,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         setSeedInput(String(result.seed));
       }
 
+      const localId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const newItem: GeneratedSessionImage = {
-        id: `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: localId,
         blob: result.blob,
         objectUrl,
         prompt: cleanPrompt,
+        enhancedPrompt: result.enhancedPrompt,
         negativePrompt: negativePrompt.trim(),
         tierId: targetTier,
         usedTierId: result.usedTier,
@@ -389,21 +553,63 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         seed: result.seed,
         steps,
         guidance,
+        elapsedMs: result.elapsedMs ?? Date.now() - startedAt,
         createdAt: Date.now(),
         mode: isEditMode ? 'image_edit' : 'text_to_image',
         beforePreviewUrl: isEditMode ? references[0]?.previewUrl : undefined,
+        isPublic: false,
+        vaultSyncState: signedInUserId ? 'saving' : 'idle',
       };
 
       setGallery((prev) => [newItem, ...prev]);
       setActiveImageId(newItem.id);
 
+      // Auto-save to user's personal cloud vault in the background when signed in
+      if (signedInUserId) {
+        void saveGeneratedImageToVault({
+          userId: signedInUserId,
+          authorName: authorDisplayName,
+          blob: result.blob,
+          prompt: cleanPrompt,
+          enhancedPrompt: result.enhancedPrompt,
+          tier: result.usedTier,
+          width: currentAspectSpec.width,
+          height: currentAspectSpec.height,
+          seed: result.seed,
+          isPublic: false,
+        })
+          .then((saved) => {
+            setGallery((prev) =>
+              prev.map((img) =>
+                img.id === localId
+                  ? {
+                      ...img,
+                      vaultRecordId: saved.id,
+                      isPublic: saved.isPublic,
+                      vaultSyncState: 'saved',
+                    }
+                  : img,
+              ),
+            );
+            setVaultRefreshSignal((n) => n + 1);
+          })
+          .catch(() => {
+            setGallery((prev) =>
+              prev.map((img) =>
+                img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
+              ),
+            );
+          });
+      }
+
+      const secStr = ((result.elapsedMs ?? Date.now() - startedAt) / 1000).toFixed(1);
       if (result.usedTier !== targetTier) {
         const fallbackLabel = tierLabelById(result.usedTier);
         showTransientNotice(
-          `تم التوليد عبر مستوى بديل (${fallbackLabel}) لضمان السرعة والاستمرارية.`,
+          `تم التوليد خلال ${secStr} ث عبر مستوى بديل (${fallbackLabel}) لضمان السرعة.`,
         );
       } else {
-        showTransientNotice('تم توليد الصورة بنجاح بجودة الاستوديو.');
+        showTransientNotice(`تم توليد الصورة بنجاح خلال ${secStr} ثانية.`);
       }
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
@@ -413,6 +619,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           : 'تعذر توليد الصورة حالياً، يرجى المحاولة مرة أخرى.',
       );
     } finally {
+      window.clearInterval(tickId);
+      window.clearTimeout(stageTimeoutId);
       setIsGenerating(false);
     }
   };
@@ -637,7 +845,11 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           <div className="flex items-center gap-2">
             <div className="hidden items-center gap-1.5 rounded-xl border border-white/10 bg-[#09090b] px-3 py-1.5 text-xs text-zinc-300 sm:flex">
               <ShieldCheck className="h-3.5 w-3.5 text-white" />
-              <span>جلسة فورية خاصة — صفر تخزين سحابي</span>
+              <span>
+                {signedInUserId
+                  ? 'خزينتك السحابية مفعّلة — حفظ تلقائي لصورك'
+                  : 'جلسة فورية خاصة — سجّل الدخول لحفظ صورك'}
+              </span>
             </div>
 
             <button
@@ -651,19 +863,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           </div>
         </div>
 
-        {/* 4-Tab Navigation Bar */}
+        {/* 7-Tab Navigation Bar */}
         <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6">
           <div
             role="tablist"
             aria-label="أقسام استوديو الصور الذكي"
-            className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-[#09090b] p-1.5 sm:grid-cols-4"
+            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-[#09090b] p-1.5"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'create'}
               onClick={() => setActiveTab('create')}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              className={`flex flex-1 min-w-[115px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 activeTab === 'create'
                   ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
                   : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
@@ -678,7 +890,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               role="tab"
               aria-selected={activeTab === 'edit'}
               onClick={() => setActiveTab('edit')}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 activeTab === 'edit'
                   ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
                   : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
@@ -693,7 +905,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               role="tab"
               aria-selected={activeTab === 'vision'}
               onClick={() => setActiveTab('vision')}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 activeTab === 'vision'
                   ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
                   : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
@@ -708,7 +920,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               role="tab"
               aria-selected={activeTab === 'model3d'}
               onClick={() => setActiveTab('model3d')}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+              className={`flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 activeTab === 'model3d'
                   ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
                   : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
@@ -717,6 +929,53 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               <Box className="h-3.5 w-3.5" />
               <span>مجسمات 3D</span>
             </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'vault'}
+              onClick={() => setActiveTab('vault')}
+              className={`flex flex-1 min-w-[100px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                activeTab === 'vault'
+                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
+                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
+              }`}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span>خزينتي</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'explore'}
+              onClick={() => setActiveTab('explore')}
+              className={`flex flex-1 min-w-[125px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                activeTab === 'explore'
+                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
+                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span>Explore / المعرض</span>
+            </button>
+
+            {isAdminUser && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'admin'}
+                onClick={() => setActiveTab('admin')}
+                className={`flex flex-1 min-w-[95px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  activeTab === 'admin'
+                    ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
+                    : 'border border-white/15 text-zinc-200 hover:bg-white/[0.06] hover:text-white'
+                }`}
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span>إدارة</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -761,19 +1020,29 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               {/* Tab 2 Multi-Reference Upload Zone (1 to 3 reference images) */}
               {activeTab === 'edit' && (
                 <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <div className="mb-2.5 flex items-center justify-between">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white">
                       الصور المرجعية للتعديل أو الدمج ({references.length}/3)
                     </span>
                     {references.length < 3 && (
-                      <button
-                        type="button"
-                        onClick={() => refUploadInputRef.current?.click()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>إضافة مرجع</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowUploadPicker(true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
+                        >
+                          <FolderOpen className="h-3 w-3" />
+                          <span>اختيار من خزينة صوري المرفوعة</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => refUploadInputRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>إضافة مرجع</span>
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -1251,22 +1520,24 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   )}
                 </div>
 
-                {!activeImage ? (
+                {isGenerating ? (
+                  <GenerationProgressCard
+                    stage={generationStage}
+                    elapsedMs={generationElapsedMs}
+                    tier={currentTierSpec}
+                    isSignedIn={Boolean(signedInUserId)}
+                    onCancel={handleCancelGeneration}
+                  />
+                ) : !activeImage ? (
                   <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/70 p-8 text-center">
                     <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-[#09090b]">
-                      {isGenerating ? (
-                        <Loader2 className="h-6 w-6 animate-spin text-white" />
-                      ) : (
-                        <ImagePlus className="h-6 w-6 text-zinc-300" />
-                      )}
+                      <ImagePlus className="h-6 w-6 text-zinc-300" />
                     </div>
                     <h3 className="text-sm font-bold text-white">
-                      {isGenerating
-                        ? 'جاري رسم وتكوين الصورة عالية الدقة...'
-                        : 'اكتب وصفاً بصرياً واضغط "توليد الصورة الآن"'}
+                      اكتب وصفاً بصرياً واضغط &quot;توليد الصورة الآن&quot;
                     </h3>
                     <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                      يمكنك الكتابة بالعربية أو الإنجليزية، واختيار المستوى الأنسب من سلم القدرات البصرية، ثم إرسال النتيجة مباشرة إلى BG RE أو الكلمات السينمائية.
+                      يمكنك الكتابة بالعربية أو الإنجليزية، واختيار المستوى الأنسب من سلم القدرات البصرية، ثم حفظ النتيجة في خزينتك أو نشرها في المعرض أو إرسالها إلى BG RE والكلمات السينمائية.
                     </p>
                   </div>
                 ) : (
@@ -1382,6 +1653,30 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={publishingImageId === activeImage.id}
+                          onClick={() => void handleTogglePublishActiveImage(activeImage)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition disabled:opacity-50 ${
+                            activeImage.isPublic
+                              ? 'bg-white text-black hover:bg-zinc-200'
+                              : 'border border-white/25 bg-[#09090b] text-white hover:border-white hover:bg-white/10'
+                          }`}
+                        >
+                          {publishingImageId === activeImage.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : activeImage.isPublic ? (
+                            <Globe className="h-3.5 w-3.5" />
+                          ) : (
+                            <Compass className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {activeImage.isPublic
+                              ? 'منشورة في المعرض (Explore)'
+                              : 'نشر في المعرض (Explore)'}
+                          </span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => void handleUseAsReference(activeImage)}
@@ -1885,15 +2180,62 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             </section>
           </div>
         )}
+
+        {/* =====================================================================
+            TAB 5: خزينتي (Personal Cloud Vault: Generated Images + Uploaded Refs)
+           ===================================================================== */}
+        {activeTab === 'vault' && (
+          <MyVaultTab
+            userId={signedInUserId}
+            onReusePrompt={handleReusePromptFromGallery}
+            onUseUploadInEdit={handleSelectVaultUploadAsReference}
+            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+            refreshSignal={vaultRefreshSignal}
+          />
+        )}
+
+        {/* =====================================================================
+            TAB 6: Explore / المعرض (Public Community Gallery + Prompts + Stars)
+           ===================================================================== */}
+        {activeTab === 'explore' && (
+          <ExploreGalleryTab
+            userId={signedInUserId}
+            onTryPrompt={handleReusePromptFromGallery}
+            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+            refreshSignal={vaultRefreshSignal}
+          />
+        )}
+
+        {/* =====================================================================
+            TAB 7: إدارة (Admin-Only Full Moderation Panel)
+           ===================================================================== */}
+        {activeTab === 'admin' && isAdminUser && signedInEmail && (
+          <AdminModerationTab
+            adminEmail={signedInEmail}
+            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+            refreshSignal={vaultRefreshSignal}
+          />
+        )}
       </main>
 
-      {/* Fullscreen Lightbox Modal */}
-      {lightboxImage && (
+      {/* Uploaded Reference Vault Picker Modal for Tab 2 */}
+      <UploadedVaultPickerModal
+        open={showUploadPicker}
+        userId={signedInUserId}
+        onClose={() => setShowUploadPicker(false)}
+        onSelectUpload={handleSelectVaultUploadAsReference}
+      />
+
+      {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
+      {(lightboxImage || remoteLightbox) && (
         <div
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-4 backdrop-blur-xl"
-          onClick={() => setLightboxImage(null)}
+          onClick={() => {
+            setLightboxImage(null);
+            setRemoteLightbox(null);
+          }}
         >
           <div
             className="relative max-h-[92vh] max-w-5xl overflow-hidden rounded-2xl border border-white/20 bg-[#09090b] p-3 shadow-[0_30px_90px_rgba(0,0,0,0.98)]"
@@ -1901,11 +2243,14 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           >
             <div className="mb-2 flex items-center justify-between gap-4 px-2">
               <p className="truncate text-xs font-medium text-zinc-200">
-                {lightboxImage.prompt}
+                {lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt}
               </p>
               <button
                 type="button"
-                onClick={() => setLightboxImage(null)}
+                onClick={() => {
+                  setLightboxImage(null);
+                  setRemoteLightbox(null);
+                }}
                 className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 hover:border-white hover:text-white"
                 aria-label="إغلاق المعاينة"
               >
@@ -1913,8 +2258,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               </button>
             </div>
             <img
-              src={lightboxImage.objectUrl}
-              alt={lightboxImage.prompt}
+              src={lightboxImage ? lightboxImage.objectUrl : remoteLightbox?.url}
+              alt={lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt || ''}
               className="max-h-[80vh] w-auto rounded-xl object-contain"
             />
           </div>

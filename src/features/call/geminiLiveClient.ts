@@ -30,18 +30,26 @@ const CHUNK_SAMPLES_16K = 1600; // 100ms at 16 kHz
 const VIDEO_FPS_INTERVAL_MS = 1000;
 const MAX_VIDEO_DIM = 640;
 
+export interface LiveConnectionDiagnostic {
+  stage: 'token' | 'direct' | 'relay';
+  code?: number;
+  reason?: string;
+}
+
 export interface LiveClientCallbacks {
   onPhaseChange?: (phase: CallPhase) => void;
   onUserTranscript?: (text: string) => void;
   onAssistantTranscript?: (text: string) => void;
   onGroundingLinks?: (links: GroundingLink[]) => void;
   onError?: (message: string) => void;
+  onDiagnostic?: (diagnostic: LiveConnectionDiagnostic | null) => void;
 }
 
 interface EphemeralTokenResponse {
   ok?: boolean;
   token?: string;
   wsUrl?: string;
+  relayWsUrl?: string;
   error?: string;
 }
 
@@ -73,18 +81,27 @@ interface LiveServerMessagePayload {
   };
 }
 
+const DIRECT_SETUP_TIMEOUT_MS = 6000;
+const RELAY_SETUP_TIMEOUT_MS = 10000;
+
 function getWorkerRelayWsUrl(): string {
   const base = WORKER_STUDIO_BASE.replace(/\/+$/, '');
   return `${base.replace(/^http/i, 'ws')}/studio/live/ws`;
 }
 
-async function resolveLiveWebSocketEndpoint(model: CallSettings['model']): Promise<{
-  wsUrl: string;
-  isRelay: boolean;
+function isSafeWsUrl(url: unknown): url is string {
+  return typeof url === 'string' && (url.startsWith('wss://') || url.startsWith('ws://'));
+}
+
+async function resolveLiveWebSocketEndpoints(model: CallSettings['model']): Promise<{
+  directWsUrl: string | null;
+  relayWsUrl: string;
+  tokenDiagnostic?: LiveConnectionDiagnostic;
 }> {
+  const fallbackRelay = getWorkerRelayWsUrl();
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
+    const timer = window.setTimeout(() => controller.abort(), 7000);
     const res = await fetch(`${WORKER_STUDIO_BASE}/studio/live/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -92,16 +109,35 @@ async function resolveLiveWebSocketEndpoint(model: CallSettings['model']): Promi
       signal: controller.signal,
     });
     window.clearTimeout(timer);
-    if (res.ok) {
-      const data = (await res.json()) as EphemeralTokenResponse;
-      if (data?.ok && typeof data.wsUrl === 'string' && data.wsUrl.startsWith('wss://')) {
-        return { wsUrl: data.wsUrl, isRelay: false };
-      }
+    let data: EphemeralTokenResponse | null = null;
+    try {
+      data = (await res.json()) as EphemeralTokenResponse;
+    } catch {
+      data = null;
     }
-  } catch {
-    // Fall back to Worker WebSocket relay below
+    const relayWsUrl = isSafeWsUrl(data?.relayWsUrl) ? data.relayWsUrl : fallbackRelay;
+    if (res.ok && data?.ok && isSafeWsUrl(data.wsUrl)) {
+      return { directWsUrl: data.wsUrl, relayWsUrl };
+    }
+    return {
+      directWsUrl: null,
+      relayWsUrl,
+      tokenDiagnostic: {
+        stage: 'token',
+        code: res.status,
+        reason: data?.error || `http_${res.status}`,
+      },
+    };
+  } catch (err) {
+    return {
+      directWsUrl: null,
+      relayWsUrl: fallbackRelay,
+      tokenDiagnostic: {
+        stage: 'token',
+        reason: err instanceof Error ? err.message.slice(0, 120) : 'token_fetch_failed',
+      },
+    };
   }
-  return { wsUrl: getWorkerRelayWsUrl(), isRelay: true };
 }
 
 function readAnalyserStats(
@@ -364,33 +400,77 @@ export class GeminiLiveCallClient {
   }
 
   private async openWebSocketWithFallback(): Promise<void> {
-    const primary = await resolveLiveWebSocketEndpoint(this.settings.model);
-    const connectedPrimary = await this.connectSocket(primary.wsUrl);
-    if (connectedPrimary || primary.isRelay || this.intentionalClose) {
-      if (!connectedPrimary && !this.intentionalClose) {
-        throw new Error('تعذّر الاتصال بخدمة المكالمات حالياً.');
+    this.callbacks.onDiagnostic?.(null);
+    const endpoints = await resolveLiveWebSocketEndpoints(this.settings.model);
+    let lastDiagnostic: LiveConnectionDiagnostic | undefined = endpoints.tokenDiagnostic;
+
+    // Stage 1: Try direct Ephemeral Token WebSocket with a 6-second setupComplete handshake timeout
+    if (endpoints.directWsUrl && !this.intentionalClose) {
+      const directAttempt = await this.connectSocket(
+        endpoints.directWsUrl,
+        'direct',
+        DIRECT_SETUP_TIMEOUT_MS,
+      );
+      if (directAttempt.ok || this.intentionalClose) {
+        return;
       }
-      return;
+      if (directAttempt.diagnostic) {
+        lastDiagnostic = directAttempt.diagnostic;
+      }
     }
 
-    // Automatic fallback to Worker WebSocket relay if ephemeral token socket fails before setupComplete
-    const relayUrl = getWorkerRelayWsUrl();
-    const connectedRelay = await this.connectSocket(relayUrl);
-    if (!connectedRelay && !this.intentionalClose) {
+    // Stage 2: Automatically and seamlessly retry via Worker WebSocket Relay (/studio/live/ws)
+    if (!this.intentionalClose) {
+      const relayAttempt = await this.connectSocket(
+        endpoints.relayWsUrl,
+        'relay',
+        RELAY_SETUP_TIMEOUT_MS,
+      );
+      if (relayAttempt.ok || this.intentionalClose) {
+        return;
+      }
+      if (relayAttempt.diagnostic) {
+        lastDiagnostic = relayAttempt.diagnostic;
+      }
+    }
+
+    if (!this.intentionalClose) {
+      this.callbacks.onDiagnostic?.(
+        lastDiagnostic ?? { stage: 'relay', reason: 'handshake_failed' },
+      );
       throw new Error('تعذّر الاتصال بخدمة المكالمات حالياً.');
     }
   }
 
-  private connectSocket(wsUrl: string): Promise<boolean> {
+  private connectSocket(
+    wsUrl: string,
+    stage: 'direct' | 'relay',
+    setupTimeoutMs: number,
+  ): Promise<{ ok: boolean; diagnostic?: LiveConnectionDiagnostic }> {
     return new Promise((resolve) => {
       let settled = false;
-      const finish = (ok: boolean) => {
+      let errorGraceTimer: number | null = null;
+      const finish = (ok: boolean, diagnostic?: LiveConnectionDiagnostic) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        if (errorGraceTimer !== null) {
+          window.clearTimeout(errorGraceTimer);
+          errorGraceTimer = null;
+        }
+        resolve({ ok, diagnostic });
       };
 
-      const ws = new WebSocket(wsUrl);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (err) {
+        finish(false, {
+          stage,
+          reason: err instanceof Error ? err.message.slice(0, 120) : 'ws_constructor_error',
+        });
+        return;
+      }
+
       this.ws = ws;
       this.setupComplete = false;
 
@@ -399,9 +479,9 @@ export class GeminiLiveCallClient {
           try {
             ws.close(1000, 'setup_timeout');
           } catch {}
-          finish(false);
+          finish(false, { stage, code: 1000, reason: 'setup_timeout' });
         }
-      }, 12000);
+      }, setupTimeoutMs);
 
       ws.onopen = () => {
         const payload = buildLiveSetupPayload({
@@ -415,7 +495,7 @@ export class GeminiLiveCallClient {
           ws.send(JSON.stringify(payload));
         } catch {
           window.clearTimeout(setupTimeout);
-          finish(false);
+          finish(false, { stage, reason: 'setup_send_failed' });
         }
       };
 
@@ -534,22 +614,34 @@ export class GeminiLiveCallClient {
       };
 
       ws.onerror = () => {
-        if (!this.setupComplete) {
-          window.clearTimeout(setupTimeout);
-          finish(false);
+        if (!this.setupComplete && errorGraceTimer === null) {
+          // Wait briefly so ws.onclose can supply the actual CloseEvent code & reason
+          errorGraceTimer = window.setTimeout(() => {
+            window.clearTimeout(setupTimeout);
+            finish(false, { stage, code: 1006, reason: 'socket_error' });
+          }, 180);
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev: CloseEvent) => {
         window.clearTimeout(setupTimeout);
         if (!this.setupComplete) {
-          finish(false);
+          finish(false, {
+            stage,
+            code: typeof ev?.code === 'number' ? ev.code : 1006,
+            reason: (ev?.reason || '').trim().slice(0, 140) || 'closed_before_setup',
+          });
           return;
         }
         if (!this.intentionalClose) {
           if (this.resumeHandle) {
             void this.reconnectWithResume();
           } else {
+            this.callbacks.onDiagnostic?.({
+              stage,
+              code: typeof ev?.code === 'number' ? ev.code : undefined,
+              reason: (ev?.reason || '').trim().slice(0, 140) || 'session_closed',
+            });
             this.callbacks.onError?.('انتهت جلسة المكالمة.');
             this.setPhase('idle');
             void this.stop();

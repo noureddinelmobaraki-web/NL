@@ -292,4 +292,133 @@ describe('NL Vid Edit AI Director & Generative FX (Part 2)', () => {
     expect(assembled.overlayClips.some((c) => c.kind === 'caption')).toBe(true);
     expect(assembled.overlayClips.some((c) => c.text === 'الفصل الأول')).toBe(true);
   });
+
+  it('never aborts Story-to-Video when an image times out or a secondary voice hits 429', async () => {
+    let urlSeq = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:resilient_${++urlSeq}`);
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    const imageRequests: Array<Record<string, unknown>> = [];
+    const ttsVoicesTried: string[] = [];
+
+    const fetchMock = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const target = String(url);
+      if (target.includes('/studio/vid-ai')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            title: 'قصة الصمود',
+            voiceStylePrompt: 'Cinematic',
+            globalFilter: { contrast: 1.15 },
+            captionStyle: { fontFamily: 'Cairo', karaokeMode: true },
+            scenes: [
+              {
+                index: 1,
+                narrationText: 'المشهد الأول ينجح بسلاسة.',
+                imagePrompt: 'Dark monochrome desert dunes at night',
+                useParallaxCutout: false,
+                cameraMotion: [{ tNorm: 0, scale: 1 }, { tNorm: 1, scale: 1.1 }],
+                transitionIn: { type: 'fade', durationSec: 0.35 },
+                overlayHeadline: 'البداية',
+              },
+              {
+                index: 2,
+                narrationText: 'المشهد الثاني يتعافى من الخطأ.',
+                imagePrompt: 'Broken scene prompt that triggers fallback',
+                useParallaxCutout: false,
+                cameraMotion: [{ tNorm: 0, scale: 1 }, { tNorm: 1, scale: 1.08 }],
+                transitionIn: { type: 'fade', durationSec: 0.35 },
+                overlayHeadline: 'المشهد الثاني',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (target.includes('/studio/tts')) {
+        const body = init?.body ? (JSON.parse(String(init.body)) as { voice?: string }) : {};
+        ttsVoicesTried.push(String(body.voice || ''));
+        if (body.voice === 'Alnilam') {
+          return new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429 });
+        }
+        return new Response(new Uint8Array([82, 73, 70, 70, 36, 0, 0, 0]), {
+          status: 200,
+          headers: { 'Content-Type': 'audio/wav' },
+        });
+      }
+
+      if (target.includes('/studio/whisper')) {
+        return new Response('{}', { status: 503 });
+      }
+
+      if (target.includes('/studio/image')) {
+        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+        imageRequests.push(body);
+        if (String(body.prompt || '').includes('Broken scene')) {
+          return new Response(JSON.stringify({ error: 'image_generation_failed' }), { status: 502 });
+        }
+        return new Response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), {
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const progressSteps: number[] = [];
+    const project = createInitialVidProject();
+    const res = await buildStoryVideoPipeline({
+      idea: 'قصة الصمود',
+      language: 'ar',
+      sceneCount: 2,
+      visualMood: 'noir',
+      aspectRatio: '9:16',
+      voice: 'Alnilam',
+      enableParallaxCutouts: false,
+      project,
+      onProgress: (p) => {
+        if (p.stageStep) progressSteps.push(p.stageStep);
+      },
+    });
+
+    expect(res.scenesCount).toBe(2);
+    expect(imageRequests.some((r) => r.tier === 'fast_nextgen' && r.enhancePrompt === false)).toBe(true);
+    expect(imageRequests.some((r) => r.tier === 'instant')).toBe(true);
+    expect(ttsVoicesTried).toContain('Alnilam');
+    expect(ttsVoicesTried).toContain('Charon');
+    expect(progressSteps).toContain(1);
+    expect(progressSteps).toContain(2);
+    expect(progressSteps).toContain(3);
+
+    const assembled = applyVidEditOperations(project, res.operations);
+    expect(assembled.mediaClips).toHaveLength(2);
+    expect(assembled.audioClips).toHaveLength(2);
+    expect(assembled.overlayClips.some((c) => c.kind === 'caption')).toBe(true);
+  });
+
+  it('routes /studio/vid-ai & /studio/design-ai fast-first (Groq -> Gemini 3.8 Flash -> NVIDIA) and Workers-AI-first for fast images', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+
+    expect(workerSrc).toContain('async function runFastStructuredJsonCascade(');
+    expect(workerSrc).toContain('openai/gpt-oss-120b');
+    expect(workerSrc).toContain('qwen/qwen3.8-27b');
+    expect(workerSrc).toContain('gemini-3.8-flash:generateContent');
+    expect(workerSrc).toContain('thinkingConfig: { thinkingBudget: 0 }');
+    expect(workerSrc).toContain('responseMimeType: "application/json"');
+    expect(workerSrc).toContain('z-ai/glm-5-3-flash');
+    expect(workerSrc).toContain('minimaxai/minimax-m3.1-flash');
+    expect(workerSrc).toContain('fast_story: "fast_nextgen"');
+    expect(workerSrc).toContain('Workers-AI-First for fast/story/instant tiers');
+
+    const groqIdx = workerSrc.indexOf('// 1. Primary: Groq LPU');
+    const geminiIdx = workerSrc.indexOf('// 2. Secondary: Gemini 3.8 Flash');
+    const nvidiaIdx = workerSrc.indexOf('// 3. Tertiary Fallback: NVIDIA');
+    expect(groqIdx).toBeGreaterThan(-1);
+    expect(geminiIdx).toBeGreaterThan(groqIdx);
+    expect(nvidiaIdx).toBeGreaterThan(geminiIdx);
+  });
 });

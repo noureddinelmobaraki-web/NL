@@ -40,6 +40,8 @@ export interface GenerateStudioImageResult {
   blob: Blob;
   usedTier: AiImageTierId;
   seed: number;
+  elapsedMs?: number;
+  enhancedPrompt?: string;
 }
 
 export interface AnalyzeImageToPromptParams {
@@ -151,10 +153,28 @@ export async function generateStudioImage(
         ? Math.round(params.seed)
         : 0;
 
+  const rawElapsedHeader = Number(res.headers.get('X-Studio-Image-Elapsed-Ms'));
+  const elapsedMs =
+    Number.isFinite(rawElapsedHeader) && rawElapsedHeader > 0
+      ? Math.round(rawElapsedHeader)
+      : undefined;
+
+  let enhancedPrompt: string | undefined;
+  const rawEnhanced = res.headers.get('X-Enhanced-Prompt');
+  if (rawEnhanced) {
+    try {
+      enhancedPrompt = decodeURIComponent(rawEnhanced).trim() || undefined;
+    } catch {
+      enhancedPrompt = rawEnhanced.trim() || undefined;
+    }
+  }
+
   return {
     blob,
     usedTier,
     seed: resolvedSeed,
+    elapsedMs,
+    enhancedPrompt,
   };
 }
 

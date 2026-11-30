@@ -10,6 +10,7 @@ import type { AiImageAspectId, AiImageTierId } from '../aiImages/aiImagesTypes';
 
 export type ChatModelId =
   | 'auto'
+  | 'gemini:gemini-3.8-flash'
   | 'mistralai/mistral-large-4-1t-a52b'
   | 'moonshotai/kimi-k3.1-pro'
   | 'z-ai/glm-5-3-flash'
@@ -19,6 +20,8 @@ export type ChatModelId =
   | 'nvidia/nemotron-3.5-parse'
   | 'groq:qwen/qwen3.8-27b'
   | 'groq:openai/gpt-oss-120b';
+
+export type ChatThinkingMode = 'off' | 'light' | 'deep';
 
 export type ChatModelGroupId = 'auto' | 'flagship' | 'vision' | 'speed';
 
@@ -39,9 +42,9 @@ export interface ChatModelGroup {
 
 export const CHAT_MODEL_GROUPS: readonly ChatModelGroup[] = [
   { id: 'auto', titleAr: 'التوجيه الذكي Auto' },
+  { id: 'speed', titleAr: 'النماذج فائقة السرعة' },
   { id: 'flagship', titleAr: 'النماذج العملاقة والمتعددة' },
   { id: 'vision', titleAr: 'نماذج الرؤية والـ OCR' },
-  { id: 'speed', titleAr: 'النماذج فائقة السرعة' },
 ] as const;
 
 export const CHAT_MODELS: readonly ChatModelSpec[] = [
@@ -49,9 +52,36 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     id: 'auto',
     group: 'auto',
     name: 'Auto Smart Router',
-    subtitleAr: 'التوجيه الذكي التلقائي — يختار أفضل نموذج لكل مهمة وصورة',
+    subtitleAr: 'التوجيه الذكي السريع — فوري للمحادثة اليومية وعملاق للتفكير العميق',
     badgeText: 'تلقائي',
     supportsVision: true,
+    supportsReasoning: true,
+  },
+  {
+    id: 'gemini:gemini-3.8-flash',
+    group: 'speed',
+    name: 'Gemini 3.8 Flash',
+    subtitleAr: 'عربية أصلية فائقة السرعة · سياق 1M ورؤية مدمجة وبحث ويب',
+    badgeText: '1M • فوري',
+    supportsVision: true,
+    supportsReasoning: true,
+  },
+  {
+    id: 'groq:qwen/qwen3.8-27b',
+    group: 'speed',
+    name: 'Qwen 3.8 27B',
+    subtitleAr: 'استجابة فورية فائقة السرعة للنصوص والكود (< 0.5ث)',
+    badgeText: 'فوري',
+    supportsVision: false,
+    supportsReasoning: true,
+  },
+  {
+    id: 'groq:openai/gpt-oss-120b',
+    group: 'speed',
+    name: 'GPT-OSS 120B',
+    subtitleAr: 'تفكير فائق السرعة والتحليل المنطقي',
+    badgeText: '120B فوري',
+    supportsVision: false,
     supportsReasoning: true,
   },
   {
@@ -117,24 +147,6 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: true,
     supportsReasoning: false,
   },
-  {
-    id: 'groq:qwen/qwen3.8-27b',
-    group: 'speed',
-    name: 'Qwen 3.8 27B',
-    subtitleAr: 'استجابة فورية فائقة السرعة للنصوص والكود',
-    badgeText: 'فوري',
-    supportsVision: false,
-    supportsReasoning: true,
-  },
-  {
-    id: 'groq:openai/gpt-oss-120b',
-    group: 'speed',
-    name: 'GPT-OSS 120B',
-    subtitleAr: 'تفكير فائق السرعة والتحليل المنطقي',
-    badgeText: '120B فوري',
-    supportsVision: false,
-    supportsReasoning: true,
-  },
 ] as const;
 
 export function getChatModelLabel(modelId: string | undefined): string {
@@ -162,14 +174,15 @@ export const CHAT_IMAGE_ASPECTS: readonly ChatImageAspectOption[] = [
 export interface ChatImageTierOption {
   id: Extract<
     AiImageTierId,
-    'nextgen_ultra' | 'cinematic_pro' | 'photoreal_alt' | 'design_covers' | 'instant'
+    'fast_nextgen' | 'nextgen_ultra' | 'cinematic_pro' | 'photoreal_alt' | 'design_covers' | 'instant'
   >;
   label: string;
   subtitleAr: string;
 }
 
 export const CHAT_IMAGE_TIERS: readonly ChatImageTierOption[] = [
-  { id: 'nextgen_ultra', label: 'FLUX 3 Klein', subtitleAr: 'الأحدث والأدق' },
+  { id: 'fast_nextgen', label: 'FLUX Klein (سريع)', subtitleAr: 'جودة عالية وسرعة فائقة (< 10ث)' },
+  { id: 'nextgen_ultra', label: 'FLUX 3', subtitleAr: 'الأحدث والأدق (18 خطوة)' },
   { id: 'cinematic_pro', label: 'FLUX.1-dev', subtitleAr: 'سينمائي عميق' },
   { id: 'photoreal_alt', label: 'FLUX.2 dev', subtitleAr: 'واقعي + تعديل' },
   { id: 'design_covers', label: 'Lucid Origin', subtitleAr: 'تصميم وأغلفة' },
@@ -220,6 +233,8 @@ export interface ChatConversation {
   modelId: ChatModelId;
   systemPrompt: string;
   messages: ChatMessage[];
+  cloudStub?: boolean;
+  messageCount?: number;
 }
 
 export interface ChatStarterCard {

@@ -22,10 +22,10 @@ const PLAYERJS_SUB_RE = /\[([^\]]{1,40})\](https?:\/\/[^\s"',\]]+\.(?:vtt|srt)(?
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Elapsed-Ms, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -286,6 +286,57 @@ export default {
         }
         return await handleStudioImageGenerate(request, env);
       }
+      if (path === "/studio/images/save") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesSave(request, env, ctx);
+      }
+      if (path === "/studio/images/mine") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesMine(request, env);
+      }
+      if (path === "/studio/images/item") {
+        if (request.method === "PATCH") {
+          return await handleStudioImagesPatchItem(request, env, ctx);
+        }
+        if (request.method === "DELETE") {
+          return await handleStudioImagesDeleteItem(request, env, ctx);
+        }
+        return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+      }
+      if (path === "/studio/images/uploads") {
+        if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesUploads(request, env, ctx);
+      }
+      if (path === "/studio/images/explore") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesExplore(request, env, ctx);
+      }
+      if (path === "/studio/images/star") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesStar(request, env, ctx);
+      }
+      if (path === "/studio/images/admin/all") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesAdminAll(request, env);
+      }
+      if (path === "/studio/images/file") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImagesFile(request, env, ctx);
+      }
       if (path === "/studio/vision") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -316,6 +367,12 @@ export default {
         }
         return await handleStudioChatStream(request, env);
       }
+      if (path === "/studio/vault/chat") {
+        if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVaultChat(request, env, ctx);
+      }
       if (path === "/studio/vid-ai") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -338,7 +395,7 @@ export default {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
-        return await handleStudioLiveToken(request, env);
+        return await handleStudioLiveToken(request, env, reqUrl);
       }
       if (path === "/studio/live/ws") {
         return await handleStudioLiveWsRelay(request, env);
@@ -3821,6 +3878,12 @@ function getHfArchiveDataset(env) {
   return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_ARCHIVE_DATASET;
 }
 
+function getHfUserVaultDataset(env) {
+  const raw =
+    env && typeof env.HF_USER_VAULT_DATASET === "string" ? env.HF_USER_VAULT_DATASET.trim() : "";
+  return VALID_HF_DATASET_RE.test(raw) ? raw : getHfArchiveDataset(env);
+}
+
 function getHfReadToken(env) {
   if (!env || typeof env !== "object") return "";
   if (typeof env.HF_TOKEN === "string" && env.HF_TOKEN.trim()) return env.HF_TOKEN.trim();
@@ -3866,11 +3929,21 @@ function encodeHfRepoPath(pathInRepo) {
     .join("/");
 }
 
-async function readFromHfArchive(pathInRepo, env, asBinary = false, rangeHeader = null, timeoutMs = 2500) {
+async function readFromHfArchive(
+  pathInRepo,
+  env,
+  asBinary = false,
+  rangeHeader = null,
+  timeoutMs = 2500,
+  datasetOverride = null,
+) {
   try {
     const encodedPath = encodeHfRepoPath(pathInRepo);
     if (!encodedPath) return null;
-    const dataset = getHfArchiveDataset(env);
+    const dataset =
+      datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
+        ? datasetOverride
+        : getHfArchiveDataset(env);
     const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}`;
     const headers = {
       "User-Agent": WIKI_UA,
@@ -3906,13 +3979,16 @@ async function readFromHfArchive(pathInRepo, env, asBinary = false, rangeHeader 
   }
 }
 
-async function commitFilesToHfArchive(files, commitSummary, env) {
+async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride = null) {
   const token = getHfWriteToken(env);
   if (!token || !Array.isArray(files) || files.length === 0) {
     return { ok: false, skipped: true };
   }
 
-  const dataset = getHfArchiveDataset(env);
+  const dataset =
+    datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
+      ? datasetOverride
+      : getHfArchiveDataset(env);
   const normalizedFiles = files
     .filter((f) => f && typeof f.path === "string" && f.bytes instanceof Uint8Array && f.bytes.byteLength > 0)
     .map((f) => ({
@@ -4063,6 +4139,71 @@ async function commitFilesToHfArchive(files, commitSummary, env) {
         "User-Agent": WIKI_UA,
       },
       body: ndjsonBody,
+    },
+    15000,
+  );
+  const ok = commitRes.ok;
+  try { await commitRes.body?.cancel(); } catch {}
+  return { ok, status: commitRes.status };
+}
+
+async function deleteFilesFromHfDataset(
+  pathsToDelete,
+  commitSummary,
+  env,
+  datasetOverride = null,
+  extraRegularFiles = [],
+) {
+  const token = getHfWriteToken(env);
+  if (!token) return { ok: false, skipped: true };
+
+  const dataset =
+    datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
+      ? datasetOverride
+      : getHfArchiveDataset(env);
+
+  const opLines = [];
+  for (const rawPath of Array.isArray(pathsToDelete) ? pathsToDelete : []) {
+    const clean = String(rawPath || "").replace(/^\/+/, "");
+    if (!clean || clean.includes("..")) continue;
+    opLines.push(JSON.stringify({ key: "deletedFile", value: { path: clean } }));
+  }
+  for (const f of Array.isArray(extraRegularFiles) ? extraRegularFiles : []) {
+    if (!f || typeof f.path !== "string" || !(f.bytes instanceof Uint8Array) || f.bytes.byteLength === 0) {
+      continue;
+    }
+    const clean = f.path.replace(/^\/+/, "");
+    if (!clean || clean.includes("..")) continue;
+    opLines.push(
+      JSON.stringify({
+        key: "file",
+        value: {
+          path: clean,
+          content: uint8ArrayToBase64Chunked(f.bytes),
+          encoding: "base64",
+        },
+      }),
+    );
+  }
+  if (opLines.length === 0) return { ok: false, skipped: true };
+
+  const headerLine = JSON.stringify({
+    key: "header",
+    value: {
+      summary: String(commitSummary || "Delete NL vault item").slice(0, 120),
+      description: "",
+    },
+  });
+  const commitRes = await fetchWithTimeout(
+    `https://huggingface.co/api/datasets/${dataset}/commit/main`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/x-ndjson",
+        "User-Agent": WIKI_UA,
+      },
+      body: `${headerLine}\n${opLines.join("\n")}`,
     },
     15000,
   );
@@ -13334,19 +13475,27 @@ const STUDIO_TEXT_TO_IMAGE_LADDER = [
     id: "nextgen_ultra",
     provider: "nvidia",
     endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.3-image-klein",
-    defaultSteps: 32,
+    defaultSteps: 20,
     maxSteps: 50,
     supportsSamples: true,
     supportsCfg: true,
+    fastFailoverModels: [
+      { model: "@cf/black-forest-labs/flux-2-klein-9b", steps: 8, tierId: "fast_nextgen" },
+      { model: "@cf/black-forest-labs/flux-1-schnell", steps: 4, tierId: "instant" },
+    ],
   },
   {
     id: "cinematic_pro",
     provider: "nvidia",
     endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev",
-    defaultSteps: 30,
+    defaultSteps: 20,
     maxSteps: 50,
     supportsSamples: false,
     supportsCfg: true,
+    fastFailoverModels: [
+      { model: "@cf/black-forest-labs/flux-2-dev", steps: 18, tierId: "photoreal_alt" },
+      { model: "@cf/black-forest-labs/flux-2-klein-9b", steps: 8, tierId: "fast_nextgen" },
+    ],
   },
   {
     id: "photoreal_alt",
@@ -13375,15 +13524,24 @@ const STUDIO_TEXT_TO_IMAGE_LADDER = [
   {
     id: "fast_nextgen",
     provider: "dual_fast",
+    workersAiModels: [
+      { model: "@cf/black-forest-labs/flux-2-klein-9b", steps: 8 },
+      { model: "@cf/black-forest-labs/flux-2-klein-4b", steps: 6 },
+      { model: "@cf/black-forest-labs/flux-1-schnell", steps: 4 },
+    ],
     endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b",
-    fallbackModel: "@cf/black-forest-labs/flux-2-klein-4b",
-    defaultSteps: 12,
+    fallbackModel: "@cf/black-forest-labs/flux-2-klein-9b",
+    defaultSteps: 8,
     maxSteps: 28,
     supportsCfg: true,
   },
   {
     id: "instant",
     provider: "dual_instant",
+    workersAiModels: [
+      { model: "@cf/black-forest-labs/flux-1-schnell", steps: 4 },
+      { model: "@cf/black-forest-labs/flux-2-klein-4b", steps: 4 },
+    ],
     endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell",
     fallbackModel: "@cf/black-forest-labs/flux-1-schnell",
     defaultSteps: 4,
@@ -13417,6 +13575,8 @@ const LEGACY_TIER_ALIAS_MAP = {
   ultra_realistic: "nextgen_ultra",
   smart_edit: "edit_smart_balanced",
   fast_edit: "fast_nextgen",
+  fast_story: "fast_nextgen",
+  story: "fast_nextgen",
 };
 
 function clampAndSnapImageDimensions(rawW, rawH) {
@@ -13509,15 +13669,19 @@ async function callNvidiaImageEndpoint(
   for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
     const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
     try {
-      const res = await fetch(endpointUrl, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
+      const res = await fetchWithHeaderTimeout(
+        endpointUrl,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      });
+        22000,
+      );
 
       if (res.ok) {
         const data = await res.json();
@@ -13592,7 +13756,86 @@ async function callWorkersAiImageModel(
   return null;
 }
 
+async function enhanceImagePromptFastGroq(env, rawPrompt) {
+  const groqKeys = getGroqApiKeys(env);
+  if (groqKeys.length === 0) return null;
+
+  const { systemPrompt, userPrompt } = buildTextAssistPrompts(
+    "enhance_image_prompt",
+    rawPrompt,
+    "en",
+  );
+  const startIdx = studioTextAssistGroqCursor % groqKeys.length;
+  studioTextAssistGroqCursor = (studioTextAssistGroqCursor + 1) % groqKeys.length;
+
+  for (let attempt = 0; attempt < Math.min(2, groqKeys.length); attempt++) {
+    const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+    try {
+      const res = await fetchWithHeaderTimeout(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            model: "qwen/qwen3.8-27b",
+            temperature: 0.35,
+            max_tokens: 260,
+            reasoning_effort: "none",
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ],
+          }),
+        },
+        3500,
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const content = String(data?.choices?.[0]?.message?.content || "")
+          .replace(/<think>[\s\S]*?<\/think>/gi, "")
+          .trim();
+        if (content.length > 8) {
+          return content.slice(0, 1900);
+        }
+      } else {
+        const status = res.status;
+        try {
+          await res.body?.cancel();
+        } catch {}
+        if (status === 429 || status >= 500) continue;
+        break;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function buildStudioImageSuccessResponse(bytes, { tierId, seed, startedAt, enhancedPrompt }) {
+  const mimeType = detectImageMimeFromBytes(bytes);
+  const elapsedMs = Math.max(1, Date.now() - startedAt);
+  const headers = {
+    ...CORS,
+    "Content-Type": mimeType,
+    "Content-Length": String(bytes.byteLength),
+    "Cache-Control": "no-store",
+    "X-Studio-Image-Tier": String(tierId || "nextgen_ultra"),
+    "X-Studio-Image-Elapsed-Ms": String(elapsedMs),
+    "X-Image-Seed": String(seed || 0),
+  };
+  if (enhancedPrompt && typeof enhancedPrompt === "string") {
+    headers["X-Enhanced-Prompt"] = encodeURIComponent(enhancedPrompt.slice(0, 1200));
+  }
+  return new Response(bytes, { status: 200, headers });
+}
+
 async function handleStudioImageGenerate(request, env) {
+  const startedAt = Date.now();
   const hasWorkersAi = Boolean(env && env.AI && typeof env.AI.run === "function");
   const hasNvidia = getNvidiaApiKeys(env).length > 0;
 
@@ -13611,6 +13854,7 @@ async function handleStudioImageGenerate(request, env) {
   let rawPrompt = "";
   let rawNegativePrompt = "";
   let requestedTier = "nextgen_ultra";
+  let rawMode = "";
   let rawWidth = 1024;
   let rawHeight = 1024;
   let steps = null;
@@ -13629,6 +13873,7 @@ async function handleStudioImageGenerate(request, env) {
     rawPrompt = String(formData.get("prompt") || "").trim();
     rawNegativePrompt = String(formData.get("negativePrompt") || "").trim();
     requestedTier = String(formData.get("tier") || "nextgen_ultra").trim();
+    rawMode = String(formData.get("mode") || "").trim().toLowerCase();
     rawWidth = formData.get("width");
     rawHeight = formData.get("height");
     if (formData.get("steps") !== null && formData.get("steps") !== "") {
@@ -13666,6 +13911,7 @@ async function handleStudioImageGenerate(request, env) {
     rawPrompt = String(body?.prompt || "").trim();
     rawNegativePrompt = String(body?.negativePrompt || "").trim();
     requestedTier = String(body?.tier || "nextgen_ultra").trim();
+    rawMode = String(body?.mode || "").trim().toLowerCase();
     rawWidth = body?.width;
     rawHeight = body?.height;
     if (body?.steps !== undefined && body?.steps !== null) {
@@ -13697,6 +13943,9 @@ async function handleStudioImageGenerate(request, env) {
     return jsonResponse({ error: "prompt_too_long", maxChars: 3000 }, 413, 0);
   }
 
+  if (rawMode === "story" && requestedTier !== "instant") {
+    requestedTier = "fast_nextgen";
+  }
   if (LEGACY_TIER_ALIAS_MAP[requestedTier]) {
     requestedTier = LEGACY_TIER_ALIAS_MAP[requestedTier];
   }
@@ -13708,27 +13957,18 @@ async function handleStudioImageGenerate(request, env) {
       : Math.floor(Math.random() * 2147483647) + 1;
 
   let effectivePrompt = rawPrompt;
+  let enhancedPromptHeader = "";
   const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
 
   if (enhancePrompt || hasArabicChars) {
     try {
-      const { systemPrompt, userPrompt } = buildTextAssistPrompts(
-        "enhance_image_prompt",
-        rawPrompt,
-        "en",
-      );
-      const enhanced = await runDualProviderTextAssist(
-        env,
-        systemPrompt,
-        userPrompt,
-        false,
-        "fast",
-      );
-      if (enhanced && enhanced.content && enhanced.content.length > 8) {
-        effectivePrompt = enhanced.content.slice(0, 1900);
+      const fastEnhanced = await enhanceImagePromptFastGroq(env, rawPrompt);
+      if (fastEnhanced && fastEnhanced.length > 8) {
+        effectivePrompt = fastEnhanced;
+        enhancedPromptHeader = fastEnhanced;
       }
     } catch {
-      // Non-fatal: proceed with user's raw prompt
+      // Non-fatal: proceed immediately with user's raw prompt
     }
   }
 
@@ -13766,17 +14006,11 @@ async function handleStudioImageGenerate(request, env) {
           referenceBase64List,
         });
         if (out && out.bytes) {
-          const mimeType = detectImageMimeFromBytes(out.bytes);
-          return new Response(out.bytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": mimeType,
-              "Content-Length": String(out.bytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Studio-Image-Tier": editSpec.id,
-              "X-Image-Seed": String(out.seed || resolvedSeed),
-            },
+          return buildStudioImageSuccessResponse(out.bytes, {
+            tierId: editSpec.id,
+            seed: out.seed || resolvedSeed,
+            startedAt,
+            enhancedPrompt: enhancedPromptHeader,
           });
         }
       } catch (err) {
@@ -13794,7 +14028,7 @@ async function handleStudioImageGenerate(request, env) {
     );
   }
 
-  // 2. Text-to-Image 7-Tier Capability Ladder (Strongest -> Fastest with automatic failover)
+  // 2. Text-to-Image 7-Tier Capability Ladder (Fast 20-step defaults + instant Cloudflare failover)
   const startIdx = Math.max(
     0,
     STUDIO_TEXT_TO_IMAGE_LADDER.findIndex((t) => t.id === requestedTier),
@@ -13825,65 +14059,96 @@ async function handleStudioImageGenerate(request, env) {
           includeSamples: tierSpec.supportsSamples,
         });
         if (nvOut && nvOut.bytes) {
-          const mimeType = detectImageMimeFromBytes(nvOut.bytes);
-          return new Response(nvOut.bytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": mimeType,
-              "Content-Length": String(nvOut.bytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Studio-Image-Tier": tierSpec.id,
-              "X-Image-Seed": String(nvOut.seed || resolvedSeed),
-            },
+          return buildStudioImageSuccessResponse(nvOut.bytes, {
+            tierId: tierSpec.id,
+            seed: nvOut.seed || resolvedSeed,
+            startedAt,
+            enhancedPrompt: enhancedPromptHeader,
           });
         }
+        // Instant failover to fast Workers AI edge models if NVIDIA times out or rate-limits
+        if (hasWorkersAi && Array.isArray(tierSpec.fastFailoverModels)) {
+          for (const fo of tierSpec.fastFailoverModels) {
+            try {
+              const cfOut = await callWorkersAiImageModel(env, fo.model, {
+                prompt: effectivePrompt,
+                negativePrompt: rawNegativePrompt,
+                width,
+                height,
+                steps: fo.steps,
+                guidance: safeCfg,
+                seed: resolvedSeed,
+                referenceBase64List: [],
+              });
+              if (cfOut && cfOut.bytes) {
+                return buildStudioImageSuccessResponse(cfOut.bytes, {
+                  tierId: fo.tierId || tierSpec.id,
+                  seed: cfOut.seed || resolvedSeed,
+                  startedAt,
+                  enhancedPrompt: enhancedPromptHeader,
+                });
+              }
+            } catch (foErr) {
+              lastError = String((foErr && foErr.message) || foErr);
+            }
+          }
+        }
       } else if (tierSpec.provider === "dual_fast" || tierSpec.provider === "dual_instant") {
+        // Workers-AI-First for fast/story/instant tiers (2-5s edge generation, zero NVIDIA rate-limit spikes)
+        const cfCandidates =
+          Array.isArray(tierSpec.workersAiModels) && tierSpec.workersAiModels.length > 0
+            ? tierSpec.workersAiModels
+            : [
+                {
+                  model: tierSpec.fallbackModel,
+                  steps: tierSpec.provider === "dual_instant" ? 4 : 8,
+                },
+              ];
+
+        if (hasWorkersAi) {
+          for (const cfEntry of cfCandidates) {
+            try {
+              const cfSteps = Math.max(1, Math.min(cfEntry.steps, safeSteps));
+              const cfOut = await callWorkersAiImageModel(env, cfEntry.model, {
+                prompt: effectivePrompt,
+                negativePrompt: rawNegativePrompt,
+                width,
+                height,
+                steps: cfSteps,
+                guidance: safeCfg,
+                seed: resolvedSeed,
+                referenceBase64List: [],
+              });
+              if (cfOut && cfOut.bytes) {
+                return buildStudioImageSuccessResponse(cfOut.bytes, {
+                  tierId: tierSpec.id,
+                  seed: cfOut.seed || resolvedSeed,
+                  startedAt,
+                  enhancedPrompt: enhancedPromptHeader,
+                });
+              }
+            } catch (cfErr) {
+              lastError = String((cfErr && cfErr.message) || cfErr);
+            }
+          }
+        }
+
+        // Fallback to NVIDIA fast endpoint only if Workers AI is unavailable or failed
         const nvOut = await callNvidiaImageEndpoint(env, tierSpec.endpoint, {
           prompt: effectivePrompt,
           width,
           height,
-          steps: tierSpec.provider === "dual_instant" ? Math.min(4, safeSteps) : safeSteps,
+          steps: tierSpec.provider === "dual_instant" ? Math.min(4, safeSteps) : Math.min(12, safeSteps),
           cfgScale: tierSpec.supportsCfg ? safeCfg : undefined,
           seed: resolvedSeed,
           includeSamples: false,
         });
         if (nvOut && nvOut.bytes) {
-          const mimeType = detectImageMimeFromBytes(nvOut.bytes);
-          return new Response(nvOut.bytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": mimeType,
-              "Content-Length": String(nvOut.bytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Studio-Image-Tier": tierSpec.id,
-              "X-Image-Seed": String(nvOut.seed || resolvedSeed),
-            },
-          });
-        }
-        const cfOut = await callWorkersAiImageModel(env, tierSpec.fallbackModel, {
-          prompt: effectivePrompt,
-          negativePrompt: rawNegativePrompt,
-          width,
-          height,
-          steps: safeSteps,
-          guidance: safeCfg,
-          seed: resolvedSeed,
-          referenceBase64List: [],
-        });
-        if (cfOut && cfOut.bytes) {
-          const mimeType = detectImageMimeFromBytes(cfOut.bytes);
-          return new Response(cfOut.bytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": mimeType,
-              "Content-Length": String(cfOut.bytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Studio-Image-Tier": tierSpec.id,
-              "X-Image-Seed": String(cfOut.seed || resolvedSeed),
-            },
+          return buildStudioImageSuccessResponse(nvOut.bytes, {
+            tierId: tierSpec.id,
+            seed: nvOut.seed || resolvedSeed,
+            startedAt,
+            enhancedPrompt: enhancedPromptHeader,
           });
         }
       } else {
@@ -13898,17 +14163,11 @@ async function handleStudioImageGenerate(request, env) {
           referenceBase64List: [],
         });
         if (cfOut && cfOut.bytes) {
-          const mimeType = detectImageMimeFromBytes(cfOut.bytes);
-          return new Response(cfOut.bytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": mimeType,
-              "Content-Length": String(cfOut.bytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Studio-Image-Tier": tierSpec.id,
-              "X-Image-Seed": String(cfOut.seed || resolvedSeed),
-            },
+          return buildStudioImageSuccessResponse(cfOut.bytes, {
+            tierId: tierSpec.id,
+            seed: cfOut.seed || resolvedSeed,
+            startedAt,
+            enhancedPrompt: enhancedPromptHeader,
           });
         }
       }
@@ -13928,10 +14187,38 @@ async function handleStudioImageGenerate(request, env) {
   );
 }
 
-/* ---------------- Stateless Multi-Model Streaming Chat Studio (POST /studio/chat) ---------------- */
-/* Zero persistence: NEVER stores chat messages, system prompts, or attachments anywhere on server. */
+/* ---------------- Multi-Model Streaming Chat Studio (POST /studio/chat) ---------------- */
+/* Fast-first smart routing (Groq Qwen 3.8 + Gemini 3.8 Flash first), explicit Thinking Mode, and zero chat-message logging. */
+
+let studioGeminiChatKeyCursor = 0;
 
 const STUDIO_CHAT_MODEL_REGISTRY = {
+  "gemini:gemini-3.8-flash": {
+    provider: "gemini",
+    upstreamModel: "gemini-3.8-flash",
+    vision: true,
+    maxTokens: 8192,
+  },
+  "groq:qwen/qwen3.8-27b": {
+    provider: "groq",
+    upstreamModel: "qwen/qwen3.8-27b",
+    vision: false,
+    supportsReasoningEffort: true,
+    maxTokens: 4096,
+  },
+  "groq:openai/gpt-oss-120b": {
+    provider: "groq",
+    upstreamModel: "openai/gpt-oss-120b",
+    vision: false,
+    supportsReasoningEffort: true,
+    maxTokens: 4096,
+  },
+  "groq:llama-3.3-70b-versatile": {
+    provider: "groq",
+    upstreamModel: "llama-3.3-70b-versatile",
+    vision: false,
+    maxTokens: 4096,
+  },
   "mistralai/mistral-large-4-1t-a52b": {
     provider: "nvidia",
     upstreamModel: "mistralai/mistral-large-4-1t-a52b",
@@ -13974,27 +14261,16 @@ const STUDIO_CHAT_MODEL_REGISTRY = {
     vision: true,
     maxTokens: 4096,
   },
-  "groq:qwen/qwen3.8-27b": {
-    provider: "groq",
-    upstreamModel: "qwen/qwen3.8-27b",
-    vision: false,
-    maxTokens: 4096,
-  },
-  "groq:openai/gpt-oss-120b": {
-    provider: "groq",
-    upstreamModel: "openai/gpt-oss-120b",
-    vision: false,
-    maxTokens: 4096,
-  },
-  "groq:llama-3.3-70b-versatile": {
-    provider: "groq",
-    upstreamModel: "llama-3.3-70b-versatile",
-    vision: false,
-    maxTokens: 4096,
-  },
 };
 
 const CHAT_SAFE_DATA_IMAGE_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+function normalizeChatThinkingMode(rawMode) {
+  const m = String(rawMode || "off").trim().toLowerCase();
+  if (m === "deep" || m === "high") return "deep";
+  if (m === "light" || m === "medium") return "light";
+  return "off";
+}
 
 function normalizeChatMessagesInput(rawMessages, systemPrompt, rawAttachments) {
   const validRoles = new Set(["system", "user", "assistant"]);
@@ -14073,6 +14349,24 @@ function normalizeChatMessagesInput(rawMessages, systemPrompt, rawAttachments) {
   return out;
 }
 
+function applyThinkingDirectiveToMessages(messages, thinkingMode) {
+  const directive =
+    thinkingMode === "off"
+      ? "Respond directly, naturally, and concisely without internal chain-of-thought or <think> preamble."
+      : thinkingMode === "deep"
+        ? "Reason thoroughly step by step for complex aspects before delivering a clear, structured final answer."
+        : "";
+  if (!directive) return messages;
+
+  const cloned = messages.map((m) => ({ ...m }));
+  if (cloned.length > 0 && cloned[0].role === "system" && typeof cloned[0].content === "string") {
+    cloned[0].content = `${cloned[0].content}\n\n${directive}`.slice(0, 8200);
+  } else {
+    cloned.unshift({ role: "system", content: directive });
+  }
+  return cloned;
+}
+
 function inspectChatTurnContext(messages) {
   let totalChars = 0;
   let lastUserHasImage = false;
@@ -14116,44 +14410,49 @@ function inspectChatTurnContext(messages) {
   return { totalChars, lastUserHasImage, isOcrIntent, isHeavyCoding };
 }
 
-function buildChatCandidateChain(requestedModel, contextInfo) {
+function buildChatCandidateChain(requestedModel, contextInfo, thinkingMode = "off") {
   const { totalChars, lastUserHasImage, isOcrIntent, isHeavyCoding } = contextInfo;
 
   let autoChain;
   if (lastUserHasImage && isOcrIntent) {
     autoChain = [
       "nvidia/nemotron-3.5-parse",
+      "gemini:gemini-3.8-flash",
       "mistralai/mistral-large-4-1t-a52b",
       "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "z-ai/glm-5-3-flash",
     ];
   } else if (lastUserHasImage) {
     autoChain = [
+      "gemini:gemini-3.8-flash",
       "mistralai/mistral-large-4-1t-a52b",
       "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "z-ai/glm-5-3-flash",
       "nvidia/nemotron-3.5-parse",
     ];
-  } else if (totalChars > 16000 || isHeavyCoding) {
+  } else if (thinkingMode === "deep" || totalChars > 12000 || isHeavyCoding) {
+    // Deep reasoning, long files (>12k chars), or heavy coding: prioritize flagship reasoning models
     autoChain = [
       "moonshotai/kimi-k3.1-pro",
       "mistralai/mistral-large-4-1t-a52b",
+      "gemini:gemini-3.8-flash",
+      "groq:openai/gpt-oss-120b",
       "minimaxai/minimax-m3.1-flash",
       "groq:qwen/qwen3.8-27b",
-      "groq:openai/gpt-oss-120b",
       "z-ai/glm-5-3-flash",
       "groq:llama-3.3-70b-versatile",
     ];
   } else {
+    // Fast-First Auto Router: everyday Arabic/English chat & greetings get <0.8s TTFT
     autoChain = [
-      "mistralai/mistral-large-4-1t-a52b",
-      "z-ai/glm-5-3-flash",
       "groq:qwen/qwen3.8-27b",
+      "gemini:gemini-3.8-flash",
       "groq:openai/gpt-oss-120b",
-      "moonshotai/kimi-k3.1-pro",
-      "minimaxai/minimax-m3.1-flash",
-      "stepfun-ai/step-5-preview",
       "groq:llama-3.3-70b-versatile",
+      "z-ai/glm-5-3-flash",
+      "minimaxai/minimax-m3.1-flash",
+      "mistralai/mistral-large-4-1t-a52b",
+      "moonshotai/kimi-k3.1-pro",
     ];
   }
 
@@ -14219,6 +14518,249 @@ function buildSyntheticSseResponse(text, reasoning, modelId) {
   });
 }
 
+function convertMessagesToGeminiPayload(messages, { temperature, maxTokens, thinkingMode, googleSearch, includeThinkingConfig }) {
+  const systemParts = [];
+  const contents = [];
+
+  for (const msg of messages) {
+    if (msg.role === "system") {
+      if (typeof msg.content === "string" && msg.content.trim()) {
+        systemParts.push(msg.content.trim());
+      }
+      continue;
+    }
+    const role = msg.role === "assistant" ? "model" : "user";
+    const parts = [];
+    if (Array.isArray(msg.content)) {
+      for (const p of msg.content) {
+        if (p.type === "text" && typeof p.text === "string" && p.text) {
+          parts.push({ text: p.text });
+        } else if (p.type === "image_url" && p.image_url?.url) {
+          const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(p.image_url.url);
+          if (match) {
+            parts.push({
+              inlineData: {
+                mimeType: match[1].toLowerCase(),
+                data: match[2],
+              },
+            });
+          }
+        }
+      }
+    } else if (typeof msg.content === "string" && msg.content.trim()) {
+      parts.push({ text: msg.content });
+    }
+    if (parts.length > 0) {
+      contents.push({ role, parts });
+    }
+  }
+
+  const generationConfig = {
+    temperature,
+    maxOutputTokens: maxTokens || 8192,
+  };
+
+  if (includeThinkingConfig) {
+    if (thinkingMode === "deep") {
+      generationConfig.thinkingConfig = { thinkingLevel: "HIGH", includeThoughts: true };
+    } else if (thinkingMode === "light") {
+      generationConfig.thinkingConfig = { thinkingLevel: "MEDIUM", includeThoughts: true };
+    } else {
+      generationConfig.thinkingConfig = { thinkingLevel: "LOW", includeThoughts: false };
+    }
+  }
+
+  const body = { contents, generationConfig };
+  if (systemParts.length > 0) {
+    body.systemInstruction = { parts: [{ text: systemParts.join("\n\n").slice(0, 8200) }] };
+  }
+  if (googleSearch) {
+    body.tools = [{ google_search: {} }];
+  }
+  return body;
+}
+
+function createGeminiToOpenAiSseStream(upstreamBody) {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+
+  const transform = new TransformStream({
+    transform(chunk, controller) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const events = buffer.split(/\r?\n\r?\n/);
+      buffer = events.pop() || "";
+
+      for (const rawEvent of events) {
+        const dataLines = rawEvent
+          .split(/\r?\n/)
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trim());
+        if (dataLines.length === 0) continue;
+        const jsonStr = dataLines.join("\n").trim();
+        if (!jsonStr || jsonStr === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(jsonStr);
+          const parts = parsed?.candidates?.[0]?.content?.parts;
+          if (!Array.isArray(parts)) continue;
+          let contentDelta = "";
+          let reasoningDelta = "";
+          for (const part of parts) {
+            if (typeof part?.text !== "string" || !part.text) continue;
+            if (part.thought) reasoningDelta += part.text;
+            else contentDelta += part.text;
+          }
+          if (contentDelta || reasoningDelta) {
+            const openAiChunk = {
+              choices: [
+                {
+                  index: 0,
+                  delta: {
+                    ...(reasoningDelta ? { reasoning_content: reasoningDelta } : {}),
+                    ...(contentDelta ? { content: contentDelta } : {}),
+                  },
+                },
+              ],
+            };
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(openAiChunk)}\n\n`));
+          }
+        } catch {
+          // Ignore partial or malformed SSE event
+        }
+      }
+    },
+    flush(controller) {
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+    },
+  });
+
+  return upstreamBody.pipeThrough(transform);
+}
+
+async function callGeminiStudioChat(
+  env,
+  modelId,
+  spec,
+  preparedMessages,
+  { wantStream, temperature, thinkingMode, googleSearch },
+) {
+  const keys = getGeminiApiKeys(env);
+  if (keys.length === 0) {
+    return { response: null, error: "gemini_keys_missing" };
+  }
+
+  const startIdx = studioGeminiChatKeyCursor % keys.length;
+  studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % keys.length;
+  const action = wantStream ? "streamGenerateContent?alt=sse" : "generateContent";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(spec.upstreamModel)}:${action}`;
+
+  let lastError = null;
+  for (let attempt = 0; attempt < keys.length; attempt++) {
+    const apiKey = keys[(startIdx + attempt) % keys.length];
+    let includeThinkingConfig = true;
+    for (let cfgTry = 0; cfgTry < 2; cfgTry++) {
+      try {
+        const payload = convertMessagesToGeminiPayload(preparedMessages, {
+          temperature,
+          maxTokens: spec.maxTokens,
+          thinkingMode,
+          googleSearch,
+          includeThinkingConfig,
+        });
+        const res = await fetchWithHeaderTimeout(
+          endpoint,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": apiKey,
+              Accept: wantStream ? "text/event-stream" : "application/json",
+            },
+            body: JSON.stringify(payload),
+          },
+          25000,
+        );
+
+        if (res.ok) {
+          if (!wantStream) {
+            const data = await res.json();
+            const parts = data?.candidates?.[0]?.content?.parts || [];
+            let content = "";
+            let reasoning = "";
+            for (const part of parts) {
+              if (typeof part?.text !== "string") continue;
+              if (part.thought) reasoning += part.text;
+              else content += part.text;
+            }
+            return {
+              response: new Response(
+                JSON.stringify({
+                  choices: [
+                    {
+                      index: 0,
+                      message: {
+                        role: "assistant",
+                        content,
+                        ...(reasoning ? { reasoning_content: reasoning } : {}),
+                      },
+                    },
+                  ],
+                }),
+                {
+                  status: 200,
+                  headers: {
+                    ...CORS,
+                    "Content-Type": "application/json; charset=utf-8",
+                    "Cache-Control": "no-store",
+                    "X-Chat-Model": modelId,
+                  },
+                },
+              ),
+              error: null,
+            };
+          }
+
+          if (res.body) {
+            return {
+              response: new Response(createGeminiToOpenAiSseStream(res.body), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "text/event-stream; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "X-Chat-Model": modelId,
+                },
+              }),
+              error: null,
+            };
+          }
+        }
+
+        const status = res.status;
+        lastError = `HTTP ${status} (${modelId})`;
+        try {
+          await res.body?.cancel();
+        } catch {}
+
+        // If 400 on first try with thinkingConfig, retry once cleanly without thinkingConfig
+        if (status === 400 && includeThinkingConfig) {
+          includeThinkingConfig = false;
+          continue;
+        }
+        if (status === 429 || status >= 500 || status === 401 || status === 403) {
+          break; // rotate to next Gemini key
+        }
+        return { response: null, error: lastError };
+      } catch (err) {
+        lastError = String((err && err.message) || err);
+        break;
+      }
+    }
+  }
+
+  return { response: null, error: lastError };
+}
+
 async function handleStudioChatStream(request, env) {
   let body;
   try {
@@ -14242,6 +14784,8 @@ async function handleStudioChatStream(request, env) {
   }
 
   const requestedModel = String(body?.model || "auto").trim();
+  const thinkingMode = normalizeChatThinkingMode(body?.thinkingMode);
+  const googleSearch = Boolean(body?.googleSearch);
   const wantStream = body?.stream !== false;
   const rawTemp = Number(body?.temperature);
   const temperature = Number.isFinite(rawTemp)
@@ -14249,7 +14793,8 @@ async function handleStudioChatStream(request, env) {
     : 0.6;
 
   const contextInfo = inspectChatTurnContext(normalizedMessages);
-  const candidateModels = buildChatCandidateChain(requestedModel, contextInfo);
+  const candidateModels = buildChatCandidateChain(requestedModel, contextInfo, thinkingMode);
+  const directiveMessages = applyThinkingDirectiveToMessages(normalizedMessages, thinkingMode);
 
   const nvidiaKeys = getNvidiaApiKeys(env);
   const groqKeys = getGroqApiKeys(env);
@@ -14259,6 +14804,20 @@ async function handleStudioChatStream(request, env) {
     const spec = STUDIO_CHAT_MODEL_REGISTRY[modelId];
     if (!spec) continue;
 
+    if (spec.provider === "gemini") {
+      const geminiResult = await callGeminiStudioChat(env, modelId, spec, directiveMessages, {
+        wantStream,
+        temperature,
+        thinkingMode,
+        googleSearch,
+      });
+      if (geminiResult.response) {
+        return geminiResult.response;
+      }
+      if (geminiResult.error) lastError = geminiResult.error;
+      continue;
+    }
+
     const keys = spec.provider === "groq" ? groqKeys : nvidiaKeys;
     if (keys.length === 0) continue;
 
@@ -14267,7 +14826,7 @@ async function handleStudioChatStream(request, env) {
         ? "https://api.groq.com/openai/v1/chat/completions"
         : "https://integrate.api.nvidia.com/v1/chat/completions";
 
-    const preparedMessages = adaptMessagesForModel(normalizedMessages, spec.vision);
+    const preparedMessages = adaptMessagesForModel(directiveMessages, spec.vision);
     const startIdx =
       spec.provider === "groq"
         ? studioGroqKeyCursor % keys.length
@@ -14280,82 +14839,99 @@ async function handleStudioChatStream(request, env) {
 
     for (let attempt = 0; attempt < keys.length; attempt++) {
       const apiKey = keys[(startIdx + attempt) % keys.length];
-      try {
-        const res = await fetchWithHeaderTimeout(
-          endpoint,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-              Accept: wantStream ? "text/event-stream" : "application/json",
-            },
-            body: JSON.stringify({
-              model: spec.upstreamModel,
-              messages: preparedMessages,
-              stream: wantStream,
-              temperature,
-              max_tokens: spec.maxTokens,
-            }),
-          },
-          30000,
-        );
+      let includeReasoningEffort = Boolean(spec.provider === "groq" && spec.supportsReasoningEffort);
 
-        if (res.ok) {
-          const ct = (res.headers.get("Content-Type") || "").toLowerCase();
-          if (!wantStream) {
-            const data = await res.json();
-            return new Response(JSON.stringify(data), {
-              status: 200,
-              headers: {
-                ...CORS,
-                "Content-Type": "application/json; charset=utf-8",
-                "Cache-Control": "no-store",
-                "X-Chat-Model": modelId,
-              },
-            });
-          }
-
-          if (ct.includes("application/json")) {
-            const data = await res.json();
-            const msg = data?.choices?.[0]?.message || {};
-            return buildSyntheticSseResponse(
-              String(msg.content || ""),
-              String(msg.reasoning_content || ""),
-              modelId,
-            );
-          }
-
-          if (res.body) {
-            return new Response(res.body, {
-              status: 200,
-              headers: {
-                ...CORS,
-                "Content-Type": "text/event-stream; charset=utf-8",
-                "Cache-Control": "no-store",
-                "X-Chat-Model": modelId,
-              },
-            });
-          }
-        }
-
-        const status = res.status;
-        lastError = `HTTP ${status} (${modelId})`;
+      for (let cfgTry = 0; cfgTry < 2; cfgTry++) {
         try {
-          await res.body?.cancel();
-        } catch {}
-
-        // Fail over to next key/model on rate-limit, upstream error, or unsupported payload
-        if (status === 429 || status >= 500 || status === 404 || status === 400 || status === 422) {
-          if (status === 400 || status === 404 || status === 422) {
-            break; // try next model in chain immediately
+          const reqPayload = {
+            model: spec.upstreamModel,
+            messages: preparedMessages,
+            stream: wantStream,
+            temperature,
+            max_tokens: spec.maxTokens,
+          };
+          if (includeReasoningEffort) {
+            reqPayload.reasoning_effort =
+              thinkingMode === "deep" ? "high" : thinkingMode === "light" ? "medium" : "low";
           }
-          continue; // try next key, then next model
+
+          const res = await fetchWithHeaderTimeout(
+            endpoint,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                Accept: wantStream ? "text/event-stream" : "application/json",
+              },
+              body: JSON.stringify(reqPayload),
+            },
+            spec.provider === "groq" ? 18000 : 28000,
+          );
+
+          if (res.ok) {
+            const ct = (res.headers.get("Content-Type") || "").toLowerCase();
+            if (!wantStream) {
+              const data = await res.json();
+              return new Response(JSON.stringify(data), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "X-Chat-Model": modelId,
+                },
+              });
+            }
+
+            if (ct.includes("application/json")) {
+              const data = await res.json();
+              const msg = data?.choices?.[0]?.message || {};
+              return buildSyntheticSseResponse(
+                String(msg.content || ""),
+                String(msg.reasoning_content || ""),
+                modelId,
+              );
+            }
+
+            if (res.body) {
+              return new Response(res.body, {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "text/event-stream; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "X-Chat-Model": modelId,
+                },
+              });
+            }
+          }
+
+          const status = res.status;
+          lastError = `HTTP ${status} (${modelId})`;
+          try {
+            await res.body?.cancel();
+          } catch {}
+
+          // If Groq rejects reasoning_effort with 400, retry once without it
+          if (status === 400 && includeReasoningEffort) {
+            includeReasoningEffort = false;
+            continue;
+          }
+
+          // Fail over to next key/model on rate-limit, upstream error, or unsupported payload
+          if (status === 429 || status >= 500 || status === 404 || status === 400 || status === 422) {
+            if (status === 400 || status === 404 || status === 422) {
+              attempt = keys.length; // break outer key loop to try next model immediately
+            }
+            break;
+          }
+          attempt = keys.length;
+          break;
+        } catch (err) {
+          lastError = String((err && err.message) || err);
+          break;
         }
-        break;
-      } catch (err) {
-        lastError = String((err && err.message) || err);
-        continue;
       }
     }
   }
@@ -14366,7 +14942,7 @@ async function handleStudioChatStream(request, env) {
       "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
       "@cf/meta/llama-3.1-8b-instruct",
     ];
-    const textOnlyMessages = adaptMessagesForModel(normalizedMessages, false);
+    const textOnlyMessages = adaptMessagesForModel(directiveMessages, false);
     for (const cfModel of cfModels) {
       try {
         const cfRes = await env.AI.run(cfModel, {
@@ -14410,13 +14986,174 @@ async function handleStudioChatStream(request, env) {
   );
 }
 
+/* ---------------- Per-User Hugging Face Cloud Vault (/studio/vault/chat) ---------------- */
+/* Strictly isolated per signed-in user via SHA-256 hashed alphanumeric userKey (zero raw emails in repo paths). */
+
+const VAULT_ALLOWED_SCOPES = new Set(["index", "chat", "memory", "skills"]);
+const VAULT_SAFE_CHAT_ID_RE = /^[a-zA-Z0-9_-]{3,80}$/;
+const VAULT_MAX_PAYLOAD_BYTES = 1500 * 1024;
+
+async function deriveSafeVaultUserKey(rawUserId) {
+  const clean = String(rawUserId || "").trim();
+  if (clean.length < 4 || clean.length > 160) return null;
+  const digest = await sha256Hex(new TextEncoder().encode(`nl-chat-vault-v1:${clean}`));
+  return `u_${digest.slice(0, 32)}`;
+}
+
+function resolveVaultRepoPath(userKey, scope, chatId) {
+  if (scope === "index") return `user_vault/${userKey}/chats/index.json`;
+  if (scope === "memory") return `user_vault/${userKey}/memory.json`;
+  if (scope === "skills") return `user_vault/${userKey}/skills.json`;
+  if (scope === "chat") {
+    if (!VAULT_SAFE_CHAT_ID_RE.test(String(chatId || ""))) return null;
+    return `user_vault/${userKey}/chats/${chatId}.json`;
+  }
+  return null;
+}
+
+async function handleStudioVaultChat(request, env, ctx) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const userKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!userKey) {
+    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const hasWriteToken = Boolean(getHfWriteToken(env));
+  const url = new URL(request.url);
+
+  if (request.method === "GET") {
+    const scope = (url.searchParams.get("scope") || "index").trim();
+    const chatId = (url.searchParams.get("chatId") || "").trim();
+    if (!VAULT_ALLOWED_SCOPES.has(scope)) {
+      return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
+    }
+    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
+    if (!repoPath) {
+      return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
+    }
+    const data = await readFromHfArchive(repoPath, env, false, null, 4500, dataset);
+    return jsonResponse(
+      {
+        ok: true,
+        found: data !== null,
+        data: data ?? null,
+        cloudConfigured: hasWriteToken,
+      },
+      200,
+      0,
+    );
+  }
+
+  if (request.method === "POST") {
+    const rawText = await request.text();
+    if (!rawText || rawText.length > VAULT_MAX_PAYLOAD_BYTES) {
+      return jsonResponse({ ok: false, error: "payload_too_large" }, 413, 0);
+    }
+    let body;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+    }
+
+    const scope = String(body?.scope || "").trim();
+    const chatId = String(body?.chatId || "").trim();
+    if (!VAULT_ALLOWED_SCOPES.has(scope)) {
+      return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
+    }
+    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
+    if (!repoPath) {
+      return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
+    }
+
+    if (!hasWriteToken) {
+      return jsonResponse({ ok: true, skipped: true, cloudConfigured: false }, 200, 0);
+    }
+
+    const encoder = new TextEncoder();
+    const filesToCommit = [
+      {
+        path: repoPath,
+        bytes: encoder.encode(JSON.stringify(body.data ?? null)),
+        isBinary: false,
+      },
+    ];
+
+    if (scope === "chat" && Array.isArray(body.index)) {
+      filesToCommit.push({
+        path: `user_vault/${userKey}/chats/index.json`,
+        bytes: encoder.encode(JSON.stringify(body.index.slice(0, 120))),
+        isBinary: false,
+      });
+    }
+
+    const summary = `Sync vault ${scope} (${userKey.slice(0, 10)})`;
+    const commitTask = commitFilesToHfArchive(filesToCommit, summary, env, dataset).catch(() => ({
+      ok: false,
+    }));
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(commitTask);
+    } else {
+      await commitTask;
+    }
+
+    return jsonResponse({ ok: true, queued: true, scope, cloudConfigured: true }, 200, 0);
+  }
+
+  if (request.method === "DELETE") {
+    const scope = (url.searchParams.get("scope") || "chat").trim();
+    const chatId = (url.searchParams.get("chatId") || "").trim();
+    if (scope !== "chat" && scope !== "memory" && scope !== "skills") {
+      return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
+    }
+    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
+    if (!repoPath) {
+      return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
+    }
+    if (!hasWriteToken) {
+      return jsonResponse({ ok: true, skipped: true, cloudConfigured: false }, 200, 0);
+    }
+
+    const extraFiles = [];
+    try {
+      const rawText = await request.text();
+      if (rawText && rawText.length <= 256 * 1024) {
+        const parsed = JSON.parse(rawText);
+        if (scope === "chat" && Array.isArray(parsed?.index)) {
+          extraFiles.push({
+            path: `user_vault/${userKey}/chats/index.json`,
+            bytes: new TextEncoder().encode(JSON.stringify(parsed.index.slice(0, 120))),
+          });
+        }
+      }
+    } catch {
+      // Optional body ignored on DELETE
+    }
+
+    const summary = `Delete vault ${scope} (${userKey.slice(0, 10)})`;
+    const delTask = deleteFilesFromHfDataset([repoPath], summary, env, dataset, extraFiles).catch(
+      () => ({ ok: false }),
+    );
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(delTask);
+    } else {
+      await delTask;
+    }
+
+    return jsonResponse({ ok: true, queued: true, scope, cloudConfigured: true }, 200, 0);
+  }
+
+  return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+}
+
 /* ---------------- Stateless AI Video Director & FX Studio (POST /studio/vid-ai) ---------------- */
 /* Zero persistence: NEVER saves user scripts, commands, filters, or project summaries. Strict JSON only (zero eval). */
 
 const VID_AI_NVIDIA_MODELS = [
-  "mistralai/mistral-large-4-1t-a52b",
-  "moonshotai/kimi-k3.1-pro",
   "z-ai/glm-5-3-flash",
+  "minimaxai/minimax-m3.1-flash",
+  "mistralai/mistral-large-4-1t-a52b",
 ];
 
 const VID_AI_GROQ_MODELS = [
@@ -14900,15 +15637,35 @@ function buildVidAiUserPrompt(mode, body) {
   }
 }
 
-async function callVidAiProviderAndValidate(endpoint, apiKey, model, messages, mode, body, useJsonFormat) {
+function stripModelThinkingTags(rawText) {
+  return String(rawText || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
+}
+
+async function callOpenAiCompatStructuredJson({
+  endpoint,
+  apiKey,
+  model,
+  messages,
+  temperature,
+  maxTokens,
+  timeoutMs,
+  useJsonFormat,
+  reasoningEffort,
+  validate,
+}) {
   const payload = {
     model,
     messages,
-    temperature: mode === "story_director" ? 0.55 : 0.35,
-    max_tokens: mode === "story_director" ? 4096 : 2200,
+    temperature,
+    max_tokens: maxTokens,
   };
   if (useJsonFormat) {
     payload.response_format = { type: "json_object" };
+  }
+  if (reasoningEffort) {
+    payload.reasoning_effort = reasoningEffort;
   }
 
   const res = await fetchWithHeaderTimeout(
@@ -14922,7 +15679,7 @@ async function callVidAiProviderAndValidate(endpoint, apiKey, model, messages, m
       },
       body: JSON.stringify(payload),
     },
-    30000,
+    timeoutMs,
   );
 
   if (!res.ok) {
@@ -14936,12 +15693,235 @@ async function callVidAiProviderAndValidate(endpoint, apiKey, model, messages, m
   }
 
   const data = await res.json();
-  const content = String(data?.choices?.[0]?.message?.content || "").trim();
+  const content = stripModelThinkingTags(data?.choices?.[0]?.message?.content || "");
   if (!content) {
     throw new Error("empty_model_output");
   }
   const parsed = extractFirstJsonObject(content);
-  return validateAndClampVidAiResult(mode, parsed, body);
+  return validate(parsed);
+}
+
+async function callGeminiFlashStructuredJson({
+  apiKey,
+  messages,
+  temperature,
+  maxTokens,
+  timeoutMs,
+  validate,
+}) {
+  const systemText = messages
+    .filter((m) => m && m.role === "system")
+    .map((m) => String(m.content || ""))
+    .join("\n\n")
+    .trim();
+  const userText = messages
+    .filter((m) => m && m.role !== "system")
+    .map((m) => String(m.content || ""))
+    .join("\n\n")
+    .trim();
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const payload = {
+    ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+    contents: [{ role: "user", parts: [{ text: userText }] }],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature,
+      maxOutputTokens: maxTokens,
+      thinkingConfig: { thinkingBudget: 0 },
+    },
+  };
+
+  const res = await fetchWithHeaderTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+    timeoutMs,
+  );
+
+  if (!res.ok) {
+    const status = res.status;
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const err = new Error(`HTTP ${status}`);
+    err.httpStatus = status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts;
+  const combined = Array.isArray(parts)
+    ? parts
+        .filter((p) => p && !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("")
+    : "";
+  const content = stripModelThinkingTags(combined);
+  if (!content) {
+    throw new Error("empty_gemini_output");
+  }
+  const parsed = extractFirstJsonObject(content);
+  return validate(parsed);
+}
+
+/**
+ * Fast-First, Flagship-Quality Structured JSON Cascade shared by `/studio/vid-ai` and `/studio/design-ai`:
+ *   1) Primary (~1-2s on LPU): Groq (`openai/gpt-oss-120b` -> `qwen/qwen3.8-27b`, 12s timeout)
+ *   2) Secondary (~1.5-2.5s): Gemini 3.8 Flash (`thinkingBudget: 0`, `responseMimeType: "application/json"`, 12s timeout)
+ *   3) Tertiary Fallback: NVIDIA (`z-ai/glm-5-3-flash` -> `minimaxai/minimax-m3.1-flash` -> `mistralai/mistral-large-4-1t-a52b`, 18s timeout)
+ */
+async function runFastStructuredJsonCascade({
+  env,
+  messages,
+  maxTokens,
+  temperature = 0.4,
+  groqModels = VID_AI_GROQ_MODELS,
+  nvidiaModels = VID_AI_NVIDIA_MODELS,
+  validate,
+}) {
+  const groqKeys = getGroqApiKeys(env);
+  const geminiKeys = getGeminiApiKeys(env);
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  let lastErr = null;
+
+  // 1. Primary: Groq LPU (12s per-provider timeout)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+    for (const model of groqModels) {
+      const reasoningEffort = model === "openai/gpt-oss-120b" ? "low" : "none";
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+        try {
+          return await callOpenAiCompatStructuredJson({
+            endpoint: "https://api.groq.com/openai/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            temperature,
+            maxTokens,
+            timeoutMs: 12000,
+            useJsonFormat: true,
+            reasoningEffort,
+            validate,
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 422) {
+            try {
+              return await callOpenAiCompatStructuredJson({
+                endpoint: "https://api.groq.com/openai/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                temperature,
+                maxTokens,
+                timeoutMs: 12000,
+                useJsonFormat: true,
+                reasoningEffort: undefined,
+                validate,
+              });
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break;
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // 2. Secondary: Gemini 3.8 Flash with zero thinking delay (12s timeout)
+  if (geminiKeys.length > 0) {
+    const startIdx = studioGeminiChatKeyCursor % geminiKeys.length;
+    studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % geminiKeys.length;
+    for (let attempt = 0; attempt < geminiKeys.length; attempt++) {
+      const apiKey = geminiKeys[(startIdx + attempt) % geminiKeys.length];
+      try {
+        return await callGeminiFlashStructuredJson({
+          apiKey,
+          messages,
+          temperature,
+          maxTokens,
+          timeoutMs: 12000,
+          validate,
+        });
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        const status = err && err.httpStatus;
+        if (status === 429 || (status && status >= 500)) {
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  // 3. Tertiary Fallback: NVIDIA fast flash models -> flagship (18s timeout, capped max_tokens)
+  if (nvidiaKeys.length > 0) {
+    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+    const cappedNvidiaTokens = Math.min(maxTokens, 4500);
+    for (const model of nvidiaModels) {
+      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+        try {
+          return await callOpenAiCompatStructuredJson({
+            endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            temperature,
+            maxTokens: cappedNvidiaTokens,
+            timeoutMs: 18000,
+            useJsonFormat: true,
+            reasoningEffort: undefined,
+            validate,
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 404 || status === 422) {
+            try {
+              return await callOpenAiCompatStructuredJson({
+                endpoint: "https://integrate.api.nvidia.com/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                temperature,
+                maxTokens: cappedNvidiaTokens,
+                timeoutMs: 18000,
+                useJsonFormat: false,
+                reasoningEffort: undefined,
+                validate,
+              });
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break;
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  throw new Error(lastErr || "structured_json_providers_unavailable");
 }
 
 async function handleStudioVidAi(request, env) {
@@ -14975,131 +15955,47 @@ async function handleStudioVidAi(request, env) {
     { role: "user", content: buildVidAiUserPrompt(mode, body) },
   ];
 
-  const nvidiaKeys = getNvidiaApiKeys(env);
-  const groqKeys = getGroqApiKeys(env);
-  let lastErr = null;
+  try {
+    const validated = await runFastStructuredJsonCascade({
+      env,
+      messages,
+      temperature: 0.4,
+      maxTokens: mode === "story_director" ? 4096 : 2200,
+      groqModels: VID_AI_GROQ_MODELS,
+      nvidiaModels: VID_AI_NVIDIA_MODELS,
+      validate: (parsed) => validateAndClampVidAiResult(mode, parsed, body),
+    });
 
-  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> glm-5-3-flash)
-  if (nvidiaKeys.length > 0) {
-    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
-    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
-    for (const model of VID_AI_NVIDIA_MODELS) {
-      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
-        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
-        try {
-          const validated = await callVidAiProviderAndValidate(
-            "https://integrate.api.nvidia.com/v1/chat/completions",
-            apiKey,
-            model,
-            messages,
-            mode,
-            body,
-            true,
-          );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Vid-Ai-Mode": mode,
-            },
-          });
-        } catch (err) {
-          lastErr = String((err && err.message) || err);
-          const status = err && err.httpStatus;
-          if (status === 400 || status === 404 || status === 422) {
-            try {
-              const validated = await callVidAiProviderAndValidate(
-                "https://integrate.api.nvidia.com/v1/chat/completions",
-                apiKey,
-                model,
-                messages,
-                mode,
-                body,
-                false,
-              );
-              return new Response(JSON.stringify(validated), {
-                status: 200,
-                headers: {
-                  ...CORS,
-                  "Content-Type": "application/json; charset=utf-8",
-                  "Cache-Control": "no-store",
-                  "Pragma": "no-cache",
-                  "X-Vid-Ai-Mode": mode,
-                },
-              });
-            } catch (retryErr) {
-              lastErr = String((retryErr && retryErr.message) || retryErr);
-            }
-            break; // try next model
-          }
-          if (status === 429 || (status && status >= 500)) {
-            continue; // try next key, then next model
-          }
-          break; // e.g., invalid JSON -> try next model immediately
-        }
-      }
-    }
+    return new Response(JSON.stringify(validated), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "X-Vid-Ai-Mode": mode,
+      },
+    });
+  } catch (err) {
+    const lastErr = String((err && err.message) || err);
+    return jsonResponse(
+      {
+        error: "vid_ai_unavailable",
+        detail: sanitizeErrorSnippet(lastErr) || "AI video director temporarily unavailable.",
+      },
+      502,
+      0,
+    );
   }
-
-  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
-  if (groqKeys.length > 0) {
-    const startIdx = studioGroqKeyCursor % groqKeys.length;
-    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
-    for (const model of VID_AI_GROQ_MODELS) {
-      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
-        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
-        try {
-          const validated = await callVidAiProviderAndValidate(
-            "https://api.groq.com/openai/v1/chat/completions",
-            apiKey,
-            model,
-            messages,
-            mode,
-            body,
-            true,
-          );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Vid-Ai-Mode": mode,
-            },
-          });
-        } catch (err) {
-          lastErr = String((err && err.message) || err);
-          const status = err && err.httpStatus;
-          if (status === 429 || (status && status >= 500)) {
-            continue;
-          }
-          break;
-        }
-      }
-    }
-  }
-
-  return jsonResponse(
-    {
-      error: "vid_ai_unavailable",
-      detail: sanitizeErrorSnippet(lastErr) || "AI video director temporarily unavailable.",
-    },
-    502,
-    0,
-  );
 }
 
 /* ---------------- Stateless AI Design Director (POST /studio/design-ai) ---------------- */
 /* Zero persistence: NEVER saves user presentations, CVs, posters, or prompts to R2, HF, KV, or Supabase. */
 
 const DESIGN_AI_NVIDIA_MODELS = [
-  "mistralai/mistral-large-4-1t-a52b",
-  "moonshotai/kimi-k3.1-pro",
   "z-ai/glm-5-3-flash",
+  "minimaxai/minimax-m3.1-flash",
+  "mistralai/mistral-large-4-1t-a52b",
 ];
 
 const DESIGN_AI_GROQ_MODELS = [
@@ -15695,51 +16591,6 @@ function buildDesignAiUserPrompt(mode, body) {
   }
 }
 
-async function callDesignAiProviderAndValidate(endpoint, apiKey, model, messages, mode, body, useJsonFormat) {
-  const isLargeGen = ["generate_presentation", "generate_cv", "generate_poster"].includes(mode);
-  const payload = {
-    model,
-    messages,
-    temperature: mode === "rewrite_text" || mode === "edit_design" ? 0.3 : 0.48,
-    max_tokens: mode === "generate_presentation" ? 6500 : isLargeGen ? 4200 : 2400,
-  };
-  if (useJsonFormat) {
-    payload.response_format = { type: "json_object" };
-  }
-
-  const res = await fetchWithHeaderTimeout(
-    endpoint,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-    },
-    42000,
-  );
-
-  if (!res.ok) {
-    const status = res.status;
-    try {
-      await res.body?.cancel();
-    } catch {}
-    const err = new Error(`HTTP ${status}`);
-    err.httpStatus = status;
-    throw err;
-  }
-
-  const data = await res.json();
-  const content = String(data?.choices?.[0]?.message?.content || "").trim();
-  if (!content) {
-    throw new Error("empty_model_output");
-  }
-  const parsed = extractFirstJsonObject(content);
-  return validateAndClampDesignAiResult(mode, parsed, body);
-}
-
 async function handleStudioDesignAi(request, env) {
   let body;
   try {
@@ -15777,122 +16628,40 @@ async function handleStudioDesignAi(request, env) {
     { role: "user", content: buildDesignAiUserPrompt(mode, body) },
   ];
 
-  const nvidiaKeys = getNvidiaApiKeys(env);
-  const groqKeys = getGroqApiKeys(env);
-  let lastErr = null;
+  const isLargeGen = ["generate_presentation", "generate_cv", "generate_poster"].includes(mode);
 
-  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> glm-5-3-flash)
-  if (nvidiaKeys.length > 0) {
-    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
-    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
-    for (const model of DESIGN_AI_NVIDIA_MODELS) {
-      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
-        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
-        try {
-          const validated = await callDesignAiProviderAndValidate(
-            "https://integrate.api.nvidia.com/v1/chat/completions",
-            apiKey,
-            model,
-            messages,
-            mode,
-            body,
-            true,
-          );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Design-Ai-Mode": mode,
-            },
-          });
-        } catch (err) {
-          lastErr = String((err && err.message) || err);
-          const status = err && err.httpStatus;
-          if (status === 400 || status === 404 || status === 422) {
-            try {
-              const validated = await callDesignAiProviderAndValidate(
-                "https://integrate.api.nvidia.com/v1/chat/completions",
-                apiKey,
-                model,
-                messages,
-                mode,
-                body,
-                false,
-              );
-              return new Response(JSON.stringify(validated), {
-                status: 200,
-                headers: {
-                  ...CORS,
-                  "Content-Type": "application/json; charset=utf-8",
-                  "Cache-Control": "no-store",
-                  "Pragma": "no-cache",
-                  "X-Design-Ai-Mode": mode,
-                },
-              });
-            } catch (retryErr) {
-              lastErr = String((retryErr && retryErr.message) || retryErr);
-            }
-            break;
-          }
-          if (status === 429 || (status && status >= 500)) {
-            continue;
-          }
-          break;
-        }
-      }
-    }
+  try {
+    const validated = await runFastStructuredJsonCascade({
+      env,
+      messages,
+      temperature: mode === "rewrite_text" || mode === "edit_design" ? 0.3 : 0.4,
+      maxTokens: mode === "generate_presentation" ? 6000 : isLargeGen ? 4096 : 2400,
+      groqModels: DESIGN_AI_GROQ_MODELS,
+      nvidiaModels: DESIGN_AI_NVIDIA_MODELS,
+      validate: (parsed) => validateAndClampDesignAiResult(mode, parsed, body),
+    });
+
+    return new Response(JSON.stringify(validated), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "X-Design-Ai-Mode": mode,
+      },
+    });
+  } catch (err) {
+    const lastErr = String((err && err.message) || err);
+    return jsonResponse(
+      {
+        error: "design_ai_unavailable",
+        detail: sanitizeErrorSnippet(lastErr) || "AI design director temporarily unavailable.",
+      },
+      502,
+      0,
+    );
   }
-
-  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
-  if (groqKeys.length > 0) {
-    const startIdx = studioGroqKeyCursor % groqKeys.length;
-    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
-    for (const model of DESIGN_AI_GROQ_MODELS) {
-      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
-        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
-        try {
-          const validated = await callDesignAiProviderAndValidate(
-            "https://api.groq.com/openai/v1/chat/completions",
-            apiKey,
-            model,
-            messages,
-            mode,
-            body,
-            true,
-          );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Design-Ai-Mode": mode,
-            },
-          });
-        } catch (err) {
-          lastErr = String((err && err.message) || err);
-          const status = err && err.httpStatus;
-          if (status === 429 || (status && status >= 500)) {
-            continue;
-          }
-          break;
-        }
-      }
-    }
-  }
-
-  return jsonResponse(
-    {
-      error: "design_ai_unavailable",
-      detail: sanitizeErrorSnippet(lastErr) || "AI design director temporarily unavailable.",
-    },
-    502,
-    0,
-  );
 }
 
 /* ---------------- Stateless AI Conversion Planner (POST /studio/convert-ai) ---------------- */
@@ -16330,7 +17099,10 @@ function sanitizeLiveReason(reason) {
     .slice(0, 120);
 }
 
-async function handleStudioLiveToken(request, env) {
+async function handleStudioLiveToken(request, env, reqUrl) {
+  const urlObj = reqUrl || new URL(request.url);
+  const relayWsUrl = `${urlObj.protocol === "http:" ? "ws:" : "wss:"}//${urlObj.host}/studio/live/ws`;
+
   let body = {};
   try {
     const rawText = await request.text();
@@ -16338,7 +17110,7 @@ async function handleStudioLiveToken(request, env) {
       body = JSON.parse(rawText);
     }
   } catch {
-    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+    return jsonResponse({ ok: false, error: "invalid_json", relayWsUrl }, 400, 0);
   }
 
   const requestedModel = typeof body?.model === "string" ? body.model.trim() : "gemini-3.8-live";
@@ -16346,7 +17118,7 @@ async function handleStudioLiveToken(request, env) {
 
   const keys = getGeminiApiKeys(env);
   if (keys.length === 0) {
-    return jsonResponse({ ok: false, error: "gemini_keys_missing" }, 503, 0);
+    return jsonResponse({ ok: false, error: "gemini_keys_missing", relayWsUrl }, 503, 0);
   }
 
   const nowMs = Date.now();
@@ -16388,8 +17160,9 @@ async function handleStudioLiveToken(request, env) {
               model,
               token: tokenName,
               wsUrl:
-                "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" +
+                "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=" +
                 encodeURIComponent(tokenName),
+              relayWsUrl,
             },
             200,
             0,
@@ -16421,6 +17194,7 @@ async function handleStudioLiveToken(request, env) {
       error: "ephemeral_token_unavailable",
       upstreamStatus: lastStatus,
       detail: lastError,
+      relayWsUrl,
     },
     lastStatus >= 400 && lastStatus < 600 ? lastStatus : 502,
     0,
@@ -16443,28 +17217,35 @@ async function handleStudioLiveWsRelay(request, env) {
 
   let upstreamWs = null;
   let lastStatus = 502;
+  const liveApiVersions = ["v1alpha", "v1beta"];
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
+  for (let attempt = 0; attempt < keys.length && !upstreamWs; attempt++) {
     const apiKey = keys[(startIdx + attempt) % keys.length];
-    try {
-      const upstreamUrl =
-        "https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=" +
-        encodeURIComponent(apiKey);
-      const upstreamRes = await fetch(upstreamUrl, {
-        headers: {
-          Upgrade: "websocket",
-        },
-      });
-      if (upstreamRes && upstreamRes.webSocket) {
-        upstreamWs = upstreamRes.webSocket;
-        break;
-      }
-      lastStatus = upstreamRes ? upstreamRes.status : 502;
+    for (const apiVersion of liveApiVersions) {
       try {
-        await upstreamRes?.body?.cancel();
-      } catch {}
-    } catch {
-      continue;
+        const upstreamUrl =
+          `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent?key=` +
+          encodeURIComponent(apiKey);
+        const upstreamRes = await fetch(upstreamUrl, {
+          headers: {
+            Upgrade: "websocket",
+          },
+        });
+        if (upstreamRes && upstreamRes.webSocket) {
+          upstreamWs = upstreamRes.webSocket;
+          break;
+        }
+        lastStatus = upstreamRes ? upstreamRes.status : 502;
+        try {
+          await upstreamRes?.body?.cancel();
+        } catch {}
+        // On auth/quota failure, rotate directly to next API key
+        if (lastStatus === 401 || lastStatus === 403 || lastStatus === 429) {
+          break;
+        }
+      } catch {
+        continue;
+      }
     }
   }
 
@@ -16476,12 +17257,10 @@ async function handleStudioLiveWsRelay(request, env) {
     );
   }
 
-  const pair = new WebSocketPair();
-  const clientWs = pair[0];
-  const serverWs = pair[1];
+  const [client, server] = Object.values(new WebSocketPair());
 
   upstreamWs.accept();
-  serverWs.accept();
+  server.accept();
 
   let closed = false;
   const closeBoth = (code = 1000, reason = "closed") => {
@@ -16493,11 +17272,11 @@ async function handleStudioLiveWsRelay(request, env) {
       upstreamWs.close(safeCode, safeReason);
     } catch {}
     try {
-      serverWs.close(safeCode, safeReason);
+      server.close(safeCode, safeReason);
     } catch {}
   };
 
-  serverWs.addEventListener("message", (ev) => {
+  server.addEventListener("message", (ev) => {
     if (closed) return;
     try {
       upstreamWs.send(ev.data);
@@ -16509,13 +17288,13 @@ async function handleStudioLiveWsRelay(request, env) {
   upstreamWs.addEventListener("message", (ev) => {
     if (closed) return;
     try {
-      serverWs.send(ev.data);
+      server.send(ev.data);
     } catch {
       closeBoth(1011, "client_send_failed");
     }
   });
 
-  serverWs.addEventListener("close", (ev) => {
+  server.addEventListener("close", (ev) => {
     closeBoth(ev?.code, ev?.reason || "client_closed");
   });
 
@@ -16523,7 +17302,7 @@ async function handleStudioLiveWsRelay(request, env) {
     closeBoth(ev?.code, ev?.reason || "upstream_closed");
   });
 
-  serverWs.addEventListener("error", () => {
+  server.addEventListener("error", () => {
     closeBoth(1011, "client_ws_error");
   });
 
@@ -16533,9 +17312,843 @@ async function handleStudioLiveWsRelay(request, env) {
 
   return new Response(null, {
     status: 101,
-    webSocket: clientWs,
+    webSocket: client,
   });
 }
+
+/* ---------------- Studio AI Images Vault, Public Explore Gallery & Admin Moderation ---------------- */
+/* Stored in Hugging Face dataset (env.HF_USER_VAULT_DATASET || "Nordinegb/nl-poetry-archive") with Cloudflare Edge Cache. */
+
+const STUDIO_IMAGES_MASTER_INDEX_PATH = "studio_gallery/master_index.json";
+const STUDIO_IMAGE_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+const STUDIO_IMAGE_SAFE_FILE_PATH_RE =
+  /^user_vault\/u_[a-f0-9]{32}\/(images|uploads)\/[a-zA-Z0-9_-]{4,80}\.(webp|png|jpg|jpeg)$/;
+const STUDIO_IMAGE_MAX_BINARY_BYTES = 6 * 1024 * 1024;
+const STUDIO_USER_IMAGES_MAX = 150;
+const STUDIO_USER_UPLOADS_MAX = 60;
+const STUDIO_MASTER_IMAGES_MAX = 1500;
+
+function generateSafeStudioId(prefix) {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${prefix}_${Date.now().toString(36)}_${hex}`;
+}
+
+function getExtensionForImageMime(mimeType) {
+  if (mimeType === "image/webp") return "webp";
+  if (mimeType === "image/jpeg") return "jpg";
+  return "png";
+}
+
+function sanitizeStudioImageRecord(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id || "").trim();
+  const userKey = String(raw.userKey || "").trim();
+  const imagePath = String(raw.imagePath || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !/^u_[a-f0-9]{32}$/.test(userKey)) return null;
+  if (!STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(imagePath)) return null;
+
+  return {
+    id,
+    userKey,
+    authorName: String(raw.authorName || "مبدع NL").trim().slice(0, 64) || "مبدع NL",
+    prompt: String(raw.prompt || "").trim().slice(0, 2000),
+    enhancedPrompt: String(raw.enhancedPrompt || "").trim().slice(0, 2000),
+    tier: String(raw.tier || "nextgen_ultra").trim().slice(0, 48),
+    width: Math.max(256, Math.min(2048, Math.round(Number(raw.width) || 1024))),
+    height: Math.max(256, Math.min(2048, Math.round(Number(raw.height) || 1024))),
+    seed: Number.isFinite(Number(raw.seed)) ? Math.floor(Number(raw.seed)) : 0,
+    imagePath,
+    createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now(),
+    isPublic: Boolean(raw.isPublic),
+    starsCount: Math.max(0, Math.floor(Number(raw.starsCount) || 0)),
+    avgRating: Math.max(0, Math.min(5, Number(raw.avgRating) || 0)),
+    featured: Boolean(raw.featured),
+  };
+}
+
+function sanitizeStudioUploadRecord(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id || "").trim();
+  const path = String(raw.path || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(path)) return null;
+  return {
+    id,
+    name: String(raw.name || "reference.webp").trim().slice(0, 120) || "reference.webp",
+    path,
+    width: Math.max(64, Math.min(4096, Math.round(Number(raw.width) || 1024))),
+    height: Math.max(64, Math.min(4096, Math.round(Number(raw.height) || 1024))),
+    createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now(),
+  };
+}
+
+async function readStudioImagesListFromHf(repoPath, env, dataset) {
+  const data = await readFromHfArchive(repoPath, env, false, null, 5500, dataset);
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeStudioImageRecord(item);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
+async function readStudioUploadsListFromHf(repoPath, env, dataset) {
+  const data = await readFromHfArchive(repoPath, env, false, null, 5500, dataset);
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeStudioUploadRecord(item);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
+async function purgeStudioExploreEdgeCache(workerOrigin) {
+  try {
+    if (typeof caches === "undefined" || !caches.default) return;
+    await Promise.all([
+      caches.default.delete(new Request(`${workerOrigin}/studio/images/explore?sort=top`, { method: "GET" })),
+      caches.default.delete(new Request(`${workerOrigin}/studio/images/explore?sort=recent`, { method: "GET" })),
+      caches.default.delete(new Request(`${workerOrigin}/studio/images/explore`, { method: "GET" })),
+    ]);
+  } catch {
+    // Non-fatal cache purge failure
+  }
+}
+
+function attachStudioImageUrls(items, workerOrigin) {
+  return items.map((item) => ({
+    ...item,
+    imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(item.imagePath)}`,
+  }));
+}
+
+function attachStudioUploadUrls(items, workerOrigin) {
+  return items.map((item) => ({
+    ...item,
+    imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(item.path)}`,
+  }));
+}
+
+async function extractBinaryImageFromRequest(request) {
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (ct.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file") || formData.get("image");
+    let bytes = null;
+    if (file && typeof file === "object" && typeof file.arrayBuffer === "function") {
+      const buf = await file.arrayBuffer();
+      bytes = new Uint8Array(buf);
+    } else if (typeof file === "string" && file.length > 64) {
+      bytes = decodeBase64ToBytes(file.replace(/^data:[^;]+;base64,/, ""));
+    }
+    const fields = {};
+    for (const [k, v] of formData.entries()) {
+      if (typeof v === "string") fields[k] = v;
+    }
+    return { bytes, fields };
+  }
+  const body = await request.json();
+  const rawB64 = String(body?.imageBase64 || body?.dataUrl || "").trim();
+  const bytes =
+    rawB64.length > 64 ? decodeBase64ToBytes(rawB64.replace(/^data:[^;]+;base64,/, "")) : null;
+  return { bytes, fields: body || {} };
+}
+
+async function handleStudioImagesSave(request, env, ctx) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const userKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!userKey) {
+    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let parsed;
+  try {
+    parsed = await extractBinaryImageFromRequest(request);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const { bytes, fields } = parsed;
+  if (!bytes || bytes.byteLength < 64) {
+    return jsonResponse({ ok: false, error: "missing_image_bytes" }, 400, 0);
+  }
+  if (bytes.byteLength > STUDIO_IMAGE_MAX_BINARY_BYTES) {
+    return jsonResponse({ ok: false, error: "image_too_large", maxBytes: STUDIO_IMAGE_MAX_BINARY_BYTES }, 413, 0);
+  }
+
+  const mimeType = detectImageMimeFromBytes(bytes);
+  const ext = getExtensionForImageMime(mimeType);
+  const id = generateSafeStudioId("img");
+  const imagePath = `user_vault/${userKey}/images/${id}.${ext}`;
+  const isPublicFlag = fields.isPublic === true || fields.isPublic === "true";
+
+  const record = sanitizeStudioImageRecord({
+    id,
+    userKey,
+    authorName: String(fields.authorName || "مبدع NL").trim().slice(0, 64) || "مبدع NL",
+    prompt: String(fields.prompt || "").trim().slice(0, 2000),
+    enhancedPrompt: String(fields.enhancedPrompt || "").trim().slice(0, 2000),
+    tier: String(fields.tier || "nextgen_ultra").trim().slice(0, 48),
+    width: Number(fields.width) || 1024,
+    height: Number(fields.height) || 1024,
+    seed: Number(fields.seed) || 0,
+    imagePath,
+    createdAt: Date.now(),
+    isPublic: isPublicFlag,
+    starsCount: 0,
+    avgRating: 0,
+    featured: false,
+  });
+
+  if (!record || !record.prompt) {
+    return jsonResponse({ ok: false, error: "invalid_record_or_prompt" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const userIndexPath = `user_vault/${userKey}/images/index.json`;
+
+  const persistTask = async () => {
+    const [existingUserList, existingMasterList] = await Promise.all([
+      readStudioImagesListFromHf(userIndexPath, env, dataset),
+      readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset),
+    ]);
+
+    const nextUserList = [record, ...existingUserList.filter((i) => i.id !== record.id)].slice(
+      0,
+      STUDIO_USER_IMAGES_MAX,
+    );
+    const nextMasterList = [record, ...existingMasterList.filter((i) => i.id !== record.id)].slice(
+      0,
+      STUDIO_MASTER_IMAGES_MAX,
+    );
+
+    const enc = new TextEncoder();
+    await commitFilesToHfArchive(
+      [
+        { path: imagePath, bytes, isBinary: true },
+        { path: userIndexPath, bytes: enc.encode(JSON.stringify(nextUserList)), isBinary: false },
+        {
+          path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
+        },
+      ],
+      `NL Studio image save (${record.id})`,
+      env,
+      dataset,
+    );
+
+    if (record.isPublic) {
+      await purgeStudioExploreEdgeCache(workerOrigin);
+    }
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(persistTask());
+  } else {
+    await persistTask();
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      queued: true,
+      item: {
+        ...record,
+        imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(record.imagePath)}`,
+      },
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioImagesMine(request, env) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const userKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!userKey) {
+    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const userIndexPath = `user_vault/${userKey}/images/index.json`;
+  const [userItems, masterItems] = await Promise.all([
+    readStudioImagesListFromHf(userIndexPath, env, dataset),
+    readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset),
+  ]);
+
+  // Merge latest rating/featured/moderation state from master index
+  const masterById = new Map(masterItems.map((m) => [m.id, m]));
+  const merged = userItems
+    .filter((item) => masterItems.length === 0 || masterById.has(item.id))
+    .map((item) => {
+      const m = masterById.get(item.id);
+      if (!m) return item;
+      return {
+        ...item,
+        prompt: m.prompt,
+        isPublic: m.isPublic,
+        starsCount: m.starsCount,
+        avgRating: m.avgRating,
+        featured: m.featured,
+      };
+    });
+
+  return jsonResponse(
+    {
+      ok: true,
+      items: attachStudioImageUrls(merged, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioImagesPatchItem(request, env, ctx) {
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const callerUserKey = await deriveSafeVaultUserKey(rawUserId);
+
+  if (!adminAuthorized && !callerUserKey) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const itemId = String(body?.id || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(itemId)) {
+    return jsonResponse({ ok: false, error: "invalid_item_id" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const idx = masterList.findIndex((i) => i.id === itemId);
+  if (idx === -1) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
+  }
+
+  const existing = masterList[idx];
+  if (!adminAuthorized && existing.userKey !== callerUserKey) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, 0);
+  }
+
+  const updated = { ...existing };
+  if (typeof body?.isPublic === "boolean") {
+    updated.isPublic = body.isPublic;
+  }
+  if (typeof body?.prompt === "string" && body.prompt.trim().length > 0) {
+    updated.prompt = body.prompt.trim().slice(0, 2000);
+  }
+  if (typeof body?.authorName === "string" && body.authorName.trim().length > 0) {
+    updated.authorName = body.authorName.trim().slice(0, 64);
+  }
+  if (typeof body?.featured === "boolean") {
+    if (!adminAuthorized) {
+      return jsonResponse({ ok: false, error: "admin_required_for_featured" }, 403, 0);
+    }
+    updated.featured = body.featured;
+  }
+
+  const nextMasterList = [...masterList];
+  nextMasterList[idx] = updated;
+
+  const ownerIndexPath = `user_vault/${existing.userKey}/images/index.json`;
+  const persistPatch = async () => {
+    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset);
+    const nextOwnerList = ownerList.map((item) => (item.id === itemId ? updated : item));
+    const enc = new TextEncoder();
+    await commitFilesToHfArchive(
+      [
+        {
+          path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
+        },
+        {
+          path: ownerIndexPath,
+          bytes: enc.encode(JSON.stringify(nextOwnerList)),
+          isBinary: false,
+        },
+      ],
+      `NL Studio image update (${itemId})`,
+      env,
+      dataset,
+    );
+    await purgeStudioExploreEdgeCache(workerOrigin);
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(persistPatch());
+  } else {
+    await persistPatch();
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      item: {
+        ...updated,
+        imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(updated.imagePath)}`,
+      },
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioImagesDeleteItem(request, env, ctx) {
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const callerUserKey = await deriveSafeVaultUserKey(rawUserId);
+
+  if (!adminAuthorized && !callerUserKey) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  const url = new URL(request.url);
+  const itemId = String(url.searchParams.get("id") || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(itemId)) {
+    return jsonResponse({ ok: false, error: "invalid_item_id" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = url.origin;
+  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const target = masterList.find((i) => i.id === itemId);
+
+  if (!target) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
+  }
+  if (!adminAuthorized && target.userKey !== callerUserKey) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, 0);
+  }
+
+  const ownerIndexPath = `user_vault/${target.userKey}/images/index.json`;
+  const starsPath = `studio_gallery/stars/${itemId}.json`;
+
+  const persistDelete = async () => {
+    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset);
+    const nextMasterList = masterList.filter((i) => i.id !== itemId);
+    const nextOwnerList = ownerList.filter((i) => i.id !== itemId);
+    const enc = new TextEncoder();
+
+    await deleteFilesFromHfDataset(
+      [target.imagePath, starsPath],
+      `NL Studio image delete (${itemId})`,
+      env,
+      dataset,
+      [
+        {
+          path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+        },
+        {
+          path: ownerIndexPath,
+          bytes: enc.encode(JSON.stringify(nextOwnerList)),
+        },
+      ],
+    );
+    await purgeStudioExploreEdgeCache(workerOrigin);
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(persistDelete());
+  } else {
+    await persistDelete();
+  }
+
+  return jsonResponse({ ok: true, deletedId: itemId }, 200, 0);
+}
+
+async function handleStudioImagesUploads(request, env, ctx) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const userKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!userKey) {
+    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const url = new URL(request.url);
+  const workerOrigin = url.origin;
+  const uploadsIndexPath = `user_vault/${userKey}/uploads/index.json`;
+
+  if (request.method === "GET") {
+    const items = await readStudioUploadsListFromHf(uploadsIndexPath, env, dataset);
+    return jsonResponse({ ok: true, items: attachStudioUploadUrls(items, workerOrigin) }, 200, 0);
+  }
+
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  if (request.method === "POST") {
+    let parsed;
+    try {
+      parsed = await extractBinaryImageFromRequest(request);
+    } catch {
+      return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+    }
+    const { bytes, fields } = parsed;
+    if (!bytes || bytes.byteLength < 64) {
+      return jsonResponse({ ok: false, error: "missing_image_bytes" }, 400, 0);
+    }
+    if (bytes.byteLength > STUDIO_IMAGE_MAX_BINARY_BYTES) {
+      return jsonResponse({ ok: false, error: "image_too_large" }, 413, 0);
+    }
+
+    const mimeType = detectImageMimeFromBytes(bytes);
+    const ext = getExtensionForImageMime(mimeType);
+    const id = generateSafeStudioId("up");
+    const uploadPath = `user_vault/${userKey}/uploads/${id}.${ext}`;
+    const record = sanitizeStudioUploadRecord({
+      id,
+      name: String(fields.name || `ref-${id}.${ext}`).trim().slice(0, 120),
+      path: uploadPath,
+      width: Number(fields.width) || 1024,
+      height: Number(fields.height) || 1024,
+      createdAt: Date.now(),
+    });
+
+    const persistUpload = async () => {
+      const existing = await readStudioUploadsListFromHf(uploadsIndexPath, env, dataset);
+      const nextList = [record, ...existing.filter((i) => i.id !== id)].slice(
+        0,
+        STUDIO_USER_UPLOADS_MAX,
+      );
+      const enc = new TextEncoder();
+      await commitFilesToHfArchive(
+        [
+          { path: uploadPath, bytes, isBinary: true },
+          { path: uploadsIndexPath, bytes: enc.encode(JSON.stringify(nextList)), isBinary: false },
+        ],
+        `NL Studio upload save (${id})`,
+        env,
+        dataset,
+      );
+    };
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(persistUpload());
+    } else {
+      await persistUpload();
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        item: {
+          ...record,
+          imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(record.path)}`,
+        },
+      },
+      200,
+      0,
+    );
+  }
+
+  if (request.method === "DELETE") {
+    const uploadId = String(url.searchParams.get("id") || "").trim();
+    if (!STUDIO_IMAGE_SAFE_ID_RE.test(uploadId)) {
+      return jsonResponse({ ok: false, error: "invalid_upload_id" }, 400, 0);
+    }
+    const existing = await readStudioUploadsListFromHf(uploadsIndexPath, env, dataset);
+    const target = existing.find((i) => i.id === uploadId);
+    if (!target) {
+      return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
+    }
+
+    const nextList = existing.filter((i) => i.id !== uploadId);
+    const persistDel = async () => {
+      await deleteFilesFromHfDataset(
+        [target.path],
+        `NL Studio upload delete (${uploadId})`,
+        env,
+        dataset,
+        [
+          {
+            path: uploadsIndexPath,
+            bytes: new TextEncoder().encode(JSON.stringify(nextList)),
+          },
+        ],
+      );
+    };
+
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(persistDel());
+    } else {
+      await persistDel();
+    }
+
+    return jsonResponse({ ok: true, deletedId: uploadId }, 200, 0);
+  }
+
+  return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+}
+
+async function handleStudioImagesExplore(request, env, ctx) {
+  const url = new URL(request.url);
+  const sort = url.searchParams.get("sort") === "recent" ? "recent" : "top";
+  const workerOrigin = url.origin;
+  const cacheKey = new Request(`${workerOrigin}/studio/images/explore?sort=${sort}`, {
+    method: "GET",
+  });
+
+  const canUseEdgeCache = typeof caches !== "undefined" && caches.default && request.method === "GET";
+  if (canUseEdgeCache) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const publicItems = masterList.filter((item) => item.isPublic === true);
+
+  publicItems.sort((a, b) => {
+    if (a.featured !== b.featured) return a.featured ? -1 : 1;
+    if (sort === "recent") {
+      return b.createdAt - a.createdAt;
+    }
+    const scoreA = a.avgRating * 10 + Math.min(a.starsCount, 200) * 0.25;
+    const scoreB = b.avgRating * 10 + Math.min(b.starsCount, 200) * 0.25;
+    if (scoreB !== scoreA) return scoreB - scoreA;
+    if (b.starsCount !== a.starsCount) return b.starsCount - a.starsCount;
+    return b.createdAt - a.createdAt;
+  });
+
+  const response = new Response(
+    JSON.stringify({
+      ok: true,
+      sort,
+      total: publicItems.length,
+      items: attachStudioImageUrls(publicItems.slice(0, 120), workerOrigin),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, s-maxage=60",
+      },
+    },
+  );
+
+  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  }
+
+  return response;
+}
+
+async function handleStudioImagesStar(request, env, ctx) {
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const imageId = String(body?.imageId || body?.id || "").trim();
+  const rawRating = Number(body?.rating);
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(imageId)) {
+    return jsonResponse({ ok: false, error: "invalid_image_id" }, 400, 0);
+  }
+  if (!Number.isInteger(rawRating) || rawRating < 0 || rawRating > 5) {
+    return jsonResponse({ ok: false, error: "invalid_rating_range" }, 400, 0);
+  }
+
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  let voterKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!voterKey) {
+    const ip = request.headers.get("CF-Connecting-IP") || "anon";
+    const ua = (request.headers.get("User-Agent") || "").slice(0, 64);
+    const anonHash = await sha256Hex(new TextEncoder().encode(`nl-star-voter:${ip}:${ua}`));
+    voterKey = `v_${anonHash.slice(0, 24)}`;
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const starsPath = `studio_gallery/stars/${imageId}.json`;
+
+  const [masterList, existingStarDoc] = await Promise.all([
+    readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset),
+    readFromHfArchive(starsPath, env, false, null, 4500, dataset),
+  ]);
+
+  const idx = masterList.findIndex((i) => i.id === imageId);
+  if (idx === -1 || !masterList[idx].isPublic) {
+    return jsonResponse({ ok: false, error: "public_image_not_found" }, 404, 0);
+  }
+
+  const ratings =
+    existingStarDoc && typeof existingStarDoc.ratings === "object" && existingStarDoc.ratings !== null
+      ? { ...existingStarDoc.ratings }
+      : {};
+
+  if (rawRating === 0) {
+    delete ratings[voterKey];
+  } else {
+    ratings[voterKey] = rawRating;
+  }
+
+  const values = Object.values(ratings).filter(
+    (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5,
+  );
+  const starsCount = values.length;
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  const avgRating = starsCount > 0 ? Math.round((sum / starsCount) * 10) / 10 : 0;
+
+  const updatedStarDoc = {
+    imageId,
+    count: starsCount,
+    sum,
+    avgRating,
+    ratings,
+    updatedAt: Date.now(),
+  };
+
+  const nextMasterList = [...masterList];
+  nextMasterList[idx] = {
+    ...nextMasterList[idx],
+    starsCount,
+    avgRating,
+  };
+
+  const persistStar = async () => {
+    const enc = new TextEncoder();
+    await commitFilesToHfArchive(
+      [
+        { path: starsPath, bytes: enc.encode(JSON.stringify(updatedStarDoc)), isBinary: false },
+        {
+          path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
+        },
+      ],
+      `NL Studio image star (${imageId})`,
+      env,
+      dataset,
+    );
+    await purgeStudioExploreEdgeCache(workerOrigin);
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(persistStar());
+  } else {
+    await persistStar();
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      imageId,
+      starsCount,
+      avgRating,
+      userRating: rawRating,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioImagesAdminAll(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  masterList.sort((a, b) => b.createdAt - a.createdAt);
+
+  return jsonResponse(
+    {
+      ok: true,
+      total: masterList.length,
+      items: attachStudioImageUrls(masterList, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioImagesFile(request, env, ctx) {
+  const url = new URL(request.url);
+  const rawPath = String(url.searchParams.get("path") || "").trim();
+
+  if (
+    !rawPath ||
+    rawPath.includes("..") ||
+    rawPath.includes("\\") ||
+    !STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(rawPath)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_file_path" }, 400, 0);
+  }
+
+  const cacheKey = new Request(`${url.origin}/studio/images/file?path=${encodeURIComponent(rawPath)}`, {
+    method: "GET",
+  });
+  const canUseEdgeCache = typeof caches !== "undefined" && caches.default && request.method === "GET";
+  if (canUseEdgeCache) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const upstreamRes = await readFromHfArchive(rawPath, env, true, null, 8500, dataset);
+  if (!upstreamRes || !upstreamRes.ok) {
+    return jsonResponse({ ok: false, error: "image_not_found" }, 404, 0);
+  }
+
+  const buf = await upstreamRes.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const safeMime = detectImageMimeFromBytes(bytes);
+
+  const response = new Response(bytes, {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": safeMime,
+      "Content-Length": String(bytes.byteLength),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+
+  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  }
+
+  return response;
+}
+
 
 
 

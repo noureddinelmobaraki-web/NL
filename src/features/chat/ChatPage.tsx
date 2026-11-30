@@ -4,17 +4,20 @@
  *
  * ChatPage — NL `Chat` Multi-Model AI Studio (`/NL/chat`)
  * - Pure Black & White Noir ChatGPT-grade experience
- * - 100% browser-local IndexedDB + localStorage history (zero server persistence)
- * - Live SSE token streaming, collapsible reasoning, Markdown + copyable code
- * - Multimodal Vision/OCR, Read Aloud (`POST /studio/tts`), and in-chat Image Generation + Multi-Turn Editing
+ * - Instant local-first IndexedDB + localStorage history with optional per-user HF Cloud Sync
+ * - Live SSE token streaming, explicit Thinking Mode (`إيقاف / خفيف / عميق`), collapsible reasoning
+ * - Skills (`المهارات`), Persistent User Memory (`الذاكرة الذكية`), Vision/OCR, TTS, and fast In-Chat Image Studio
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookMarked,
+  Cloud,
   Code2,
   Feather,
   ImagePlus,
+  Loader2,
   MessageSquarePlus,
   PanelLeft,
   ScanText,
@@ -23,6 +26,7 @@ import {
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { convertImageBlobFormat } from '../aiImages/aiImagesClient';
@@ -37,6 +41,45 @@ import {
   streamStudioChat,
 } from './chatClient';
 import {
+  buildCloudChatIndex,
+  ChatCloudSyncController,
+  deleteCloudVaultItem,
+  mergeCloudIndexWithLocalConversations,
+  pullCloudChatThread,
+  pullCloudVaultBootstrap,
+  pushCloudVaultScope,
+  sanitizeConversationForCloud,
+  type CloudSyncStatus,
+} from './chatCloudSync';
+import {
+  addMemoryItem,
+  deleteMemoryItem,
+  extractConciseMemorySnippet,
+  formatMemoriesForSystemPrompt,
+  loadMemoryState,
+  mergeRemoteMemoryState,
+  saveMemoryState,
+  setMemoryEnabled,
+  updateMemoryItem,
+  type ChatMemoryCategory,
+  type ChatMemoryState,
+} from './chatMemory';
+import {
+  buildMergedSkillsList,
+  composeEffectiveSystemPrompt,
+  createCustomSkill,
+  deleteCustomSkill,
+  extractMentionedSkills,
+  extractPersistedSkillsPayload,
+  loadAllSkills,
+  loadPersistedSkillsPayload,
+  mergeRemoteSkillsPayload,
+  saveAllSkills,
+  toggleSkillEnabled,
+  updateCustomSkill,
+  type ChatSkill,
+} from './chatSkills';
+import {
   clearAllConversations,
   deleteConversation,
   deriveConversationTitle,
@@ -44,9 +87,11 @@ import {
   loadActiveConversationId,
   loadAllConversations,
   loadDefaultChatModel,
+  loadDefaultThinkingMode,
   saveActiveConversationId,
   saveConversation,
   saveDefaultChatModel,
+  saveDefaultThinkingMode,
 } from './chatStorage';
 import {
   CHAT_STARTER_CARDS,
@@ -58,10 +103,13 @@ import {
   type ChatMessage,
   type ChatModelId,
   type ChatStarterCard,
+  type ChatThinkingMode,
 } from './chatTypes';
 import { ChatComposer } from './components/ChatComposer';
+import { ChatMemoryModal } from './components/ChatMemoryModal';
 import { ChatMessageBubble } from './components/ChatMessageBubble';
 import { ChatSidebar } from './components/ChatSidebar';
+import { ChatSkillsModal } from './components/ChatSkillsModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ModelPickerDropdown } from './components/ModelPickerDropdown';
 
@@ -91,17 +139,30 @@ function StarterIcon({ iconKey }: { iconKey: ChatStarterCard['iconKey'] }) {
 
 export function ChatPage({ onClose }: ChatPageProps) {
   const { openBgRe } = useAppContext();
+  const auth = useAuthOptional();
+  const cloudUserId = auth?.user?.id ?? null;
+  const isCloudSignedIn = Boolean(cloudUserId);
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<ChatModelId>(() => loadDefaultChatModel());
+  const [thinkingMode, setThinkingMode] = useState<ChatThinkingMode>(() => loadDefaultThinkingMode());
   const [systemPromptDraft, setSystemPromptDraft] = useState('');
   const [composerValue, setComposerValue] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [imageModeEnabled, setImageModeEnabled] = useState(false);
   const [aspectId, setAspectId] = useState<ChatImageAspectOption['id']>('1:1');
-  const [imageTierId, setImageTierId] = useState<ChatImageTierOption['id']>('nextgen_ultra');
+  const [imageTierId, setImageTierId] = useState<ChatImageTierOption['id']>('fast_nextgen');
   const [editingTargetImage, setEditingTargetImage] = useState<ChatGeneratedImage | null>(null);
+
+  const [skills, setSkills] = useState<ChatSkill[]>(() => loadAllSkills());
+  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
+  const [memoryState, setMemoryState] = useState<ChatMemoryState>(() => loadMemoryState());
+  const [memoryModalOpen, setMemoryModalOpen] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() =>
+    cloudUserId ? 'syncing' : 'local',
+  );
+  const [loadingCloudChatId, setLoadingCloudChatId] = useState<string | null>(null);
 
   const [sidebarDesktopOpen, setSidebarDesktopOpen] = useState(true);
   const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
@@ -116,10 +177,32 @@ export function ChatPage({ onClose }: ChatPageProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const cloudSyncRef = useRef<ChatCloudSyncController | null>(null);
+  const conversationsRef = useRef<ChatConversation[]>(conversations);
+  conversationsRef.current = conversations;
+
+  if (!cloudSyncRef.current) {
+    cloudSyncRef.current = new ChatCloudSyncController();
+  }
 
   useOverlayPageFrame({
-    onClose,
-    isInnerLayerOpen: () => Boolean(lightboxImage || sidebarMobileOpen),
+    onClose: () => {
+      if (skillsModalOpen) {
+        setSkillsModalOpen(false);
+        return;
+      }
+      if (memoryModalOpen) {
+        setMemoryModalOpen(false);
+        return;
+      }
+      if (lightboxImage) {
+        setLightboxImage(null);
+        return;
+      }
+      onClose();
+    },
+    isInnerLayerOpen: () =>
+      Boolean(lightboxImage || sidebarMobileOpen || skillsModalOpen || memoryModalOpen),
   });
 
   useEffect(() => {
@@ -129,6 +212,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
     return () => {
       audioManager.releaseBg('chat_mode');
       abortRef.current?.abort();
+      cloudSyncRef.current?.dispose();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -140,9 +224,12 @@ export function ChatPage({ onClose }: ChatPageProps) {
     };
   }, []);
 
+  // Load local conversations immediately (0ms), then merge remote Hugging Face vault if signed in
   useEffect(() => {
     let active = true;
-    void loadAllConversations().then((loaded) => {
+    const bootstrapAbort = new AbortController();
+
+    void loadAllConversations().then(async (loaded) => {
       if (!active) return;
       setConversations(loaded);
       const savedActive = loadActiveConversationId();
@@ -152,28 +239,140 @@ export function ChatPage({ onClose }: ChatPageProps) {
         setSelectedModel(found.modelId);
         setSystemPromptDraft(found.systemPrompt || '');
       }
+
+      if (!cloudUserId) {
+        setCloudSyncStatus('local');
+        return;
+      }
+
+      setCloudSyncStatus('syncing');
+      const remote = await pullCloudVaultBootstrap(cloudUserId, bootstrapAbort.signal);
+      if (!active) return;
+
+      if (!remote.cloudAvailable) {
+        setCloudSyncStatus('offline');
+        return;
+      }
+
+      if (remote.index && remote.index.length > 0) {
+        setConversations((prev) => mergeCloudIndexWithLocalConversations(prev, remote.index));
+      }
+
+      if (remote.memory) {
+        setMemoryState((prev) => {
+          const merged = mergeRemoteMemoryState(prev, remote.memory);
+          saveMemoryState(merged);
+          return merged;
+        });
+      }
+
+      if (remote.skills) {
+        const localPayload = loadPersistedSkillsPayload();
+        const mergedPayload = mergeRemoteSkillsPayload(localPayload, remote.skills);
+        const mergedList = buildMergedSkillsList(mergedPayload);
+        saveAllSkills(mergedList);
+        setSkills(mergedList);
+      }
+
+      setCloudSyncStatus('synced');
     });
+
     return () => {
       active = false;
+      bootstrapAbort.abort();
     };
-  }, []);
+  }, [cloudUserId]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId],
   );
 
+  const activeSkillsCount = useMemo(() => skills.filter((s) => s.enabled).length, [skills]);
+
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [activeConversation?.messages.length, isStreaming]);
 
-  const upsertConversation = useCallback((conv: ChatConversation) => {
-    setConversations((prev) => {
-      const rest = prev.filter((c) => c.id !== conv.id);
-      return [conv, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
-    });
-    void saveConversation(conv);
-  }, []);
+  const scheduleCloudChatSync = useCallback(
+    (conv: ChatConversation, allList: ChatConversation[]) => {
+      if (!cloudUserId || !cloudSyncRef.current) return;
+      if (conv.cloudStub || conv.messages.length === 0) return;
+      const sanitized = sanitizeConversationForCloud(conv);
+      const index = buildCloudChatIndex(allList);
+      cloudSyncRef.current.schedule(
+        `chat:${conv.id}`,
+        900,
+        () =>
+          pushCloudVaultScope({
+            userId: cloudUserId,
+            scope: 'chat',
+            chatId: conv.id,
+            data: sanitized,
+            index,
+          }),
+        setCloudSyncStatus,
+      );
+    },
+    [cloudUserId],
+  );
+
+  const scheduleCloudMemorySync = useCallback(
+    (nextMemory: ChatMemoryState) => {
+      if (!cloudUserId || !cloudSyncRef.current) return;
+      cloudSyncRef.current.schedule(
+        'memory',
+        700,
+        () =>
+          pushCloudVaultScope({
+            userId: cloudUserId,
+            scope: 'memory',
+            data: nextMemory,
+          }),
+        setCloudSyncStatus,
+      );
+    },
+    [cloudUserId],
+  );
+
+  const scheduleCloudSkillsSync = useCallback(
+    (nextSkills: ChatSkill[]) => {
+      if (!cloudUserId || !cloudSyncRef.current) return;
+      const payload = extractPersistedSkillsPayload(nextSkills);
+      cloudSyncRef.current.schedule(
+        'skills',
+        700,
+        () =>
+          pushCloudVaultScope({
+            userId: cloudUserId,
+            scope: 'skills',
+            data: payload,
+          }),
+        setCloudSyncStatus,
+      );
+    },
+    [cloudUserId],
+  );
+
+  const upsertConversation = useCallback(
+    (conv: ChatConversation, syncToCloud = false) => {
+      let nextList: ChatConversation[] = [];
+      setConversations((prev) => {
+        const rest = prev.filter((c) => c.id !== conv.id);
+        nextList = [conv, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
+        return nextList;
+      });
+      void saveConversation(conv);
+      if (syncToCloud) {
+        const effectiveList =
+          nextList.length > 0
+            ? nextList
+            : [conv, ...conversationsRef.current.filter((c) => c.id !== conv.id)];
+        scheduleCloudChatSync(conv, effectiveList);
+      }
+    },
+    [scheduleCloudChatSync],
+  );
 
   const handleNewChat = useCallback(() => {
     abortRef.current?.abort();
@@ -198,8 +397,23 @@ export function ChatPage({ onClose }: ChatPageProps) {
       setSystemPromptDraft(target.systemPrompt || '');
       setEditingTargetImage(null);
       setStatusError(null);
+
+      // Lazily hydrate full message thread from HF Vault when clicking a cloud stub
+      if (target.cloudStub && cloudUserId) {
+        setLoadingCloudChatId(target.id);
+        void pullCloudChatThread(cloudUserId, target.id).then((hydrated) => {
+          setLoadingCloudChatId((curr) => (curr === target.id ? null : curr));
+          if (!hydrated) return;
+          setConversations((prev) =>
+            prev.map((c) => (c.id === target.id ? hydrated : c)),
+          );
+          setSelectedModel(hydrated.modelId);
+          setSystemPromptDraft(hydrated.systemPrompt || '');
+          void saveConversation(hydrated);
+        });
+      }
     },
-    [conversations],
+    [cloudUserId, conversations],
   );
 
   const handleModelChange = useCallback(
@@ -207,20 +421,150 @@ export function ChatPage({ onClose }: ChatPageProps) {
       setSelectedModel(modelId);
       saveDefaultChatModel(modelId);
       if (activeConversation) {
-        upsertConversation({ ...activeConversation, modelId, updatedAt: Date.now() });
+        upsertConversation({ ...activeConversation, modelId, updatedAt: Date.now() }, false);
       }
     },
     [activeConversation, upsertConversation],
   );
 
+  const handleThinkingModeChange = useCallback((mode: ChatThinkingMode) => {
+    setThinkingMode(mode);
+    saveDefaultThinkingMode(mode);
+  }, []);
+
   const handleSystemPromptChange = useCallback(
     (next: string) => {
       setSystemPromptDraft(next);
       if (activeConversation) {
-        upsertConversation({ ...activeConversation, systemPrompt: next, updatedAt: Date.now() });
+        upsertConversation({ ...activeConversation, systemPrompt: next, updatedAt: Date.now() }, true);
       }
     },
     [activeConversation, upsertConversation],
+  );
+
+  // Skills handlers
+  const handleToggleSkill = useCallback(
+    (id: string) => {
+      setSkills((prev) => {
+        const next = toggleSkillEnabled(prev, id);
+        saveAllSkills(next);
+        scheduleCloudSkillsSync(next);
+        return next;
+      });
+    },
+    [scheduleCloudSkillsSync],
+  );
+
+  const handleCreateSkill = useCallback(
+    (input: {
+      name: string;
+      description: string;
+      instructions: string;
+      preferredModel?: ChatModelId;
+    }) => {
+      const created = createCustomSkill(input);
+      setSkills((prev) => {
+        const next = [...prev, created];
+        saveAllSkills(next);
+        scheduleCloudSkillsSync(next);
+        return next;
+      });
+    },
+    [scheduleCloudSkillsSync],
+  );
+
+  const handleUpdateSkill = useCallback(
+    (
+      id: string,
+      patch: {
+        name: string;
+        description: string;
+        instructions: string;
+        preferredModel?: ChatModelId;
+      },
+    ) => {
+      setSkills((prev) => {
+        const next = updateCustomSkill(prev, id, patch);
+        saveAllSkills(next);
+        scheduleCloudSkillsSync(next);
+        return next;
+      });
+    },
+    [scheduleCloudSkillsSync],
+  );
+
+  const handleDeleteSkill = useCallback(
+    (id: string) => {
+      setSkills((prev) => {
+        const next = deleteCustomSkill(prev, id);
+        saveAllSkills(next);
+        scheduleCloudSkillsSync(next);
+        return next;
+      });
+    },
+    [scheduleCloudSkillsSync],
+  );
+
+  const handleInsertSkillMention = useCallback((slug: string) => {
+    setComposerValue((prev) => {
+      const trimmed = prev.trimStart();
+      if (trimmed.startsWith(`@${slug} `)) return prev;
+      return prev.trim() ? `@${slug} ${prev}` : `@${slug} `;
+    });
+  }, []);
+
+  // Memory handlers
+  const handleToggleMemoryEnabled = useCallback(
+    (enabled: boolean) => {
+      setMemoryState((prev) => {
+        const next = setMemoryEnabled(prev, enabled);
+        scheduleCloudMemorySync(next);
+        return next;
+      });
+    },
+    [scheduleCloudMemorySync],
+  );
+
+  const handleAddMemory = useCallback(
+    (text: string, category: ChatMemoryCategory) => {
+      setMemoryState((prev) => {
+        const next = addMemoryItem(prev, text, category);
+        scheduleCloudMemorySync(next);
+        return next;
+      });
+    },
+    [scheduleCloudMemorySync],
+  );
+
+  const handleUpdateMemory = useCallback(
+    (id: string, patch: { text: string; category: ChatMemoryCategory }) => {
+      setMemoryState((prev) => {
+        const next = updateMemoryItem(prev, id, patch);
+        scheduleCloudMemorySync(next);
+        return next;
+      });
+    },
+    [scheduleCloudMemorySync],
+  );
+
+  const handleDeleteMemory = useCallback(
+    (id: string) => {
+      setMemoryState((prev) => {
+        const next = deleteMemoryItem(prev, id);
+        scheduleCloudMemorySync(next);
+        return next;
+      });
+    },
+    [scheduleCloudMemorySync],
+  );
+
+  const handleSaveMessageToMemory = useCallback(
+    (rawText: string) => {
+      const snippet = extractConciseMemorySnippet(rawText);
+      if (!snippet) return;
+      handleAddMemory(snippet, 'general');
+    },
+    [handleAddMemory],
   );
 
   const handleAddFiles = useCallback(async (fileList: FileList | File[]) => {
@@ -246,7 +590,28 @@ export function ChatPage({ onClose }: ChatPageProps) {
       forceEditTarget?: ChatGeneratedImage | null,
     ) => {
       const assistantId = `msg_asst_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const modelToUse = overrideModelId || baseConv.modelId || selectedModel;
+
+      // Resolve @skill mentions + currently enabled skills
+      const { matchedSkills } = extractMentionedSkills(userPromptText, skills);
+      const activeSkillMap = new Map<string, ChatSkill>();
+      for (const s of skills) {
+        if (s.enabled) activeSkillMap.set(s.id, s);
+      }
+      for (const s of matchedSkills) {
+        activeSkillMap.set(s.id, s);
+      }
+      const combinedSkills = Array.from(activeSkillMap.values());
+
+      let modelToUse = overrideModelId || baseConv.modelId || selectedModel;
+      if (modelToUse === 'auto' && matchedSkills.length === 1 && matchedSkills[0].preferredModel) {
+        modelToUse = matchedSkills[0].preferredModel;
+      }
+
+      const effectiveSystemPrompt = composeEffectiveSystemPrompt({
+        baseSystemPrompt: baseConv.systemPrompt,
+        activeSkills: combinedSkills,
+        memoryBlock: formatMemoriesForSystemPrompt(memoryState),
+      });
 
       const placeholderAssistant: ChatMessage = {
         id: assistantId,
@@ -260,10 +625,11 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
       const workingConv: ChatConversation = {
         ...baseConv,
+        cloudStub: false,
         updatedAt: Date.now(),
         messages: [...historyMessages, placeholderAssistant],
       };
-      upsertConversation(workingConv);
+      upsertConversation(workingConv, false);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -289,20 +655,35 @@ export function ChatPage({ onClose }: ChatPageProps) {
       });
 
       const patchAssistant = (patch: Partial<ChatMessage>) => {
-        setConversations((prev) =>
-          prev.map((c) => {
+        let finalizedConv: ChatConversation | null = null;
+        let nextAllList: ChatConversation[] = [];
+        setConversations((prev) => {
+          nextAllList = prev.map((c) => {
             if (c.id !== workingConv.id) return c;
             const nextMsgs = c.messages.map((m) => (m.id === assistantId ? { ...m, ...patch } : m));
-            const nextConv = { ...c, updatedAt: Date.now(), messages: nextMsgs };
-            if (!patch.isStreaming) void saveConversation(nextConv);
+            const nextConv: ChatConversation = {
+              ...c,
+              cloudStub: false,
+              updatedAt: Date.now(),
+              messages: nextMsgs,
+            };
+            if (!patch.isStreaming) {
+              finalizedConv = nextConv;
+              void saveConversation(nextConv);
+            }
             return nextConv;
-          }),
-        );
+          });
+          return nextAllList;
+        });
+        if (!patch.isStreaming && finalizedConv) {
+          scheduleCloudChatSync(finalizedConv, nextAllList);
+        }
       };
 
       try {
         if (intent.shouldGenerateImage) {
-          const refTarget = forceEditTarget ?? editingTargetImage ?? (intent.isEdit ? latestGeneratedImage : undefined);
+          const refTarget =
+            forceEditTarget ?? editingTargetImage ?? (intent.isEdit ? latestGeneratedImage : undefined);
           const sourceDataUrl = refTarget?.dataUrl || (intent.isEdit ? attachedImage?.dataUrl : undefined);
 
           patchAssistant({
@@ -332,7 +713,8 @@ export function ChatPage({ onClose }: ChatPageProps) {
           const result = await streamStudioChat({
             messages: historyMessages,
             model: modelToUse,
-            systemPrompt: workingConv.systemPrompt,
+            thinkingMode,
+            systemPrompt: effectiveSystemPrompt,
             signal: controller.signal,
             callbacks: {
               onModelResolved: (resolved) => patchAssistant({ modelUsed: resolved }),
@@ -361,7 +743,18 @@ export function ChatPage({ onClose }: ChatPageProps) {
         setIsStreaming(false);
       }
     },
-    [aspectId, editingTargetImage, imageModeEnabled, imageTierId, selectedModel, upsertConversation],
+    [
+      aspectId,
+      editingTargetImage,
+      imageModeEnabled,
+      imageTierId,
+      memoryState,
+      scheduleCloudChatSync,
+      selectedModel,
+      skills,
+      thinkingMode,
+      upsertConversation,
+    ],
   );
 
   const sendMessage = useCallback(
@@ -561,23 +954,43 @@ export function ChatPage({ onClose }: ChatPageProps) {
         activeId={activeId}
         isOpenDesktop={sidebarDesktopOpen}
         isOpenMobile={sidebarMobileOpen}
+        isCloudSignedIn={isCloudSignedIn}
+        cloudSyncStatus={cloudSyncStatus}
         onCloseMobile={() => setSidebarMobileOpen(false)}
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onRenameConversation={(id, title) => {
           const target = conversations.find((c) => c.id === id);
-          if (target) upsertConversation({ ...target, title });
+          if (target) upsertConversation({ ...target, title, updatedAt: Date.now() }, true);
         }}
         onDeleteConversation={(id) => {
           void deleteConversation(id);
-          setConversations((prev) => prev.filter((c) => c.id !== id));
+          const remaining = conversations.filter((c) => c.id !== id);
+          setConversations(remaining);
           if (activeId === id) handleNewChat();
+          if (cloudUserId) {
+            setCloudSyncStatus('syncing');
+            void deleteCloudVaultItem({
+              userId: cloudUserId,
+              scope: 'chat',
+              chatId: id,
+              index: buildCloudChatIndex(remaining),
+            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
+          }
         }}
         onExportConversation={handleExportConversation}
         onClearAllConversations={() => {
           void clearAllConversations();
           setConversations([]);
           handleNewChat();
+          if (cloudUserId) {
+            setCloudSyncStatus('syncing');
+            void pushCloudVaultScope({
+              userId: cloudUserId,
+              scope: 'index',
+              data: [],
+            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
+          }
         }}
       />
 
@@ -604,11 +1017,66 @@ export function ChatPage({ onClose }: ChatPageProps) {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {isCloudSignedIn && (
+              <span
+                className="hidden items-center gap-1 rounded-xl border border-white/10 bg-[#111113] px-2.5 py-1.5 text-[11px] text-zinc-300 md:inline-flex"
+                title="حسابك متزامن مع السحابة الخاصة"
+              >
+                {cloudSyncStatus === 'syncing' ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-zinc-300" aria-hidden="true" />
+                ) : (
+                  <Cloud className="h-3 w-3 text-white" aria-hidden="true" />
+                )}
+                <span>
+                  {cloudSyncStatus === 'syncing'
+                    ? 'مزامنة...'
+                    : cloudSyncStatus === 'offline'
+                      ? 'محلي مؤقتاً'
+                      : 'متزامن سحابياً'}
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSkillsModalOpen(true)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                activeSkillsCount > 0
+                  ? 'border-white/35 bg-white/10 text-white'
+                  : 'border-white/10 bg-[#111113] text-zinc-200 hover:border-white/25 hover:text-white'
+              }`}
+              title="المهارات (Skills)"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">المهارات</span>
+              {activeSkillsCount > 0 && (
+                <span className="rounded-md bg-white px-1 text-[10px] font-bold text-black">
+                  {activeSkillsCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMemoryModalOpen(true)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+                memoryState.enabled && memoryState.items.length > 0
+                  ? 'border-white/30 bg-white/[0.08] text-white'
+                  : 'border-white/10 bg-[#111113] text-zinc-200 hover:border-white/25 hover:text-white'
+              }`}
+              title="الذاكرة الذكية (Memory)"
+            >
+              <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">الذاكرة</span>
+              {memoryState.items.length > 0 && (
+                <span className="rounded-md border border-white/20 bg-black px-1 text-[10px] font-mono text-zinc-200">
+                  {memoryState.items.length}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={handleNewChat}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-3 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-2.5 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white sm:px-3"
             >
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">جديد</span>
@@ -616,7 +1084,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-3 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-2.5 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white sm:px-3"
               aria-label="رجوع"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -627,7 +1095,12 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
         {/* Scrollable Message Feed or Empty Welcome State */}
         <main className="flex-1 overflow-y-auto px-3 py-6 sm:px-6">
-          {!activeConversation || activeConversation.messages.length === 0 ? (
+          {loadingCloudChatId && activeId === loadingCloudChatId ? (
+            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs text-zinc-400">
+              <Loader2 className="h-5 w-5 animate-spin text-white" aria-hidden="true" />
+              <span>جاري تحميل المحادثة من السحابة...</span>
+            </div>
+          ) : !activeConversation || activeConversation.messages.length === 0 ? (
             <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center py-8">
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-[#111113] shadow-xl">
                 <Sparkles className="h-6 w-6 text-white" aria-hidden="true" />
@@ -636,7 +1109,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
                 NL Chat
               </h1>
               <p className="mt-2 max-w-md text-center text-sm text-zinc-400">
-                محادثة ذكية فورية بنماذج متعددة، تحليل الصور واستخراج النصوص، وإنشاء وتعديل الصور داخل السياق.
+                محادثة فائقة السرعة بنماذج متعددة، مهارات مخصصة، ذاكرة ذكية، تحليل صور، وإنشاء وتعديل الصور داخل السياق.
               </p>
 
               <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
@@ -668,6 +1141,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
                   onEditUserMessage={(id, txt) => void handleEditUserMessage(id, txt)}
                   onRegenerate={(id, modelOverride) => void handleRegenerate(id, modelOverride)}
                   onToggleReadAloud={(m) => void handleToggleReadAloud(m)}
+                  onSaveToMemory={handleSaveMessageToMemory}
                   onOpenLightbox={(img) => setLightboxImage(img)}
                   onDownloadImage={(img, fmt) => void handleDownloadImage(img, fmt)}
                   onEditGeneratedImage={(img) => {
@@ -705,6 +1179,11 @@ export function ChatPage({ onClose }: ChatPageProps) {
           onRemoveAttachment={(id) =>
             setAttachments((prev) => prev.filter((item) => item.id !== id))
           }
+          thinkingMode={thinkingMode}
+          onChangeThinkingMode={handleThinkingModeChange}
+          skills={skills}
+          onToggleSkill={handleToggleSkill}
+          onOpenSkillsModal={() => setSkillsModalOpen(true)}
           imageModeEnabled={imageModeEnabled}
           onToggleImageMode={() => setImageModeEnabled((p) => !p)}
           aspectId={aspectId}
@@ -715,11 +1194,33 @@ export function ChatPage({ onClose }: ChatPageProps) {
           onClearEditingTarget={() => setEditingTargetImage(null)}
           systemPrompt={systemPromptDraft}
           onChangeSystemPrompt={handleSystemPromptChange}
+          isCloudSignedIn={isCloudSignedIn}
           isStreaming={isStreaming}
           onSubmit={() => void sendMessage()}
           onStop={() => abortRef.current?.abort()}
         />
       </div>
+
+      <ChatSkillsModal
+        open={skillsModalOpen}
+        skills={skills}
+        onClose={() => setSkillsModalOpen(false)}
+        onToggleSkill={handleToggleSkill}
+        onInsertMention={handleInsertSkillMention}
+        onCreateSkill={handleCreateSkill}
+        onUpdateSkill={handleUpdateSkill}
+        onDeleteSkill={handleDeleteSkill}
+      />
+
+      <ChatMemoryModal
+        open={memoryModalOpen}
+        memoryState={memoryState}
+        onClose={() => setMemoryModalOpen(false)}
+        onToggleEnabled={handleToggleMemoryEnabled}
+        onAddMemory={handleAddMemory}
+        onUpdateMemory={handleUpdateMemory}
+        onDeleteMemory={handleDeleteMemory}
+      />
 
       <ImageLightboxModal
         image={lightboxImage}

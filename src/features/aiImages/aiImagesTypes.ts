@@ -6,9 +6,18 @@
  * STRICT RULE: Zero model/provider brand names anywhere in UI labels or descriptions.
  */
 
-export type AiImageStudioTab = 'create' | 'edit' | 'vision' | 'model3d';
+export type AiImageStudioTab =
+  | 'create'
+  | 'edit'
+  | 'vision'
+  | 'model3d'
+  | 'vault'
+  | 'explore'
+  | 'admin';
 
 export type AiImageStudioMode = 'text_to_image' | 'image_edit';
+
+export type GenerationProgressStage = 'enhancing' | 'generating' | 'finalizing';
 
 /**
  * 7-tier Text-to-Image capability ladder (Strongest -> Fastest)
@@ -42,6 +51,9 @@ export interface AiImageTierOption {
   labelAr: string;
   badgeAr: string;
   descAr: string;
+  etaLabelAr: string;
+  etaMinSec: number;
+  etaMaxSec: number;
   defaultSteps: number;
   maxSteps: number;
   defaultGuidance: number;
@@ -58,7 +70,10 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'الجيل الأحدث — فائق الدقة والتفاصيل',
     badgeAr: 'الأقوى والأحدث',
     descAr: 'أعلى دقة وتفاصيل بصرية من الجيل الأحدث مع إضاءة واقعية واستجابة فائقة للوصف.',
-    defaultSteps: 32,
+    etaLabelAr: '10–18 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 18,
+    defaultSteps: 20,
     maxSteps: 50,
     defaultGuidance: 3.5,
     supportsReferences: false,
@@ -69,7 +84,10 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'سينمائي فائق العمق — احترافي',
     badgeAr: 'سينمائي احترافي',
     descAr: 'تدرجات لونية سينمائية عميقة، ملامح واقعية متقنة، وتفاصيل خامات استوديو.',
-    defaultSteps: 28,
+    etaLabelAr: '10–18 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 18,
+    defaultSteps: 20,
     maxSteps: 50,
     defaultGuidance: 3.5,
     supportsReferences: false,
@@ -80,7 +98,10 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'واقعي متقدم — بديل عالي الدقة',
     badgeAr: 'واقعي متقدم',
     descAr: 'محرك واقعي متقدم عالي الاستقرار للمشاهد الفوتوغرافية والبورتريهات التفصيلية.',
-    defaultSteps: 28,
+    etaLabelAr: '8–14 ثانية',
+    etaMinSec: 8,
+    etaMaxSec: 14,
+    defaultSteps: 24,
     maxSteps: 50,
     defaultGuidance: 4.5,
     supportsReferences: true,
@@ -91,7 +112,10 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'تصميم وأغلفة ونصوص — احترافي',
     badgeAr: 'تصميم وأغلفة',
     descAr: 'مثالي لأغلفة الألبومات، البوسترات، التباين العالي، والتكوينات الجرافيكية المتقنة.',
-    defaultSteps: 24,
+    etaLabelAr: '8–14 ثانية',
+    etaMinSec: 8,
+    etaMaxSec: 14,
+    defaultSteps: 22,
     maxSteps: 40,
     defaultGuidance: 4.5,
     supportsReferences: false,
@@ -102,7 +126,10 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'فني وإبداعي متوازن',
     badgeAr: 'فني متوازن',
     descAr: 'توازن مثالي بين الالتزام الدقيق بالوصف واللمسة الفنية الغنية بالظلال والألوان.',
-    defaultSteps: 24,
+    etaLabelAr: '7–13 ثانية',
+    etaMinSec: 7,
+    etaMaxSec: 13,
+    defaultSteps: 20,
     maxSteps: 40,
     defaultGuidance: 4.5,
     supportsReferences: false,
@@ -113,8 +140,11 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'سريع ومتوازن',
     badgeAr: 'سريع متطور',
     descAr: 'توليد سريع بجودة حديثة عالية مع استجابة ممتازة للتفاصيل والأبعاد.',
-    defaultSteps: 4,
-    maxSteps: 16,
+    etaLabelAr: '4–8 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 8,
+    defaultSteps: 12,
+    maxSteps: 24,
     defaultGuidance: 3.5,
     supportsReferences: true,
   },
@@ -124,6 +154,9 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'الأسرع — فوري',
     badgeAr: 'فوري',
     descAr: 'توليد فوري خلال ثوانٍ معدودة لاستكشاف الأفكار والمسودات البصرية بسرعة.',
+    etaLabelAr: '2–5 ثوانٍ',
+    etaMinSec: 2,
+    etaMaxSec: 5,
     defaultSteps: 4,
     maxSteps: 8,
     defaultGuidance: 3.5,
@@ -141,7 +174,10 @@ export const AI_IMAGE_EDIT_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'تعديل متعدد المراجع — أعلى دقة',
     badgeAr: 'أعلى دقة تعديل',
     descAr: 'دمج وتعديل حتى 3 صور مرجعية بأعلى دقة ممكنة مع الحفاظ على الملامح والإضاءة.',
-    defaultSteps: 28,
+    etaLabelAr: '10–18 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 18,
+    defaultSteps: 24,
     maxSteps: 50,
     defaultGuidance: 4.5,
     supportsReferences: true,
@@ -152,7 +188,10 @@ export const AI_IMAGE_EDIT_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'تعديل ذكي متوازن',
     badgeAr: 'دمج ذكي متوازن',
     descAr: 'توازن ممتاز بين سرعة المعالجة ودقة تطبيق التعديلات على الصور المرجعية.',
-    defaultSteps: 20,
+    etaLabelAr: '7–12 ثانية',
+    etaMinSec: 7,
+    etaMaxSec: 12,
+    defaultSteps: 16,
     maxSteps: 36,
     defaultGuidance: 4.5,
     supportsReferences: true,
@@ -163,7 +202,10 @@ export const AI_IMAGE_EDIT_TIERS: readonly AiImageTierOption[] = [
     labelAr: 'تعديل فائق السرعة',
     badgeAr: 'تعديل سريع',
     descAr: 'معالجة سريعة لتعديل الصور المرجعية وتجربة التغييرات البصرية فوراً.',
-    defaultSteps: 12,
+    etaLabelAr: '4–8 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 8,
+    defaultSteps: 10,
     maxSteps: 24,
     defaultGuidance: 4.0,
     supportsReferences: true,
@@ -284,6 +326,7 @@ export interface GeneratedSessionImage {
   blob: Blob;
   objectUrl: string;
   prompt: string;
+  enhancedPrompt?: string;
   negativePrompt: string;
   tierId: AiImageTierId;
   usedTierId: AiImageTierId;
@@ -293,9 +336,13 @@ export interface GeneratedSessionImage {
   seed: number;
   steps: number;
   guidance: number;
+  elapsedMs?: number;
   createdAt: number;
   mode: AiImageStudioMode;
   beforePreviewUrl?: string;
+  vaultRecordId?: string;
+  isPublic?: boolean;
+  vaultSyncState?: 'idle' | 'saving' | 'saved' | 'error';
 }
 
 export type VisionDetailLevel = 'concise' | 'cinema_pro';
@@ -321,3 +368,34 @@ export interface Generated3dModelItem {
 }
 
 export type ImageExportFormat = 'image/png' | 'image/webp' | 'image/jpeg';
+
+export type ExploreSortMode = 'top' | 'recent';
+
+export interface VaultImageRecord {
+  id: string;
+  userKey: string;
+  authorName: string;
+  prompt: string;
+  enhancedPrompt?: string;
+  tier: string;
+  width: number;
+  height: number;
+  seed: number;
+  imagePath: string;
+  imageUrl: string;
+  createdAt: number;
+  isPublic: boolean;
+  starsCount: number;
+  avgRating: number;
+  featured: boolean;
+}
+
+export interface VaultUploadRecord {
+  id: string;
+  name: string;
+  path: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  createdAt: number;
+}

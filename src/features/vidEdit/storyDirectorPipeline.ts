@@ -34,6 +34,9 @@ import {
 export interface StoryBuilderProgress {
   percent: number;
   stageLabel: string;
+  stageStep?: 1 | 2 | 3;
+  completedScenes?: number;
+  totalScenes?: number;
 }
 
 export interface StoryBuildOptions {
@@ -142,6 +145,27 @@ function applyStyleToCaptions(
   }));
 }
 
+async function runWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const current = nextIndex;
+      nextIndex++;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
 export async function buildStoryVideoPipeline(
   options: StoryBuildOptions,
 ): Promise<StoryBuildResult> {
@@ -158,16 +182,95 @@ export async function buildStoryVideoPipeline(
     signal,
   } = options;
 
-  onProgress?.({ percent: 6, stageLabel: 'كتابة السيناريو وتخطيط المشاهد...' });
+  onProgress?.({
+    percent: 8,
+    stageLabel: 'كتابة السيناريو والمشاهد...',
+    stageStep: 1,
+    completedScenes: 0,
+    totalScenes: sceneCount,
+  });
+
   const director = await runAiStoryDirector(
     { idea, language, sceneCount, visualMood, aspectRatio },
     signal,
   );
 
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
   const videoTrack = project.tracks.find((t) => t.kind === 'video') ?? project.tracks[0];
   const overlayTrack = project.tracks.find((t) => t.kind === 'overlay') ?? project.tracks[0];
   const audioTrack = project.tracks.find((t) => t.kind === 'audio') ?? project.tracks[0];
   const captionTrack = project.tracks.find((t) => t.kind === 'caption') ?? project.tracks[0];
+
+  const totalScenes = director.scenes.length;
+  let completedScenes = 0;
+
+  onProgress?.({
+    percent: 18,
+    stageLabel: `توليد الصور والصوت بالتوازي (مشهد 0 من ${totalScenes})`,
+    stageStep: 2,
+    completedScenes: 0,
+    totalScenes,
+  });
+
+  // Stage 2: Run scene Image Generation + Voiceover TTS in parallel (concurrency = 2 across scenes)
+  const preparedScenes = await runWithConcurrency(director.scenes, 2, async (scene) => {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const voPromise = scene.narrationText.trim()
+      ? generateTimelineVoiceover({
+          script: scene.narrationText,
+          voice,
+          stylePrompt: director.voiceStylePrompt,
+          targetTrackId: audioTrack.id,
+          startSec: 0,
+          signal,
+        }).catch((err) => {
+          if (err instanceof DOMException && err.name === 'AbortError') throw err;
+          return null;
+        })
+      : Promise.resolve(null);
+
+    const brollPromise = generateTimelineBrollImage({
+      prompt: scene.imagePrompt,
+      aspectRatio,
+      targetTrackId: videoTrack.id,
+      startSec: 0,
+      durationSec: 4.2,
+      tier: 'fast_nextgen',
+      enhancePrompt: false,
+      fallbackHeadline: scene.overlayHeadline || director.title,
+      allowCinematicFallback: true,
+      signal,
+    });
+
+    const [vo, broll] = await Promise.all([voPromise, brollPromise]);
+
+    completedScenes++;
+    const pct = 18 + Math.round((completedScenes / Math.max(1, totalScenes)) * 66);
+    onProgress?.({
+      percent: pct,
+      stageLabel: `توليد الصور والصوت بالتوازي (مشهد ${completedScenes} من ${totalScenes})`,
+      stageStep: 2,
+      completedScenes,
+      totalScenes,
+    });
+
+    return { scene, vo, broll };
+  });
+
+  // Stage 3: Deterministic sequential timeline assembly + karaoke captions
+  onProgress?.({
+    percent: 88,
+    stageLabel: 'ترتيب التايملاين وإضافة الكاريوكي...',
+    stageStep: 3,
+    completedScenes: totalScenes,
+    totalScenes,
+  });
 
   const collectedAssets: MediaAssetItem[] = [];
   const operations: VidEditOperation[] = [
@@ -179,76 +282,52 @@ export async function buildStoryVideoPipeline(
   const allCaptionClips: OverlayCaptionClip[] = [];
 
   let cursorSec = 0;
-  const totalScenes = director.scenes.length;
 
-  for (let i = 0; i < totalScenes; i++) {
+  for (let i = 0; i < preparedScenes.length; i++) {
     if (signal?.aborted) {
       throw new DOMException('Aborted', 'AbortError');
     }
-    const scene = director.scenes[i];
-    const basePct = 15 + Math.round((i / Math.max(1, totalScenes)) * 78);
-
-    // 1. Voiceover TTS for scene
-    onProgress?.({
-      percent: basePct,
-      stageLabel: `توليد التعليق الصوتي للمشهد ${i + 1} من ${totalScenes}...`,
-    });
+    const { scene, vo, broll } = preparedScenes[i];
+    const startRounded = Math.round(cursorSec * 1000) / 1000;
 
     let sceneDuration = 4.2;
-    if (scene.narrationText.trim()) {
-      const vo = await generateTimelineVoiceover({
-        script: scene.narrationText,
-        voice,
-        stylePrompt: director.voiceStylePrompt,
-        targetTrackId: audioTrack.id,
-        startSec: cursorSec,
-        signal,
-      });
+    if (vo) {
+      vo.clip.startSec = startRounded;
       collectedAssets.push(vo.asset);
       operations.push({ type: 'addAudioClip', clip: vo.clip });
-      sceneDuration = Math.max(2.5, vo.clip.durationSec + 0.25);
+      sceneDuration = Math.max(2.5, Math.round((vo.clip.durationSec + 0.25) * 1000) / 1000);
 
       const { words, segments } = await transcribeSceneVoiceoverWords(
         vo.wavBlob,
         scene.narrationText,
         language,
-        cursorSec,
+        startRounded,
         vo.clip.durationSec,
         signal,
       );
       const rawCaps = wordsAndSegmentsToCaptionClips(words, segments, captionTrack.id);
       allCaptionClips.push(...applyStyleToCaptions(rawCaps, director.captionStyle));
+    } else if (scene.narrationText.trim()) {
+      const words = buildFallbackTimedWords(scene.narrationText, startRounded, sceneDuration);
+      const rawCaps = wordsAndSegmentsToCaptionClips(words, [], captionTrack.id);
+      allCaptionClips.push(...applyStyleToCaptions(rawCaps, director.captionStyle));
     }
 
-    // 2. Image generation (+ optional 2.5D parallax cutout split)
-    onProgress?.({
-      percent: basePct + Math.round(38 / Math.max(1, totalScenes)),
-      stageLabel: `رسم اللقطة السينمائية للمشهد ${i + 1} من ${totalScenes}...`,
-    });
-
-    const broll = await generateTimelineBrollImage({
-      prompt: scene.imagePrompt,
-      aspectRatio,
-      targetTrackId: videoTrack.id,
-      startSec: cursorSec,
-      durationSec: sceneDuration,
-      enhancePrompt: false,
-      signal,
-    });
+    broll.asset.durationSec = sceneDuration;
+    broll.clip.startSec = startRounded;
+    broll.clip.durationSec = sceneDuration;
+    broll.clip.sourceDurationSec = sceneDuration;
+    broll.clip.outSec = sceneDuration;
 
     let addedParallax = false;
-    if (enableParallaxCutouts && scene.useParallaxCutout) {
+    if (enableParallaxCutouts && scene.useParallaxCutout && !broll.usedFallback) {
       try {
-        onProgress?.({
-          percent: basePct + Math.round(52 / Math.max(1, totalScenes)),
-          stageLabel: `فصل عنصر العمق 2.5D للمشهد ${i + 1}...`,
-        });
         const split = await splitImageBlobTo25dParallax({
           sourceBlob: broll.blob,
           baseName: `مشهد ${i + 1}`,
           videoTrackId: videoTrack.id,
           overlayTrackId: overlayTrack.id,
-          startSec: cursorSec,
+          startSec: startRounded,
           durationSec: sceneDuration,
           filter: director.globalFilter,
           transitionIn: scene.transitionIn,
@@ -280,7 +359,7 @@ export async function buildStoryVideoPipeline(
           trackId: overlayTrack.id,
           kind: 'text',
           text: scene.overlayHeadline,
-          startSec: Math.round(cursorSec * 1000) / 1000,
+          startSec: startRounded,
           durationSec: Math.min(2.6, sceneDuration),
           transform: { ...DEFAULT_TRANSFORM, y: -0.28 },
           keyframes: [],
@@ -308,7 +387,13 @@ export async function buildStoryVideoPipeline(
     });
   }
 
-  onProgress?.({ percent: 100, stageLabel: 'تم تجميع القصة على التايملاين بنجاح!' });
+  onProgress?.({
+    percent: 100,
+    stageLabel: 'تم تجميع القصة على التايملاين بنجاح!',
+    stageStep: 3,
+    completedScenes: totalScenes,
+    totalScenes,
+  });
 
   return {
     title: director.title,

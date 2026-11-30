@@ -9,7 +9,10 @@
 import { useMemo, useState } from 'react';
 import {
   Check,
+  Cloud,
+  CloudOff,
   Download,
+  Loader2,
   MessageSquarePlus,
   Pencil,
   Search,
@@ -17,6 +20,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import type { CloudSyncStatus } from '../chatCloudSync';
 import { groupConversationsByDate } from '../chatStorage';
 import type { ChatConversation } from '../chatTypes';
 
@@ -32,6 +36,8 @@ interface ChatSidebarProps {
   onDeleteConversation: (id: string) => void;
   onExportConversation: (conv: ChatConversation) => void;
   onClearAllConversations: () => void;
+  isCloudSignedIn?: boolean;
+  cloudSyncStatus?: CloudSyncStatus;
 }
 
 export function ChatSidebar({
@@ -46,6 +52,8 @@ export function ChatSidebar({
   onDeleteConversation,
   onExportConversation,
   onClearAllConversations,
+  isCloudSignedIn = false,
+  cloudSyncStatus = 'local',
 }: ChatSidebarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -254,9 +262,30 @@ export function ChatSidebar({
             </button>
           )
         )}
-        <div className="flex items-center gap-2 px-1 text-[11px] text-zinc-500">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-          <span className="leading-snug">محفوظ محلياً في متصفحك 100%</span>
+        <div className="flex items-center gap-2 px-1 text-[11px] text-zinc-400">
+          {isCloudSignedIn ? (
+            cloudSyncStatus === 'syncing' ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-white" aria-hidden="true" />
+                <span className="leading-snug text-zinc-300">جاري المزامنة السحابية...</span>
+              </>
+            ) : cloudSyncStatus === 'offline' ? (
+              <>
+                <CloudOff className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+                <span className="leading-snug text-zinc-500">محفوظ محلياً · بانتظار المزامنة</span>
+              </>
+            ) : (
+              <>
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
+                <span className="leading-snug text-zinc-300">متزامن سحابياً</span>
+              </>
+            )
+          ) : (
+            <>
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
+              <span className="leading-snug text-zinc-500">محفوظ محلياً في متصفحك 100%</span>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -1,6 +1,8 @@
 /**
  * @vitest-environment jsdom
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +12,24 @@ import { PAGE_META, buildNotchDestinations } from '../../../components/notch/not
 import { buildNlUrl, parseNlLocation } from '../../../utils/nlRouter';
 import { detectImageIntent, orchestrateInChatImage, streamStudioChat } from '../chatClient';
 import {
+  addMemoryItem,
+  formatMemoriesForSystemPrompt,
+  loadMemoryState,
+} from '../chatMemory';
+import {
+  BUILTIN_CHAT_SKILLS,
+  composeEffectiveSystemPrompt,
+  extractMentionedSkills,
+} from '../chatSkills';
+import {
   clearAllConversations,
   deriveConversationTitle,
   exportConversationToMarkdown,
   groupConversationsByDate,
   loadAllConversations,
+  loadDefaultThinkingMode,
   saveConversation,
+  saveDefaultThinkingMode,
 } from '../chatStorage';
 import { CHAT_MODELS, type ChatConversation } from '../chatTypes';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
@@ -90,10 +104,13 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
     expect(chatDest?.isActive).toBe(true);
   });
 
-  it('exposes Auto Smart Router plus all flagship, vision, OCR, and fast models', () => {
+  it('exposes Auto Smart Router plus fast-first Gemini/Groq, flagship, vision, and OCR models', () => {
     const ids = CHAT_MODELS.map((m) => m.id);
     expect(ids).toEqual([
       'auto',
+      'gemini:gemini-3.8-flash',
+      'groq:qwen/qwen3.8-27b',
+      'groq:openai/gpt-oss-120b',
       'mistralai/mistral-large-4-1t-a52b',
       'moonshotai/kimi-k3.1-pro',
       'z-ai/glm-5-3-flash',
@@ -101,8 +118,6 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
       'stepfun-ai/step-5-preview',
       'nvidia/nemotron-3.5-super-vl-120b-a12b',
       'nvidia/nemotron-3.5-parse',
-      'groq:qwen/qwen3.8-27b',
-      'groq:openai/gpt-oss-120b',
     ]);
   });
 
@@ -275,5 +290,42 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
     expect(html).not.toContain('Bad)');
     expect(html).toContain('href="https://example.com/"');
     expect(html).toContain('const');
+  });
+
+  it('supports built-in Skills, @skill mentions, Persistent Memory, Thinking Mode, and Worker HF Vault sync', () => {
+    expect(BUILTIN_CHAT_SKILLS.length).toBeGreaterThanOrEqual(6);
+    const { matchedSkills, cleanedPrompt } = extractMentionedSkills(
+      'ساعدني في @engineer لكتابة اختبار سريع',
+      [...BUILTIN_CHAT_SKILLS],
+    );
+    expect(matchedSkills.length).toBe(1);
+    expect(matchedSkills[0].slug).toBe('engineer');
+    expect(cleanedPrompt).not.toContain('@engineer');
+
+    const initialMem = loadMemoryState();
+    addMemoryItem(initialMem, 'أفضّل الردود المختصرة بالعربية', 'preference');
+    const memState = loadMemoryState();
+    expect(memState.enabled).toBe(true);
+    expect(memState.items.length).toBe(1);
+
+    const memBlock = formatMemoriesForSystemPrompt(memState);
+    expect(memBlock).toContain('أفضّل الردود المختصرة بالعربية');
+
+    const composed = composeEffectiveSystemPrompt({
+      baseSystemPrompt: 'قاعدة أساسية',
+      activeSkills: [BUILTIN_CHAT_SKILLS[0]],
+      memoryBlock: memBlock,
+    });
+    expect(composed).toContain('قاعدة أساسية');
+    expect(composed).toContain('أفضّل الردود المختصرة بالعربية');
+
+    expect(loadDefaultThinkingMode()).toBe('off');
+    saveDefaultThinkingMode('deep');
+    expect(loadDefaultThinkingMode()).toBe('deep');
+
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+    expect(workerSrc).toContain('/studio/vault/chat');
+    expect(workerSrc).toContain('gemini:gemini-3.8-flash');
+    expect(workerSrc).toContain('deriveSafeVaultUserKey');
   });
 });

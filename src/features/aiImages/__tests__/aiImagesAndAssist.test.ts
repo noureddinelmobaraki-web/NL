@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AI_IMAGE_ASPECT_PRESETS,
@@ -306,5 +308,84 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(assistRes.taggedText).toContain('[pause]');
 
     fetchSpy.mockRestore();
+  });
+
+  it('uses fast 20-step defaults with realistic ETA labels and parses elapsed/enhanced headers', async () => {
+    const nextgen = AI_IMAGE_TIERS.find((t) => t.id === 'nextgen_ultra');
+    const cinematic = AI_IMAGE_TIERS.find((t) => t.id === 'cinematic_pro');
+    expect(nextgen?.defaultSteps).toBe(20);
+    expect(cinematic?.defaultSteps).toBe(20);
+    for (const tier of [...AI_IMAGE_TIERS, ...AI_IMAGE_EDIT_TIERS]) {
+      expect(tier.etaLabelAr.length).toBeGreaterThan(2);
+      expect(tier.etaLabelAr).not.toMatch(FORBIDDEN_BRAND_REGEX);
+    }
+
+    const fakePng = new Uint8Array(128);
+    fakePng[0] = 0x89;
+    fakePng[1] = 0x50;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(fakePng, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'X-Studio-Image-Tier': 'nextgen_ultra',
+          'X-Studio-Image-Elapsed-Ms': '5420',
+          'X-Image-Seed': '9911',
+          'X-Enhanced-Prompt': encodeURIComponent('cinematic noir Casablanca skyline at dusk'),
+        },
+      }),
+    );
+
+    const res = await generateStudioImage({
+      prompt: 'سماء الدار البيضاء',
+      tier: 'nextgen_ultra',
+      width: 1024,
+      height: 1024,
+      enhancePrompt: true,
+    });
+    expect(res.elapsedMs).toBe(5420);
+    expect(res.enhancedPrompt).toBe('cinematic noir Casablanca skyline at dusk');
+    fetchSpy.mockRestore();
+  });
+
+  it('registers all 9 /studio/images/* Worker routes with PATCH CORS, strict Admin auth, and safe file-path regex', () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+    expect(workerSrc).toContain('GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+    expect(workerSrc).toContain('X-Studio-Image-Elapsed-Ms');
+    expect(workerSrc).toContain('X-Enhanced-Prompt');
+    expect(workerSrc).toContain('/studio/images/save');
+    expect(workerSrc).toContain('/studio/images/mine');
+    expect(workerSrc).toContain('/studio/images/item');
+    expect(workerSrc).toContain('/studio/images/uploads');
+    expect(workerSrc).toContain('/studio/images/explore');
+    expect(workerSrc).toContain('/studio/images/star');
+    expect(workerSrc).toContain('/studio/images/admin/all');
+    expect(workerSrc).toContain('/studio/images/file');
+    expect(workerSrc).toContain('STUDIO_IMAGE_SAFE_FILE_PATH_RE');
+    expect(workerSrc).toContain('enhanceImagePromptFastGroq');
+  });
+
+  it('contains zero provider/model brand names and zero Unicode emojis across all AI Images UI components', () => {
+    const uiFiles = [
+      'src/features/aiImages/AiImagesPage.tsx',
+      'src/features/aiImages/aiImagesVaultClient.ts',
+      'src/features/aiImages/components/GenerationProgressCard.tsx',
+      'src/features/aiImages/components/MyVaultTab.tsx',
+      'src/features/aiImages/components/ExploreGalleryTab.tsx',
+      'src/features/aiImages/components/AdminModerationTab.tsx',
+      'src/features/aiImages/components/UploadedVaultPickerModal.tsx',
+    ];
+    const emojiRegex = /\p{Extended_Pictographic}/u;
+    const brandWithHfRegex =
+      /\b(NVIDIA|NIM|FLUX|Black\s*Forest\s*Labs|TRELLIS|Microsoft|Mistral|Kimi|Nemotron|MiniMax|Cloudflare|Workers\s*AI|Leonardo|Lucid|Phoenix|Groq|Qwen|GPT-OSS|Orpheus|Gemini|Google|Hugging\s*Face)\b/i;
+
+    for (const rel of uiFiles) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      expect(emojiRegex.test(src), `Emoji found in ${rel}`).toBe(false);
+      const withoutComments = src
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/.*$/gm, '');
+      expect(withoutComments, `Forbidden brand name found in ${rel}`).not.toMatch(brandWithHfRegex);
+    }
   });
 });

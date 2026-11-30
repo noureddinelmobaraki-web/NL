@@ -4,23 +4,28 @@
  *
  * ChatComposer — Floating Pure Noir ChatGPT-style Composer Pill with:
  * - File/Image attachments preview strip
- * - Active image-edit target chip
- * - Inline Image Mode toggle + Aspect Ratio (`1:1`, `16:9`, `9:16`) & Image Engine chips
+ * - Active Skills chips + `@skill` inline autocomplete menu
+ * - Explicit Thinking Mode segmented control (`إيقاف / خفيف / عميق`)
+ * - Active image-edit target chip + inline Image Mode controls
  * - System Prompt popover
  * - Auto-growing textarea (`Enter` sends, `Shift+Enter` newline) + Send / Stop button
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  AtSign,
+  Brain,
   FileText,
   ImagePlus,
   Paperclip,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Wand2,
   X,
 } from 'lucide-react';
+import type { ChatSkill } from '../chatSkills';
 import {
   CHAT_IMAGE_ASPECTS,
   CHAT_IMAGE_TIERS,
@@ -28,6 +33,7 @@ import {
   type ChatGeneratedImage,
   type ChatImageAspectOption,
   type ChatImageTierOption,
+  type ChatThinkingMode,
 } from '../chatTypes';
 
 interface ChatComposerProps {
@@ -36,6 +42,11 @@ interface ChatComposerProps {
   attachments: ChatAttachment[];
   onAddFiles: (files: FileList | File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  thinkingMode: ChatThinkingMode;
+  onChangeThinkingMode: (mode: ChatThinkingMode) => void;
+  skills: ChatSkill[];
+  onToggleSkill: (id: string) => void;
+  onOpenSkillsModal: () => void;
   imageModeEnabled: boolean;
   onToggleImageMode: () => void;
   aspectId: ChatImageAspectOption['id'];
@@ -46,10 +57,17 @@ interface ChatComposerProps {
   onClearEditingTarget: () => void;
   systemPrompt: string;
   onChangeSystemPrompt: (next: string) => void;
+  isCloudSignedIn?: boolean;
   isStreaming: boolean;
   onSubmit: () => void;
   onStop: () => void;
 }
+
+const THINKING_OPTIONS: readonly { id: ChatThinkingMode; labelAr: string }[] = [
+  { id: 'off', labelAr: 'إيقاف' },
+  { id: 'light', labelAr: 'خفيف' },
+  { id: 'deep', labelAr: 'عميق' },
+] as const;
 
 export function ChatComposer({
   value,
@@ -57,6 +75,11 @@ export function ChatComposer({
   attachments,
   onAddFiles,
   onRemoveAttachment,
+  thinkingMode,
+  onChangeThinkingMode,
+  skills,
+  onToggleSkill,
+  onOpenSkillsModal,
   imageModeEnabled,
   onToggleImageMode,
   aspectId,
@@ -67,6 +90,7 @@ export function ChatComposer({
   onClearEditingTarget,
   systemPrompt,
   onChangeSystemPrompt,
+  isCloudSignedIn = false,
   isStreaming,
   onSubmit,
   onStop,
@@ -82,12 +106,82 @@ export function ChatComposer({
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [value]);
 
+  const activeSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
+
+  // Detect active `@query` token at the end of input for `@skill` autocomplete
+  const mentionMatch = useMemo(() => /(?:^|\s)@([^\s@]{0,24})$/u.exec(value), [value]);
+  const mentionSuggestions = useMemo(() => {
+    if (!mentionMatch) return [];
+    const q = mentionMatch[1].toLowerCase();
+    return skills
+      .filter(
+        (s) =>
+          !q ||
+          s.slug.toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q),
+      )
+      .slice(0, 6);
+  }, [mentionMatch, skills]);
+
+  const applyMentionSuggestion = (skill: ChatSkill) => {
+    if (!mentionMatch) return;
+    const prefix = value.slice(0, value.length - mentionMatch[1].length);
+    onChange(`${prefix}${skill.slug} `);
+    textareaRef.current?.focus();
+  };
+
   const canSend = Boolean(value.trim() || attachments.length > 0);
   const showImageControls = imageModeEnabled || Boolean(editingTargetImage);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-3 pb-4 pt-2 sm:px-4">
       <div className="relative rounded-[26px] border border-white/10 bg-[#111113] px-3.5 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+        {/* Inline @skill Autocomplete Popover */}
+        {mentionSuggestions.length > 0 && (
+          <div className="mb-2.5 rounded-2xl border border-white/15 bg-[#09090b] p-1.5 shadow-xl">
+            <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold text-zinc-400">
+              <AtSign className="h-3 w-3" aria-hidden="true" />
+              <span>استدعاء مهارة داخل الرسالة</span>
+            </div>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {mentionSuggestions.map((skill) => (
+                <button
+                  key={skill.id}
+                  type="button"
+                  onClick={() => applyMentionSuggestion(skill)}
+                  className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-start text-xs text-zinc-200 hover:bg-white/10 hover:text-white"
+                >
+                  <span className="truncate font-medium">{skill.name}</span>
+                  <span className="shrink-0 font-mono text-[10px] text-zinc-500">@{skill.slug}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Active Skills Chips */}
+        {activeSkills.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {activeSkills.map((skill) => (
+              <span
+                key={skill.id}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[11px] text-white"
+              >
+                <Sparkles className="h-3 w-3 text-zinc-200" aria-hidden="true" />
+                <span>{skill.name}</span>
+                <button
+                  type="button"
+                  onClick={() => onToggleSkill(skill.id)}
+                  className="rounded p-0.5 text-zinc-400 hover:text-white"
+                  aria-label={`تعطيل مهارة ${skill.name}`}
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* System Prompt Popover */}
         {showSystemPopover && (
           <div className="mb-3 rounded-2xl border border-white/15 bg-[#09090b] p-3">
@@ -230,7 +324,7 @@ export function ChatComposer({
               ? 'صف التعديل الذي تريده على هذه الصورة...'
               : imageModeEnabled
                 ? 'صف الصورة التي تريد إنشاءها (بالعربية أو الإنجليزية)...'
-                : 'اسأل أي شيء، أرفق صورة للتحليل، أو اطلب رسم صورة...'
+                : 'اسأل أي شيء، اكتب @ لاستدعاء مهارة، أو أرفق صورة...'
           }
           className="max-h-[180px] w-full resize-none bg-transparent px-1 py-1 text-[15px] leading-relaxed text-white placeholder-zinc-500 outline-none"
         />
@@ -261,6 +355,58 @@ export function ChatComposer({
               <span className="hidden sm:inline">إرفاق</span>
             </button>
 
+            {/* Explicit Thinking Mode Toggle (إيقاف / خفيف / عميق) */}
+            <div
+              role="group"
+              aria-label="وضع التفكير"
+              className="inline-flex h-8 items-center gap-0.5 rounded-xl border border-white/10 bg-[#09090b] p-0.5"
+            >
+              <span
+                className="inline-flex items-center gap-1 px-1.5 text-[11px] text-zinc-400"
+                title="وضع التفكير (إيقاف للرد الفوري، خفيف أو عميق للتحليل)"
+              >
+                <Brain className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden md:inline">التفكير</span>
+              </span>
+              {THINKING_OPTIONS.map((opt) => {
+                const active = thinkingMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeThinkingMode(opt.id)}
+                    className={`h-6.5 rounded-lg px-2 text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'bg-white text-black font-semibold'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {opt.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenSkillsModal}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors ${
+                activeSkills.length > 0
+                  ? 'border-white/35 bg-white/10 text-white'
+                  : 'border-white/10 bg-[#09090b] text-zinc-300 hover:border-white/25 hover:text-white'
+              }`}
+              title="المهارات (Skills)"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">المهارات</span>
+              {activeSkills.length > 0 && (
+                <span className="rounded-md bg-white px-1 text-[10px] font-bold text-black">
+                  {activeSkills.length}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={onToggleImageMode}
@@ -272,7 +418,7 @@ export function ChatComposer({
               title="إنشاء صورة داخل المحادثة"
             >
               <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>إنشاء صورة</span>
+              <span className="hidden sm:inline">صورة</span>
             </button>
 
             <button
@@ -286,7 +432,7 @@ export function ChatComposer({
               title="تعليمات النظام (System Prompt)"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">النظام</span>
+              <span className="hidden lg:inline">النظام</span>
             </button>
           </div>
 
@@ -316,7 +462,9 @@ export function ChatComposer({
       </div>
 
       <p className="mt-2 text-center text-[11px] text-zinc-500">
-        جميع المحادثات والصور محفوظة محلياً داخل متصفحك فقط · لا يتم حفظ أي محادثة على الخادم
+        {isCloudSignedIn
+          ? 'حفظ محلي فوري مع مزامنة سحابية خاصة بحسابك لمحادثاتك ومهاراتك وذاكرتك'
+          : 'جميع المحادثات والمهارات محفوظة محلياً داخل متصفحك · سجّل الدخول لتفعيل المزامنة السحابية'}
       </p>
     </div>
   );

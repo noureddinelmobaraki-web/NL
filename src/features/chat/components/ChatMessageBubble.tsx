@@ -12,6 +12,7 @@
 
 import { useState } from 'react';
 import {
+  BookmarkPlus,
   Brain,
   Check,
   ChevronDown,
@@ -50,6 +51,7 @@ interface ChatMessageBubbleProps {
   onDownloadImage: (image: ChatGeneratedImage, format: 'image/png' | 'image/webp') => void;
   onEditGeneratedImage: (image: ChatGeneratedImage) => void;
   onSendToBgRe: (image: ChatGeneratedImage) => void;
+  onSaveToMemory?: (text: string) => void;
 }
 
 export function ChatMessageBubble({
@@ -64,12 +66,21 @@ export function ChatMessageBubble({
   onDownloadImage,
   onEditGeneratedImage,
   onSendToBgRe,
+  onSaveToMemory,
 }: ChatMessageBubbleProps) {
   const [copied, setCopied] = useState(false);
+  const [savedToMemory, setSavedToMemory] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [draftEdit, setDraftEdit] = useState(message.content);
   const [showReasoning, setShowReasoning] = useState(Boolean(message.isStreaming));
   const [showRetryMenu, setShowRetryMenu] = useState(false);
+
+  const handleSaveMemoryClick = (text: string) => {
+    if (!onSaveToMemory || !text.trim()) return;
+    onSaveToMemory(text);
+    setSavedToMemory(true);
+    window.setTimeout(() => setSavedToMemory(false), 1800);
+  };
 
   const handleCopyText = async (text: string) => {
     try {
@@ -174,6 +185,21 @@ export function ChatMessageBubble({
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
+            {onSaveToMemory && message.content.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSaveMemoryClick(message.content)}
+                className="rounded-lg p-1.5 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+                aria-label="حفظ في الذاكرة"
+                title="حفظ في الذاكرة"
+              >
+                {savedToMemory ? (
+                  <Check className="h-3.5 w-3.5 text-white" />
+                ) : (
+                  <BookmarkPlus className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -371,6 +397,22 @@ export function ChatMessageBubble({
                   <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>{isSpeaking ? 'إيقاف القراءة' : 'قراءة صوتية'}</span>
+              </button>
+            )}
+
+            {message.content.trim().length > 0 && onSaveToMemory && (
+              <button
+                type="button"
+                onClick={() => handleSaveMemoryClick(message.content)}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-white/[0.06] hover:text-zinc-200"
+                title="حفظ في الذاكرة"
+              >
+                {savedToMemory ? (
+                  <Check className="h-3.5 w-3.5 text-white" aria-hidden="true" />
+                ) : (
+                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{savedToMemory ? 'تم الحفظ بالذاكرة' : 'حفظ في الذاكرة'}</span>
               </button>
             )}
 

@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { LiquidGlassOrb } from './LiquidGlassOrb';
@@ -45,7 +47,7 @@ import {
   type ThinkingLevelOption,
   type VideoSourceMode,
 } from './callTypes';
-import { GeminiLiveCallClient } from './geminiLiveClient';
+import { GeminiLiveCallClient, type LiveConnectionDiagnostic } from './geminiLiveClient';
 
 export interface CallPageProps {
   onClose: () => void;
@@ -124,6 +126,9 @@ function isSafeExternalUrl(uri: string): boolean {
 }
 
 export function CallPage({ onClose }: CallPageProps) {
+  const auth = useAuthOptional();
+  const isAdminUser = isAdmin(auth?.user?.email);
+
   const [settings, setSettings] = useState<CallSettings>(() => loadSavedCallSettings());
   const [phase, setPhase] = useState<CallPhase>('idle');
   const [muted, setMuted] = useState(false);
@@ -131,6 +136,7 @@ export function CallPage({ onClose }: CallPageProps) {
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] = useState<LiveConnectionDiagnostic | null>(null);
   const [userTranscript, setUserTranscript] = useState('');
   const [assistantTranscript, setAssistantTranscript] = useState('');
   const [groundingLinks, setGroundingLinks] = useState<GroundingLink[]>([]);
@@ -181,6 +187,9 @@ export function CallPage({ onClose }: CallPageProps) {
         setPhase(nextPhase);
         if (nextPhase !== 'error') {
           setErrorText(null);
+          if (nextPhase === 'listening') {
+            setDiagnostic(null);
+          }
         }
       },
       onUserTranscript: (text) => {
@@ -194,6 +203,9 @@ export function CallPage({ onClose }: CallPageProps) {
       },
       onError: (msg) => {
         setErrorText(msg);
+      },
+      onDiagnostic: (diag) => {
+        setDiagnostic(diag);
       },
     });
     return client;
@@ -243,6 +255,7 @@ export function CallPage({ onClose }: CallPageProps) {
 
   const startCall = useCallback(async () => {
     setErrorText(null);
+    setDiagnostic(null);
     setUserTranscript('');
     setAssistantTranscript('');
     setGroundingLinks([]);
@@ -265,6 +278,7 @@ export function CallPage({ onClose }: CallPageProps) {
     setAssistantTranscript('');
     setGroundingLinks([]);
     setErrorText(null);
+    setDiagnostic(null);
     if (clientRef.current) {
       await clientRef.current.stop();
       clientRef.current = null;
@@ -440,6 +454,15 @@ export function CallPage({ onClose }: CallPageProps) {
         >
           {statusWhisper}
         </p>
+
+        {phase === 'error' && isAdminUser && diagnostic && (
+          <p
+            dir="ltr"
+            className="mt-1 max-w-xs truncate font-mono text-[10px] text-neutral-400 text-center select-text"
+          >
+            {`[${diagnostic.stage}] code=${diagnostic.code ?? 'n/a'}${diagnostic.reason ? ` · ${diagnostic.reason}` : ''}`}
+          </p>
+        )}
 
         {/* Optional Live Captions & Search Links (hidden by default) */}
         {settings.showCaptions && (activeCaptionText || groundingLinks.length > 0) && (

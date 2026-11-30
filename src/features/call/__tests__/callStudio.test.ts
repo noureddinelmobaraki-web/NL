@@ -181,14 +181,26 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
 });
 
 describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => {
-  it('configures Worker ephemeral token & WebSocket relay without exposing keys', () => {
+  it('configures Worker ephemeral token (v1alpha), relayWsUrl, v1beta fallback & 2-stage client waterfall', () => {
     const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
     expect(workerSrc).toContain('/studio/live/token');
     expect(workerSrc).toContain('/studio/live/ws');
     expect(workerSrc).toContain('v1alpha/auth_tokens');
-    expect(workerSrc).toContain('BidiGenerateContentConstrained');
-    expect(workerSrc).toContain('BidiGenerateContent');
+    expect(workerSrc).toContain(
+      'google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained',
+    );
+    expect(workerSrc).toContain('relayWsUrl');
+    expect(workerSrc).toContain('["v1alpha", "v1beta"]');
     expect(workerSrc).toContain('WebSocketPair');
+
+    const liveClientSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/call/geminiLiveClient.ts'),
+      'utf8',
+    );
+    expect(liveClientSrc).toContain('DIRECT_SETUP_TIMEOUT_MS = 6000');
+    expect(liveClientSrc).toContain("stage: 'direct'");
+    expect(liveClientSrc).toContain("stage: 'relay'");
+    expect(liveClientSrc).toContain('/studio/live/ws');
   });
 
   it('configures strict CSP connect-src & Permissions-Policy in index.html', () => {

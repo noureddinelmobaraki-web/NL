@@ -47,26 +47,172 @@ export async function probeAudioBlobDuration(blob: Blob): Promise<number> {
   }
 }
 
+const MINIMAL_NOIR_PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00,
+  0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0x60, 0x60, 0x60, 0x00,
+  0x00, 0x00, 0x04, 0x00, 0x01, 0x27, 0x34, 0x27, 0x0a, 0x00, 0x00, 0x00,
+  0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+]);
+
+export async function createCinematicFallbackSlideBlob(
+  headline: string,
+  width: number,
+  height: number,
+): Promise<Blob> {
+  const fallbackBlob = () => new Blob([MINIMAL_NOIR_PNG_BYTES], { type: 'image/png' });
+  if (typeof document === 'undefined') return fallbackBlob();
+
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(320, Math.round(width));
+    canvas.height = Math.max(320, Math.round(height));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return fallbackBlob();
+
+    const grad = ctx.createRadialGradient(
+      canvas.width * 0.5,
+      canvas.height * 0.42,
+      canvas.width * 0.06,
+      canvas.width * 0.5,
+      canvas.height * 0.5,
+      Math.max(canvas.width, canvas.height) * 0.78,
+    );
+    grad.addColorStop(0, '#1e1e24');
+    grad.addColorStop(0.55, '#0b0b0e');
+    grad.addColorStop(1, '#020203');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle cinema frame border
+    const pad = Math.round(Math.min(canvas.width, canvas.height) * 0.055);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pad, pad, canvas.width - pad * 2, canvas.height - pad * 2);
+
+    // Center accent rule
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    const ruleW = Math.round(canvas.width * 0.14);
+    ctx.fillRect(Math.round((canvas.width - ruleW) / 2), Math.round(canvas.height * 0.42), ruleW, 2);
+
+    // Wrapped Arabic/multilingual headline
+    const cleanText = String(headline || 'مشهد سينمائي').trim().slice(0, 110);
+    const fontSize = Math.max(26, Math.round(Math.min(canvas.width, canvas.height) * 0.056));
+    ctx.font = `700 ${fontSize}px "Cairo", "Readex Pro", sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const maxTextWidth = canvas.width * 0.78;
+    const words = cleanText.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let current = '';
+    for (const w of words) {
+      const candidate = current ? `${current} ${w}` : w;
+      if (ctx.measureText(candidate).width > maxTextWidth && current) {
+        lines.push(current);
+        current = w;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+
+    const visibleLines = lines.slice(0, 3);
+    const lineHeight = Math.round(fontSize * 1.42);
+    const startY = Math.round(canvas.height * 0.52 - ((visibleLines.length - 1) * lineHeight) / 2);
+    visibleLines.forEach((line, idx) => {
+      ctx.fillText(line, canvas.width / 2, startY + idx * lineHeight);
+    });
+
+    if (typeof canvas.toBlob !== 'function') return fallbackBlob();
+    return await new Promise<Blob>((resolve) => {
+      canvas.toBlob((b) => resolve(b && b.size > 0 ? b : fallbackBlob()), 'image/png', 0.92);
+    });
+  } catch {
+    return fallbackBlob();
+  }
+}
+
 export async function generateTimelineBrollImage(options: {
   prompt: string;
   aspectRatio: VidAspectRatio;
   targetTrackId: string;
   startSec: number;
   durationSec?: number;
+  tier?: 'fast_nextgen' | 'instant';
   enhancePrompt?: boolean;
+  fallbackHeadline?: string;
+  allowCinematicFallback?: boolean;
   signal?: AbortSignal;
-}): Promise<{ asset: MediaAssetItem; clip: MediaClip; blob: Blob }> {
+}): Promise<{ asset: MediaAssetItem; clip: MediaClip; blob: Blob; usedFallback?: boolean }> {
   const { width, height } = getAspectDimensionsForImageGen(options.aspectRatio);
-  const { blob } = await generateStudioImage({
-    prompt: options.prompt,
-    tier: 'fast_nextgen',
-    width,
-    height,
-    enhancePrompt: options.enhancePrompt ?? true,
-    signal: options.signal,
-  });
+  const primaryTier = options.tier ?? 'fast_nextgen';
+  const enhancePrompt = options.enhancePrompt ?? false;
+  let blob: Blob | null = null;
+  let usedFallback = false;
 
-  const sourceUrl = URL.createObjectURL(blob);
+  const isAbort = (err: unknown) =>
+    (err instanceof DOMException && err.name === 'AbortError') || Boolean(options.signal?.aborted);
+
+  try {
+    const primaryRes = await generateStudioImage({
+      prompt: options.prompt,
+      tier: primaryTier,
+      width,
+      height,
+      enhancePrompt,
+      signal: options.signal,
+    });
+    blob = primaryRes.blob;
+  } catch (err) {
+    if (isAbort(err)) throw err;
+    if (primaryTier !== 'instant') {
+      try {
+        const retryRes = await generateStudioImage({
+          prompt: options.prompt,
+          tier: 'instant',
+          width,
+          height,
+          enhancePrompt: false,
+          signal: options.signal,
+        });
+        blob = retryRes.blob;
+      } catch (retryErr) {
+        if (isAbort(retryErr)) throw retryErr;
+        if (options.allowCinematicFallback) {
+          blob = await createCinematicFallbackSlideBlob(
+            options.fallbackHeadline || options.prompt.slice(0, 60),
+            width,
+            height,
+          );
+          usedFallback = true;
+        } else {
+          throw retryErr;
+        }
+      }
+    } else if (options.allowCinematicFallback) {
+      blob = await createCinematicFallbackSlideBlob(
+        options.fallbackHeadline || options.prompt.slice(0, 60),
+        width,
+        height,
+      );
+      usedFallback = true;
+    } else {
+      throw err;
+    }
+  }
+
+  const finalBlob =
+    blob ??
+    (await createCinematicFallbackSlideBlob(
+      options.fallbackHeadline || options.prompt.slice(0, 60),
+      width,
+      height,
+    ));
+
+  const sourceUrl = URL.createObjectURL(finalBlob);
   const dur = Math.max(1, options.durationSec ?? 4);
   const name = `B-Roll: ${options.prompt.slice(0, 28)}`;
 
@@ -76,7 +222,7 @@ export async function generateTimelineBrollImage(options: {
     name,
     sourceUrl,
     durationSec: dur,
-    sizeBytes: blob.size,
+    sizeBytes: finalBlob.size,
     width,
     height,
   };
@@ -107,7 +253,7 @@ export async function generateTimelineBrollImage(options: {
     transitionOut: { ...DEFAULT_TRANSITION },
   };
 
-  return { asset, clip, blob };
+  return { asset, clip, blob: finalBlob, usedFallback };
 }
 
 export async function generateTimelineVoiceover(options: {
@@ -117,22 +263,48 @@ export async function generateTimelineVoiceover(options: {
   targetTrackId: string;
   startSec: number;
   signal?: AbortSignal;
-}): Promise<{ asset: MediaAssetItem; clip: AudioTrackClip; wavBlob: Blob }> {
-  const { wavBlob } = await synthesizeStudioTts({
-    mode: 'single',
-    model: 'gemini-3.8-flash-tts',
-    voice: options.voice || 'Charon',
-    stylePrompt: options.stylePrompt || '',
-    script: options.script,
-    autoInsertTags: true,
-    speakers: [],
-    turns: [],
-    signal: options.signal,
-  });
+}): Promise<{ asset: MediaAssetItem; clip: AudioTrackClip; wavBlob: Blob; usedVoice: string }> {
+  const preferredVoice = (options.voice || 'Charon').trim();
+  const voiceCandidates = Array.from(new Set([preferredVoice, 'Charon', 'Aoede']));
+
+  let wavBlob: Blob | null = null;
+  let usedVoice = preferredVoice;
+  let lastErr: unknown = null;
+
+  for (const candidateVoice of voiceCandidates) {
+    if (options.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    try {
+      const res = await synthesizeStudioTts({
+        mode: 'single',
+        model: 'gemini-3.8-flash-tts',
+        voice: candidateVoice,
+        stylePrompt: options.stylePrompt || '',
+        script: options.script,
+        autoInsertTags: true,
+        speakers: [],
+        turns: [],
+        signal: options.signal,
+      });
+      wavBlob = res.wavBlob;
+      usedVoice = candidateVoice;
+      break;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      lastErr = err;
+    }
+  }
+
+  if (!wavBlob) {
+    throw lastErr instanceof Error
+      ? lastErr
+      : new Error('تعذر توليد التعليق الصوتي حالياً.');
+  }
 
   const dur = Math.round((await probeAudioBlobDuration(wavBlob)) * 1000) / 1000;
   const sourceUrl = URL.createObjectURL(wavBlob);
-  const name = `تعليق صوتي (${options.voice || 'Studio'})`;
+  const name = `تعليق صوتي (${usedVoice || 'Studio'})`;
 
   const asset: MediaAssetItem = {
     id: createVidId('asset'),
@@ -160,7 +332,7 @@ export async function generateTimelineVoiceover(options: {
     fadeOutSec: 0.08,
   };
 
-  return { asset, clip, wavBlob };
+  return { asset, clip, wavBlob, usedVoice };
 }
 
 async function createSoftBlurredBackdropBlob(sourceBlob: Blob, width: number, height: number): Promise<Blob> {

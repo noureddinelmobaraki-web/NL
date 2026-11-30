@@ -6,8 +6,8 @@
  * Pure Noir B&W aesthetic, zero Unicode emojis, cancellable multi-stage orchestration.
  */
 
-import { useRef, useState } from 'react';
-import { Film, Loader2, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Clock, Film, Loader2, Sparkles, X } from 'lucide-react';
 import { OFFICIAL_TTS_VOICES } from '../../txtToAudio/ttsConstants';
 import { buildStoryVideoPipeline } from '../storyDirectorPipeline';
 import type {
@@ -41,9 +41,23 @@ export function AiStoryBuilderModal({
   const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
   const [stageLabel, setStageLabel] = useState('');
+  const [stageStep, setStageStep] = useState<1 | 2 | 3>(1);
+  const [completedScenes, setCompletedScenes] = useState(0);
+  const [totalScenesCount, setTotalScenesCount] = useState(sceneCount);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!busy) return;
+    const startedAt = Date.now();
+    setElapsedMs(0);
+    const id = window.setInterval(() => {
+      setElapsedMs(Date.now() - startedAt);
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [busy]);
 
   const handleBuild = async () => {
     if (!idea.trim() || busy) return;
@@ -51,8 +65,11 @@ export function AiStoryBuilderModal({
     abortRef.current = ac;
     setBusy(true);
     setError(null);
-    setPercent(3);
-    setStageLabel('تهيئة المخرج السينمائي...');
+    setPercent(4);
+    setStageStep(1);
+    setCompletedScenes(0);
+    setTotalScenesCount(sceneCount);
+    setStageLabel('كتابة السيناريو والمشاهد...');
 
     try {
       const result = await buildStoryVideoPipeline({
@@ -67,6 +84,9 @@ export function AiStoryBuilderModal({
         onProgress: (p) => {
           setPercent(p.percent);
           setStageLabel(p.stageLabel);
+          if (p.stageStep) setStageStep(p.stageStep);
+          if (typeof p.completedScenes === 'number') setCompletedScenes(p.completedScenes);
+          if (typeof p.totalScenes === 'number') setTotalScenesCount(p.totalScenes);
         },
         signal: ac.signal,
       });
@@ -207,20 +227,78 @@ export function AiStoryBuilderModal({
           </label>
 
           {busy && (
-            <div className="rounded-xl bg-[#111113] border border-white/15 p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-white/85">
-                <span className="flex items-center gap-1.5">
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>{stageLabel}</span>
+            <div className="rounded-xl bg-[#111113] border border-white/15 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-white/85">
+                <span className="flex items-center gap-1.5 min-w-0 truncate">
+                  <Loader2 size={13} className="animate-spin shrink-0" />
+                  <span className="truncate">{stageLabel}</span>
                 </span>
-                <span className="font-mono tabular-nums">{percent}%</span>
+                <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums text-white/75">
+                  <span className="flex items-center gap-1">
+                    <Clock size={11} />
+                    <span>{(elapsedMs / 1000).toFixed(1)} ث</span>
+                  </span>
+                  <span className="text-white font-semibold">{percent}%</span>
+                </div>
               </div>
+
               <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div
                   className="h-full bg-white transition-all duration-300"
                   style={{ width: `${percent}%` }}
                 />
               </div>
+
+              <ol className="space-y-1.5 text-[11px]">
+                {[
+                  {
+                    step: 1 as const,
+                    label: '1. كتابة السيناريو والمشاهد (1–3 ث)',
+                  },
+                  {
+                    step: 2 as const,
+                    label: `2. توليد الصور والصوت بالتوازي (مشهد ${completedScenes} من ${totalScenesCount})`,
+                  },
+                  {
+                    step: 3 as const,
+                    label: '3. ترتيب التايملاين وإضافة الكاريوكي',
+                  },
+                ].map((item) => {
+                  const isDone = stageStep > item.step || (item.step === 3 && percent >= 100);
+                  const isActive = stageStep === item.step && !isDone;
+                  return (
+                    <li
+                      key={item.step}
+                      className={`flex items-center gap-2 transition-colors ${
+                        isDone
+                          ? 'text-white/90'
+                          : isActive
+                            ? 'text-white font-medium'
+                            : 'text-white/40'
+                      }`}
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          isDone
+                            ? 'bg-white text-black border-white'
+                            : isActive
+                              ? 'border-white text-white'
+                              : 'border-white/20 text-white/30'
+                        }`}
+                      >
+                        {isDone ? (
+                          <Check size={10} />
+                        ) : isActive ? (
+                          <Loader2 size={10} className="animate-spin" />
+                        ) : (
+                          <span className="text-[9px] font-mono">{item.step}</span>
+                        )}
+                      </span>
+                      <span>{item.label}</span>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
           )}
 
@@ -236,9 +314,9 @@ export function AiStoryBuilderModal({
             <button
               type="button"
               onClick={() => abortRef.current?.abort()}
-              className="px-4 py-2 rounded-lg bg-[#111113] border border-white/20 text-xs text-white hover:border-white/40"
+              className="px-4 py-2 rounded-lg bg-[#111113] border border-white/25 text-xs text-white hover:border-white/50"
             >
-              إلغاء البناء
+              إلغاء
             </button>
           ) : (
             <>

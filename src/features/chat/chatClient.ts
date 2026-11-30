@@ -21,6 +21,7 @@ import {
   type ChatImageTierOption,
   type ChatMessage,
   type ChatModelId,
+  type ChatThinkingMode,
 } from './chatTypes';
 
 export interface StreamChatCallbacks {
@@ -147,6 +148,7 @@ export function buildApiMessagesPayload(messages: ChatMessage[]): ApiChatMessage
 export async function streamStudioChat(params: {
   messages: ChatMessage[];
   model: ChatModelId;
+  thinkingMode?: ChatThinkingMode;
   systemPrompt?: string;
   temperature?: number;
   signal?: AbortSignal;
@@ -162,6 +164,7 @@ export async function streamStudioChat(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: params.model,
+      thinkingMode: params.thinkingMode || 'off',
       messages: apiMessages,
       systemPrompt: params.systemPrompt?.trim() || undefined,
       stream: true,
@@ -378,15 +381,33 @@ export async function orchestrateInChatImage(params: {
     ? params.sourceImageDataUrl.replace(/^data:[^;]+;base64,/, '').trim()
     : '';
 
-  const result = await generateStudioImage({
-    prompt: enhancedPrompt,
-    tier: effectiveTier,
-    width: aspect.width,
-    height: aspect.height,
-    enhancePrompt: false,
-    ...(isEdit && cleanRefBase64 ? { referenceImages: [cleanRefBase64] } : {}),
-    signal: params.signal,
-  });
+  const fastSteps = isEdit ? 16 : params.tierId === 'instant' ? 4 : 18;
+
+  let result;
+  try {
+    result = await generateStudioImage({
+      prompt: enhancedPrompt,
+      tier: effectiveTier,
+      width: aspect.width,
+      height: aspect.height,
+      steps: fastSteps,
+      enhancePrompt: false,
+      ...(isEdit && cleanRefBase64 ? { referenceImages: [cleanRefBase64] } : {}),
+      signal: params.signal,
+    });
+  } catch (primaryErr) {
+    if (params.signal?.aborted) throw primaryErr;
+    // Automatic resilient fallback to ultra-fast Cloudflare flux-1-schnell so in-chat image creation never fails
+    result = await generateStudioImage({
+      prompt: enhancedPrompt,
+      tier: 'instant',
+      width: aspect.width,
+      height: aspect.height,
+      steps: 4,
+      enhancePrompt: false,
+      signal: params.signal,
+    });
+  }
 
   const dataUrl = await blobToDataUrl(result.blob);
   return {

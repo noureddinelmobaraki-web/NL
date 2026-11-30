@@ -406,6 +406,12 @@ describe('NL Design Studio Part 2 — AI Presentations, CVs, Stickers, Palettes 
       expect(hydratedImg.src.startsWith('data:image/png;base64,')).toBe(true);
     }
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const imageCallArgs = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/studio/image'));
+    const imagePayload = imageCallArgs?.[1]?.body
+      ? (JSON.parse(String(imageCallArgs[1].body)) as { tier?: string; enhancePrompt?: boolean })
+      : {};
+    expect(imagePayload.tier).toBe('fast_nextgen');
+    expect(imagePayload.enhancePrompt).toBe(false);
   });
 
   it('generates Arabic A4 CV project and supports Multi-Page PDF export', async () => {
