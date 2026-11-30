@@ -123,6 +123,20 @@ export const ChatPage = lazyWithRetry(
     })),
   'ChatPage',
 );
+export const VidEditPage = lazyWithRetry(
+  () =>
+    import('../features/vidEdit/VidEditPage').then((m) => ({
+      default: m.VidEditPage || m.default,
+    })),
+  'VidEditPage',
+);
+export const DesignPage = lazyWithRetry(
+  () =>
+    import('../features/design/DesignPage').then((m) => ({
+      default: m.DesignPage || m.default,
+    })),
+  'DesignPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -300,5 +314,21 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: ChatPage,
+  },
+  vidEdit: {
+    id: 'vidEdit',
+    key: 'vid-edit-screen',
+    sectionName: 'vidEdit',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: VidEditPage,
+  },
+  design: {
+    id: 'design',
+    key: 'design-screen',
+    sectionName: 'design',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: DesignPage,
   },
 };

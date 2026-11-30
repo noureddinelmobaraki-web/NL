@@ -80,6 +80,10 @@ function AppStageRouter() {
     closeAiImages,
     isChatOpen,
     closeChat,
+    isVidEditOpen,
+    closeVidEdit,
+    isDesignOpen,
+    closeDesign,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -141,7 +145,11 @@ function AppStageRouter() {
                                       ? 'aiImages'
                                       : isChatOpen
                                         ? 'chat'
-                                        : null;
+                                        : isVidEditOpen
+                                          ? 'vidEdit'
+                                          : isDesignOpen
+                                            ? 'design'
+                                            : null;
 
   const isAnyPageActive = activeOverlayId !== null;
 
@@ -206,7 +214,11 @@ function AppStageRouter() {
                                     ? { onClose: closeAiImages }
                                     : activeOverlayId === 'chat'
                                       ? { onClose: closeChat }
-                                      : {};
+                                      : activeOverlayId === 'vidEdit'
+                                        ? { onClose: closeVidEdit }
+                                        : activeOverlayId === 'design'
+                                          ? { onClose: closeDesign }
+                                          : {};
 
   return (
     <>

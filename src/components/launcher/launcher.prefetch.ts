@@ -77,5 +77,11 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openChat':
       void import('../../features/chat/ChatPage').catch(() => undefined);
       break;
+    case 'openVidEdit':
+      void import('../../features/vidEdit/VidEditPage').catch(() => undefined);
+      break;
+    case 'openDesign':
+      void import('../../features/design/DesignPage').catch(() => undefined);
+      break;
   }
 }

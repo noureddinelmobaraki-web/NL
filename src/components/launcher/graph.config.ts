@@ -36,7 +36,9 @@ export type OpenHandler =
   | "openTxtToAudio"
   | "openBgRe"
   | "openAiImages"
-  | "openChat";
+  | "openChat"
+  | "openVidEdit"
+  | "openDesign";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -98,6 +100,10 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "aiImages" });
     case "openChat":
       return buildNlUrl({ page: "chat" });
+    case "openVidEdit":
+      return buildNlUrl({ page: "vidEdit" });
+    case "openDesign":
+      return buildNlUrl({ page: "design" });
   }
 }
 
@@ -338,6 +344,18 @@ export const ROOTS: GraphNode[] = [
             label: "Chat",
             icon: "lucide:message-square",
             action: { kind: "open", handler: "openChat" },
+          },
+          {
+            id: "vid-edit",
+            label: "Vid Edit",
+            icon: "lucide:clapperboard",
+            action: { kind: "open", handler: "openVidEdit" },
+          },
+          {
+            id: "design",
+            label: "Design",
+            icon: "lucide:layout-template",
+            action: { kind: "open", handler: "openDesign" },
           },
         ],
       },

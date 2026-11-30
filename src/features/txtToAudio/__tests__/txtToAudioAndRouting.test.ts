@@ -270,7 +270,7 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
     expect(parseNlLocation({ pathname: '/', search: '?view=txttoaudio', hash: '' }).page).toBe('txtToAudio');
   });
 
-  it('registers Sub, Txt to Audio, BG RE, AI Images, and Chat in Launcher Tools and Dynamic Island', () => {
+  it('registers Sub, Txt to Audio, BG RE, AI Images, Chat, and Vid Edit in Launcher Tools and Dynamic Island', () => {
     const entGraph = ROOTS.find((r) => r.id === 'ent');
     const toolsGraph = entGraph?.children?.find((b) => b.id === 'tools');
     expect(toolsGraph?.children?.map((c) => c.id)).toEqual([
@@ -279,6 +279,8 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'bg-re',
       'ai-images',
       'chat',
+      'vid-edit',
+      'design',
     ]);
 
     const entConfig = LAUNCHER.find((c) => c.id === 'ent');
@@ -292,6 +294,8 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'bg-re',
       'ai-images',
       'chat',
+      'vid-edit',
+      'design',
     ]);
 
     const noop = () => {};

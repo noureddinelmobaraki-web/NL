@@ -89,6 +89,12 @@ export function useNotchNavigationActions({
     isChatOpen,
     openChat,
     closeChat,
+    isVidEditOpen,
+    openVidEdit,
+    closeVidEdit,
+    isDesignOpen,
+    openDesign,
+    closeDesign,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -151,7 +157,11 @@ export function useNotchNavigationActions({
                                     ? "aiImages"
                                     : isChatOpen
                                       ? "chat"
-                                      : "home";
+                                      : isVidEditOpen
+                                        ? "vidEdit"
+                                        : isDesignOpen
+                                          ? "design"
+                                          : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -238,6 +248,12 @@ export function useNotchNavigationActions({
     isChatOpen,
     openChat,
     closeChat,
+    isVidEditOpen,
+    openVidEdit,
+    closeVidEdit,
+    isDesignOpen,
+    openDesign,
+    closeDesign,
   });
 
   const handleModeSelect = (id: Theme) => {

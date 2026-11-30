@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openDesign' }
   | { kind: 'auth' }                       // openAuthModal
   | { kind: 'me'; theme?: 'light' | 'dark' | 'midnight' | 'bit' | 'lite' };
 
@@ -67,6 +67,8 @@ export const LAUNCHER: Category[] = [
           { id: 'bg-re', label: 'BG RE', icon: 'scissors', action: { kind: 'open', handler: 'openBgRe' } },
           { id: 'ai-images', label: 'AI Images', icon: 'image-plus', action: { kind: 'open', handler: 'openAiImages' } },
           { id: 'chat', label: 'Chat', icon: 'message-square', action: { kind: 'open', handler: 'openChat' } },
+          { id: 'vid-edit', label: 'Vid Edit', icon: 'clapperboard', action: { kind: 'open', handler: 'openVidEdit' } },
+          { id: 'design', label: 'Design', icon: 'layout-template', action: { kind: 'open', handler: 'openDesign' } },
         ],
       },
     ] 

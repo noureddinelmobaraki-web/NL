@@ -146,6 +146,14 @@ interface AppContextType {
   isChatOpen: boolean;
   openChat: () => void;
   closeChat: () => void;
+  // ── استوديو مونتاج الفيديو Vid Edit ────────────────────────
+  isVidEditOpen: boolean;
+  openVidEdit: () => void;
+  closeVidEdit: () => void;
+  // ── استوديو التصميم والعروض التقديمية Design ──────────────
+  isDesignOpen: boolean;
+  openDesign: () => void;
+  closeDesign: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -230,6 +238,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isBgReOpen = nav.activePage === 'bgRe';
   const isAiImagesOpen = nav.activePage === 'aiImages';
   const isChatOpen = nav.activePage === 'chat';
+  const isVidEditOpen = nav.activePage === 'vidEdit';
+  const isDesignOpen = nav.activePage === 'design';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -384,6 +394,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'bgRe') { try { audioManager.releaseBg('bgRe_mode'); audioManager.releaseBg('bg_re_mode'); } catch {} }
     if (prev === 'aiImages') { try { audioManager.releaseBg('aiImages_mode'); audioManager.releaseBg('ai_images_mode'); } catch {} }
     if (prev === 'chat') { try { audioManager.releaseBg('chat_mode'); } catch {} }
+    if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
+    if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -567,6 +579,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openChat = useCallback(() => navigateWithRoute('chat'), [navigateWithRoute]);
   const closeChat = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openVidEdit = useCallback(() => navigateWithRoute('vidEdit'), [navigateWithRoute]);
+  const closeVidEdit = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openDesign = useCallback(() => navigateWithRoute('design'), [navigateWithRoute]);
+  const closeDesign = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -689,6 +707,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isBgReOpen, openBgRe, closeBgRe,
       isAiImagesOpen, openAiImages, closeAiImages,
       isChatOpen, openChat, closeChat,
+      isVidEditOpen, openVidEdit, closeVidEdit,
+      isDesignOpen, openDesign, closeDesign,
     }),
     [
       theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -716,6 +736,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isBgReOpen, openBgRe, closeBgRe,
       isAiImagesOpen, openAiImages, closeAiImages,
       isChatOpen, openChat, closeChat,
+      isVidEditOpen, openVidEdit, closeVidEdit,
+      isDesignOpen, openDesign, closeDesign,
     ],
   );
 

@@ -28,6 +28,7 @@ import {
   Disc3,
   Film,
   MessageSquare,
+  LayoutTemplate,
   type LucideIcon,
 } from 'lucide-react';
 import type { PlacedNode } from './graph.geometry';
@@ -64,6 +65,7 @@ const LUCIDE: Record<string, LucideIcon> = {
   'disc-3': Disc3,
   film: Film,
   'message-square': MessageSquare,
+  'layout-template': LayoutTemplate,
 };
 
 /* ---- Module-level press & hover physics constants (React Compiler friendly) ---- */

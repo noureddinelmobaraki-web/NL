@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
-import { Headphones, Play, Music, Film, Tv, Sparkles, ArrowLeft, Wrench, Captions, AudioWaveform, Scissors, ImagePlus, Gamepad2, Disc3, MessageSquare, LucideIcon } from 'lucide-react';
+import { Headphones, Play, Music, Film, Tv, Sparkles, ArrowLeft, Wrench, Captions, AudioWaveform, Scissors, ImagePlus, Gamepad2, Disc3, MessageSquare, Clapperboard, LucideIcon } from 'lucide-react';
 import { Branch, LeafItem } from './launcher.config';
 import { getUrlForOpenHandler } from './graph.config';
 import { buildNlUrl, isModifiedClick } from '../../utils/nlRouter';
@@ -22,6 +22,7 @@ const iconMap: Record<string, LucideIcon> = {
   'gamepad-2': Gamepad2,
   'disc-3': Disc3,
   'message-square': MessageSquare,
+  'clapperboard': Clapperboard,
 };
 
 interface TwoLevelClusterProps {

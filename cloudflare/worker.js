@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Engine, X-Portrait-Version, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Image-Seed, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -315,6 +315,18 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioChatStream(request, env);
+      }
+      if (path === "/studio/vid-ai") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVidAi(request, env);
+      }
+      if (path === "/studio/design-ai") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioDesignAi(request, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -14383,11 +14395,1488 @@ async function handleStudioChatStream(request, env) {
   );
 }
 
+/* ---------------- Stateless AI Video Director & FX Studio (POST /studio/vid-ai) ---------------- */
+/* Zero persistence: NEVER saves user scripts, commands, filters, or project summaries. Strict JSON only (zero eval). */
 
+const VID_AI_NVIDIA_MODELS = [
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3.1-pro",
+  "z-ai/glm-5-3-flash",
+];
 
+const VID_AI_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+];
 
+const VID_AI_MODES = new Set([
+  "create_filter",
+  "create_animation",
+  "create_transition",
+  "create_caption_style",
+  "story_director",
+  "edit_agent",
+]);
 
+const VID_AI_EASINGS = new Set(["linear", "easeInOut", "spring", "bounce", "elastic"]);
+const VID_AI_TRANSITIONS = new Set([
+  "none",
+  "fade",
+  "zoom",
+  "slide",
+  "whip_pan",
+  "flash",
+  "glitch_rgb",
+  "blur_dissolve",
+]);
+const VID_AI_FONTS = new Set(["Cairo", "Readex Pro", "Tajawal", "Bebas Neue", "Inter"]);
+const VID_AI_CAP_ANIMS = new Set(["none", "pop", "slide_up", "glow"]);
+const VID_AI_AGENT_OPS = new Set([
+  "remove_silence",
+  "trim_clip",
+  "split_clip",
+  "delete_clip",
+  "set_speed",
+  "apply_filter",
+  "apply_animation",
+  "apply_transition",
+  "add_text_overlay",
+  "trigger_auto_captions",
+  "generate_voiceover",
+  "generate_broll_image",
+]);
 
+function vidAiClampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n * 1000) / 1000));
+}
 
+function vidAiSanitizeHex(val, fallback) {
+  const s = String(val || "").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  }
+  return fallback;
+}
 
+function vidAiClampFilterRecipe(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const splitRgb = vidAiClampNum(r.chromaticAberration ?? r.rgbSplit, 0, 1, 0);
+  const splitShadow = vidAiSanitizeHex(r.splitToneShadowsHex, "#000000");
+  const splitHi = vidAiSanitizeHex(r.splitToneHighlightsHex, "#ffffff");
+  const splitStrength = vidAiClampNum(r.splitToneStrength, 0, 1, 0);
+  const washObj = r.colorWash && typeof r.colorWash === "object" ? r.colorWash : {};
+  const washColor = vidAiSanitizeHex(washObj.color, splitHi);
+  const washOpacity = vidAiClampNum(washObj.opacity, 0, 0.8, Math.min(0.45, splitStrength * 0.5));
+  return {
+    presetId: String(r.presetId || "ai_custom").slice(0, 64),
+    brightness: vidAiClampNum(r.brightness, 0.3, 1.8, 1),
+    contrast: vidAiClampNum(r.contrast, 0.4, 2.0, 1),
+    saturation: vidAiClampNum(r.saturation, 0, 2.0, 1),
+    exposure: vidAiClampNum(r.exposure, -1, 1, 0),
+    temperature: vidAiClampNum(r.temperature, -1, 1, 0),
+    tint: vidAiClampNum(r.tint, -1, 1, 0),
+    sepia: vidAiClampNum(r.sepia, 0, 1, 0),
+    hueRotate: vidAiClampNum(r.hueRotate, -180, 180, 0),
+    grayscale: vidAiClampNum(r.grayscale, 0, 1, 0),
+    blur: vidAiClampNum(r.blur, 0, 24, 0),
+    vignette: vidAiClampNum(r.vignette, 0, 1, 0),
+    grain: vidAiClampNum(r.grain, 0, 1, 0),
+    bloom: vidAiClampNum(r.bloom, 0, 1, 0),
+    rgbSplit: splitRgb,
+    chromaticAberration: splitRgb,
+    scanlines: vidAiClampNum(r.scanlines, 0, 1, 0),
+    letterbox: vidAiClampNum(r.letterbox, 0, 0.22, 0),
+    splitToneShadowsHex: splitShadow,
+    splitToneHighlightsHex: splitHi,
+    splitToneStrength: splitStrength,
+    colorWash: { color: washColor, opacity: washOpacity },
+  };
+}
+
+function vidAiClampKeyframes(rawList) {
+  const arr = Array.isArray(rawList) ? rawList.slice(0, 6) : [];
+  if (arr.length < 2) {
+    return [
+      { tNorm: 0, tSec: 0, scale: 0.9, opacity: 0, easing: "easeInOut" },
+      { tNorm: 1, tSec: 1, scale: 1, opacity: 1, easing: "easeInOut" },
+    ];
+  }
+  const normalized = arr.map((k, idx) => {
+    const obj = k && typeof k === "object" ? k : {};
+    const fallbackTNorm = arr.length > 1 ? idx / (arr.length - 1) : 0;
+    const tNorm = vidAiClampNum(obj.tNorm ?? obj.tSec, 0, 1, fallbackTNorm);
+    const easing = VID_AI_EASINGS.has(obj.easing) ? obj.easing : "easeInOut";
+    const out = {
+      tNorm,
+      tSec: tNorm,
+      easing,
+    };
+    if (obj.x !== undefined) out.x = vidAiClampNum(obj.x, -1, 1, 0);
+    if (obj.y !== undefined) out.y = vidAiClampNum(obj.y, -1, 1, 0);
+    if (obj.scale !== undefined) out.scale = vidAiClampNum(obj.scale, 0.1, 4, 1);
+    if (obj.rotation !== undefined) out.rotation = vidAiClampNum(obj.rotation, -360, 360, 0);
+    if (obj.opacity !== undefined) out.opacity = vidAiClampNum(obj.opacity, 0, 1, 1);
+    if (obj.blur !== undefined) out.blur = vidAiClampNum(obj.blur, 0, 24, 0);
+    if (obj.skewX !== undefined) out.skewX = vidAiClampNum(obj.skewX, -45, 45, 0);
+    if (obj.springStiffness !== undefined) {
+      out.springStiffness = vidAiClampNum(obj.springStiffness, 40, 600, 180);
+    }
+    if (obj.springDamping !== undefined) {
+      out.springDamping = vidAiClampNum(obj.springDamping, 4, 60, 16);
+    }
+    return out;
+  });
+  normalized.sort((a, b) => a.tNorm - b.tNorm);
+  return normalized;
+}
+
+function vidAiClampTransition(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const type = VID_AI_TRANSITIONS.has(r.type) ? r.type : "fade";
+  const direction = ["left", "right", "up", "down"].includes(r.direction) ? r.direction : "left";
+  const easing = VID_AI_EASINGS.has(r.easing) ? r.easing : "easeInOut";
+  return {
+    type,
+    durationSec: vidAiClampNum(r.durationSec, 0.15, 2.0, 0.45),
+    direction,
+    flashColor: vidAiSanitizeHex(r.flashColor, "#ffffff"),
+    rgbSplit: vidAiClampNum(r.rgbSplit, 0, 1, type === "glitch_rgb" ? 0.8 : 0),
+    easing,
+  };
+}
+
+function vidAiClampCaptionStyle(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const fontFamily = VID_AI_FONTS.has(r.fontFamily) ? r.fontFamily : "Cairo";
+  const align = ["center", "start", "end"].includes(r.align) ? r.align : "center";
+  const animationPreset = VID_AI_CAP_ANIMS.has(r.animationPreset) ? r.animationPreset : "pop";
+  return {
+    fontFamily,
+    fontSize: vidAiClampNum(r.fontSize, 22, 110, 50),
+    color: vidAiSanitizeHex(r.color, "#ffffff"),
+    highlightColor: vidAiSanitizeHex(r.highlightColor, "#ffffff"),
+    backgroundColor: vidAiSanitizeHex(r.backgroundColor, "#000000"),
+    backgroundOpacity: vidAiClampNum(r.backgroundOpacity, 0, 1, 0.72),
+    outlineColor: vidAiSanitizeHex(r.outlineColor, "#000000"),
+    outlineWidth: vidAiClampNum(r.outlineWidth, 0, 16, 4),
+    shadowColor: vidAiSanitizeHex(r.shadowColor, "#000000"),
+    boxRadius: vidAiClampNum(r.boxRadius, 0, 48, 14),
+    bold: typeof r.bold === "boolean" ? r.bold : true,
+    align,
+    positionY: vidAiClampNum(r.positionY, -0.45, 0.45, 0.32),
+    karaokeMode: typeof r.karaokeMode === "boolean" ? r.karaokeMode : true,
+    animationPreset,
+  };
+}
+
+function vidAiClampAgentOperation(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const opType = String(raw.op || raw.type || "").trim();
+  if (!VID_AI_AGENT_OPS.has(opType)) return null;
+  const clipId = typeof raw.clipId === "string" ? raw.clipId.slice(0, 80) : undefined;
+
+  switch (opType) {
+    case "remove_silence":
+      return {
+        op: "remove_silence",
+        clipId,
+        thresholdDb: vidAiClampNum(raw.thresholdDb, -45, -18, -32),
+        minSilenceSec: vidAiClampNum(raw.minSilenceSec, 0.3, 2.0, 0.55),
+      };
+    case "trim_clip":
+      return {
+        op: "trim_clip",
+        clipId,
+        inSec: raw.inSec !== undefined ? vidAiClampNum(raw.inSec, 0, 3600, 0) : undefined,
+        outSec: raw.outSec !== undefined ? vidAiClampNum(raw.outSec, 0.1, 3600, 5) : undefined,
+        startSec: raw.startSec !== undefined ? vidAiClampNum(raw.startSec, 0, 3600, 0) : undefined,
+        durationSec:
+          raw.durationSec !== undefined ? vidAiClampNum(raw.durationSec, 0.15, 3600, 3) : undefined,
+      };
+    case "split_clip":
+      return {
+        op: "split_clip",
+        clipId,
+        timelineSec: vidAiClampNum(raw.timelineSec, 0.05, 3600, 2),
+      };
+    case "delete_clip":
+      return { op: "delete_clip", clipId };
+    case "set_speed":
+      return {
+        op: "set_speed",
+        clipId,
+        speed: vidAiClampNum(raw.speed, 0.25, 3, 1),
+      };
+    case "apply_filter":
+      return {
+        op: "apply_filter",
+        clipId,
+        filter: vidAiClampFilterRecipe(raw.filter),
+      };
+    case "apply_animation":
+      return {
+        op: "apply_animation",
+        clipId,
+        keyframes: vidAiClampKeyframes(raw.keyframes),
+      };
+    case "apply_transition":
+      return {
+        op: "apply_transition",
+        clipId,
+        edge: raw.edge === "out" ? "out" : "in",
+        transition: vidAiClampTransition(raw.transition),
+      };
+    case "add_text_overlay":
+      return {
+        op: "add_text_overlay",
+        text: String(raw.text || "عنوان").trim().slice(0, 240) || "عنوان",
+        kind: ["text", "badge", "arrow"].includes(raw.kind) ? raw.kind : "text",
+        startSec: raw.startSec !== undefined ? vidAiClampNum(raw.startSec, 0, 3600, 0) : undefined,
+        durationSec: vidAiClampNum(raw.durationSec, 0.5, 60, 3.5),
+        style: raw.style ? vidAiClampCaptionStyle(raw.style) : undefined,
+      };
+    case "trigger_auto_captions":
+      return {
+        op: "trigger_auto_captions",
+        language: ["auto", "ar", "en", "fr"].includes(raw.language) ? raw.language : "auto",
+        style: raw.style ? vidAiClampCaptionStyle(raw.style) : undefined,
+      };
+    case "generate_voiceover":
+      return {
+        op: "generate_voiceover",
+        script: String(raw.script || "").trim().slice(0, 1800),
+        voice: String(raw.voice || "Charon").trim().slice(0, 80) || "Charon",
+        stylePrompt: String(raw.stylePrompt || "").trim().slice(0, 400),
+        startSec: raw.startSec !== undefined ? vidAiClampNum(raw.startSec, 0, 3600, 0) : undefined,
+      };
+    case "generate_broll_image":
+      return {
+        op: "generate_broll_image",
+        prompt: String(raw.prompt || "").trim().slice(0, 1200),
+        startSec: raw.startSec !== undefined ? vidAiClampNum(raw.startSec, 0, 3600, 0) : undefined,
+        durationSec: vidAiClampNum(raw.durationSec, 1, 20, 4),
+        useParallaxCutout: Boolean(raw.useParallaxCutout),
+      };
+    default:
+      return null;
+  }
+}
+
+function validateAndClampVidAiResult(mode, parsed, body) {
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("invalid_json_shape");
+  }
+
+  switch (mode) {
+    case "create_filter": {
+      const name = String(parsed.name || "فلتر مخصص").trim().slice(0, 64) || "فلتر مخصص";
+      const summary = String(parsed.summary || "").trim().slice(0, 220);
+      const filter = vidAiClampFilterRecipe(parsed.filter || parsed);
+      filter.presetId = `ai_${Date.now().toString(36).slice(-5)}`;
+      return { ok: true, mode, name, summary, filter };
+    }
+    case "create_animation": {
+      const name = String(parsed.name || "حركة مخصصة").trim().slice(0, 64) || "حركة مخصصة";
+      const summary = String(parsed.summary || "").trim().slice(0, 220);
+      const keyframes = vidAiClampKeyframes(parsed.keyframes);
+      return { ok: true, mode, name, summary, keyframes };
+    }
+    case "create_transition": {
+      const name = String(parsed.name || "انتقال مخصص").trim().slice(0, 64) || "انتقال مخصص";
+      const transition = vidAiClampTransition(parsed.transition || parsed);
+      return { ok: true, mode, name, transition };
+    }
+    case "create_caption_style": {
+      const name = String(parsed.name || "ستايل ترجمة").trim().slice(0, 64) || "ستايل ترجمة";
+      const style = vidAiClampCaptionStyle(parsed.style || parsed);
+      return { ok: true, mode, name, style };
+    }
+    case "story_director": {
+      const requestedCount = Math.max(3, Math.min(10, Math.round(Number(body?.sceneCount) || 5)));
+      const rawScenes = Array.isArray(parsed.scenes) ? parsed.scenes.slice(0, 10) : [];
+      if (rawScenes.length === 0) {
+        throw new Error("missing_story_scenes");
+      }
+      const scenes = rawScenes.map((s, idx) => {
+        const obj = s && typeof s === "object" ? s : {};
+        return {
+          index: idx + 1,
+          narrationText: String(obj.narrationText || obj.narration || "").trim().slice(0, 900),
+          imagePrompt:
+            String(obj.imagePrompt || obj.visualPrompt || "Cinematic atmospheric wide shot, dramatic studio lighting").trim().slice(0, 900),
+          useParallaxCutout: Boolean(obj.useParallaxCutout),
+          cameraMotion: vidAiClampKeyframes(obj.cameraMotion),
+          transitionIn: vidAiClampTransition(obj.transitionIn),
+          overlayHeadline: String(obj.overlayHeadline || "").trim().slice(0, 120),
+        };
+      });
+      return {
+        ok: true,
+        mode,
+        sceneCount: Math.min(requestedCount, scenes.length),
+        title: String(parsed.title || "قصة مصوّرة").trim().slice(0, 100) || "قصة مصوّرة",
+        globalFilter: vidAiClampFilterRecipe(parsed.globalFilter),
+        captionStyle: vidAiClampCaptionStyle(parsed.captionStyle),
+        voiceStylePrompt: String(parsed.voiceStylePrompt || "").trim().slice(0, 400),
+        scenes,
+      };
+    }
+    case "edit_agent": {
+      const replyArabic =
+        String(parsed.replyArabic || parsed.reply || "تم تنفيذ التعديلات المطلوبة على المشروع.").trim().slice(0, 500);
+      const rawOps = Array.isArray(parsed.operations) ? parsed.operations.slice(0, 20) : [];
+      const operations = rawOps.map(vidAiClampAgentOperation).filter(Boolean);
+      return { ok: true, mode, replyArabic, operations };
+    }
+    default:
+      throw new Error("unsupported_mode");
+  }
+}
+
+function buildVidAiSystemPrompt(mode, body) {
+  switch (mode) {
+    case "create_filter":
+      return (
+        'You are an elite Hollywood colorist & Shader preset architect. Convert the user description into a strict JSON visual FilterRecipe.\n' +
+        'Return ONLY valid JSON matching:\n' +
+        '{\n' +
+        '  "name": "short Arabic/English name",\n' +
+        '  "summary": "short 1-line Arabic description",\n' +
+        '  "filter": {\n' +
+        '    "brightness": 0.3..1.8, "contrast": 0.4..2.0, "saturation": 0..2.0, "exposure": -1..1,\n' +
+        '    "temperature": -1..1, "tint": -1..1, "sepia": 0..1, "hueRotate": -180..180,\n' +
+        '    "grayscale": 0..1, "blur": 0..24, "vignette": 0..1, "grain": 0..1,\n' +
+        '    "bloom": 0..1, "chromaticAberration": 0..1, "scanlines": 0..1, "letterbox": 0..0.22,\n' +
+        '    "splitToneShadowsHex": "#RRGGBB", "splitToneHighlightsHex": "#RRGGBB", "splitToneStrength": 0..1\n' +
+        '  }\n' +
+        '}\n' +
+        'No code, no markdown fences, JSON object only.'
+      );
+    case "create_animation":
+      return (
+        'You are a senior motion graphics director. Convert the animation description into 2 to 6 normalized keyframes.\n' +
+        `Target kind: ${String(body?.targetKind || "media")}.\n` +
+        'Return ONLY valid JSON:\n' +
+        '{\n' +
+        '  "name": "short Arabic/English motion name",\n' +
+        '  "summary": "short 1-line Arabic summary",\n' +
+        '  "keyframes": [\n' +
+        '    { "tNorm": 0..1, "x": -1..1, "y": -1..1, "scale": 0.1..4, "rotation": -360..360, "opacity": 0..1, "blur": 0..24, "skewX": -45..45, "easing": "linear|easeInOut|spring|bounce|elastic", "springStiffness": 40..600, "springDamping": 4..60 }\n' +
+        '  ]\n' +
+        '}\n' +
+        'Start near tNorm 0 and end at tNorm 1. JSON only.'
+      );
+    case "create_transition":
+      return (
+        'You are a pro video editor transition designer. Convert the description into a strict TransitionRecipe JSON.\n' +
+        'Return ONLY valid JSON:\n' +
+        '{\n' +
+        '  "name": "short Arabic/English name",\n' +
+        '  "transition": {\n' +
+        '    "type": "fade|zoom|slide|whip_pan|flash|glitch_rgb|blur_dissolve",\n' +
+        '    "durationSec": 0.15..2.0,\n' +
+        '    "direction": "left|right|up|down",\n' +
+        '    "flashColor": "#RRGGBB",\n' +
+        '    "rgbSplit": 0..1,\n' +
+        '    "easing": "linear|easeInOut|spring|bounce|elastic"\n' +
+        '  }\n' +
+        '}'
+      );
+    case "create_caption_style":
+      return (
+        'You are a typography & subtitle designer for viral vertical/horizontal video.\n' +
+        'Return ONLY valid JSON:\n' +
+        '{\n' +
+        '  "name": "short Arabic/English style name",\n' +
+        '  "style": {\n' +
+        '    "fontFamily": "Cairo|Readex Pro|Tajawal|Bebas Neue|Inter",\n' +
+        '    "fontSize": 22..110,\n' +
+        '    "color": "#RRGGBB",\n' +
+        '    "highlightColor": "#RRGGBB",\n' +
+        '    "backgroundColor": "#RRGGBB",\n' +
+        '    "backgroundOpacity": 0..1,\n' +
+        '    "outlineColor": "#RRGGBB",\n' +
+        '    "outlineWidth": 0..16,\n' +
+        '    "shadowColor": "#RRGGBB",\n' +
+        '    "boxRadius": 0..48,\n' +
+        '    "bold": true|false,\n' +
+        '    "align": "center|start|end",\n' +
+        '    "positionY": -0.45..0.45,\n' +
+        '    "karaokeMode": true|false,\n' +
+        '    "animationPreset": "none|pop|slide_up|glow"\n' +
+        '  }\n' +
+        '}'
+      );
+    case "story_director": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const count = Math.max(3, Math.min(10, Math.round(Number(body?.sceneCount) || 5)));
+      const aspect = ["9:16", "16:9", "1:1"].includes(body?.aspectRatio) ? body.aspectRatio : "9:16";
+      const mood = String(body?.visualMood || "cinematic noir storytelling").slice(0, 200);
+      const voiceHint = String(body?.voiceStyleHint || "").slice(0, 200);
+      return (
+        'You are an award-winning AI Film Director & Storyboard Producer.\n' +
+        `Create EXACTLY ${count} cohesive scenes for a ${aspect} short film. Narration language: ${lang}. Visual mood: ${mood}. ${voiceHint ? `Voice hint: ${voiceHint}.` : ""}\n` +
+        'IMPORTANT: Every scene "imagePrompt" MUST be richly written in English (lighting, composition, lens, atmosphere, zero text inside image). Keep narrationText expressive, natural, and in the requested language.\n' +
+        'Return ONLY valid JSON:\n' +
+        '{\n' +
+        '  "title": "short poetic/cinematic title",\n' +
+        '  "voiceStylePrompt": "English TTS delivery style instructions matching the mood",\n' +
+        '  "globalFilter": { FilterRecipe params },\n' +
+        '  "captionStyle": { CaptionStyleSpec params },\n' +
+        '  "scenes": [\n' +
+        '    {\n' +
+        '      "index": 1,\n' +
+        '      "narrationText": "scene voiceover text in target language",\n' +
+        '      "imagePrompt": "detailed English photographic/cinematic image prompt",\n' +
+        '      "useParallaxCutout": true|false,\n' +
+        '      "cameraMotion": [{ "tNorm": 0, "scale": 1, "x": 0, "y": 0, "easing": "easeInOut" }, { "tNorm": 1, "scale": 1.14, "x": 0, "y": -0.02, "easing": "easeInOut" }],\n' +
+        '      "transitionIn": { "type": "fade|zoom|slide|whip_pan|flash|glitch_rgb|blur_dissolve", "durationSec": 0.45, "direction": "left" },\n' +
+        '      "overlayHeadline": "optional short Arabic/target-lang chapter headline or empty string"\n' +
+        '    }\n' +
+        '  ]\n' +
+        '}'
+      );
+    }
+    case "edit_agent":
+      return (
+        'You are the intelligent NL Vid Edit Director Agent. Given the user command and JSON summary of the current timeline project (clip IDs, tracks, duration, aspectRatio, playheadSec), return concise Arabic confirmation and an array of strictly structured edit operations.\n' +
+        'Allowed operations (use clipId from projectSummary when targeting an existing or selected clip):\n' +
+        '- { "op": "remove_silence", "clipId"?, "thresholdDb": -45..-18, "minSilenceSec": 0.3..2.0 }\n' +
+        '- { "op": "trim_clip", "clipId"?, "inSec"?, "outSec"?, "startSec"?, "durationSec"? }\n' +
+        '- { "op": "split_clip", "clipId"?, "timelineSec": number }\n' +
+        '- { "op": "delete_clip", "clipId": string }\n' +
+        '- { "op": "set_speed", "clipId"?, "speed": 0.25..3 }\n' +
+        '- { "op": "apply_filter", "clipId"?, "filter": { FilterRecipe } }\n' +
+        '- { "op": "apply_animation", "clipId"?, "keyframes": [ MotionKeyframe ] }\n' +
+        '- { "op": "apply_transition", "clipId"?, "edge": "in"|"out", "transition": { TransitionRecipe } }\n' +
+        '- { "op": "add_text_overlay", "text": string, "kind": "text"|"badge"|"arrow", "startSec"?, "durationSec"?, "style"?: { CaptionStyleSpec } }\n' +
+        '- { "op": "trigger_auto_captions", "language": "auto"|"ar"|"en"|"fr", "style"?: { CaptionStyleSpec } }\n' +
+        '- { "op": "generate_voiceover", "script": string, "voice"?: string, "stylePrompt"?: string, "startSec"? }\n' +
+        '- { "op": "generate_broll_image", "prompt": "English cinematic prompt", "startSec"?, "durationSec"?, "useParallaxCutout": boolean }\n' +
+        'Return ONLY valid JSON: { "replyArabic": "short natural Arabic summary of actions taken", "operations": [...] }.'
+      );
+    default:
+      return "Return valid JSON only.";
+  }
+}
+
+function buildVidAiUserPrompt(mode, body) {
+  switch (mode) {
+    case "create_filter":
+      return `Filter description: ${String(body?.description || "").trim().slice(0, 1500)}`;
+    case "create_animation":
+      return `Animation description: ${String(body?.description || "").trim().slice(0, 1500)}`;
+    case "create_transition":
+      return `Transition description: ${String(body?.description || "").trim().slice(0, 1500)}`;
+    case "create_caption_style":
+      return `Caption style description: ${String(body?.description || "").trim().slice(0, 1500)}`;
+    case "story_director":
+      return `Story idea / poem / script:\n${String(body?.idea || "").trim().slice(0, 4000)}`;
+    case "edit_agent": {
+      const cmd = String(body?.command || "").trim().slice(0, 2000);
+      const summaryStr = JSON.stringify(body?.projectSummary || {}).slice(0, 8000);
+      return `Command: ${cmd}\n\nProject Summary:\n${summaryStr}`;
+    }
+    default:
+      return String(body?.description || body?.command || body?.idea || "").slice(0, 2000);
+  }
+}
+
+async function callVidAiProviderAndValidate(endpoint, apiKey, model, messages, mode, body, useJsonFormat) {
+  const payload = {
+    model,
+    messages,
+    temperature: mode === "story_director" ? 0.55 : 0.35,
+    max_tokens: mode === "story_director" ? 4096 : 2200,
+  };
+  if (useJsonFormat) {
+    payload.response_format = { type: "json_object" };
+  }
+
+  const res = await fetchWithHeaderTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+    30000,
+  );
+
+  if (!res.ok) {
+    const status = res.status;
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const err = new Error(`HTTP ${status}`);
+    err.httpStatus = status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const content = String(data?.choices?.[0]?.message?.content || "").trim();
+  if (!content) {
+    throw new Error("empty_model_output");
+  }
+  const parsed = extractFirstJsonObject(content);
+  return validateAndClampVidAiResult(mode, parsed, body);
+}
+
+async function handleStudioVidAi(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const mode = String(body?.mode || "").trim();
+  if (!VID_AI_MODES.has(mode)) {
+    return jsonResponse({ error: "invalid_mode" }, 400, 0);
+  }
+
+  if (mode === "story_director" && !String(body?.idea || "").trim()) {
+    return jsonResponse({ error: "empty_idea" }, 400, 0);
+  }
+  if (mode === "edit_agent" && !String(body?.command || "").trim()) {
+    return jsonResponse({ error: "empty_command" }, 400, 0);
+  }
+  if (
+    ["create_filter", "create_animation", "create_transition", "create_caption_style"].includes(mode) &&
+    !String(body?.description || "").trim()
+  ) {
+    return jsonResponse({ error: "empty_description" }, 400, 0);
+  }
+
+  const messages = [
+    { role: "system", content: buildVidAiSystemPrompt(mode, body) },
+    { role: "user", content: buildVidAiUserPrompt(mode, body) },
+  ];
+
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  const groqKeys = getGroqApiKeys(env);
+  let lastErr = null;
+
+  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> glm-5-3-flash)
+  if (nvidiaKeys.length > 0) {
+    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+    for (const model of VID_AI_NVIDIA_MODELS) {
+      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+        try {
+          const validated = await callVidAiProviderAndValidate(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            mode,
+            body,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Vid-Ai-Mode": mode,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 404 || status === 422) {
+            try {
+              const validated = await callVidAiProviderAndValidate(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                mode,
+                body,
+                false,
+              );
+              return new Response(JSON.stringify(validated), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "Pragma": "no-cache",
+                  "X-Vid-Ai-Mode": mode,
+                },
+              });
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break; // try next model
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue; // try next key, then next model
+          }
+          break; // e.g., invalid JSON -> try next model immediately
+        }
+      }
+    }
+  }
+
+  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+    for (const model of VID_AI_GROQ_MODELS) {
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+        try {
+          const validated = await callVidAiProviderAndValidate(
+            "https://api.groq.com/openai/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            mode,
+            body,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Vid-Ai-Mode": mode,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "vid_ai_unavailable",
+      detail: sanitizeErrorSnippet(lastErr) || "AI video director temporarily unavailable.",
+    },
+    502,
+    0,
+  );
+}
+
+/* ---------------- Stateless AI Design Director (POST /studio/design-ai) ---------------- */
+/* Zero persistence: NEVER saves user presentations, CVs, posters, or prompts to R2, HF, KV, or Supabase. */
+
+const DESIGN_AI_NVIDIA_MODELS = [
+  "mistralai/mistral-large-4-1t-a52b",
+  "moonshotai/kimi-k3.1-pro",
+  "z-ai/glm-5-3-flash",
+];
+
+const DESIGN_AI_GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+];
+
+const DESIGN_AI_MODES = new Set([
+  "generate_presentation",
+  "generate_cv",
+  "generate_poster",
+  "create_palette_and_fonts",
+  "rewrite_text",
+  "edit_design",
+]);
+
+const DESIGN_AI_FONT_MAP = {
+  cairo: '"Cairo", "Readex Pro", sans-serif',
+  "readex pro": '"Readex Pro Variable", "Readex Pro", "Cairo", sans-serif',
+  tajawal: '"Tajawal", "Cairo", sans-serif',
+  amiri: '"Amiri", Georgia, serif',
+  "plus jakarta sans": '"Plus Jakarta Sans", "Cairo", sans-serif',
+  "playfair display": '"Playfair Display", "Amiri", serif',
+  "bebas neue": '"Bebas Neue", "Bangers", sans-serif',
+  inter: '"Inter", "Cairo", sans-serif',
+  "share tech mono": '"Share Tech Mono", monospace',
+};
+
+const DESIGN_AI_SHAPES = new Set([
+  "rect",
+  "rounded_rect",
+  "circle",
+  "ellipse",
+  "triangle",
+  "star",
+  "arrow",
+  "line",
+  "pill",
+  "badge",
+]);
+
+const DESIGN_AI_ICONS = new Set([
+  "spark", "star", "heart", "bolt", "flame", "crown", "check", "check-circle",
+  "shield", "compass", "sun", "moon", "eye", "lock", "key", "bookmark",
+  "briefcase", "graduation", "award", "user", "users", "phone", "mail",
+  "map-pin", "globe", "calendar", "clock", "chart-bar", "trending-up",
+  "target", "layers", "code", "cpu", "rocket", "play", "music", "disc",
+  "headphones", "mic", "camera", "film", "palette", "pen-tool", "volume", "book",
+]);
+
+const DESIGN_AI_REWRITE_INTENTS = new Set([
+  "shorter",
+  "punchy_headline",
+  "professional",
+  "arabic_diacritize",
+  "translate_ar",
+  "translate_en",
+  "translate_fr",
+]);
+
+const DESIGN_AI_EDIT_OPS = new Set([
+  "set_background",
+  "update_element",
+  "add_element",
+  "delete_element",
+  "reorder_element",
+  "apply_palette",
+  "auto_align_layout",
+]);
+
+function designAiResolveFont(raw, isArabicDefault = false) {
+  const s = String(raw || "").toLowerCase();
+  for (const [key, css] of Object.entries(DESIGN_AI_FONT_MAP)) {
+    if (s.includes(key)) return css;
+  }
+  return isArabicDefault
+    ? '"Cairo", "Readex Pro", sans-serif'
+    : '"Plus Jakarta Sans", "Cairo", sans-serif';
+}
+
+function designAiSafeImageUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.startsWith("data:image/") || s.startsWith("https://")) {
+    return s.slice(0, 2000);
+  }
+  return "";
+}
+
+function designAiClampBackground(raw) {
+  const b = raw && typeof raw === "object" ? raw : {};
+  const type = ["solid", "gradient", "image", "transparent"].includes(b.type)
+    ? b.type
+    : b.gradient
+      ? "gradient"
+      : "solid";
+  const out = {
+    type,
+    color: vidAiSanitizeHex(b.color, "#09090b"),
+  };
+  if (type === "gradient" && typeof b.gradient === "string" && b.gradient.includes("gradient(")) {
+    out.gradient = b.gradient.trim().slice(0, 320);
+  } else if (type === "gradient") {
+    out.gradient = "linear-gradient(135deg, #09090b 0%, #27272a 100%)";
+  }
+  if (type === "image") {
+    const safeUrl = designAiSafeImageUrl(b.imageUrl);
+    if (safeUrl) out.imageUrl = safeUrl;
+    if (typeof b.aiImagePrompt === "string" && b.aiImagePrompt.trim()) {
+      out.aiImagePrompt = b.aiImagePrompt.trim().slice(0, 700);
+    }
+    out.blur = vidAiClampNum(b.blur, 0, 40, 0);
+    out.opacity = vidAiClampNum(b.opacity, 0.1, 1, 1);
+  }
+  return out;
+}
+
+function designAiClampElement(raw, idx, pageIdx, canvasW, canvasH, langHint) {
+  if (!raw || typeof raw !== "object") return null;
+  const rawKind = String(raw.kind || "").trim().toLowerCase();
+  const kind = ["text", "shape", "image", "icon"].includes(rawKind)
+    ? rawKind
+    : raw.text !== undefined
+      ? "text"
+      : raw.iconName !== undefined
+        ? "icon"
+        : raw.aiImagePrompt !== undefined || raw.src !== undefined
+          ? "image"
+          : "shape";
+
+  const x = Math.round(vidAiClampNum(raw.x, -canvasW * 0.25, canvasW - 24, 80));
+  const y = Math.round(vidAiClampNum(raw.y, -canvasH * 0.25, canvasH - 24, 80));
+  const width = Math.round(vidAiClampNum(raw.width, 24, canvasW * 1.4, kind === "text" ? Math.round(canvasW * 0.6) : 280));
+  const height = Math.round(vidAiClampNum(raw.height, 4, canvasH * 1.4, kind === "text" ? 110 : 200));
+  const id =
+    typeof raw.id === "string" && /^[a-zA-Z0-9_-]{3,48}$/.test(raw.id)
+      ? raw.id
+      : `ai_${kind.slice(0, 3)}_${pageIdx + 1}_${idx + 1}`;
+  const isAr = langHint === "ar";
+
+  const base = {
+    id,
+    name: String(raw.name || `${kind} ${idx + 1}`).trim().slice(0, 64),
+    kind,
+    x,
+    y,
+    width,
+    height,
+    rotation: Math.round(vidAiClampNum(raw.rotation, -180, 180, 0)),
+    opacity: vidAiClampNum(raw.opacity, 0.05, 1, 1),
+    locked: Boolean(raw.locked),
+    hidden: false,
+  };
+
+  if (kind === "text") {
+    const textVal = String(raw.text || "").trim().slice(0, 2400) || "عنوان";
+    const hasArText = /[\u0600-\u06FF]/.test(textVal);
+    const dir = ["rtl", "ltr", "auto"].includes(raw.dir) ? raw.dir : isAr || hasArText ? "rtl" : "ltr";
+    const align = ["right", "center", "left"].includes(raw.align)
+      ? raw.align
+      : dir === "rtl"
+        ? "right"
+        : "left";
+    const el = {
+      ...base,
+      kind: "text",
+      text: textVal,
+      fontFamily: designAiResolveFont(raw.fontFamily, isAr || hasArText),
+      fontSize: Math.round(vidAiClampNum(raw.fontSize, 14, 220, 36)),
+      fontWeight: Math.round(vidAiClampNum(raw.fontWeight, 300, 900, 600)),
+      italic: Boolean(raw.italic),
+      underline: Boolean(raw.underline),
+      color: vidAiSanitizeHex(raw.color, "#ffffff"),
+      align,
+      dir,
+      lineHeight: vidAiClampNum(raw.lineHeight, 0.9, 2.5, hasArText ? 1.4 : 1.25),
+      letterSpacing: vidAiClampNum(raw.letterSpacing, -4, 24, 0),
+    };
+    if (raw.bgFill && raw.bgFill !== "transparent") {
+      el.bgFill = vidAiSanitizeHex(raw.bgFill, "#18181b");
+      el.bgRadius = Math.round(vidAiClampNum(raw.bgRadius, 0, 999, 12));
+      el.bgPadding = Math.round(vidAiClampNum(raw.bgPadding, 0, 80, 12));
+    }
+    return el;
+  }
+
+  if (kind === "shape") {
+    const shapeType = DESIGN_AI_SHAPES.has(raw.shapeType) ? raw.shapeType : "rounded_rect";
+    const el = {
+      ...base,
+      kind: "shape",
+      shapeType,
+      fill: raw.fill === "transparent" ? "transparent" : vidAiSanitizeHex(raw.fill, "#18181b"),
+      borderRadius: Math.round(
+        vidAiClampNum(raw.borderRadius, 0, 500, shapeType === "rounded_rect" ? 24 : 0),
+      ),
+    };
+    if (typeof raw.gradient === "string" && raw.gradient.includes("gradient(")) {
+      el.gradient = raw.gradient.trim().slice(0, 320);
+    }
+    if (raw.strokeColor) {
+      el.strokeColor = vidAiSanitizeHex(raw.strokeColor, "#ffffff");
+      el.strokeWidth = Math.round(vidAiClampNum(raw.strokeWidth, 1, 48, 2));
+    }
+    return el;
+  }
+
+  if (kind === "icon") {
+    const iconName = DESIGN_AI_ICONS.has(String(raw.iconName || "").trim())
+      ? String(raw.iconName).trim()
+      : "spark";
+    return {
+      ...base,
+      kind: "icon",
+      iconName,
+      color: vidAiSanitizeHex(raw.color, "#ffffff"),
+      strokeWidth: vidAiClampNum(raw.strokeWidth, 1, 4, 1.8),
+    };
+  }
+
+  // kind === "image"
+  const safeSrc = designAiSafeImageUrl(raw.src);
+  const aiImagePrompt = String(raw.aiImagePrompt || raw.imagePrompt || "").trim().slice(0, 700);
+  const isSticker = Boolean(raw.useStickerCutout || raw.stickerStroke?.enabled);
+  const imgEl = {
+    ...base,
+    kind: "image",
+    src: safeSrc,
+    fit: raw.fit === "contain" || isSticker ? "contain" : "cover",
+    borderRadius: Math.round(vidAiClampNum(raw.borderRadius, 0, 500, isSticker ? 0 : 20)),
+  };
+  if (aiImagePrompt) imgEl.aiImagePrompt = aiImagePrompt;
+  if (isSticker) {
+    imgEl.stickerStroke = {
+      enabled: true,
+      width: Math.round(vidAiClampNum(raw.stickerStroke?.width, 2, 32, 12)),
+      color: vidAiSanitizeHex(raw.stickerStroke?.color, "#ffffff"),
+    };
+    imgEl.shadow = {
+      enabled: true,
+      color: "rgba(0,0,0,0.45)",
+      blur: 20,
+      offsetX: 0,
+      offsetY: 10,
+    };
+  }
+  return imgEl;
+}
+
+function designAiClampPage(rawPage, idx, canvasW, canvasH, langHint) {
+  const p = rawPage && typeof rawPage === "object" ? rawPage : {};
+  const rawElements = Array.isArray(p.elements) ? p.elements.slice(0, 42) : [];
+  const elements = rawElements
+    .map((el, eIdx) => designAiClampElement(el, eIdx, idx, canvasW, canvasH, langHint))
+    .filter(Boolean);
+  return {
+    id: `ai_page_${idx + 1}_${Date.now().toString(36).slice(-4)}`,
+    name: String(p.name || `Page ${idx + 1}`).trim().slice(0, 48) || `Page ${idx + 1}`,
+    background: designAiClampBackground(p.background),
+    elements,
+  };
+}
+
+function designAiClampEditOp(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const op = String(raw.op || "").trim();
+  if (!DESIGN_AI_EDIT_OPS.has(op)) return null;
+
+  switch (op) {
+    case "set_background":
+      return {
+        op: "set_background",
+        background: designAiClampBackground(raw.background || raw),
+      };
+    case "update_element": {
+      const elementId = String(raw.elementId || "").trim().slice(0, 64);
+      if (!elementId) return null;
+      const p = raw.patch && typeof raw.patch === "object" ? raw.patch : {};
+      const patch = {};
+      if (p.x !== undefined) patch.x = Math.round(vidAiClampNum(p.x, -500, 5000, 0));
+      if (p.y !== undefined) patch.y = Math.round(vidAiClampNum(p.y, -500, 5000, 0));
+      if (p.width !== undefined) patch.width = Math.round(vidAiClampNum(p.width, 16, 5000, 200));
+      if (p.height !== undefined) patch.height = Math.round(vidAiClampNum(p.height, 8, 5000, 80));
+      if (p.rotation !== undefined) patch.rotation = Math.round(vidAiClampNum(p.rotation, -180, 180, 0));
+      if (p.opacity !== undefined) patch.opacity = vidAiClampNum(p.opacity, 0.05, 1, 1);
+      if (typeof p.text === "string") patch.text = p.text.slice(0, 2400);
+      if (typeof p.fontFamily === "string") patch.fontFamily = designAiResolveFont(p.fontFamily, /[\u0600-\u06FF]/.test(String(p.text || "")));
+      if (p.fontSize !== undefined) patch.fontSize = Math.round(vidAiClampNum(p.fontSize, 12, 240, 36));
+      if (p.fontWeight !== undefined) patch.fontWeight = Math.round(vidAiClampNum(p.fontWeight, 300, 900, 700));
+      if (typeof p.italic === "boolean") patch.italic = p.italic;
+      if (typeof p.underline === "boolean") patch.underline = p.underline;
+      if (p.color) patch.color = vidAiSanitizeHex(p.color, "#ffffff");
+      if (p.fill) patch.fill = p.fill === "transparent" ? "transparent" : vidAiSanitizeHex(p.fill, "#18181b");
+      if (p.strokeColor) patch.strokeColor = vidAiSanitizeHex(p.strokeColor, "#ffffff");
+      if (p.strokeWidth !== undefined) patch.strokeWidth = Math.round(vidAiClampNum(p.strokeWidth, 0, 48, 2));
+      if (p.borderRadius !== undefined) patch.borderRadius = Math.round(vidAiClampNum(p.borderRadius, 0, 500, 16));
+      if (["right", "center", "left"].includes(p.align)) patch.align = p.align;
+      if (["rtl", "ltr", "auto"].includes(p.dir)) patch.dir = p.dir;
+      if (p.stickerStroke && typeof p.stickerStroke === "object") {
+        patch.stickerStroke = {
+          enabled: Boolean(p.stickerStroke.enabled),
+          width: Math.round(vidAiClampNum(p.stickerStroke.width, 2, 32, 12)),
+          color: vidAiSanitizeHex(p.stickerStroke.color, "#ffffff"),
+        };
+      }
+      if (p.shadow && typeof p.shadow === "object") {
+        patch.shadow = {
+          enabled: Boolean(p.shadow.enabled),
+          color: String(p.shadow.color || "rgba(0,0,0,0.45)").slice(0, 40),
+          blur: Math.round(vidAiClampNum(p.shadow.blur, 0, 60, 20)),
+          offsetX: Math.round(vidAiClampNum(p.shadow.offsetX, -40, 40, 0)),
+          offsetY: Math.round(vidAiClampNum(p.shadow.offsetY, -40, 40, 10)),
+        };
+      }
+      return { op: "update_element", elementId, patch };
+    }
+    case "add_element": {
+      const el = designAiClampElement(raw.element || raw, 0, 0, 1920, 1920, "ar");
+      if (!el) return null;
+      return {
+        op: "add_element",
+        element: el,
+        useStickerCutout: Boolean(raw.useStickerCutout || raw.element?.useStickerCutout),
+      };
+    }
+    case "delete_element": {
+      const elementIds = Array.isArray(raw.elementIds)
+        ? raw.elementIds.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 20)
+        : raw.elementId
+          ? [String(raw.elementId).trim()]
+          : [];
+      if (elementIds.length === 0) return null;
+      return { op: "delete_element", elementIds };
+    }
+    case "reorder_element": {
+      const elementId = String(raw.elementId || "").trim().slice(0, 64);
+      const direction = ["front", "back", "forward", "backward"].includes(raw.direction)
+        ? raw.direction
+        : "front";
+      if (!elementId) return null;
+      return { op: "reorder_element", elementId, direction };
+    }
+    case "apply_palette": {
+      const scope = raw.scope === "project" ? "project" : "page";
+      return {
+        op: "apply_palette",
+        scope,
+        palette: {
+          name: String(raw.name || "AI Palette").trim().slice(0, 60),
+          backgroundHex: vidAiSanitizeHex(raw.backgroundHex, "#09090b"),
+          surfaceHex: vidAiSanitizeHex(raw.surfaceHex, "#18181b"),
+          primaryTextHex: vidAiSanitizeHex(raw.primaryTextHex, "#ffffff"),
+          mutedTextHex: vidAiSanitizeHex(raw.mutedTextHex, "#a1a1aa"),
+          accentHex: vidAiSanitizeHex(raw.accentHex, "#eab308"),
+          headingFont: raw.headingFont ? designAiResolveFont(raw.headingFont, false) : undefined,
+          bodyFont: raw.bodyFont ? designAiResolveFont(raw.bodyFont, false) : undefined,
+        },
+      };
+    }
+    case "auto_align_layout":
+      return {
+        op: "auto_align_layout",
+        paddingPx: Math.round(vidAiClampNum(raw.paddingPx, 24, 160, 64)),
+      };
+    default:
+      return null;
+  }
+}
+
+function validateAndClampDesignAiResult(mode, parsed, body) {
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error("invalid_json_shape");
+  }
+
+  switch (mode) {
+    case "generate_presentation": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const rawPages = Array.isArray(parsed.pages) ? parsed.pages.slice(0, 12) : [];
+      if (rawPages.length === 0) {
+        throw new Error("missing_presentation_pages");
+      }
+      const pages = rawPages.map((pg, idx) => designAiClampPage(pg, idx, 1920, 1080, lang));
+      const palette = Array.isArray(parsed.palette)
+        ? parsed.palette.slice(0, 6).map((c) => vidAiSanitizeHex(c, "#09090b"))
+        : ["#09090b", "#18181b", "#ffffff", "#a1a1aa"];
+      return {
+        ok: true,
+        mode,
+        title: String(parsed.title || body?.topic || "Presentation").trim().slice(0, 100) || "Presentation",
+        palette,
+        pages,
+      };
+    }
+
+    case "generate_cv": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const rawPages = Array.isArray(parsed.pages) ? parsed.pages.slice(0, 3) : [];
+      if (rawPages.length === 0) {
+        throw new Error("missing_cv_pages");
+      }
+      const pages = rawPages.map((pg, idx) => designAiClampPage(pg, idx, 1240, 1754, lang));
+      return {
+        ok: true,
+        mode,
+        title: String(parsed.title || "Resume / CV").trim().slice(0, 100) || "Resume / CV",
+        pages,
+      };
+    }
+
+    case "generate_poster": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const width = Math.round(vidAiClampNum(body?.width, 320, 4096, 1080));
+      const height = Math.round(vidAiClampNum(body?.height, 320, 4096, 1350));
+      const rawPages = Array.isArray(parsed.pages) ? parsed.pages.slice(0, 4) : [];
+      if (rawPages.length === 0) {
+        throw new Error("missing_poster_pages");
+      }
+      const pages = rawPages.map((pg, idx) => designAiClampPage(pg, idx, width, height, lang));
+      const out = {
+        ok: true,
+        mode,
+        title: String(parsed.title || "Poster Design").trim().slice(0, 100) || "Poster Design",
+        pages,
+      };
+      if (typeof parsed.backgroundImagePrompt === "string" && parsed.backgroundImagePrompt.trim()) {
+        out.backgroundImagePrompt = parsed.backgroundImagePrompt.trim().slice(0, 700);
+      }
+      if (typeof parsed.stickerImagePrompt === "string" && parsed.stickerImagePrompt.trim()) {
+        out.stickerImagePrompt = parsed.stickerImagePrompt.trim().slice(0, 700);
+      }
+      return out;
+    }
+
+    case "create_palette_and_fonts": {
+      const isArabicMood = /[\u0600-\u06FF]/.test(String(body?.moodDescription || ""));
+      return {
+        ok: true,
+        mode,
+        name: String(parsed.name || "هوية مخصصة").trim().slice(0, 64) || "هوية مخصصة",
+        backgroundHex: vidAiSanitizeHex(parsed.backgroundHex, "#09090b"),
+        surfaceHex: vidAiSanitizeHex(parsed.surfaceHex, "#18181b"),
+        primaryTextHex: vidAiSanitizeHex(parsed.primaryTextHex, "#ffffff"),
+        mutedTextHex: vidAiSanitizeHex(parsed.mutedTextHex, "#a1a1aa"),
+        accentHex: vidAiSanitizeHex(parsed.accentHex, "#f59e0b"),
+        headingFont: designAiResolveFont(parsed.headingFont, isArabicMood),
+        bodyFont: designAiResolveFont(parsed.bodyFont, isArabicMood),
+      };
+    }
+
+    case "rewrite_text": {
+      const text = String(parsed.text || "").trim().slice(0, 4000);
+      if (!text) throw new Error("empty_rewritten_text");
+      return { ok: true, mode, text };
+    }
+
+    case "edit_design": {
+      const replyArabic =
+        String(parsed.replyArabic || parsed.reply || "تم تطبيق التعديلات على التصميم.").trim().slice(0, 500);
+      const rawOps = Array.isArray(parsed.operations) ? parsed.operations.slice(0, 24) : [];
+      const operations = rawOps.map(designAiClampEditOp).filter(Boolean);
+      return { ok: true, mode, replyArabic, operations };
+    }
+
+    default:
+      throw new Error("unsupported_design_mode");
+  }
+}
+
+function buildDesignAiSystemPrompt(mode, body) {
+  const fontRule =
+    'Available fonts (pick exact family name): "Cairo", "Readex Pro", "Tajawal", "Amiri", "Plus Jakarta Sans", "Playfair Display", "Bebas Neue", "Inter", "Share Tech Mono".';
+  const shapeRule =
+    'Available shapes: "rect", "rounded_rect", "circle", "ellipse", "triangle", "star", "arrow", "line", "pill", "badge".';
+  const iconRule =
+    'Available icons: "spark", "star", "heart", "bolt", "flame", "crown", "check", "check-circle", "shield", "compass", "briefcase", "graduation", "award", "user", "phone", "mail", "map-pin", "globe", "chart-bar", "trending-up", "target", "layers", "code", "cpu", "rocket", "play", "music", "disc", "mic", "camera", "palette", "book".';
+
+  switch (mode) {
+    case "generate_presentation": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const slideCount = Math.max(4, Math.min(12, Math.round(Number(body?.slideCount) || 6)));
+      const includeAiVisuals = Boolean(body?.includeAiVisuals);
+      const mood = String(body?.themeMood || "luxury dark monochrome editorial").slice(0, 180);
+      return (
+        'You are an award-winning Presentation Art Director. Build an editable multi-slide 1920x1080 presentation JSON deck.\n' +
+        `Generate EXACTLY ${slideCount} slides in language "${lang}" with visual mood "${mood}".\n` +
+        `${fontRule} ${shapeRule} ${iconRule}\n` +
+        'LAYOUT RULES (CRITICAL):\n' +
+        '- Coordinate system: 1920 wide x 1080 high. Keep margins >= 90px.\n' +
+        '- Vary layouts across slides: Cover slide, Agenda/Pillars cards (shapes behind text!), Big Stat KPIs slide, Split Image+Text slide, Closing slide.\n' +
+        '- NEVER overlap text elements. Ensure high contrast between text color and underlying surface/background.\n' +
+        (lang === "ar"
+          ? '- Arabic RTL: set dir="rtl", align="right" (or "center" for centered cards/covers), use "Cairo"/"Tajawal"/"Amiri".\n'
+          : '- Set dir="ltr", align="left" or "center", use "Plus Jakarta Sans"/"Playfair Display"/"Inter"/"Bebas Neue".\n') +
+        (includeAiVisuals
+          ? '- On at least 2 slides (cover and split content slides), include a `{ "kind": "image", "x": ..., "y": ..., "width": ..., "height": ..., "src": "", "fit": "cover", "borderRadius": 24, "aiImagePrompt": "vivid English studio visual prompt with zero embedded text" }` slot!\n'
+          : '') +
+        'Return ONLY valid JSON: { "title": string, "palette": ["#hex"...], "pages": [{ "name": string, "background": { "type": "solid"|"gradient", "color": "#hex", "gradient"?: "linear-gradient(...)" }, "elements": [...] }] }.'
+      );
+    }
+
+    case "generate_cv": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const style = String(body?.style || "modern_minimal").slice(0, 60);
+      return (
+        'You are a Senior Executive Resume Architect. Design an A4 1240x1754 editable CV in strict JSON.\n' +
+        `Language: "${lang}", Visual style: "${style}". ${fontRule} ${shapeRule} ${iconRule}\n` +
+        'STRICT ACCURACY RULE: Use ONLY facts supplied in the user details. Where fields (phone, email, degree, dates) are omitted, insert clean editable placeholders like "[your.email@domain]" or "[أضف المسمى]". Never fabricate fake employers.\n' +
+        'LAYOUT RULES (1240x1754 A4):\n' +
+        (lang === "ar"
+          ? '- Arabic RTL: place sidebar rectangle on RIGHT (x: 820, width: 420, height: 1754) and main column on LEFT (x: 70, width: 690). Set dir="rtl", align="right" for Arabic text, dir="ltr" for emails/phones.\n'
+          : '- Two-column or executive header band inside 1240x1754 with generous vertical spacing so zero sections overlap.\n') +
+        'Return ONLY valid JSON: { "title": string, "pages": [{ "name": "CV Page 1", "background": { "type": "solid", "color": "#hex" }, "elements": [...] }] }.'
+      );
+    }
+
+    case "generate_poster": {
+      const lang = ["ar", "en", "fr"].includes(body?.language) ? body.language : "ar";
+      const preset = String(body?.presetKind || "poster").slice(0, 40);
+      const w = Math.round(vidAiClampNum(body?.width, 320, 4096, 1080));
+      const h = Math.round(vidAiClampNum(body?.height, 320, 4096, 1350));
+      return (
+        'You are an Elite Poster, Thumbnail & Album Cover Director. Design a striking editable graphic inside canvas ' +
+        `${w}x${h} (preset: ${preset}, language: "${lang}").\n` +
+        `${fontRule} ${shapeRule} ${iconRule}\n` +
+        'Include bold display typography, accent pills/badges/shapes, clear subtitle/metadata, and include BOTH a rich English `"backgroundImagePrompt"` (for a custom atmospheric backdrop with zero text inside) AND optional `"stickerImagePrompt"` (isolated hero object on clean solid background) if suitable, plus editable layered elements.\n' +
+        'Return ONLY valid JSON: { "title": string, "backgroundImagePrompt"?: string, "stickerImagePrompt"?: string, "pages": [{ "name": string, "background": { "type": "solid"|"gradient", "color": "#hex", "gradient"?: string }, "elements": [...] }] }.'
+      );
+    }
+
+    case "create_palette_and_fonts":
+      return (
+        'You are a Brand Identity & Typography Director.\n' +
+        `${fontRule}\n` +
+        'Generate a cohesive 5-color system + heading/body font pairing matching the mood.\n' +
+        'Ensure WCAG readable contrast between backgroundHex/surfaceHex and primaryTextHex/mutedTextHex.\n' +
+        'Return ONLY valid JSON: { "name": string, "backgroundHex": "#RRGGBB", "surfaceHex": "#RRGGBB", "primaryTextHex": "#RRGGBB", "mutedTextHex": "#RRGGBB", "accentHex": "#RRGGBB", "headingFont": string, "bodyFont": string }.'
+      );
+
+    case "rewrite_text": {
+      const intent = DESIGN_AI_REWRITE_INTENTS.has(body?.intent) ? body.intent : "professional";
+      const intentDesc = {
+        shorter: "Make it significantly more concise and punchy while keeping the core meaning and same language.",
+        punchy_headline: "Rewrite into a high-impact headline in the same language (short, vivid, memorable).",
+        professional: "Elevate into polished, executive copy in the same language.",
+        arabic_diacritize: "Add accurate full Arabic diacritics (التشكيل الكامل) without changing words.",
+        translate_ar: "Translate naturally into eloquent Arabic (العربية).",
+        translate_en: "Translate naturally into crisp professional English.",
+        translate_fr: "Translate naturally into crisp editorial French (Français).",
+      }[intent];
+      return `You are an expert bilingual copywriter. ${intentDesc} Return ONLY valid JSON: { "text": string }.`;
+    }
+
+    case "edit_design":
+      return (
+        'You are the intelligent NL Design Studio Agent. Given a natural-language user command and `currentPageSummary` (canvas dimensions, background, and list of elements with their `id`, `kind`, `x`, `y`, `width`, `height`, `text`, `color`, `fill`, `fontSize`), return a short Arabic reply and an array of structured layer operations.\n' +
+        `${fontRule} ${shapeRule} ${iconRule}\n` +
+        'Allowed operations:\n' +
+        '- { "op": "set_background", "background": { "type": "solid"|"gradient"|"transparent"|"image", "color"?: "#hex", "gradient"?: string, "aiImagePrompt"?: "English prompt" } }\n' +
+        '- { "op": "update_element", "elementId": "exact id from summary", "patch": { x?, y?, width?, height?, rotation?, opacity?, text?, fontFamily?, fontSize?, fontWeight?, color?, fill?, strokeColor?, strokeWidth?, borderRadius?, align?, dir?, stickerStroke?: { enabled, width, color }, shadow?: { enabled, color, blur, offsetX, offsetY } } }\n' +
+        '- { "op": "add_element", "useStickerCutout"?: boolean, "element": { kind: "text"|"shape"|"icon"|"image", name?, x, y, width, height, ... , aiImagePrompt?: "English prompt if kind is image" } }\n' +
+        '- { "op": "delete_element", "elementIds": ["id"] }\n' +
+        '- { "op": "reorder_element", "elementId": "id", "direction": "front"|"back"|"forward"|"backward" }\n' +
+        '- { "op": "apply_palette", "scope": "page"|"project", "backgroundHex": "#hex", "surfaceHex": "#hex", "primaryTextHex": "#hex", "mutedTextHex": "#hex", "accentHex": "#hex", "headingFont"?: string, "bodyFont"?: string }\n' +
+        '- { "op": "auto_align_layout", "paddingPx": 64 }\n' +
+        'Note: if user asks to add a sticker/graphic (e.g., "ستيكر قمر"), emit add_element with kind="image", useStickerCutout=true, and rich English aiImagePrompt centered on a plain white background.\n' +
+        'Return ONLY valid JSON: { "replyArabic": string, "operations": [...] }.'
+      );
+
+    default:
+      return "Return valid JSON only.";
+  }
+}
+
+function buildDesignAiUserPrompt(mode, body) {
+  switch (mode) {
+    case "generate_presentation":
+      return `Topic: ${String(body?.topic || "").trim().slice(0, 2000)}\nLanguage: ${String(body?.language || "ar")}\nSlides: ${Number(body?.slideCount) || 6}\nMood: ${String(body?.themeMood || "modern editorial").slice(0, 200)}`;
+    case "generate_cv":
+      return `Language: ${String(body?.language || "ar")}\nStyle: ${String(body?.style || "modern_minimal")}\nCandidate Details:\n${String(body?.userDetailsText || "").trim().slice(0, 5000)}`;
+    case "generate_poster":
+      return `Description: ${String(body?.description || "").trim().slice(0, 2000)}\nPreset: ${String(body?.presetKind || "poster")} (${Number(body?.width) || 1080}x${Number(body?.height) || 1350})\nLanguage: ${String(body?.language || "ar")}`;
+    case "create_palette_and_fonts":
+      return `Brand / visual mood: ${String(body?.moodDescription || "").trim().slice(0, 1200)}`;
+    case "rewrite_text":
+      return `Intent: ${String(body?.intent || "professional")}\nText:\n${String(body?.text || "").trim().slice(0, 3500)}`;
+    case "edit_design": {
+      const cmd = String(body?.command || "").trim().slice(0, 2000);
+      const summary = JSON.stringify(body?.currentPageSummary || {}).slice(0, 10000);
+      return `Command: ${cmd}\n\nCurrent Page Summary:\n${summary}`;
+    }
+    default:
+      return String(body?.command || body?.topic || "").slice(0, 2000);
+  }
+}
+
+async function callDesignAiProviderAndValidate(endpoint, apiKey, model, messages, mode, body, useJsonFormat) {
+  const isLargeGen = ["generate_presentation", "generate_cv", "generate_poster"].includes(mode);
+  const payload = {
+    model,
+    messages,
+    temperature: mode === "rewrite_text" || mode === "edit_design" ? 0.3 : 0.48,
+    max_tokens: mode === "generate_presentation" ? 6500 : isLargeGen ? 4200 : 2400,
+  };
+  if (useJsonFormat) {
+    payload.response_format = { type: "json_object" };
+  }
+
+  const res = await fetchWithHeaderTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+    42000,
+  );
+
+  if (!res.ok) {
+    const status = res.status;
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const err = new Error(`HTTP ${status}`);
+    err.httpStatus = status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const content = String(data?.choices?.[0]?.message?.content || "").trim();
+  if (!content) {
+    throw new Error("empty_model_output");
+  }
+  const parsed = extractFirstJsonObject(content);
+  return validateAndClampDesignAiResult(mode, parsed, body);
+}
+
+async function handleStudioDesignAi(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const mode = String(body?.mode || "").trim();
+  if (!DESIGN_AI_MODES.has(mode)) {
+    return jsonResponse({ error: "invalid_mode" }, 400, 0);
+  }
+
+  if (mode === "generate_presentation" && !String(body?.topic || "").trim()) {
+    return jsonResponse({ error: "empty_topic" }, 400, 0);
+  }
+  if (mode === "generate_cv" && !String(body?.userDetailsText || "").trim()) {
+    return jsonResponse({ error: "empty_user_details" }, 400, 0);
+  }
+  if (mode === "generate_poster" && !String(body?.description || "").trim()) {
+    return jsonResponse({ error: "empty_description" }, 400, 0);
+  }
+  if (mode === "create_palette_and_fonts" && !String(body?.moodDescription || "").trim()) {
+    return jsonResponse({ error: "empty_mood" }, 400, 0);
+  }
+  if (mode === "rewrite_text" && !String(body?.text || "").trim()) {
+    return jsonResponse({ error: "empty_text" }, 400, 0);
+  }
+  if (mode === "edit_design" && !String(body?.command || "").trim()) {
+    return jsonResponse({ error: "empty_command" }, 400, 0);
+  }
+
+  const messages = [
+    { role: "system", content: buildDesignAiSystemPrompt(mode, body) },
+    { role: "user", content: buildDesignAiUserPrompt(mode, body) },
+  ];
+
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  const groqKeys = getGroqApiKeys(env);
+  let lastErr = null;
+
+  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> glm-5-3-flash)
+  if (nvidiaKeys.length > 0) {
+    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+    for (const model of DESIGN_AI_NVIDIA_MODELS) {
+      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+        try {
+          const validated = await callDesignAiProviderAndValidate(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            mode,
+            body,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Design-Ai-Mode": mode,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 404 || status === 422) {
+            try {
+              const validated = await callDesignAiProviderAndValidate(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                mode,
+                body,
+                false,
+              );
+              return new Response(JSON.stringify(validated), {
+                status: 200,
+                headers: {
+                  ...CORS,
+                  "Content-Type": "application/json; charset=utf-8",
+                  "Cache-Control": "no-store",
+                  "Pragma": "no-cache",
+                  "X-Design-Ai-Mode": mode,
+                },
+              });
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break;
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+    for (const model of DESIGN_AI_GROQ_MODELS) {
+      for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+        const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+        try {
+          const validated = await callDesignAiProviderAndValidate(
+            "https://api.groq.com/openai/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            mode,
+            body,
+            true,
+          );
+          return new Response(JSON.stringify(validated), {
+            status: 200,
+            headers: {
+              ...CORS,
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Pragma": "no-cache",
+              "X-Design-Ai-Mode": mode,
+            },
+          });
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return jsonResponse(
+    {
+      error: "design_ai_unavailable",
+      detail: sanitizeErrorSnippet(lastErr) || "AI design director temporarily unavailable.",
+    },
+    502,
+    0,
+  );
+}
 

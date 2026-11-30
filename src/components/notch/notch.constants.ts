@@ -24,6 +24,8 @@ import {
   Scissors,
   ImagePlus,
   MessageSquare,
+  Clapperboard,
+  LayoutTemplate,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherMode, SwitcherDest } from "./notch.types";
@@ -63,7 +65,9 @@ export type PageKey =
   | "txtToAudio"
   | "bgRe"
   | "aiImages"
-  | "chat";
+  | "chat"
+  | "vidEdit"
+  | "design";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -93,6 +97,8 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   bgRe: { icon: Scissors, accent: "#e5e7eb" },
   aiImages: { icon: ImagePlus, accent: "#f5f5f5" },
   chat: { icon: MessageSquare, accent: "#ffffff" },
+  vidEdit: { icon: Clapperboard, accent: "#ffffff" },
+  design: { icon: LayoutTemplate, accent: "#ffffff" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -163,6 +169,12 @@ export interface BuildNotchDestinationsArgs {
   isChatOpen?: boolean;
   openChat?: () => void;
   closeChat?: () => void;
+  isVidEditOpen?: boolean;
+  openVidEdit?: () => void;
+  closeVidEdit?: () => void;
+  isDesignOpen?: boolean;
+  openDesign?: () => void;
+  closeDesign?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -233,6 +245,12 @@ export function buildNotchDestinations({
   isChatOpen = false,
   openChat = () => {},
   closeChat = () => {},
+  isVidEditOpen = false,
+  openVidEdit = () => {},
+  closeVidEdit = () => {},
+  isDesignOpen = false,
+  openDesign = () => {},
+  closeDesign = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -470,6 +488,24 @@ export function buildNotchDestinations({
       icon: React.createElement(MessageSquare, { size: 16 }),
       isActive: isChatOpen,
       onClick: goto(isChatOpen, openChat, closeChat),
+    },
+    {
+      id: "vid-edit",
+      label: "Vid Edit",
+      title: "Vid Edit — Pro Web Video Editor",
+      href: buildNlUrl({ page: "vidEdit" }),
+      icon: React.createElement(Clapperboard, { size: 16 }),
+      isActive: isVidEditOpen,
+      onClick: goto(isVidEditOpen, openVidEdit, closeVidEdit),
+    },
+    {
+      id: "design",
+      label: "Design",
+      title: "Design — Graphic Design, Presentations, CV & Stickers",
+      href: buildNlUrl({ page: "design" }),
+      icon: React.createElement(LayoutTemplate, { size: 16 }),
+      isActive: isDesignOpen,
+      onClick: goto(isDesignOpen, openDesign, closeDesign),
     },
   ];
 }
