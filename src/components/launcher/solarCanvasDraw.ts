@@ -12,6 +12,7 @@ import type { SolarWedgeSpec } from './solarCatalog';
 import {
   drawOuterRimSpillover,
   projectDiscPoint,
+  sampleCurvedWall,
   traceWedgePath,
   type DiscMetrics,
   type Point2D,
@@ -176,7 +177,7 @@ export function drawSolarDisc(
     const isAct = vDim < 0.25 && !hideDiscForPortal && wedge.id === activeWedgeId;
 
     ctx.save();
-    traceWedgePath(ctx, a0, a1, disc, timeSec, 18);
+    traceWedgePath(ctx, a0, a1, disc, timeSec, 20);
     ctx.clip();
 
     const buf = buffers.getCanvas(wedge.id);
@@ -215,31 +216,64 @@ export function drawSolarDisc(
       ctx.fill();
     }
     ctx.restore();
-
-    // Crisp luminous liquid-glass rim border on each wedge
-    ctx.save();
-    traceWedgePath(ctx, a0, a1, disc, timeSec, 18);
-    ctx.globalAlpha = (1 - vDim * 0.68) * portalAlphaMult;
-    ctx.strokeStyle = isHov || isAct
-      ? wedge.accentHex
-      : 'rgba(232, 244, 255, 0.28)';
-    ctx.lineWidth = isHov || isAct ? 2.1 : 1.05;
-    ctx.shadowColor = isHov || isAct ? wedge.accentHex : 'rgba(200, 230, 255, 0.25)';
-    ctx.shadowBlur = isHov || isAct ? 14 : 4;
-    ctx.stroke();
-    ctx.restore();
   }
 
-  // 3. Seamless burnished antique-gold + liquid-glass inner bezel hugging exact inner ellipse
+  // 3. Delicate curved translucent liquid-glass divider walls between adjacent wedges (ZERO gaps)
   ctx.save();
-  ctx.strokeStyle = `rgba(240, 214, 162, ${(0.52 + vDim * 0.42).toFixed(3)})`;
-  ctx.lineWidth = 1.6 + vDim * 0.85;
+  ctx.globalAlpha = (1 - vDim * 0.68) * portalAlphaMult;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.44)';
+  ctx.lineWidth = 1.3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < wedgeArcs.length; i++) {
+    const arc = wedgeArcs[i];
+    if (!arc) continue;
+    const wallPts = sampleCurvedWall(disc, arc.a0, timeSec, 6);
+    if (wallPts.length < 2) continue;
+    ctx.beginPath();
+    ctx.moveTo(wallPts[0].x, wallPts[0].y);
+    for (let k = 1; k < wallPts.length; k++) {
+      ctx.lineTo(wallPts[k].x, wallPts[k].y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. ONE continuous, unbroken, smoothly undulating outer liquid-glass white rim around full 360°
+  ctx.save();
+  ctx.globalAlpha = (1 - vDim * 0.68) * portalAlphaMult;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.lineWidth = 1.75;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const outerSteps = 72;
+  for (let s = 0; s <= outerSteps; s++) {
+    const a = (s / outerSteps) * TAU;
+    const p = projectDiscPoint(a, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true, 0);
+    if (s === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+
+  // 5. Exact 3D-projected inner ellipse rim hugging VerseManuscriptCore pixel-for-pixel (zero double-circle!)
+  ctx.save();
+  ctx.strokeStyle = `rgba(253, 230, 138, ${(0.56 + vDim * 0.36).toFixed(3)})`;
+  ctx.lineWidth = 1.5 + vDim * 0.8;
   if (vDim > 0.01) {
     ctx.shadowColor = 'rgba(255, 224, 156, 0.62)';
     ctx.shadowBlur = vDim * 18;
   }
   ctx.beginPath();
-  ctx.ellipse(disc.cx, disc.cy, disc.rIn, disc.rIn * disc.tiltX, 0, 0, TAU);
+  const innerSteps = 72;
+  for (let s = 0; s <= innerSteps; s++) {
+    const a = (s / innerSteps) * TAU;
+    const p = projectDiscPoint(a, disc.rIn, disc.tiltX, disc.cx, disc.cy, 0, false, 0);
+    if (s === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
   ctx.stroke();
   ctx.restore();
 }

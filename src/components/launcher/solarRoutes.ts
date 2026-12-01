@@ -1,0 +1,86 @@
+import type React from 'react';
+import { buildNlUrl } from '../../utils/nlRouter';
+import type { SolarDestinationAction } from './solarCatalog';
+
+export function getSolarActionHref(action: SolarDestinationAction): string {
+  if (action.kind === 'home') {
+    return buildNlUrl({ page: 'home' });
+  }
+  switch (action.handler) {
+    case 'openMovies':
+      return buildNlUrl({ page: 'cinema', cinemaTab: 'movies' });
+    case 'openAnime':
+      return buildNlUrl({ page: 'anime' });
+    case 'openCartoon':
+      return buildNlUrl({ page: 'cartoon' });
+    case 'openSharat':
+      return buildNlUrl({ page: 'sharat' });
+    case 'openTv':
+      return buildNlUrl({ page: 'tv' });
+    case 'openNoir':
+      return buildNlUrl({ page: 'noir' });
+    case 'openCommercials':
+      return buildNlUrl({ page: 'commercials' });
+    case 'openMusic':
+      return buildNlUrl({ page: 'music' });
+    case 'openLiquidAlbums':
+      return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'sun' });
+    case 'openLiquidAudiobooks':
+      return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'audiobooks' });
+    case 'openLiquidBooks':
+      return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'books' });
+    case 'openLiquidX':
+      return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'video' });
+    case 'openPoetry':
+      return buildNlUrl({ page: 'poetry' });
+    case 'openMagazines':
+      return buildNlUrl({ page: 'magazines' });
+    case 'openArtPhotos':
+      return buildNlUrl({ page: 'art', artTab: 'photos' });
+    case 'openArtDrawings':
+      return buildNlUrl({ page: 'art', artTab: 'drawings' });
+    case 'openArtAvatars':
+      return buildNlUrl({ page: 'art', artTab: 'avatars' });
+    case 'openGames':
+      return buildNlUrl({ page: 'games' });
+    case 'openSub':
+      return buildNlUrl({ page: 'sub' });
+    case 'openTxtToAudio':
+      return buildNlUrl({ page: 'txtToAudio' });
+    case 'openAiImages':
+      return buildNlUrl({ page: 'aiImages' });
+    case 'openChat':
+      return buildNlUrl({ page: 'chat' });
+    case 'openCall':
+      return buildNlUrl({ page: 'call' });
+    case 'openConverter':
+      return buildNlUrl({ page: 'converter' });
+    case 'openBgRe':
+      return buildNlUrl({ page: 'bgRe' });
+    case 'openVidEdit':
+      return buildNlUrl({ page: 'vidEdit' });
+    case 'openDesign':
+      return buildNlUrl({ page: 'design' });
+    case 'openXp':
+      return buildNlUrl({ page: 'xp' });
+    case 'openRetro':
+      return buildNlUrl({ page: 'retro' });
+    case 'openAccounts':
+      return buildNlUrl({ page: 'accounts' });
+    default:
+      return buildNlUrl({ page: 'home' });
+  }
+}
+
+/** True when the user held Ctrl/Cmd/Shift/Alt or clicked Middle/Right mouse button (let browser open new tab/window natively!). */
+export function isModifiedOrAuxClick(
+  ev: React.MouseEvent | React.PointerEvent,
+): boolean {
+  return (
+    ev.button !== 0 ||
+    ev.metaKey ||
+    ev.ctrlKey ||
+    ev.shiftKey ||
+    ev.altKey
+  );
+}

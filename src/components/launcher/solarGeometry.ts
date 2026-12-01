@@ -26,29 +26,63 @@ export interface DiscMetrics {
   innerHeight: number;
 }
 
+const DISC_TILT_RAD = 0.58;
+const DISC_FOCAL = 1220;
+
+export function liquidOuterOffset(angle: number, timeSec: number): number {
+  return (
+    Math.sin(angle * 3 + timeSec * 0.95) * 7.5 +
+    Math.cos(angle * 5 - timeSec * 0.70) * 4.0
+  );
+}
+
 /**
- * Projects a polar point on the 3D-tilted solar disc.
- * CRITICAL: liquidOffset is strictly 0 when isOuter === false so the inner cavity rim
- * stays an exact ellipse matching VerseManuscriptCore with zero double-circle or gap.
+ * Exact 3D perspective projection from LiquidOrbit.projectPoint in the approved HTML prototype:
+ * - Authentic 3D foreshortening (tilt = 0.58 rad, focal = 1220)
+ * - Organic fluid outer rim wave (7.5px + 4.0px) when isOuter === true
+ * - Strictly 0 liquidOffset when isOuter === false so VerseManuscriptCore stays 100% flush with zero gap!
  */
 export function projectDiscPoint(
   angle: number,
   radius: number,
-  tiltX: number,
+  _tiltX: number,
   cx: number,
   cy: number,
   timeSec: number,
   isOuter: boolean,
+  wallBendAngle = 0,
 ): Point2D {
-  const liquidOffset = isOuter
-    ? Math.sin(angle * 4 + timeSec * 1.15) * 2.8 +
-      Math.cos(angle * 7 - timeSec * 0.85) * 1.4
-    : 0;
-  const r = radius + liquidOffset;
+  const a = angle + wallBendAngle;
+  const r = radius + (isOuter ? liquidOuterOffset(a, timeSec) : 0);
+  const x3d = r * Math.cos(a);
+  const yRing = r * Math.sin(a);
+  const y3d = yRing * Math.cos(DISC_TILT_RAD);
+  const z3d = -yRing * Math.sin(DISC_TILT_RAD);
+  const scale = DISC_FOCAL / (DISC_FOCAL + z3d);
   return {
-    x: cx + Math.cos(angle) * r,
-    y: cy + Math.sin(angle) * r * tiltX,
+    x: cx + x3d * scale,
+    y: cy + y3d * scale,
   };
+}
+
+/**
+ * Organic gently-bowing liquid divider wall between two adjacent wedges (ZERO gap!).
+ */
+export function sampleCurvedWall(
+  disc: DiscMetrics,
+  angle: number,
+  timeSec: number,
+  steps = 6,
+): Point2D[] {
+  const pts: Point2D[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const u = k / steps;
+    const r = disc.rIn + (disc.rOut - disc.rIn) * u;
+    const bend = Math.sin(u * Math.PI) * 0.045 * Math.cos(angle * 2 + timeSec * 0.75);
+    const isOuter = k === steps;
+    pts.push(projectDiscPoint(angle, r, disc.tiltX, disc.cx, disc.cy, timeSec, isOuter, bend));
+  }
+  return pts;
 }
 
 /**
@@ -67,7 +101,7 @@ export function computeDiscMetrics(
   const rOut = isMobile
     ? Math.max(138, Math.min(viewportW * 0.44, viewportH * 0.285, 205))
     : Math.max(168, Math.min(minDim * 0.285, viewportW * 0.215, 248));
-  const rIn = rOut * (isMobile ? 0.57 : 0.56);
+  const rIn = rOut * 0.50;
   const tiltX = isMobile ? 0.88 : 0.82;
 
   const pTop = projectDiscPoint(-Math.PI * 0.5, rIn, tiltX, cx, cy, 0, false);
@@ -187,8 +221,8 @@ export function projectMobileOrbPositions(
 }
 
 /**
- * Traces a single 3D-tilted wedge path on Canvas 2D with exact inner rim alignment
- * (liquidOffset = 0 on inner rim) and organic liquid glass outer edge.
+ * Traces ONE seamlessly connected wedge (ZERO angular gap!) using exact bowing left/right walls
+ * and fluid organic outer rim, matching the HTML prototype's unified liquid ring.
  */
 export function traceWedgePath(
   ctx: CanvasRenderingContext2D,
@@ -196,25 +230,28 @@ export function traceWedgePath(
   endAngle: number,
   disc: DiscMetrics,
   timeSec: number,
-  steps = 18,
+  steps = 20,
 ): void {
-  const padAng = 0.018;
-  const a0 = startAngle + padAng;
-  const a1 = endAngle - padAng;
+  const leftWall = sampleCurvedWall(disc, startAngle, timeSec, 6);
+  const rightWall = sampleCurvedWall(disc, endAngle, timeSec, 6);
 
   ctx.beginPath();
-  for (let i = 0; i <= steps; i++) {
-    const u = i / steps;
-    const ang = a0 + (a1 - a0) * u;
-    const pt = projectDiscPoint(ang, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true);
-    if (i === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
+  ctx.moveTo(leftWall[0].x, leftWall[0].y);
+  for (let i = 1; i < leftWall.length; i++) {
+    ctx.lineTo(leftWall[i].x, leftWall[i].y);
   }
-  for (let i = steps; i >= 0; i--) {
-    const u = i / steps;
-    const ang = a0 + (a1 - a0) * u;
-    const pt = projectDiscPoint(ang, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false);
-    ctx.lineTo(pt.x, pt.y);
+  for (let i = 1; i < steps; i++) {
+    const a = startAngle + ((endAngle - startAngle) * i) / steps;
+    const p = projectDiscPoint(a, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true, 0);
+    ctx.lineTo(p.x, p.y);
+  }
+  for (let i = rightWall.length - 1; i >= 0; i--) {
+    ctx.lineTo(rightWall[i].x, rightWall[i].y);
+  }
+  for (let i = steps - 1; i >= 1; i--) {
+    const a = startAngle + ((endAngle - startAngle) * i) / steps;
+    const p = projectDiscPoint(a, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false, 0);
+    ctx.lineTo(p.x, p.y);
   }
   ctx.closePath();
 }
@@ -338,8 +375,8 @@ export function computeTargetSpans(
 }
 
 /**
- * Builds an exact SVG `d` path string for a 3D-projected liquid-glass sub-slice
- * between angles [a0, a1] and radii [rIn, rOut], matching projectDiscPoint pixel-for-pixel.
+ * Builds an exact SVG `d` path for a 3D liquid-glass sub-slice using the SAME bowing curved walls
+ * and organic outer rim as traceWedgePath (ZERO seam!).
  */
 export function buildSubSliceSvgPath(
   disc: DiscMetrics,
@@ -348,23 +385,18 @@ export function buildSubSliceSvgPath(
   timeSec: number,
   steps = 18,
 ): string {
-  const outerPts: Point2D[] = [];
-  const innerPts: Point2D[] = [];
-  for (let s = 0; s <= steps; s++) {
-    const u = s / steps;
-    const ang = a0 + (a1 - a0) * u;
-    outerPts.push(projectDiscPoint(ang, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true));
-    innerPts.push(projectDiscPoint(ang, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false));
+  const leftWall = sampleCurvedWall(disc, a0, timeSec, 6);
+  const rightWall = sampleCurvedWall(disc, a1, timeSec, 6);
+  const pts: Point2D[] = [];
+  for (let i = 0; i < leftWall.length; i++) pts.push(leftWall[i]);
+  for (let i = 1; i < steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    pts.push(projectDiscPoint(a, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true, 0));
   }
-  const parts: string[] = [];
-  for (let i = 0; i < outerPts.length; i++) {
-    const p = outerPts[i];
-    parts.push(`${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  for (let i = rightWall.length - 1; i >= 0; i--) pts.push(rightWall[i]);
+  for (let i = steps - 1; i >= 1; i--) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    pts.push(projectDiscPoint(a, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false, 0));
   }
-  for (let i = innerPts.length - 1; i >= 0; i--) {
-    const p = innerPts[i];
-    parts.push(`L${p.x.toFixed(1)},${p.y.toFixed(1)}`);
-  }
-  parts.push('Z');
-  return parts.join(' ');
+  return pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ') + ' Z';
 }

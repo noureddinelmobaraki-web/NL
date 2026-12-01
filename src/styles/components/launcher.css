@@ -16,10 +16,26 @@
   margin: 0;
   overflow: hidden;
   color: #ffffff;
-  background: #020309;
+  background: #000000;
   user-select: none;
   font-family: "Inter", system-ui, -apple-system, sans-serif;
   display: block;
+}
+
+/* ---- Living Deep Space Starfield Canvas ---- */
+.nl-space-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  background: #000000;
+  transition: filter 350ms ease;
+}
+
+.nl-space-canvas.is-dimmed {
+  filter: brightness(0.45);
 }
 
 /* ---- CameraZoom wrapper: pointer lock during WarpTransition (GPU transform owned by CameraZoomController on rig) ---- */
@@ -297,6 +313,8 @@
   border: none;
   background: transparent;
   color: #ffffff;
+  text-decoration: none;
+  touch-action: manipulation;
   cursor: pointer;
   text-align: center;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.7);
@@ -345,6 +363,7 @@
   border: none;
   background: transparent;
   color: #ffffff;
+  touch-action: manipulation;
   cursor: pointer;
   text-align: center;
   text-shadow:
@@ -371,14 +390,36 @@
   filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.72));
 }
 
+/* Sleek frosted glass icon badge inside each central disc wedge (matches HTML prototype) */
+.nl-wedge-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.48);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-wedge-icon-badge--mobile {
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
+}
+
 .nl-solar-wedge-label {
-  font-size: clamp(10px, 0.76vw, 12px);
+  font-size: clamp(10.5px, 0.78vw, 12px);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  text-transform: none;
   white-space: nowrap;
   line-height: 1.05;
-  color: rgba(255, 255, 255, 0.96);
+  color: #ffffff;
+  text-shadow: 0 0 6px #000000, 0 0 14px rgba(0, 0, 0, 0.96), 0 2px 4px #000000;
 }
 
 .nl-solar-wedge-btn--mobile {
@@ -413,6 +454,8 @@
   padding: 0;
   background: transparent;
   color: #000000;
+  text-decoration: none;
+  touch-action: manipulation;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -563,6 +606,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  touch-action: manipulation;
   cursor: pointer;
   overflow: hidden;
   transition:
@@ -610,25 +654,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  min-width: 44px;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  min-width: 34px;
   padding-block: 0;
   padding-inline: 14px;
   border-radius: var(--glass-radius, 999px);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  text-decoration: none;
+  touch-action: manipulation;
   cursor: pointer;
   overflow: hidden;
 }
 
 .nl-topbar-orb {
   position: relative;
-  width: 48px;
-  height: 48px;
-  min-width: 44px;
-  min-height: 44px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: 50%;
   overflow: hidden;
 }
@@ -653,8 +700,8 @@
     padding-inline: 10px;
   }
   .nl-topbar-orb {
-    width: 44px;
-    height: 44px;
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -688,14 +735,14 @@
   z-index: 30;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  height: 44px;
-  min-height: 44px;
-  min-width: 44px;
+  gap: 7px;
+  height: 34px;
+  min-height: 34px;
+  min-width: 34px;
   padding-block: 0;
-  padding-inline: 12px 15px;
+  padding-inline: 11px 13px;
   border-radius: var(--glass-radius, 999px);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;

@@ -18,6 +18,7 @@ import { LauncherHeader } from './LauncherHeader';
 import { LauncherSound } from './LauncherSound';
 import { DesktopSolarLauncher } from './DesktopSolarLauncher';
 import { MobileSolarLauncher } from './MobileSolarLauncher';
+import { DeepSpaceCanvas } from './DeepSpaceCanvas';
 import { WarpTransition, type WarpPayload } from './WarpTransition';
 import { warmLauncherAction } from './launcher.prefetch';
 import type { SolarDestinationAction, WarpStyle } from './solarCatalog';
@@ -257,6 +258,7 @@ export default function LauncherPage() {
       data-refract={canRefract ? '1' : '0'}
       data-warping={warp ? 'true' : 'false'}
     >
+      <DeepSpaceCanvas />
       <div className={`nl-solar-camera-zoom${warp ? ' is-warping' : ''}`}>
         {isMobileSolar ? (
           <MobileSolarLauncher

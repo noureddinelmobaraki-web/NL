@@ -16,6 +16,7 @@ import { useGlassTier } from './glass/useGlassTier';
 import { AnimatedIcon } from './icons/AnimatedIcon';
 import type { CapsuleId } from './engines/engineRegistry';
 import type { SolarDestinationAction, WarpStyle } from './solarCatalog';
+import { getSolarActionHref, isModifiedOrAuxClick } from './solarRoutes';
 
 const LIQUID_HOVER = { scale: 1.03 };
 const LIQUID_TAP = { scaleX: 1.045, scaleY: 0.93 };
@@ -45,7 +46,9 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
   const { openAccounts, setTheme, setLoaded } = useAppContext();
   const glassTier = useGlassTier();
 
-  const onAccounts = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const onAccounts = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isModifiedOrAuxClick(e)) return;
+    e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
     setGenieOriginFromElement(e.currentTarget);
     if (onLaunch) {
@@ -62,7 +65,9 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
     setLoaded(true);
   };
 
-  const onHome = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const onHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isModifiedOrAuxClick(e)) return;
+    e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
     setGenieOriginFromElement(e.currentTarget);
     if (onLaunch) {
@@ -95,8 +100,8 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
 
   return (
     <div className="nl-launcher-topbar">
-      <m.button
-        type="button"
+      <m.a
+        href={getSolarActionHref({ kind: 'home' })}
         whileHover={hoverProps}
         whileTap={tapProps}
         transition={transitionProps}
@@ -107,10 +112,10 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
       >
         <AnimatedIcon name="home" size={14} variant="hud" />
         <span className="nl-topbar-label nl-topbar-label--always">Home</span>
-      </m.button>
+      </m.a>
 
-      <m.button
-        type="button"
+      <m.a
+        href={getSolarActionHref({ kind: 'open', handler: 'openAccounts' })}
         whileHover={hoverProps}
         whileTap={tapProps}
         transition={transitionProps}
@@ -123,7 +128,7 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
       >
         <AnimatedIcon name="users" size={14} variant="hud" />
         <span className="nl-topbar-label">Accounts</span>
-      </m.button>
+      </m.a>
 
       {!user && (
         <m.button

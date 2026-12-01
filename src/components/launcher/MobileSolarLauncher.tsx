@@ -20,6 +20,7 @@ import { AnimatedIcon } from './icons/AnimatedIcon';
 import { VerseManuscriptCore } from './VerseManuscriptCore';
 import { CameraZoomController } from './cameraZoom';
 import { buildLiquidGlassStops, getOrbJewelColor } from './orbColors';
+import { getSolarActionHref, isModifiedOrAuxClick } from './solarRoutes';
 import {
   getOrbsForMobileTab,
   SOLAR_ORBS,
@@ -40,8 +41,6 @@ import {
   type Point2D,
 } from './solarGeometry';
 import {
-  createStarfield,
-  drawCosmicBackdrop,
   drawLuminousTether,
   drawSolarDisc,
   drawWhiteFlashBurst,
@@ -85,10 +84,12 @@ export function MobileSolarLauncher({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wedgeElsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const subSlicePathRefs = useRef<Array<SVGPathElement | null>>([]);
-  const subSlicePinRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const orbElsRef = useRef<Array<HTMLButtonElement | null>>([]);
+  const subSlicePinRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const orbElsRef = useRef<Array<HTMLAnchorElement | null>>([]);
   const orbPositionsRef = useRef<Point2D[]>([]);
   const cameraRef = useRef(new CameraZoomController());
+  const lastControlInteractionMsRef = useRef(0);
+  const orbTouchStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
 
   const [showAllPill, setShowAllPill] = useState(true);
   const [mountAllPill, setMountAllPill] = useState(true);
@@ -127,7 +128,6 @@ export function MobileSolarLauncher({
   const verseFocusedRef = useRef(verseFocused);
   verseFocusedRef.current = verseFocused;
 
-  const stars = useMemo(() => createStarfield(76), []);
   const disc: DiscMetrics = useMemo(
     () => computeDiscMetrics(viewportW, viewportH, true),
     [viewportW, viewportH],
@@ -195,7 +195,7 @@ export function MobileSolarLauncher({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || paused) return;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     const buffers = new CapsuleBufferManager(true);
@@ -356,7 +356,8 @@ export function MobileSolarLauncher({
       const verseFocusBlend = verseFocusBlendRef.current;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawCosmicBackdrop(ctx, viewportW, viewportH, curDisc, stars, tSec, whiteOrb);
+      ctx.clearRect(0, 0, viewportW, viewportH);
+      whiteOrb?.stampDiscHalo(ctx, curDisc.cx, curDisc.cy, curDisc.rOut, 0.28);
 
       // Luminous tethers for visible mobile satellites
       for (let i = 0; i < curOrbs.length; i++) {
@@ -442,12 +443,13 @@ export function MobileSolarLauncher({
       if (rafId) cancelAnimationFrame(rafId);
       buffers.dispose();
     };
-  }, [viewportW, viewportH, paused, stars, wedgeItemCounts, wedgeSubItemsMap]);
+  }, [viewportW, viewportH, paused, wedgeItemCounts, wedgeSubItemsMap]);
 
   // Tapping ANY wedge syncs bottom dock pill, expands colored sub-slices & reveals satellites without resetting rotation
   const handleWedgeTap = useCallback(
     (wedgeId: CapsuleId) => {
       userInteractedRef.current = true;
+      lastControlInteractionMsRef.current = performance.now();
       setShowAllPill(false);
       setFocusedOrbId(null);
 
@@ -465,12 +467,83 @@ export function MobileSolarLauncher({
     [activeWedge, triggerWhiteBurst],
   );
 
-  // Canvas direct polar tap hit-test against dynamic coupled wedge arcs
+  const handleOrbTap = useCallback(
+    (orb: SolarOrbSpec, fallbackX?: number, fallbackY?: number) => {
+      userInteractedRef.current = true;
+      lastControlInteractionMsRef.current = performance.now();
+      setFocusedOrbId(orb.id);
+      const idx = visibleOrbsRef.current.findIndex((o) => o.id === orb.id);
+      const pt = idx >= 0 ? orbPositionsRef.current[idx] : undefined;
+      onLaunch(orb.action, orb.animId, orb.warpStyle, fallbackX ?? pt?.x ?? disc.cx, fallbackY ?? pt?.y ?? disc.cy);
+    },
+    [disc.cx, disc.cy, onLaunch],
+  );
+
+  const handleMobileItemPointerDown = useCallback(
+    (orb: SolarOrbSpec, ev: React.PointerEvent) => {
+      warmLauncherAction(orb.action);
+      if (isModifiedOrAuxClick(ev)) return;
+      orbTouchStartRef.current = { id: orb.id, x: ev.clientX, y: ev.clientY };
+      lastControlInteractionMsRef.current = performance.now();
+    },
+    [],
+  );
+
+  const handleMobileItemPointerUp = useCallback(
+    (orb: SolarOrbSpec, ev: React.PointerEvent) => {
+      if (isModifiedOrAuxClick(ev)) return;
+      const start = orbTouchStartRef.current;
+      orbTouchStartRef.current = null;
+      if (start && start.id === orb.id && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= 32) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        lastControlInteractionMsRef.current = performance.now();
+        handleOrbTap(orb, ev.clientX, ev.clientY);
+      }
+    },
+    [handleOrbTap],
+  );
+
+  const handleMobileItemClick = useCallback(
+    (orb: SolarOrbSpec, ev: React.MouseEvent) => {
+      if (isModifiedOrAuxClick(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (performance.now() - lastControlInteractionMsRef.current > 350) {
+        lastControlInteractionMsRef.current = performance.now();
+        handleOrbTap(orb, ev.clientX, ev.clientY);
+      }
+    },
+    [handleOrbTap],
+  );
+
+  // Canvas direct polar tap hit-test against nearest orb first, then dynamic coupled wedge arcs
   const handleCanvasClick = useCallback(
     (ev: React.MouseEvent<HTMLCanvasElement>) => {
+      if (performance.now() - lastControlInteractionMsRef.current < 400) return;
+
       const rect = ev.currentTarget.getBoundingClientRect();
       const x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * viewportW;
       const y = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * viewportH;
+
+      const curOrbs = visibleOrbsRef.current;
+      const curPositions = orbPositionsRef.current;
+      let nearestIdx = -1;
+      let nearestDist = 48;
+      for (let i = 0; i < curOrbs.length; i++) {
+        const pt = curPositions[i];
+        if (!pt) continue;
+        const d = Math.hypot(x - pt.x, y - pt.y);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestIdx = i;
+        }
+      }
+      if (nearestIdx >= 0 && curOrbs[nearestIdx]) {
+        handleOrbTap(curOrbs[nearestIdx], ev.clientX, ev.clientY);
+        return;
+      }
+
       const dx = x - disc.cx;
       const dy = (y - disc.cy) / disc.tiltX;
       const r = Math.hypot(dx, dy);
@@ -499,12 +572,13 @@ export function MobileSolarLauncher({
         setFocusedOrbId(null);
       }
     },
-    [activeWedge, disc, handleWedgeTap, triggerWhiteBurst, viewportH, viewportW, visibleOrbs.length],
+    [activeWedge, disc, handleOrbTap, handleWedgeTap, triggerWhiteBurst, viewportH, viewportW, visibleOrbs.length],
   );
 
   const handleDockTap = useCallback(
     (tabId: MobileDockTab) => {
       userInteractedRef.current = true;
+      lastControlInteractionMsRef.current = performance.now();
       setFocusedOrbId(null);
       if (tabId !== 'all') {
         setShowAllPill(false);
@@ -522,19 +596,10 @@ export function MobileSolarLauncher({
 
   const handleOpenPoetry = useCallback(
     (originX: number, originY: number) => {
+      lastControlInteractionMsRef.current = performance.now();
       onLaunch({ kind: 'open', handler: 'openPoetry' }, 'read', 'pages', originX, originY);
     },
     [onLaunch],
-  );
-
-  const handleOrbTap = useCallback(
-    (orb: SolarOrbSpec, fallbackX?: number, fallbackY?: number) => {
-      setFocusedOrbId(orb.id);
-      const idx = visibleOrbsRef.current.findIndex((o) => o.id === orb.id);
-      const pt = idx >= 0 ? orbPositionsRef.current[idx] : undefined;
-      onLaunch(orb.action, orb.animId, orb.warpStyle, fallbackX ?? pt?.x ?? disc.cx, fallbackY ?? pt?.y ?? disc.cy);
-    },
-    [disc.cx, disc.cy, onLaunch],
   );
 
   const isCompactAll = visibleOrbs.length > 10;
@@ -586,36 +651,41 @@ export function MobileSolarLauncher({
               {activeSubItems.map((item, j) => {
                 const isFoc = focusedOrbId === item.id;
                 return (
-                  <path
+                  <a
                     key={item.id}
-                    ref={(el) => { subSlicePathRefs.current[j] = el; }}
-                    className={`nl-solar-subslice-path${isFoc ? ' is-hovered' : ''}`}
-                    fill={`url(#nl-mob-sub-rgrad-${item.id})`}
-                    fillOpacity="0.93"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      handleOrbTap(item, ev.clientX, ev.clientY);
-                    }}
-                  />
+                    href={getSolarActionHref(item.action)}
+                    aria-label={item.label}
+                    onPointerDown={(ev) => handleMobileItemPointerDown(item, ev)}
+                    onPointerUp={(ev) => handleMobileItemPointerUp(item, ev)}
+                    onPointerCancel={() => { orbTouchStartRef.current = null; }}
+                    onClick={(ev) => handleMobileItemClick(item, ev)}
+                  >
+                    <path
+                      ref={(el) => { subSlicePathRefs.current[j] = el; }}
+                      className={`nl-solar-subslice-path${isFoc ? ' is-hovered' : ''}`}
+                      fill={`url(#nl-mob-sub-rgrad-${item.id})`}
+                      fillOpacity="0.93"
+                    />
+                  </a>
                 );
               })}
             </svg>
             {activeSubItems.map((item, j) => {
               const isFoc = focusedOrbId === item.id;
               return (
-                <button
+                <a
                   key={item.id}
                   ref={(el) => { subSlicePinRefs.current[j] = el; }}
-                  type="button"
+                  href={getSolarActionHref(item.action)}
                   className={`nl-solar-subslice-pin nl-solar-subslice-pin--mobile${isFoc ? ' is-hovered' : ''}`}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    handleOrbTap(item, ev.clientX, ev.clientY);
-                  }}
+                  onPointerDown={(ev) => handleMobileItemPointerDown(item, ev)}
+                  onPointerUp={(ev) => handleMobileItemPointerUp(item, ev)}
+                  onPointerCancel={() => { orbTouchStartRef.current = null; }}
+                  onClick={(ev) => handleMobileItemClick(item, ev)}
                 >
                   <AnimatedIcon name={item.icon} size={13} variant="wedge" hovered={isFoc} />
                   <span className="nl-solar-subslice-label">{item.label}</span>
-                </button>
+                </a>
               );
             })}
           </div>
@@ -641,7 +711,9 @@ export function MobileSolarLauncher({
                   handleWedgeTap(wedge.id);
                 }}
               >
-                <AnimatedIcon name={wedge.icon} size={15} variant="wedge" hovered={isExpanded} />
+                <span className="nl-wedge-icon-badge nl-wedge-icon-badge--mobile">
+                  <AnimatedIcon name={wedge.icon} size={13} variant="wedge" hovered={isExpanded} />
+                </span>
                 <span className="nl-solar-wedge-label">{wedge.label}</span>
               </button>
             );
@@ -662,24 +734,21 @@ export function MobileSolarLauncher({
           {visibleOrbs.map((orb, idx) => {
             const isFocused = focusedOrbId === orb.id;
             return (
-              <button
+              <a
                 key={orb.id}
                 ref={(el) => {
                   orbElsRef.current[idx] = el;
                 }}
-                type="button"
+                href={getSolarActionHref(orb.action)}
                 data-orb-id={orb.id}
                 className={`mob-lum-orb-hit nl-solar-orb-btn nl-solar-orb-btn--mobile${
                   isCompactAll ? ' is-compact' : ''
                 }${isFocused ? ' is-focused' : ''}`}
                 aria-label={orb.label}
-                onPointerDown={() => {
-                  if (orb.action.kind === 'open') warmLauncherAction(orb.action);
-                }}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  handleOrbTap(orb, ev.clientX, ev.clientY);
-                }}
+                onPointerDown={(ev) => handleMobileItemPointerDown(orb, ev)}
+                onPointerUp={(ev) => handleMobileItemPointerUp(orb, ev)}
+                onPointerCancel={() => { orbTouchStartRef.current = null; }}
+                onClick={(ev) => handleMobileItemClick(orb, ev)}
               >
                 <span className="nl-solar-orb-inner">
                   <AnimatedIcon
@@ -690,7 +759,7 @@ export function MobileSolarLauncher({
                   />
                   <span className="nl-solar-orb-label">{orb.label}</span>
                 </span>
-              </button>
+              </a>
             );
           })}
         </div>
