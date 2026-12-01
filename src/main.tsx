@@ -16,6 +16,28 @@ import { initSentry } from './utils/sentry';
 import i18n, { applyDirection } from './i18n';
 import { restoreSpaRedirectFromQuery } from './utils/nlRouter';
 
+// Isolate errors thrown solely by injected browser extensions (e.g. extensions attempting
+// to overwrite a read-only window.fetch inside sandboxed preview iframes).
+if (typeof window !== 'undefined') {
+  const isBrowserExtensionOrigin = (source?: string): boolean =>
+    typeof source === 'string' && /^(chrome|moz|safari)-extension:\/\//i.test(source);
+
+  window.addEventListener(
+    'error',
+    (event: ErrorEvent) => {
+      const stack = event.error instanceof Error ? event.error.stack : undefined;
+      if (
+        isBrowserExtensionOrigin(event.filename) ||
+        (typeof stack === 'string' && /(chrome|moz|safari)-extension:\/\//i.test(stack))
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+}
+
 // Restore clean SPA path from GitHub Pages 404.html redirect (?__p=...) synchronously before React mounts
 restoreSpaRedirectFromQuery();
 

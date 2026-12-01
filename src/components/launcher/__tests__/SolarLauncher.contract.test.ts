@@ -1,9 +1,12 @@
 import fs from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { fireEvent, render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SOLAR_ORBS, SOLAR_WEDGES, getOrbsForMobileTab } from '../solarCatalog';
 import { computeDiscMetrics, projectDiscPoint, projectSafeOrbit } from '../solarGeometry';
 import { initLauncherEngines, getWhiteOrbEngine, getVerseManuscriptEngine, getCapsuleAnimation } from '../engines/engineRegistry';
 import { getAnimatedIconDef } from '../icons/iconRegistry';
+import { VerseManuscriptCore } from '../VerseManuscriptCore';
 
 const read = (filePath: string) => fs.readFileSync(filePath, 'utf8');
 
@@ -132,5 +135,44 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
 
     expect(themeSwitcher).toContain("'midnight'");
     expect(userPrefs).toContain("theme: 'midnight'");
+  });
+
+  it('mounts VerseManuscriptCore cleanly without hanging and syncs hover callbacks', () => {
+    initLauncherEngines();
+    const disc = computeDiscMetrics(1440, 900, false);
+    const onOpenPoetry = vi.fn();
+    const onHoverChange = vi.fn();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+
+    try {
+      const { container, unmount } = render(
+        createElement(VerseManuscriptCore, {
+          disc,
+          isMobile: false,
+          paused: true,
+          onOpenPoetry,
+          onHoverChange,
+        }),
+      );
+
+      const coreEl = container.querySelector('.nl-solar-manuscript-core');
+      expect(coreEl).not.toBeNull();
+
+      const sealBtn = container.querySelector('#nl-solar-verse-shuffle');
+      expect(sealBtn).not.toBeNull();
+
+      const quillHost = container.querySelector('.nl-solar-quill-host');
+      expect(quillHost?.childNodes.length).toBeGreaterThan(0);
+
+      fireEvent.pointerEnter(coreEl!);
+      expect(onHoverChange).toHaveBeenCalledWith(true);
+
+      fireEvent.pointerLeave(coreEl!);
+      expect(onHoverChange).toHaveBeenCalledWith(false);
+
+      unmount();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

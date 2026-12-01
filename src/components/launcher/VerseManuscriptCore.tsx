@@ -47,8 +47,8 @@ function mountTrustedHtmlFragment(host: HTMLElement, html: string): void {
   host.replaceChildren();
   if (typeof DOMParser === 'undefined') return;
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  while (doc.body.firstChild) {
-    host.appendChild(document.importNode(doc.body.firstChild, true));
+  for (const node of Array.from(doc.body.childNodes)) {
+    host.appendChild(document.importNode(node, true));
   }
 }
 

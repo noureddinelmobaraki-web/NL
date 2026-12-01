@@ -28,6 +28,7 @@ export function initSentry(): void {
           release: import.meta.env.VITE_APP_VERSION || 'dev',
           tracesSampleRate: 0.1,
           replaysOnErrorSampleRate: 0,
+          denyUrls: [/^chrome-extension:\/\//i, /^moz-extension:\/\//i, /^safari-extension:\/\//i],
         });
       })
       .catch(() => {});
