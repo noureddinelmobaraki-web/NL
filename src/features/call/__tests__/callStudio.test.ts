@@ -237,4 +237,242 @@ describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => 
     expect(emojiRegex.test(callPageSrc)).toBe(false);
     expect(emojiRegex.test(orbSrc)).toBe(false);
   });
+
+  it('implements post-setup key rotation, cooldowns, and accurate close-code mapping in cloudflare/worker.js', () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+    expect(workerSrc).toContain('const studioLiveKeyCooldowns = new Map()');
+    expect(workerSrc).toContain('function isLiveKeyCooledDown(');
+    expect(workerSrc).toContain('function markLiveKeyCooldown(');
+    expect(workerSrc).toContain('function isLiveQuotaOrAuthError(');
+    expect(workerSrc).toContain('isLiveSetupCompleteMessage');
+    expect(workerSrc).toContain('probeCandidateUpstream');
+    expect(workerSrc).toContain('All ${keysTried} keys exhausted');
+
+    // Extract and execute sanitizeWsCloseCode & sanitizeLiveReason directly from worker.js
+    const fnBlockMatch = workerSrc.match(
+      /function sanitizeWsCloseCode\([\s\S]*?function sanitizeLiveReason\([\s\S]*?\n\}/,
+    );
+    expect(fnBlockMatch).not.toBeNull();
+    const { sanitizeWsCloseCode, sanitizeLiveReason } = new Function(
+      `${fnBlockMatch![0]}\nreturn { sanitizeWsCloseCode, sanitizeLiveReason };`,
+    )() as {
+      sanitizeWsCloseCode: (code: number) => number;
+      sanitizeLiveReason: (reason: string) => string;
+    };
+
+    expect(sanitizeWsCloseCode(1000)).toBe(1000);
+    expect(sanitizeWsCloseCode(1011)).toBe(4011);
+    expect(sanitizeWsCloseCode(1008)).toBe(4008);
+    expect(sanitizeWsCloseCode(4029)).toBe(4029);
+    expect(sanitizeWsCloseCode(3001)).toBe(3001);
+    expect(sanitizeWsCloseCode(1006)).toBe(4000);
+    expect(sanitizeWsCloseCode(1001)).toBe(4000);
+
+    const redacted = sanitizeLiveReason(
+      'Upstream failed at ?key=AIzaSySecretTestValue1234567890&foo=bar',
+    );
+    expect(redacted).not.toContain('AIzaSySecretTestValue');
+    expect(redacted).toContain('key=[redacted]');
+
+    const longArabic = 'تم استنفاد الحصة '.repeat(25);
+    expect(new TextEncoder().encode(sanitizeLiveReason(longArabic)).length).toBeLessThanOrEqual(
+      123,
+    );
+  });
+
+  it('has no unguarded legacy singular env.GEMINI_API_KEY references outside getGeminiApiKeys', () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+    const getKeysMatch = workerSrc.match(/function getGeminiApiKeys\(env\) \{[\s\S]*?\n\}/);
+    expect(getKeysMatch).not.toBeNull();
+    const withoutGetKeys = workerSrc.replace(getKeysMatch![0], '');
+    expect(withoutGetKeys).not.toMatch(/\benv\.GEMINI_API_KEY\b/);
+  });
+});
+
+describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', () => {
+  it('falls back from extended-thinking to fast Live and retries without googleSearch on quota errors', async () => {
+    const { GeminiLiveCallClient, LIVE_QUOTA_ERROR_AR } = await import('../geminiLiveClient');
+
+    const sentSetups: Array<{ url: string; setup: Record<string, unknown> }> = [];
+    let attemptResponses: Array<{ ok: boolean; code?: number; reason?: string }> = [];
+
+    class MockWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      readyState = MockWebSocket.CONNECTING;
+      url: string;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((ev: { code: number; reason: string }) => void) | null = null;
+
+      constructor(url: string) {
+        this.url = url;
+        queueMicrotask(() => {
+          this.readyState = MockWebSocket.OPEN;
+          this.onopen?.();
+        });
+      }
+
+      send(raw: string) {
+        const parsed = JSON.parse(raw) as { setup?: Record<string, unknown> };
+        if (parsed.setup) {
+          sentSetups.push({ url: this.url, setup: parsed.setup });
+          const next = attemptResponses.shift() ?? { ok: false, code: 4029, reason: 'quota' };
+          queueMicrotask(() => {
+            if (next.ok) {
+              this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) });
+            } else {
+              this.readyState = MockWebSocket.CLOSED;
+              this.onclose?.({
+                code: next.code ?? 4029,
+                reason: next.reason ?? 'All 5 keys exhausted: You exceeded your current quota',
+              });
+            }
+          });
+        }
+      }
+
+      close() {
+        this.readyState = MockWebSocket.CLOSED;
+      }
+    }
+
+    const origWs = globalThis.WebSocket;
+    const origFetch = globalThis.fetch;
+    const origAudioCtx = globalThis.AudioContext;
+    const origMediaDevices = navigator.mediaDevices;
+
+    class MockAudioContext {
+      sampleRate = 16000;
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = async () => {};
+      close = async () => {};
+      createMediaStreamSource = () => ({ connect: () => {}, disconnect: () => {} });
+      createAnalyser = () => ({
+        fftSize: 256,
+        frequencyBinCount: 128,
+        smoothingTimeConstant: 0.75,
+        connect: () => {},
+        disconnect: () => {},
+        getByteTimeDomainData: () => {},
+        getByteFrequencyData: () => {},
+      });
+      createScriptProcessor = () => ({
+        connect: () => {},
+        disconnect: () => {},
+        onaudioprocess: null,
+      });
+      createGain = () => ({
+        gain: { value: 0 },
+        connect: () => {},
+        disconnect: () => {},
+      });
+    }
+
+    try {
+      globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+      globalThis.AudioContext = MockAudioContext as unknown as typeof AudioContext;
+      globalThis.fetch = (async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            wsUrl: 'wss://generativelanguage.googleapis.com/ws/direct-test',
+            relayWsUrl: 'wss://worker.example/studio/live/ws',
+          }),
+        }) as Response) as typeof fetch;
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => ({
+            getAudioTracks: () => [{ enabled: true, stop: () => {} }],
+            getTracks: () => [{ enabled: true, stop: () => {} }],
+          }),
+        },
+      });
+
+      // Case 1: extended-thinking fails direct + relay, succeeds on fast Live fallback without googleSearch
+      sentSetups.length = 0;
+      attemptResponses = [
+        { ok: false, code: 1011, reason: 'You exceeded your current quota' }, // direct extended-thinking
+        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' }, // relay extended-thinking
+        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' }, // relay fast + googleSearch
+        { ok: true }, // relay fast without googleSearch
+      ];
+
+      const phases: string[] = [];
+      const errors: string[] = [];
+      const client1 = new GeminiLiveCallClient(
+        {
+          model: 'gemini-3.8-live-extended-thinking',
+          thinkingLevel: 'HIGH',
+          googleSearch: true,
+          voiceName: 'Zephyr',
+          showCaptions: false,
+        },
+        {
+          onPhaseChange: (p) => phases.push(p),
+          onError: (e) => errors.push(e),
+        },
+      );
+
+      await client1.start();
+      expect(errors).toEqual([]);
+      expect(phases).toContain('listening');
+      expect(sentSetups).toHaveLength(4);
+      expect(sentSetups[0].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
+      expect(sentSetups[1].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
+      expect(sentSetups[2].setup.model).toBe('models/gemini-3.8-live');
+      expect(sentSetups[2].setup.tools).toEqual([{ googleSearch: {} }]);
+      expect(sentSetups[3].setup.model).toBe('models/gemini-3.8-live');
+      expect(sentSetups[3].setup.tools).toBeUndefined();
+      await client1.stop();
+
+      // Case 2: All attempts exhaust quota -> surfaces specific Arabic quota message
+      sentSetups.length = 0;
+      attemptResponses = [
+        { ok: false, code: 1011, reason: 'You exceeded your current quota' },
+        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' },
+        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' },
+      ];
+
+      const quotaErrors: string[] = [];
+      const diagnostics: Array<{ stage: string; code?: number; reason?: string } | null> = [];
+      const client2 = new GeminiLiveCallClient(
+        {
+          model: 'gemini-3.8-live',
+          thinkingLevel: 'MEDIUM',
+          googleSearch: true,
+          voiceName: 'Zephyr',
+          showCaptions: false,
+        },
+        {
+          onError: (e) => quotaErrors.push(e),
+          onDiagnostic: (d) => diagnostics.push(d),
+        },
+      );
+
+      await client2.start();
+      expect(quotaErrors).toEqual([LIVE_QUOTA_ERROR_AR]);
+      const finalDiag = diagnostics[diagnostics.length - 1];
+      expect(finalDiag?.stage).toBe('relay');
+      expect(finalDiag?.code).toBe(4029);
+      expect(finalDiag?.reason).toContain('All 5 keys exhausted');
+    } finally {
+      globalThis.WebSocket = origWs;
+      globalThis.fetch = origFetch;
+      globalThis.AudioContext = origAudioCtx;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: origMediaDevices,
+      });
+    }
+  });
 });

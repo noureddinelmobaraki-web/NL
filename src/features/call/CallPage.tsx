@@ -448,7 +448,7 @@ export function CallPage({ onClose }: CallPageProps) {
 
         <p
           aria-live="polite"
-          className={`mt-2 text-xs tracking-wide transition-colors duration-300 text-center ${
+          className={`mt-2 max-w-sm text-xs tracking-wide transition-colors duration-300 text-center ${
             phase === 'error' ? 'text-red-600' : 'text-neutral-400'
           }`}
         >
@@ -458,7 +458,7 @@ export function CallPage({ onClose }: CallPageProps) {
         {phase === 'error' && isAdminUser && diagnostic && (
           <p
             dir="ltr"
-            className="mt-1 max-w-xs truncate font-mono text-[10px] text-neutral-400 text-center select-text"
+            className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-neutral-400 text-center select-text"
           >
             {`[${diagnostic.stage}] code=${diagnostic.code ?? 'n/a'}${diagnostic.reason ? ` · ${diagnostic.reason}` : ''}`}
           </p>

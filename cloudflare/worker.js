@@ -9502,7 +9502,7 @@ export async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
   }
 
   // Tier 3 Pointer: On-Demand AI Portrait URL v2 + Fast R2 head(r2Key) check (~15ms)
-  const hasAiEngine = Boolean(env && (env.AI || env.GEMINI_API_KEY));
+  const hasAiEngine = Boolean(env && (env.AI || getGeminiApiKeys(env).length > 0));
   const hasPortraitsBucket = Boolean(env && env.PORTRAITS_BUCKET && typeof env.PORTRAITS_BUCKET.head === "function");
   let aiPortraitUrl = null;
   let aiPortraitCached = false;
@@ -9863,41 +9863,55 @@ async function generatePortraitWithWorkersAi(env, prompt) {
 }
 
 async function generatePortraitWithGemini(env, prompt) {
-  if (!env || !env.GEMINI_API_KEY) return null;
-  const geminiRes = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": env.GEMINI_API_KEY,
-    },
-    body: JSON.stringify({
-      model: "gemini-3.1-flash-lite-image",
-      input: prompt,
-      store: false,
-      generation_config: { thinking_level: "minimal" },
-      response_format: {
-        type: "image",
-        mime_type: "image/jpeg",
-        aspect_ratio: "3:4",
-        image_size: "1K",
-      },
-    }),
-  });
-  if (!geminiRes.ok) return null;
-  const data = await geminiRes.json();
+  const geminiKeys = getGeminiApiKeys(env);
+  if (geminiKeys.length === 0) return null;
 
-  if (data?.output_image && typeof data.output_image.data === "string") {
-    return decodeBase64ToBytes(data.output_image.data);
-  }
-
-  const steps = Array.isArray(data?.steps) ? data.steps : [];
-  for (let i = steps.length - 1; i >= 0; i -= 1) {
-    const step = steps[i];
-    if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
-    for (const block of step.content) {
-      if (block?.type === "image" && typeof block.data === "string" && block.data.length > 100) {
-        return decodeBase64ToBytes(block.data);
+  for (const apiKey of geminiKeys) {
+    try {
+      const geminiRes = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          model: "gemini-3.1-flash-lite-image",
+          input: prompt,
+          store: false,
+          generation_config: { thinking_level: "minimal" },
+          response_format: {
+            type: "image",
+            mime_type: "image/jpeg",
+            aspect_ratio: "3:4",
+            image_size: "1K",
+          },
+        }),
+      });
+      if (!geminiRes.ok) {
+        const status = geminiRes.status;
+        if (status === 429 || status === 401 || status === 403 || status >= 500) {
+          continue;
+        }
+        return null;
       }
+      const data = await geminiRes.json();
+
+      if (data?.output_image && typeof data.output_image.data === "string") {
+        return decodeBase64ToBytes(data.output_image.data);
+      }
+
+      const steps = Array.isArray(data?.steps) ? data.steps : [];
+      for (let i = steps.length - 1; i >= 0; i -= 1) {
+        const step = steps[i];
+        if (step?.type !== "model_output" || !Array.isArray(step.content)) continue;
+        for (const block of step.content) {
+          if (block?.type === "image" && typeof block.data === "string" && block.data.length > 100) {
+            return decodeBase64ToBytes(block.data);
+          }
+        }
+      }
+    } catch {
+      continue;
     }
   }
   return null;
@@ -9985,11 +9999,12 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
     variantSalt,
   );
   const preferGemini = Boolean(env && env.PREFER_GEMINI_PORTRAITS === "true");
+  const hasGeminiPortraitKey = getGeminiApiKeys(env).length > 0;
 
   let bytes = null;
   let engineUsed = "none";
 
-  if (preferGemini && env && env.GEMINI_API_KEY) {
+  if (preferGemini && hasGeminiPortraitKey) {
     try {
       bytes = await generatePortraitWithGemini(env, prompt);
       if (bytes && bytes.byteLength > 2000) engineUsed = "gemini-3.1-flash-lite-image";
@@ -10007,7 +10022,7 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
     }
   }
 
-  if ((!bytes || bytes.byteLength <= 2000) && !preferGemini && env && env.GEMINI_API_KEY) {
+  if ((!bytes || bytes.byteLength <= 2000) && !preferGemini && hasGeminiPortraitKey) {
     try {
       bytes = await generatePortraitWithGemini(env, prompt);
       if (bytes && bytes.byteLength > 2000) engineUsed = "gemini-3.1-flash-lite-image";
@@ -17086,17 +17101,123 @@ const LIVE_ALLOWED_MODELS = new Set([
   "gemini-3.8-live-extended-thinking",
 ]);
 let studioLiveKeyCursor = 0;
+const studioLiveKeyCooldowns = new Map(); // apiKey -> readyAtMs
+const LIVE_QUOTA_COOLDOWN_MS = 90_000;
+const LIVE_AUTH_COOLDOWN_MS = 300_000;
+const LIVE_CLIENT_SETUP_WAIT_MS = 8000;
+const LIVE_UPSTREAM_SETUP_WAIT_MS = 5000;
+const LIVE_MAX_QUEUED_CLIENT_FRAMES = 32;
+
+function isLiveKeyCooledDown(key, nowMs = Date.now()) {
+  if (!key) return false;
+  const readyAt = studioLiveKeyCooldowns.get(key);
+  if (!readyAt) return false;
+  if (readyAt <= nowMs) {
+    studioLiveKeyCooldowns.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markLiveKeyCooldown(key, durationMs = LIVE_QUOTA_COOLDOWN_MS) {
+  if (!key) return;
+  const ms = Math.max(1000, Number(durationMs) || LIVE_QUOTA_COOLDOWN_MS);
+  const nextReadyAt = Date.now() + ms;
+  const prevReadyAt = studioLiveKeyCooldowns.get(key) || 0;
+  if (nextReadyAt > prevReadyAt) {
+    studioLiveKeyCooldowns.set(key, nextReadyAt);
+  }
+}
+
+function isLiveQuotaOrAuthError(code, reason) {
+  const n = Number(code);
+  if (n === 1011 || n === 1008 || n === 4011 || n === 4008 || n === 4029) return true;
+  if (n === 429 || n === 401 || n === 403) return true;
+  return /quota|exceeded|resource_exhausted|rate.?limit|429|denied|api.?key|permission|billing/i.test(
+    String(reason || ""),
+  );
+}
+
+function isLiveQuotaOnlyError(code, reason) {
+  const n = Number(code);
+  if (n === 1011 || n === 4011 || n === 4029 || n === 429) return true;
+  return /quota|exceeded|resource_exhausted|rate.?limit|429/i.test(String(reason || ""));
+}
+
+function getLiveCooldownDurationMs(code, reason) {
+  const n = Number(code);
+  const text = String(reason || "");
+  if (
+    n === 401 ||
+    n === 403 ||
+    n === 1008 ||
+    n === 4008 ||
+    /denied|api.?key|permission|unauthorized/i.test(text)
+  ) {
+    return LIVE_AUTH_COOLDOWN_MS;
+  }
+  return LIVE_QUOTA_COOLDOWN_MS;
+}
+
+function orderLiveKeysWithCooldown(keys, startIdx, nowMs = Date.now()) {
+  const ready = [];
+  const cooled = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[(startIdx + i) % keys.length];
+    if (isLiveKeyCooledDown(key, nowMs)) {
+      cooled.push(key);
+    } else {
+      ready.push(key);
+    }
+  }
+  return ready.concat(cooled);
+}
 
 function sanitizeWsCloseCode(code) {
   const n = Number(code);
   if (n === 1000 || (n >= 3000 && n <= 4999)) return n;
-  return 1000;
+  if (n === 1008) return 4008;
+  if (n === 1011) return 4011;
+  return 4000;
+}
+
+function truncateUtf8Safe(input, maxBytes) {
+  const str = String(input || "");
+  const encoder = new TextEncoder();
+  if (encoder.encode(str).length <= maxBytes) return str;
+  let out = "";
+  let used = 0;
+  for (const ch of str) {
+    const chBytes = encoder.encode(ch).length;
+    if (used + chBytes > maxBytes) break;
+    out += ch;
+    used += chBytes;
+  }
+  return out;
 }
 
 function sanitizeLiveReason(reason) {
-  return String(reason || "closed")
+  const cleaned = String(reason || "closed")
     .replace(/key=[^&\s]+/gi, "key=[redacted]")
-    .slice(0, 120);
+    .replace(/access_token=[^&\s]+/gi, "access_token=[redacted]")
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]");
+  return truncateUtf8Safe(cleaned, 123);
+}
+
+function decodeWsMessageText(data) {
+  if (typeof data === "string") return data;
+  if (data instanceof ArrayBuffer) {
+    return new TextDecoder().decode(new Uint8Array(data));
+  }
+  if (ArrayBuffer.isView(data)) {
+    return new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  }
+  return "";
+}
+
+function isLiveSetupCompleteMessage(data) {
+  const text = decodeWsMessageText(data);
+  return text.includes('"setupComplete"');
 }
 
 async function handleStudioLiveToken(request, env, reqUrl) {
@@ -17126,12 +17247,13 @@ async function handleStudioLiveToken(request, env, reqUrl) {
   const newSessionExpireTime = new Date(nowMs + 2 * 60 * 1000).toISOString();
   const startIdx = studioLiveKeyCursor % keys.length;
   studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
+  const orderedKeys = orderLiveKeysWithCooldown(keys, startIdx, nowMs);
 
   let lastStatus = 502;
   let lastError = "ephemeral_token_failed";
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
-    const apiKey = keys[(startIdx + attempt) % keys.length];
+  for (let attempt = 0; attempt < orderedKeys.length; attempt++) {
+    const apiKey = orderedKeys[attempt];
     try {
       const upstream = await fetchWithHeaderTimeout(
         "https://generativelanguage.googleapis.com/v1alpha/auth_tokens",
@@ -17178,7 +17300,16 @@ async function handleStudioLiveToken(request, env, reqUrl) {
         lastError = `HTTP ${lastStatus}`;
       }
 
-      if (lastStatus === 429 || lastStatus >= 500 || lastStatus === 401 || lastStatus === 403) {
+      if (
+        lastStatus === 429 ||
+        lastStatus === 401 ||
+        lastStatus === 403 ||
+        isLiveQuotaOrAuthError(lastStatus, lastError)
+      ) {
+        markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(lastStatus, lastError));
+        continue;
+      }
+      if (lastStatus >= 500) {
         continue;
       }
       break;
@@ -17214,83 +17345,91 @@ async function handleStudioLiveWsRelay(request, env) {
 
   const startIdx = studioLiveKeyCursor % keys.length;
   studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
-
-  let upstreamWs = null;
-  let lastStatus = 502;
+  const candidateKeys = orderLiveKeysWithCooldown(keys, startIdx, Date.now());
   const liveApiVersions = ["v1alpha", "v1beta"];
 
-  for (let attempt = 0; attempt < keys.length && !upstreamWs; attempt++) {
-    const apiKey = keys[(startIdx + attempt) % keys.length];
-    for (const apiVersion of liveApiVersions) {
-      try {
-        const upstreamUrl =
-          `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent?key=` +
-          encodeURIComponent(apiKey);
-        const upstreamRes = await fetch(upstreamUrl, {
-          headers: {
-            Upgrade: "websocket",
-          },
-        });
-        if (upstreamRes && upstreamRes.webSocket) {
-          upstreamWs = upstreamRes.webSocket;
-          break;
-        }
-        lastStatus = upstreamRes ? upstreamRes.status : 502;
-        try {
-          await upstreamRes?.body?.cancel();
-        } catch {}
-        // On auth/quota failure, rotate directly to next API key
-        if (lastStatus === 401 || lastStatus === 403 || lastStatus === 429) {
-          break;
-        }
-      } catch {
-        continue;
-      }
-    }
-  }
-
-  if (!upstreamWs) {
-    return jsonResponse(
-      { ok: false, error: "live_ws_upstream_failed", upstreamStatus: lastStatus },
-      502,
-      0,
-    );
-  }
-
   const [client, server] = Object.values(new WebSocketPair());
-
-  upstreamWs.accept();
   server.accept();
 
   let closed = false;
+  let activeUpstream = null;
+  let probingUpstream = null;
+  let sessionBound = false;
+  let setupPayload = null;
+  let hasSetupPayload = false;
+  let resolveSetupWait = null;
+  const queuedClientFrames = [];
+
   const closeBoth = (code = 1000, reason = "closed") => {
     if (closed) return;
     closed = true;
     const safeCode = sanitizeWsCloseCode(code);
     const safeReason = sanitizeLiveReason(reason);
-    try {
-      upstreamWs.close(safeCode, safeReason);
-    } catch {}
+    const up = activeUpstream;
+    activeUpstream = null;
+    if (up) {
+      try {
+        up.close(safeCode, safeReason);
+      } catch {}
+    }
+    const probing = probingUpstream;
+    probingUpstream = null;
+    if (probing && probing !== up) {
+      try {
+        probing.close(1000, "client_closed");
+      } catch {}
+    }
     try {
       server.close(safeCode, safeReason);
     } catch {}
+    if (resolveSetupWait) {
+      const done = resolveSetupWait;
+      resolveSetupWait = null;
+      done(false);
+    }
   };
+
+  const setupWaitPromise = new Promise((resolve) => {
+    let waitTimer = setTimeout(() => {
+      waitTimer = null;
+      if (resolveSetupWait) {
+        const done = resolveSetupWait;
+        resolveSetupWait = null;
+        done(false);
+      }
+    }, LIVE_CLIENT_SETUP_WAIT_MS);
+
+    resolveSetupWait = (gotSetup) => {
+      if (waitTimer !== null) {
+        clearTimeout(waitTimer);
+        waitTimer = null;
+      }
+      resolve(gotSetup);
+    };
+  });
 
   server.addEventListener("message", (ev) => {
     if (closed) return;
+    if (!hasSetupPayload) {
+      hasSetupPayload = true;
+      setupPayload = ev.data;
+      if (resolveSetupWait) {
+        const done = resolveSetupWait;
+        resolveSetupWait = null;
+        done(true);
+      }
+      return;
+    }
+    if (!sessionBound || !activeUpstream) {
+      if (queuedClientFrames.length < LIVE_MAX_QUEUED_CLIENT_FRAMES) {
+        queuedClientFrames.push(ev.data);
+      }
+      return;
+    }
     try {
-      upstreamWs.send(ev.data);
+      activeUpstream.send(ev.data);
     } catch {
       closeBoth(1011, "upstream_send_failed");
-    }
-  });
-
-  upstreamWs.addEventListener("message", (ev) => {
-    if (closed) return;
-    try {
-      server.send(ev.data);
-    } catch {
-      closeBoth(1011, "client_send_failed");
     }
   });
 
@@ -17298,16 +17437,251 @@ async function handleStudioLiveWsRelay(request, env) {
     closeBoth(ev?.code, ev?.reason || "client_closed");
   });
 
-  upstreamWs.addEventListener("close", (ev) => {
-    closeBoth(ev?.code, ev?.reason || "upstream_closed");
-  });
-
   server.addEventListener("error", () => {
     closeBoth(1011, "client_ws_error");
   });
 
-  upstreamWs.addEventListener("error", () => {
-    closeBoth(1011, "upstream_ws_error");
+  const probeCandidateUpstream = (candidateWs) =>
+    new Promise((resolve) => {
+      let settled = false;
+      let mode = "probing";
+      let errorGraceTimer = null;
+      const bufferedUpstreamFrames = [];
+      probingUpstream = candidateWs;
+
+      let probeTimer = setTimeout(() => {
+        probeTimer = null;
+        finishProbe({ ok: false, code: 1011, reason: "upstream_setup_timeout" });
+      }, LIVE_UPSTREAM_SETUP_WAIT_MS);
+
+      const clearTimers = () => {
+        if (probeTimer !== null) {
+          clearTimeout(probeTimer);
+          probeTimer = null;
+        }
+        if (errorGraceTimer !== null) {
+          clearTimeout(errorGraceTimer);
+          errorGraceTimer = null;
+        }
+      };
+
+      const finishProbe = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimers();
+        if (probingUpstream === candidateWs) {
+          probingUpstream = null;
+        }
+        if (!result.ok) {
+          mode = "failed";
+          try {
+            candidateWs.close(1000, "rotate");
+          } catch {}
+        }
+        resolve(result);
+      };
+
+      candidateWs.addEventListener("message", (ev) => {
+        if (closed || mode === "failed") return;
+        if (mode === "forwarding") {
+          try {
+            server.send(ev.data);
+          } catch {
+            closeBoth(1011, "client_send_failed");
+          }
+          return;
+        }
+
+        if (isLiveSetupCompleteMessage(ev.data)) {
+          mode = "forwarding";
+          activeUpstream = candidateWs;
+          sessionBound = true;
+          clearTimers();
+          try {
+            for (const buffered of bufferedUpstreamFrames) {
+              server.send(buffered);
+            }
+            bufferedUpstreamFrames.length = 0;
+            server.send(ev.data);
+          } catch {
+            closeBoth(1011, "client_send_failed");
+            finishProbe({ ok: false, code: 1011, reason: "client_send_failed" });
+            return;
+          }
+          while (queuedClientFrames.length > 0 && !closed) {
+            const frame = queuedClientFrames.shift();
+            try {
+              candidateWs.send(frame);
+            } catch {
+              closeBoth(1011, "upstream_send_failed");
+              break;
+            }
+          }
+          finishProbe({ ok: true });
+          return;
+        }
+
+        if (bufferedUpstreamFrames.length < 8) {
+          bufferedUpstreamFrames.push(ev.data);
+        }
+      });
+
+      candidateWs.addEventListener("close", (ev) => {
+        if (mode === "forwarding") {
+          closeBoth(ev?.code, ev?.reason || "upstream_closed");
+          return;
+        }
+        finishProbe({
+          ok: false,
+          code: typeof ev?.code === "number" ? ev.code : 1006,
+          reason: (ev?.reason || "").trim() || "upstream_closed",
+        });
+      });
+
+      candidateWs.addEventListener("error", () => {
+        if (mode === "forwarding") {
+          closeBoth(1011, "upstream_ws_error");
+          return;
+        }
+        if (!settled && errorGraceTimer === null) {
+          errorGraceTimer = setTimeout(() => {
+            errorGraceTimer = null;
+            finishProbe({ ok: false, code: 1011, reason: "upstream_ws_error" });
+          }, 120);
+        }
+      });
+
+      try {
+        candidateWs.send(setupPayload);
+      } catch {
+        finishProbe({ ok: false, code: 1011, reason: "upstream_setup_send_failed" });
+      }
+    });
+
+  const orchestrateRelay = async () => {
+    const gotSetup = await setupWaitPromise;
+    if (closed) return;
+    if (!gotSetup || !hasSetupPayload) {
+      closeBoth(4000, "client_setup_timeout");
+      return;
+    }
+
+    let keysTried = 0;
+    let quotaExhaustedCount = 0;
+    let lastCloseCode = 4000;
+    let lastCloseReason = "live_ws_upstream_failed";
+
+    for (let attempt = 0; attempt < candidateKeys.length && !closed; attempt++) {
+      const apiKey = candidateKeys[attempt];
+      keysTried += 1;
+
+      let candidateWs = null;
+      let upgradeFailedWithQuotaOrAuth = false;
+
+      for (const apiVersion of liveApiVersions) {
+        if (closed) break;
+        try {
+          const upstreamUrl =
+            `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent?key=` +
+            encodeURIComponent(apiKey);
+          const upstreamRes = await fetch(upstreamUrl, {
+            headers: {
+              Upgrade: "websocket",
+            },
+          });
+          if (upstreamRes && upstreamRes.webSocket) {
+            candidateWs = upstreamRes.webSocket;
+            break;
+          }
+          const httpStatus = upstreamRes ? upstreamRes.status : 502;
+          let errSnippet = `HTTP ${httpStatus}`;
+          try {
+            const rawErr = await upstreamRes?.text();
+            if (rawErr && rawErr.trim()) {
+              errSnippet = sanitizeErrorSnippet(rawErr) || errSnippet;
+            }
+          } catch {}
+          lastCloseCode =
+            httpStatus === 429
+              ? 4029
+              : httpStatus === 401 || httpStatus === 403
+                ? 4008
+                : 4011;
+          lastCloseReason = errSnippet;
+          if (
+            httpStatus === 401 ||
+            httpStatus === 403 ||
+            httpStatus === 429 ||
+            isLiveQuotaOrAuthError(httpStatus, errSnippet)
+          ) {
+            upgradeFailedWithQuotaOrAuth = true;
+            markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(httpStatus, errSnippet));
+            if (isLiveQuotaOnlyError(httpStatus, errSnippet)) {
+              quotaExhaustedCount += 1;
+            }
+            break;
+          }
+        } catch (err) {
+          lastCloseCode = 4011;
+          lastCloseReason = sanitizeErrorSnippet(String((err && err.message) || err)) || "upstream_fetch_failed";
+          continue;
+        }
+      }
+
+      if (closed) {
+        if (candidateWs) {
+          try {
+            candidateWs.accept();
+            candidateWs.close(1000, "client_closed");
+          } catch {}
+        }
+        return;
+      }
+
+      if (!candidateWs) {
+        if (upgradeFailedWithQuotaOrAuth) {
+          continue;
+        }
+        continue;
+      }
+
+      candidateWs.accept();
+      const probeResult = await probeCandidateUpstream(candidateWs);
+      if (closed) return;
+      if (probeResult.ok) {
+        return;
+      }
+
+      lastCloseCode = typeof probeResult.code === "number" ? probeResult.code : 4000;
+      lastCloseReason = probeResult.reason || "upstream_closed";
+
+      if (isLiveQuotaOrAuthError(lastCloseCode, lastCloseReason)) {
+        markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(lastCloseCode, lastCloseReason));
+        if (isLiveQuotaOnlyError(lastCloseCode, lastCloseReason)) {
+          quotaExhaustedCount += 1;
+        }
+        continue;
+      }
+
+      if (lastCloseCode === 1007) {
+        break;
+      }
+    }
+
+    if (!closed && !sessionBound) {
+      const allQuota = keysTried > 0 && quotaExhaustedCount === keysTried;
+      const finalCode = allQuota ? 4029 : sanitizeWsCloseCode(lastCloseCode);
+      const finalReason = allQuota
+        ? `All ${keysTried} keys exhausted: ${lastCloseReason}`
+        : keysTried > 1
+          ? `Tried ${keysTried} keys: ${lastCloseReason}`
+          : lastCloseReason;
+      closeBoth(finalCode, finalReason);
+    }
+  };
+
+  void orchestrateRelay().catch((err) => {
+    closeBoth(4011, String((err && err.message) || "relay_internal_error"));
   });
 
   return new Response(null, {

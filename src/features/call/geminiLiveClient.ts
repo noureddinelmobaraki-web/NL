@@ -82,7 +82,44 @@ interface LiveServerMessagePayload {
 }
 
 const DIRECT_SETUP_TIMEOUT_MS = 6000;
-const RELAY_SETUP_TIMEOUT_MS = 10000;
+const RELAY_SETUP_TIMEOUT_MS = 15000;
+
+export const LIVE_QUOTA_ERROR_AR =
+  'تم استنفاد حصة مكالمات Gemini Live الحالية لجميع المفاتيح. يرجى المحاولة لاحقاً أو ربط مشروع بمفاتيح مستقلة.';
+
+export function isLiveQuotaDiagnostic(diagnostic?: LiveConnectionDiagnostic | null): boolean {
+  if (!diagnostic) return false;
+  if (
+    diagnostic.code === 4011 ||
+    diagnostic.code === 4029 ||
+    diagnostic.code === 1011 ||
+    diagnostic.code === 429
+  ) {
+    return true;
+  }
+  return /quota|exceeded|resource_exhausted|rate.?limit|429|exhausted/i.test(
+    diagnostic.reason || '',
+  );
+}
+
+export function isLiveQuotaOrAccessDiagnostic(
+  diagnostic?: LiveConnectionDiagnostic | null,
+): boolean {
+  if (isLiveQuotaDiagnostic(diagnostic)) return true;
+  if (!diagnostic) return false;
+  if (
+    diagnostic.code === 1008 ||
+    diagnostic.code === 4008 ||
+    diagnostic.code === 1007 ||
+    diagnostic.code === 401 ||
+    diagnostic.code === 403
+  ) {
+    return true;
+  }
+  return /denied|permission|unsupported|not.?found|model|invalid|billing|api.?key/i.test(
+    diagnostic.reason || '',
+  );
+}
 
 function getWorkerRelayWsUrl(): string {
   const base = WORKER_STUDIO_BASE.replace(/\/+$/, '');
@@ -401,7 +438,8 @@ export class GeminiLiveCallClient {
 
   private async openWebSocketWithFallback(): Promise<void> {
     this.callbacks.onDiagnostic?.(null);
-    const endpoints = await resolveLiveWebSocketEndpoints(this.settings.model);
+    let attemptSettings: CallSettings = { ...this.settings };
+    const endpoints = await resolveLiveWebSocketEndpoints(attemptSettings.model);
     let lastDiagnostic: LiveConnectionDiagnostic | undefined = endpoints.tokenDiagnostic;
 
     // Stage 1: Try direct Ephemeral Token WebSocket with a 6-second setupComplete handshake timeout
@@ -410,6 +448,7 @@ export class GeminiLiveCallClient {
         endpoints.directWsUrl,
         'direct',
         DIRECT_SETUP_TIMEOUT_MS,
+        attemptSettings,
       );
       if (directAttempt.ok || this.intentionalClose) {
         return;
@@ -425,6 +464,7 @@ export class GeminiLiveCallClient {
         endpoints.relayWsUrl,
         'relay',
         RELAY_SETUP_TIMEOUT_MS,
+        attemptSettings,
       );
       if (relayAttempt.ok || this.intentionalClose) {
         return;
@@ -434,10 +474,61 @@ export class GeminiLiveCallClient {
       }
     }
 
-    if (!this.intentionalClose) {
-      this.callbacks.onDiagnostic?.(
-        lastDiagnostic ?? { stage: 'relay', reason: 'handshake_failed' },
+    // Stage 3: Graceful model fallback (extended-thinking -> fast Live) without mutating saved settings
+    if (
+      !this.intentionalClose &&
+      attemptSettings.model === 'gemini-3.8-live-extended-thinking' &&
+      isLiveQuotaOrAccessDiagnostic(lastDiagnostic)
+    ) {
+      attemptSettings = { ...attemptSettings, model: 'gemini-3.8-live' };
+      const fastModelAttempt = await this.connectSocket(
+        endpoints.relayWsUrl,
+        'relay',
+        RELAY_SETUP_TIMEOUT_MS,
+        attemptSettings,
       );
+      if (fastModelAttempt.ok || this.intentionalClose) {
+        return;
+      }
+      if (fastModelAttempt.diagnostic) {
+        lastDiagnostic = fastModelAttempt.diagnostic;
+      }
+    }
+
+    // Stage 4: Graceful Search Grounding fallback (retry once without googleSearch tool on quota errors)
+    if (
+      !this.intentionalClose &&
+      attemptSettings.googleSearch &&
+      isLiveQuotaDiagnostic(lastDiagnostic)
+    ) {
+      attemptSettings = { ...attemptSettings, googleSearch: false };
+      const noSearchAttempt = await this.connectSocket(
+        endpoints.relayWsUrl,
+        'relay',
+        RELAY_SETUP_TIMEOUT_MS,
+        attemptSettings,
+      );
+      if (noSearchAttempt.ok || this.intentionalClose) {
+        return;
+      }
+      if (noSearchAttempt.diagnostic) {
+        lastDiagnostic = noSearchAttempt.diagnostic;
+      }
+    }
+
+    if (!this.intentionalClose) {
+      const finalDiagnostic: LiveConnectionDiagnostic = lastDiagnostic ?? {
+        stage: 'relay',
+        reason: 'handshake_failed',
+      };
+      this.callbacks.onDiagnostic?.(finalDiagnostic);
+      if (
+        finalDiagnostic.code === 4011 ||
+        finalDiagnostic.code === 4029 ||
+        /quota|exceeded|resource_exhausted/i.test(finalDiagnostic.reason || '')
+      ) {
+        throw new Error(LIVE_QUOTA_ERROR_AR);
+      }
       throw new Error('تعذّر الاتصال بخدمة المكالمات حالياً.');
     }
   }
@@ -446,13 +537,19 @@ export class GeminiLiveCallClient {
     wsUrl: string,
     stage: 'direct' | 'relay',
     setupTimeoutMs: number,
+    attemptSettings: CallSettings,
   ): Promise<{ ok: boolean; diagnostic?: LiveConnectionDiagnostic }> {
     return new Promise((resolve) => {
       let settled = false;
       let errorGraceTimer: number | null = null;
+      let setupTimeout: number | null = null;
       const finish = (ok: boolean, diagnostic?: LiveConnectionDiagnostic) => {
         if (settled) return;
         settled = true;
+        if (setupTimeout !== null) {
+          window.clearTimeout(setupTimeout);
+          setupTimeout = null;
+        }
         if (errorGraceTimer !== null) {
           window.clearTimeout(errorGraceTimer);
           errorGraceTimer = null;
@@ -474,7 +571,8 @@ export class GeminiLiveCallClient {
       this.ws = ws;
       this.setupComplete = false;
 
-      const setupTimeout = window.setTimeout(() => {
+      setupTimeout = window.setTimeout(() => {
+        setupTimeout = null;
         if (!this.setupComplete) {
           try {
             ws.close(1000, 'setup_timeout');
@@ -485,16 +583,15 @@ export class GeminiLiveCallClient {
 
       ws.onopen = () => {
         const payload = buildLiveSetupPayload({
-          model: this.settings.model,
-          thinkingLevel: this.settings.thinkingLevel,
-          googleSearch: this.settings.googleSearch,
-          voiceName: this.settings.voiceName,
+          model: attemptSettings.model,
+          thinkingLevel: attemptSettings.thinkingLevel,
+          googleSearch: attemptSettings.googleSearch,
+          voiceName: attemptSettings.voiceName,
           resumeHandle: this.resumeHandle,
         });
         try {
           ws.send(JSON.stringify(payload));
         } catch {
-          window.clearTimeout(setupTimeout);
           finish(false, { stage, reason: 'setup_send_failed' });
         }
       };
@@ -519,7 +616,10 @@ export class GeminiLiveCallClient {
 
         if (msg.setupComplete && !this.setupComplete) {
           this.setupComplete = true;
-          window.clearTimeout(setupTimeout);
+          if (setupTimeout !== null) {
+            window.clearTimeout(setupTimeout);
+            setupTimeout = null;
+          }
           this.setPhase('listening');
           finish(true);
         }
@@ -617,14 +717,20 @@ export class GeminiLiveCallClient {
         if (!this.setupComplete && errorGraceTimer === null) {
           // Wait briefly so ws.onclose can supply the actual CloseEvent code & reason
           errorGraceTimer = window.setTimeout(() => {
-            window.clearTimeout(setupTimeout);
+            if (setupTimeout !== null) {
+              window.clearTimeout(setupTimeout);
+              setupTimeout = null;
+            }
             finish(false, { stage, code: 1006, reason: 'socket_error' });
           }, 180);
         }
       };
 
       ws.onclose = (ev: CloseEvent) => {
-        window.clearTimeout(setupTimeout);
+        if (setupTimeout !== null) {
+          window.clearTimeout(setupTimeout);
+          setupTimeout = null;
+        }
         if (!this.setupComplete) {
           finish(false, {
             stage,
