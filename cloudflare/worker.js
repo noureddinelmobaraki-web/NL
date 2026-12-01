@@ -398,7 +398,7 @@ export default {
         return await handleStudioLiveToken(request, env, reqUrl);
       }
       if (path === "/studio/live/ws") {
-        return await handleStudioLiveWsRelay(request, env);
+        return await handleStudioLiveWsRelay(request, env, ctx);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -10146,7 +10146,47 @@ const POEM_AUDIO_VALID_PRESETS = new Set(["auto", "majestic", "lyrical", "heroic
 const POEM_AUDIO_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
 const XD_MELODIC_STYLE_PROMPT =
   "A mature male vocalist sings slowly and calmly with rich, deeply melodic, Auto-Tuned vocals, using smooth pitch slides, expressive melisma, sustained notes and delicate vocal inflections. Pure melodic singing, never rapping or speaking; unhurried phrasing, soulful emotional delivery, subtle rhythmic breathing and intricate vocal manipulation, with every word sung clearly and beautifully.";
-const geminiKeyCooldowns = new Map(); // keyIndex -> timestampMs until ready again
+const geminiServiceKeyCooldowns = new Map(); // `${bucket}:${apiKey}` -> readyAtMs
+
+function isGeminiBucketKeyCooledDown(bucket, key, nowMs = Date.now()) {
+  if (!bucket || !key) return false;
+  const composite = `${bucket}:${key}`;
+  const readyAt = geminiServiceKeyCooldowns.get(composite);
+  if (!readyAt) return false;
+  if (readyAt <= nowMs) {
+    geminiServiceKeyCooldowns.delete(composite);
+    return false;
+  }
+  return true;
+}
+
+function markGeminiBucketKeyCooldown(bucket, key, durationMs = 60_000) {
+  if (!bucket || !key) return;
+  const ms = Math.max(1000, Number(durationMs) || 60_000);
+  const composite = `${bucket}:${key}`;
+  const nextReadyAt = Date.now() + ms;
+  const prevReadyAt = geminiServiceKeyCooldowns.get(composite) || 0;
+  if (nextReadyAt > prevReadyAt) {
+    geminiServiceKeyCooldowns.set(composite, nextReadyAt);
+  }
+}
+
+function orderGeminiBucketKeys(bucket, keys, startIdx = 0, nowMs = Date.now()) {
+  if (!Array.isArray(keys) || keys.length === 0) return [];
+  const ready = [];
+  const cooled = [];
+  const len = keys.length;
+  const base = ((startIdx % len) + len) % len;
+  for (let i = 0; i < len; i += 1) {
+    const key = keys[(base + i) % len];
+    if (isGeminiBucketKeyCooledDown(bucket, key, nowMs)) {
+      cooled.push(key);
+    } else {
+      ready.push(key);
+    }
+  }
+  return ready.concat(cooled);
+}
 
 function getGeminiApiKeys(env) {
   if (!env || typeof env !== "object") return [];
@@ -10654,16 +10694,11 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
 
   for (const model of modelsToTry) {
     const startIdx = Math.floor(Math.random() * keys.length);
-    const now = Date.now();
-    const allInCooldown = keys.every((_, idx) => (geminiKeyCooldowns.get(`${model}:${idx}`) || 0) > now);
+    const ttsBucket = model === POEM_AUDIO_MODELS[0] ? "tts" : `tts:${model}`;
+    const orderedKeys = orderGeminiBucketKeys(ttsBucket, keys, startIdx, Date.now());
 
-    for (let offset = 0; offset < keys.length; offset += 1) {
-      const idx = (startIdx + offset) % keys.length;
-      const cooldownKey = `${model}:${idx}`;
-      if (!allInCooldown && (geminiKeyCooldowns.get(cooldownKey) || 0) > Date.now()) {
-        continue;
-      }
-
+    for (let offset = 0; offset < orderedKeys.length; offset += 1) {
+      const apiKey = orderedKeys[offset];
       const payload = payloadBuilder(model);
       try {
         const res = await fetchWithTimeout(
@@ -10672,7 +10707,7 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-goog-api-key": keys[idx],
+              "x-goog-api-key": apiKey,
             },
             body: JSON.stringify(payload),
           },
@@ -10685,7 +10720,7 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
           attempts.push({ model, status: res.status, snippet });
 
           if (res.status === 429 || res.status === 503 || res.status === 500 || res.status === 403) {
-            geminiKeyCooldowns.set(cooldownKey, Date.now() + 65000);
+            markGeminiBucketKeyCooldown(ttsBucket, apiKey, 65000);
             lastStatus = res.status === 429 ? 429 : 503;
           } else {
             lastStatus = res.status >= 500 ? 503 : res.status;
@@ -10702,7 +10737,7 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
         attempts.push({ model, status: 200, snippet: "empty_audio_payload" });
         lastDetail = "empty_audio_payload";
       } catch (e) {
-        geminiKeyCooldowns.set(cooldownKey, Date.now() + 20000);
+        markGeminiBucketKeyCooldown(ttsBucket, apiKey, 20000);
         lastStatus = 503;
         const snippet = sanitizeErrorSnippet((e && e.message) || e) || "timeout_or_network_error";
         attempts.push({ model, status: 504, snippet });
@@ -14600,6 +14635,44 @@ function createGeminiToOpenAiSseStream(upstreamBody) {
   const encoder = new TextEncoder();
   let buffer = "";
 
+  const emitRawEvent = (rawEvent, controller) => {
+    const dataLines = rawEvent
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trim());
+    if (dataLines.length === 0) return;
+    const jsonStr = dataLines.join("\n").trim();
+    if (!jsonStr || jsonStr === "[DONE]") return;
+    try {
+      const parsed = JSON.parse(jsonStr);
+      const parts = parsed?.candidates?.[0]?.content?.parts;
+      if (!Array.isArray(parts)) return;
+      let contentDelta = "";
+      let reasoningDelta = "";
+      for (const part of parts) {
+        if (typeof part?.text !== "string" || !part.text) continue;
+        if (part.thought) reasoningDelta += part.text;
+        else contentDelta += part.text;
+      }
+      if (contentDelta || reasoningDelta) {
+        const openAiChunk = {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                ...(reasoningDelta ? { reasoning_content: reasoningDelta } : {}),
+                ...(contentDelta ? { content: contentDelta } : {}),
+              },
+            },
+          ],
+        };
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(openAiChunk)}\n\n`));
+      }
+    } catch {
+      // Ignore partial or malformed SSE event
+    }
+  };
+
   const transform = new TransformStream({
     transform(chunk, controller) {
       buffer += decoder.decode(chunk, { stream: true });
@@ -14607,44 +14680,19 @@ function createGeminiToOpenAiSseStream(upstreamBody) {
       buffer = events.pop() || "";
 
       for (const rawEvent of events) {
-        const dataLines = rawEvent
-          .split(/\r?\n/)
-          .filter((l) => l.startsWith("data:"))
-          .map((l) => l.slice(5).trim());
-        if (dataLines.length === 0) continue;
-        const jsonStr = dataLines.join("\n").trim();
-        if (!jsonStr || jsonStr === "[DONE]") continue;
-        try {
-          const parsed = JSON.parse(jsonStr);
-          const parts = parsed?.candidates?.[0]?.content?.parts;
-          if (!Array.isArray(parts)) continue;
-          let contentDelta = "";
-          let reasoningDelta = "";
-          for (const part of parts) {
-            if (typeof part?.text !== "string" || !part.text) continue;
-            if (part.thought) reasoningDelta += part.text;
-            else contentDelta += part.text;
-          }
-          if (contentDelta || reasoningDelta) {
-            const openAiChunk = {
-              choices: [
-                {
-                  index: 0,
-                  delta: {
-                    ...(reasoningDelta ? { reasoning_content: reasoningDelta } : {}),
-                    ...(contentDelta ? { content: contentDelta } : {}),
-                  },
-                },
-              ],
-            };
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(openAiChunk)}\n\n`));
-          }
-        } catch {
-          // Ignore partial or malformed SSE event
-        }
+        emitRawEvent(rawEvent, controller);
       }
     },
     flush(controller) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const rawEvent of buffer.split(/\r?\n\r?\n/)) {
+          if (rawEvent.trim()) {
+            emitRawEvent(rawEvent, controller);
+          }
+        }
+        buffer = "";
+      }
       controller.enqueue(encoder.encode("data: [DONE]\n\n"));
     },
   });
@@ -14666,12 +14714,14 @@ async function callGeminiStudioChat(
 
   const startIdx = studioGeminiChatKeyCursor % keys.length;
   studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % keys.length;
+  const orderedKeys = orderGeminiBucketKeys("chat", keys, startIdx, Date.now());
+  const headerTimeoutMs = orderedKeys.length > 1 ? 12000 : 25000;
   const action = wantStream ? "streamGenerateContent?alt=sse" : "generateContent";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(spec.upstreamModel)}:${action}`;
 
   let lastError = null;
-  for (let attempt = 0; attempt < keys.length; attempt++) {
-    const apiKey = keys[(startIdx + attempt) % keys.length];
+  for (let attempt = 0; attempt < orderedKeys.length; attempt++) {
+    const apiKey = orderedKeys[attempt];
     let includeThinkingConfig = true;
     for (let cfgTry = 0; cfgTry < 2; cfgTry++) {
       try {
@@ -14693,7 +14743,7 @@ async function callGeminiStudioChat(
             },
             body: JSON.stringify(payload),
           },
-          25000,
+          headerTimeoutMs,
         );
 
         if (res.ok) {
@@ -14742,7 +14792,9 @@ async function callGeminiStudioChat(
                 headers: {
                   ...CORS,
                   "Content-Type": "text/event-stream; charset=utf-8",
-                  "Cache-Control": "no-store",
+                  "Cache-Control": "no-cache, no-store, no-transform",
+                  "X-Accel-Buffering": "no",
+                  Connection: "keep-alive",
                   "X-Chat-Model": modelId,
                 },
               }),
@@ -14762,7 +14814,15 @@ async function callGeminiStudioChat(
           includeThinkingConfig = false;
           continue;
         }
-        if (status === 429 || status >= 500 || status === 401 || status === 403) {
+        if (status === 429) {
+          markGeminiBucketKeyCooldown("chat", apiKey, 60_000);
+          break; // rotate to next Gemini key
+        }
+        if (status === 401 || status === 403) {
+          markGeminiBucketKeyCooldown("chat", apiKey, 300_000);
+          break; // rotate to next Gemini key
+        }
+        if (status >= 500) {
           break; // rotate to next Gemini key
         }
         return { response: null, error: lastError };
@@ -17101,32 +17161,20 @@ const LIVE_ALLOWED_MODELS = new Set([
   "gemini-3.8-live-extended-thinking",
 ]);
 let studioLiveKeyCursor = 0;
-const studioLiveKeyCooldowns = new Map(); // apiKey -> readyAtMs
+const studioLiveKeyCooldowns = geminiServiceKeyCooldowns; // unified bucketed cooldown store ("live", "chat", "tts")
 const LIVE_QUOTA_COOLDOWN_MS = 90_000;
 const LIVE_AUTH_COOLDOWN_MS = 300_000;
-const LIVE_CLIENT_SETUP_WAIT_MS = 8000;
-const LIVE_UPSTREAM_SETUP_WAIT_MS = 5000;
+const LIVE_CLIENT_SETUP_WAIT_MS = 6000;
+const LIVE_UPSTREAM_SETUP_WAIT_MS = 2200;
+const LIVE_RELAY_TOTAL_BUDGET_MS = 9500;
 const LIVE_MAX_QUEUED_CLIENT_FRAMES = 32;
 
 function isLiveKeyCooledDown(key, nowMs = Date.now()) {
-  if (!key) return false;
-  const readyAt = studioLiveKeyCooldowns.get(key);
-  if (!readyAt) return false;
-  if (readyAt <= nowMs) {
-    studioLiveKeyCooldowns.delete(key);
-    return false;
-  }
-  return true;
+  return isGeminiBucketKeyCooledDown("live", key, nowMs);
 }
 
 function markLiveKeyCooldown(key, durationMs = LIVE_QUOTA_COOLDOWN_MS) {
-  if (!key) return;
-  const ms = Math.max(1000, Number(durationMs) || LIVE_QUOTA_COOLDOWN_MS);
-  const nextReadyAt = Date.now() + ms;
-  const prevReadyAt = studioLiveKeyCooldowns.get(key) || 0;
-  if (nextReadyAt > prevReadyAt) {
-    studioLiveKeyCooldowns.set(key, nextReadyAt);
-  }
+  markGeminiBucketKeyCooldown("live", key, durationMs);
 }
 
 function isLiveQuotaOrAuthError(code, reason) {
@@ -17160,17 +17208,7 @@ function getLiveCooldownDurationMs(code, reason) {
 }
 
 function orderLiveKeysWithCooldown(keys, startIdx, nowMs = Date.now()) {
-  const ready = [];
-  const cooled = [];
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[(startIdx + i) % keys.length];
-    if (isLiveKeyCooledDown(key, nowMs)) {
-      cooled.push(key);
-    } else {
-      ready.push(key);
-    }
-  }
-  return ready.concat(cooled);
+  return orderGeminiBucketKeys("live", keys, startIdx, nowMs);
 }
 
 function sanitizeWsCloseCode(code) {
@@ -17247,7 +17285,7 @@ async function handleStudioLiveToken(request, env, reqUrl) {
   const newSessionExpireTime = new Date(nowMs + 2 * 60 * 1000).toISOString();
   const startIdx = studioLiveKeyCursor % keys.length;
   studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
-  const orderedKeys = orderLiveKeysWithCooldown(keys, startIdx, nowMs);
+  const orderedKeys = orderGeminiBucketKeys("live", keys, startIdx, nowMs);
 
   let lastStatus = 502;
   let lastError = "ephemeral_token_failed";
@@ -17269,7 +17307,7 @@ async function handleStudioLiveToken(request, env, reqUrl) {
             newSessionExpireTime,
           }),
         },
-        10000,
+        6000,
       );
 
       if (upstream.ok) {
@@ -17306,7 +17344,7 @@ async function handleStudioLiveToken(request, env, reqUrl) {
         lastStatus === 403 ||
         isLiveQuotaOrAuthError(lastStatus, lastError)
       ) {
-        markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(lastStatus, lastError));
+        markGeminiBucketKeyCooldown("live", apiKey, getLiveCooldownDurationMs(lastStatus, lastError));
         continue;
       }
       if (lastStatus >= 500) {
@@ -17332,7 +17370,7 @@ async function handleStudioLiveToken(request, env, reqUrl) {
   );
 }
 
-async function handleStudioLiveWsRelay(request, env) {
+async function handleStudioLiveWsRelay(request, env, ctx) {
   const upgrade = (request.headers.get("Upgrade") || "").toLowerCase();
   if (upgrade !== "websocket") {
     return jsonResponse({ ok: false, liveWsEndpoint: true, upgradeRequired: true }, 426, 0);
@@ -17345,8 +17383,8 @@ async function handleStudioLiveWsRelay(request, env) {
 
   const startIdx = studioLiveKeyCursor % keys.length;
   studioLiveKeyCursor = (studioLiveKeyCursor + 1) % keys.length;
-  const candidateKeys = orderLiveKeysWithCooldown(keys, startIdx, Date.now());
-  const liveApiVersions = ["v1alpha", "v1beta"];
+  const candidateKeys = orderGeminiBucketKeys("live", keys, startIdx, Date.now());
+  const liveApiVersions = ["v1beta", "v1alpha"];
 
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
@@ -17441,7 +17479,7 @@ async function handleStudioLiveWsRelay(request, env) {
     closeBoth(1011, "client_ws_error");
   });
 
-  const probeCandidateUpstream = (candidateWs) =>
+  const probeCandidateUpstream = (candidateWs, timeoutMs = LIVE_UPSTREAM_SETUP_WAIT_MS) =>
     new Promise((resolve) => {
       let settled = false;
       let mode = "probing";
@@ -17452,7 +17490,7 @@ async function handleStudioLiveWsRelay(request, env) {
       let probeTimer = setTimeout(() => {
         probeTimer = null;
         finishProbe({ ok: false, code: 1011, reason: "upstream_setup_timeout" });
-      }, LIVE_UPSTREAM_SETUP_WAIT_MS);
+      }, timeoutMs);
 
       const clearTimers = () => {
         if (probeTimer !== null) {
@@ -17566,12 +17604,26 @@ async function handleStudioLiveWsRelay(request, env) {
       return;
     }
 
+    const relayDeadlineMs = Date.now() + LIVE_RELAY_TOTAL_BUDGET_MS;
+    const setupText = decodeWsMessageText(setupPayload);
+    const setupUsesOptionalFeatures =
+      /"googleSearch"\s*:|"google_search"\s*:|gemini-3\.8-live-extended-thinking/i.test(setupText);
+
     let keysTried = 0;
     let quotaExhaustedCount = 0;
     let lastCloseCode = 4000;
     let lastCloseReason = "live_ws_upstream_failed";
 
     for (let attempt = 0; attempt < candidateKeys.length && !closed; attempt++) {
+      const remainingBudgetMs = relayDeadlineMs - Date.now();
+      if (remainingBudgetMs <= 350) {
+        if (keysTried === 0) {
+          lastCloseCode = 4011;
+          lastCloseReason = "relay_budget_exceeded";
+        }
+        break;
+      }
+
       const apiKey = candidateKeys[attempt];
       keysTried += 1;
 
@@ -17579,7 +17631,7 @@ async function handleStudioLiveWsRelay(request, env) {
       let upgradeFailedWithQuotaOrAuth = false;
 
       for (const apiVersion of liveApiVersions) {
-        if (closed) break;
+        if (closed || Date.now() >= relayDeadlineMs - 250) break;
         try {
           const upstreamUrl =
             `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.BidiGenerateContent?key=` +
@@ -17615,7 +17667,7 @@ async function handleStudioLiveWsRelay(request, env) {
             isLiveQuotaOrAuthError(httpStatus, errSnippet)
           ) {
             upgradeFailedWithQuotaOrAuth = true;
-            markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(httpStatus, errSnippet));
+            markGeminiBucketKeyCooldown("live", apiKey, getLiveCooldownDurationMs(httpStatus, errSnippet));
             if (isLiveQuotaOnlyError(httpStatus, errSnippet)) {
               quotaExhaustedCount += 1;
             }
@@ -17646,7 +17698,11 @@ async function handleStudioLiveWsRelay(request, env) {
       }
 
       candidateWs.accept();
-      const probeResult = await probeCandidateUpstream(candidateWs);
+      const probeBudgetMs = Math.min(
+        LIVE_UPSTREAM_SETUP_WAIT_MS,
+        Math.max(450, relayDeadlineMs - Date.now() - 150),
+      );
+      const probeResult = await probeCandidateUpstream(candidateWs, probeBudgetMs);
       if (closed) return;
       if (probeResult.ok) {
         return;
@@ -17656,7 +17712,11 @@ async function handleStudioLiveWsRelay(request, env) {
       lastCloseReason = probeResult.reason || "upstream_closed";
 
       if (isLiveQuotaOrAuthError(lastCloseCode, lastCloseReason)) {
-        markLiveKeyCooldown(apiKey, getLiveCooldownDurationMs(lastCloseCode, lastCloseReason));
+        // Avoid poisoning healthy keys when Free-Tier googleSearch or extended-thinking is rejected post-setup
+        if (setupUsesOptionalFeatures) {
+          break;
+        }
+        markGeminiBucketKeyCooldown("live", apiKey, getLiveCooldownDurationMs(lastCloseCode, lastCloseReason));
         if (isLiveQuotaOnlyError(lastCloseCode, lastCloseReason)) {
           quotaExhaustedCount += 1;
         }
@@ -17669,7 +17729,7 @@ async function handleStudioLiveWsRelay(request, env) {
     }
 
     if (!closed && !sessionBound) {
-      const allQuota = keysTried > 0 && quotaExhaustedCount === keysTried;
+      const allQuota = !setupUsesOptionalFeatures && keysTried > 0 && quotaExhaustedCount === keysTried;
       const finalCode = allQuota ? 4029 : sanitizeWsCloseCode(lastCloseCode);
       const finalReason = allQuota
         ? `All ${keysTried} keys exhausted: ${lastCloseReason}`
@@ -17680,9 +17740,12 @@ async function handleStudioLiveWsRelay(request, env) {
     }
   };
 
-  void orchestrateRelay().catch((err) => {
+  const relayTask = orchestrateRelay().catch((err) => {
     closeBoth(4011, String((err && err.message) || "relay_internal_error"));
   });
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(relayTask);
+  }
 
   return new Response(null, {
     status: 101,

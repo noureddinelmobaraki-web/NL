@@ -142,7 +142,7 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
     expect(speech.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Aoede');
   });
 
-  it('exposes all 10 voices and safe defaults (captions OFF, web search ON)', () => {
+  it('exposes all 10 voices and safe Free-Tier defaults (captions OFF, web search OFF)', () => {
     expect(CALL_VOICE_OPTIONS.map((v) => v.id)).toEqual([
       'Aoede',
       'Charon',
@@ -155,9 +155,37 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
       'Sulafat',
       'Gacrux',
     ]);
-    expect(DEFAULT_CALL_SETTINGS.googleSearch).toBe(true);
+    expect(DEFAULT_CALL_SETTINGS.googleSearch).toBe(false);
     expect(DEFAULT_CALL_SETTINGS.showCaptions).toBe(false);
     expect(DEFAULT_CALL_SETTINGS.model).toBe('gemini-3.8-live');
+  });
+
+  it('migrates legacy v1 Call settings to v2 while preserving voice/captions and forcing googleSearch OFF', async () => {
+    const { CALL_SETTINGS_STORAGE_KEY, loadSavedCallSettings } = await import('../CallPage');
+    expect(CALL_SETTINGS_STORAGE_KEY).toBe('nl_call_studio_settings_v2');
+
+    window.localStorage.clear();
+    window.localStorage.setItem(
+      'nl_call_studio_settings_v1',
+      JSON.stringify({
+        model: 'gemini-3.8-live-extended-thinking',
+        thinkingLevel: 'HIGH',
+        googleSearch: true,
+        voiceName: 'Aoede',
+        showCaptions: true,
+      }),
+    );
+
+    const migrated = loadSavedCallSettings();
+    expect(migrated.googleSearch).toBe(false);
+    expect(migrated.voiceName).toBe('Aoede');
+    expect(migrated.showCaptions).toBe(true);
+    expect(migrated.model).toBe('gemini-3.8-live');
+
+    const persistedV2 = JSON.parse(window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY) || '{}');
+    expect(persistedV2.googleSearch).toBe(false);
+    expect(persistedV2.voiceName).toBe('Aoede');
+    window.localStorage.clear();
   });
 
   it('resamples mono audio and round-trips Int16 LE PCM cleanly', () => {
@@ -181,7 +209,7 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
 });
 
 describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => {
-  it('configures Worker ephemeral token (v1alpha), relayWsUrl, v1beta fallback & 2-stage client waterfall', () => {
+  it('configures Worker ephemeral token (v1alpha), relayWsUrl, v1beta-first relay, ctx.waitUntil & aligned timeouts', async () => {
     const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
     expect(workerSrc).toContain('/studio/live/token');
     expect(workerSrc).toContain('/studio/live/ws');
@@ -190,17 +218,28 @@ describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => 
       'google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained',
     );
     expect(workerSrc).toContain('relayWsUrl');
-    expect(workerSrc).toContain('["v1alpha", "v1beta"]');
+    expect(workerSrc).toContain('["v1beta", "v1alpha"]');
     expect(workerSrc).toContain('WebSocketPair');
+    expect(workerSrc).toContain('handleStudioLiveWsRelay(request, env, ctx)');
+    expect(workerSrc).toContain('ctx.waitUntil(relayTask)');
+    expect(workerSrc).toContain('"X-Accel-Buffering": "no"');
+    expect(workerSrc).toContain('"Cache-Control": "no-cache, no-store, no-transform"');
 
     const liveClientSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/features/call/geminiLiveClient.ts'),
       'utf8',
     );
-    expect(liveClientSrc).toContain('DIRECT_SETUP_TIMEOUT_MS = 6000');
+    expect(liveClientSrc).toContain('DIRECT_SETUP_TIMEOUT_MS = 4500');
     expect(liveClientSrc).toContain("stage: 'direct'");
     expect(liveClientSrc).toContain("stage: 'relay'");
     expect(liveClientSrc).toContain('/studio/live/ws');
+
+    const { RELAY_SETUP_TIMEOUT_MS } = await import('../geminiLiveClient');
+    const budgetMatch = workerSrc.match(/const LIVE_RELAY_TOTAL_BUDGET_MS\s*=\s*(\d+)/);
+    expect(budgetMatch).not.toBeNull();
+    const workerBudgetMs = Number(budgetMatch![1]);
+    expect(workerBudgetMs).toBeGreaterThan(0);
+    expect(RELAY_SETUP_TIMEOUT_MS).toBeGreaterThan(workerBudgetMs);
   });
 
   it('configures strict CSP connect-src & Permissions-Policy in index.html', () => {
@@ -238,15 +277,43 @@ describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => 
     expect(emojiRegex.test(orbSrc)).toBe(false);
   });
 
-  it('implements post-setup key rotation, cooldowns, and accurate close-code mapping in cloudflare/worker.js', () => {
+  it('implements service-isolated key cooldowns (live/chat/tts), post-setup rotation, and accurate close-code mapping in cloudflare/worker.js', () => {
     const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
-    expect(workerSrc).toContain('const studioLiveKeyCooldowns = new Map()');
-    expect(workerSrc).toContain('function isLiveKeyCooledDown(');
-    expect(workerSrc).toContain('function markLiveKeyCooldown(');
+    expect(workerSrc).toContain('const geminiServiceKeyCooldowns = new Map()');
+    expect(workerSrc).toContain('function isGeminiBucketKeyCooledDown(');
+    expect(workerSrc).toContain('function markGeminiBucketKeyCooldown(');
+    expect(workerSrc).toContain('function orderGeminiBucketKeys(');
+    expect(workerSrc).toContain('orderGeminiBucketKeys("chat"');
+    expect(workerSrc).toContain('orderGeminiBucketKeys("live"');
+    expect(workerSrc).toContain('orderGeminiBucketKeys(ttsBucket');
     expect(workerSrc).toContain('function isLiveQuotaOrAuthError(');
     expect(workerSrc).toContain('isLiveSetupCompleteMessage');
     expect(workerSrc).toContain('probeCandidateUpstream');
     expect(workerSrc).toContain('All ${keysTried} keys exhausted');
+
+    // Execute service-isolated cooldown helpers directly from worker.js
+    const bucketBlockMatch = workerSrc.match(
+      /const geminiServiceKeyCooldowns = new Map\(\);[\s\S]*?function orderGeminiBucketKeys\([\s\S]*?\n\}/,
+    );
+    expect(bucketBlockMatch).not.toBeNull();
+    const {
+      isGeminiBucketKeyCooledDown,
+      markGeminiBucketKeyCooldown,
+      orderGeminiBucketKeys,
+    } = new Function(
+      `${bucketBlockMatch![0]}\nreturn { isGeminiBucketKeyCooledDown, markGeminiBucketKeyCooldown, orderGeminiBucketKeys };`,
+    )() as {
+      isGeminiBucketKeyCooledDown: (bucket: string, key: string, nowMs?: number) => boolean;
+      markGeminiBucketKeyCooldown: (bucket: string, key: string, durationMs?: number) => void;
+      orderGeminiBucketKeys: (bucket: string, keys: string[], startIdx?: number) => string[];
+    };
+
+    markGeminiBucketKeyCooldown('tts', 'key-A', 60_000);
+    expect(isGeminiBucketKeyCooledDown('tts', 'key-A')).toBe(true);
+    expect(isGeminiBucketKeyCooledDown('live', 'key-A')).toBe(false);
+    expect(isGeminiBucketKeyCooledDown('chat', 'key-A')).toBe(false);
+    expect(orderGeminiBucketKeys('tts', ['key-A', 'key-B'], 0)).toEqual(['key-B', 'key-A']);
+    expect(orderGeminiBucketKeys('live', ['key-A', 'key-B'], 0)).toEqual(['key-A', 'key-B']);
 
     // Extract and execute sanitizeWsCloseCode & sanitizeLiveReason directly from worker.js
     const fnBlockMatch = workerSrc.match(
@@ -398,13 +465,12 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
         },
       });
 
-      // Case 1: extended-thinking fails direct + relay, succeeds on fast Live fallback without googleSearch
+      // Case 1: extended-thinking + googleSearch fails direct -> instantly strips googleSearch, then drops to fast Live
       sentSetups.length = 0;
       attemptResponses = [
-        { ok: false, code: 1011, reason: 'You exceeded your current quota' }, // direct extended-thinking
-        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' }, // relay extended-thinking
-        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' }, // relay fast + googleSearch
-        { ok: true }, // relay fast without googleSearch
+        { ok: false, code: 1011, reason: 'You exceeded your current quota' }, // direct extended-thinking + search
+        { ok: false, code: 4011, reason: 'You exceeded your current quota' }, // relay extended-thinking without search
+        { ok: true }, // relay fast Live without search
       ];
 
       const phases: string[] = [];
@@ -426,20 +492,19 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
       await client1.start();
       expect(errors).toEqual([]);
       expect(phases).toContain('listening');
-      expect(sentSetups).toHaveLength(4);
+      expect(sentSetups).toHaveLength(3);
       expect(sentSetups[0].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
+      expect(sentSetups[0].setup.tools).toEqual([{ googleSearch: {} }]);
       expect(sentSetups[1].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
+      expect(sentSetups[1].setup.tools).toBeUndefined();
       expect(sentSetups[2].setup.model).toBe('models/gemini-3.8-live');
-      expect(sentSetups[2].setup.tools).toEqual([{ googleSearch: {} }]);
-      expect(sentSetups[3].setup.model).toBe('models/gemini-3.8-live');
-      expect(sentSetups[3].setup.tools).toBeUndefined();
+      expect(sentSetups[2].setup.tools).toBeUndefined();
       await client1.stop();
 
-      // Case 2: All attempts exhaust quota -> surfaces specific Arabic quota message
+      // Case 2: All attempts exhaust quota -> surfaces specific Arabic quota message without redundant search relay retries
       sentSetups.length = 0;
       attemptResponses = [
         { ok: false, code: 1011, reason: 'You exceeded your current quota' },
-        { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' },
         { ok: false, code: 4029, reason: 'All 5 keys exhausted: You exceeded your current quota' },
       ];
 
@@ -460,6 +525,8 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
       );
 
       await client2.start();
+      expect(sentSetups).toHaveLength(2);
+      expect(sentSetups[1].setup.tools).toBeUndefined();
       expect(quotaErrors).toEqual([LIVE_QUOTA_ERROR_AR]);
       const finalDiag = diagnostics[diagnostics.length - 1];
       expect(finalDiag?.stage).toBe('relay');

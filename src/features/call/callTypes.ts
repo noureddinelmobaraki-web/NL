@@ -58,7 +58,7 @@ export interface CallSettings {
 export const DEFAULT_CALL_SETTINGS: CallSettings = {
   model: 'gemini-3.8-live',
   thinkingLevel: 'MEDIUM',
-  googleSearch: true,
+  googleSearch: false,
   voiceName: 'Zephyr',
   showCaptions: false,
 };

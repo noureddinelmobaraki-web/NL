@@ -53,7 +53,8 @@ export interface CallPageProps {
   onClose: () => void;
 }
 
-const CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v1';
+export const CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v2';
+const LEGACY_CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v1';
 
 const VALID_VOICE_IDS = new Set<CallVoiceName>(CALL_VOICE_OPTIONS.map((v) => v.id));
 
@@ -71,38 +72,57 @@ const EMPTY_METER: AudioMeterSnapshot = {
   treble: 0,
 };
 
-function loadSavedCallSettings(): CallSettings {
+export function loadSavedCallSettings(): CallSettings {
   try {
-    const raw = window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_CALL_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<CallSettings>;
-    const model: CallModelId =
-      parsed.model === 'gemini-3.8-live-extended-thinking'
-        ? 'gemini-3.8-live-extended-thinking'
-        : 'gemini-3.8-live';
-    const thinkingLevel: ThinkingLevelOption =
-      parsed.thinkingLevel === 'LOW' ||
-      parsed.thinkingLevel === 'MEDIUM' ||
-      parsed.thinkingLevel === 'HIGH'
-        ? parsed.thinkingLevel
-        : DEFAULT_CALL_SETTINGS.thinkingLevel;
-    const voiceName: CallVoiceName =
-      parsed.voiceName && VALID_VOICE_IDS.has(parsed.voiceName)
-        ? parsed.voiceName
-        : DEFAULT_CALL_SETTINGS.voiceName;
-    return {
-      model,
-      thinkingLevel,
-      googleSearch:
-        typeof parsed.googleSearch === 'boolean'
-          ? parsed.googleSearch
-          : DEFAULT_CALL_SETTINGS.googleSearch,
-      voiceName,
+    const rawV2 = window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<CallSettings>;
+      const model: CallModelId =
+        parsed.model === 'gemini-3.8-live-extended-thinking'
+          ? 'gemini-3.8-live-extended-thinking'
+          : 'gemini-3.8-live';
+      const thinkingLevel: ThinkingLevelOption =
+        parsed.thinkingLevel === 'LOW' ||
+        parsed.thinkingLevel === 'MEDIUM' ||
+        parsed.thinkingLevel === 'HIGH'
+          ? parsed.thinkingLevel
+          : DEFAULT_CALL_SETTINGS.thinkingLevel;
+      const voiceName: CallVoiceName =
+        parsed.voiceName && VALID_VOICE_IDS.has(parsed.voiceName)
+          ? parsed.voiceName
+          : DEFAULT_CALL_SETTINGS.voiceName;
+      return {
+        model,
+        thinkingLevel,
+        googleSearch:
+          typeof parsed.googleSearch === 'boolean'
+            ? parsed.googleSearch
+            : DEFAULT_CALL_SETTINGS.googleSearch,
+        voiceName,
+        showCaptions:
+          typeof parsed.showCaptions === 'boolean'
+            ? parsed.showCaptions
+            : DEFAULT_CALL_SETTINGS.showCaptions,
+      };
+    }
+
+    const rawV1 = window.localStorage.getItem(LEGACY_CALL_SETTINGS_STORAGE_KEY);
+    if (!rawV1) return DEFAULT_CALL_SETTINGS;
+    const legacy = JSON.parse(rawV1) as Partial<CallSettings>;
+    const migrated: CallSettings = {
+      ...DEFAULT_CALL_SETTINGS,
+      googleSearch: false,
+      voiceName:
+        legacy.voiceName && VALID_VOICE_IDS.has(legacy.voiceName)
+          ? legacy.voiceName
+          : DEFAULT_CALL_SETTINGS.voiceName,
       showCaptions:
-        typeof parsed.showCaptions === 'boolean'
-          ? parsed.showCaptions
+        typeof legacy.showCaptions === 'boolean'
+          ? legacy.showCaptions
           : DEFAULT_CALL_SETTINGS.showCaptions,
     };
+    saveCallSettings(migrated);
+    return migrated;
   } catch {
     return DEFAULT_CALL_SETTINGS;
   }

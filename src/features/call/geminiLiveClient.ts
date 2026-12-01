@@ -81,8 +81,8 @@ interface LiveServerMessagePayload {
   };
 }
 
-const DIRECT_SETUP_TIMEOUT_MS = 6000;
-const RELAY_SETUP_TIMEOUT_MS = 15000;
+export const DIRECT_SETUP_TIMEOUT_MS = 4500;
+export const RELAY_SETUP_TIMEOUT_MS = 14000;
 
 export const LIVE_QUOTA_ERROR_AR =
   'تم استنفاد حصة مكالمات Gemini Live الحالية لجميع المفاتيح. يرجى المحاولة لاحقاً أو ربط مشروع بمفاتيح مستقلة.';
@@ -119,6 +119,14 @@ export function isLiveQuotaOrAccessDiagnostic(
   return /denied|permission|unsupported|not.?found|model|invalid|billing|api.?key/i.test(
     diagnostic.reason || '',
   );
+}
+
+function shouldFallbackSearch(diagnostic?: LiveConnectionDiagnostic | null): boolean {
+  return isLiveQuotaDiagnostic(diagnostic) || diagnostic?.reason === 'setup_timeout';
+}
+
+function shouldFallbackModel(diagnostic?: LiveConnectionDiagnostic | null): boolean {
+  return isLiveQuotaOrAccessDiagnostic(diagnostic) || diagnostic?.reason === 'setup_timeout';
 }
 
 function getWorkerRelayWsUrl(): string {
@@ -441,8 +449,24 @@ export class GeminiLiveCallClient {
     let attemptSettings: CallSettings = { ...this.settings };
     const endpoints = await resolveLiveWebSocketEndpoints(attemptSettings.model);
     let lastDiagnostic: LiveConnectionDiagnostic | undefined = endpoints.tokenDiagnostic;
+    let relayTriedWithCurrent = false;
 
-    // Stage 1: Try direct Ephemeral Token WebSocket with a 6-second setupComplete handshake timeout
+    const tryRelayWithCurrent = async (): Promise<boolean> => {
+      if (this.intentionalClose) return true;
+      relayTriedWithCurrent = true;
+      const attempt = await this.connectSocket(
+        endpoints.relayWsUrl,
+        'relay',
+        RELAY_SETUP_TIMEOUT_MS,
+        attemptSettings,
+      );
+      if (attempt.diagnostic) {
+        lastDiagnostic = attempt.diagnostic;
+      }
+      return attempt.ok || this.intentionalClose;
+    };
+
+    // Stage 1: Try direct Ephemeral Token WebSocket with a fast 4.5-second setupComplete timeout
     if (endpoints.directWsUrl && !this.intentionalClose) {
       const directAttempt = await this.connectSocket(
         endpoints.directWsUrl,
@@ -456,21 +480,38 @@ export class GeminiLiveCallClient {
       if (directAttempt.diagnostic) {
         lastDiagnostic = directAttempt.diagnostic;
       }
+
+      // Instant pre-relay feature fallback: avoid rotating all keys with Free-Tier-incompatible googleSearch
+      if (
+        !this.intentionalClose &&
+        attemptSettings.googleSearch &&
+        shouldFallbackSearch(lastDiagnostic)
+      ) {
+        attemptSettings = { ...attemptSettings, googleSearch: false };
+        relayTriedWithCurrent = false;
+        if (await tryRelayWithCurrent()) {
+          return;
+        }
+      }
+
+      // Instant pre-relay model fallback: drop from extended-thinking to fast Live without mutating saved settings
+      if (
+        !this.intentionalClose &&
+        attemptSettings.model === 'gemini-3.8-live-extended-thinking' &&
+        shouldFallbackModel(lastDiagnostic)
+      ) {
+        attemptSettings = { ...attemptSettings, model: 'gemini-3.8-live' };
+        relayTriedWithCurrent = false;
+        if (await tryRelayWithCurrent()) {
+          return;
+        }
+      }
     }
 
-    // Stage 2: Automatically and seamlessly retry via Worker WebSocket Relay (/studio/live/ws)
-    if (!this.intentionalClose) {
-      const relayAttempt = await this.connectSocket(
-        endpoints.relayWsUrl,
-        'relay',
-        RELAY_SETUP_TIMEOUT_MS,
-        attemptSettings,
-      );
-      if (relayAttempt.ok || this.intentionalClose) {
+    // Stage 2: Retry via Worker WebSocket Relay (/studio/live/ws) across all healthy keys
+    if (!this.intentionalClose && !relayTriedWithCurrent) {
+      if (await tryRelayWithCurrent()) {
         return;
-      }
-      if (relayAttempt.diagnostic) {
-        lastDiagnostic = relayAttempt.diagnostic;
       }
     }
 
@@ -478,41 +519,23 @@ export class GeminiLiveCallClient {
     if (
       !this.intentionalClose &&
       attemptSettings.model === 'gemini-3.8-live-extended-thinking' &&
-      isLiveQuotaOrAccessDiagnostic(lastDiagnostic)
+      shouldFallbackModel(lastDiagnostic)
     ) {
       attemptSettings = { ...attemptSettings, model: 'gemini-3.8-live' };
-      const fastModelAttempt = await this.connectSocket(
-        endpoints.relayWsUrl,
-        'relay',
-        RELAY_SETUP_TIMEOUT_MS,
-        attemptSettings,
-      );
-      if (fastModelAttempt.ok || this.intentionalClose) {
+      if (await tryRelayWithCurrent()) {
         return;
-      }
-      if (fastModelAttempt.diagnostic) {
-        lastDiagnostic = fastModelAttempt.diagnostic;
       }
     }
 
-    // Stage 4: Graceful Search Grounding fallback (retry once without googleSearch tool on quota errors)
+    // Stage 4: Graceful Search Grounding fallback (retry once without googleSearch tool on quota/timeout)
     if (
       !this.intentionalClose &&
       attemptSettings.googleSearch &&
-      isLiveQuotaDiagnostic(lastDiagnostic)
+      shouldFallbackSearch(lastDiagnostic)
     ) {
       attemptSettings = { ...attemptSettings, googleSearch: false };
-      const noSearchAttempt = await this.connectSocket(
-        endpoints.relayWsUrl,
-        'relay',
-        RELAY_SETUP_TIMEOUT_MS,
-        attemptSettings,
-      );
-      if (noSearchAttempt.ok || this.intentionalClose) {
+      if (await tryRelayWithCurrent()) {
         return;
-      }
-      if (noSearchAttempt.diagnostic) {
-        lastDiagnostic = noSearchAttempt.diagnostic;
       }
     }
 
