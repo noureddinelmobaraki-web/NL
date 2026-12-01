@@ -1,23 +1,10 @@
-/**
- * DesktopSolarLauncher
- * - Zero video decoders: runs all 8 pre-placed procedural Canvas 2D capsule worlds
- *   (256×256 offscreen buffers: 60fps hovered wedge, staggered 30fps idle wedges).
- * - Deduplicated 26 unique orbital destinations across 4 viewport-safe nested elliptical orbits.
- * - Dual tethers for Audiobooks (Listen + Read), Noir B&W & Vintage Ads (Watch + Nostalgia).
- * - Celestial 6-layer White Orbs (`white-orb.js`) with spotlight jewel tint & charcoal mist states.
- * - Ethereal 144×144 feathered procedural animation preview inside hovered orbital orb.
- * - Exact inner ellipse alignment (`liquidOffset = 0`) with `VerseManuscriptCore`.
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  getWhiteOrbEngine,
-  type CapsuleId,
-} from './engines/engineRegistry';
+import { getWhiteOrbEngine, type CapsuleId } from './engines/engineRegistry';
 import { CapsuleBufferManager } from './engines/capsuleBufferManager';
 import { AnimatedIcon } from './icons/AnimatedIcon';
 import { OrbHoverPreview } from './OrbHoverPreview';
 import { VerseManuscriptCore } from './VerseManuscriptCore';
+import { CameraZoomController } from './cameraZoom';
 import {
   SOLAR_ORBS,
   SOLAR_WEDGES,
@@ -27,7 +14,9 @@ import {
   type WarpStyle,
 } from './solarCatalog';
 import {
+  buildSubSliceSvgPath,
   computeDiscMetrics,
+  computeTargetSpans,
   projectDiscPoint,
   projectSafeOrbit,
   type DiscMetrics,
@@ -39,6 +28,7 @@ import {
   drawLuminousTether,
   drawOrbitGuides,
   drawSolarDisc,
+  type WedgeArcSpan,
 } from './solarCanvasDraw';
 import { warmLauncherAction } from './launcher.prefetch';
 
@@ -49,6 +39,7 @@ export interface DesktopSolarLauncherProps {
   viewportW: number;
   viewportH: number;
   paused: boolean;
+  warpOrigin?: Point2D | null;
   onLaunch: (
     action: SolarDestinationAction,
     animId: CapsuleId,
@@ -62,27 +53,39 @@ export function DesktopSolarLauncher({
   viewportW,
   viewportH,
   paused,
+  warpOrigin = null,
   onLaunch,
 }: DesktopSolarLauncherProps) {
+  const rigRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const orbElsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const wedgeElsRef = useRef<Array<HTMLButtonElement | null>>([]);
+  const subSlicePathRefs = useRef<Array<SVGPathElement | null>>([]);
+  const subSlicePinRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const portalPathRefs = useRef<Array<SVGPathElement | null>>([]);
+  const portalPinRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const orbPositionsRef = useRef<Point2D[]>(SOLAR_ORBS.map(() => ({ x: 0, y: 0 })));
+  const cameraRef = useRef(new CameraZoomController());
 
   const [hoveredWedgeId, setHoveredWedgeId] = useState<CapsuleId | null>(null);
   const [lockedWedgeId, setLockedWedgeId] = useState<CapsuleId | null>(null);
+  const [hoveredSliceOrbId, setHoveredSliceOrbId] = useState<string | null>(null);
   const [hoveredOrbId, setHoveredOrbId] = useState<string | null>(null);
   const [verseHovered, setVerseHovered] = useState(false);
 
   const hoveredWedgeRef = useRef<CapsuleId | null>(null);
   const lockedWedgeRef = useRef<CapsuleId | null>(null);
+  const hoveredSliceOrbRef = useRef<string | null>(null);
   const hoveredOrbRef = useRef<string | null>(null);
   const verseHoveredRef = useRef(false);
   const verseFocusBlendRef = useRef(0);
   const pointerNormRef = useRef({ x: 0.5, y: 0.5 });
   const discRotationRef = useRef(-Math.PI * 0.5);
+  const angularVelRef = useRef(0.055);
+  const curSpansRef = useRef<number[]>(SOLAR_WEDGES.map(() => TAU / SOLAR_WEDGES.length));
+  const wedgeLeaveTimerRef = useRef<number>(0);
+  const orbLeaveTimerRef = useRef<number>(0);
 
-  // Per-orb smooth kinetic blend states (allocated once, zero GC churn in rAF)
   const orbGrayBlendRef = useRef(new Float32Array(SOLAR_ORBS.length));
   const orbTintBlendRef = useRef(new Float32Array(SOLAR_ORBS.length));
   const orbHoverBlendRef = useRef(new Float32Array(SOLAR_ORBS.length));
@@ -95,23 +98,82 @@ export function DesktopSolarLauncher({
   const discRef = useRef(disc);
   discRef.current = disc;
 
-  useEffect(() => {
-    hoveredWedgeRef.current = hoveredWedgeId;
-  }, [hoveredWedgeId]);
+  // Map each wedge -> its sub-items (all orbs tethered to that wedge)
+  const wedgeSubItemsMap = useMemo(() => {
+    const map = new Map<CapsuleId, SolarOrbSpec[]>();
+    for (const w of SOLAR_WEDGES) {
+      map.set(w.id, SOLAR_ORBS.filter((orb) => orb.tethers.includes(w.id)));
+    }
+    return map;
+  }, []);
 
-  useEffect(() => {
-    lockedWedgeRef.current = lockedWedgeId;
-  }, [lockedWedgeId]);
+  const wedgeItemCounts = useMemo(
+    () => SOLAR_WEDGES.map((w) => wedgeSubItemsMap.get(w.id)?.length ?? 1),
+    [wedgeSubItemsMap],
+  );
 
-  useEffect(() => {
-    hoveredOrbRef.current = hoveredOrbId;
-  }, [hoveredOrbId]);
+  // Active expanded wedge (hovered or locked)
+  const activeWedgeId: CapsuleId | null = verseHovered ? null : (lockedWedgeId ?? hoveredWedgeId);
+  const activeSubItems = useMemo(
+    () => (activeWedgeId ? wedgeSubItemsMap.get(activeWedgeId) ?? [] : []),
+    [activeWedgeId, wedgeSubItemsMap],
+  );
 
-  useEffect(() => {
-    verseHoveredRef.current = verseHovered;
-  }, [verseHovered]);
+  // Full 360° Dedicated Orbit Portal when hovering an outer orb (and no wedge is active)
+  const hoveredOrbSpec = useMemo(
+    () => (hoveredOrbId ? SOLAR_ORBS.find((o) => o.id === hoveredOrbId) ?? null : null),
+    [hoveredOrbId],
+  );
+  const showOrbitPortal = Boolean(!verseHovered && !activeWedgeId && hoveredOrbSpec);
+  const portalItems = useMemo(() => {
+    if (!hoveredOrbSpec) return [];
+    return SOLAR_ORBS.filter((o) => o.orbitRing === hoveredOrbSpec.orbitRing);
+  }, [hoveredOrbSpec]);
 
-  // Unified GPU Canvas 2D render loop (DPR <= 1.35, paused when hidden or warping)
+  useEffect(() => { hoveredWedgeRef.current = hoveredWedgeId; }, [hoveredWedgeId]);
+  useEffect(() => { lockedWedgeRef.current = lockedWedgeId; }, [lockedWedgeId]);
+  useEffect(() => { hoveredSliceOrbRef.current = hoveredSliceOrbId; }, [hoveredSliceOrbId]);
+  useEffect(() => { hoveredOrbRef.current = hoveredOrbId; }, [hoveredOrbId]);
+  useEffect(() => { verseHoveredRef.current = verseHovered; }, [verseHovered]);
+
+  // Warp acceleration into clicked origin
+  useEffect(() => {
+    if (warpOrigin) {
+      cameraRef.current.warpTo(warpOrigin.x, warpOrigin.y, viewportW, viewportH);
+    } else {
+      cameraRef.current.warpActive = false;
+    }
+  }, [warpOrigin, viewportW, viewportH]);
+
+  const scheduleWedgeLeave = useCallback(() => {
+    window.clearTimeout(wedgeLeaveTimerRef.current);
+    wedgeLeaveTimerRef.current = window.setTimeout(() => {
+      setHoveredWedgeId(null);
+      setHoveredSliceOrbId(null);
+    }, 110);
+  }, []);
+
+  const cancelWedgeLeave = useCallback(() => {
+    window.clearTimeout(wedgeLeaveTimerRef.current);
+  }, []);
+
+  const scheduleOrbLeave = useCallback(() => {
+    window.clearTimeout(orbLeaveTimerRef.current);
+    orbLeaveTimerRef.current = window.setTimeout(() => {
+      setHoveredOrbId(null);
+    }, 110);
+  }, []);
+
+  const cancelOrbLeave = useCallback(() => {
+    window.clearTimeout(orbLeaveTimerRef.current);
+  }, []);
+
+  useEffect(() => () => {
+    window.clearTimeout(wedgeLeaveTimerRef.current);
+    window.clearTimeout(orbLeaveTimerRef.current);
+  }, []);
+
+  // Unified GPU Canvas 2D + CameraZoom + Coupled 360° Spring Loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || paused) return;
@@ -126,9 +188,7 @@ export function DesktopSolarLauncher({
     canvas.width = Math.round(viewportW * dpr);
     canvas.height = Math.round(viewportH * dpr);
 
-    const slice = TAU / SOLAR_WEDGES.length;
     const wedgeAnchorMap = new Map<CapsuleId, Point2D>();
-
     let rafId = 0;
     let lastNowMs = performance.now();
     const bootMs = lastNowMs;
@@ -146,21 +206,97 @@ export function DesktopSolarLauncher({
       const curDisc = discRef.current;
       const curHovWedge = hoveredWedgeRef.current;
       const curLockWedge = lockedWedgeRef.current;
+      const curHovSliceOrb = hoveredSliceOrbRef.current;
       const curHovOrb = hoveredOrbRef.current;
       const curVerseHov = verseHoveredRef.current;
-      const spotlightWedge = curVerseHov ? null : (curHovWedge ?? curLockWedge);
+      const spotlightWedge = curVerseHov ? null : (curLockWedge ?? curHovWedge);
+      const actIdx = spotlightWedge ? SOLAR_WEDGES.findIndex((w) => w.id === spotlightWedge) : -1;
 
-      // Smoothly blend global spotlight dimming toward the warm manuscript core
+      // 1) Coupled 360° wedge spring expansion & midpoint anchoring
+      const targetSpans = computeTargetSpans(wedgeItemCounts, actIdx);
+      const curSpans = curSpansRef.current;
+      let prevMid: number | null = null;
+      if (actIdx >= 0) {
+        let acc = discRotationRef.current;
+        for (let i = 0; i < actIdx; i++) acc += curSpans[i];
+        prevMid = acc + curSpans[actIdx] * 0.5;
+      }
+
+      const spanLerp = Math.min(1, dt * 8.5);
+      let spanSum = 0;
+      for (let i = 0; i < curSpans.length; i++) {
+        curSpans[i] += (targetSpans[i] - curSpans[i]) * spanLerp;
+        spanSum += curSpans[i];
+      }
+      if (spanSum > 0) {
+        const norm = TAU / spanSum;
+        for (let i = 0; i < curSpans.length; i++) curSpans[i] *= norm;
+      }
+
+      const targetVel = actIdx >= 0 || curHovOrb || curVerseHov ? 0 : 0.048;
+      angularVelRef.current += (targetVel - angularVelRef.current) * Math.min(1, dt * 8);
+      if (actIdx >= 0 && prevMid !== null) {
+        let newBefore = 0;
+        for (let i = 0; i < actIdx; i++) newBefore += curSpans[i];
+        discRotationRef.current = prevMid - newBefore - curSpans[actIdx] * 0.5;
+      } else {
+        discRotationRef.current = (discRotationRef.current + dt * angularVelRef.current) % TAU;
+      }
+
+      // Compute exact per-wedge [a0, a1] spans
+      const wedgeArcs: WedgeArcSpan[] = [];
+      let cursor = discRotationRef.current;
+      for (let i = 0; i < SOLAR_WEDGES.length; i++) {
+        const a0 = cursor;
+        const a1 = cursor + curSpans[i];
+        wedgeArcs.push({ a0, a1 });
+        cursor = a1;
+      }
+
+      // 2) Update all 26 safe orbital positions (pause hovered orb's ring smoothly!)
+      const hovOrbIdx = curHovOrb ? SOLAR_ORBS.findIndex((o) => o.id === curHovOrb) : -1;
+      const hovOrbRing = hovOrbIdx >= 0 ? SOLAR_ORBS[hovOrbIdx].orbitRing : -1;
+      for (let i = 0; i < SOLAR_ORBS.length; i++) {
+        const orb = SOLAR_ORBS[i];
+        const speedMult = orb.orbitRing === hovOrbRing ? 0 : 1;
+        const ang = orb.baseAngleDeg * DEG2RAD + tSec * orb.orbitSpeed * speedMult;
+        const pos = projectSafeOrbit(orb.orbitRing, ang, viewportW, viewportH, curDisc);
+        orbPositionsRef.current[i] = pos;
+        const el = orbElsRef.current[i];
+        if (el) {
+          el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        }
+      }
+
+      // 3) Step Fixed-Point CameraZoomController (1.30x orb, 1.28x wedge, 1.34x verse, 5.6x warp)
+      const cam = cameraRef.current;
+      if (!cam.warpActive) {
+        if (curVerseHov) {
+          cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, false);
+        } else if (hovOrbIdx >= 0 && actIdx < 0) {
+          const hp = orbPositionsRef.current[hovOrbIdx];
+          cam.focusOn(hp.x, hp.y, 1.30, viewportW, viewportH, true);
+        } else if (actIdx >= 0) {
+          const arc = wedgeArcs[actIdx];
+          const midA = (arc.a0 + arc.a1) * 0.5;
+          const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
+          const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
+          cam.focusOn(wp.x, wp.y, 1.28, viewportW, viewportH, false);
+        } else {
+          cam.reset();
+        }
+      }
+      cam.step(dt);
+      if (rigRef.current) {
+        rigRef.current.style.transform = cam.toCssTransform();
+      }
+
+      // Smoothly blend global spotlight dimming toward Verse core
       const targetVerseFocus = curVerseHov ? 1 : 0;
       verseFocusBlendRef.current += (targetVerseFocus - verseFocusBlendRef.current) * 0.14;
       const verseFocusBlend = verseFocusBlendRef.current;
 
-      // Gentle cosmic disc rotation (slows softly during hover for effortless precision)
-      const rotSpeed = curHovWedge || curHovOrb || curVerseHov ? 0.012 : 0.042;
-      discRotationRef.current = (discRotationRef.current + dt * rotSpeed) % TAU;
-      const discRot = discRotationRef.current;
-
-      // Advance procedural capsule offscreen buffers (60fps hovered, staggered 30fps idle)
+      // Advance procedural capsule offscreen buffers
       buffers.updateAll(
         nowMs,
         tSec,
@@ -170,11 +306,12 @@ export function DesktopSolarLauncher({
         pointerNormRef.current.y,
       );
 
-      // Compute outer rim anchor points for all 8 wedges + sync wedge DOM button transforms
+      // Update wedge anchor map & wedge label DOM positions
       const labelR = curDisc.rIn + (curDisc.rOut - curDisc.rIn) * 0.52;
       for (let i = 0; i < SOLAR_WEDGES.length; i++) {
         const wedge = SOLAR_WEDGES[i];
-        const aMid = discRot + (i + 0.5) * slice;
+        const { a0, a1 } = wedgeArcs[i];
+        const aMid = (a0 + a1) * 0.5;
         wedgeAnchorMap.set(
           wedge.id,
           projectDiscPoint(aMid, curDisc.rOut, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, true),
@@ -186,15 +323,48 @@ export function DesktopSolarLauncher({
         }
       }
 
-      // Compute all 26 safe orbital positions & sync orb DOM button transforms
-      for (let i = 0; i < SOLAR_ORBS.length; i++) {
-        const orb = SOLAR_ORBS[i];
-        const ang = orb.baseAngleDeg * DEG2RAD + tSec * orb.orbitSpeed;
-        const pos = projectSafeOrbit(orb.orbitRing, ang, viewportW, viewportH, curDisc);
-        orbPositionsRef.current[i] = pos;
-        const el = orbElsRef.current[i];
-        if (el) {
-          el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      // Update expanded wedge colored 3D Liquid-Glass SVG sub-slices
+      if (actIdx >= 0) {
+        const { a0, a1 } = wedgeArcs[actIdx];
+        const subItems = wedgeSubItemsMap.get(SOLAR_WEDGES[actIdx].id) ?? [];
+        const nSub = subItems.length;
+        const subSpan = nSub > 0 ? (a1 - a0) / nSub : 0;
+        for (let j = 0; j < nSub; j++) {
+          const sa0 = a0 + j * subSpan;
+          const sa1 = sa0 + subSpan;
+          const saMid = (sa0 + sa1) * 0.5;
+          const pathEl = subSlicePathRefs.current[j];
+          if (pathEl) {
+            pathEl.setAttribute('d', buildSubSliceSvgPath(curDisc, sa0, sa1, tSec, 14));
+          }
+          const pinEl = subSlicePinRefs.current[j];
+          if (pinEl) {
+            const pinP = projectDiscPoint(saMid, labelR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
+            pinEl.style.transform = `translate3d(${pinP.x.toFixed(1)}px, ${pinP.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
+        }
+      }
+
+      // Update full 360° Dedicated Orbit Portal SVG slices when hovering an outer orb
+      const isPortalNow = !curVerseHov && actIdx < 0 && hovOrbIdx >= 0;
+      if (isPortalNow) {
+        const ringOrbs = SOLAR_ORBS.filter((o) => o.orbitRing === SOLAR_ORBS[hovOrbIdx].orbitRing);
+        const nP = ringOrbs.length;
+        const pSpan = TAU / Math.max(1, nP);
+        const pBase = -Math.PI * 0.5;
+        for (let j = 0; j < nP; j++) {
+          const pa0 = pBase + j * pSpan;
+          const pa1 = pa0 + pSpan;
+          const paMid = (pa0 + pa1) * 0.5;
+          const pathEl = portalPathRefs.current[j];
+          if (pathEl) {
+            pathEl.setAttribute('d', buildSubSliceSvgPath(curDisc, pa0, pa1, tSec, 16));
+          }
+          const pinEl = portalPinRefs.current[j];
+          if (pinEl) {
+            const pinP = projectDiscPoint(paMid, labelR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
+            pinEl.style.transform = `translate3d(${pinP.x.toFixed(1)}px, ${pinP.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
         }
       }
 
@@ -203,11 +373,12 @@ export function DesktopSolarLauncher({
       drawCosmicBackdrop(ctx, viewportW, viewportH, curDisc, stars, tSec, whiteOrb);
       drawOrbitGuides(ctx, viewportW, viewportH, curDisc);
 
-      // Draw luminous Bezier tethers (including dual-tether connections)
+      // Luminous Bezier tethers
       for (let i = 0; i < SOLAR_ORBS.length; i++) {
         const orb = SOLAR_ORBS[i];
         const orbPos = orbPositionsRef.current[i];
         const isOrbHovered = !curVerseHov && curHovOrb === orb.id;
+        const isSliceExact = !curVerseHov && Boolean(curHovSliceOrb && orb.id === curHovSliceOrb);
 
         for (let t = 0; t < orb.tethers.length; t++) {
           const wedgeId = orb.tethers[t];
@@ -216,28 +387,31 @@ export function DesktopSolarLauncher({
           const isWedgeFocused = spotlightWedge === wedgeId;
           const emphasis = curVerseHov
             ? 0.03
-            : isOrbHovered
+            : isOrbHovered || isSliceExact
               ? 1.0
-              : isWedgeFocused
-                ? 0.85
-                : spotlightWedge || curHovOrb
-                  ? 0.04
-                  : 0.24;
+              : curHovSliceOrb
+                ? 0.03
+                : isWedgeFocused
+                  ? 0.85
+                  : spotlightWedge || curHovOrb
+                    ? 0.04
+                    : 0.24;
           drawLuminousTether(ctx, anchor, orbPos, WEDGE_BY_ID[wedgeId].accentHex, emphasis, tSec);
         }
       }
 
-      // Draw central 3D-tilted 8-wedge liquid-glass solar disc
+      // Central 3D-tilted 8-wedge liquid-glass solar disc (dynamic spring arcs!)
       drawSolarDisc(
         ctx,
         SOLAR_WEDGES,
         curDisc,
-        discRot,
+        wedgeArcs,
         curVerseHov ? null : curHovWedge,
         curVerseHov ? null : curLockWedge,
         buffers,
         tSec,
         verseFocusBlend,
+        isPortalNow,
       );
 
       // Stamp all 26 celestial White Orbs via white-orb.js
@@ -250,15 +424,20 @@ export function DesktopSolarLauncher({
         const orb = SOLAR_ORBS[i];
         const pos = orbPositionsRef.current[i];
         const isOrbHov = !curVerseHov && curHovOrb === orb.id;
-        const isLinked = !curVerseHov && spotlightWedge ? orb.tethers.includes(spotlightWedge) : false;
+        const isExactSliceMatch = !curVerseHov && Boolean(curHovSliceOrb && orb.id === curHovSliceOrb);
+        const isLinked = !curVerseHov && !curHovSliceOrb && spotlightWedge
+          ? orb.tethers.includes(spotlightWedge)
+          : false;
+        const isLit = isOrbHov || isExactSliceMatch || isLinked;
         const isDimmed =
           curVerseHov ||
-          (spotlightWedge !== null && !isLinked && !isOrbHov) ||
+          (curHovSliceOrb !== null && !isExactSliceMatch) ||
+          (spotlightWedge !== null && !isLit) ||
           (curHovOrb !== null && !isOrbHov);
 
-        const targetGray = curVerseHov ? 1 : isDimmed ? 0.86 : 0;
-        const targetTint = !curVerseHov && (isOrbHov || isLinked) ? 0.88 : 0;
-        const targetHov = curVerseHov ? 0 : isOrbHov ? 1 : isLinked ? 0.45 : 0;
+        const targetGray = curVerseHov ? 1 : isDimmed ? 0.88 : 0;
+        const targetTint = isLit ? 0.92 : 0;
+        const targetHov = isOrbHov || isExactSliceMatch ? 1 : isLinked ? 0.45 : 0;
 
         grayArr[i] += (targetGray - grayArr[i]) * 0.14;
         tintArr[i] += (targetTint - tintArr[i]) * 0.14;
@@ -280,7 +459,7 @@ export function DesktopSolarLauncher({
           pulse,
           hovArr[i],
           i * 0.68,
-          (i % 5 - 2) * 0.18,
+          ((i % 5) - 2) * 0.18,
           0.84,
           grayArr[i],
           tintHex,
@@ -307,7 +486,7 @@ export function DesktopSolarLauncher({
       if (rafId) cancelAnimationFrame(rafId);
       buffers.dispose();
     };
-  }, [viewportW, viewportH, paused, stars]);
+  }, [viewportW, viewportH, paused, stars, wedgeItemCounts, wedgeSubItemsMap]);
 
   const handleStagePointerMove = useCallback(
     (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -327,59 +506,211 @@ export function DesktopSolarLauncher({
   );
 
   const handleOrbClick = useCallback(
-    (orb: SolarOrbSpec, idx: number) => {
-      const pos = orbPositionsRef.current[idx] ?? { x: disc.cx, y: disc.cy };
-      onLaunch(orb.action, orb.animId, orb.warpStyle, pos.x, pos.y);
+    (orb: SolarOrbSpec, fallbackX?: number, fallbackY?: number) => {
+      const idx = SOLAR_ORBS.findIndex((o) => o.id === orb.id);
+      const pos = idx >= 0 ? orbPositionsRef.current[idx] : undefined;
+      onLaunch(orb.action, orb.animId, orb.warpStyle, fallbackX ?? pos?.x ?? disc.cx, fallbackY ?? pos?.y ?? disc.cy);
     },
     [disc.cx, disc.cy, onLaunch],
   );
 
-  const handleOrbIntent = useCallback((orb: SolarOrbSpec) => {
-    setHoveredOrbId(orb.id);
-    if (orb.action.kind === 'open') {
-      warmLauncherAction(orb.action);
-    }
-  }, []);
-
-  const spotlightWedge = verseHovered ? null : (hoveredWedgeId ?? lockedWedgeId);
-
-  const stageStyle = {
-    '--verse-cx': `${disc.cx}px`,
-    '--verse-cy': `${disc.cy}px`,
-  } as React.CSSProperties;
+  const activeWedgeSpec = activeWedgeId ? WEDGE_BY_ID[activeWedgeId] : null;
 
   return (
     <div
-      className={`nl-solar-stage nl-solar-stage--desktop${verseHovered && !paused ? ' is-verse-focused' : ''}`}
-      style={stageStyle}
+      ref={rigRef}
+      className="nl-solar-stage nl-solar-stage--desktop nl-solar-camera-rig"
       onPointerMove={handleStagePointerMove}
       onClick={(ev) => {
         if (ev.target === ev.currentTarget || ev.target === canvasRef.current) {
           setLockedWedgeId(null);
+          setHoveredWedgeId(null);
+          setHoveredSliceOrbId(null);
         }
       }}
     >
       <canvas ref={canvasRef} className="nl-solar-canvas" aria-hidden="true" />
 
-      {/* 8 Central Disc Wedge Interactive Anchors */}
+      {/* Expanded Wedge Colored 3D Liquid-Glass SVG Sub-Slices */}
+      {activeWedgeSpec && activeSubItems.length > 0 ? (
+        <div
+          className="nl-solar-subslices-layer"
+          onMouseEnter={cancelWedgeLeave}
+          onMouseLeave={scheduleWedgeLeave}
+        >
+          <svg
+            className="nl-solar-subslices-svg"
+            viewBox={`0 0 ${viewportW} ${viewportH}`}
+            width={viewportW}
+            height={viewportH}
+          >
+            <defs>
+              {activeSubItems.map((item, j) => {
+                const hueA = j % 2 === 0 ? activeWedgeSpec.accentHex : activeWedgeSpec.secondaryHex;
+                const hueB = j % 2 === 0 ? activeWedgeSpec.secondaryHex : activeWedgeSpec.accentHex;
+                return (
+                  <linearGradient
+                    key={item.id}
+                    id={`nl-sub-grad-${item.id}`}
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop offset="0%" stopColor={hueA} stopOpacity="0.82" />
+                    <stop offset="55%" stopColor={hueB} stopOpacity="0.68" />
+                    <stop offset="100%" stopColor="#090d1a" stopOpacity="0.78" />
+                  </linearGradient>
+                );
+              })}
+            </defs>
+            {activeSubItems.map((item, j) => {
+              const isSliceHov = hoveredSliceOrbId === item.id;
+              return (
+                <path
+                  key={item.id}
+                  ref={(el) => { subSlicePathRefs.current[j] = el; }}
+                  className={`nl-solar-subslice-path${isSliceHov ? ' is-hovered' : ''}`}
+                  fill={`url(#nl-sub-grad-${item.id})`}
+                  onMouseEnter={() => {
+                    cancelWedgeLeave();
+                    setHoveredSliceOrbId(item.id);
+                    warmLauncherAction(item.action);
+                  }}
+                  onMouseLeave={() => setHoveredSliceOrbId((cur) => (cur === item.id ? null : cur))}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    handleOrbClick(item, ev.clientX, ev.clientY);
+                  }}
+                />
+              );
+            })}
+          </svg>
+          {activeSubItems.map((item, j) => {
+            const isSliceHov = hoveredSliceOrbId === item.id;
+            return (
+              <button
+                key={item.id}
+                ref={(el) => { subSlicePinRefs.current[j] = el; }}
+                type="button"
+                className={`nl-solar-subslice-pin${isSliceHov ? ' is-hovered' : ''}`}
+                onMouseEnter={() => {
+                  cancelWedgeLeave();
+                  setHoveredSliceOrbId(item.id);
+                  warmLauncherAction(item.action);
+                }}
+                onMouseLeave={() => setHoveredSliceOrbId((cur) => (cur === item.id ? null : cur))}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  handleOrbClick(item, ev.clientX, ev.clientY);
+                }}
+              >
+                <AnimatedIcon name={item.icon} size={15} variant="wedge" hovered={isSliceHov} />
+                <span className="nl-solar-subslice-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* Full 360° Dedicated Orbit Portal (shown when hovering an outer orb) */}
+      {showOrbitPortal && portalItems.length > 0 ? (
+        <div
+          className="nl-solar-subslices-layer nl-solar-portal-layer"
+          onMouseEnter={cancelOrbLeave}
+          onMouseLeave={scheduleOrbLeave}
+        >
+          <svg
+            className="nl-solar-subslices-svg"
+            viewBox={`0 0 ${viewportW} ${viewportH}`}
+            width={viewportW}
+            height={viewportH}
+          >
+            <defs>
+              {portalItems.map((item) => {
+                const wSpec = WEDGE_BY_ID[item.primaryWedge];
+                return (
+                  <linearGradient
+                    key={item.id}
+                    id={`nl-portal-grad-${item.id}`}
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop offset="0%" stopColor={wSpec.accentHex} stopOpacity="0.78" />
+                    <stop offset="100%" stopColor={wSpec.secondaryHex} stopOpacity="0.62" />
+                  </linearGradient>
+                );
+              })}
+            </defs>
+            {portalItems.map((item, j) => {
+              const isFocus = hoveredOrbId === item.id;
+              return (
+                <path
+                  key={item.id}
+                  ref={(el) => { portalPathRefs.current[j] = el; }}
+                  className={`nl-solar-subslice-path nl-solar-portal-path${isFocus ? ' is-hovered' : ''}`}
+                  fill={`url(#nl-portal-grad-${item.id})`}
+                  onMouseEnter={() => {
+                    cancelOrbLeave();
+                    setHoveredOrbId(item.id);
+                    warmLauncherAction(item.action);
+                  }}
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    handleOrbClick(item, ev.clientX, ev.clientY);
+                  }}
+                />
+              );
+            })}
+          </svg>
+          {portalItems.map((item, j) => {
+            const isFocus = hoveredOrbId === item.id;
+            return (
+              <button
+                key={item.id}
+                ref={(el) => { portalPinRefs.current[j] = el; }}
+                type="button"
+                className={`nl-solar-subslice-pin${isFocus ? ' is-hovered' : ''}`}
+                onMouseEnter={() => {
+                  cancelOrbLeave();
+                  setHoveredOrbId(item.id);
+                  warmLauncherAction(item.action);
+                }}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  handleOrbClick(item, ev.clientX, ev.clientY);
+                }}
+              >
+                <AnimatedIcon name={item.icon} size={14} variant="wedge" hovered={isFocus} />
+                <span className="nl-solar-subslice-label">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* 8 Central Disc Wedge Interactive Anchors (hidden on the currently expanded wedge so sub-slices take over!) */}
       <div className="nl-solar-wedges-layer" aria-label="Launcher Worlds">
         {SOLAR_WEDGES.map((wedge, idx) => {
-          const isExpanded = !verseHovered && (hoveredWedgeId === wedge.id || lockedWedgeId === wedge.id);
+          const isExpanded = activeWedgeId === wedge.id;
           return (
             <button
               key={wedge.id}
-              ref={(el) => {
-                wedgeElsRef.current[idx] = el;
-              }}
+              ref={(el) => { wedgeElsRef.current[idx] = el; }}
               type="button"
-              className={`orbit-wedge nl-solar-wedge-btn${isExpanded ? ' is-expanded' : ''}${
-                verseHovered ? ' is-dimmed' : ''
+              className={`orbit-wedge nl-solar-wedge-btn${isExpanded ? ' is-expanded-hidden' : ''}${
+                verseHovered || showOrbitPortal ? ' is-dimmed' : ''
               }`}
               aria-pressed={lockedWedgeId === wedge.id}
-              onMouseEnter={() => setHoveredWedgeId(wedge.id)}
-              onMouseLeave={() => setHoveredWedgeId((cur) => (cur === wedge.id ? null : cur))}
+              onMouseEnter={() => {
+                cancelWedgeLeave();
+                setHoveredWedgeId(wedge.id);
+                setHoveredSliceOrbId(null);
+              }}
+              onMouseLeave={scheduleWedgeLeave}
               onFocus={() => setHoveredWedgeId(wedge.id)}
-              onBlur={() => setHoveredWedgeId((cur) => (cur === wedge.id ? null : cur))}
               onClick={(ev) => {
                 ev.stopPropagation();
                 setLockedWedgeId((cur) => (cur === wedge.id ? null : wedge.id));
@@ -405,32 +736,41 @@ export function DesktopSolarLauncher({
       <div className="nl-solar-orbs-layer" aria-label="Launcher Destinations">
         {SOLAR_ORBS.map((orb, idx) => {
           const isHovered = !verseHovered && hoveredOrbId === orb.id;
-          const isLinkedLit = !verseHovered && Boolean(spotlightWedge && orb.tethers.includes(spotlightWedge));
+          const isSliceMatch = !verseHovered && hoveredSliceOrbId === orb.id;
+          const isLinkedLit =
+            !verseHovered &&
+            !hoveredSliceOrbId &&
+            Boolean(activeWedgeId && orb.tethers.includes(activeWedgeId));
           const isDimmed =
             verseHovered ||
-            (spotlightWedge !== null && !isLinkedLit && !isHovered) ||
+            (hoveredSliceOrbId !== null && !isSliceMatch) ||
+            (activeWedgeId !== null && !isLinkedLit && !isHovered && !isSliceMatch) ||
             (hoveredOrbId !== null && !isHovered);
 
           return (
             <button
               key={orb.id}
-              ref={(el) => {
-                orbElsRef.current[idx] = el;
-              }}
+              ref={(el) => { orbElsRef.current[idx] = el; }}
               type="button"
               data-orb-id={orb.id}
-              className={`lum-orb-hit nl-solar-orb-btn${isLinkedLit ? ' is-linked-lit' : ''}${
+              className={`lum-orb-hit nl-solar-orb-btn${isLinkedLit || isSliceMatch ? ' is-linked-lit' : ''}${
                 isHovered ? ' is-orb-hovered' : ''
               }${isDimmed ? ' is-dimmed' : ''}`}
               aria-label={orb.label}
-              onMouseEnter={() => handleOrbIntent(orb)}
-              onPointerDown={() => handleOrbIntent(orb)}
-              onMouseLeave={() => setHoveredOrbId((cur) => (cur === orb.id ? null : cur))}
-              onFocus={() => handleOrbIntent(orb)}
+              onMouseEnter={() => {
+                cancelOrbLeave();
+                setHoveredOrbId(orb.id);
+                warmLauncherAction(orb.action);
+              }}
+              onMouseLeave={scheduleOrbLeave}
+              onFocus={() => {
+                setHoveredOrbId(orb.id);
+                warmLauncherAction(orb.action);
+              }}
               onBlur={() => setHoveredOrbId((cur) => (cur === orb.id ? null : cur))}
               onClick={(ev) => {
                 ev.stopPropagation();
-                handleOrbClick(orb, idx);
+                handleOrbClick(orb, ev.clientX, ev.clientY);
               }}
             >
               {isHovered ? <OrbHoverPreview animId={orb.animId} /> : null}
@@ -439,7 +779,7 @@ export function DesktopSolarLauncher({
                   name={orb.icon}
                   size={20}
                   variant="orb"
-                  hovered={isHovered || isLinkedLit}
+                  hovered={isHovered || isLinkedLit || isSliceMatch}
                 />
                 <span className="nl-solar-orb-label">{orb.label}</span>
               </span>

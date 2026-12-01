@@ -134,60 +134,68 @@ export function drawOrbitGuides(
   ctx.restore();
 }
 
+export interface WedgeArcSpan {
+  a0: number;
+  a1: number;
+}
+
 export function drawSolarDisc(
   ctx: CanvasRenderingContext2D,
   wedges: readonly SolarWedgeSpec[],
   disc: DiscMetrics,
-  discRotation: number,
+  wedgeArcs: readonly WedgeArcSpan[],
   hoveredWedgeId: CapsuleId | null,
   activeWedgeId: CapsuleId | null,
   buffers: CapsuleBufferManager,
   timeSec: number,
   verseFocusBlend = 0,
+  hideDiscForPortal = false,
 ): void {
-  const slice = TAU / wedges.length;
   const hoveredIdx = hoveredWedgeId
     ? wedges.findIndex((w) => w.id === hoveredWedgeId)
     : -1;
   const vDim = Math.max(0, Math.min(1, verseFocusBlend));
+  const portalAlphaMult = hideDiscForPortal ? 0.22 : 1;
 
   // 1. Organic outer rim spillover rays, filaments, and micro-sparks extending outside rOut
   if (vDim < 0.99) {
     ctx.save();
-    if (vDim > 0.005) {
-      ctx.globalAlpha = 1 - vDim * 0.8;
-    }
-    drawOuterRimSpillover(ctx, wedges, disc, discRotation, vDim > 0.25 ? -1 : hoveredIdx, timeSec);
+    ctx.globalAlpha = (vDim > 0.005 ? 1 - vDim * 0.8 : 1) * (hideDiscForPortal ? 0.35 : 1);
+    drawOuterRimSpillover(ctx, wedges, disc, wedgeArcs, vDim > 0.25 ? -1 : hoveredIdx, timeSec);
     ctx.restore();
   }
 
-  // 2. Render each of the 8 procedural capsule wedges clipped into its exact 3D-tilted sector
+  // 2. Render each of the 8 procedural capsule wedges clipped into its dynamic 3D-tilted sector
   for (let i = 0; i < wedges.length; i++) {
     const wedge = wedges[i];
-    const aStart = discRotation + i * slice;
-    const aEnd = aStart + slice;
-    const aMid = (aStart + aEnd) * 0.5;
-    const isHov = vDim < 0.25 && wedge.id === hoveredWedgeId;
-    const isAct = vDim < 0.25 && wedge.id === activeWedgeId;
+    const arc = wedgeArcs[i];
+    if (!arc) continue;
+    const { a0, a1 } = arc;
+    const aMid = (a0 + a1) * 0.5;
+    const isHov = vDim < 0.25 && !hideDiscForPortal && wedge.id === hoveredWedgeId;
+    const isAct = vDim < 0.25 && !hideDiscForPortal && wedge.id === activeWedgeId;
 
     ctx.save();
-    traceWedgePath(ctx, aStart, aEnd, disc, timeSec, 18);
+    traceWedgePath(ctx, a0, a1, disc, timeSec, 18);
     ctx.clip();
 
     const buf = buffers.getCanvas(wedge.id);
     if (buf) {
-      // Position offscreen square cleanly over the wedge sector center
+      // Position offscreen square cleanly over the wedge sector center (scaled up if wedge expanded)
+      const spanRatio = Math.max(1, (a1 - a0) / (TAU / wedges.length));
       const midR = (disc.rIn + disc.rOut) * 0.52;
       const center = projectDiscPoint(aMid, midR, disc.tiltX, disc.cx, disc.cy, timeSec, false);
-      const drawSpan = disc.rOut * 0.96;
-      ctx.globalAlpha = isHov || isAct ? 1 : 0.88;
+      const drawSpan = disc.rOut * (0.96 + (spanRatio - 1) * 0.28);
+      ctx.globalAlpha = (isHov || isAct ? 1 : 0.88) * portalAlphaMult;
       ctx.drawImage(buf, center.x - drawSpan * 0.5, center.y - drawSpan * 0.5, drawSpan, drawSpan);
     } else {
+      ctx.globalAlpha = portalAlphaMult;
       ctx.fillStyle = '#091124';
       ctx.fillRect(disc.cx - disc.rOut, disc.cy - disc.rOut, disc.rOut * 2, disc.rOut * 2);
     }
 
     // Subtle liquid-glass specular sheen over wedge
+    ctx.globalAlpha = portalAlphaMult;
     const sheenGrad = ctx.createLinearGradient(
       disc.cx - disc.rOut,
       disc.cy - disc.rOut * disc.tiltX,
@@ -210,8 +218,8 @@ export function drawSolarDisc(
 
     // Crisp luminous liquid-glass rim border on each wedge
     ctx.save();
-    traceWedgePath(ctx, aStart, aEnd, disc, timeSec, 18);
-    ctx.globalAlpha = 1 - vDim * 0.68;
+    traceWedgePath(ctx, a0, a1, disc, timeSec, 18);
+    ctx.globalAlpha = (1 - vDim * 0.68) * portalAlphaMult;
     ctx.strokeStyle = isHov || isAct
       ? wedge.accentHex
       : 'rgba(232, 244, 255, 0.28)';

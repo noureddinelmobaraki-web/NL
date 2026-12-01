@@ -76,7 +76,11 @@ export default function LauncherPage() {
 
   const executeDestination = useCallback(
     (action: SolarDestinationAction) => {
-      introAudioController.fadeOut(450);
+      try {
+        introAudioController.fadeOut(450);
+      } catch {
+        // Never allow audio state to block navigation
+      }
 
       if (action.kind === 'home') {
         app.setTheme('midnight');
@@ -258,14 +262,16 @@ export default function LauncherPage() {
           <MobileSolarLauncher
             viewportW={viewport.w}
             viewportH={viewport.h}
-            paused={Boolean(warp)}
+            paused={false}
+            warpOrigin={warp ? { x: warp.originX, y: warp.originY } : null}
             onLaunch={handleLaunch}
           />
         ) : (
           <DesktopSolarLauncher
             viewportW={viewport.w}
             viewportH={viewport.h}
-            paused={Boolean(warp)}
+            paused={false}
+            warpOrigin={warp ? { x: warp.originX, y: warp.originY } : null}
             onLaunch={handleLaunch}
           />
         )}

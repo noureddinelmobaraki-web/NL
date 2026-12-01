@@ -22,24 +22,19 @@
   display: block;
 }
 
-/* ---- CameraZoom wrapper: accelerates cleanly to 5.6x during WarpTransition ---- */
+/* ---- CameraZoom wrapper: pointer lock during WarpTransition (GPU transform owned by CameraZoomController on rig) ---- */
 .nl-solar-camera-zoom {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  transform: scale(1) translateZ(0);
-  transform-origin: 50% 50%;
-  will-change: transform;
-  transition: transform 620ms cubic-bezier(0.55, 0.06, 0.68, 0.19);
 }
 
 .nl-solar-camera-zoom.is-warping {
-  transform: scale(5.6) translateZ(0);
   pointer-events: none;
 }
 
-/* ---- Stage & Unified GPU Canvas ---- */
+/* ---- Stage, GPU CameraZoom Rig & Unified Canvas ---- */
 .nl-solar-stage {
   position: absolute;
   inset: 0;
@@ -48,15 +43,9 @@
   overflow: hidden;
 }
 
-.nl-solar-stage--desktop {
-  transform: scale(1) translateZ(0);
-  transform-origin: var(--verse-cx, 50%) var(--verse-cy, 50%);
+.nl-solar-camera-rig {
+  transform-origin: 0 0;
   will-change: transform;
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nl-solar-stage--desktop.is-verse-focused {
-  transform: scale(1.34) translateZ(0);
 }
 
 .nl-solar-canvas {
@@ -159,15 +148,34 @@
   transform: translateY(-2px) scale(0.97);
 }
 
-.nl-solar-verse-line {
-  margin: 0;
-  color: #1e1107;
-  font-family: "Amiri", "Scheherazade New", "Traditional Arabic", Georgia, serif;
-  font-size: clamp(10.5px, 1.02vw, 15px);
-  font-weight: 700;
-  line-height: 1.48;
+.nl-solar-manuscript-core .nl-vm-content.nl-solar-vm-content {
+  width: 86% !important;
+  height: 86% !important;
+  padding: 4px 8px !important;
+  gap: clamp(3px, 0.65vh, 7px) !important;
+  justify-content: center !important;
+}
+
+.nl-solar-manuscript-core .nl-vm-shuffle-seal {
+  width: 144px !important;
+  height: 32px !important;
+  margin: 0 !important;
+}
+
+.nl-solar-manuscript-core .nl-vm-seal-text {
+  font-size: 11.5px !important;
+  padding-inline-end: 11px !important;
+}
+
+.nl-solar-manuscript-core .nl-vm-verse-line.nl-solar-verse-line {
+  margin: 0 !important;
+  color: #1e1107 !important;
+  font-family: "Amiri", "Scheherazade New", "Traditional Arabic", Georgia, serif !important;
+  font-size: clamp(11.5px, 1.05vw, 15px) !important;
+  font-weight: 700 !important;
+  line-height: 1.5 !important;
   letter-spacing: 0;
-  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.55) !important;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -176,12 +184,13 @@
   -webkit-box-orient: vertical;
 }
 
-.nl-solar-poet-row {
+.nl-solar-manuscript-core .nl-vm-poet-row.nl-solar-poet-row {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  margin-top: 1px;
+  margin-top: 2px !important;
+  padding: 2px 8px !important;
   flex-shrink: 0;
 }
 
@@ -192,33 +201,124 @@
   color: #3a1f0b;
 }
 
-.nl-solar-poet-name {
-  color: #3a1f0b;
-  font-family: "Amiri", "Traditional Arabic", Georgia, serif;
-  font-size: clamp(9.5px, 0.85vw, 12.5px);
-  font-weight: 700;
+.nl-solar-manuscript-core .nl-vm-poet-name.nl-solar-poet-name {
+  color: #3a1f0b !important;
+  font-family: "Amiri", "Traditional Arabic", Georgia, serif !important;
+  font-size: clamp(9.5px, 0.85vw, 12.5px) !important;
+  font-weight: 700 !important;
   opacity: 0.88;
   white-space: nowrap;
 }
 
 .nl-solar-manuscript-core.is-mobile .nl-solar-vm-content {
-  width: 86%;
-  height: 86%;
+  width: 88% !important;
+  height: 88% !important;
+  gap: 3px !important;
+  padding: 4px 6px !important;
+  justify-content: center !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-shuffle-seal {
+  width: 112px !important;
+  height: 26px !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-seal-text {
+  font-size: 9.5px !important;
+  padding-inline-end: 8px !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-verse-line.nl-solar-verse-line {
+  font-size: clamp(9.5px, 2.75vw, 12px) !important;
+  line-height: 1.42 !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-poet-row.nl-solar-poet-row {
+  margin-top: 1px !important;
+  padding: 1px 6px !important;
+  gap: 4px !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-poet-name.nl-solar-poet-name {
+  font-size: clamp(8.5px, 2.2vw, 10.5px) !important;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-vm-poet-quill,
+.nl-solar-manuscript-core.is-mobile .nl-vm-quill-svg {
+  width: 18px !important;
+  height: 15px !important;
+}
+
+/* ---- Expanded Wedge Colored 3D Liquid-Glass Sub-Slices & 360° Orbit Portal ---- */
+.nl-solar-subslices-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 13;
+  pointer-events: none;
+}
+
+.nl-solar-subslices-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.nl-solar-subslice-path {
+  pointer-events: auto;
+  cursor: pointer;
+  stroke: rgba(255, 255, 255, 0.72);
+  stroke-width: 1.5;
+  transition: filter 200ms ease, stroke-width 200ms ease, stroke 200ms ease;
+}
+
+.nl-solar-subslice-path:hover,
+.nl-solar-subslice-path.is-hovered {
+  stroke: #ffffff;
+  stroke-width: 2.6;
+  filter: brightness(1.22) drop-shadow(0 0 12px rgba(255, 255, 255, 0.55));
+}
+
+.nl-solar-subslice-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.7);
+  will-change: transform;
+}
+
+.nl-solar-subslice-label {
+  font-size: clamp(9px, 0.72vw, 11.5px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  white-space: nowrap;
+  color: #ffffff;
+}
+
+.nl-solar-subslice-pin--mobile {
   gap: 2px;
   padding: 2px 4px;
 }
 
-.nl-solar-manuscript-core.is-mobile .nl-solar-seal-host .nl-vm-seal-btn {
-  transform: scale(0.72);
-}
-
-.nl-solar-manuscript-core.is-mobile .nl-solar-verse-line {
-  font-size: clamp(9px, 2.5vw, 11.5px);
-  line-height: 1.38;
-}
-
-.nl-solar-manuscript-core.is-mobile .nl-solar-poet-name {
-  font-size: clamp(8px, 2.1vw, 10px);
+.nl-solar-subslice-pin--mobile .nl-solar-subslice-label {
+  font-size: clamp(7.5px, 2vw, 9.5px);
 }
 
 /* ---- 8 Central Solar Disc Wedges ---- */
@@ -253,6 +353,11 @@
   transition: filter 260ms ease, opacity 260ms ease;
   outline: none;
   will-change: transform;
+}
+
+.nl-solar-wedge-btn.is-expanded-hidden {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .nl-solar-wedge-btn.is-dimmed {
@@ -419,78 +524,73 @@
   -webkit-box-orient: vertical;
 }
 
-/* ---- Mobile Portrait Bottom Dock (Temporary All + 3 Permanent Buttons: Watch, Listen, Read & Art) ---- */
+/* ---- Mobile Portrait Bottom Dock (Compact Glass Pill Bar, Borderless Pills, Pure-White Active Pill, Zero Empty Left Gap) ---- */
 .nl-mobile-solar-dock {
   position: fixed;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 12px) + 28px);
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 24px);
   transform: translateX(-50%);
-  z-index: 28;
+  z-index: 42;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   max-width: calc(100vw - 24px);
-  padding: 6px 8px;
+  padding: 4px;
   border-radius: 999px;
-  background: rgba(10, 14, 28, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(12, 16, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(18px) saturate(145%);
-  -webkit-backdrop-filter: blur(18px) saturate(145%);
+    0 10px 28px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  pointer-events: auto;
 }
 
 .nl-mobile-dock-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 38px;
+  gap: 5px;
+  height: 32px;
   padding: 0 13px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
   overflow: hidden;
   transition:
     background-color 220ms ease,
-    border-color 220ms ease,
     color 220ms ease,
     box-shadow 220ms ease,
-    max-width 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    padding 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    margin 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 320ms ease,
-    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    max-width 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease;
 }
 
 .nl-mobile-dock-pill.is-active {
-  background: rgba(255, 255, 255, 0.94);
-  border-color: #ffffff;
-  color: #060914;
-  box-shadow: 0 0 18px rgba(255, 255, 255, 0.45);
+  background: #ffffff;
+  color: #05070c;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.55);
 }
 
 .nl-mobile-dock-pill--all.is-visible {
   max-width: 72px;
   opacity: 1;
-  transform: scale(1);
 }
 
 .nl-mobile-dock-pill--all.is-collapsed {
-  max-width: 0;
-  padding-inline: 0;
-  margin-inline: -3px;
-  border-width: 0;
-  opacity: 0;
-  transform: scale(0.6);
+  max-width: 0 !important;
+  padding-inline: 0 !important;
+  margin-inline: -2px !important;
+  opacity: 0 !important;
   pointer-events: none;
 }
 

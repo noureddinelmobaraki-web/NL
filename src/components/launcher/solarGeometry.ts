@@ -227,18 +227,26 @@ export function drawOuterRimSpillover(
   ctx: CanvasRenderingContext2D,
   wedges: readonly SolarWedgeSpec[],
   disc: DiscMetrics,
-  discRotation: number,
+  discRotationOrArcs: number | readonly { a0: number; a1: number }[],
   hoveredIndex: number,
   timeSec: number,
 ): void {
-  const slice = TAU / wedges.length;
+  const defaultSlice = TAU / wedges.length;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
   for (let i = 0; i < wedges.length; i++) {
     const wedge = wedges[i];
     const isHov = i === hoveredIndex;
-    const aStart = discRotation + i * slice;
+    const aStart =
+      typeof discRotationOrArcs === 'number'
+        ? discRotationOrArcs + i * defaultSlice
+        : (discRotationOrArcs[i]?.a0 ?? i * defaultSlice);
+    const aEnd =
+      typeof discRotationOrArcs === 'number'
+        ? aStart + defaultSlice
+        : (discRotationOrArcs[i]?.a1 ?? aStart + defaultSlice);
+    const slice = Math.max(0.05, aEnd - aStart);
     const aMid = aStart + slice * 0.5;
     const boost = isHov ? 1.55 : 0.72;
 
@@ -305,4 +313,58 @@ export function drawOuterRimSpillover(
   }
 
   ctx.restore();
+}
+
+/**
+ * Coupled 360° target angular spans:
+ * - When activeIdx < 0: all wedges share equal TAU / n slices.
+ * - When activeIdx >= 0: active wedge expands smoothly to 76°–168° proportional to its sub-item count,
+ *   while the remaining (n - 1) wedges compress symmetrically so total span stays strictly 2*PI.
+ */
+export function computeTargetSpans(
+  wedgeItemCounts: readonly number[],
+  activeIdx: number,
+): number[] {
+  const n = wedgeItemCounts.length;
+  if (n <= 0) return [];
+  if (activeIdx < 0 || activeIdx >= n) {
+    return wedgeItemCounts.map(() => TAU / n);
+  }
+  const count = Math.max(1, wedgeItemCounts[activeIdx] ?? 1);
+  const activeDeg = Math.min(168, Math.max(76, 56 + count * 17));
+  const activeRad = (activeDeg * Math.PI) / 180;
+  const otherRad = (TAU - activeRad) / Math.max(1, n - 1);
+  return wedgeItemCounts.map((_, i) => (i === activeIdx ? activeRad : otherRad));
+}
+
+/**
+ * Builds an exact SVG `d` path string for a 3D-projected liquid-glass sub-slice
+ * between angles [a0, a1] and radii [rIn, rOut], matching projectDiscPoint pixel-for-pixel.
+ */
+export function buildSubSliceSvgPath(
+  disc: DiscMetrics,
+  a0: number,
+  a1: number,
+  timeSec: number,
+  steps = 18,
+): string {
+  const outerPts: Point2D[] = [];
+  const innerPts: Point2D[] = [];
+  for (let s = 0; s <= steps; s++) {
+    const u = s / steps;
+    const ang = a0 + (a1 - a0) * u;
+    outerPts.push(projectDiscPoint(ang, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true));
+    innerPts.push(projectDiscPoint(ang, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false));
+  }
+  const parts: string[] = [];
+  for (let i = 0; i < outerPts.length; i++) {
+    const p = outerPts[i];
+    parts.push(`${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  for (let i = innerPts.length - 1; i >= 0; i--) {
+    const p = innerPts[i];
+    parts.push(`L${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  parts.push('Z');
+  return parts.join(' ');
 }
