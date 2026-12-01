@@ -1,0 +1,308 @@
+/**
+ * 3D-tilted Solar Disc projection, Inner Manuscript Core exact ellipse bounds,
+ * Viewport-Safe 4-Ring Nested Elliptical Orbits, and Organic Outer Rim Spillover FX.
+ */
+
+import type { SolarWedgeSpec } from './solarCatalog';
+
+const TAU = Math.PI * 2;
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+export interface DiscMetrics {
+  cx: number;
+  cy: number;
+  rIn: number;
+  rOut: number;
+  tiltX: number; // cosine squash factor (e.g. 0.78 on desktop, 0.86 on mobile)
+  pTop: Point2D;
+  pBot: Point2D;
+  pLft: Point2D;
+  pRgt: Point2D;
+  innerWidth: number;
+  innerHeight: number;
+}
+
+/**
+ * Projects a polar point on the 3D-tilted solar disc.
+ * CRITICAL: liquidOffset is strictly 0 when isOuter === false so the inner cavity rim
+ * stays an exact ellipse matching VerseManuscriptCore with zero double-circle or gap.
+ */
+export function projectDiscPoint(
+  angle: number,
+  radius: number,
+  tiltX: number,
+  cx: number,
+  cy: number,
+  timeSec: number,
+  isOuter: boolean,
+): Point2D {
+  const liquidOffset = isOuter
+    ? Math.sin(angle * 4 + timeSec * 1.15) * 2.8 +
+      Math.cos(angle * 7 - timeSec * 0.85) * 1.4
+    : 0;
+  const r = radius + liquidOffset;
+  return {
+    x: cx + Math.cos(angle) * r,
+    y: cy + Math.sin(angle) * r * tiltX,
+  };
+}
+
+/**
+ * Computes central disc radii and exact 3D-projected inner ellipse bounds
+ * (pTop, pBot, pLft, pRgt) so VerseManuscriptCore aligns pixel-for-pixel.
+ */
+export function computeDiscMetrics(
+  viewportW: number,
+  viewportH: number,
+  isMobile: boolean,
+): DiscMetrics {
+  const cx = viewportW * 0.5;
+  const cy = isMobile ? viewportH * 0.455 : viewportH * 0.505;
+  const minDim = Math.min(viewportW, viewportH);
+
+  const rOut = isMobile
+    ? Math.max(138, Math.min(viewportW * 0.44, viewportH * 0.285, 205))
+    : Math.max(168, Math.min(minDim * 0.285, viewportW * 0.215, 248));
+  const rIn = rOut * (isMobile ? 0.57 : 0.56);
+  const tiltX = isMobile ? 0.88 : 0.82;
+
+  const pTop = projectDiscPoint(-Math.PI * 0.5, rIn, tiltX, cx, cy, 0, false);
+  const pBot = projectDiscPoint(Math.PI * 0.5, rIn, tiltX, cx, cy, 0, false);
+  const pLft = projectDiscPoint(Math.PI, rIn, tiltX, cx, cy, 0, false);
+  const pRgt = projectDiscPoint(0, rIn, tiltX, cx, cy, 0, false);
+
+  return {
+    cx,
+    cy,
+    rIn,
+    rOut,
+    tiltX,
+    pTop,
+    pBot,
+    pLft,
+    pRgt,
+    innerWidth: pRgt.x - pLft.x,
+    innerHeight: pBot.y - pTop.y,
+  };
+}
+
+/**
+ * Projects an orbital satellite onto one of 4 nested elliptical orbits while guaranteeing
+ * strict edge padding so ZERO orbs ever clip off screen on any desktop resolution.
+ */
+export function projectSafeOrbit(
+  ringIndex: 0 | 1 | 2 | 3,
+  angleRad: number,
+  viewportW: number,
+  viewportH: number,
+  disc: DiscMetrics,
+): Point2D {
+  const padX = Math.max(66, Math.min(92, viewportW * 0.062));
+  const padTop = Math.max(82, viewportH * 0.105);
+  const padBottom = Math.max(68, viewportH * 0.09);
+
+  const maxRx = Math.max(disc.rOut + 90, viewportW * 0.5 - padX);
+  const maxRy = Math.max(disc.rOut * disc.tiltX + 68, Math.min(disc.cy - padTop, viewportH - disc.cy - padBottom));
+
+  const minRx = disc.rOut + Math.max(54, (maxRx - disc.rOut) * 0.22);
+  const minRy = disc.rOut * disc.tiltX + Math.max(46, (maxRy - disc.rOut * disc.tiltX) * 0.2);
+
+  const frac = ringIndex / 3;
+  const rx = minRx + (maxRx - minRx) * frac;
+  const ry = minRy + (maxRy - minRy) * frac;
+
+  // Gentle orbital inclination per ring
+  const ringTilt = (ringIndex - 1.5) * 0.045;
+  const cosT = Math.cos(ringTilt);
+  const sinT = Math.sin(ringTilt);
+
+  const lx = Math.cos(angleRad) * rx;
+  const ly = Math.sin(angleRad) * ry;
+
+  const rawX = disc.cx + lx * cosT - ly * sinT;
+  const rawY = disc.cy + lx * sinT + ly * cosT;
+
+  return {
+    x: Math.max(padX, Math.min(viewportW - padX, rawX)),
+    y: Math.max(padTop, Math.min(viewportH - padBottom, rawY)),
+  };
+}
+
+/**
+ * Computes mobile portrait satellite positions arranged smoothly around the central disc
+ * inside safe viewport bounds above the bottom dock.
+ */
+export function projectMobileOrbPositions(
+  count: number,
+  viewportW: number,
+  viewportH: number,
+  disc: DiscMetrics,
+  timeSec: number,
+): Point2D[] {
+  if (count <= 0) return [];
+  const padX = 48;
+  const padTop = 78;
+  const padBottom = 112; // Clears bottom dock cleanly
+  const out: Point2D[] = [];
+
+  // For dense 'all' preview (26 orbs) use 2 concentric safe rings; for focused section use 1 crisp ring
+  const twoRings = count > 8;
+  const innerCount = twoRings ? Math.min(10, Math.ceil(count * 0.42)) : count;
+  const outerCount = twoRings ? count - innerCount : 0;
+
+  const maxRx = Math.max(disc.rOut + 26, viewportW * 0.5 - padX);
+  const maxRyTop = Math.max(disc.rOut * disc.tiltX + 34, disc.cy - padTop);
+  const maxRyBot = Math.max(disc.rOut * disc.tiltX + 34, viewportH - disc.cy - padBottom);
+  const maxRy = Math.min(maxRyTop, maxRyBot);
+
+  for (let i = 0; i < count; i++) {
+    const isOuter = twoRings && i >= innerCount;
+    const idx = isOuter ? i - innerCount : i;
+    const ringTotal = isOuter ? outerCount : innerCount;
+
+    // Distribute around top/bottom/sides avoiding tight clipping
+    const startAngle = -Math.PI * 0.5 + (isOuter ? Math.PI / Math.max(1, ringTotal) : 0);
+    const angle = startAngle + (idx / Math.max(1, ringTotal)) * TAU + timeSec * (isOuter ? -0.025 : 0.032);
+
+    const rx = twoRings
+      ? isOuter
+        ? maxRx
+        : disc.rOut * 0.96 + (maxRx - disc.rOut * 0.96) * 0.32
+      : Math.min(maxRx, disc.rOut + 36);
+    const ry = twoRings
+      ? isOuter
+        ? maxRy
+        : disc.rOut * disc.tiltX + (maxRy - disc.rOut * disc.tiltX) * 0.46
+      : Math.min(maxRy, disc.rOut * disc.tiltX + 58);
+
+    const x = Math.max(padX, Math.min(viewportW - padX, disc.cx + Math.cos(angle) * rx));
+    const y = Math.max(padTop, Math.min(viewportH - padBottom, disc.cy + Math.sin(angle) * ry));
+    out.push({ x, y });
+  }
+  return out;
+}
+
+/**
+ * Traces a single 3D-tilted wedge path on Canvas 2D with exact inner rim alignment
+ * (liquidOffset = 0 on inner rim) and organic liquid glass outer edge.
+ */
+export function traceWedgePath(
+  ctx: CanvasRenderingContext2D,
+  startAngle: number,
+  endAngle: number,
+  disc: DiscMetrics,
+  timeSec: number,
+  steps = 18,
+): void {
+  const padAng = 0.018;
+  const a0 = startAngle + padAng;
+  const a1 = endAngle - padAng;
+
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const ang = a0 + (a1 - a0) * u;
+    const pt = projectDiscPoint(ang, disc.rOut, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+    if (i === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const u = i / steps;
+    const ang = a0 + (a1 - a0) * u;
+    const pt = projectDiscPoint(ang, disc.rIn, disc.tiltX, disc.cx, disc.cy, timeSec, false);
+    ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Draws organic outer rim spillover rays, curved filaments, and micro-sparks extending
+ * outside rOut on the shared GPU Canvas for each of the 8 capsule wedges.
+ */
+export function drawOuterRimSpillover(
+  ctx: CanvasRenderingContext2D,
+  wedges: readonly SolarWedgeSpec[],
+  disc: DiscMetrics,
+  discRotation: number,
+  hoveredIndex: number,
+  timeSec: number,
+): void {
+  const slice = TAU / wedges.length;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (let i = 0; i < wedges.length; i++) {
+    const wedge = wedges[i];
+    const isHov = i === hoveredIndex;
+    const aStart = discRotation + i * slice;
+    const aMid = aStart + slice * 0.5;
+    const boost = isHov ? 1.55 : 0.72;
+
+    // 3 soft radial spillover rays per wedge
+    for (let r = -1; r <= 1; r++) {
+      const ang = aMid + r * slice * 0.24 + Math.sin(timeSec * 0.9 + i * 1.7 + r) * 0.03;
+      const p0 = projectDiscPoint(ang, disc.rOut * 0.98, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+      const reach = disc.rOut * (1.16 + (isHov ? 0.14 : 0.05) + Math.sin(timeSec * 1.6 + i + r * 2) * 0.035);
+      const p1 = projectDiscPoint(ang, reach, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+
+      const grad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+      grad.addColorStop(0, `${wedge.accentHex}88`);
+      grad.addColorStop(0.55, `${wedge.secondaryHex}33`);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = isHov ? 2.4 : 1.3;
+      ctx.globalAlpha = Math.min(0.9, 0.34 * boost);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+    }
+
+    // Curved plasma filament arching organically outside rOut
+    const fStart = aStart + slice * 0.14;
+    const fEnd = aStart + slice * 0.86;
+    const fMid = (fStart + fEnd) * 0.5 + Math.sin(timeSec * 0.8 + i) * 0.05;
+    const fp0 = projectDiscPoint(fStart, disc.rOut * 1.01, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+    const fp1 = projectDiscPoint(fEnd, disc.rOut * 1.01, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+    const fCtrl = projectDiscPoint(
+      fMid,
+      disc.rOut * (1.15 + (isHov ? 0.1 : 0.03) + Math.cos(timeSec * 1.2 + i * 2) * 0.025),
+      disc.tiltX,
+      disc.cx,
+      disc.cy,
+      timeSec,
+      true,
+    );
+
+    ctx.strokeStyle = wedge.accentHex;
+    ctx.lineWidth = isHov ? 1.8 : 0.95;
+    ctx.globalAlpha = isHov ? 0.58 : 0.24;
+    ctx.beginPath();
+    ctx.moveTo(fp0.x, fp0.y);
+    ctx.quadraticCurveTo(fCtrl.x, fCtrl.y, fp1.x, fp1.y);
+    ctx.stroke();
+
+    // 3 drifting micro-sparks per wedge
+    for (let s = 0; s < 3; s++) {
+      const phase = ((timeSec * (0.28 + s * 0.08) + i * 0.37 + s * 0.31) % 1 + 1) % 1;
+      const sparkAng = aStart + slice * (0.18 + ((s * 0.31 + Math.sin(timeSec + i) * 0.08) % 0.68));
+      const sparkR = disc.rOut * (1.02 + phase * (isHov ? 0.26 : 0.16));
+      const sp = projectDiscPoint(sparkAng, sparkR, disc.tiltX, disc.cx, disc.cy, timeSec, true);
+      const env = Math.sin(phase * Math.PI);
+      const sz = (isHov ? 2.4 : 1.55) * (0.5 + 0.5 * env);
+
+      ctx.globalAlpha = env * (isHov ? 0.88 : 0.46);
+      ctx.fillStyle = s % 2 === 0 ? '#ffffff' : wedge.accentHex;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sz, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}

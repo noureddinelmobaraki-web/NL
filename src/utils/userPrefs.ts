@@ -35,12 +35,10 @@ export function loadPrefs(): NLPrefs {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULTS };
     const saved = JSON.parse(raw) as Partial<NLPrefs>;
-    if (saved && (saved.theme === ('system' as any) || !['dark', 'light', 'bit', 'midnight', 'lite', 'retro'].includes(saved.theme as any))) {
-      saved.theme = 'midnight';
-    }
-    return { 
-      ...DEFAULTS, 
-      ...saved
+    return {
+      ...DEFAULTS,
+      ...saved,
+      theme: 'midnight',
     };
   } catch {
     return { ...DEFAULTS };
@@ -51,11 +49,12 @@ export function trackVisit(): void {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     const saved = raw ? (JSON.parse(raw) as Partial<NLPrefs>) : null;
-    const prefs = { 
-      ...DEFAULTS, 
+    const prefs: NLPrefs = {
+      ...DEFAULTS,
       ...saved,
+      theme: 'midnight',
       visitCount: ((saved && saved.visitCount) || 0) + 1,
-      lastVisit: Date.now()
+      lastVisit: Date.now(),
     };
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {}
@@ -64,8 +63,11 @@ export function trackVisit(): void {
 export function savePrefs(patch: Partial<NLPrefs>): void {
   try {
     const current = loadPrefs();
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...current, ...patch }));
-  } catch {} 
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ ...current, ...patch, theme: 'midnight' }),
+    );
+  } catch {}
 }
 
 export function clearPrefs(): void {

@@ -1,10 +1,12 @@
 /* ===================================================================
-   NL Launcher v2 — Radial Branching Glass Mind-Map (Layout & Geometry)
-   Appearance, glass layers, and tier rules live in liquid-glass.css
+   NL Cosmic Liquid-Glass Solar Launcher — Layout, Geometry & Kinetics
+   Zero <video> decoders. All 8 worlds, celestial White Orbs, and the
+   aged Arabic manuscript core render via procedural Canvas 2D engines.
    =================================================================== */
 
-/* Full-screen, self-contained shell */
-.nl-launcher-container {
+/* ---- Full-screen, self-contained cosmic shell ---- */
+.nl-launcher-container,
+.nl-solar-root {
   position: fixed;
   inset: 0;
   z-index: 8000;
@@ -13,49 +15,486 @@
   padding: 0;
   margin: 0;
   overflow: hidden;
-  color: #fff;
+  color: #ffffff;
+  background: #020309;
   user-select: none;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
   display: block;
 }
 
-/* ---- Background: opaque base + video + uniform veil ---- */
-.nl-launcher-bg {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  z-index: 0;
-}
-.nl-launcher-bg-base {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(140% 120% at 20% 0%, #10233a 0%, #0a1626 45%, #060d16 100%);
-}
-.nl-launcher-bg-media {
+/* ---- CameraZoom wrapper: accelerates cleanly to 5.6x during WarpTransition ---- */
+.nl-solar-camera-zoom {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  filter: none;
-  transform: translateZ(0);
-  transition: opacity 0.32s ease;
-}
-.nl-launcher-bg-media.is-ready {
-  opacity: 1;
-}
-.nl-launcher-bg-still {
-  background: radial-gradient(120% 100% at 50% 10%, #16324f 0%, #0a1626 60%, #060d16 100%);
-  opacity: 1;
-}
-.nl-launcher-bg-veil {
-  position: absolute;
-  inset: 0;
+  transform: scale(1) translateZ(0);
+  transform-origin: 50% 50%;
+  will-change: transform;
+  transition: transform 620ms cubic-bezier(0.55, 0.06, 0.68, 0.19);
 }
 
-/* ---- Slim top bar (layout only) ---- */
+.nl-solar-camera-zoom.is-warping {
+  transform: scale(5.6) translateZ(0);
+  pointer-events: none;
+}
+
+/* ---- Stage & Unified GPU Canvas ---- */
+.nl-solar-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.nl-solar-stage--desktop {
+  transform: scale(1) translateZ(0);
+  transform-origin: var(--verse-cx, 50%) var(--verse-cy, 50%);
+  will-change: transform;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nl-solar-stage--desktop.is-verse-focused {
+  transform: scale(1.34) translateZ(0);
+}
+
+.nl-solar-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+}
+
+/* ---- Seamless Additive Fullscreen Warp Canvas ---- */
+.nl-solar-warp-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9500;
+  pointer-events: none;
+  display: block;
+}
+
+/* ---- Exact Inner Ellipse Core: Ancient Arabic Manuscript ---- */
+.nl-solar-manuscript-core {
+  position: absolute;
+  z-index: 14;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 240, 200, 0.42),
+    inset 0 0 24px rgba(34, 18, 6, 0.34),
+    0 0 28px rgba(255, 232, 186, 0.24);
+  transition: box-shadow 240ms ease, transform 240ms ease;
+  outline: none;
+}
+
+.nl-solar-manuscript-core:hover,
+.nl-solar-manuscript-core:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 244, 212, 0.72),
+    inset 0 0 18px rgba(34, 18, 6, 0.26),
+    0 0 38px rgba(255, 236, 190, 0.46);
+}
+
+.nl-solar-manuscript-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.nl-solar-vm-content {
+  position: relative;
+  z-index: 2;
+  width: 84%;
+  height: 84%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(3px, 0.7vh, 8px);
+  text-align: center;
+  color: #1e1107;
+  padding: 4px 6px;
+  box-sizing: border-box;
+}
+
+.nl-solar-seal-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nl-solar-seal-host .nl-vm-seal-btn {
+  transform: scale(0.9);
+  transform-origin: center;
+}
+
+.nl-solar-vm-content .nl-vm-verse-block {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.nl-solar-vm-content .nl-vm-verse-block.is-turning {
+  opacity: 0.15;
+  transform: translateY(-2px) scale(0.97);
+}
+
+.nl-solar-verse-line {
+  margin: 0;
+  color: #1e1107;
+  font-family: "Amiri", "Scheherazade New", "Traditional Arabic", Georgia, serif;
+  font-size: clamp(10.5px, 1.02vw, 15px);
+  font-weight: 700;
+  line-height: 1.48;
+  letter-spacing: 0;
+  text-shadow: 0 1px 0 rgba(255, 246, 224, 0.55);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.nl-solar-poet-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.nl-solar-quill-host {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #3a1f0b;
+}
+
+.nl-solar-poet-name {
+  color: #3a1f0b;
+  font-family: "Amiri", "Traditional Arabic", Georgia, serif;
+  font-size: clamp(9.5px, 0.85vw, 12.5px);
+  font-weight: 700;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-solar-vm-content {
+  width: 86%;
+  height: 86%;
+  gap: 2px;
+  padding: 2px 4px;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-solar-seal-host .nl-vm-seal-btn {
+  transform: scale(0.72);
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-solar-verse-line {
+  font-size: clamp(9px, 2.5vw, 11.5px);
+  line-height: 1.38;
+}
+
+.nl-solar-manuscript-core.is-mobile .nl-solar-poet-name {
+  font-size: clamp(8px, 2.1vw, 10px);
+}
+
+/* ---- 8 Central Solar Disc Wedges ---- */
+.nl-solar-wedges-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.nl-solar-wedge-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px;
+  min-width: 58px;
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: center;
+  text-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.92),
+    0 0 12px rgba(0, 0, 0, 0.65);
+  transition: filter 260ms ease, opacity 260ms ease;
+  outline: none;
+  will-change: transform;
+}
+
+.nl-solar-wedge-btn.is-dimmed {
+  opacity: 0.28;
+  filter: saturate(0.22) brightness(0.62);
+}
+
+.nl-solar-wedge-btn:hover,
+.nl-solar-wedge-btn:focus-visible,
+.nl-solar-wedge-btn.is-expanded {
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.72));
+}
+
+.nl-solar-wedge-label {
+  font-size: clamp(10px, 0.76vw, 12px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  line-height: 1.05;
+  color: rgba(255, 255, 255, 0.96);
+}
+
+.nl-solar-wedge-btn--mobile {
+  padding: 4px 6px;
+  min-width: 44px;
+  min-height: 36px;
+  gap: 2px;
+}
+
+.nl-solar-wedge-btn--mobile .nl-solar-wedge-label {
+  font-size: clamp(8.5px, 2.1vw, 10.5px);
+  letter-spacing: 0.04em;
+}
+
+/* ---- 26 Deduplicated Orbital Celestial Satellites ---- */
+.nl-solar-orbs-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+}
+
+.nl-solar-orb-btn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  width: clamp(68px, 5.2vw, 86px);
+  height: clamp(68px, 5.2vw, 86px);
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: #000000;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 220ms ease, filter 220ms ease;
+  outline: none;
+  will-change: transform;
+  overflow: visible;
+}
+
+.nl-solar-orb-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 0 18px rgba(255, 255, 255, 0.7);
+}
+
+.nl-solar-orb-btn.is-dimmed {
+  opacity: 0.42;
+}
+
+.nl-solar-orb-btn.is-orb-hovered,
+.nl-solar-orb-btn.is-linked-lit {
+  z-index: 22;
+  opacity: 1;
+}
+
+/* Ethereal 144×144 feathered radial procedural animation preview inside hovered orb */
+.nl-orb-hover-preview {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 144px;
+  height: 144px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  mix-blend-mode: multiply;
+  opacity: 0.36;
+  animation: nl-orb-preview-in 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes nl-orb-preview-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.74);
+  }
+  to {
+    opacity: 0.36;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.nl-solar-orb-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  padding: 4px;
+  box-sizing: border-box;
+  color: #000000;
+  pointer-events: none;
+}
+
+.nl-solar-orb-label {
+  font-size: clamp(8.5px, 0.64vw, 10.5px);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  color: #000000;
+  text-align: center;
+  max-width: 92%;
+  white-space: normal;
+  word-break: break-word;
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.92);
+}
+
+.nl-solar-orb-btn.is-orb-hovered .nl-solar-orb-label {
+  text-shadow:
+    0 0 4px rgba(255, 255, 255, 0.98),
+    0 0 8px rgba(0, 0, 0, 0.25);
+}
+
+/* Mobile Orbital Satellite Sizing */
+.nl-solar-orb-btn--mobile {
+  width: 66px;
+  height: 66px;
+}
+
+.nl-solar-orb-btn--mobile.is-compact {
+  width: 52px;
+  height: 52px;
+}
+
+.nl-solar-orb-btn--mobile .nl-solar-orb-label {
+  font-size: 9px;
+  line-height: 1.02;
+}
+
+.nl-solar-orb-btn--mobile.is-compact .nl-solar-orb-label {
+  font-size: 7.5px;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* ---- Mobile Portrait Bottom Dock (Temporary All + 3 Permanent Buttons: Watch, Listen, Read & Art) ---- */
+.nl-mobile-solar-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 12px) + 28px);
+  transform: translateX(-50%);
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(10, 14, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+.nl-mobile-dock-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease,
+    box-shadow 220ms ease,
+    max-width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease,
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nl-mobile-dock-pill.is-active {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #ffffff;
+  color: #060914;
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.45);
+}
+
+.nl-mobile-dock-pill--all.is-visible {
+  max-width: 72px;
+  opacity: 1;
+  transform: scale(1);
+}
+
+.nl-mobile-dock-pill--all.is-collapsed {
+  max-width: 0;
+  padding-inline: 0;
+  margin-inline: -3px;
+  border-width: 0;
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+}
+
+/* ---- Slim HUD Top-Right Bar (Home, Accounts, Login, ProfileOrb) ---- */
 .nl-launcher-topbar {
   position: absolute;
   top: max(env(safe-area-inset-top, 14px), 14px);
@@ -65,6 +504,7 @@
   align-items: center;
   gap: 10px;
 }
+
 .nl-topbar-btn {
   position: relative;
   display: inline-flex;
@@ -82,6 +522,7 @@
   cursor: pointer;
   overflow: hidden;
 }
+
 .nl-topbar-orb {
   position: relative;
   width: 48px;
@@ -91,21 +532,29 @@
   border-radius: 50%;
   overflow: hidden;
 }
+
 .nl-topbar-orb .profile-orb,
 .nl-topbar-orb .profile-orb--welcome {
   width: 100%;
   height: 100%;
 }
-@media (max-width: 480px) {
-  .nl-topbar-label {
+
+@media (max-width: 899px) {
+  .nl-topbar-btn--accounts {
     display: none;
   }
-  .nl-topbar-btn {
+}
+
+@media (max-width: 480px) {
+  .nl-topbar-label:not(.nl-topbar-label--always) {
+    display: none;
+  }
+  .nl-topbar-btn:not(.nl-topbar-btn--home) {
     padding-inline: 10px;
   }
   .nl-topbar-orb {
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -124,193 +573,11 @@
   pointer-events: none;
 }
 
-/* ---- The radial stage ---- */
-.nl-graph-stage {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  overflow: hidden;
-}
-.nl-graph-links {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-  z-index: 11;
-}
-.nl-ray-glow,
-.nl-ray-core,
-.nl-ray-spec,
-.nl-ray-pulse {
-  fill: none;
-}
-
-/* ---- Node anchor (centre positioned; animated x/y) ---- */
-.nl-node-anchor {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 12;
-  will-change: auto;
-}
-
-/* ---- Node pill layout & sizing ---- */
-.nl-node {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  width: max-content;
-  max-width: min(72vw, 320px);
-  min-height: 44px;
-  min-width: 44px;
-  padding-block: 10px;
-  padding-inline: 16px;
-  border-radius: var(--glass-radius, 999px);
-  white-space: nowrap;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.nl-node-ico,
-.nl-node-text,
-.nl-node-caret {
-  position: relative;
-  z-index: 2;
-}
-
-.nl-node-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  border-radius: 50%;
-  overflow: hidden;
-}
-.nl-node-picture {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.nl-node-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-/* ---- Living Ambient Video Capsule Layer (z-index: 0, behind glass rim & foreground) ---- */
-.nl-node-bg-media-wrap {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-.nl-node-bg-video,
-.nl-node-bg-fallback {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  display: block;
-  pointer-events: none;
-  /* Slight overscale prevents blurred edge bleed inside rounded pill corners */
-  transform: scale(1.14) translateZ(0);
-  transition: opacity 0.28s ease, filter 0.28s ease;
-}
-/* Balanced glass scrim so white labels remain crisp over vibrant video colors */
-.nl-node-bg-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    rgba(8, 12, 18, 0.56) 0%,
-    rgba(8, 12, 18, 0.36) 48%,
-    rgba(8, 12, 18, 0.50) 100%
-  );
-}
-.nl-node-glyph {
-  color: #eafff5;
-  width: 60%;
-  height: 60%;
-}
-.nl-node-text {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.05;
-  min-width: 0;
-  text-align: start;
-}
-.nl-node-label {
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-.nl-node-tag {
-  margin-block-start: 3px;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.68);
-}
-.nl-node-caret {
-  color: rgba(255, 255, 255, 0.62);
-  flex: none;
-}
-
-/* Level sizing */
-.nl-node-l0 {
-  padding-block: 12px;
-  padding-inline: 20px;
-  gap: 13px;
-}
-.nl-node-l0 .nl-node-ico {
-  width: 46px;
-  height: 46px;
-}
-.nl-node-l0 .nl-node-label {
-  font-size: 1.35rem;
-}
-.nl-node-l1 {
-  padding-block: 10px;
-  padding-inline: 16px;
-}
-.nl-node-l1 .nl-node-ico {
-  width: 34px;
-  height: 34px;
-}
-.nl-node-l1 .nl-node-label {
-  font-size: 1.02rem;
-}
-.nl-node-l2 {
-  padding-block: 9px;
-  padding-inline: 15px;
-}
-.nl-node-l2 .nl-node-ico {
-  width: 30px;
-  height: 30px;
-}
-.nl-node-l2 .nl-node-label {
-  font-size: 0.95rem;
-}
-
-/* ---- Compact icon-only chip (collapsed inactive root on mobile) ---- */
-.nl-node.is-compact {
-  padding: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  justify-content: center;
-}
-.nl-node.is-compact .nl-node-ico {
-  width: 34px;
-  height: 34px;
+@media (max-width: 767px) {
+  .nl-launcher-sign {
+    font-size: 9px;
+    letter-spacing: 0.28em;
+  }
 }
 
 /* ---- Enable-sound / intro-music button layout ---- */
@@ -334,6 +601,7 @@
   cursor: pointer;
   overflow: hidden;
 }
+
 .nl-sound-ico {
   position: relative;
   z-index: 2;
@@ -341,21 +609,25 @@
   align-items: center;
   gap: 6px;
 }
+
 .nl-sound-textwrap {
   position: relative;
   z-index: 2;
   display: inline-grid;
 }
+
 .nl-sound-label {
   grid-area: 1 / 1;
   white-space: nowrap;
 }
+
 .nl-sound-eq {
   display: inline-flex;
   align-items: flex-end;
   gap: 2px;
   height: 14px;
 }
+
 .nl-sound-eq i {
   width: 2.5px;
   height: 100%;
@@ -366,12 +638,15 @@
   transform: scaleY(0.38);
   animation: nl-launcher-eq 0.9s ease-in-out infinite alternate;
 }
+
 .nl-sound-eq i:nth-child(2) {
   animation-delay: -0.3s;
 }
+
 .nl-sound-eq i:nth-child(3) {
   animation-delay: -0.6s;
 }
+
 @keyframes nl-launcher-eq {
   from {
     transform: scaleY(0.3);
@@ -381,113 +656,14 @@
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 899px) {
+  /* Move sound button top-left on mobile so the bottom dock stays unobstructed */
   .nl-sound-btn {
+    top: max(env(safe-area-inset-top, 14px), 14px);
+    bottom: auto;
     inset-inline-start: 12px;
     padding-inline: 11px 13px;
     font-size: 11px;
-  }
-}
-
-/* ---- Mobile pill tuning: keep everything inside a narrow screen ---- */
-@media (max-width: 767px) {
-  .nl-node {
-    max-width: 74vw;
-  }
-  .nl-node-l0 {
-    padding-block: 9px;
-    padding-inline: 15px;
-    gap: 10px;
-  }
-  .nl-node-l0 .nl-node-ico {
-    width: 36px;
-    height: 36px;
-  }
-  .nl-node-l0 .nl-node-label {
-    font-size: 1.05rem;
-  }
-  .nl-node-l0 .nl-node-tag {
-    display: none;
-  }
-  .nl-node-l1 {
-    padding-block: 8px;
-    padding-inline: 13px;
-  }
-  .nl-node-l1 .nl-node-ico {
-    width: 30px;
-    height: 30px;
-  }
-  .nl-node-l1 .nl-node-label {
-    font-size: 0.92rem;
-  }
-  .nl-node-l2 {
-    padding-block: 7px;
-    padding-inline: 12px;
-    gap: 8px;
-  }
-  .nl-node-l2 .nl-node-ico {
-    width: 27px;
-    height: 27px;
-  }
-  .nl-node-l2 .nl-node-label {
-    font-size: 0.82rem;
-    white-space: normal;
-    line-height: 1.05;
-    max-width: 96px;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .nl-launcher-sign {
-    font-size: 9px;
-    letter-spacing: 0.28em;
-  }
-}
-
-/* ---- Dynamic dense-mode scaling when Read/Listen/Watch multi-leaves are open ---- */
-.nl-graph-stage[data-dense="1"] .nl-node-l1 {
-  padding-block: 8px;
-  padding-inline: 14px;
-}
-.nl-graph-stage[data-dense="1"] .nl-node-l2 {
-  padding-block: 7px;
-  padding-inline: 13px;
-  gap: 8px;
-}
-.nl-graph-stage[data-dense="1"] .nl-node-l2 .nl-node-ico {
-  width: 26px;
-  height: 26px;
-}
-.nl-graph-stage[data-dense="1"] .nl-node-l2 .nl-node-label {
-  font-size: 0.88rem;
-}
-
-@media (max-width: 767px) {
-  .nl-graph-stage[data-dense="1"] .nl-node-l1 {
-    padding-block: 6px;
-    padding-inline: 10px;
-    gap: 7px;
-  }
-  .nl-graph-stage[data-dense="1"] .nl-node-l1 .nl-node-ico {
-    width: 25px;
-    height: 25px;
-  }
-  .nl-graph-stage[data-dense="1"] .nl-node-l1 .nl-node-label {
-    font-size: 0.82rem;
-  }
-  .nl-graph-stage[data-dense="1"] .nl-node-l2 {
-    padding-block: 6px;
-    padding-inline: 10px;
-    gap: 6px;
-  }
-  .nl-graph-stage[data-dense="1"] .nl-node-l2 .nl-node-ico {
-    width: 23px;
-    height: 23px;
-  }
-  .nl-graph-stage[data-dense="1"] .nl-node-l2 .nl-node-label {
-    font-size: 0.76rem;
-    max-width: 88px;
   }
 }
 
@@ -499,11 +675,13 @@
   pointer-events: none;
   overflow: visible;
 }
+
 .nl-tether-svg {
   width: 100%;
   height: 100%;
   overflow: visible;
 }
+
 .nl-tether-glow {
   fill: none;
   stroke: rgba(122, 240, 190, 0.18);
@@ -511,6 +689,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
 .nl-tether-core {
   fill: none;
   stroke-width: 1.7;
@@ -519,19 +698,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nl-launcher-bg-media,
-  .nl-node-bg-video,
-  .nl-node-bg-fallback {
+  .nl-solar-camera-zoom,
+  .nl-solar-stage--desktop,
+  .nl-mobile-dock-pill,
+  .nl-orb-hover-preview {
     transition: none;
+    animation: none;
   }
   .nl-sound-eq i {
     animation: none;
     transform: scaleY(0.65);
-  }
-}
-
-@media (max-width: 639px) {
-  .nl-sound-btn {
-    bottom: calc(env(safe-area-inset-bottom, 12px) + 36px);
   }
 }

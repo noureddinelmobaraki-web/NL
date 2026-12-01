@@ -35,16 +35,15 @@ describe('My Songs performance architecture', () => {
     expect(controls).not.toContain('nl-song-ladder__control-rope');
   });
 
-  it('synchronizes launcher rays and branch nodes without completion gating', () => {
-    const graph = read('src/components/launcher/LauncherGraph.tsx');
-    const connector = read('src/components/launcher/ConnectorLayer.tsx');
-    const node = read('src/components/launcher/NodePill.tsx');
-    expect(graph).not.toContain('readyNodeIds');
-    expect(connector).toContain('edges.map');
-    expect(connector).not.toContain('readyNodeIds.has');
-    expect(node).not.toContain('onAnimationComplete');
-    expect(node).toContain('getLauncherRevealSpec');
-    expect(connector).toContain('getLauncherRevealSpec');
+  it('renders the Cosmic Solar Launcher procedurally with zero video decoders and capped DPR', () => {
+    const desktop = read('src/components/launcher/DesktopSolarLauncher.tsx');
+    const mobile = read('src/components/launcher/MobileSolarLauncher.tsx');
+    const page = read('src/components/launcher/LauncherPage.tsx');
+    expect(desktop).not.toContain('<video');
+    expect(mobile).not.toContain('<video');
+    expect(page).not.toContain('<video');
+    expect(desktop).toContain('Math.min(window.devicePixelRatio || 1, 1.35)');
+    expect(mobile).toContain('Math.min(window.devicePixelRatio || 1, 1.35)');
   });
 
   it('never gates the permanent Home cord topology behind readiness', () => {

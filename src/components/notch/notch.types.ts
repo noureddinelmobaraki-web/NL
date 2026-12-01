@@ -1,5 +1,3 @@
-import type { Theme } from "../../utils/userPrefs";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 export interface NotchTransport {
@@ -19,12 +17,6 @@ export interface NotchTransport {
   hasControls?: boolean;
 }
 
-export interface SwitcherMode {
-  id: Theme;
-  label: string;
-  icon: LucideIcon;
-}
-
 export interface SwitcherDest {
   id: string;
   label: string;
@@ -37,4 +29,4 @@ export interface SwitcherDest {
 }
 
 export type NotchDevice = "desktop" | "mobile";
-export type SwitcherBranch = "modes" | "dest";
+export type SwitcherBranch = "dest";

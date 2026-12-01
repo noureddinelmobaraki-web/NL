@@ -4,7 +4,6 @@ import { useLoadingPhase } from '../../hooks/useLoadingPhase';
 import { useIntroAudio } from '../../hooks/useIntroAudio';
 import { LoadingVideo } from './LoadingVideo';
 import { IntroSpeakerButton } from './IntroSpeakerButton';
-import { ThemePicker } from './ThemePicker';
 import { LOADING_TIMINGS } from '../../constants/loading';
 import { isAutomatedEnv } from '../../utils/env';
 import type { Theme } from '../../utils/userPrefs';
@@ -345,7 +344,14 @@ export const LoadingScreen = ({ onComplete, onEnterGames, onEnterCinema, onEnter
           marginBottom: 'clamp(18px,3vw,30px)',
           animation: 'nl-fade-up 0.8s ease-out both',
         }}>NL</div>
-         <ThemePicker onPick={finishWithTheme} />
+        <button
+          type="button"
+          onClick={() => finishWithTheme('midnight')}
+          className="loading-btn"
+          style={{ position: 'relative', zIndex: 2, padding: '10px 26px', fontSize: '0.95rem', fontWeight: 700 }}
+        >
+          Enter NL
+        </button>
         <div className="loading-buttons-container">
           <button
             type="button"
@@ -419,7 +425,7 @@ export const LoadingScreen = ({ onComplete, onEnterGames, onEnterCinema, onEnter
           </button>
         </div>
         <div className="loading-instructions">
-          Pick a theme to enter · Tap the speaker to enable sound
+          Enter NL · Tap the speaker to enable sound
         </div>
       </div>
     </>

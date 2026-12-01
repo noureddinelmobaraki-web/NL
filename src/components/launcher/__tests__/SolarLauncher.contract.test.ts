@@ -1,0 +1,136 @@
+import fs from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { SOLAR_ORBS, SOLAR_WEDGES, getOrbsForMobileTab } from '../solarCatalog';
+import { computeDiscMetrics, projectDiscPoint, projectSafeOrbit } from '../solarGeometry';
+import { initLauncherEngines, getWhiteOrbEngine, getVerseManuscriptEngine, getCapsuleAnimation } from '../engines/engineRegistry';
+import { getAnimatedIconDef } from '../icons/iconRegistry';
+
+const read = (filePath: string) => fs.readFileSync(filePath, 'utf8');
+
+describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
+  it('registers all 8 central worlds and 26 deduplicated orbital destinations with zero duplicate IDs', () => {
+    expect(SOLAR_WEDGES).toHaveLength(8);
+    expect(SOLAR_ORBS).toHaveLength(26);
+
+    const orbIds = SOLAR_ORBS.map((o) => o.id);
+    expect(new Set(orbIds).size).toBe(26);
+
+    const audiobooks = SOLAR_ORBS.find((o) => o.id === 'audiobooks');
+    const noir = SOLAR_ORBS.find((o) => o.id === 'noir');
+    const commercials = SOLAR_ORBS.find((o) => o.id === 'commercials');
+
+    expect(audiobooks?.tethers).toEqual(['listen', 'read']);
+    expect(noir?.tethers).toEqual(['watch', 'nostalgia']);
+    expect(commercials?.tethers).toEqual(['watch', 'nostalgia']);
+  });
+
+  it('enforces liquidOffset = 0 on the inner disc rim so VerseManuscriptCore aligns without any gap', () => {
+    const disc = computeDiscMetrics(1440, 900, false);
+    const p1 = projectDiscPoint(0.7, disc.rIn, disc.tiltX, disc.cx, disc.cy, 0, false);
+    const p2 = projectDiscPoint(0.7, disc.rIn, disc.tiltX, disc.cx, disc.cy, 12.345, false);
+    expect(p1.x).toBeCloseTo(p2.x, 6);
+    expect(p1.y).toBeCloseTo(p2.y, 6);
+
+    // Outer rim animates with organic liquid wave
+    const o1 = projectDiscPoint(0.7, disc.rOut, disc.tiltX, disc.cx, disc.cy, 0, true);
+    const o2 = projectDiscPoint(0.7, disc.rOut, disc.tiltX, disc.cx, disc.cy, 1.1, true);
+    expect(Math.hypot(o1.x - o2.x, o1.y - o2.y)).toBeGreaterThan(0.01);
+  });
+
+  it('keeps all 26 orbital satellites strictly inside desktop viewport safe bounds', () => {
+    const viewports: Array<[number, number]> = [
+      [1920, 1080],
+      [1440, 900],
+      [1280, 800],
+      [1024, 768],
+    ];
+    for (const [w, h] of viewports) {
+      const disc = computeDiscMetrics(w, h, false);
+      for (const orb of SOLAR_ORBS) {
+        const pt = projectSafeOrbit(orb.orbitRing, (orb.baseAngleDeg * Math.PI) / 180, w, h, disc);
+        expect(pt.x).toBeGreaterThanOrEqual(40);
+        expect(pt.x).toBeLessThanOrEqual(w - 40);
+        expect(pt.y).toBeGreaterThanOrEqual(40);
+        expect(pt.y).toBeLessThanOrEqual(h - 40);
+      }
+    }
+  });
+
+  it('loads all 24 pre-placed procedural engine & animated SVG icon assets cleanly', () => {
+    initLauncherEngines();
+    expect(getWhiteOrbEngine()).not.toBeNull();
+    expect(getVerseManuscriptEngine()).not.toBeNull();
+
+    for (const wedge of SOLAR_WEDGES) {
+      expect(getCapsuleAnimation(wedge.id)).not.toBeNull();
+    }
+
+    const expectedIcons = [
+      'book-open',
+      'clapperboard',
+      'contrast',
+      'disc-3',
+      'flame',
+      'gamepad-2',
+      'headphones',
+      'palette',
+      'popcorn',
+      'smile',
+      'sparkles',
+      'tv-2',
+      'tv',
+      'wrench',
+    ];
+    for (const name of expectedIcons) {
+      expect(getAnimatedIconDef(name)).not.toBeNull();
+    }
+  });
+
+  it('enforces zero <video> tags, zero HLS imports, and 3 permanent mobile dock tabs (no Tools)', () => {
+    const launcherPage = read('src/components/launcher/LauncherPage.tsx');
+    const desktop = read('src/components/launcher/DesktopSolarLauncher.tsx');
+    const mobile = read('src/components/launcher/MobileSolarLauncher.tsx');
+    const header = read('src/components/launcher/LauncherHeader.tsx');
+
+    for (const src of [launcherPage, desktop, mobile]) {
+      expect(src).not.toContain('<video');
+      expect(src).not.toContain('hls.js');
+    }
+
+    expect(header).toContain('Home');
+    expect(header).toContain('Accounts');
+    expect(header).not.toContain('Me' + '!!');
+
+    expect(mobile).toContain('Watch');
+    expect(mobile).toContain('Listen');
+    expect(mobile).toContain('Read & Art');
+    expect(mobile).not.toContain("label: 'Tools'");
+
+    // Mobile tab filtering works cleanly
+    expect(getOrbsForMobileTab('all', null)).toHaveLength(26);
+    expect(getOrbsForMobileTab('watch', null).length).toBeGreaterThan(0);
+    expect(getOrbsForMobileTab('listen', null).length).toBeGreaterThan(0);
+    expect(getOrbsForMobileTab('read-art', null).length).toBeGreaterThan(0);
+    expect(getOrbsForMobileTab(null, null)).toHaveLength(0);
+  });
+
+  it('enforces global midnight-only theme lock and removes Visual Modes from the Notch switcher', () => {
+    const switcher = read('src/components/notch/SwitcherPanel.tsx');
+    const indexCss = read('src/index.css');
+    const themeSwitcher = read('src/utils/themeSwitcher.ts');
+    const userPrefs = read('src/utils/userPrefs.ts');
+
+    expect(switcher).toContain('Go To');
+    expect(switcher).not.toContain('Visual Modes');
+    expect(switcher).not.toContain('data-mode-' + 'id');
+
+    expect(indexCss).not.toContain('styles/themes/light.css');
+    expect(indexCss).not.toContain('styles/themes/dark.css');
+    expect(indexCss).not.toContain('styles/themes/bit.css');
+    expect(indexCss).not.toContain('styles/themes/lite.css');
+    expect(indexCss).toContain('styles/themes/midnight.css');
+
+    expect(themeSwitcher).toContain("'midnight'");
+    expect(userPrefs).toContain("theme: 'midnight'");
+  });
+});

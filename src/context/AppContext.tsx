@@ -177,7 +177,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
   const initialRoute = initialRouteRef.current;
 
-  const [theme, setTheme] = useState<Theme>(initialPrefs.theme);
+  const theme: Theme = 'midnight';
+  const setTheme: React.Dispatch<React.SetStateAction<Theme>> = useCallback(() => {
+    // Theme is permanently locked to the default 'midnight' Cosmic Dark Liquid-Glass mode.
+  }, []);
   const [audioIntent, setAudioIntent] = useState<AudioIntent>(initialPrefs.audioIntent);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [activeSong, setActiveSong] = useState<ActiveSong | null>(null);
@@ -731,7 +734,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isCallOpen, openCall, closeCall,
     }),
     [
-      theme, audioIntent, ambientColor, activeSong, loaded, currentPage,
+      theme, setTheme, audioIntent, ambientColor, activeSong, loaded, currentPage,
       returnToWelcome, navigateTo, endTransition, nav.transitioning,
       isGamesOpen, openGames, closeGames, isGameActive, registerGameBack, callGameBack,
       isMoviesOpen, openMovies, closeMovies, isMovieActive, registerMovieBack, callMovieBack,

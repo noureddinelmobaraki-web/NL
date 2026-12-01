@@ -1,8 +1,5 @@
 import React from "react";
 import {
-  Moon,
-  Sun,
-  Grid2x2,
   Feather,
   Gamepad2,
   Film,
@@ -30,16 +27,8 @@ import {
   Phone,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { SwitcherMode, SwitcherDest } from "./notch.types";
+import type { SwitcherDest } from "./notch.types";
 import { buildNlUrl } from "../../utils/nlRouter";
-
-// الأوضاع الأربعة: سِمات لصفحة الهوم (midnight = الهوم الافتراضي، لم يعد زر وضع).
-export const MODES: SwitcherMode[] = [
-  { id: "dark", label: "Dark", icon: Moon },
-  { id: "light", label: "Light", icon: Sun },
-  { id: "bit", label: "Bit", icon: Grid2x2 },
-  { id: "lite", label: "Lite", icon: Feather },
-];
 
 export type PageKey =
   | "home"

@@ -1,14 +1,21 @@
-// src/components/launcher/LauncherHeader.tsx
-// Slim launcher top bar. Intentionally NO product name / build label — just the
-// identity actions floating in the top-right corner.
+/**
+ * Cosmic Solar Launcher HUD Top-Right Bar
+ * - Accounts → openAccounts() (icon: users, warp anim: ai-tools)
+ * - Home     → setTheme('midnight'); setLoaded(true); (icon: home, warp anim: watch)
+ * - Login    → openAuthModal() when signed out
+ * - ProfileOrb
+ */
 
 import { m } from 'framer-motion';
-import { LogIn, Users } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 import { ProfileOrb } from '../../features/account/ProfileOrb';
 import { useGlassTier } from './glass/useGlassTier';
+import { AnimatedIcon } from './icons/AnimatedIcon';
+import type { CapsuleId } from './engines/engineRegistry';
+import type { SolarDestinationAction, WarpStyle } from './solarCatalog';
 
 const LIQUID_HOVER = { scale: 1.03 };
 const LIQUID_TAP = { scaleX: 1.045, scaleY: 0.93 };
@@ -23,14 +30,52 @@ const LITE_TWEEN = { type: 'tween' as const, duration: 0.08 };
 const ORB_LIQUID_HOVER = { scale: 1.06 };
 const ORB_LIQUID_TAP = { scale: 0.94 };
 
-export function LauncherHeader() {
+export interface LauncherHeaderProps {
+  onLaunch?: (
+    action: SolarDestinationAction,
+    animId: CapsuleId,
+    warpStyle: WarpStyle,
+    originX: number,
+    originY: number,
+  ) => void;
+}
+
+export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
   const { user, openAuthModal } = useAuth();
-  const { openAccounts, setLoaded } = useAppContext();
+  const { openAccounts, setTheme, setLoaded } = useAppContext();
   const glassTier = useGlassTier();
 
   const onAccounts = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
     setGenieOriginFromElement(e.currentTarget);
+    if (onLaunch) {
+      onLaunch(
+        { kind: 'open', handler: 'openAccounts' },
+        'ai-tools',
+        'prism',
+        rect.left + rect.width * 0.5,
+        rect.top + rect.height * 0.5,
+      );
+      return;
+    }
     openAccounts();
+    setLoaded(true);
+  };
+
+  const onHome = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setGenieOriginFromElement(e.currentTarget);
+    if (onLaunch) {
+      onLaunch(
+        { kind: 'home' },
+        'watch',
+        'iris',
+        rect.left + rect.width * 0.5,
+        rect.top + rect.height * 0.5,
+      );
+      return;
+    }
+    setTheme('midnight');
     setLoaded(true);
   };
 
@@ -55,13 +100,28 @@ export function LauncherHeader() {
         whileHover={hoverProps}
         whileTap={tapProps}
         transition={transitionProps}
+        onClick={onHome}
+        className="nl-topbar-btn nl-topbar-btn--home"
+        title="Home"
+        aria-label="Home"
+      >
+        <AnimatedIcon name="home" size={14} variant="hud" />
+        <span className="nl-topbar-label nl-topbar-label--always">Home</span>
+      </m.button>
+
+      <m.button
+        type="button"
+        whileHover={hoverProps}
+        whileTap={tapProps}
+        transition={transitionProps}
         onClick={onAccounts}
         onMouseEnter={warmAccounts}
         onPointerDown={warmAccounts}
-        className="nl-topbar-btn"
+        className="nl-topbar-btn nl-topbar-btn--accounts"
         title="Accounts"
+        aria-label="Accounts"
       >
-        <Users size={14} className="nl-topbar-ico" />
+        <AnimatedIcon name="users" size={14} variant="hud" />
         <span className="nl-topbar-label">Accounts</span>
       </m.button>
 
@@ -74,7 +134,7 @@ export function LauncherHeader() {
           onClick={openAuthModal}
           className="nl-topbar-btn is-primary"
         >
-          <LogIn size={14} />
+          <LogIn size={14} aria-hidden="true" />
           <span className="nl-topbar-label">Login</span>
         </m.button>
       )}

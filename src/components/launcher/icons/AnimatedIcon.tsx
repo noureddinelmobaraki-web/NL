@@ -1,0 +1,145 @@
+import { memo, useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  ArrowLeftRight,
+  AudioLines,
+  BookOpen,
+  Captions,
+  CassetteTape,
+  Clapperboard,
+  Contrast,
+  Disc3,
+  Feather,
+  Film,
+  Flame,
+  Gamepad2,
+  Headphones,
+  Home,
+  Image,
+  Joystick,
+  MessageSquareText,
+  Monitor,
+  Music,
+  Newspaper,
+  Palette,
+  PenTool,
+  PhoneCall,
+  Popcorn,
+  Radio,
+  Scissors,
+  Smile,
+  Sparkles,
+  Tv,
+  Tv2,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
+import { ensureAnimatedIconStyles, getAnimatedIconDef } from './iconRegistry';
+
+export type AnimatedIconVariant = 'wedge' | 'orb' | 'hud' | 'dock';
+
+export interface AnimatedIconProps {
+  name: string;
+  size?: number;
+  variant?: AnimatedIconVariant;
+  hovered?: boolean;
+  className?: string;
+}
+
+const LUCIDE_FALLBACK_MAP: Record<string, LucideIcon> = {
+  users: Users,
+  home: Home,
+  feather: Feather,
+  popcorn: Popcorn,
+  flame: Flame,
+  smile: Smile,
+  'disc-3': Disc3,
+  tv: Tv,
+  'tv-2': Tv2,
+  contrast: Contrast,
+  radio: Radio,
+  music: Music,
+  headphones: Headphones,
+  'book-open': BookOpen,
+  newspaper: Newspaper,
+  palette: Palette,
+  joystick: Joystick,
+  'gamepad-2': Gamepad2,
+  captions: Captions,
+  'audio-lines': AudioLines,
+  image: Image,
+  'message-square-text': MessageSquareText,
+  'phone-call': PhoneCall,
+  'arrow-left-right': ArrowLeftRight,
+  scissors: Scissors,
+  film: Film,
+  'pen-tool': PenTool,
+  monitor: Monitor,
+  'cassette-tape': CassetteTape,
+  clapperboard: Clapperboard,
+  sparkles: Sparkles,
+  wrench: Wrench,
+};
+
+function mountTrustedSvg(host: HTMLSpanElement, svgMarkup: string): void {
+  host.replaceChildren();
+  if (typeof DOMParser === 'undefined') return;
+  const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+  const svgEl = doc.documentElement;
+  if (svgEl && svgEl.tagName.toLowerCase() === 'svg') {
+    const imported = document.importNode(svgEl, true);
+    host.appendChild(imported);
+  }
+}
+
+export const AnimatedIcon = memo(function AnimatedIcon({
+  name,
+  size = 20,
+  variant = 'orb',
+  hovered = false,
+  className = '',
+}: AnimatedIconProps) {
+  const hostRef = useRef<HTMLSpanElement>(null);
+  const animatedDef = getAnimatedIconDef(name);
+
+  useEffect(() => {
+    ensureAnimatedIconStyles();
+  }, []);
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host || !animatedDef) return;
+    mountTrustedSvg(host, animatedDef.svg);
+    return () => {
+      host.replaceChildren();
+    };
+  }, [animatedDef]);
+
+  const cls = `nl-icon${hovered ? ' is-hovered' : ''}${className ? ` ${className}` : ''}`;
+
+  if (animatedDef) {
+    return (
+      <span
+        ref={hostRef}
+        className={cls}
+        data-variant={variant}
+        data-icon-name={name}
+        aria-hidden="true"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
+  const FallbackIcon = LUCIDE_FALLBACK_MAP[name] ?? Sparkles;
+  return (
+    <span
+      className={cls}
+      data-variant={variant}
+      data-icon-name={name}
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+    >
+      <FallbackIcon size={size} strokeWidth={variant === 'orb' ? 2.15 : 2} aria-hidden="true" />
+    </span>
+  );
+});

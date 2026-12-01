@@ -5,7 +5,6 @@
 
 import { useCallback } from 'react';
 import { useAppContext } from '../../../context/AppContext';
-import type { Theme } from '../../../utils/userPrefs';
 import {
   PAGE_META,
   buildNotchDestinations,
@@ -20,8 +19,6 @@ export function useNotchNavigationActions({
   isTouch: boolean;
 }) {
   const {
-    theme,
-    setTheme,
     returnToWelcome,
     navigateTo,
     openGames,
@@ -185,7 +182,6 @@ export function useNotchNavigationActions({
 
   const goHome = () => {
     navigateTo('home');
-    setTheme('midnight');
     close();
     vibrate();
   };
@@ -272,20 +268,11 @@ export function useNotchNavigationActions({
     closeCall,
   });
 
-  const handleModeSelect = (id: Theme) => {
-    const nextTheme: Theme = theme === id ? 'midnight' : id;
-    setTheme(nextTheme);
-    close();
-    vibrate();
-  };
-
   return {
-    theme,
     returnToWelcome,
     pageKey,
     pageMeta,
     destinations,
     vibrate,
-    handleModeSelect,
   };
 }

@@ -15,7 +15,6 @@ import { useAppContext } from '../../context/AppContext';
 import type { Theme } from '../../utils/userPrefs';
 import { applyDirection } from '../../i18n';
 
-const VALID_THEMES = new Set<Theme>(['dark', 'light', 'bit', 'midnight', 'lite', 'retro']);
 const SUBTITLE_PREF_KEY = 'nl_cinema_subtitle_prefs_v1';
 const DEBOUNCE_MS = 1500;
 
@@ -40,7 +39,7 @@ function readLocalSubtitlePrefs(): Record<string, unknown> | undefined {
 export function useCloudPrefsSync(): void {
   const auth = useAuthOptional();
   const userId = auth?.user?.id ?? null;
-  const { theme, setTheme } = useAppContext();
+  const { theme } = useAppContext();
   const { i18n } = useTranslation();
 
   const hydratedUserRef = useRef<string | null>(null);
@@ -76,10 +75,6 @@ export function useCloudPrefsSync(): void {
         const prefs = data.preferences;
         applyingCloudRef.current = true;
 
-        if (prefs.theme && VALID_THEMES.has(prefs.theme)) {
-          setTheme(prefs.theme);
-        }
-
         if (
           typeof prefs.language === 'string' &&
           prefs.language.trim() &&
@@ -98,7 +93,7 @@ export function useCloudPrefsSync(): void {
         }
 
         lastPushedSignatureRef.current = JSON.stringify({
-          theme: prefs.theme ?? theme,
+          theme: 'midnight',
           language: prefs.language ?? (i18n.resolvedLanguage || i18n.language || 'en'),
           subtitle: prefs.subtitle ?? readLocalSubtitlePrefs() ?? null,
         });
@@ -114,7 +109,7 @@ export function useCloudPrefsSync(): void {
     return () => {
       cancelled = true;
     };
-  }, [userId, setTheme, i18n, theme]);
+  }, [userId, i18n]);
 
   // 2. Debounced push whenever theme or language changes while authenticated
   const currentLang = i18n.resolvedLanguage || i18n.language || 'en';

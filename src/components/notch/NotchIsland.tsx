@@ -23,7 +23,6 @@ import { useSwitcherDrag } from "./hooks/useSwitcherDrag";
 import { useDeviceLayout } from "./hooks/useDeviceLayout";
 import { useOutsideClose } from "./hooks/useOutsideClose";
 import { useIdleCollapse } from "./hooks/useIdleCollapse";
-import { useThemeSkin } from "./hooks/useThemeSkin";
 import { useBackdropDim } from "./hooks/useBackdropDim";
 import { useAudioConflict } from "./hooks/useAudioConflict";
 import { useNotchNavigationActions } from "./hooks/useNotchNavigationActions";
@@ -83,16 +82,12 @@ function NotchIslandInner() {
     useSwitcherState();
 
   const {
-    theme,
     returnToWelcome,
     pageKey,
     pageMeta,
     destinations,
     vibrate,
-    handleModeSelect,
   } = useNotchNavigationActions({ close, isTouch });
-
-  const { lightPanel } = useThemeSkin(theme);
 
   const muted = useSyncExternalStore(
     (cb) => audioManager.subscribeMuted(cb),
@@ -237,9 +232,9 @@ function NotchIslandInner() {
           data-cc-open={isMobile && state === "open" ? "true" : "false"}
           data-live={islandState === "live" ? "true" : "false"}
           data-audio-active={isAudioActive ? "true" : "false"}
-          data-theme-skin={theme}
+          data-theme-skin="midnight"
           data-page={pageKey}
-          data-light={lightPanel ? "true" : "false"}
+          data-light="false"
           data-dodging={autoDodging ? "true" : "false"}
           className={`notch-island nl-notch-island ${device === "desktop" ? "is-desktop" : "is-mobile"}${dragging ? " is-dragging" : ""}${autoDodging ? " is-dodging" : ""}`}
           style={styleVars}
@@ -288,7 +283,7 @@ function NotchIslandInner() {
           aria-haspopup="menu"
           aria-expanded={state === "open"}
           aria-keyshortcuts="Shift+M"
-          aria-label="Mode switcher"
+          aria-label="Navigation switcher"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -325,11 +320,9 @@ function NotchIslandInner() {
           <DesktopNotchPanel
             visible={!isMobile && state === "open"}
             destinations={destinations}
-            theme={theme}
             reduceMotion={!!reduceMotion}
             branch={branch}
             onBranch={selectBranch}
-            onMode={handleModeSelect}
             transport={transport}
             vibrate={vibrate}
             muted={muted}
@@ -383,8 +376,6 @@ function NotchIslandInner() {
 
       <MobileControlCenterOverlay
         visible={isMobile && state === "open"}
-        theme={theme}
-        lightPanel={lightPanel}
         accent={accent}
         reduceMotion={!!reduceMotion}
         pageKey={pageKey}
@@ -393,7 +384,6 @@ function NotchIslandInner() {
         destinations={destinations}
         branch={branch}
         onBranch={selectBranch}
-        onMode={handleModeSelect}
         muted={muted}
         close={close}
         schedule={schedule}

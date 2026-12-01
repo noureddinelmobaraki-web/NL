@@ -44,8 +44,7 @@ export type OpenHandler =
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
-  | { kind: "me" } // enter personal page, default theme (midnight)
-  | { kind: "theme"; theme: "light" | "dark" | "bit" | "lite" } // enter personal page with a skin
+  | { kind: "home" } // enter main Home page (default midnight theme)
   | { kind: "branch" }; // expandable only (no direct navigation)
 
 export function getUrlForOpenHandler(handler: OpenHandler): string {
@@ -115,7 +114,7 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
 
 export function getUrlForNodeAction(action: NodeAction): string | null {
   if (action.kind === "open") return getUrlForOpenHandler(action.handler);
-  if (action.kind === "me" || action.kind === "theme") {
+  if (action.kind === "home") {
     return buildNlUrl({ page: "home" });
   }
   return null;
@@ -142,25 +141,12 @@ const CDN = "https://noureddinelmobaraki-web.github.io/nl-audio-cdn";
 
 export const ROOTS: GraphNode[] = [
   {
-    id: "me",
-    label: "Me!!",
-    tagline: "Get to know me",
-    icon: `${CDN}/ME_520x520.webp`,
-    action: { kind: "branch" },
-    children: [
-      // Home is now the ONLY child of "me": a standalone primary page. The four
-      // skins (light/dark/bit/lite) were removed from the reception screen — they
-      // live exclusively as "Modes" inside the notch window AFTER entering Home.
-      {
-        id: "home",
-        label: "Home",
-        icon: `${CDN}/desktop/home.webp`,
-        iconMobile: `${CDN}/mobile/home.webp`,
-        bgVideo: `${CDN}/video/home.mp4`,
-        tint: "midnight",
-        action: { kind: "me" },
-      },
-    ],
+    id: "home",
+    label: "Home",
+    tagline: "Main Home",
+    icon: "lucide:home",
+    tint: "midnight",
+    action: { kind: "home" },
   },
   {
     id: "ent",

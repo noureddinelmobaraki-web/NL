@@ -8,15 +8,8 @@ interface AppBackgroundFxProps {
 }
 
 /**
- * Full-page ambient Liquid Glass backdrops aligned with the 7 Prompts:
- *   - midnight (Prompt 3): 3D glassmorphism deep space with vibrant neon cyan, violet & magenta ambient blooms
- *   - light (Prompt 1): Serene pastel pink & mint-green frosted/glossy ambient atmosphere
- *   - dark (Prompt 4): Dramatic deep black canvas with iridescent blue, purple & pink reflections
- *   - bit (Prompt 6): Calming emerald/sage green & warm earthy frosted glass ambient depth
- *   - lite (Prompt 7): Sleek dark monochromatic liquid glass with subtle silver-obsidian highlights
+ * Full-page ambient Liquid Glass backdrop for the sole default 'midnight' mode.
  */
-const CODED_BG_THEMES = new Set(['midnight', 'light']);
-
 const CODED_BG_CSS = `
 .nl-cbg { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
 
@@ -37,73 +30,16 @@ const CODED_BG_CSS = `
     radial-gradient(ellipse 78% 72% at 50% 46%, transparent 32%, rgba(28, 2, 7, 0.62) 74%, rgba(8, 0, 2, 0.92) 100%);
   box-shadow: inset 0 0 130px rgba(5, 0, 2, 0.85);
 }
-
-/* ===== Prompt 1: Light Theme — Serene Pastel Pink & Mint-Green Ambient Glass ===== */
-.nl-cbg-light .ocean-backdrop {
-  position: absolute; inset: 0;
-  background:
-    radial-gradient(62% 52% at 16% 18%, rgba(255, 194, 222, 0.72) 0%, transparent 66%),
-    radial-gradient(58% 50% at 84% 24%, rgba(167, 243, 208, 0.68) 0%, transparent 66%),
-    radial-gradient(65% 56% at 48% 84%, rgba(253, 226, 243, 0.65) 0%, transparent 70%),
-    radial-gradient(52% 44% at 72% 76%, rgba(187, 247, 208, 0.58) 0%, transparent 68%),
-    linear-gradient(160deg, #fff5f9 0%, #f2fdf7 48%, #fdf2f8 100%);
-}
-.nl-cbg-light .island-backdrop {
-  position: absolute; inset: 0;
-  background-image:
-    radial-gradient(circle 28vmin at 22% 28%, rgba(255, 255, 255, 0.65) 0%, rgba(251, 207, 232, 0.28) 48%, transparent 74%),
-    radial-gradient(circle 32vmin at 78% 32%, rgba(255, 255, 255, 0.62) 0%, rgba(167, 243, 208, 0.30) 50%, transparent 75%),
-    radial-gradient(circle 30vmin at 52% 76%, rgba(255, 255, 255, 0.58) 0%, rgba(199, 210, 254, 0.24) 52%, transparent 76%);
-}
 `;
 
 export function AppBackgroundFx({
-  resolvedTheme,
   ambientColor,
   parallaxRef,
-  heroBgUrl,
 }: AppBackgroundFxProps) {
-  const usesCodedBg = CODED_BG_THEMES.has(resolvedTheme);
-
   const svgHiddenStyle: React.CSSProperties = { position: 'absolute' };
 
-  // Prompt 4: Dark theme dramatic lighting against deep black with iridescent blue, purple & pink
-  const darkVignetteStyle: React.CSSProperties = {
-    background:
-      'radial-gradient(55% 45% at 20% 18%, rgba(59, 130, 246, 0.20) 0%, transparent 62%), ' +
-      'radial-gradient(52% 44% at 82% 26%, rgba(236, 72, 153, 0.18) 0%, transparent 62%), ' +
-      'radial-gradient(60% 50% at 50% 85%, rgba(168, 85, 247, 0.20) 0%, transparent 66%), ' +
-      'radial-gradient(ellipse at 50% 50%, transparent 35%, rgba(2, 3, 8, 0.86) 100%)',
-    contain: 'strict',
-    willChange: 'opacity',
-  };
-
-  const scanLineStyle: React.CSSProperties = {
-    background: 'linear-gradient(90deg, transparent, rgba(96, 165, 250, 0.22), rgba(168, 85, 247, 0.28), rgba(236, 72, 153, 0.22), transparent)',
-    animation: 'scan-line 9s linear infinite',
-    boxShadow: '0 0 14px rgba(168, 85, 247, 0.35)',
-  };
-
-  // Prompt 6: Bit theme calming green and earthy ambient glow
-  const bitAmbientStyle: React.CSSProperties = {
-    background:
-      'radial-gradient(58% 48% at 18% 20%, rgba(52, 211, 153, 0.20) 0%, transparent 64%), ' +
-      'radial-gradient(54% 46% at 82% 76%, rgba(214, 200, 180, 0.16) 0%, transparent 64%), ' +
-      'radial-gradient(60% 50% at 50% 50%, rgba(16, 185, 129, 0.10) 0%, rgba(7, 19, 16, 0.88) 100%)',
-    contain: 'strict',
-  };
-
-  // Prompt 7: Lite theme sleek dark monochromatic liquid glass ambient lighting
-  const liteFillStyle: React.CSSProperties = {
-    background:
-      'radial-gradient(50% 40% at 50% 12%, rgba(255, 255, 255, 0.08) 0%, transparent 65%), ' +
-      'linear-gradient(180deg, #090a0f 0%, #040507 100%)',
-  };
-
   const parallaxStyle: React.CSSProperties = {
-    backgroundImage:
-      resolvedTheme === 'lite' || usesCodedBg ? 'none' : `url('${heroBgUrl}')`,
-    backgroundColor: resolvedTheme === 'lite' ? '#050608' : undefined,
+    backgroundImage: 'none',
   };
 
   const ambientStyle: React.CSSProperties = {
@@ -127,45 +63,12 @@ export function AppBackgroundFx({
         </defs>
       </svg>
 
-      {resolvedTheme === 'dark' && (
-        <>
-          <div
-            className="fixed inset-0 z-[var(--z-bg-effects)] pointer-events-none"
-            style={darkVignetteStyle}
-          />
-          <div
-            className="fixed left-0 right-0 h-px z-[var(--z-bg-effects)] pointer-events-none"
-            style={scanLineStyle}
-          />
-        </>
-      )}
-
-      {resolvedTheme === 'bit' && (
-        <div
-          className="fixed inset-0 z-[var(--z-bg-effects)] pointer-events-none"
-          style={bitAmbientStyle}
-        />
-      )}
-
-      {resolvedTheme === 'lite' && (
-        <div className="fixed inset-0 z-[-1] pointer-events-none" style={liteFillStyle} />
-      )}
-
-      {usesCodedBg && <style>{CODED_BG_CSS}</style>}
-      {resolvedTheme === 'midnight' && (
-        <div className="nl-cbg nl-cbg-midnight" aria-hidden="true">
-          <div className="royal-red-canvas">
-            <div className="royal-red-vignette" />
-          </div>
+      <style>{CODED_BG_CSS}</style>
+      <div className="nl-cbg nl-cbg-midnight" aria-hidden="true">
+        <div className="royal-red-canvas">
+          <div className="royal-red-vignette" />
         </div>
-      )}
-      {resolvedTheme === 'light' && (
-        <div className="nl-cbg nl-cbg-light" aria-hidden="true">
-          <div className="ocean-backdrop">
-            <div className="island-backdrop" />
-          </div>
-        </div>
-      )}
+      </div>
 
       <div
         ref={parallaxRef}

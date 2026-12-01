@@ -7,8 +7,7 @@ import { useEffect, type ComponentType, type CSSProperties } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import { LogOut, Volume2, VolumeX, UserRound, X } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
-import type { Theme } from '../../utils/userPrefs';
-import { MODES, type PageKey } from './notch.constants';
+import type { PageKey } from './notch.constants';
 import { NotchLivePill } from './NotchLivePill';
 import { SwitcherPanel } from './SwitcherPanel';
 import type { NotchTransport, SwitcherDest, SwitcherBranch } from './notch.types';
@@ -66,11 +65,9 @@ function useBackgroundFreeze(active: boolean) {
 interface DesktopNotchPanelProps {
   visible: boolean;
   destinations: SwitcherDest[];
-  theme: Theme;
   reduceMotion: boolean;
   branch: SwitcherBranch | null;
   onBranch: (b: SwitcherBranch) => void;
-  onMode: (id: Theme) => void;
   transport: NotchTransport | null;
   vibrate: () => void;
   muted: boolean;
@@ -81,11 +78,9 @@ interface DesktopNotchPanelProps {
 export function DesktopNotchPanel({
   visible,
   destinations,
-  theme,
   reduceMotion,
   branch,
   onBranch,
-  onMode,
   transport,
   vibrate,
   muted,
@@ -118,14 +113,11 @@ export function DesktopNotchPanel({
           transition={panelTransition}
         >
           <SwitcherPanel
-            modes={MODES}
             destinations={destinations}
-            theme={theme}
             reduceMotion={reduceMotion}
             isMobile={false}
             branch={branch}
             onBranch={onBranch}
-            onMode={onMode}
           />
           <div className="notch-panel__footer" dir="ltr">
             {transport && (
@@ -182,8 +174,6 @@ export function DesktopNotchPanel({
 
 interface MobileControlCenterOverlayProps {
   visible: boolean;
-  theme: Theme;
-  lightPanel: boolean;
   accent: string;
   reduceMotion: boolean;
   pageKey: PageKey;
@@ -192,7 +182,6 @@ interface MobileControlCenterOverlayProps {
   destinations: SwitcherDest[];
   branch: SwitcherBranch | null;
   onBranch: (b: SwitcherBranch) => void;
-  onMode: (id: Theme) => void;
   muted: boolean;
   close: () => void;
   schedule: () => void;
@@ -203,8 +192,6 @@ interface MobileControlCenterOverlayProps {
 
 export function MobileControlCenterOverlay({
   visible,
-  theme,
-  lightPanel,
   accent,
   reduceMotion,
   pageKey,
@@ -213,7 +200,6 @@ export function MobileControlCenterOverlay({
   destinations,
   branch,
   onBranch,
-  onMode,
   muted,
   close,
   schedule,
@@ -233,8 +219,8 @@ export function MobileControlCenterOverlay({
         <m.div
           key="mobile-control-center"
           className="notch-mobile-cc-overlay"
-          data-theme-skin={theme}
-          data-light={lightPanel ? 'true' : 'false'}
+          data-theme-skin="midnight"
+          data-light="false"
           style={{ ['--notch-accent' as string]: accent } as CSSProperties}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -288,7 +274,7 @@ export function MobileControlCenterOverlay({
                 <div className="notch-cc__brand-text">
                   <span className="notch-cc__brand-title">Control Center</span>
                   <span className="notch-cc__brand-sub">
-                    {pageKey.toUpperCase()} • {theme === 'midnight' ? 'DEFAULT' : theme.toUpperCase()}
+                    {pageKey.toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -314,14 +300,11 @@ export function MobileControlCenterOverlay({
             )}
 
             <SwitcherPanel
-              modes={MODES}
               destinations={destinations}
-              theme={theme}
               reduceMotion={reduceMotion}
               isMobile={true}
               branch={branch}
               onBranch={onBranch}
-              onMode={onMode}
             />
 
             <div className="notch-cc__dock">

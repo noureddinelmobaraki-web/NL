@@ -8,11 +8,7 @@
 
 @import "tailwindcss";
 @import "./styles/themes/_base.css" layer(theme);
-@import "./styles/themes/dark.css" layer(theme);
-@import "./styles/themes/light.css" layer(theme);
 @import "./styles/themes/midnight.css" layer(theme);
-@import "./styles/themes/bit.css" layer(theme);
-@import "./styles/themes/lite.css" layer(theme);
 @import "./styles/themes/retro.css" layer(theme);
 @import "./styles/themes/midnight-skin.css" layer(midnight);
 @import "./styles/mobile-overrides.css" layer(mobile);
@@ -131,14 +127,6 @@ body.standalone-app {
   --lyric-active-shadow:   rgba(167, 139, 250, 0.6);
   --skeleton-base:         rgba(24, 24, 27, 0.85);
   --skeleton-highlight:    rgba(39, 39, 42, 0.95);
-}
-
-[data-theme="light"] {
-  --lyric-active-color:    #000000;
-  --lyric-inactive-color:  rgba(0, 0, 0, 0.35);
-  --lyric-active-shadow:   rgba(0, 0, 0, 0.15);
-  --skeleton-base:         rgba(226, 232, 240, 0.85);
-  --skeleton-highlight:    rgba(241, 245, 249, 0.98);
 }
 
 /* === NEW-4: توافقية الأجهزة + لمس آمن (إضافة فقط) === */

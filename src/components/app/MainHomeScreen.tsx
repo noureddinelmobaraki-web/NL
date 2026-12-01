@@ -40,7 +40,6 @@ import { STREAMING_PLATFORMS, SOCIAL_CHANNELS } from '../../config/streaming';
 import { SOCIAL_ICON_URLS } from '../../config/socialIcons';
 import { getThemedImage, ASSETS } from '../../constants/assets';
 import { audioManager } from '../../audio/audioManager';
-import { OsClockDisplay } from '../OsWindow';
 import { FloatingControls } from '../layout/FloatingControls';
 import { useAppContext } from '../../context/AppContext';
 import { isAutomatedEnv } from '../../utils/env';
@@ -148,26 +147,6 @@ export function MainHomeScreen() {
 
   usePlaybackHotkeys(toggleAudio, activeSong);
   const { scrollToSection } = useAppBootEffects(isMobile);
-
-  const renderClock = () => {
-    if (resolvedTheme !== 'light') return null;
-    return (
-      <div
-        className="fixed top-3.5 left-16 z-30 hidden sm:block"
-        style={{
-          fontFamily: 'Geneva, "Lucida Sans Unicode", monospace',
-          fontSize: '11px',
-          color: '#000',
-          background: 'linear-gradient(180deg, #CCCCCC 0%, #AAAAAA 100%)',
-          border: '1px solid #999',
-          padding: '2px 8px',
-          boxShadow: 'inset 1px 1px 0px #FFF, inset -1px -1px 0px #555',
-        }}
-      >
-        <OsClockDisplay />
-      </div>
-    );
-  };
 
   const streamingItems: LatticeItem[] = STREAMING_PLATFORMS.map((p) => ({
     id: p.id,
@@ -299,7 +278,6 @@ export function MainHomeScreen() {
             transition: isAutomated ? 'none' : 'opacity 500ms ease-in',
           }}
         >
-          {renderClock()}
           <div className="min-h-screen w-full relative flex flex-col items-center py-10 px-4 sm:px-8 md:px-10 lg:px-10 overflow-x-hidden">
             <AeroImageViewer
               open={isGalleryOpen || isLensGalleryOpen}
