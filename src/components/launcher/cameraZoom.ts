@@ -1,11 +1,3 @@
-/**
- * Shared Fixed-Point GPU CameraZoom Controller
- * - lockToPoint = true  (orbital satellites): pins the hovered orb mathematically at its exact
- *   screen coordinate (tx = fx - fx * zoom), eliminating all hover-cut flicker!
- * - lockToPoint = false (central disc / verse): gently pulls focus toward viewport center.
- * - warpActive = true: accelerates smoothly into the clicked origin up to 5.6x during WarpTransition.
- */
-
 export class CameraZoomController {
   scale = 1.0;
   targetScale = 1.0;

@@ -1,17 +1,33 @@
 /**
- * Registry for the 14 pre-placed animated SVG icon definitions.
- * Injects all scoped @keyframes CSS rules once into the document head.
+ * Registry for ALL 30 complete animated SVG icon definitions.
+ * Injects all scoped @keyframes CSS rules once into document.head.
  */
 
+import './defs/arrow-left-right.js';
+import './defs/audio-lines.js';
 import './defs/book-open.js';
+import './defs/captions.js';
+import './defs/cassette-tape.js';
 import './defs/clapperboard.js';
 import './defs/contrast.js';
 import './defs/disc-3.js';
+import './defs/feather.js';
+import './defs/film.js';
 import './defs/flame.js';
 import './defs/gamepad-2.js';
 import './defs/headphones.js';
+import './defs/image.js';
+import './defs/joystick.js';
+import './defs/message-square-text.js';
+import './defs/monitor.js';
+import './defs/music.js';
+import './defs/newspaper.js';
 import './defs/palette.js';
+import './defs/pen-tool.js';
+import './defs/phone-call.js';
 import './defs/popcorn.js';
+import './defs/radio.js';
+import './defs/scissors.js';
 import './defs/smile.js';
 import './defs/sparkles.js';
 import './defs/tv-2.js';

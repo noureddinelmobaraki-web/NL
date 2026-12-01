@@ -2,7 +2,7 @@ window.NL_ICON_DEFS = window.NL_ICON_DEFS || {};
 window.NL_ICON_DEFS['tv'] = {
   name: 'tv',
   purpose: 'NL TV',
-  svg: `<svg class="nl-icon-svg nl-icon-tv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" class="nl-icon-svg nl-icon-tv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <rect width="20" height="14" x="2" y="7" rx="2" ry="2"/>
   <path class="nl-tv-ant-l" d="M12 7 7.5 2.5"/>
   <path class="nl-tv-ant-r" d="M12 7 16.5 2.5"/>

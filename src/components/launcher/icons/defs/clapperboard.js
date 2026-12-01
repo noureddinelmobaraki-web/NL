@@ -2,7 +2,7 @@ window.NL_ICON_DEFS = window.NL_ICON_DEFS || {};
 window.NL_ICON_DEFS['clapperboard'] = {
   name: 'clapperboard',
   purpose: 'Watch (Main Cinema World)',
-  svg: `<svg class="nl-icon-svg nl-icon-clapperboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" class="nl-icon-svg nl-icon-clapperboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <g class="nl-clap-body">
     <path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8Z"/>
     <path d="M8 15.5h5" stroke-width="1.6" opacity="0.65"/>

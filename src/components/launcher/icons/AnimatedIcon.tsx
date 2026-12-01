@@ -81,12 +81,20 @@ const LUCIDE_FALLBACK_MAP: Record<string, LucideIcon> = {
   wrench: Wrench,
 };
 
+function ensureSvgNamespace(svgMarkup: string): string {
+  if (svgMarkup.includes('xmlns="http://www.w3.org/2000/svg"')) {
+    return svgMarkup;
+  }
+  return svgMarkup.replace(/<svg(\s|>)/i, '<svg xmlns="http://www.w3.org/2000/svg"$1');
+}
+
 function mountTrustedSvg(host: HTMLSpanElement, svgMarkup: string): void {
   host.replaceChildren();
   if (typeof DOMParser === 'undefined') return;
-  const doc = new DOMParser().parseFromString(svgMarkup, 'image/svg+xml');
+  const normalized = ensureSvgNamespace(svgMarkup);
+  const doc = new DOMParser().parseFromString(normalized, 'image/svg+xml');
   const svgEl = doc.documentElement;
-  if (svgEl && svgEl.tagName.toLowerCase() === 'svg') {
+  if (svgEl && svgEl.localName === 'svg' && svgEl.namespaceURI === 'http://www.w3.org/2000/svg') {
     const imported = document.importNode(svgEl, true);
     host.appendChild(imported);
   }

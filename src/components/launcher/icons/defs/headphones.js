@@ -2,7 +2,7 @@ window.NL_ICON_DEFS = window.NL_ICON_DEFS || {};
 window.NL_ICON_DEFS['headphones'] = {
   name: 'headphones',
   purpose: 'Listen / Audiobooks',
-  svg: `<svg class="nl-icon-svg nl-icon-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" class="nl-icon-svg nl-icon-headphones" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <g class="nl-hp-frame">
     <path d="M5 13.5v-1.5a7 7 0 0 1 14 0v1.5"/>
     <rect class="nl-hp-cup-l" x="4" y="13.5" width="3.6" height="6" rx="1.6"/>

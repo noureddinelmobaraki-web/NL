@@ -23,7 +23,7 @@ export interface WarpTransitionProps {
   onComplete: () => void;
 }
 
-const WARP_DURATION_MS = 560;
+const WARP_DURATION_MS = 520;
 const PEAK_TRIGGER_RATIO = 0.72;
 const TAU = Math.PI * 2;
 
@@ -160,9 +160,12 @@ export function WarpTransition({ warp, onComplete }: WarpTransitionProps) {
       onComplete();
     };
 
-    // Hard failsafe timers: navigation MUST NEVER hang even if rAF is throttled
-    const peakGuard = window.setTimeout(triggerPeakOnce, Math.round(WARP_DURATION_MS * PEAK_TRIGGER_RATIO) + 40);
-    const endGuard = window.setTimeout(finishOnce, WARP_DURATION_MS + 120);
+    // Hard failsafe timers: navigation MUST NEVER hang and onPeak always fires within 400ms
+    const peakGuard = window.setTimeout(
+      triggerPeakOnce,
+      Math.min(400, Math.round(WARP_DURATION_MS * PEAK_TRIGGER_RATIO) + 25),
+    );
+    const endGuard = window.setTimeout(finishOnce, WARP_DURATION_MS + 100);
 
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d', { alpha: true }) ?? null;

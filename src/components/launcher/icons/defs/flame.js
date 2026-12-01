@@ -2,7 +2,7 @@ window.NL_ICON_DEFS = window.NL_ICON_DEFS || {};
 window.NL_ICON_DEFS['flame'] = {
   name: 'flame',
   purpose: 'Anime',
-  svg: `<svg class="nl-icon-svg nl-icon-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" class="nl-icon-svg nl-icon-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path class="nl-flm-outer" d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
   <path class="nl-flm-inner" d="M12 21c-1.9 0-3-1.3-3-2.8 0-1.4 1.1-2.6 2.7-4.2 1.1 1.3 2.3 2.7 2.3 4.2 0 1.5-.8 2.8-2 2.8z" stroke-width="1.5"/>
   <circle class="nl-flm-spark" cx="13.5" cy="4.8" r="0.9" fill="currentColor" stroke="none"/>

@@ -59,7 +59,7 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     }
   });
 
-  it('loads all 24 pre-placed procedural engine & animated SVG icon assets cleanly', () => {
+  it('loads all 10 procedural engines and all 30 animated SVG icon assets cleanly', () => {
     initLauncherEngines();
     expect(getWhiteOrbEngine()).not.toBeNull();
     expect(getVerseManuscriptEngine()).not.toBeNull();
@@ -69,23 +69,42 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     }
 
     const expectedIcons = [
+      'arrow-left-right',
+      'audio-lines',
       'book-open',
+      'captions',
+      'cassette-tape',
       'clapperboard',
       'contrast',
       'disc-3',
+      'feather',
+      'film',
       'flame',
       'gamepad-2',
       'headphones',
+      'image',
+      'joystick',
+      'message-square-text',
+      'monitor',
+      'music',
+      'newspaper',
       'palette',
+      'pen-tool',
+      'phone-call',
       'popcorn',
+      'radio',
+      'scissors',
       'smile',
       'sparkles',
       'tv-2',
       'tv',
       'wrench',
     ];
+    expect(expectedIcons).toHaveLength(30);
     for (const name of expectedIcons) {
-      expect(getAnimatedIconDef(name)).not.toBeNull();
+      const def = getAnimatedIconDef(name);
+      expect(def).not.toBeNull();
+      expect(def?.svg).toContain('xmlns="http://www.w3.org/2000/svg"');
     }
   });
 

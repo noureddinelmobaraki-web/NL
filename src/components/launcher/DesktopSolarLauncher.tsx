@@ -5,6 +5,7 @@ import { AnimatedIcon } from './icons/AnimatedIcon';
 import { OrbHoverPreview } from './OrbHoverPreview';
 import { VerseManuscriptCore } from './VerseManuscriptCore';
 import { CameraZoomController } from './cameraZoom';
+import { buildLiquidGlassStops, getOrbJewelColor } from './orbColors';
 import {
   SOLAR_ORBS,
   SOLAR_WEDGES,
@@ -34,6 +35,7 @@ import { warmLauncherAction } from './launcher.prefetch';
 
 const TAU = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
+const BASE_RING_SPEEDS = [0.055, -0.045, 0.036, -0.028] as const;
 
 export interface DesktopSolarLauncherProps {
   viewportW: number;
@@ -67,6 +69,10 @@ export function DesktopSolarLauncher({
   const orbPositionsRef = useRef<Point2D[]>(SOLAR_ORBS.map(() => ({ x: 0, y: 0 })));
   const cameraRef = useRef(new CameraZoomController());
 
+  // Integrated per-ring orbital angles & eased speeds (ZERO teleportation on hover!)
+  const ringAnglesRef = useRef<number[]>([0, 0, 0, 0]);
+  const ringCurSpeedsRef = useRef<number[]>([...BASE_RING_SPEEDS]);
+
   const [hoveredWedgeId, setHoveredWedgeId] = useState<CapsuleId | null>(null);
   const [lockedWedgeId, setLockedWedgeId] = useState<CapsuleId | null>(null);
   const [hoveredSliceOrbId, setHoveredSliceOrbId] = useState<string | null>(null);
@@ -98,7 +104,6 @@ export function DesktopSolarLauncher({
   const discRef = useRef(disc);
   discRef.current = disc;
 
-  // Map each wedge -> its sub-items (all orbs tethered to that wedge)
   const wedgeSubItemsMap = useMemo(() => {
     const map = new Map<CapsuleId, SolarOrbSpec[]>();
     for (const w of SOLAR_WEDGES) {
@@ -112,14 +117,12 @@ export function DesktopSolarLauncher({
     [wedgeSubItemsMap],
   );
 
-  // Active expanded wedge (hovered or locked)
   const activeWedgeId: CapsuleId | null = verseHovered ? null : (lockedWedgeId ?? hoveredWedgeId);
   const activeSubItems = useMemo(
     () => (activeWedgeId ? wedgeSubItemsMap.get(activeWedgeId) ?? [] : []),
     [activeWedgeId, wedgeSubItemsMap],
   );
 
-  // Full 360° Dedicated Orbit Portal when hovering an outer orb (and no wedge is active)
   const hoveredOrbSpec = useMemo(
     () => (hoveredOrbId ? SOLAR_ORBS.find((o) => o.id === hoveredOrbId) ?? null : null),
     [hoveredOrbId],
@@ -136,7 +139,6 @@ export function DesktopSolarLauncher({
   useEffect(() => { hoveredOrbRef.current = hoveredOrbId; }, [hoveredOrbId]);
   useEffect(() => { verseHoveredRef.current = verseHovered; }, [verseHovered]);
 
-  // Warp acceleration into clicked origin
   useEffect(() => {
     if (warpOrigin) {
       cameraRef.current.warpTo(warpOrigin.x, warpOrigin.y, viewportW, viewportH);
@@ -150,7 +152,7 @@ export function DesktopSolarLauncher({
     wedgeLeaveTimerRef.current = window.setTimeout(() => {
       setHoveredWedgeId(null);
       setHoveredSliceOrbId(null);
-    }, 110);
+    }, 120);
   }, []);
 
   const cancelWedgeLeave = useCallback(() => {
@@ -161,7 +163,7 @@ export function DesktopSolarLauncher({
     window.clearTimeout(orbLeaveTimerRef.current);
     orbLeaveTimerRef.current = window.setTimeout(() => {
       setHoveredOrbId(null);
-    }, 110);
+    }, 120);
   }, []);
 
   const cancelOrbLeave = useCallback(() => {
@@ -173,7 +175,6 @@ export function DesktopSolarLauncher({
     window.clearTimeout(orbLeaveTimerRef.current);
   }, []);
 
-  // Unified GPU Canvas 2D + CameraZoom + Coupled 360° Spring Loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || paused) return;
@@ -243,7 +244,6 @@ export function DesktopSolarLauncher({
         discRotationRef.current = (discRotationRef.current + dt * angularVelRef.current) % TAU;
       }
 
-      // Compute exact per-wedge [a0, a1] spans
       const wedgeArcs: WedgeArcSpan[] = [];
       let cursor = discRotationRef.current;
       for (let i = 0; i < SOLAR_WEDGES.length; i++) {
@@ -253,13 +253,20 @@ export function DesktopSolarLauncher({
         cursor = a1;
       }
 
-      // 2) Update all 26 safe orbital positions (pause hovered orb's ring smoothly!)
+      // 2) Integrated smooth-braking orbital angles (ZERO teleportation!)
       const hovOrbIdx = curHovOrb ? SOLAR_ORBS.findIndex((o) => o.id === curHovOrb) : -1;
       const hovOrbRing = hovOrbIdx >= 0 ? SOLAR_ORBS[hovOrbIdx].orbitRing : -1;
+      const ringAngles = ringAnglesRef.current;
+      const ringSpeeds = ringCurSpeedsRef.current;
+      for (let r = 0; r < 4; r++) {
+        const targetSpd = r === hovOrbRing || curVerseHov ? 0 : BASE_RING_SPEEDS[r];
+        ringSpeeds[r] += (targetSpd - ringSpeeds[r]) * Math.min(1, dt * 9);
+        ringAngles[r] = (ringAngles[r] + ringSpeeds[r] * dt) % TAU;
+      }
+
       for (let i = 0; i < SOLAR_ORBS.length; i++) {
         const orb = SOLAR_ORBS[i];
-        const speedMult = orb.orbitRing === hovOrbRing ? 0 : 1;
-        const ang = orb.baseAngleDeg * DEG2RAD + tSec * orb.orbitSpeed * speedMult;
+        const ang = orb.baseAngleDeg * DEG2RAD + ringAngles[orb.orbitRing];
         const pos = projectSafeOrbit(orb.orbitRing, ang, viewportW, viewportH, curDisc);
         orbPositionsRef.current[i] = pos;
         const el = orbElsRef.current[i];
@@ -268,11 +275,11 @@ export function DesktopSolarLauncher({
         }
       }
 
-      // 3) Step Fixed-Point CameraZoomController (1.30x orb, 1.28x wedge, 1.34x verse, 5.6x warp)
+      // 3) Rock-Steady Fixed-Point CameraZoomController
       const cam = cameraRef.current;
       if (!cam.warpActive) {
         if (curVerseHov) {
-          cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, false);
+          cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, true);
         } else if (hovOrbIdx >= 0 && actIdx < 0) {
           const hp = orbPositionsRef.current[hovOrbIdx];
           cam.focusOn(hp.x, hp.y, 1.30, viewportW, viewportH, true);
@@ -280,8 +287,10 @@ export function DesktopSolarLauncher({
           const arc = wedgeArcs[actIdx];
           const midA = (arc.a0 + arc.a1) * 0.5;
           const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
-          const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
-          cam.focusOn(wp.x, wp.y, 1.28, viewportW, viewportH, false);
+          const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, 0, false);
+          const fx = curDisc.cx * 0.72 + wp.x * 0.28;
+          const fy = curDisc.cy * 0.72 + wp.y * 0.28;
+          cam.focusOn(fx, fy, 1.28, viewportW, viewportH, false);
         } else {
           cam.reset();
         }
@@ -291,12 +300,10 @@ export function DesktopSolarLauncher({
         rigRef.current.style.transform = cam.toCssTransform();
       }
 
-      // Smoothly blend global spotlight dimming toward Verse core
       const targetVerseFocus = curVerseHov ? 1 : 0;
       verseFocusBlendRef.current += (targetVerseFocus - verseFocusBlendRef.current) * 0.14;
       const verseFocusBlend = verseFocusBlendRef.current;
 
-      // Advance procedural capsule offscreen buffers
       buffers.updateAll(
         nowMs,
         tSec,
@@ -306,7 +313,6 @@ export function DesktopSolarLauncher({
         pointerNormRef.current.y,
       );
 
-      // Update wedge anchor map & wedge label DOM positions
       const labelR = curDisc.rIn + (curDisc.rOut - curDisc.rIn) * 0.52;
       for (let i = 0; i < SOLAR_WEDGES.length; i++) {
         const wedge = SOLAR_WEDGES[i];
@@ -323,7 +329,7 @@ export function DesktopSolarLauncher({
         }
       }
 
-      // Update expanded wedge colored 3D Liquid-Glass SVG sub-slices
+      // Expanded wedge 3D Liquid-Glass sub-slices
       if (actIdx >= 0) {
         const { a0, a1 } = wedgeArcs[actIdx];
         const subItems = wedgeSubItemsMap.get(SOLAR_WEDGES[actIdx].id) ?? [];
@@ -345,7 +351,7 @@ export function DesktopSolarLauncher({
         }
       }
 
-      // Update full 360° Dedicated Orbit Portal SVG slices when hovering an outer orb
+      // Full 360° Dedicated Orbit Portal
       const isPortalNow = !curVerseHov && actIdx < 0 && hovOrbIdx >= 0;
       if (isPortalNow) {
         const ringOrbs = SOLAR_ORBS.filter((o) => o.orbitRing === SOLAR_ORBS[hovOrbIdx].orbitRing);
@@ -368,17 +374,16 @@ export function DesktopSolarLauncher({
         }
       }
 
-      // Render unified GPU Canvas scene
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawCosmicBackdrop(ctx, viewportW, viewportH, curDisc, stars, tSec, whiteOrb);
       drawOrbitGuides(ctx, viewportW, viewportH, curDisc);
 
-      // Luminous Bezier tethers
       for (let i = 0; i < SOLAR_ORBS.length; i++) {
         const orb = SOLAR_ORBS[i];
         const orbPos = orbPositionsRef.current[i];
         const isOrbHovered = !curVerseHov && curHovOrb === orb.id;
         const isSliceExact = !curVerseHov && Boolean(curHovSliceOrb && orb.id === curHovSliceOrb);
+        const jewelHex = getOrbJewelColor(orb.id, WEDGE_BY_ID[orb.primaryWedge].accentHex);
 
         for (let t = 0; t < orb.tethers.length; t++) {
           const wedgeId = orb.tethers[t];
@@ -396,11 +401,10 @@ export function DesktopSolarLauncher({
                   : spotlightWedge || curHovOrb
                     ? 0.04
                     : 0.24;
-          drawLuminousTether(ctx, anchor, orbPos, WEDGE_BY_ID[wedgeId].accentHex, emphasis, tSec);
+          drawLuminousTether(ctx, anchor, orbPos, jewelHex, emphasis, tSec);
         }
       }
 
-      // Central 3D-tilted 8-wedge liquid-glass solar disc (dynamic spring arcs!)
       drawSolarDisc(
         ctx,
         SOLAR_WEDGES,
@@ -414,7 +418,6 @@ export function DesktopSolarLauncher({
         isPortalNow,
       );
 
-      // Stamp all 26 celestial White Orbs via white-orb.js
       const grayArr = orbGrayBlendRef.current;
       const tintArr = orbTintBlendRef.current;
       const hovArr = orbHoverBlendRef.current;
@@ -443,11 +446,7 @@ export function DesktopSolarLauncher({
         tintArr[i] += (targetTint - tintArr[i]) * 0.14;
         hovArr[i] += (targetHov - hovArr[i]) * 0.16;
 
-        const tintWedgeId =
-          spotlightWedge && orb.tethers.includes(spotlightWedge)
-            ? spotlightWedge
-            : orb.primaryWedge;
-        const tintHex = WEDGE_BY_ID[tintWedgeId].accentHex;
+        const tintHex = getOrbJewelColor(orb.id, WEDGE_BY_ID[orb.primaryWedge].accentHex);
         const pulse = Math.sin(tSec * 1.45 + i * 0.72) * 0.65;
 
         whiteOrb?.stamp(
@@ -514,8 +513,6 @@ export function DesktopSolarLauncher({
     [disc.cx, disc.cy, onLaunch],
   );
 
-  const activeWedgeSpec = activeWedgeId ? WEDGE_BY_ID[activeWedgeId] : null;
-
   return (
     <div
       ref={rigRef}
@@ -531,8 +528,8 @@ export function DesktopSolarLauncher({
     >
       <canvas ref={canvasRef} className="nl-solar-canvas" aria-hidden="true" />
 
-      {/* Expanded Wedge Colored 3D Liquid-Glass SVG Sub-Slices */}
-      {activeWedgeSpec && activeSubItems.length > 0 ? (
+      {/* Expanded Wedge: Unique Per-Item 3D Liquid-Glass Radial Gradient Sub-Slices */}
+      {activeWedgeId && activeSubItems.length > 0 ? (
         <div
           className="nl-solar-subslices-layer"
           onMouseEnter={cancelWedgeLeave}
@@ -545,22 +542,24 @@ export function DesktopSolarLauncher({
             height={viewportH}
           >
             <defs>
-              {activeSubItems.map((item, j) => {
-                const hueA = j % 2 === 0 ? activeWedgeSpec.accentHex : activeWedgeSpec.secondaryHex;
-                const hueB = j % 2 === 0 ? activeWedgeSpec.secondaryHex : activeWedgeSpec.accentHex;
+              {activeSubItems.map((item) => {
+                const stops = buildLiquidGlassStops(
+                  getOrbJewelColor(item.id, WEDGE_BY_ID[item.primaryWedge].accentHex),
+                );
                 return (
-                  <linearGradient
+                  <radialGradient
                     key={item.id}
-                    id={`nl-sub-grad-${item.id}`}
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="100%"
+                    id={`nl-sub-rgrad-${item.id}`}
+                    cx="32%"
+                    cy="24%"
+                    r="85%"
+                    fx="26%"
+                    fy="18%"
                   >
-                    <stop offset="0%" stopColor={hueA} stopOpacity="0.82" />
-                    <stop offset="55%" stopColor={hueB} stopOpacity="0.68" />
-                    <stop offset="100%" stopColor="#090d1a" stopOpacity="0.78" />
-                  </linearGradient>
+                    {stops.map((st) => (
+                      <stop key={st.offset} offset={st.offset} stopColor={st.color} />
+                    ))}
+                  </radialGradient>
                 );
               })}
             </defs>
@@ -571,7 +570,8 @@ export function DesktopSolarLauncher({
                   key={item.id}
                   ref={(el) => { subSlicePathRefs.current[j] = el; }}
                   className={`nl-solar-subslice-path${isSliceHov ? ' is-hovered' : ''}`}
-                  fill={`url(#nl-sub-grad-${item.id})`}
+                  fill={`url(#nl-sub-rgrad-${item.id})`}
+                  fillOpacity="0.93"
                   onMouseEnter={() => {
                     cancelWedgeLeave();
                     setHoveredSliceOrbId(item.id);
@@ -605,7 +605,7 @@ export function DesktopSolarLauncher({
                   handleOrbClick(item, ev.clientX, ev.clientY);
                 }}
               >
-                <AnimatedIcon name={item.icon} size={15} variant="wedge" hovered={isSliceHov} />
+                <AnimatedIcon name={item.icon} size={16} variant="wedge" hovered={isSliceHov} />
                 <span className="nl-solar-subslice-label">{item.label}</span>
               </button>
             );
@@ -613,7 +613,7 @@ export function DesktopSolarLauncher({
         </div>
       ) : null}
 
-      {/* Full 360° Dedicated Orbit Portal (shown when hovering an outer orb) */}
+      {/* Full 360° Dedicated Orbit Portal: Unique Per-Item 3D Liquid-Glass Radial Gradients */}
       {showOrbitPortal && portalItems.length > 0 ? (
         <div
           className="nl-solar-subslices-layer nl-solar-portal-layer"
@@ -628,19 +628,23 @@ export function DesktopSolarLauncher({
           >
             <defs>
               {portalItems.map((item) => {
-                const wSpec = WEDGE_BY_ID[item.primaryWedge];
+                const stops = buildLiquidGlassStops(
+                  getOrbJewelColor(item.id, WEDGE_BY_ID[item.primaryWedge].accentHex),
+                );
                 return (
-                  <linearGradient
+                  <radialGradient
                     key={item.id}
-                    id={`nl-portal-grad-${item.id}`}
-                    x1="0%"
-                    y1="0%"
-                    x2="100%"
-                    y2="100%"
+                    id={`nl-portal-rgrad-${item.id}`}
+                    cx="32%"
+                    cy="24%"
+                    r="85%"
+                    fx="26%"
+                    fy="18%"
                   >
-                    <stop offset="0%" stopColor={wSpec.accentHex} stopOpacity="0.78" />
-                    <stop offset="100%" stopColor={wSpec.secondaryHex} stopOpacity="0.62" />
-                  </linearGradient>
+                    {stops.map((st) => (
+                      <stop key={st.offset} offset={st.offset} stopColor={st.color} />
+                    ))}
+                  </radialGradient>
                 );
               })}
             </defs>
@@ -651,7 +655,8 @@ export function DesktopSolarLauncher({
                   key={item.id}
                   ref={(el) => { portalPathRefs.current[j] = el; }}
                   className={`nl-solar-subslice-path nl-solar-portal-path${isFocus ? ' is-hovered' : ''}`}
-                  fill={`url(#nl-portal-grad-${item.id})`}
+                  fill={`url(#nl-portal-rgrad-${item.id})`}
+                  fillOpacity={isFocus ? '0.96' : '0.88'}
                   onMouseEnter={() => {
                     cancelOrbLeave();
                     setHoveredOrbId(item.id);
@@ -683,7 +688,7 @@ export function DesktopSolarLauncher({
                   handleOrbClick(item, ev.clientX, ev.clientY);
                 }}
               >
-                <AnimatedIcon name={item.icon} size={14} variant="wedge" hovered={isFocus} />
+                <AnimatedIcon name={item.icon} size={15} variant="wedge" hovered={isFocus} />
                 <span className="nl-solar-subslice-label">{item.label}</span>
               </button>
             );
@@ -691,17 +696,17 @@ export function DesktopSolarLauncher({
         </div>
       ) : null}
 
-      {/* 8 Central Disc Wedge Interactive Anchors (hidden on the currently expanded wedge so sub-slices take over!) */}
+      {/* 8 Central Disc Wedge Anchors (hidden cleanly during 360° Portal OR on expanded wedge) */}
       <div className="nl-solar-wedges-layer" aria-label="Launcher Worlds">
         {SOLAR_WEDGES.map((wedge, idx) => {
-          const isExpanded = activeWedgeId === wedge.id;
+          const isHidden = activeWedgeId === wedge.id || showOrbitPortal;
           return (
             <button
               key={wedge.id}
               ref={(el) => { wedgeElsRef.current[idx] = el; }}
               type="button"
-              className={`orbit-wedge nl-solar-wedge-btn${isExpanded ? ' is-expanded-hidden' : ''}${
-                verseHovered || showOrbitPortal ? ' is-dimmed' : ''
+              className={`orbit-wedge nl-solar-wedge-btn${isHidden ? ' is-expanded-hidden' : ''}${
+                verseHovered ? ' is-dimmed' : ''
               }`}
               aria-pressed={lockedWedgeId === wedge.id}
               onMouseEnter={() => {
@@ -716,7 +721,7 @@ export function DesktopSolarLauncher({
                 setLockedWedgeId((cur) => (cur === wedge.id ? null : wedge.id));
               }}
             >
-              <AnimatedIcon name={wedge.icon} size={18} variant="wedge" hovered={isExpanded} />
+              <AnimatedIcon name={wedge.icon} size={18} variant="wedge" hovered={activeWedgeId === wedge.id} />
               <span className="nl-solar-wedge-label">{wedge.label}</span>
             </button>
           );

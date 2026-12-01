@@ -19,6 +19,7 @@ import { CapsuleBufferManager } from './engines/capsuleBufferManager';
 import { AnimatedIcon } from './icons/AnimatedIcon';
 import { VerseManuscriptCore } from './VerseManuscriptCore';
 import { CameraZoomController } from './cameraZoom';
+import { buildLiquidGlassStops, getOrbJewelColor } from './orbColors';
 import {
   getOrbsForMobileTab,
   SOLAR_ORBS,
@@ -362,12 +363,13 @@ export function MobileSolarLauncher({
         const orb = curOrbs[i];
         const pt = positions[i];
         if (!pt) continue;
+        const jewelHex = getOrbJewelColor(orb.id, WEDGE_BY_ID[orb.primaryWedge].accentHex);
         for (let t = 0; t < orb.tethers.length; t++) {
           const wId = orb.tethers[t];
           const anchor = wedgeAnchorMap.get(wId);
           if (!anchor) continue;
           const emph = curVerseFoc ? 0.04 : curOrbs.length > 10 ? 0.22 : 0.72;
-          drawLuminousTether(ctx, anchor, pt, WEDGE_BY_ID[wId].accentHex, emph, tSec);
+          drawLuminousTether(ctx, anchor, pt, jewelHex, emph, tSec);
         }
       }
 
@@ -391,7 +393,7 @@ export function MobileSolarLauncher({
         const pt = positions[i];
         if (!pt) continue;
         const isFoc = curFocusedOrb === orb.id;
-        const accentHex = WEDGE_BY_ID[curWedge ?? orb.primaryWedge].accentHex;
+        const accentHex = getOrbJewelColor(orb.id, WEDGE_BY_ID[curWedge ?? orb.primaryWedge].accentHex);
         const pulse = Math.sin(tSec * 1.6 + i * 0.8) * 0.6;
         whiteOrb?.stamp(
           ctx,
@@ -406,7 +408,7 @@ export function MobileSolarLauncher({
           0.88,
           curVerseFoc ? 0.85 : 0,
           accentHex,
-          curWedge ? 0.72 : 0.28,
+          curWedge ? 0.78 : 0.35,
           tSec,
         );
       }
@@ -560,22 +562,24 @@ export function MobileSolarLauncher({
               height={viewportH}
             >
               <defs>
-                {activeSubItems.map((item, j) => {
-                  const hueA = j % 2 === 0 ? activeWedgeSpec.accentHex : activeWedgeSpec.secondaryHex;
-                  const hueB = j % 2 === 0 ? activeWedgeSpec.secondaryHex : activeWedgeSpec.accentHex;
+                {activeSubItems.map((item) => {
+                  const stops = buildLiquidGlassStops(
+                    getOrbJewelColor(item.id, WEDGE_BY_ID[item.primaryWedge].accentHex),
+                  );
                   return (
-                    <linearGradient
+                    <radialGradient
                       key={item.id}
-                      id={`nl-mob-sub-grad-${item.id}`}
-                      x1="0%"
-                      y1="0%"
-                      x2="100%"
-                      y2="100%"
+                      id={`nl-mob-sub-rgrad-${item.id}`}
+                      cx="32%"
+                      cy="24%"
+                      r="85%"
+                      fx="26%"
+                      fy="18%"
                     >
-                      <stop offset="0%" stopColor={hueA} stopOpacity="0.82" />
-                      <stop offset="55%" stopColor={hueB} stopOpacity="0.68" />
-                      <stop offset="100%" stopColor="#090d1a" stopOpacity="0.78" />
-                    </linearGradient>
+                      {stops.map((st) => (
+                        <stop key={st.offset} offset={st.offset} stopColor={st.color} />
+                      ))}
+                    </radialGradient>
                   );
                 })}
               </defs>
@@ -586,7 +590,8 @@ export function MobileSolarLauncher({
                     key={item.id}
                     ref={(el) => { subSlicePathRefs.current[j] = el; }}
                     className={`nl-solar-subslice-path${isFoc ? ' is-hovered' : ''}`}
-                    fill={`url(#nl-mob-sub-grad-${item.id})`}
+                    fill={`url(#nl-mob-sub-rgrad-${item.id})`}
+                    fillOpacity="0.93"
                     onClick={(ev) => {
                       ev.stopPropagation();
                       handleOrbTap(item, ev.clientX, ev.clientY);

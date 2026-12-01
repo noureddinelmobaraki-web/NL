@@ -2,7 +2,7 @@ window.NL_ICON_DEFS = window.NL_ICON_DEFS || {};
 window.NL_ICON_DEFS['popcorn'] = {
   name: 'popcorn',
   purpose: 'Movies & Series',
-  svg: `<svg class="nl-icon-svg nl-icon-popcorn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  svg: `<svg xmlns="http://www.w3.org/2000/svg" class="nl-icon-svg nl-icon-popcorn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <g class="nl-pop-bucket">
     <path d="M5 10h14l-1.5 10a2 2 0 0 1-2 1.7H8.5a2 2 0 0 1-2-1.7L5 10Z"/>
     <path d="M9.5 10 10.2 21.5" stroke-width="1.6"/>
