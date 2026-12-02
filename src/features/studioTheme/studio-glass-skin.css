@@ -1,81 +1,227 @@
 /* ==========================================================================
-   NL Unified Studio Liquid Glass DNA
-   Reuses the exact atmosphere & glass language of Books / ArtHub / Magazines
-   Lightweight, non-destructive, preserves every tool's existing layout.
+   NL Unified Studio Liquid Glass DNA — v2 (Scroll-Safe + Optical Refraction)
+   Compatible with Tailwind CSS v4 Cascade Layers.
    ========================================================================== */
 
-:where(.nl-studio-dna-root) {
-  position: relative;
-  min-height: 100dvh;
-  isolation: isolate;
-  color: #f8fafc;
+@layer components {
+  .nl-studio-dna-root {
+    --nl-beam-a: #38bdf8;
+    --nl-beam-b: #818cf8;
+    --nl-rim-tint: rgba(56, 189, 248, 0.34);
+    isolation: isolate;
+    color: #f8fafc;
+  }
+
+  /* Scrollable full-screen overlay studio (AiImages, TxtToAudio, BgRe) */
+  .nl-studio-mode-scroll {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Viewport-locked app workspace with internal scrolling panes (VidEdit, Converter, Design, Chat) */
+  .nl-studio-mode-app {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* Embedded inside an existing fixed scroll parent (e.g. SubPage align workspace) */
+  .nl-studio-mode-embedded {
+    position: relative;
+    min-height: 100dvh;
+  }
+
+  .nl-studio-dna-content {
+    position: relative;
+    z-index: 2;
+    min-height: 100%;
+  }
+
+  .nl-studio-mode-app > .nl-studio-dna-content {
+    height: 100%;
+    min-height: 0;
+  }
 }
 
-:where(.nl-studio-dna-content) {
-  position: relative;
-  z-index: 2;
-  min-height: 100dvh;
+/* ==========================================================================
+   Per-Studio Vivid Optical Glass Lighting Signatures (8 Distinct Studios)
+   Each studio refracts a distinct vivid light spectrum through the glass.
+   ========================================================================== */
+.nl-studio-dna-root[data-studio-tone="aiImages"] {
+  --nl-beam-a: #c084fc; /* Vivid ultraviolet-magenta prism */
+  --nl-beam-b: #38bdf8; /* Electric cyan caustic */
 }
 
-/* Primary Glass Window / Card (replaces solid opaque black/zinc/white boxes) */
+.nl-studio-dna-root[data-studio-tone="txtToAudio"] {
+  --nl-beam-a: #fbbf24; /* Warm luminous amber-gold tube light */
+  --nl-beam-b: #fb7185; /* Coral harmonic bloom */
+}
+
+.nl-studio-dna-root[data-studio-tone="chat"] {
+  --nl-beam-a: #22d3ee; /* Crisp electric aurora cyan */
+  --nl-beam-b: #6366f1; /* Deep cobalt prism */
+}
+
+.nl-studio-dna-root[data-studio-tone="bgRe"] {
+  --nl-beam-a: #34d399; /* Radiant emerald-mint laser */
+  --nl-beam-b: #2dd4bf; /* Translucent aqua caustic */
+}
+
+.nl-studio-dna-root[data-studio-tone="sub"] {
+  --nl-beam-a: #fb7185; /* Cinema ruby-crimson rim */
+  --nl-beam-b: #f59e0b; /* Warm tungsten projector flare */
+}
+
+.nl-studio-dna-root[data-studio-tone="converter"] {
+  --nl-beam-a: #818cf8; /* Electric indigo pulse */
+  --nl-beam-b: #38bdf8; /* Sapphire glass refraction */
+}
+
+.nl-studio-dna-root[data-studio-tone="vidEdit"] {
+  --nl-beam-a: #fb923c; /* Cinema anamorphic tangerine */
+  --nl-beam-b: #f472b6; /* Vibrant magenta lens flare */
+}
+
+.nl-studio-dna-root[data-studio-tone="design"] {
+  --nl-beam-a: #e879f9; /* Luminous studio fuchsia */
+  --nl-beam-b: #60a5fa; /* Sky-blue specular refraction */
+}
+
+/* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
+.nl-studio-backdrop-fixed {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+.nl-studio-backdrop-fixed .lg-bg-picture,
+.nl-studio-backdrop-fixed .lg-bg-img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* Vivid luminous light beams shining behind the frosted glass */
+.nl-studio-optical-beams {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.72;
+  background:
+    radial-gradient(
+      52% 42% at 14% 12%,
+      color-mix(in srgb, var(--nl-beam-a) 36%, transparent) 0%,
+      color-mix(in srgb, var(--nl-beam-a) 12%, transparent) 42%,
+      transparent 74%
+    ),
+    radial-gradient(
+      48% 44% at 86% 84%,
+      color-mix(in srgb, var(--nl-beam-b) 32%, transparent) 0%,
+      color-mix(in srgb, var(--nl-beam-b) 10%, transparent) 44%,
+      transparent 76%
+    ),
+    radial-gradient(
+      36% 26% at 54% 4%,
+      color-mix(in srgb, var(--nl-beam-a) 22%, white 10%) 0%,
+      transparent 70%
+    );
+}
+
+/* Primary Glass Window / Card with optical caustic bleed & illuminated rim */
 .nl-studio-glass-panel {
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(16, 18, 28, 0.54) 48%,
-    rgba(10, 12, 20, 0.72) 100%
-  ) !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background:
+    radial-gradient(
+      110% 75% at 12% 0%,
+      color-mix(in srgb, var(--nl-beam-a) 18%, transparent) 0%,
+      transparent 58%
+    ),
+    radial-gradient(
+      90% 70% at 92% 100%,
+      color-mix(in srgb, var(--nl-beam-b) 14%, transparent) 0%,
+      transparent 56%
+    ),
+    linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(14, 16, 26, 0.54) 48%,
+      rgba(8, 10, 18, 0.72) 100%
+    ) !important;
+  border: 1px solid color-mix(in srgb, var(--nl-beam-a) 28%, rgba(255, 255, 255, 0.18)) !important;
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
+    0 14px 36px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 color-mix(in srgb, var(--nl-beam-a) 45%, rgba(255, 255, 255, 0.38)),
+    inset 0 0 28px color-mix(in srgb, var(--nl-beam-a) 9%, transparent) !important;
+  backdrop-filter: blur(15px) saturate(165%);
+  -webkit-backdrop-filter: blur(15px) saturate(165%);
 }
 
-/* Subtle Inner Glass Surface (inputs, sub-cards, sidebars, sticky headers) */
+/* Subtle Inner Glass Surface (inputs, sub-cards, sidebars) */
 .nl-studio-glass-surface {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.07) 0%,
-    rgba(12, 14, 22, 0.56) 100%
-  ) !important;
-  border: 1px solid rgba(255, 255, 255, 0.13) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(12px) saturate(135%);
-  -webkit-backdrop-filter: blur(12px) saturate(135%);
-}
-
-/* Sticky Top Header Bar matching Liquid Glass Books/Gallery feel */
-.nl-studio-glass-header {
-  background: linear-gradient(
-    180deg,
-    rgba(14, 16, 26, 0.68) 0%,
-    rgba(10, 12, 20, 0.52) 100%
-  ) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--nl-beam-a) 12%, rgba(255, 255, 255, 0.08)) 0%,
+      rgba(12, 14, 22, 0.56) 62%,
+      color-mix(in srgb, var(--nl-beam-b) 9%, rgba(10, 12, 20, 0.64)) 100%
+    ) !important;
+  border: 1px solid color-mix(in srgb, var(--nl-beam-a) 22%, rgba(255, 255, 255, 0.14)) !important;
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+    inset 0 1px 0 color-mix(in srgb, var(--nl-beam-a) 35%, rgba(255, 255, 255, 0.22));
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
 }
 
-/* Glass Button (secondary / neutral controls) */
+/* Sticky Top Header Bar with refracted light strip along its glass edge */
+.nl-studio-glass-header {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--nl-beam-a) 14%, rgba(12, 14, 24, 0.72)) 0%,
+      rgba(10, 12, 20, 0.58) 50%,
+      color-mix(in srgb, var(--nl-beam-b) 14%, rgba(12, 14, 24, 0.72)) 100%
+    ) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--nl-beam-a) 30%, rgba(255, 255, 255, 0.16)) !important;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.28),
+    inset 0 -1px 0 color-mix(in srgb, var(--nl-beam-b) 34%, rgba(255, 255, 255, 0.1));
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+}
+
+/* Glass Button with luminous refracted specular highlight */
 .nl-studio-glass-btn {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.06) 55%,
-    rgba(255, 255, 255, 0.09) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--nl-beam-a) 22%, rgba(255, 255, 255, 0.18)) 0%,
+      rgba(255, 255, 255, 0.06) 54%,
+      color-mix(in srgb, var(--nl-beam-b) 16%, rgba(255, 255, 255, 0.08)) 100%
+    );
+  border: 1px solid color-mix(in srgb, var(--nl-beam-a) 36%, rgba(255, 255, 255, 0.24));
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 4px 14px rgba(0, 0, 0, 0.22);
-  backdrop-filter: blur(10px) saturate(140%);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
+    inset 0 1px 0 color-mix(in srgb, var(--nl-beam-a) 55%, rgba(255, 255, 255, 0.45)),
+    0 4px 16px color-mix(in srgb, var(--nl-beam-a) 14%, rgba(0, 0, 0, 0.26));
+  backdrop-filter: blur(10px) saturate(155%);
+  -webkit-backdrop-filter: blur(10px) saturate(155%);
   transition:
     background 0.18s ease,
     border-color 0.18s ease,
@@ -84,55 +230,53 @@
 }
 
 .nl-studio-glass-btn:hover:not(:disabled) {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.1) 55%,
-    rgba(255, 255, 255, 0.14) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.36);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--nl-beam-a) 34%, rgba(255, 255, 255, 0.26)) 0%,
+      color-mix(in srgb, var(--nl-beam-a) 12%, rgba(255, 255, 255, 0.1)) 54%,
+      color-mix(in srgb, var(--nl-beam-b) 24%, rgba(255, 255, 255, 0.14)) 100%
+    );
+  border-color: color-mix(in srgb, var(--nl-beam-a) 56%, rgba(255, 255, 255, 0.42));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 6px 18px rgba(0, 0, 0, 0.28);
+    inset 0 1px 0 color-mix(in srgb, var(--nl-beam-a) 70%, rgba(255, 255, 255, 0.65)),
+    0 6px 22px color-mix(in srgb, var(--nl-beam-a) 26%, rgba(0, 0, 0, 0.32));
 }
 
-/* Primary Action Glass Button (crisp luminous frost pill) */
+/* Primary Action Glass Button (crisp luminous frost pill with subtle chromatic rim) */
 .nl-studio-glass-btn-primary {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.94) 0%,
-    rgba(235, 240, 248, 0.86) 100%
+    rgba(255, 255, 255, 0.96) 0%,
+    color-mix(in srgb, var(--nl-beam-a) 14%, rgba(236, 242, 252, 0.9)) 100%
   );
   color: #09090b;
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border: 1px solid color-mix(in srgb, var(--nl-beam-a) 45%, rgba(255, 255, 255, 0.9));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 8px 22px rgba(0, 0, 0, 0.3);
-  transition:
-    filter 0.18s ease,
-    transform 0.14s ease,
-    box-shadow 0.18s ease;
+    0 8px 24px color-mix(in srgb, var(--nl-beam-a) 28%, rgba(0, 0, 0, 0.32));
+  transition: filter 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
 }
 
 .nl-studio-glass-btn-primary:hover:not(:disabled) {
   filter: brightness(1.05);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 10px 26px rgba(255, 255, 255, 0.16);
+    0 10px 28px color-mix(in srgb, var(--nl-beam-a) 40%, rgba(255, 255, 255, 0.18));
 }
 
-/* Mobile / reduced-motion performance guard: keep glass crisp without heavy GPU blur lag */
+/* Mobile / reduced-motion performance guard */
 @media (max-width: 768px), (prefers-reduced-motion: reduce) {
   .nl-studio-glass-panel,
   .nl-studio-glass-surface,
   .nl-studio-glass-header,
   .nl-studio-glass-btn {
-    backdrop-filter: blur(8px) saturate(125%);
-    -webkit-backdrop-filter: blur(8px) saturate(125%);
+    backdrop-filter: blur(8px) saturate(135%);
+    -webkit-backdrop-filter: blur(8px) saturate(135%);
   }
 }
 
-/* Scoped automatic soft-glass harmonization for existing opaque dark cards/buttons inside StudioGlassShell */
+/* Scoped automatic optical-glass harmonization for existing dark cards inside StudioGlassShell */
 .nl-studio-dna-root .bg-black,
 .nl-studio-dna-root .bg-\[\#000000\],
 .nl-studio-dna-root .bg-\[\#050507\] {
@@ -147,16 +291,22 @@
 .nl-studio-dna-root .bg-zinc-950,
 .nl-studio-dna-root .bg-zinc-900,
 .nl-studio-dna-root .bg-neutral-900 {
-  background: linear-gradient(
-    165deg,
-    rgba(255, 255, 255, 0.08) 0%,
-    rgba(14, 16, 26, 0.56) 55%,
-    rgba(9, 11, 19, 0.72) 100%
-  );
-  border-color: rgba(255, 255, 255, 0.15);
+  background:
+    radial-gradient(
+      95% 65% at 10% 0%,
+      color-mix(in srgb, var(--nl-beam-a) 13%, transparent) 0%,
+      transparent 55%
+    ),
+    linear-gradient(
+      165deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(14, 16, 26, 0.56) 55%,
+      rgba(9, 11, 19, 0.72) 100%
+    );
+  border-color: color-mix(in srgb, var(--nl-beam-a) 24%, rgba(255, 255, 255, 0.15));
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 1px 0 color-mix(in srgb, var(--nl-beam-a) 35%, rgba(255, 255, 255, 0.2)),
     0 10px 28px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
 }

@@ -1103,6 +1103,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     <StudioGlassShell
       dir="rtl"
       dimmerOpacity={0.62}
+      layoutMode="scroll"
+      studioTone="aiImages"
       className="fixed inset-0 z-50 overflow-y-auto text-white selection:bg-white selection:text-black"
     >
       {/* Top Studio Header Bar */}
@@ -1266,7 +1268,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       </header>
 
       {/* Main Studio Workspace */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-6">
         {/* Status / Error Banners */}
         {errorMessage && (
           <div

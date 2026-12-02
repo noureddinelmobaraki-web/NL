@@ -630,6 +630,8 @@ export function BgRePage({ onClose }: BgRePageProps) {
     <StudioGlassShell
       dir={t.dir}
       dimmerOpacity={isLightGlass ? 0.5 : 0.62}
+      layoutMode="scroll"
+      studioTone="bgRe"
       className="fixed inset-0 z-[8500] overflow-y-auto text-zinc-100 selection:bg-sky-500/30"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",

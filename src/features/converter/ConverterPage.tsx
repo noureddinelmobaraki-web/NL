@@ -647,6 +647,8 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     <StudioGlassShell
       dir="rtl"
       dimmerOpacity={0.62}
+      layoutMode="app"
+      studioTone="converter"
       className="fixed inset-0 z-[8500] overflow-hidden text-white select-none"
       contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
     >
@@ -748,7 +750,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       </header>
 
       {/* Main Scrollable Studio Workspace */}
-      <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
           {/* Hidden multi-file input */}
           <input

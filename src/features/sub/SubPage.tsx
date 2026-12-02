@@ -830,6 +830,8 @@ export function SubPage({ onClose }: SubPageProps) {
       <StudioGlassShell
         dimmerOpacity={0.62}
         showBackdrop={activeWorkspaceTab === 'align'}
+        layoutMode="embedded"
+        studioTone="sub"
         className={activeWorkspaceTab === 'align' ? 'min-h-dvh' : 'hidden'}
       >
         {/* Top Studio Header */}

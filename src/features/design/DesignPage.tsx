@@ -304,6 +304,8 @@ export function DesignPage({ onClose }: DesignPageProps) {
     <StudioGlassShell
       dir="ltr"
       dimmerOpacity={0.62}
+      layoutMode="app"
+      studioTone="design"
       className="fixed inset-0 z-[8500] text-white overflow-hidden select-none"
       contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
     >

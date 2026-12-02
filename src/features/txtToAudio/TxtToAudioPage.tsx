@@ -536,6 +536,8 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     <StudioGlassShell
       dir="rtl"
       dimmerOpacity={0.62}
+      layoutMode="scroll"
+      studioTone="txtToAudio"
       className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-white selection:text-black"
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
     >

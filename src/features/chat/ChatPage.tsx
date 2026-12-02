@@ -991,6 +991,8 @@ export function ChatPage({ onClose }: ChatPageProps) {
   return (
     <StudioGlassShell
       dimmerOpacity={0.62}
+      layoutMode="app"
+      studioTone="chat"
       className="fixed inset-0 h-full w-full overflow-hidden text-zinc-100"
       contentClassName="flex h-full w-full min-h-0 overflow-hidden"
     >

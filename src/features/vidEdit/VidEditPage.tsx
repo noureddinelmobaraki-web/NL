@@ -373,6 +373,8 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
     <StudioGlassShell
       dir="rtl"
       dimmerOpacity={0.62}
+      layoutMode="app"
+      studioTone="vidEdit"
       className="fixed inset-0 text-white overflow-hidden select-none"
       contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
       onDragOver={(e) => e.preventDefault()}
