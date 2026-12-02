@@ -3,6 +3,9 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
+import { NL_CALL_VOICE_ADDON, NL_PERSONA_CORE } from '../../config/nlPersona';
+import { VALID_SITE_SECTION_IDS, buildSiteMapSummary } from '../../config/nlSiteKnowledge';
+
 export type CallModelId = 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
 
 export type ThinkingLevelOption = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -53,6 +56,7 @@ export interface CallSettings {
   googleSearch: boolean;
   voiceName: CallVoiceName;
   showCaptions: boolean;
+  personaMode?: boolean;
 }
 
 export const DEFAULT_CALL_SETTINGS: CallSettings = {
@@ -61,6 +65,7 @@ export const DEFAULT_CALL_SETTINGS: CallSettings = {
   googleSearch: false,
   voiceName: 'Zephyr',
   showCaptions: false,
+  personaMode: true,
 };
 
 export interface AudioMeterSnapshot {
@@ -77,10 +82,14 @@ export interface LiveSessionConfig {
   googleSearch: boolean;
   voiceName: CallVoiceName;
   resumeHandle?: string | null;
+  personaMode?: boolean;
+  enableSiteTool?: boolean;
 }
 
-export const CALL_SYSTEM_INSTRUCTION =
-  'أنت مساعد صوتي ومرئي ذكي ولطيف داخل تطبيق NL. تحدّث بلغة المستخدم (العربية بأسلوب طبيعي وسلس إذا تحدّث بالعربية، أو بلغته) بإجابات واضحة ومركّزة ومباشرة تناسب المحادثة الفورية.';
+export const CALL_SYSTEM_INSTRUCTION = `${NL_PERSONA_CORE}\n\n${NL_CALL_VOICE_ADDON}`;
+
+export const NEUTRAL_CALL_SYSTEM_INSTRUCTION =
+  'أنت مساعد صوتي ومرئي ذكي ومحايد. تحدّث بلغة المستخدم بإجابات واضحة ومركّزة ومباشرة تناسب المحادثة الفورية.';
 
 /**
  * Builds the official Gemini 3.8 Live `setup` payload.
@@ -104,19 +113,48 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
     };
   }
 
+  const usePersona = config.personaMode !== false;
+  const systemText = usePersona ? CALL_SYSTEM_INSTRUCTION : NEUTRAL_CALL_SYSTEM_INSTRUCTION;
+
   const setup: Record<string, unknown> = {
     model: `models/${config.model}`,
     generationConfig,
     systemInstruction: {
-      parts: [{ text: CALL_SYSTEM_INSTRUCTION }],
+      parts: [{ text: systemText }],
     },
     sessionResumption: config.resumeHandle ? { handle: config.resumeHandle } : {},
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   };
 
+  const tools: Record<string, unknown>[] = [];
+  if (usePersona && config.enableSiteTool !== false) {
+    tools.push({
+      functionDeclarations: [
+        {
+          name: 'get_nl_site_info',
+          description: `Retrieve exact NL website routes, features, and tools from the local index. Sections: ${buildSiteMapSummary()}`,
+          behavior: 'NON_BLOCKING',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              section: {
+                type: 'STRING',
+                enum: [...VALID_SITE_SECTION_IDS],
+                description: 'Exact section ID to fetch from the NL website knowledge index.',
+              },
+            },
+            required: ['section'],
+          },
+        },
+      ],
+    });
+  }
   if (config.googleSearch) {
-    setup.tools = [{ googleSearch: {} }];
+    tools.push({ googleSearch: {} });
+  }
+  if (tools.length > 0) {
+    setup.tools = tools;
   }
 
   return { setup };

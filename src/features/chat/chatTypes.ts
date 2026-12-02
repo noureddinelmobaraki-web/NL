@@ -2,14 +2,48 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Domain types, multi-model registry, in-chat image configuration, and starter cards
- * for NL `Chat` Studio (`/NL/chat`).
+ * Domain types, deduplicated multi-provider unified model registry, in-chat image configuration,
+ * and starter cards for NL `Chat` Studio (`/NL/chat`).
  */
 
 import type { AiImageAspectId, AiImageTierId } from '../aiImages/aiImagesTypes';
 
-export type ChatModelId =
+export type UnifiedChatProvider =
+  | 'nvidia'
+  | 'requesty'
+  | 'openrouter'
+  | 'kilo_gateway'
+  | 'groq'
+  | 'zai'
+  | 'pollinations'
+  | 'dashscope'
+  | 'vercel_gateway'
+  | 'gemini'
+  | 'cloudflare_ai';
+
+export interface UnifiedModelBackend {
+  provider: UnifiedChatProvider;
+  upstreamModel: string;
+  supportsReasoning?: boolean;
+  supportsVision?: boolean;
+}
+
+export type UnifiedChatModelId =
   | 'auto'
+  | 'nemotron-3-ultra-550b'
+  | 'deepseek-v4-flash'
+  | 'gemini-3.8-flash'
+  | 'gemma-4-31b'
+  | 'glm-flash'
+  | 'kimi-k2-pro'
+  | 'gpt-oss-120b'
+  | 'qwen-3.8'
+  | 'llama-4-scout'
+  | 'llama-3.3-70b'
+  | 'mistral-large'
+  | 'nemotron-vl-vision';
+
+export type LegacyChatModelId =
   | 'gemini:gemini-3.8-flash'
   | 'mistralai/mistral-large-4-1t-a52b'
   | 'moonshotai/kimi-k3.1-pro'
@@ -19,20 +53,24 @@ export type ChatModelId =
   | 'nvidia/nemotron-3.5-super-vl-120b-a12b'
   | 'nvidia/nemotron-3.5-parse'
   | 'groq:qwen/qwen3.8-27b'
-  | 'groq:openai/gpt-oss-120b';
+  | 'groq:openai/gpt-oss-120b'
+  | 'groq:llama-3.3-70b-versatile';
+
+export type ChatModelId = UnifiedChatModelId | LegacyChatModelId;
 
 export type ChatThinkingMode = 'off' | 'light' | 'deep';
 
 export type ChatModelGroupId = 'auto' | 'flagship' | 'vision' | 'speed';
 
 export interface ChatModelSpec {
-  id: ChatModelId;
+  id: UnifiedChatModelId;
   group: ChatModelGroupId;
   name: string;
   subtitleAr: string;
   badgeText: string;
   supportsVision: boolean;
   supportsReasoning: boolean;
+  backends: readonly UnifiedModelBackend[];
 }
 
 export interface ChatModelGroup {
@@ -42,119 +80,222 @@ export interface ChatModelGroup {
 
 export const CHAT_MODEL_GROUPS: readonly ChatModelGroup[] = [
   { id: 'auto', titleAr: 'التوجيه الذكي Auto' },
-  { id: 'speed', titleAr: 'النماذج فائقة السرعة' },
   { id: 'flagship', titleAr: 'النماذج العملاقة والمتعددة' },
+  { id: 'speed', titleAr: 'النماذج فائقة السرعة' },
   { id: 'vision', titleAr: 'نماذج الرؤية والـ OCR' },
 ] as const;
+
+export const LEGACY_MODEL_ID_MAP: Readonly<Record<string, UnifiedChatModelId>> = {
+  'gemini:gemini-3.8-flash': 'gemini-3.8-flash',
+  'groq:qwen/qwen3.8-27b': 'qwen-3.8',
+  'groq:openai/gpt-oss-120b': 'gpt-oss-120b',
+  'groq:llama-3.3-70b-versatile': 'llama-3.3-70b',
+  'mistralai/mistral-large-4-1t-a52b': 'mistral-large',
+  'moonshotai/kimi-k3.1-pro': 'kimi-k2-pro',
+  'z-ai/glm-5-3-flash': 'glm-flash',
+  'minimaxai/minimax-m3.1-flash': 'deepseek-v4-flash',
+  'stepfun-ai/step-5-preview': 'deepseek-v4-flash',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b': 'nemotron-vl-vision',
+  'nvidia/nemotron-3.5-parse': 'nemotron-vl-vision',
+};
 
 export const CHAT_MODELS: readonly ChatModelSpec[] = [
   {
     id: 'auto',
     group: 'auto',
-    name: 'Auto Smart Router',
-    subtitleAr: 'التوجيه الذكي السريع — فوري للمحادثة اليومية وعملاق للتفكير العميق',
+    name: 'التوجيه الذكي Auto',
+    subtitleAr: 'يختار تلقائياً أسرع وأصح نموذج متاح حسب سؤالك والمرفقات',
     badgeText: 'تلقائي',
     supportsVision: true,
     supportsReasoning: true,
+    backends: [],
   },
   {
-    id: 'gemini:gemini-3.8-flash',
-    group: 'speed',
-    name: 'Gemini 3.8 Flash',
-    subtitleAr: 'عربية أصلية فائقة السرعة · سياق 1M ورؤية مدمجة وبحث ويب',
-    badgeText: '1M • فوري',
-    supportsVision: true,
-    supportsReasoning: true,
-  },
-  {
-    id: 'groq:qwen/qwen3.8-27b',
-    group: 'speed',
-    name: 'Qwen 3.8 27B',
-    subtitleAr: 'استجابة فورية فائقة السرعة للنصوص والكود (< 0.5ث)',
-    badgeText: 'فوري',
+    id: 'nemotron-3-ultra-550b',
+    group: 'flagship',
+    name: 'Nemotron 3 Ultra 550B',
+    subtitleAr: 'نموذج عملاق بسباق متوازٍ بين عدة مزودين للاستدلال والتحليل العميق',
+    badgeText: '550B • سباق',
     supportsVision: false,
     supportsReasoning: true,
+    backends: [
+      { provider: 'nvidia', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b', supportsReasoning: true },
+      { provider: 'requesty', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3-ultra:free', supportsReasoning: true },
+      { provider: 'kilo_gateway', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b:free', supportsReasoning: true },
+    ],
   },
   {
-    id: 'groq:openai/gpt-oss-120b',
+    id: 'deepseek-v4-flash',
+    group: 'flagship',
+    name: 'DeepSeek V4.1 Flash',
+    subtitleAr: 'تفكير منطقي عميق وبرمجة دقيقة بسباق متعدد المزودين',
+    badgeText: 'تفكير • سباق',
+    supportsVision: false,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'nvidia', upstreamModel: 'deepseek-ai/deepseek-v4.1-flash', supportsReasoning: true },
+      { provider: 'pollinations', upstreamModel: 'deepseek-v4-flash', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b', supportsReasoning: true },
+    ],
+  },
+  {
+    id: 'gemini-3.8-flash',
+    group: 'speed',
+    name: 'Gemini 3.8 Flash',
+    subtitleAr: 'عربية ودارجة طبيعية فائقة السرعة · سياق 1M ورؤية مدمجة',
+    badgeText: '1M • رؤية',
+    supportsVision: true,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'gemini', upstreamModel: 'gemini-3.8-flash', supportsReasoning: true, supportsVision: true },
+    ],
+  },
+  {
+    id: 'gemma-4-31b',
+    group: 'flagship',
+    name: 'Gemma 4 31B',
+    subtitleAr: 'توازن عالٍ في اللغة والمنطق مع سباق متوازٍ عبر 4 مسارات',
+    badgeText: '31B • سباق',
+    supportsVision: false,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'nvidia', upstreamModel: 'google/gemma-4-31b-it', supportsReasoning: true },
+      { provider: 'requesty', upstreamModel: 'google/gemma-4-31b-it', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'google/gemma-4-31b:free', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/google/gemma-4-26b-a4b', supportsReasoning: true },
+    ],
+  },
+  {
+    id: 'glm-flash',
+    group: 'speed',
+    name: 'GLM-4.7 / 5.3 Flash',
+    subtitleAr: 'استجابة سريعة وتفكير متعدد المسارات مع دعم الرؤية',
+    badgeText: 'MoE • سباق',
+    supportsVision: true,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'zai', upstreamModel: 'glm-4.7-flash', supportsReasoning: true },
+      { provider: 'nvidia', upstreamModel: 'z-ai/glm-5-3-flash', supportsReasoning: true, supportsVision: true },
+      { provider: 'pollinations', upstreamModel: 'glm-5.3-flash', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/zai/glm-4.7-flash', supportsReasoning: true },
+    ],
+  },
+  {
+    id: 'kimi-k2-pro',
+    group: 'flagship',
+    name: 'Kimi K2 / K3.1',
+    subtitleAr: 'برمجة متقدمة وسياق طويل بسباق متوازٍ بين مسارين',
+    badgeText: 'برمجة • سياق',
+    supportsVision: false,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'groq', upstreamModel: 'moonshotai/kimi-k2-instruct', supportsReasoning: true },
+      { provider: 'nvidia', upstreamModel: 'moonshotai/kimi-k3.1-pro', supportsReasoning: true },
+    ],
+  },
+  {
+    id: 'gpt-oss-120b',
     group: 'speed',
     name: 'GPT-OSS 120B',
-    subtitleAr: 'تفكير فائق السرعة والتحليل المنطقي',
+    subtitleAr: 'تفكير فائق السرعة والتحليل المنطقي بسباق متعدد المسارات',
     badgeText: '120B فوري',
     supportsVision: false,
     supportsReasoning: true,
+    backends: [
+      { provider: 'groq', upstreamModel: 'openai/gpt-oss-120b', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/openai/gpt-oss-120b', supportsReasoning: true },
+      { provider: 'pollinations', upstreamModel: 'gpt-oss-20b', supportsReasoning: true },
+    ],
   },
   {
-    id: 'mistralai/mistral-large-4-1t-a52b',
+    id: 'qwen-3.8',
+    group: 'speed',
+    name: 'Qwen 3.8 27B / Qwen Plus',
+    subtitleAr: 'استجابة فورية للنصوص والكود مع سباق متوازٍ وتبديل تلقائي',
+    badgeText: 'فوري • سباق',
+    supportsVision: false,
+    supportsReasoning: true,
+    backends: [
+      { provider: 'groq', upstreamModel: 'qwen/qwen3.8-27b', supportsReasoning: true },
+      { provider: 'dashscope', upstreamModel: 'qwen-plus', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/qwen/qwen3.8-27b', supportsReasoning: true },
+    ],
+  },
+  {
+    id: 'llama-4-scout',
+    group: 'speed',
+    name: 'Llama 4 Scout',
+    subtitleAr: 'سرعة خاطفة للحوار اليومي والملخصات السريعة',
+    badgeText: 'فوري',
+    supportsVision: true,
+    supportsReasoning: false,
+    backends: [
+      { provider: 'groq', upstreamModel: 'meta-llama/llama-4-scout-17b-16e-instruct', supportsVision: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/meta/llama-4-scout-17b-16e-instruct', supportsVision: true },
+    ],
+  },
+  {
+    id: 'llama-3.3-70b',
+    group: 'speed',
+    name: 'Llama 3.3 70B',
+    subtitleAr: 'نموذج 70B متوازن للكتابة والشرح السريع',
+    badgeText: '70B',
+    supportsVision: false,
+    supportsReasoning: false,
+    backends: [
+      { provider: 'groq', upstreamModel: 'llama-3.3-70b-versatile' },
+      { provider: 'vercel_gateway', upstreamModel: 'meta/llama-3.3-70b-instruct' },
+    ],
+  },
+  {
+    id: 'mistral-large',
     group: 'flagship',
-    name: 'Mistral Large 4',
-    subtitleAr: '1T Multimodal — نص، رؤية، وعربية فائقة الدقة',
+    name: 'Mistral Large 4 / 3',
+    subtitleAr: 'متعدد اللغات والوسائط — نص، رؤية، وعربية وفرنسية عالية الدقة',
     badgeText: '1T • رؤية',
     supportsVision: true,
     supportsReasoning: true,
+    backends: [
+      { provider: 'nvidia', upstreamModel: 'mistralai/mistral-large-4-1t-a52b', supportsReasoning: true, supportsVision: true },
+      { provider: 'pollinations', upstreamModel: 'mistral-large-3', supportsReasoning: true },
+    ],
   },
   {
-    id: 'moonshotai/kimi-k3.1-pro',
-    group: 'flagship',
-    name: 'Kimi K3.1 Pro',
-    subtitleAr: '3T-Class • سياق 1M • برمجة وتحليل عميق',
-    badgeText: '1M سياق',
-    supportsVision: false,
-    supportsReasoning: true,
-  },
-  {
-    id: 'z-ai/glm-5-3-flash',
-    group: 'flagship',
-    name: 'GLM 5.3 Flash',
-    subtitleAr: '320B Multimodal MoE — تفكير واستجابة سريعة',
-    badgeText: 'MoE • رؤية',
-    supportsVision: true,
-    supportsReasoning: true,
-  },
-  {
-    id: 'minimaxai/minimax-m3.1-flash',
-    group: 'flagship',
-    name: 'MiniMax M3.1 Flash',
-    subtitleAr: 'برمجة سريعة ووكلاء مهام متعددة',
-    badgeText: 'برمجة',
-    supportsVision: false,
-    supportsReasoning: true,
-  },
-  {
-    id: 'stepfun-ai/step-5-preview',
-    group: 'flagship',
-    name: 'Step 5 Preview',
-    subtitleAr: 'تفكير منطقي وحوار متعدد اللغات',
-    badgeText: 'تفكير',
-    supportsVision: false,
-    supportsReasoning: true,
-  },
-  {
-    id: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    id: 'nemotron-vl-vision',
     group: 'vision',
-    name: 'Nemotron 3.5 Super VL 120B',
-    subtitleAr: 'متخصص تحليل الصور والمشاهد البصرية',
-    badgeText: 'رؤية 120B',
+    name: 'Nemotron 3.5 Super VL — Vision/OCR',
+    subtitleAr: 'متخصص تحليل الصور والوثائق واستخراج النصوص والجداول (OCR)',
+    badgeText: 'رؤية • OCR',
     supportsVision: true,
     supportsReasoning: true,
-  },
-  {
-    id: 'nvidia/nemotron-3.5-parse',
-    group: 'vision',
-    name: 'Nemotron 3.5 Parse',
-    subtitleAr: 'استخراج النصوص والجداول من الوثائق والصور (OCR)',
-    badgeText: 'OCR',
-    supportsVision: true,
-    supportsReasoning: false,
+    backends: [
+      { provider: 'nvidia', upstreamModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b', supportsReasoning: true, supportsVision: true },
+      { provider: 'requesty', upstreamModel: 'nvidia/nemotron-3-super-120b-a12b', supportsReasoning: true, supportsVision: true },
+      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3.5-super-vl:free', supportsReasoning: true, supportsVision: true },
+      { provider: 'zai', upstreamModel: 'glm-4.6v-flash', supportsReasoning: true, supportsVision: true },
+    ],
   },
 ] as const;
 
+const UNIFIED_MODEL_ID_SET = new Set<string>(CHAT_MODELS.map((m) => m.id));
+
+export function normalizeChatModelId(raw: string | undefined | null): UnifiedChatModelId {
+  const clean = String(raw || '').trim();
+  if (!clean) return 'auto';
+  if (UNIFIED_MODEL_ID_SET.has(clean)) return clean as UnifiedChatModelId;
+  if (clean in LEGACY_MODEL_ID_MAP) return LEGACY_MODEL_ID_MAP[clean];
+  return 'auto';
+}
+
 export function getChatModelLabel(modelId: string | undefined): string {
-  if (!modelId) return 'Auto Smart Router';
-  const exact = CHAT_MODELS.find((m) => m.id === modelId);
-  if (exact) return exact.name;
-  if (modelId === 'groq:llama-3.3-70b-versatile') return 'Llama 3.3 70B';
-  if (modelId.startsWith('@cf/')) return 'Cloudflare Edge AI';
+  if (!modelId) return 'التوجيه الذكي Auto';
+  const normalized = normalizeChatModelId(modelId);
+  const exact = CHAT_MODELS.find((m) => m.id === normalized);
+  if (exact && (modelId === normalized || modelId in LEGACY_MODEL_ID_MAP)) {
+    return exact.name;
+  }
+  if (modelId.startsWith('@cf/')) return 'Edge AI';
   return modelId;
 }
 
@@ -212,11 +353,30 @@ export interface ChatGeneratedImage {
   isEdit: boolean;
 }
 
+export interface RaceThoughtStream {
+  slotIndex: number;
+  model: string;
+  text: string;
+  /** Admin-only diagnostic field; never sent for non-admin callers. */
+  provider?: string;
+  isWinner?: boolean;
+}
+
+export interface ChatModelFailoverInfo {
+  fromModel: string;
+  toModel: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   reasoning?: string;
+  raceThoughts?: RaceThoughtStream[];
+  winningSlotIndex?: number;
+  /** Admin-only diagnostic field; never populated for regular users. */
+  winningProvider?: string;
+  modelFailover?: ChatModelFailoverInfo;
   attachments?: ChatAttachment[];
   generatedImages?: ChatGeneratedImage[];
   modelUsed?: string;
@@ -242,7 +402,7 @@ export interface ChatStarterCard {
   titleAr: string;
   descriptionAr: string;
   prompt: string;
-  suggestedModel?: ChatModelId;
+  suggestedModel?: UnifiedChatModelId;
   enableImageMode?: boolean;
   iconKey: 'feather' | 'code' | 'image' | 'scan';
 }
@@ -253,7 +413,7 @@ export const CHAT_STARTER_CARDS: readonly ChatStarterCard[] = [
     titleAr: 'كتابة وتشكيل نص عربي',
     descriptionAr: 'صياغة فصيحة وضبط التشكيل الكامل للنصوص والقصائد',
     prompt: 'اكتب فقرة أدبية فصيحة ومشكّلة بالكامل عن هدوء الليل وبريق النجوم فوق الصحراء.',
-    suggestedModel: 'mistralai/mistral-large-4-1t-a52b',
+    suggestedModel: 'mistral-large',
     iconKey: 'feather',
   },
   {
@@ -261,7 +421,7 @@ export const CHAT_STARTER_CARDS: readonly ChatStarterCard[] = [
     titleAr: 'برمجة وحل مشكلة تقنية',
     descriptionAr: 'هندسة، مراجعة كود، وحلول TypeScript & React النظيفة',
     prompt: 'اكتب دالة TypeScript عالية الكفاءة لتنظيم طلبات الشبكة المتزامنة (Concurrency Queue) مع شرح مختصر.',
-    suggestedModel: 'moonshotai/kimi-k3.1-pro',
+    suggestedModel: 'kimi-k2-pro',
     iconKey: 'code',
   },
   {
@@ -277,7 +437,7 @@ export const CHAT_STARTER_CARDS: readonly ChatStarterCard[] = [
     titleAr: 'تحليل صورة أو استخراج نص',
     descriptionAr: 'ارفق أي صورة أو وثيقة لاستخراج الجداول والنصوص أو وصف المشهد',
     prompt: 'سأرفق لك صورة أو مستنداً — استعد لاستخراج النص بدقة وتنسيقه في نقاط أو جدول واضح.',
-    suggestedModel: 'nvidia/nemotron-3.5-parse',
+    suggestedModel: 'nemotron-vl-vision',
     iconKey: 'scan',
   },
 ] as const;

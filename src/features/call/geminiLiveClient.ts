@@ -11,6 +11,7 @@
  * - Captures sessionResumption handles for seamless >10 min session continuation
  */
 
+import { getSiteSectionById } from '../../config/nlSiteKnowledge';
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 import {
   base64Int16LeToFloat32,
@@ -59,6 +60,13 @@ interface LiveServerMessagePayload {
   sessionResumptionUpdate?: {
     newHandle?: string;
     resumable?: boolean;
+  };
+  toolCall?: {
+    functionCalls?: Array<{
+      id?: string;
+      name?: string;
+      args?: Record<string, unknown>;
+    }>;
   };
   serverContent?: {
     interrupted?: boolean;
@@ -127,6 +135,17 @@ function shouldFallbackSearch(diagnostic?: LiveConnectionDiagnostic | null): boo
 
 function shouldFallbackModel(diagnostic?: LiveConnectionDiagnostic | null): boolean {
   return isLiveQuotaOrAccessDiagnostic(diagnostic) || diagnostic?.reason === 'setup_timeout';
+}
+
+function shouldFallbackSiteTool(diagnostic?: LiveConnectionDiagnostic | null): boolean {
+  if (!diagnostic) return false;
+  return (
+    diagnostic.code === 1007 ||
+    diagnostic.code === 4007 ||
+    /invalid.?argument|tool|function|behavior|non_blocking|unsupported/i.test(
+      diagnostic.reason || '',
+    )
+  );
 }
 
 function getWorkerRelayWsUrl(): string {
@@ -447,6 +466,7 @@ export class GeminiLiveCallClient {
   private async openWebSocketWithFallback(): Promise<void> {
     this.callbacks.onDiagnostic?.(null);
     let attemptSettings: CallSettings = { ...this.settings };
+    let enableSiteTool = attemptSettings.personaMode !== false;
     const endpoints = await resolveLiveWebSocketEndpoints(attemptSettings.model);
     let lastDiagnostic: LiveConnectionDiagnostic | undefined = endpoints.tokenDiagnostic;
     let relayTriedWithCurrent = false;
@@ -459,6 +479,7 @@ export class GeminiLiveCallClient {
         'relay',
         RELAY_SETUP_TIMEOUT_MS,
         attemptSettings,
+        enableSiteTool,
       );
       if (attempt.diagnostic) {
         lastDiagnostic = attempt.diagnostic;
@@ -473,12 +494,31 @@ export class GeminiLiveCallClient {
         'direct',
         DIRECT_SETUP_TIMEOUT_MS,
         attemptSettings,
+        enableSiteTool,
       );
       if (directAttempt.ok || this.intentionalClose) {
         return;
       }
       if (directAttempt.diagnostic) {
         lastDiagnostic = directAttempt.diagnostic;
+      }
+
+      // Instant 1007 pre-setupComplete site-tool fallback retry (disable NON_BLOCKING tool if endpoint rejects it)
+      if (!this.intentionalClose && enableSiteTool && shouldFallbackSiteTool(lastDiagnostic)) {
+        enableSiteTool = false;
+        const retryDirect = await this.connectSocket(
+          endpoints.directWsUrl,
+          'direct',
+          DIRECT_SETUP_TIMEOUT_MS,
+          attemptSettings,
+          false,
+        );
+        if (retryDirect.ok || this.intentionalClose) {
+          return;
+        }
+        if (retryDirect.diagnostic) {
+          lastDiagnostic = retryDirect.diagnostic;
+        }
       }
 
       // Instant pre-relay feature fallback: avoid rotating all keys with Free-Tier-incompatible googleSearch
@@ -510,6 +550,14 @@ export class GeminiLiveCallClient {
 
     // Stage 2: Retry via Worker WebSocket Relay (/studio/live/ws) across all healthy keys
     if (!this.intentionalClose && !relayTriedWithCurrent) {
+      if (await tryRelayWithCurrent()) {
+        return;
+      }
+    }
+
+    // Stage 2b: 1007 pre-setupComplete fallback retry on relay with enableSiteTool: false
+    if (!this.intentionalClose && enableSiteTool && shouldFallbackSiteTool(lastDiagnostic)) {
+      enableSiteTool = false;
       if (await tryRelayWithCurrent()) {
         return;
       }
@@ -561,6 +609,7 @@ export class GeminiLiveCallClient {
     stage: 'direct' | 'relay',
     setupTimeoutMs: number,
     attemptSettings: CallSettings,
+    enableSiteTool = true,
   ): Promise<{ ok: boolean; diagnostic?: LiveConnectionDiagnostic }> {
     return new Promise((resolve) => {
       let settled = false;
@@ -611,6 +660,8 @@ export class GeminiLiveCallClient {
           googleSearch: attemptSettings.googleSearch,
           voiceName: attemptSettings.voiceName,
           resumeHandle: this.resumeHandle,
+          personaMode: attemptSettings.personaMode,
+          enableSiteTool,
         });
         try {
           ws.send(JSON.stringify(payload));
@@ -658,6 +709,38 @@ export class GeminiLiveCallClient {
               void this.reconnectWithResume();
             }
           }, 150);
+        }
+
+        // Local < 1 ms NON_BLOCKING site knowledge tool resolution
+        const fnCalls = msg.toolCall?.functionCalls;
+        if (Array.isArray(fnCalls) && fnCalls.length > 0) {
+          const functionResponses: Array<{
+            id?: string;
+            name: string;
+            response: { result: unknown; scheduling: 'WHEN_IDLE' };
+          }> = [];
+          for (const fc of fnCalls) {
+            if (fc?.name === 'get_nl_site_info') {
+              const sectionArg =
+                typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
+              const data = getSiteSectionById(sectionArg);
+              functionResponses.push({
+                id: fc.id,
+                name: fc.name,
+                response: {
+                  result: data,
+                  scheduling: 'WHEN_IDLE',
+                },
+              });
+            }
+          }
+          if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN) {
+            try {
+              ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+            } catch {
+              // Ignore transient send failure
+            }
+          }
         }
 
         const content = msg.serverContent;

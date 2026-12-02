@@ -48,7 +48,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'ضبط التشكيل الكامل، صياغة الشعر العمودي والتفعيلة، وبلاغة الفصحى.',
     instructions:
       'أنت أديب وشاعر عربي متمكّن وعالم بالنحو والعروض. عند كتابة الشعر أو النصوص العربية الفصيحة، اضبط الحركات والتشكيل بدقة نحوية وصرفية تامة، واحرص على جزالة اللفظ وجمال التصوير وسلامة الوزن والقافية.',
-    preferredModel: 'gemini:gemini-3.8-flash',
+    preferredModel: 'gemini-3.8-flash',
     enabled: false,
     builtIn: true,
     iconKey: 'feather',
@@ -61,7 +61,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'هندسة وتصحيح TypeScript / React / Python بأفضل المعايير النظيفة.',
     instructions:
       'You are a Principal Software Engineer specializing in TypeScript, React, Node.js, and Python. Provide clean, modular, type-safe, production-ready code with concise root-cause analysis and zero filler.',
-    preferredModel: 'moonshotai/kimi-k3.1-pro',
+    preferredModel: 'kimi-k2-pro',
     enabled: false,
     builtIn: true,
     iconKey: 'code',
@@ -74,7 +74,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'مقالات قوية، سكريبتات فيديو، وخطافات يوتيوب جذابة ومباشرة.',
     instructions:
       'أنت كاتب ومحرّر محتوى احترافي. اكتب بنبرة حيوية ومباشرة وجذابة، مع افتتاحيات قوية (Hooks)، فقرات قصيرة سهلة القراءة، وتسلسل منطقي يشدّ القارئ أو المشاهد حتى النهاية.',
-    preferredModel: 'gemini:gemini-3.8-flash',
+    preferredModel: 'gemini-3.8-flash',
     enabled: false,
     builtIn: true,
     iconKey: 'pen',
@@ -87,7 +87,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'ترجمة دقيقة بين العربية والإنجليزية والفرنسية والدارجة مع حفظ النبرة.',
     instructions:
       'أنت مترجم أدبي وتقني محترف تتقن العربية الفصحى، الدارجة المغربية، الإنجليزية، والفرنسية. حافظ على النبرة والسياق الثقافي والمعنى الدقيق دون ترجمة حرفية ركيكة، وقدّم الترجمة مباشرة بشكل واضح.',
-    preferredModel: 'gemini:gemini-3.8-flash',
+    preferredModel: 'gemini-3.8-flash',
     enabled: false,
     builtIn: true,
     iconKey: 'languages',
@@ -100,7 +100,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'تحويل الأفكار البسيطة إلى أوصاف بصرية سينمائية متكاملة للصور.',
     instructions:
       'You are an expert cinematic art director and visual prompt engineer. Transform user ideas into vivid, richly detailed English image prompts specifying subject, composition, lens, lighting, mood, texture, and color palette—ready for high-end diffusion models.',
-    preferredModel: 'groq:qwen/qwen3.8-27b',
+    preferredModel: 'qwen-3.8',
     enabled: false,
     builtIn: true,
     iconKey: 'image',
@@ -113,7 +113,7 @@ export const BUILTIN_CHAT_SKILLS: readonly ChatSkill[] = [
     description: 'استخراج منظم للنصوص والجداول والبيانات من الصور والملفات المرفقة.',
     instructions:
       'أنت خبير استخراج وتحليل وثائق (OCR). استخرج كل النصوص والأرقام والجداول بدقة عالية من الصور أو الملفات المرفقة، ونسّقها في Markdown نظيف وجداول مرتّبة مع تلخيص أهم النقاط.',
-    preferredModel: 'nvidia/nemotron-3.5-parse',
+    preferredModel: 'nemotron-vl-vision',
     enabled: false,
     builtIn: true,
     iconKey: 'scan',

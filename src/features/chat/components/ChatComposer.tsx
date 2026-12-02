@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  UserCheck,
   Wand2,
   X,
 } from 'lucide-react';
@@ -57,6 +58,9 @@ interface ChatComposerProps {
   onClearEditingTarget: () => void;
   systemPrompt: string;
   onChangeSystemPrompt: (next: string) => void;
+  isAdminUser?: boolean;
+  personaMode?: boolean;
+  onTogglePersonaMode?: (enabled: boolean) => void;
   isCloudSignedIn?: boolean;
   isStreaming: boolean;
   onSubmit: () => void;
@@ -90,6 +94,9 @@ export function ChatComposer({
   onClearEditingTarget,
   systemPrompt,
   onChangeSystemPrompt,
+  isAdminUser = false,
+  personaMode = true,
+  onTogglePersonaMode,
   isCloudSignedIn = false,
   isStreaming,
   onSubmit,
@@ -184,8 +191,8 @@ export function ChatComposer({
 
         {/* System Prompt Popover */}
         {showSystemPopover && (
-          <div className="mb-3 rounded-2xl border border-white/15 bg-[#09090b] p-3">
-            <div className="mb-2 flex items-center justify-between">
+          <div className="mb-3 space-y-2.5 rounded-2xl border border-white/15 bg-[#09090b] p-3">
+            <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-white">تعليمات النظام (System Prompt)</span>
               <button
                 type="button"
@@ -196,6 +203,31 @@ export function ChatComposer({
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+            {isAdminUser && onTogglePersonaMode && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={personaMode}
+                onClick={() => onTogglePersonaMode(!personaMode)}
+                className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/70 px-3 py-2 text-xs text-zinc-200 transition-colors hover:border-white/25"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <UserCheck className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+                  <span>شخصية مساعد NL</span>
+                </span>
+                <span
+                  className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                    personaMode ? 'justify-start bg-white' : 'justify-end bg-white/15'
+                  }`}
+                >
+                  <span
+                    className={`block h-4 w-4 rounded-full ${
+                      personaMode ? 'bg-black' : 'bg-zinc-300'
+                    }`}
+                  />
+                </span>
+              </button>
+            )}
             <textarea
               dir="auto"
               rows={3}

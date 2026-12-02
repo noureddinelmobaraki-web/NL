@@ -31,7 +31,13 @@ import {
   saveConversation,
   saveDefaultThinkingMode,
 } from '../chatStorage';
-import { CHAT_MODELS, type ChatConversation } from '../chatTypes';
+import {
+  CHAT_MODELS,
+  normalizeChatModelId,
+  type ChatConversation,
+  type ChatModelFailoverInfo,
+  type RaceThoughtStream,
+} from '../chatTypes';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 
 describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration & Local Storage', () => {
@@ -104,21 +110,27 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
     expect(chatDest?.isActive).toBe(true);
   });
 
-  it('exposes Auto Smart Router plus fast-first Gemini/Groq, flagship, vision, and OCR models', () => {
+  it('exposes all 13 deduplicated unified models and maps legacy model IDs seamlessly', () => {
     const ids = CHAT_MODELS.map((m) => m.id);
     expect(ids).toEqual([
       'auto',
-      'gemini:gemini-3.8-flash',
-      'groq:qwen/qwen3.8-27b',
-      'groq:openai/gpt-oss-120b',
-      'mistralai/mistral-large-4-1t-a52b',
-      'moonshotai/kimi-k3.1-pro',
-      'z-ai/glm-5-3-flash',
-      'minimaxai/minimax-m3.1-flash',
-      'stepfun-ai/step-5-preview',
-      'nvidia/nemotron-3.5-super-vl-120b-a12b',
-      'nvidia/nemotron-3.5-parse',
+      'nemotron-3-ultra-550b',
+      'deepseek-v4-flash',
+      'gemini-3.8-flash',
+      'gemma-4-31b',
+      'glm-flash',
+      'kimi-k2-pro',
+      'gpt-oss-120b',
+      'qwen-3.8',
+      'llama-4-scout',
+      'llama-3.3-70b',
+      'mistral-large',
+      'nemotron-vl-vision',
     ]);
+    expect(normalizeChatModelId('gemini:gemini-3.8-flash')).toBe('gemini-3.8-flash');
+    expect(normalizeChatModelId('groq:qwen/qwen3.8-27b')).toBe('qwen-3.8');
+    expect(normalizeChatModelId('nvidia/nemotron-3.5-parse')).toBe('nemotron-vl-vision');
+    expect(normalizeChatModelId('unknown-model-xyz')).toBe('auto');
   });
 
   it('accurately detects image creation and conversational follow-up edit intents', () => {
@@ -327,5 +339,119 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
     expect(workerSrc).toContain('/studio/vault/chat');
     expect(workerSrc).toContain('gemini:gemini-3.8-flash');
     expect(workerSrc).toContain('deriveSafeVaultUserKey');
+  });
+
+  it('streams multi-provider race_thought, race_winner, model_failover, and enforces zero-leakage errors', async () => {
+    const encoder = new TextEncoder();
+    const sseEvents = [
+      'data: {"type":"race_thought","slotIndex":0,"model":"nemotron-3-ultra-550b","delta":"Thinking A..."}\n\n',
+      'data: {"type":"race_thought","slotIndex":1,"model":"nemotron-3-ultra-550b","delta":"Thinking B..."}\n\n',
+      'data: {"type":"model_failover","fromModel":"nemotron-3-ultra-550b","toModel":"gemini-3.8-flash"}\n\n',
+      'data: {"type":"race_winner","slotIndex":1,"unifiedModelId":"gemini-3.8-flash"}\n\n',
+      'data: {"type":"delta","delta":"السلام الصات! ","unifiedModelId":"gemini-3.8-flash"}\n\n',
+      'data: {"type":"delta","delta":"مرحباً بك ف NL.","unifiedModelId":"gemini-3.8-flash"}\n\n',
+      'data: {"type":"done","unifiedModelId":"gemini-3.8-flash"}\n\n',
+      'data: [DONE]\n\n',
+    ];
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of sseEvents) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(stream, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'X-Chat-Model': 'nemotron-3-ultra-550b',
+        },
+      }),
+    );
+
+    let capturedThoughts: RaceThoughtStream[] = [];
+    let capturedWinner: number | undefined;
+    let capturedFailover: ChatModelFailoverInfo | undefined;
+
+    const result = await streamStudioChat({
+      model: 'nemotron-3-ultra-550b',
+      messages: [{ id: 'u1', role: 'user', content: 'واش الصات؟', createdAt: 1 }],
+      callbacks: {
+        onRaceThoughtsUpdate: (thoughts, winner) => {
+          capturedThoughts = thoughts;
+          capturedWinner = winner;
+        },
+        onModelFailover: (info) => {
+          capturedFailover = info;
+        },
+      },
+    });
+
+    expect(result.content).toBe('السلام الصات! مرحباً بك ف NL.');
+    expect(result.modelUsed).toBe('gemini-3.8-flash');
+    expect(capturedThoughts).toHaveLength(2);
+    expect(capturedWinner).toBe(1);
+    expect(capturedThoughts[1].isWinner).toBe(true);
+    expect(capturedThoughts[0].isWinner).toBe(false);
+    expect(capturedThoughts[0].provider).toBeUndefined();
+    expect(capturedFailover).toEqual({
+      fromModel: 'nemotron-3-ultra-550b',
+      toModel: 'gemini-3.8-flash',
+    });
+
+    // Zero-leakage check: HTTP 502 / 429 from worker surfaces ONLY calm Arabic retry message
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'chat_all_models_failed', detail: 'Groq 429 quota' }), {
+        status: 502,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      streamStudioChat({
+        model: 'auto',
+        messages: [{ id: 'u2', role: 'user', content: 'test', createdAt: 2 }],
+      }),
+    ).rejects.toThrow('أعد المحاولة لاحقاً');
+  });
+
+  it('wires all 11 providers, parallel race abort, cooldowns, and server-side NL Persona middleware in cloudflare/worker.js', () => {
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+
+    // All 11 provider endpoints & secrets
+    expect(workerSrc).toContain('https://router.requesty.ai/v1/chat/completions');
+    expect(workerSrc).toContain('https://openrouter.ai/api/v1/chat/completions');
+    expect(workerSrc).toContain('HTTP-Referer');
+    expect(workerSrc).toContain('https://api.z.ai/api/paas/v4/chat/completions');
+    expect(workerSrc).toContain('https://ai-gateway.vercel.sh/v1/chat/completions');
+    expect(workerSrc).toContain('https://ai-gateway.kilo.ai/api/v1/chat/completions');
+    expect(workerSrc).toContain('https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions');
+    expect(workerSrc).toContain('https://integrate.api.nvidia.com/v1/chat/completions');
+    expect(workerSrc).toContain('https://api.groq.com/openai/v1/chat/completions');
+    expect(workerSrc).toContain('https://gen.pollinations.ai/v1/chat/completions');
+    expect(workerSrc).toContain('REQUESTY_API_KEY');
+    expect(workerSrc).toContain('OPENROUTER_API_KEY');
+    expect(workerSrc).toContain('ZAI_API_KEY');
+    expect(workerSrc).toContain('VERCEL_AI_GATEWAY_KEY');
+    expect(workerSrc).toContain('KILO_GATEWAY_API_KEY');
+    expect(workerSrc).toContain('DASHSCOPE_API_KEY');
+
+    // Racing engine, winner lock, abortLosers, cooldown durations, and zero-leakage
+    expect(workerSrc).toContain('function handleUnifiedModelRaceStream(');
+    expect(workerSrc).toContain('STUDIO_CHAT_MAX_CONCURRENT_RACERS = 3');
+    expect(workerSrc).toContain('abortLosers(slotIndex)');
+    expect(workerSrc).toContain('if (statusOrMs === 429) cooldownMs = 65_000');
+    expect(workerSrc).toContain('else if (statusOrMs === 402 || statusOrMs === 401 || statusOrMs === 403) cooldownMs = 300_000');
+    expect(workerSrc).toContain('else if (statusOrMs >= 500) cooldownMs = 20_000');
+    expect(workerSrc).toContain('message: "أعد المحاولة لاحقاً"');
+
+    // Server-side NL Persona + site knowledge middleware gated by Admin check
+    expect(workerSrc).toContain('const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env)');
+    expect(workerSrc).toContain('const useNlPersona = !(body?.personaMode === false && isAdminCaller)');
+    expect(workerSrc).toContain('const matchedSections = routeSiteKnowledgeByQuery(lastUserText, 2)');
+    expect(workerSrc).toContain('[NL_SITE_CONTEXT]');
+    expect(workerSrc).toContain('content: systemPrompt.trim().slice(0, 12000)');
   });
 });

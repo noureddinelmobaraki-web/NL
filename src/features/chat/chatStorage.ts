@@ -6,7 +6,13 @@
  * Zero server storage: never uploads conversations, messages, or images to R2/KV/Supabase.
  */
 
-import type { ChatConversation, ChatModelId, ChatThinkingMode } from './chatTypes';
+import {
+  normalizeChatModelId,
+  type ChatConversation,
+  type ChatModelId,
+  type ChatThinkingMode,
+  type UnifiedChatModelId,
+} from './chatTypes';
 
 const DB_NAME = 'nl_chat_studio_db';
 const DB_VERSION = 1;
@@ -50,6 +56,7 @@ function openChatDatabase(): Promise<IDBDatabase> {
 function sanitizeConversation(raw: ChatConversation): ChatConversation {
   return {
     ...raw,
+    modelId: normalizeChatModelId(raw.modelId),
     messages: raw.messages.map((m) => ({
       ...m,
       isStreaming: false,
@@ -199,11 +206,11 @@ export function saveActiveConversationId(id: string | null): void {
   }
 }
 
-export function loadDefaultChatModel(): ChatModelId {
+export function loadDefaultChatModel(): UnifiedChatModelId {
   if (typeof window === 'undefined') return 'auto';
   try {
     const val = window.localStorage.getItem(LS_DEFAULT_MODEL_KEY);
-    return (val as ChatModelId) || 'auto';
+    return normalizeChatModelId(val);
   } catch {
     return 'auto';
   }

@@ -10,13 +10,15 @@ import { Check, ChevronDown, Cpu, Eye, Sparkles, Zap } from 'lucide-react';
 import {
   CHAT_MODEL_GROUPS,
   CHAT_MODELS,
+  normalizeChatModelId,
   type ChatModelGroupId,
   type ChatModelId,
+  type UnifiedChatModelId,
 } from '../chatTypes';
 
 interface ModelPickerDropdownProps {
   value: ChatModelId;
-  onChange: (modelId: ChatModelId) => void;
+  onChange: (modelId: UnifiedChatModelId) => void;
   disabled?: boolean;
 }
 
@@ -31,7 +33,8 @@ export function ModelPickerDropdown({ value, onChange, disabled }: ModelPickerDr
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const selected = CHAT_MODELS.find((m) => m.id === value) ?? CHAT_MODELS[0];
+  const normalizedValue = normalizeChatModelId(value);
+  const selected = CHAT_MODELS.find((m) => m.id === normalizedValue) ?? CHAT_MODELS[0];
 
   useEffect(() => {
     if (!open) return;
@@ -83,7 +86,7 @@ export function ModelPickerDropdown({ value, onChange, disabled }: ModelPickerDr
                 </div>
                 <div className="space-y-0.5">
                   {items.map((item) => {
-                    const active = item.id === value;
+                    const active = item.id === normalizedValue;
                     return (
                       <button
                         key={item.id}

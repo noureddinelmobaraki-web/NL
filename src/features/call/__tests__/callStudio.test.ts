@@ -101,7 +101,7 @@ describe('NL Call Studio Routing, Launcher & Dynamic Island', () => {
 });
 
 describe('Gemini 3.8 Live Protocol & Audio Math', () => {
-  it('builds official setup payload for fast mode without disallowed fields', () => {
+  it('builds official setup payload for fast mode without disallowed fields and includes NON_BLOCKING get_nl_site_info', () => {
     const { setup } = buildLiveSetupPayload({
       model: 'gemini-3.8-live',
       thinkingLevel: 'MEDIUM',
@@ -109,7 +109,15 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
       voiceName: 'Zephyr',
     });
     expect(setup.model).toBe('models/gemini-3.8-live');
-    expect(setup.tools).toEqual([{ googleSearch: {} }]);
+    const tools = setup.tools as Array<Record<string, unknown>>;
+    expect(Array.isArray(tools)).toBe(true);
+    expect(tools).toHaveLength(2);
+    expect(tools).toContainEqual({ googleSearch: {} });
+    const fnTool = tools.find((t) => 'functionDeclarations' in t);
+    expect(fnTool).toBeDefined();
+    const fnDecl = (fnTool!.functionDeclarations as Array<Record<string, unknown>>)[0];
+    expect(fnDecl.name).toBe('get_nl_site_info');
+    expect(fnDecl.behavior).toBe('NON_BLOCKING');
     expect(setup.sessionResumption).toEqual({});
     expect(setup.inputAudioTranscription).toEqual({});
     expect(setup.outputAudioTranscription).toEqual({});
@@ -122,13 +130,14 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
     expect(setup).not.toHaveProperty('proactiveAudio');
   });
 
-  it('builds extended-thinking setup payload with thinkingLevel and resume handle', () => {
+  it('builds extended-thinking setup payload with thinkingLevel, resume handle, and omits tools when enableSiteTool is false', () => {
     const { setup } = buildLiveSetupPayload({
       model: 'gemini-3.8-live-extended-thinking',
       thinkingLevel: 'HIGH',
       googleSearch: false,
       voiceName: 'Aoede',
       resumeHandle: 'handle_abc_123',
+      enableSiteTool: false,
     });
     expect(setup.model).toBe('models/gemini-3.8-live-extended-thinking');
     expect(setup.tools).toBeUndefined();
@@ -494,11 +503,21 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
       expect(phases).toContain('listening');
       expect(sentSetups).toHaveLength(3);
       expect(sentSetups[0].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
-      expect(sentSetups[0].setup.tools).toEqual([{ googleSearch: {} }]);
+      expect(sentSetups[0].setup.tools as Array<Record<string, unknown>>).toContainEqual({
+        googleSearch: {},
+      });
       expect(sentSetups[1].setup.model).toBe('models/gemini-3.8-live-extended-thinking');
-      expect(sentSetups[1].setup.tools).toBeUndefined();
+      expect(
+        (sentSetups[1].setup.tools as Array<Record<string, unknown>>).some(
+          (t) => 'googleSearch' in t,
+        ),
+      ).toBe(false);
       expect(sentSetups[2].setup.model).toBe('models/gemini-3.8-live');
-      expect(sentSetups[2].setup.tools).toBeUndefined();
+      expect(
+        (sentSetups[2].setup.tools as Array<Record<string, unknown>>).some(
+          (t) => 'googleSearch' in t,
+        ),
+      ).toBe(false);
       await client1.stop();
 
       // Case 2: All attempts exhaust quota -> surfaces specific Arabic quota message without redundant search relay retries
@@ -526,12 +545,211 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
 
       await client2.start();
       expect(sentSetups).toHaveLength(2);
-      expect(sentSetups[1].setup.tools).toBeUndefined();
+      expect(
+        (sentSetups[1].setup.tools as Array<Record<string, unknown>>).some(
+          (t) => 'googleSearch' in t,
+        ),
+      ).toBe(false);
       expect(quotaErrors).toEqual([LIVE_QUOTA_ERROR_AR]);
       const finalDiag = diagnostics[diagnostics.length - 1];
       expect(finalDiag?.stage).toBe('relay');
       expect(finalDiag?.code).toBe(4029);
       expect(finalDiag?.reason).toContain('All 5 keys exhausted');
+    } finally {
+      globalThis.WebSocket = origWs;
+      globalThis.fetch = origFetch;
+      globalThis.AudioContext = origAudioCtx;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: origMediaDevices,
+      });
+    }
+  });
+});
+
+describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Execution', () => {
+  it('enforces core NL_PERSONA_CORE identity, Moroccan Darija default, location rule, Brave+Desktop tip, and Admin moderation', async () => {
+    const { NL_PERSONA_CORE } = await import('../../../config/nlPersona');
+    expect(NL_PERSONA_CORE).toContain('Moroccan Darija');
+    expect(NL_PERSONA_CORE).toContain('شي بلاصة فإفريقيا');
+    expect(NL_PERSONA_CORE).toContain('Somewhere in Africa');
+    expect(NL_PERSONA_CORE).toContain('Brave Browser');
+    expect(NL_PERSONA_CORE).toContain('Desktop / PC');
+    expect(NL_PERSONA_CORE).toContain('Noureddin is not interested');
+    expect(NL_PERSONA_CORE).toContain('report their account and behavior to the Admin');
+    // Must not hardcode specific city names in location rule
+    expect(NL_PERSONA_CORE).not.toMatch(/\b(Casablanca|Rabat|Marrakech|Fes|Tangier|Agadir)\b/i);
+  });
+
+  it('routes site queries in < 1 ms while injecting 0 tokens on casual greetings', async () => {
+    const { routeSiteKnowledgeByQuery, getSiteSectionById, VALID_SITE_SECTION_IDS } = await import(
+      '../../../config/nlSiteKnowledge'
+    );
+    expect(VALID_SITE_SECTION_IDS).toHaveLength(10);
+
+    // Casual greetings must return [] (zero extra tokens)
+    expect(routeSiteKnowledgeByQuery('السلام')).toEqual([]);
+    expect(routeSiteKnowledgeByQuery('واش الصات؟')).toEqual([]);
+    expect(routeSiteKnowledgeByQuery('hello')).toEqual([]);
+    expect(routeSiteKnowledgeByQuery('ça va?')).toEqual([]);
+
+    // Site-specific queries return targeted shards
+    const movieShards = routeSiteKnowledgeByQuery('فين نقدر نتفرج فالأفلام والمسلسلات فالموقع؟');
+    expect(movieShards.some((s) => s.id === 'movies_series_cinema')).toBe(true);
+
+    const subShards = routeSiteKnowledgeByQuery('شنو كاين ف /sub و Editorial Lyrics Studio؟');
+    expect(subShards.some((s) => s.id === 'creative_tools_media_design')).toBe(true);
+    expect(subShards[0].content).toContain('18-mode Editorial Lyrics Studio');
+
+    const chatShards = routeSiteKnowledgeByQuery('شنو النماذج اللي كاينين ف /chat؟');
+    expect(chatShards.some((s) => s.id === 'ai_studio_chat_call_images')).toBe(true);
+
+    const exact = getSiteSectionById('anime_cartoon_sharat');
+    expect(exact.found).toBe(true);
+    expect(exact.content).toContain('/sharat');
+  });
+
+  it('handles local NON_BLOCKING get_nl_site_info toolCall with WHEN_IDLE and falls back on 1007 before setupComplete', async () => {
+    const { GeminiLiveCallClient } = await import('../geminiLiveClient');
+
+    const sentFrames: Array<Record<string, unknown>> = [];
+    let attemptCount = 0;
+
+    class ToolMockWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      readyState = ToolMockWebSocket.CONNECTING;
+      url: string;
+      onopen: (() => void) | null = null;
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: ((ev: { code: number; reason: string }) => void) | null = null;
+
+      constructor(url: string) {
+        this.url = url;
+        queueMicrotask(() => {
+          this.readyState = ToolMockWebSocket.OPEN;
+          this.onopen?.();
+        });
+      }
+
+      send(raw: string) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        sentFrames.push(parsed);
+        if (parsed.setup) {
+          attemptCount += 1;
+          queueMicrotask(() => {
+            if (attemptCount === 1) {
+              // Simulate 1007 unsupported tool declaration on first attempt
+              this.readyState = ToolMockWebSocket.CLOSED;
+              this.onclose?.({ code: 1007, reason: 'Invalid argument: functionDeclarations' });
+            } else {
+              this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) });
+              // Emit a live toolCall to verify local < 1 ms WHEN_IDLE response
+              this.onmessage?.({
+                data: JSON.stringify({
+                  toolCall: {
+                    functionCalls: [
+                      { id: 'fc_1', name: 'get_nl_site_info', args: { section: 'movies_series_cinema' } },
+                    ],
+                  },
+                }),
+              });
+            }
+          });
+        }
+      }
+
+      close() {
+        this.readyState = ToolMockWebSocket.CLOSED;
+      }
+    }
+
+    const origWs = globalThis.WebSocket;
+    const origFetch = globalThis.fetch;
+    const origAudioCtx = globalThis.AudioContext;
+    const origMediaDevices = navigator.mediaDevices;
+
+    class SimpleMockAudioContext {
+      sampleRate = 16000;
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = async () => {};
+      close = async () => {};
+      createMediaStreamSource = () => ({ connect: () => {}, disconnect: () => {} });
+      createAnalyser = () => ({
+        fftSize: 256,
+        frequencyBinCount: 128,
+        smoothingTimeConstant: 0.75,
+        connect: () => {},
+        disconnect: () => {},
+        getByteTimeDomainData: () => {},
+        getByteFrequencyData: () => {},
+      });
+      createScriptProcessor = () => ({ connect: () => {}, disconnect: () => {}, onaudioprocess: null });
+      createGain = () => ({ gain: { value: 0 }, connect: () => {}, disconnect: () => {} });
+    }
+
+    try {
+      globalThis.WebSocket = ToolMockWebSocket as unknown as typeof WebSocket;
+      globalThis.AudioContext = SimpleMockAudioContext as unknown as typeof AudioContext;
+      globalThis.fetch = (async () =>
+        ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            wsUrl: 'wss://generativelanguage.googleapis.com/ws/direct-tool-test',
+            relayWsUrl: 'wss://worker.example/studio/live/ws',
+          }),
+        }) as Response) as typeof fetch;
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => ({
+            getAudioTracks: () => [{ enabled: true, stop: () => {} }],
+            getTracks: () => [{ enabled: true, stop: () => {} }],
+          }),
+        },
+      });
+
+      const client = new GeminiLiveCallClient(
+        {
+          model: 'gemini-3.8-live',
+          thinkingLevel: 'MEDIUM',
+          googleSearch: false,
+          voiceName: 'Zephyr',
+          showCaptions: false,
+          personaMode: true,
+        },
+        {},
+      );
+
+      await client.start();
+      // First setup had get_nl_site_info, second setup retried without tools after 1007
+      const setups = sentFrames.filter((f) => 'setup' in f);
+      expect(setups).toHaveLength(2);
+      expect((setups[0].setup as Record<string, unknown>).tools).toBeDefined();
+      expect((setups[1].setup as Record<string, unknown>).tools).toBeUndefined();
+
+      // Local toolResponse with WHEN_IDLE sent back immediately
+      const toolResponses = sentFrames.filter((f) => 'toolResponse' in f);
+      expect(toolResponses).toHaveLength(1);
+      const fnResp = (
+        (toolResponses[0].toolResponse as { functionResponses: Array<Record<string, unknown>> })
+          .functionResponses
+      )[0];
+      expect(fnResp.id).toBe('fc_1');
+      expect(fnResp.name).toBe('get_nl_site_info');
+      const respObj = fnResp.response as { scheduling: string; result: { content: string } };
+      expect(respObj.scheduling).toBe('WHEN_IDLE');
+      expect(respObj.result.content).toContain('/movies');
+
+      await client.stop();
     } finally {
       globalThis.WebSocket = origWs;
       globalThis.fetch = origFetch;

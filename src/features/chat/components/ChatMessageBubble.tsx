@@ -10,7 +10,7 @@
  * - Read Aloud (TTS), Copy, Regenerate, and Retry with Another Model
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BookmarkPlus,
   Brain,
@@ -44,6 +44,7 @@ interface ChatMessageBubbleProps {
   isBusy: boolean;
   isSpeaking: boolean;
   isTtsLoading: boolean;
+  isAdminUser?: boolean;
   onEditUserMessage: (messageId: string, nextContent: string) => void;
   onRegenerate: (assistantMessageId: string, overrideModelId?: ChatModelId) => void;
   onToggleReadAloud: (message: ChatMessage) => void;
@@ -59,6 +60,7 @@ export function ChatMessageBubble({
   isBusy,
   isSpeaking,
   isTtsLoading,
+  isAdminUser = false,
   onEditUserMessage,
   onRegenerate,
   onToggleReadAloud,
@@ -73,7 +75,21 @@ export function ChatMessageBubble({
   const [isEditing, setIsEditing] = useState(false);
   const [draftEdit, setDraftEdit] = useState(message.content);
   const [showReasoning, setShowReasoning] = useState(Boolean(message.isStreaming));
+  const [expandedRaceSlots, setExpandedRaceSlots] = useState<Record<number, boolean>>({});
   const [showRetryMenu, setShowRetryMenu] = useState(false);
+
+  // Auto-collapse losing thought panels cleanly the moment a race winner is locked
+  useEffect(() => {
+    if (message.winningSlotIndex === undefined || !message.raceThoughts?.length) return;
+    setExpandedRaceSlots((prev) => {
+      const next: Record<number, boolean> = {};
+      for (const t of message.raceThoughts!) {
+        next[t.slotIndex] =
+          t.slotIndex === message.winningSlotIndex ? (prev[t.slotIndex] ?? false) : false;
+      }
+      return next;
+    });
+  }, [message.winningSlotIndex, message.raceThoughts?.length]);
 
   const handleSaveMemoryClick = (text: string) => {
     if (!onSaveToMemory || !text.trim()) return;
@@ -213,31 +229,93 @@ export function ChatMessageBubble({
       </div>
 
       <div className="min-w-0 flex-1 space-y-2.5">
-        {message.reasoning && message.reasoning.trim().length > 0 && (
-          <div className="rounded-xl border border-white/10 bg-[#0d0d10]">
-            <button
-              type="button"
-              onClick={() => setShowReasoning((prev) => !prev)}
-              className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Brain className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
-                <span>تفكير النموذج</span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${showReasoning ? 'rotate-180' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
-            {showReasoning && (
-              <div
-                dir="auto"
-                className="border-t border-white/10 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-400 whitespace-pre-wrap"
-              >
-                {message.reasoning}
-              </div>
-            )}
+        {message.raceThoughts && message.raceThoughts.length > 0 ? (
+          <div className="space-y-1.5">
+            {message.raceThoughts.map((thought) => {
+              const hasWinner = message.winningSlotIndex !== undefined;
+              const isWinner = hasWinner && thought.slotIndex === message.winningSlotIndex;
+              const isExpanded =
+                expandedRaceSlots[thought.slotIndex] ?? (!hasWinner && Boolean(message.isStreaming));
+              return (
+                <div
+                  key={thought.slotIndex}
+                  className={`rounded-xl border transition-colors backdrop-blur-md ${
+                    isWinner
+                      ? 'border-white/30 bg-white/[0.06]'
+                      : 'border-white/10 bg-[#0d0d10]/85'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedRaceSlots((prev) => ({
+                        ...prev,
+                        [thought.slotIndex]: !isExpanded,
+                      }))
+                    }
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <Brain className="h-3.5 w-3.5 shrink-0 text-zinc-300" aria-hidden="true" />
+                      <span className="truncate">{`مسار التفكير ${thought.slotIndex + 1}`}</span>
+                      {isWinner && (
+                        <span className="rounded-md border border-white/25 bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                          المسار المعتمد
+                        </span>
+                      )}
+                      {isAdminUser && thought.provider && (
+                        <span className="rounded-md border border-white/15 bg-black/50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {thought.provider}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  {isExpanded && (
+                    <div
+                      dir="auto"
+                      className="max-h-56 overflow-y-auto border-t border-white/10 px-3.5 py-2 text-xs leading-relaxed text-zinc-400 whitespace-pre-wrap"
+                    >
+                      {thought.text}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
+        ) : (
+          message.reasoning &&
+          message.reasoning.trim().length > 0 && (
+            <div className="rounded-xl border border-white/10 bg-[#0d0d10]">
+              <button
+                type="button"
+                onClick={() => setShowReasoning((prev) => !prev)}
+                className="flex w-full items-center justify-between px-3 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Brain className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
+                  <span>تفكير النموذج</span>
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showReasoning ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+              {showReasoning && (
+                <div
+                  dir="auto"
+                  className="border-t border-white/10 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-400 whitespace-pre-wrap"
+                >
+                  {message.reasoning}
+                </div>
+              )}
+            </div>
+          )
         )}
 
         {message.isStreaming && !message.content.trim() && !message.generatedImages?.length && (
@@ -417,8 +495,13 @@ export function ChatMessageBubble({
             )}
 
             {message.modelUsed && (
-              <span className="ms-auto px-1 text-[11px] text-zinc-500">
-                {getChatModelLabel(message.modelUsed)}
+              <span className="ms-auto inline-flex items-center gap-1.5 px-1 text-[11px] text-zinc-500">
+                <span>{getChatModelLabel(message.modelUsed)}</span>
+                {isAdminUser && message.winningProvider && (
+                  <span className="rounded border border-white/10 bg-black/50 px-1 py-0.5 font-mono text-[10px] text-zinc-400">
+                    {message.winningProvider}
+                  </span>
+                )}
               </span>
             )}
           </div>

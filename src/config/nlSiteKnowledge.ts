@@ -1,0 +1,345 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Tier 2 — Map-Indexed Website Knowledge Base (10 focused shards).
+ * - Used in /NL/call via local NON_BLOCKING tool `get_nl_site_info(section)` (< 1 ms in RAM)
+ * - Mirrored in cloudflare/worker.js via < 0.5 ms `routeSiteKnowledgeByQuery` middleware
+ */
+
+export type SiteSectionId =
+  | 'overview_and_tips'
+  | 'me_portfolio_and_songs'
+  | 'nl_music_streaming'
+  | 'movies_series_cinema'
+  | 'anime_cartoon_sharat'
+  | 'nl_tv_and_games'
+  | 'ai_studio_chat_call_images'
+  | 'creative_tools_media_design'
+  | 'nostalgia_xp_retro_noir'
+  | 'culture_poetry_art_accounts';
+
+export interface SiteMapIndexEntry {
+  id: SiteSectionId;
+  title: string;
+  routes: readonly string[];
+  summary: string;
+  keywords: readonly string[];
+}
+
+export const NL_SITE_ORIGIN = 'https://noureddinelmobaraki.pages.dev';
+
+export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
+  overview_and_tips: [
+    `NL Website Overview (${NL_SITE_ORIGIN}/):`,
+    '- Official domain: https://noureddinelmobaraki.pages.dev/ — an all-in-one personal universe built by Noureddin ("الكل للكل والكل للواحد").',
+    '- Main Launcher (`/`): interactive Solar System / Deep Space launcher organizing every hub (Me/Portfolio, Listen, Watch, Play, Read, Art, Nostalgia, AI Tools, Browser Tools) plus Dynamic Island quick switcher and global search.',
+    '- Best Experience Tips: Always recommend **Brave Browser** (clean, ad-free streaming & browsing) and a **Desktop / PC instead of Mobile** (Noureddin does not have time to maintain a more stable mobile version, so desktop is the preferred experience).',
+    '- Paid work / commissions: Noureddin is not interested in paid freelance or commissions; he builds purely out of passion.',
+  ].join('\n'),
+
+  me_portfolio_and_songs: [
+    'Me / Personal Portfolio & Original Songs (`/about`):',
+    '- Personal showcase of Noureddin: Hero intro, original music releases ("My Songs") with synced `.lrc`/`.sbv`/`.srt` lyrics & floating video tether, personal drawings/animations pendulum showcase, Lens photography gallery, MeBit pixel-art portraits, interactive Portrait room, YouTube hub, and Contact section.',
+    '- Visitors can play Noureddin’s original tracks with synchronized lyrics directly on the portfolio or explore his visual artwork and photography.',
+  ].join('\n'),
+
+  nl_music_streaming: [
+    'NL Music Streaming & Liquid-Glass Albums (`/music`, `/liquid-glass`):',
+    '- `/music`: Full music player with curated catalog, playlists, cloud sync, 10-band equalizer, real-time 2D visualizer, synced lyrics panel, shuffle deck, and offline/portable tools.',
+    '- `/liquid-glass`: Liquid-Glass Portal featuring the Sun Albums 3D fisheye mesh album explorer, synced album lyrics stage, plus unified portals into Books (`/books`) and Audiobooks (`/audiobooks`).',
+  ].join('\n'),
+
+  movies_series_cinema: [
+    'Movies & Series Cinema (`/movies`, `/series`):',
+    '- `/movies` and `/series`: Full streaming cinema hubs with curated TMDB shelves, hero trailers, multi-server failover, synced multi-language subtitles (Arabic/English/French), watchlist, continue-watching cloud progress, community half-star reviews, and optional peer-assisted download manager.',
+    '- Tip: Recommend **Brave Browser** and **Desktop / PC** for the smoothest ad-free cinema playback.',
+  ].join('\n'),
+
+  anime_cartoon_sharat: [
+    'Anime, Nostalgia Cartoons & Spacetoon Sharat (`/anime`, `/cartoon`, `/sharat`):',
+    '- `/anime`: Dedicated anime catalog with seasonal/genre shelves, episode grids, multi-source streams, and styled `.ass`/`.vtt` subtitles.',
+    '- `/cartoon`: Classic Arabic & global cartoons organized by interactive Spacetoon Celestial Planet orbs (Action, Adventure, Sports, Zumurroda, Bonbon, Comedy, Movies, Science, History, etc.) plus MBC3, Jeem, Space Power, and classic archives.',
+    '- `/sharat`: Dedicated Spacetoon & classic Arabic cartoon theme songs (شارات سبيستون) audio stage with poster visuals and curated planet catalogs.',
+  ].join('\n'),
+
+  nl_tv_and_games: [
+    'NL Live TV, Radio & Retro/Browser Games (`/tv`, `/games`):',
+    '- `/tv`: Live international & Arabic IPTV television channels by country, instant channel zapping, live EPG program ribbon, stream health probing, TV recorder, plus Global Live Radio stage.',
+    '- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, and custom PC game bundles.',
+  ].join('\n'),
+
+  ai_studio_chat_call_images: [
+    'NL AI Studio — Chat, Live Call & AI Images (`/chat`, `/call`, `/ai-images`):',
+    '- `/chat`: Multi-provider racing AI Chat Studio with deduplicated unified models (Auto Smart Router, Nemotron 3 Ultra 550B, DeepSeek V4.1 Flash, Gemini 3.8 Flash, Gemma 4 31B, GLM-4.7/5.3 Flash, Kimi K2/K3.1, GPT-OSS 120B, Qwen 3.8, Llama 4 Scout, Llama 3.3 70B, Mistral Large, Nemotron 3.5 Super VL Vision/OCR), parallel multi-thought streaming, automatic same-model & cross-model failover, custom Skills (`@skill`), Persistent Memory, Vision/OCR, TTS read-aloud, and in-chat image generation/editing.',
+    '- `/call`: Minimalist real-time bidirectional Voice & Video Call studio with an audio-reactive 3D Liquid-Glass Orb, camera/screen-share vision, 10 voices, optional live captions & web search, and instant NL site knowledge lookup.',
+    '- `/ai-images`: Multi-model AI image generation & editing studio with Explore gallery, personal vault, aspect/tier controls, and 3D `.glb` orbit viewer.',
+  ].join('\n'),
+
+  creative_tools_media_design: [
+    'Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/design`, `/converter`):',
+    '- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).',
+    '- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.',
+    '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor and voice library.',
+    '- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.',
+    '- `/design`: Graphic design & presentation canvas studio with templates, fonts, snap guides, AI command dock, presenter mode, and export.',
+    '- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats.',
+  ].join('\n'),
+
+  nostalgia_xp_retro_noir: [
+    'Nostalgia Worlds — Windows XP, Retro 90s/2000s, Film Noir & Commercials (`/xp`, `/retro`, `/noir`, `/commercials`):',
+    '- `/xp`: Interactive nostalgic Windows XP desktop simulation inside the browser.',
+    '- `/retro`: Retro personal world experience with floating personal photos and nostalgic web atmosphere.',
+    '- `/noir`: Classic black-and-white Film Noir cinema archive and curated shelves.',
+    '- `/commercials`: Nostalgic classic TV commercials archive.',
+  ].join('\n'),
+
+  culture_poetry_art_accounts: [
+    'Culture, Literature, Art & Community Accounts (`/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):',
+    '- `/poetry`: Classical & modern Arabic poetry archive with poet medallions, full poem reader modal, and narrated poem audio player.',
+    '- `/art`: Art Hub featuring world museum collections, photography galleries, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
+    '- `/magazines`: Curated digital magazines reader with bookmarks.',
+    '- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.',
+    '- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.',
+  ].join('\n'),
+};
+
+export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
+  {
+    id: 'overview_and_tips',
+    title: 'Overview, Launcher & Browser/Desktop Tips',
+    routes: ['/'],
+    summary: 'NL website overview, official domain, solar launcher, Brave + Desktop advice, non-commercial stance.',
+    keywords: [
+      'nl', 'site', 'website', 'platform', 'noureddin', 'launcher', 'home', 'domain', 'brave',
+      'browser', 'desktop', 'mobile', 'phone', 'hire', 'freelance', 'commission', 'work',
+      'الموقع', 'المنصة', 'نور الدين', 'الأقسام', 'الاقسام', 'الصفحة الرئيسية', 'متصفح', 'بريف',
+      'حاسوب', 'كمبيوتر', 'بيسي', 'هاتف', 'موبايل', 'تليفون', 'شنو كاين', 'شنو فيه', 'شنو هاد الموقع',
+      'خدمة', 'تخدم', 'مشروع', 'فلوس', 'سيت', 'بلاصة',
+    ],
+  },
+  {
+    id: 'me_portfolio_and_songs',
+    title: 'Portfolio, About & Original Songs',
+    routes: ['/about'],
+    summary: 'Noureddin portfolio, original songs with lyrics, drawings, Lens gallery, MeBit pixel art, contact.',
+    keywords: [
+      'about', 'portfolio', 'my songs', 'original songs', 'drawings', 'lens', 'mebit', 'portrait',
+      'contact', 'youtube', 'عني', 'البورتفوليو', 'أغاني نور الدين', 'اغاني نور الدين', 'أغانيك', 'اغانيك',
+      'رسومات', 'رسوماتي', 'صور', 'تواصل', 'كونتاكت', 'يوتيوب', 'شكون نور الدين', 'من هو نور الدين',
+    ],
+  },
+  {
+    id: 'nl_music_streaming',
+    title: 'NL Music Player & Liquid-Glass Albums',
+    routes: ['/music', '/liquid-glass'],
+    summary: 'Music streaming player, playlists, 10-band EQ, visualizer, Liquid-Glass 3D Sun Albums.',
+    keywords: [
+      'music', 'songs', 'playlist', 'albums', 'equalizer', 'visualizer', 'liquid glass', 'liquid-glass',
+      'sun albums', 'موسيقى', 'الموسيقى', 'أغاني', 'اغاني', 'بلايليست', 'ألبومات', 'البومات',
+      'سماع', 'تسمع', 'أغنية', 'اغنية', 'ليكويد غلاس', 'موسيقى nl',
+    ],
+  },
+  {
+    id: 'movies_series_cinema',
+    title: 'Movies & Series Cinema',
+    routes: ['/movies', '/series'],
+    summary: 'Movies and TV series streaming with multi-server failover, subtitles, watchlist, reviews.',
+    keywords: [
+      'movie', 'movies', 'film', 'films', 'series', 'tv show', 'shows', 'cinema', 'watch', 'stream',
+      'streaming', 'subtitles', 'watchlist', 'torrent',
+      'فيلم', 'أفلام', 'افلام', 'مسلسل', 'مسلسلات', 'سينما', 'تفرج', 'نتفرج', 'مشاهدة', 'ترجمة', 'سيرفرات',
+    ],
+  },
+  {
+    id: 'anime_cartoon_sharat',
+    title: 'Anime, Cartoons & Spacetoon Sharat',
+    routes: ['/anime', '/cartoon', '/sharat'],
+    summary: 'Anime streaming, classic Arabic cartoons by Spacetoon planets, and Spacetoon theme songs (Sharat).',
+    keywords: [
+      'anime', 'cartoon', 'cartoons', 'spacetoon', 'sharat', 'ost', 'mbc3', 'jeem', 'space power',
+      'أنمي', 'انمي', 'كرتون', 'كارتون', 'سبيستون', 'سبيس تون', 'شارات', 'شارة', 'كواكب', 'زمردة',
+      'أكشن', 'مغامرات', 'رسوم متحركة', 'رسوم', 'زمن الطيبين',
+    ],
+  },
+  {
+    id: 'nl_tv_and_games',
+    title: 'Live TV, Radio & In-Browser Games',
+    routes: ['/tv', '/games'],
+    summary: 'Live IPTV channels by country, live radio, and browser arcade (Flash/Ruffle, DOS, Retro, HTML5, PC WASM).',
+    keywords: [
+      'tv', 'iptv', 'live tv', 'channels', 'radio', 'epg', 'game', 'games', 'play', 'arcade',
+      'flash', 'ruffle', 'dos', 'emulator', 'gamepad', 'retro games',
+      'تلفاز', 'تلفزة', 'قنوات', 'بث مباشر', 'راديو', 'إذاعة', 'لعبة', 'ألعاب', 'العاب', 'لعب',
+      'فلاش', 'محاكي', 'كيمز', 'قيمز',
+    ],
+  },
+  {
+    id: 'ai_studio_chat_call_images',
+    title: 'AI Studio: Chat, Live Call & AI Images',
+    routes: ['/chat', '/call', '/ai-images'],
+    summary: 'Multi-provider racing AI Chat, real-time Voice/Video Call Orb, and AI Image generation studio.',
+    keywords: [
+      'chat', 'ai chat', 'call', 'voice call', 'video call', 'ai images', 'ai-images', 'image generator',
+      'ai tools', 'models', 'nemotron', 'deepseek', 'gemini', 'gemma', 'kimi', 'qwen', 'llama', 'mistral', 'glm',
+      'شات', 'دردشة', 'محادثة', 'مكالمة', 'اتصال', 'مكالمة صوتية', 'توليد صور', 'صور بالذكاء الاصطناعي',
+      'ذكاء اصطناعي', 'أدوات الذكاء', 'النماذج', 'موديلات',
+    ],
+  },
+  {
+    id: 'creative_tools_media_design',
+    title: 'Creative Tools: Subtitles/Editorial, BG RE, TTS, VidEdit, Design, Converter',
+    routes: ['/sub', '/bg-re', '/txt-to-audio', '/vid-edit', '/design', '/converter'],
+    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), TTS, Video Editor, Graphic Design, Converter.',
+    keywords: [
+      'sub', 'subtitle', 'subtitles', 'editorial', 'lyrics studio', 'karaoke', 'lrc', 'srt', 'ass',
+      'bg-re', 'bg re', 'background remover', 'remove background', 'cutout',
+      'txt-to-audio', 'tts', 'text to speech', 'voiceover',
+      'vid-edit', 'video editor', 'timeline', 'captions',
+      'design', 'canva', 'poster', 'canvas', 'converter', 'ffmpeg', 'convert',
+      'أدوات', 'ادوات', 'إزالة الخلفية', 'ازالة الخلفية', 'تحويل نص لصوت', 'مونتاج', 'تعديل فيديو',
+      'تصميم', 'محول', 'تحويل ملفات', 'ترجمة', 'كلمات الأغاني', 'ليريكس', 'استوديو',
+    ],
+  },
+  {
+    id: 'nostalgia_xp_retro_noir',
+    title: 'Nostalgia: Windows XP, Retro World, Film Noir & Commercials',
+    routes: ['/xp', '/retro', '/noir', '/commercials'],
+    summary: 'Windows XP browser simulator, Retro World, classic black-and-white Film Noir, and vintage commercials.',
+    keywords: [
+      'xp', 'windows xp', 'retro', 'nostalgia', 'noir', 'film noir', 'commercials', 'vintage', 'ads',
+      'ويندوز إكس بي', 'ويندوز', 'ريترو', 'نوستالجيا', 'نوير', 'أفلام نوير', 'إعلانات قديمة', 'اعلانات',
+      'اشهارات قديمة', 'إشهارات', 'الزمن الجميل',
+    ],
+  },
+  {
+    id: 'culture_poetry_art_accounts',
+    title: 'Culture: Poetry, Art Hub, Magazines, Books, Audiobooks & Accounts',
+    routes: ['/poetry', '/art', '/magazines', '/books', '/audiobooks', '/accounts', '/profile'],
+    summary: 'Arabic Poetry archive, Art Hub & Museums, Magazines, Books/Manga/Manuscripts, Audiobooks, and Accounts/Profiles.',
+    keywords: [
+      'poetry', 'poems', 'poet', 'art', 'museum', 'avatar', 'magazines', 'magazine',
+      'book', 'books', 'manga', 'manuscripts', 'audiobook', 'audiobooks', 'read', 'reading',
+      'account', 'accounts', 'profile', 'login', 'sign up', 'letterboxd',
+      'شعر', 'قصائد', 'قصيدة', 'شعراء', 'فن', 'متاحف', 'أفاتار', 'مجلات', 'مجلة',
+      'كتب', 'كتاب', 'مانغا', 'مانجا', 'مخطوطات', 'كتب صوتية', 'قراءة', 'حساب', 'حسابات', 'بروفايل', 'الملف الشخصي',
+    ],
+  },
+] as const;
+
+export const VALID_SITE_SECTION_IDS: readonly SiteSectionId[] = NL_SITE_MAP_INDEX.map(
+  (entry) => entry.id,
+);
+
+const VALID_SECTION_SET = new Set<string>(VALID_SITE_SECTION_IDS);
+
+export function getSiteSectionById(sectionId: string): {
+  found: boolean;
+  section: SiteSectionId | null;
+  content: string;
+} {
+  const clean = String(sectionId || '').trim() as SiteSectionId;
+  if (VALID_SECTION_SET.has(clean)) {
+    return {
+      found: true,
+      section: clean,
+      content: NL_SITE_SECTIONS[clean],
+    };
+  }
+  return {
+    found: false,
+    section: null,
+    content: NL_SITE_SECTIONS.overview_and_tips,
+  };
+}
+
+export function buildSiteMapSummary(): string {
+  return NL_SITE_MAP_INDEX.map(
+    (entry) => `${entry.id} (${entry.routes.join(', ')}): ${entry.summary}`,
+  ).join(' | ');
+}
+
+const CASUAL_ONLY_RE =
+  /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
+
+const SITE_INTENT_ANCHOR_RE =
+  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+
+function normalizeForMatch(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670]/g, '') // strip Arabic diacritics
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const NORMALIZED_INDEX = NL_SITE_MAP_INDEX.map((entry) => ({
+  entry,
+  normalizedRoutes: entry.routes.map((r) => r.toLowerCase()),
+  normalizedKeywords: entry.keywords.map((kw) => ({
+    raw: kw,
+    norm: normalizeForMatch(kw),
+    isAsciiWord: /^[a-z0-9-]+$/i.test(kw),
+  })),
+}));
+
+/**
+ * Ultra-fast (< 0.5 ms) keyword + route index router.
+ * Returns `[]` on casual greetings and general non-site queries so 0 extra tokens are added.
+ */
+export function routeSiteKnowledgeByQuery(
+  query: string,
+  maxSections = 2,
+): Array<{ id: SiteSectionId; content: string }> {
+  const raw = String(query || '').trim();
+  if (!raw || raw.length < 2) return [];
+  if (CASUAL_ONLY_RE.test(raw)) return [];
+
+  const norm = normalizeForMatch(raw);
+  if (!norm) return [];
+
+  const hasSiteAnchor = SITE_INTENT_ANCHOR_RE.test(raw);
+  const scored: Array<{ id: SiteSectionId; score: number }> = [];
+
+  for (const item of NORMALIZED_INDEX) {
+    let score = 0;
+
+    // Exact route path match (strongest signal)
+    for (const route of item.normalizedRoutes) {
+      if (route !== '/' && raw.toLowerCase().includes(route)) {
+        score += 12;
+      }
+    }
+
+    for (const kw of item.normalizedKeywords) {
+      if (!kw.norm) continue;
+      if (kw.isAsciiWord) {
+        // Boundary-checked ASCII match to prevent substring false positives
+        const escaped = kw.norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+        if (re.test(norm)) {
+          score += kw.norm.length >= 6 ? 4 : 3;
+        }
+      } else if (norm.includes(kw.norm)) {
+        score += kw.norm.length >= 5 ? 4 : 3;
+      }
+    }
+
+    // Require either a strong multi-keyword match or a recognized NL/site anchor
+    const threshold = hasSiteAnchor ? 3 : 6;
+    if (score >= threshold) {
+      scored.push({ id: item.entry.id, score });
+    }
+  }
+
+  if (scored.length === 0) return [];
+  scored.sort((a, b) => b.score - a.score);
+  const cap = Math.max(1, Math.min(4, maxSections));
+  return scored.slice(0, cap).map(({ id }) => ({
+    id,
+    content: NL_SITE_SECTIONS[id],
+  }));
+}

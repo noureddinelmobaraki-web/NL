@@ -20,19 +20,31 @@ import {
   type ChatImageAspectOption,
   type ChatImageTierOption,
   type ChatMessage,
+  type ChatModelFailoverInfo,
   type ChatModelId,
   type ChatThinkingMode,
+  type RaceThoughtStream,
 } from './chatTypes';
 
 export interface StreamChatCallbacks {
   onModelResolved?: (modelId: string) => void;
   onToken?: (content: string, reasoning: string) => void;
+  onRaceThoughtsUpdate?: (
+    thoughts: RaceThoughtStream[],
+    winningSlotIndex?: number,
+    winningProvider?: string,
+  ) => void;
+  onModelFailover?: (info: ChatModelFailoverInfo) => void;
 }
 
 export interface StreamChatResult {
   content: string;
   reasoning: string;
   modelUsed: string;
+  raceThoughts?: RaceThoughtStream[];
+  winningSlotIndex?: number;
+  winningProvider?: string;
+  modelFailover?: ChatModelFailoverInfo;
 }
 
 interface ThinkParserState {
@@ -150,6 +162,8 @@ export async function streamStudioChat(params: {
   model: ChatModelId;
   thinkingMode?: ChatThinkingMode;
   systemPrompt?: string;
+  personaMode?: boolean;
+  adminEmail?: string;
   temperature?: number;
   signal?: AbortSignal;
   callbacks?: StreamChatCallbacks;
@@ -159,14 +173,22 @@ export async function streamStudioChat(params: {
     throw new Error('يرجى كتابة رسالة أو إرفاق ملف قبل الإرسال.');
   }
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.adminEmail?.trim()) {
+    headers['X-NL-Admin-Email'] = params.adminEmail.trim();
+  }
+
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/chat`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       model: params.model,
       thinkingMode: params.thinkingMode || 'off',
       messages: apiMessages,
       systemPrompt: params.systemPrompt?.trim() || undefined,
+      ...(params.personaMode === false ? { personaMode: false } : {}),
       stream: true,
       temperature: typeof params.temperature === 'number' ? params.temperature : 0.6,
     }),
@@ -174,13 +196,10 @@ export async function streamStudioChat(params: {
   });
 
   if (!res.ok) {
-    if (res.status === 429) {
-      throw new Error('جميع النماذج مشغولة مؤقتاً بسبب ضغط الطلبات، يرجى المحاولة بعد لحظات.');
-    }
-    throw new Error('تعذر الاتصال بنموذج المحادثة حالياً، يرجى إعادة المحاولة أو اختيار نموذج آخر.');
+    throw new Error('أعد المحاولة لاحقاً');
   }
 
-  const resolvedModel = (res.headers.get('X-Chat-Model') || params.model).trim();
+  let resolvedModel = (res.headers.get('X-Chat-Model') || params.model).trim();
   params.callbacks?.onModelResolved?.(resolvedModel);
 
   const contentType = (res.headers.get('Content-Type') || '').toLowerCase();
@@ -203,7 +222,7 @@ export async function streamStudioChat(params: {
   }
 
   if (!res.body) {
-    throw new Error('لم يرد تدفق بيانات من الخادم.');
+    throw new Error('أعد المحاولة لاحقاً');
   }
 
   const reader = res.body.getReader();
@@ -212,6 +231,19 @@ export async function streamStudioChat(params: {
   let buffer = '';
   let content = '';
   let reasoning = '';
+  const raceThoughtsMap = new Map<number, RaceThoughtStream>();
+  let winningSlotIndex: number | undefined;
+  let winningProvider: string | undefined;
+  let modelFailover: ChatModelFailoverInfo | undefined;
+  let streamErrorMessage: string | null = null;
+
+  const snapshotRaceThoughts = (): RaceThoughtStream[] =>
+    Array.from(raceThoughtsMap.values())
+      .sort((a, b) => a.slotIndex - b.slotIndex)
+      .map((item) => ({
+        ...item,
+        isWinner: winningSlotIndex !== undefined ? item.slotIndex === winningSlotIndex : undefined,
+      }));
 
   const processEventLine = (line: string) => {
     const trimmed = line.trim();
@@ -221,16 +253,109 @@ export async function streamStudioChat(params: {
 
     try {
       const parsed = JSON.parse(dataStr) as {
+        type?: string;
+        slotIndex?: number;
+        provider?: string;
+        model?: string;
+        unifiedModelId?: string;
+        fromModel?: string;
+        toModel?: string;
+        delta?: string;
+        message?: string;
+        detail?: string;
         choices?: Array<{
-          delta?: { content?: string | null; reasoning_content?: string | null };
+          delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null };
           message?: { content?: string | null; reasoning_content?: string | null };
         }>;
       };
+
+      if (parsed.type === 'race_thought') {
+        const slotIndex = typeof parsed.slotIndex === 'number' ? parsed.slotIndex : 0;
+        const deltaText = typeof parsed.delta === 'string' ? parsed.delta : '';
+        if (!deltaText) return;
+        const existing = raceThoughtsMap.get(slotIndex);
+        if (existing) {
+          existing.text += deltaText;
+          if (parsed.provider && !existing.provider) existing.provider = parsed.provider;
+        } else {
+          raceThoughtsMap.set(slotIndex, {
+            slotIndex,
+            model: parsed.model || resolvedModel,
+            text: deltaText,
+            ...(parsed.provider ? { provider: parsed.provider } : {}),
+          });
+        }
+        params.callbacks?.onRaceThoughtsUpdate?.(
+          snapshotRaceThoughts(),
+          winningSlotIndex,
+          winningProvider,
+        );
+        return;
+      }
+
+      if (parsed.type === 'race_winner') {
+        if (typeof parsed.slotIndex === 'number') {
+          winningSlotIndex = parsed.slotIndex;
+        }
+        if (typeof parsed.unifiedModelId === 'string' && parsed.unifiedModelId.trim()) {
+          resolvedModel = parsed.unifiedModelId.trim();
+          params.callbacks?.onModelResolved?.(resolvedModel);
+        }
+        if (typeof parsed.provider === 'string' && parsed.provider.trim()) {
+          winningProvider = parsed.provider.trim();
+        }
+        if (raceThoughtsMap.size > 0) {
+          params.callbacks?.onRaceThoughtsUpdate?.(
+            snapshotRaceThoughts(),
+            winningSlotIndex,
+            winningProvider,
+          );
+        }
+        return;
+      }
+
+      if (parsed.type === 'model_failover') {
+        if (parsed.fromModel && parsed.toModel) {
+          modelFailover = { fromModel: parsed.fromModel, toModel: parsed.toModel };
+          resolvedModel = parsed.toModel;
+          params.callbacks?.onModelResolved?.(resolvedModel);
+          params.callbacks?.onModelFailover?.(modelFailover);
+        }
+        return;
+      }
+
+      if (parsed.type === 'done') {
+        if (typeof parsed.unifiedModelId === 'string' && parsed.unifiedModelId.trim()) {
+          resolvedModel = parsed.unifiedModelId.trim();
+          params.callbacks?.onModelResolved?.(resolvedModel);
+        }
+        return;
+      }
+
+      if (parsed.type === 'error') {
+        const baseMsg = parsed.message || 'أعد المحاولة لاحقاً';
+        streamErrorMessage = parsed.detail ? `${baseMsg} (${parsed.detail})` : baseMsg;
+        return;
+      }
+
+      if (parsed.type === 'delta' && typeof parsed.delta === 'string' && parsed.delta) {
+        const split = consumeThinkChunk(parsed.delta, thinkState);
+        content += split.visibleDelta;
+        reasoning += split.reasoningDelta;
+        params.callbacks?.onToken?.(content, reasoning);
+        return;
+      }
+
       const delta = parsed?.choices?.[0]?.delta ?? parsed?.choices?.[0]?.message;
       if (!delta) return;
 
-      if (typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
-        reasoning += delta.reasoning_content;
+      const reasonChunk =
+        (typeof delta.reasoning_content === 'string' ? delta.reasoning_content : '') +
+        (typeof (delta as { reasoning?: string | null }).reasoning === 'string'
+          ? (delta as { reasoning?: string | null }).reasoning || ''
+          : '');
+      if (reasonChunk) {
+        reasoning += reasonChunk;
       }
       if (typeof delta.content === 'string' && delta.content) {
         const split = consumeThinkChunk(delta.content, thinkState);
@@ -264,10 +389,26 @@ export async function streamStudioChat(params: {
     params.callbacks?.onToken?.(content, reasoning);
   }
 
+  if (streamErrorMessage && !content.trim()) {
+    throw new Error(streamErrorMessage);
+  }
+
+  const finalThoughts = raceThoughtsMap.size > 0 ? snapshotRaceThoughts() : undefined;
+  if (!reasoning.trim() && finalThoughts && winningSlotIndex !== undefined) {
+    const winThought = finalThoughts.find((t) => t.slotIndex === winningSlotIndex);
+    if (winThought?.text.trim()) {
+      reasoning = winThought.text.trim();
+    }
+  }
+
   return {
     content: content.trim(),
     reasoning: reasoning.trim(),
     modelUsed: resolvedModel,
+    raceThoughts: finalThoughts,
+    winningSlotIndex,
+    winningProvider,
+    modelFailover,
   };
 }
 

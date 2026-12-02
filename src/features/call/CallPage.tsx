@@ -23,6 +23,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  UserCheck,
   Video,
   VideoOff,
   X,
@@ -103,6 +104,10 @@ export function loadSavedCallSettings(): CallSettings {
           typeof parsed.showCaptions === 'boolean'
             ? parsed.showCaptions
             : DEFAULT_CALL_SETTINGS.showCaptions,
+        personaMode:
+          typeof parsed.personaMode === 'boolean'
+            ? parsed.personaMode
+            : DEFAULT_CALL_SETTINGS.personaMode,
       };
     }
 
@@ -201,35 +206,42 @@ export function CallPage({ onClose }: CallPageProps) {
     setVideoMode('none');
   }, []);
 
-  const createClient = useCallback((cfg: CallSettings): GeminiLiveCallClient => {
-    const client = new GeminiLiveCallClient(cfg, {
-      onPhaseChange: (nextPhase) => {
-        setPhase(nextPhase);
-        if (nextPhase !== 'error') {
-          setErrorText(null);
-          if (nextPhase === 'listening') {
-            setDiagnostic(null);
+  const createClient = useCallback(
+    (cfg: CallSettings): GeminiLiveCallClient => {
+      const effectiveCfg: CallSettings = {
+        ...cfg,
+        personaMode: isAdminUser ? cfg.personaMode !== false : true,
+      };
+      const client = new GeminiLiveCallClient(effectiveCfg, {
+        onPhaseChange: (nextPhase) => {
+          setPhase(nextPhase);
+          if (nextPhase !== 'error') {
+            setErrorText(null);
+            if (nextPhase === 'listening') {
+              setDiagnostic(null);
+            }
           }
-        }
-      },
-      onUserTranscript: (text) => {
-        setUserTranscript(text);
-      },
-      onAssistantTranscript: (text) => {
-        setAssistantTranscript(text);
-      },
-      onGroundingLinks: (links) => {
-        setGroundingLinks(links.filter((l) => isSafeExternalUrl(l.uri)).slice(0, 4));
-      },
-      onError: (msg) => {
-        setErrorText(msg);
-      },
-      onDiagnostic: (diag) => {
-        setDiagnostic(diag);
-      },
-    });
-    return client;
-  }, []);
+        },
+        onUserTranscript: (text) => {
+          setUserTranscript(text);
+        },
+        onAssistantTranscript: (text) => {
+          setAssistantTranscript(text);
+        },
+        onGroundingLinks: (links) => {
+          setGroundingLinks(links.filter((l) => isSafeExternalUrl(l.uri)).slice(0, 4));
+        },
+        onError: (msg) => {
+          setErrorText(msg);
+        },
+        onDiagnostic: (diag) => {
+          setDiagnostic(diag);
+        },
+      });
+      return client;
+    },
+    [isAdminUser],
+  );
 
   useEffect(() => {
     syncCleanUrl({ page: 'call' }, 'replace');
@@ -678,6 +690,35 @@ export function CallPage({ onClose }: CallPageProps) {
                   <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
                 </span>
               </button>
+
+              {isAdminUser && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.personaMode !== false}
+                  onClick={() =>
+                    applySettingChange(
+                      (prev) => ({ ...prev, personaMode: prev.personaMode === false }),
+                      true,
+                    )
+                  }
+                  className="w-full flex items-center justify-between py-1.5 text-xs text-neutral-800"
+                >
+                  <span className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+                    <span>شخصية مساعد NL</span>
+                  </span>
+                  <span
+                    className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                      settings.personaMode !== false
+                        ? 'bg-neutral-900 justify-start'
+                        : 'bg-neutral-200 justify-end'
+                    }`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  </span>
+                </button>
+              )}
 
               {canScreenShare && (
                 <button

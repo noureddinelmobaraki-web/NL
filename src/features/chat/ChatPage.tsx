@@ -103,6 +103,7 @@ import {
 } from './chatStorage';
 import {
   CHAT_STARTER_CARDS,
+  normalizeChatModelId,
   type ChatAttachment,
   type ChatConversation,
   type ChatGeneratedImage,
@@ -158,6 +159,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<ChatModelId>(() => loadDefaultChatModel());
   const [thinkingMode, setThinkingMode] = useState<ChatThinkingMode>(() => loadDefaultThinkingMode());
+  const [personaMode, setPersonaMode] = useState(true);
   const [systemPromptDraft, setSystemPromptDraft] = useState('');
   const [composerValue, setComposerValue] = useState('');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -430,10 +432,11 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
   const handleModelChange = useCallback(
     (modelId: ChatModelId) => {
-      setSelectedModel(modelId);
-      saveDefaultChatModel(modelId);
+      const normalized = normalizeChatModelId(modelId);
+      setSelectedModel(normalized);
+      saveDefaultChatModel(normalized);
       if (activeConversation) {
-        upsertConversation({ ...activeConversation, modelId, updatedAt: Date.now() }, false);
+        upsertConversation({ ...activeConversation, modelId: normalized, updatedAt: Date.now() }, false);
       }
     },
     [activeConversation, upsertConversation],
@@ -737,19 +740,29 @@ export function ChatPage({ onClose }: ChatPageProps) {
         } else {
           const result = await streamStudioChat({
             messages: historyMessages,
-            model: modelToUse,
+            model: normalizeChatModelId(modelToUse),
             thinkingMode,
             systemPrompt: effectiveSystemPrompt,
+            personaMode: canAdmin ? personaMode : true,
+            adminEmail: canAdmin ? (auth?.user?.email ?? undefined) : undefined,
             signal: controller.signal,
             callbacks: {
               onModelResolved: (resolved) => patchAssistant({ modelUsed: resolved }),
               onToken: (content, reasoning) => patchAssistant({ content, reasoning }),
+              onRaceThoughtsUpdate: (raceThoughts, winningSlotIndex, winningProvider) =>
+                patchAssistant({ raceThoughts, winningSlotIndex, winningProvider }),
+              onModelFailover: (modelFailover) =>
+                patchAssistant({ modelFailover, modelUsed: modelFailover.toModel }),
             },
           });
 
           patchAssistant({
-            content: result.content || 'لم يصل رد نصي من النموذج، يرجى إعادة المحاولة.',
+            content: result.content || 'أعد المحاولة لاحقاً',
             reasoning: result.reasoning,
+            raceThoughts: result.raceThoughts,
+            winningSlotIndex: result.winningSlotIndex,
+            winningProvider: result.winningProvider,
+            modelFailover: result.modelFailover,
             modelUsed: result.modelUsed,
             isStreaming: false,
           });
@@ -758,7 +771,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         if (controller.signal.aborted) {
           patchAssistant({ isStreaming: false });
         } else {
-          const errMsg = err instanceof Error ? err.message : 'تعذر إكمال الطلب حالياً.';
+          const errMsg = err instanceof Error ? err.message : 'أعد المحاولة لاحقاً';
           patchAssistant({ error: errMsg, isStreaming: false });
         }
       } finally {
@@ -770,10 +783,13 @@ export function ChatPage({ onClose }: ChatPageProps) {
     },
     [
       aspectId,
+      auth?.user?.email,
+      canAdmin,
       editingTargetImage,
       imageModeEnabled,
       imageTierId,
       memoryState,
+      personaMode,
       scheduleCloudChatSync,
       selectedModel,
       skills,
@@ -1164,6 +1180,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
                   isBusy={isStreaming}
                   isSpeaking={speakingMsgId === msg.id}
                   isTtsLoading={ttsLoadingMsgId === msg.id}
+                  isAdminUser={canAdmin}
                   onEditUserMessage={(id, txt) => void handleEditUserMessage(id, txt)}
                   onRegenerate={(id, modelOverride) => void handleRegenerate(id, modelOverride)}
                   onToggleReadAloud={(m) => void handleToggleReadAloud(m)}
@@ -1220,6 +1237,9 @@ export function ChatPage({ onClose }: ChatPageProps) {
           onClearEditingTarget={() => setEditingTargetImage(null)}
           systemPrompt={systemPromptDraft}
           onChangeSystemPrompt={handleSystemPromptChange}
+          isAdminUser={canAdmin}
+          personaMode={canAdmin ? personaMode : true}
+          onTogglePersonaMode={setPersonaMode}
           isCloudSignedIn={isCloudSignedIn}
           isStreaming={isStreaming}
           onSubmit={() => void sendMessage()}
