@@ -34,14 +34,23 @@ import {
   searchNoirPublicDomainArchives,
 } from './services/noirStreamResolver';
 import { createNoirOrthogonalShelves } from './catalog/noirShelvesConfig';
+import { useAuthOptional } from '../../context/AuthContext';
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from '../universalVault/components/RecentSearchDropdown';
 
 export interface NoirCinemaPageProps {
   onClose?: () => void;
 }
 
 export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
+  const auth = useAuthOptional();
   const [activeCategory, setActiveCategory] = useState<NoirCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchRefreshKey, setSearchRefreshKey] = useState(0);
+  const lastRecordedSearchRef = useRef('');
   const [catalogFilms, setCatalogFilms] = useState<NoirFilmItem[]>(NOIR_ARCHIVE_REGISTRY);
   const [searchResults, setSearchResults] = useState<NoirFilmItem[] | null>(null);
   const [isSearchingLive, setIsSearchingLive] = useState(false);
@@ -51,6 +60,17 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
   const resolvedStreamsRef = useRef<Record<string, NoirResolvedStream[]>>({});
   const dynamicFilmsByNumIdRef = useRef<Map<number, NoirFilmItem>>(new Map());
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const clean = searchQuery.trim();
+    if (clean.length < 2 || clean === lastRecordedSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedSearchRef.current = clean;
+      recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+      setSearchRefreshKey((k) => k + 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, auth?.user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -323,6 +343,19 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
               <input
                 type="search"
                 value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const clean = searchQuery.trim();
+                    if (clean.length >= 2 && clean !== lastRecordedSearchRef.current) {
+                      lastRecordedSearchRef.current = clean;
+                      recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+                      setSearchRefreshKey((k) => k + 1);
+                    }
+                    setSearchFocused(false);
+                  }
+                }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Noir, Hitchcock, Prelinger, LOC..."
                 className="w-full pl-9 pr-7 py-2 rounded-2xl bg-zinc-900/70 border border-zinc-300/25 text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-200 backdrop-blur-md"
@@ -337,6 +370,16 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                   <X size={13} />
                 </button>
               )}
+              <RecentSearchDropdown
+                open={searchFocused}
+                tool="cinema"
+                currentQuery={searchQuery}
+                refreshKey={searchRefreshKey}
+                onSelectQuery={(val) => {
+                  setSearchQuery(val);
+                  setSearchFocused(false);
+                }}
+              />
             </div>
 
             {onClose && (

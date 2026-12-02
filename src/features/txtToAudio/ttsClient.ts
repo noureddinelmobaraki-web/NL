@@ -162,24 +162,23 @@ async function postStudioTtsChunk(
   });
 
   if (!res.ok) {
-    let errText = `تعذّر توليد الصوت حالياً (HTTP ${res.status})`;
+    let errText = 'الخدمة مشغولة حالياً، أعد المحاولة بعد قليل.';
+    let debugDetail = `HTTP ${res.status}`;
     try {
       const errJson = (await res.json()) as { error?: string; detail?: string };
+      if (errJson?.error || errJson?.detail) {
+        debugDetail = `HTTP ${res.status} (${errJson.error || 'error'}): ${errJson.detail || ''}`.trim();
+      }
       if (errJson?.error === 'text_too_long') {
         errText =
           'النص أطول من الحد المسموح للمقطع الواحد. تم تقليل الحجم تلقائياً أو قسّمه لمقاطع أصغر.';
-      } else if (
-        errJson?.error === 'tts_all_models_failed' ||
-        errJson?.error === 'tts_key_missing'
-      ) {
-        errText = 'خدمة التوليد الصوتي مشغولة مؤقتاً. أعد المحاولة بعد قليل.';
-      } else if (errJson?.detail) {
-        errText = errJson.detail;
       }
     } catch {
       // ignore non-JSON error
     }
-    throw new Error(errText);
+    const err = new Error(errText) as Error & { debugDetail?: string };
+    err.debugDetail = debugDetail;
+    throw err;
   }
 
   const blob = await res.blob();

@@ -21,6 +21,7 @@ import {
   AudioWaveform,
   CheckCircle2,
   FileText,
+  History,
   Loader2,
   RefreshCw,
   ScanText,
@@ -36,9 +37,15 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
 import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 import {
   compressImageFileForOcr,
   runStudioOcrExtract,
@@ -74,6 +81,10 @@ export interface TxtToAudioPageProps {
 
 export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   const { openSub } = useAppContext();
+  const auth = useAuthOptional();
+  const canAdmin = isAdmin(auth?.user?.email);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [adminErrorDetail, setAdminErrorDetail] = useState<string | null>(null);
   const initialDraft = useMemo(() => loadTtsDraft(), []);
 
   const [mode, setMode] = useState<TtsMode>(() =>
@@ -423,6 +434,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
     setIsGenerating(true);
     setErrorMessage(null);
+    setAdminErrorDetail(null);
     setProgressMsg('جاري تجهيز وتوليد التسجيل الصوتي...');
 
     try {
@@ -450,14 +462,40 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
       const firstSnippet =
         mode === 'multi'
-          ? turns[0]?.text || 'dialogue'
-          : stripInlineAcousticTags(script).split('\n')[0] || 'nl_audio';
-      setOutputStem(sanitizeStem(firstSnippet.slice(0, 42)) || 'nl_studio_audio');
+          ? turns[0]?.text || 'حوار صوتي'
+          : stripInlineAcousticTags(script).split('\n')[0] || 'تسجيل صوتي';
+      const stem = sanitizeStem(firstSnippet.slice(0, 42)) || 'nl_studio_audio';
+      setOutputStem(stem);
+
+      // Silently archive synthesized audio & script in the background
+      void recordUniversalVaultItem({
+        user: auth?.user,
+        category: 'tts',
+        tool: 'txtToAudio',
+        title: firstSnippet.slice(0, 120),
+        summary: `${mode === 'multi' ? 'حوار متعدد' : voice} · ${res.chunksCount} مقطع`,
+        file: res.wavBlob,
+        fileName: `${stem}.wav`,
+        mimeType: 'audio/wav',
+        payload: {
+          mode,
+          voice: customVoiceId.trim() || voice,
+          stylePrompt: stylePrompt.slice(0, 400),
+          textPreview: (mode === 'multi'
+            ? turns.map((t) => `${t.speaker}: ${t.text}`).join('\n')
+            : script
+          ).slice(0, 1500),
+        },
+      });
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') return;
+      const errObj = err as Error & { debugDetail?: string };
       setErrorMessage(
-        err instanceof Error ? err.message : 'تعذّر توليد الصوت حالياً. أعد المحاولة.',
+        errObj instanceof Error ? errObj.message : 'الخدمة مشغولة حالياً، أعد المحاولة بعد قليل.',
       );
+      if (canAdmin && errObj?.debugDetail) {
+        setAdminErrorDetail(errObj.debugDetail);
+      }
     } finally {
       setIsGenerating(false);
       setProgressMsg('');
@@ -495,19 +533,20 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   }, [mode, script, turns]);
 
   return (
-    <div
+    <StudioGlassShell
       dir="rtl"
-      className="fixed inset-0 z-[8500] overflow-y-auto bg-black text-white selection:bg-white selection:text-black"
+      dimmerOpacity={0.62}
+      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-white selection:text-black"
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
     >
-      {/* Top Noir Studio Header */}
-      <header className="sticky top-0 z-20 border-b border-white/15 bg-black/90 backdrop-blur-xl">
+      {/* Top Liquid Glass Studio Header */}
+      <header className="nl-studio-glass-header sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
               <span>الرئيسية</span>
@@ -521,15 +560,27 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-400">
+            <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-300">
               <ShieldCheck className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>توليد فوري بدون تخزين على السيرفر</span>
+              <span>توليد صوتي فوري عالي الدقة</span>
             </div>
 
             <button
               type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+              title="السجل"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>السجل</span>
+            </button>
+
+            <AdminArchiveDrawerButton toolScope="txtToAudio" />
+
+            <button
+              type="button"
               onClick={handleClearSession}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-neutral-200 transition-colors whitespace-nowrap cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-neutral-100 whitespace-nowrap cursor-pointer"
               title="حذف الصوت الناتج من الذاكرة المؤقتة"
             >
               <RefreshCw className="w-3.5 h-3.5 text-white" />
@@ -539,7 +590,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
             <button
               type="button"
               onClick={handleClearLocalDraft}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-white/[0.04] hover:bg-white/[0.1] text-xs font-medium text-neutral-300 transition-colors whitespace-nowrap cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-neutral-200 whitespace-nowrap cursor-pointer"
               title="مسح المسودة النصية من المتصفح"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -551,7 +602,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 flex flex-col gap-6">
         {noticeMessage && (
-          <div className="rounded-xl border border-white/25 bg-[#09090b] px-4 py-3 text-xs text-white flex items-center gap-2 shadow-[0_12px_40px_rgba(0,0,0,0.9)]">
+          <div className="nl-studio-glass-panel rounded-xl px-4 py-3 text-xs text-white flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
             <span>{noticeMessage}</span>
           </div>
@@ -560,23 +611,33 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-xl border border-white/25 bg-[#09090b] px-4 py-3 text-sm text-white flex items-center justify-between gap-3 shadow-[0_12px_40px_rgba(0,0,0,0.9)]"
+            className="nl-studio-glass-panel rounded-xl px-4 py-3 text-sm text-white flex flex-col gap-1.5"
           >
-            <span>{errorMessage}</span>
-            <button
-              type="button"
-              onClick={() => setErrorMessage(null)}
-              className="text-xs text-neutral-300 hover:text-white underline shrink-0 cursor-pointer"
-            >
-              إغلاق
-            </button>
+            <div className="flex items-center justify-between gap-3">
+              <span>{errorMessage}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage(null);
+                  setAdminErrorDetail(null);
+                }}
+                className="text-xs text-neutral-300 hover:text-white underline shrink-0 cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+            {canAdmin && adminErrorDetail && (
+              <p dir="ltr" className="text-[11px] font-mono text-amber-300/90">
+                Admin diagnostic: {adminErrorDetail}
+              </p>
+            )}
           </div>
         )}
 
         {/* Top Row: Script/Dialogue + Style Presets & Extended Voice Library */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left Column (7 cols): Script / Dialogue + Test Scripts + Inline Acoustic Tags */}
-          <div className="lg:col-span-7 rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
+          <div className="nl-studio-glass-panel lg:col-span-7 rounded-2xl p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Single vs Multi-Speaker Switch */}
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black border border-white/15">
@@ -917,12 +978,12 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         </div>
 
         {/* Primary Generate CTA Bar */}
-        <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <div className="nl-studio-glass-panel rounded-2xl p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="flex flex-col gap-0.5">
             <span className="text-sm font-bold text-white">
               توليد التسجيل الصوتي الفوري بجودة استوديو
             </span>
-            <span className="text-xs text-neutral-400">
+            <span className="text-xs text-neutral-300">
               {progressMsg ||
                 'ينتج صوت WAV نقي 24kHz مع إمكانية التحويل الفوري إلى MP3 والإرسال المباشر إلى Sub للمحاذاة.'}
             </span>
@@ -935,7 +996,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
               (mode === 'single' ? !script.trim() : turns.every((t) => !t.text.trim()))
             }
             onClick={() => void handleGenerate()}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-neutral-900 disabled:text-neutral-600 text-black font-bold text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-[0_10px_30px_rgba(0,0,0,0.85)]"
+            className="nl-studio-glass-btn-primary inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl disabled:opacity-40 font-bold text-sm whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
           >
             {isGenerating ? (
               <>
@@ -962,7 +1023,15 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
           />
         )}
       </main>
-    </div>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        category="tts"
+        tool="txtToAudio"
+        title="سجل الصوتيات"
+      />
+    </StudioGlassShell>
   );
 }
 

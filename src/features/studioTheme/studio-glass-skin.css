@@ -1,0 +1,162 @@
+/* ==========================================================================
+   NL Unified Studio Liquid Glass DNA
+   Reuses the exact atmosphere & glass language of Books / ArtHub / Magazines
+   Lightweight, non-destructive, preserves every tool's existing layout.
+   ========================================================================== */
+
+:where(.nl-studio-dna-root) {
+  position: relative;
+  min-height: 100dvh;
+  isolation: isolate;
+  color: #f8fafc;
+}
+
+:where(.nl-studio-dna-content) {
+  position: relative;
+  z-index: 2;
+  min-height: 100dvh;
+}
+
+/* Primary Glass Window / Card (replaces solid opaque black/zinc/white boxes) */
+.nl-studio-glass-panel {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(16, 18, 28, 0.54) 48%,
+    rgba(10, 12, 20, 0.72) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+/* Subtle Inner Glass Surface (inputs, sub-cards, sidebars, sticky headers) */
+.nl-studio-glass-surface {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(12, 14, 22, 0.56) 100%
+  ) !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+}
+
+/* Sticky Top Header Bar matching Liquid Glass Books/Gallery feel */
+.nl-studio-glass-header {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 16, 26, 0.68) 0%,
+    rgba(10, 12, 20, 0.52) 100%
+  ) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* Glass Button (secondary / neutral controls) */
+.nl-studio-glass-btn {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.06) 55%,
+    rgba(255, 255, 255, 0.09) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 4px 14px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.14s ease;
+}
+
+.nl-studio-glass-btn:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.1) 55%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+/* Primary Action Glass Button (crisp luminous frost pill) */
+.nl-studio-glass-btn-primary {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(235, 240, 248, 0.86) 100%
+  );
+  color: #09090b;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 8px 22px rgba(0, 0, 0, 0.3);
+  transition:
+    filter 0.18s ease,
+    transform 0.14s ease,
+    box-shadow 0.18s ease;
+}
+
+.nl-studio-glass-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 10px 26px rgba(255, 255, 255, 0.16);
+}
+
+/* Mobile / reduced-motion performance guard: keep glass crisp without heavy GPU blur lag */
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+  .nl-studio-glass-panel,
+  .nl-studio-glass-surface,
+  .nl-studio-glass-header,
+  .nl-studio-glass-btn {
+    backdrop-filter: blur(8px) saturate(125%);
+    -webkit-backdrop-filter: blur(8px) saturate(125%);
+  }
+}
+
+/* Scoped automatic soft-glass harmonization for existing opaque dark cards/buttons inside StudioGlassShell */
+.nl-studio-dna-root .bg-black,
+.nl-studio-dna-root .bg-\[\#000000\],
+.nl-studio-dna-root .bg-\[\#050507\] {
+  background-color: rgba(8, 10, 18, 0.42);
+}
+
+.nl-studio-dna-root .bg-\[\#09090b\],
+.nl-studio-dna-root .bg-\[\#0a0a0c\],
+.nl-studio-dna-root .bg-\[\#0c0c0e\],
+.nl-studio-dna-root .bg-\[\#111113\],
+.nl-studio-dna-root .bg-\[\#16161a\],
+.nl-studio-dna-root .bg-zinc-950,
+.nl-studio-dna-root .bg-zinc-900,
+.nl-studio-dna-root .bg-neutral-900 {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(14, 16, 26, 0.56) 55%,
+    rgba(9, 11, 19, 0.72) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}

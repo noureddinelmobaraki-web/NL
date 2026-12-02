@@ -71,7 +71,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       setImages(imgs);
       setUploads(ups);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحميل محتويات الخزينة.');
+      setError(err instanceof Error ? err.message : 'تعذر تحميل صورك حالياً.');
     } finally {
       setLoading(false);
     }
@@ -168,9 +168,9 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
     return (
       <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center">
         <Lock className="mb-3 h-9 w-9 text-zinc-400" />
-        <h2 className="text-sm font-bold text-white">خزينتك السحابية الخاصة</h2>
+        <h2 className="text-sm font-bold text-white">سجل صوري</h2>
         <p className="mt-2 max-w-md text-xs leading-relaxed text-zinc-400">
-          قم بتسجيل الدخول لحفظ جميع الصور التي تولّدها والصور المرجعية التي ترفعها تلقائياً والوصول إليها من أي جهاز، مع إمكانية نشر أعمالك في المعرض العام.
+          جميع الصور التي تنشئها والصور المرجعية التي ترفعها تظهر هنا، مع إمكانية نشر أعمالك في المعرض العام.
         </p>
       </div>
     );
@@ -254,15 +254,15 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       {loading && images.length === 0 && uploads.length === 0 ? (
         <div className="flex min-h-[260px] items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#09090b] text-xs text-zinc-400">
           <Loader2 className="h-4 w-4 animate-spin text-white" />
-          <span>جاري تحميل خزينتك...</span>
+          <span>جاري تحميل صورك...</span>
         </div>
       ) : subTab === 'generated' ? (
         images.length === 0 ? (
           <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center">
             <Sparkles className="mb-3 h-8 w-8 text-zinc-500" />
-            <p className="text-xs font-bold text-white">خزينة صورك المولّدة فارغة حالياً</p>
+            <p className="text-xs font-bold text-white">لا توجد صور مولّدة في سجلك حالياً</p>
             <p className="mt-1 text-[11px] text-zinc-400">
-              أي صورة تنشئها من تبويب «إنشاء صورة» ستُحفظ هنا تلقائياً مع كامل تفاصيلها.
+              أي صورة تنشئها من تبويب «إنشاء صورة» ستظهر هنا تلقائياً مع كامل تفاصيلها.
             </p>
           </div>
         ) : (

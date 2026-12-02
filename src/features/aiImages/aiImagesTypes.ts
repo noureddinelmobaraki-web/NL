@@ -104,12 +104,11 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     rank: 1,
     name: 'FLUX.1 Schnell',
     labelAr: 'FLUX.1 Schnell',
-    badge: 'فائق السرعة • 6 مزودين',
-    badgeAr: 'فائق السرعة • 6 مزودين',
+    badge: 'فائق السرعة',
+    badgeAr: 'فائق السرعة',
     providerBadge: '6 مزودين • سباق متوازٍ',
     providerCountLabel: '6 مزودين (موجتان)',
-    descAr:
-      'أسرع محرك توليد صور بسباق متوازٍ تلقائي بين Cloudflare و Pollinations و deAPI و SiliconFlow و WaveSpeedAI و AI Horde.',
+    descAr: 'أسرع محرك لتوليد الصور بدقة عالية واستجابة شبه فورية لمختلف الأفكار.',
     etaLabelAr: '2–5 ثوانٍ',
     etaMinSec: 2,
     etaMaxSec: 5,
@@ -176,12 +175,11 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     rank: 4,
     name: 'FLUX.1 Dev',
     labelAr: 'FLUX.1 Dev',
-    badge: 'سينمائي احترافي • مزودان',
-    badgeAr: 'سينمائي احترافي • مزودان',
+    badge: 'سينمائي احترافي',
+    badgeAr: 'سينمائي احترافي',
     providerBadge: 'NVIDIA NIM + Pollinations',
     providerCountLabel: 'مزودان (تبديل تلقائي)',
-    descAr:
-      'تدرجات لونية سينمائية عميقة وخامات استوديو واقعية مع مسار بديل تلقائي لضمان الاستمرارية.',
+    descAr: 'تدرجات لونية سينمائية عميقة وخامات استوديو واقعية بدقة عالية.',
     etaLabelAr: '8–16 ثانية',
     etaMinSec: 8,
     etaMaxSec: 16,
@@ -277,7 +275,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     providerBadge: 'AI Horde',
     providerCountLabel: 'شبكة مجتمعية مفتوحة',
     descAr:
-      'محرك SDXL 1.0 و Deliberate عبر الشبكة المجتمعية المفتوحة — يعمل دائماً مجاناً مع دعم الوصف السلبي.',
+      'محرك إبداعي متوازن للتفاصيل والأساليب الفنية المتنوعة مع دعم الوصف السلبي.',
     etaLabelAr: '10–24 ثانية',
     etaMinSec: 10,
     etaMaxSec: 24,
@@ -566,6 +564,7 @@ export type ExploreSortMode = 'top' | 'recent';
 export interface VaultImageRecord {
   id: string;
   userKey: string;
+  isGuest?: boolean;
   authorName: string;
   prompt: string;
   enhancedPrompt?: string;

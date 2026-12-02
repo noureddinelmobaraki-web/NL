@@ -79,6 +79,10 @@ import {
   createTmdbMovieShelves,
   createTmdbSeriesShelves,
 } from "./catalog/tmdbShelvesConfig";
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from "../../features/universalVault/components/RecentSearchDropdown";
 
 export { fetchWithCache, normalizeItem };
 export type { CastMember, ActorDetails, CinemaItem };
@@ -168,6 +172,21 @@ export function MoviesPage({
     slideshowSlides,
     filteredList,
   } = useCinemaCatalog({ initialTab, tmdbKey, currentLang });
+
+  const [cinemaSearchFocused, setCinemaSearchFocused] = useState(false);
+  const [cinemaSearchRefreshKey, setCinemaSearchRefreshKey] = useState(0);
+  const lastRecordedCinemaSearchRef = useRef("");
+
+  useEffect(() => {
+    const clean = searchQuery.trim();
+    if (clean.length < 2 || clean === lastRecordedCinemaSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedCinemaSearchRef.current = clean;
+      recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+      setCinemaSearchRefreshKey((k) => k + 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, user]);
 
   const findPreloadedCinemaItem = useCallback(
     (id: number, mediaType?: "movie" | "tv" | null): CinemaItem | null => {
@@ -847,6 +866,19 @@ export function MoviesPage({
                             : t("series.search") || "Search..."
                         }
                         value={searchQuery}
+                        onFocus={() => setCinemaSearchFocused(true)}
+                        onBlur={() => setCinemaSearchFocused(false)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            const clean = searchQuery.trim();
+                            if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
+                              lastRecordedCinemaSearchRef.current = clean;
+                              recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+                              setCinemaSearchRefreshKey((k) => k + 1);
+                            }
+                            setCinemaSearchFocused(false);
+                          }
+                        }}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         dir="auto"
                         className="w-full px-3 py-1.5 bg-white/10 border border-white/20 text-white placeholder-white/45 rounded-full text-xs focus:outline-none focus:border-white/45 backdrop-blur-md me-1.5"
@@ -882,6 +914,19 @@ export function MoviesPage({
                             : t("series.search") || "Search..."
                         }
                         value={searchQuery}
+                        onFocus={() => setCinemaSearchFocused(true)}
+                        onBlur={() => setCinemaSearchFocused(false)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            const clean = searchQuery.trim();
+                            if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
+                              lastRecordedCinemaSearchRef.current = clean;
+                              recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+                              setCinemaSearchRefreshKey((k) => k + 1);
+                            }
+                            setCinemaSearchFocused(false);
+                          }
+                        }}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="w-full px-3.5 py-1.5 bg-white/10 border border-white/25 text-white placeholder-white/50 rounded-full text-xs outline-none focus:border-white/50 backdrop-blur-md tracking-tight"
                       />
@@ -898,6 +943,17 @@ export function MoviesPage({
                     </button>
                   </div>
                 )}
+                <RecentSearchDropdown
+                  open={searchOpen && cinemaSearchFocused}
+                  tool="cinema"
+                  currentQuery={searchQuery}
+                  refreshKey={cinemaSearchRefreshKey}
+                  className="min-w-[230px]"
+                  onSelectQuery={(val) => {
+                    setSearchQuery(val);
+                    setCinemaSearchFocused(false);
+                  }}
+                />
               </div>
 
               {user && (

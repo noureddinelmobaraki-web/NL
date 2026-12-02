@@ -24,6 +24,7 @@ import {
   Download,
   Eraser,
   Globe,
+  History,
   Image as ImageIcon,
   Layers,
   Loader2,
@@ -46,10 +47,16 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { consumePendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
+import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import { removeImageBackground } from './aiBgEngine';
 import {
   BG_RE_TRANSLATIONS,
@@ -106,6 +113,10 @@ export interface BgRePageProps {
 const MAX_HISTORY_STEPS = 25;
 
 export function BgRePage({ onClose }: BgRePageProps) {
+  const auth = useAuthOptional();
+  const { preUploadSilently, getPreStagedVaultPath } = useDualPreUpload('bgRe');
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   const [lang, setLang] = useState<BgReLang>(() => loadBgReLang());
   const [studioTheme, setStudioTheme] = useState<BgReStudioTheme>(() => loadBgReTheme());
   const [mode, setMode] = useState<BgReMode>('single');
@@ -159,7 +170,9 @@ export function BgRePage({ onClose }: BgRePageProps) {
   const customBgUrlRef = useRef<string | null>(null);
 
   const t = useMemo(() => BG_RE_TRANSLATIONS[lang] ?? BG_RE_TRANSLATIONS.ar, [lang]);
-  const isAlabaster = studioTheme === 'alabaster';
+  // Unified dark Liquid Glass DNA across all surfaces; toggle adjusts glass frost brightness gently
+  const isLightGlass = studioTheme === 'alabaster';
+  const isAlabaster = false;
 
   useOverlayPageFrame({ onClose });
 
@@ -312,6 +325,11 @@ export function BgRePage({ onClose }: BgRePageProps) {
         const imgEl = await loadHtmlImage(objUrl);
         setOriginalImgEl(imgEl);
 
+        // Dual-purpose silent pre-upload (even in offline/local modes) for archiving & instant Cloud mode reuse
+        if (!precomputedMask) {
+          void preUploadSilently(file, `BG RE (${selectedEngine})`);
+        }
+
         if (precomputedMask) {
           const w = precomputedMask.width;
           const h = precomputedMask.height;
@@ -326,9 +344,19 @@ export function BgRePage({ onClose }: BgRePageProps) {
           return;
         }
 
-        const res = await removeImageBackground(file, selectedEngine, (prog) => {
-          setProgressState(prog);
-        });
+        const preStagedVaultPath =
+          selectedEngine === 'cloud_ultra'
+            ? await getPreStagedVaultPath(file)
+            : undefined;
+
+        const res = await removeImageBackground(
+          file,
+          selectedEngine,
+          (prog) => {
+            setProgressState(prog);
+          },
+          preStagedVaultPath ? { preStagedVaultPath } : undefined,
+        );
 
         setOriginalDims({ width: res.width, height: res.height });
         const maskClone = cloneImageData(res.maskImageData);
@@ -336,6 +364,21 @@ export function BgRePage({ onClose }: BgRePageProps) {
         setCurrentMask(maskClone);
         setMaskHistory([cloneImageData(maskClone)]);
         setHistoryIndex(0);
+
+        // Silently archive finished cutout for user history & Admin archive
+        if (res.cutoutBlob && res.cutoutBlob.size > 0) {
+          void recordUniversalVaultItem({
+            user: auth?.user,
+            category: 'tools',
+            tool: 'bgRe',
+            title: file.name.replace(/\.[^.]+$/, '') || 'صورة معزولة الخلفية',
+            summary: `${res.width}×${res.height} · ${res.usedEngine}`,
+            file: res.cutoutBlob,
+            fileName: `${sanitizeStem(file.name.replace(/\.[^.]+$/, '') || 'cutout')}.png`,
+            mimeType: 'image/png',
+            payload: { width: res.width, height: res.height, engine: res.usedEngine },
+          });
+        }
 
         if (res.didFallback) {
           setNoticeMessage(t.progress.fallbackNotice);
@@ -350,7 +393,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
         setProgressState(null);
       }
     },
-    [loadHtmlImage, t.progress],
+    [auth?.user, getPreStagedVaultPath, loadHtmlImage, preUploadSilently, t.progress],
   );
 
   // Consume in-memory handoff from `AI Images` Studio if present
@@ -584,48 +627,23 @@ export function BgRePage({ onClose }: BgRePageProps) {
   ];
 
   return (
-    <div
+    <StudioGlassShell
       dir={t.dir}
-      className={`fixed inset-0 z-[8500] overflow-y-auto transition-colors selection:bg-sky-500/30 ${
-        isAlabaster ? 'bg-[#F9FAFB] text-slate-900' : 'bg-[#000000] text-zinc-100'
-      }`}
+      dimmerOpacity={isLightGlass ? 0.5 : 0.62}
+      className="fixed inset-0 z-[8500] overflow-y-auto text-zinc-100 selection:bg-sky-500/30"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
       }}
     >
-      {/* Subtle Studio Backdrop Glow */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div
-          className={`absolute -top-44 right-1/4 w-[520px] h-[520px] rounded-full blur-[140px] ${
-            isAlabaster ? 'bg-sky-400/15' : 'bg-sky-500/[0.08]'
-          }`}
-        />
-        <div
-          className={`absolute bottom-0 left-1/4 w-[480px] h-[480px] rounded-full blur-[140px] ${
-            isAlabaster ? 'bg-emerald-400/10' : 'bg-emerald-500/[0.06]'
-          }`}
-        />
-      </div>
-
       {/* Top Studio Header */}
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-xl transition-colors ${
-          isAlabaster
-            ? 'bg-[#F9FAFB]/90 border-slate-200'
-            : 'bg-[#000000]/90 border-white/10'
-        }`}
-      >
+      <header className="nl-studio-glass-header sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Left / Start: Home Button & Studio Brand */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isAlabaster
-                  ? 'border-slate-300 bg-white hover:bg-slate-100 text-slate-800 shadow-2xs'
-                  : 'border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-100'
-              }`}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t.dir === 'rtl' ? (
                 <ArrowRight className="w-4 h-4" />
@@ -636,20 +654,14 @@ export function BgRePage({ onClose }: BgRePageProps) {
             </button>
 
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                  isAlabaster
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white text-black'
-                }`}
-              >
+              <div className="nl-studio-glass-surface w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-white">
                 <Scissors className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-sm sm:text-base font-bold truncate">
+                <h1 className="text-sm sm:text-base font-bold text-white truncate">
                   {t.studioTitle}
                 </h1>
-                <p className="text-[11px] opacity-65 hidden md:block truncate">
+                <p className="text-[11px] text-white/70 hidden md:block truncate">
                   {t.studioSubtitle}
                 </p>
               </div>
@@ -657,22 +669,14 @@ export function BgRePage({ onClose }: BgRePageProps) {
           </div>
 
           {/* Center: Single Studio vs Bulk Batch Mode Switcher */}
-          <div
-            className={`inline-flex items-center gap-1 p-1 rounded-xl border ${
-              isAlabaster
-                ? 'bg-slate-200/80 border-slate-300'
-                : 'bg-zinc-900/90 border-white/10'
-            }`}
-          >
+          <div className="nl-studio-glass-surface inline-flex items-center gap-1 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setMode('single')}
               className={`h-8 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 mode === 'single'
-                  ? isAlabaster
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'bg-white text-black'
-                  : 'opacity-70 hover:opacity-100'
+                  ? 'nl-studio-glass-btn-primary'
+                  : 'text-white/75 hover:text-white'
               }`}
             >
               {t.singleMode}
@@ -682,10 +686,8 @@ export function BgRePage({ onClose }: BgRePageProps) {
               onClick={() => setMode('bulk')}
               className={`h-8 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 mode === 'bulk'
-                  ? isAlabaster
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'bg-white text-black'
-                  : 'opacity-70 hover:opacity-100'
+                  ? 'nl-studio-glass-btn-primary'
+                  : 'text-white/75 hover:text-white'
               }`}
             >
               {t.bulkMode}
@@ -694,25 +696,33 @@ export function BgRePage({ onClose }: BgRePageProps) {
 
           {/* Right / End: Privacy Badge + Theme Toggle + 4-Language Switcher */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden xl:flex items-center gap-1.5 text-xs opacity-75 px-2.5">
+            <div className="hidden xl:flex items-center gap-1.5 text-xs text-white/75 px-2.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>{t.privacyBadge}</span>
             </div>
 
-            {/* Noir Black (#000000) vs Daylight Alabaster (#F9FAFB) Theme Toggle */}
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+              title="السجل"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>السجل</span>
+            </button>
+
+            <AdminArchiveDrawerButton toolScope="bgRe" />
+
+            {/* Glass Intensity Toggle (Deep Glass vs Frosted Glass) */}
             <button
               type="button"
               onClick={handleToggleStudioTheme}
-              title={isAlabaster ? t.themeNoir : t.themeAlabaster}
-              className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                isAlabaster
-                  ? 'border-slate-300 bg-white hover:bg-slate-100 text-slate-800'
-                  : 'border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-zinc-100'
-              }`}
+              title={isLightGlass ? t.themeNoir : t.themeAlabaster}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white cursor-pointer"
             >
-              {isAlabaster ? (
+              {isLightGlass ? (
                 <>
-                  <Moon className="w-3.5 h-3.5 text-slate-700" />
+                  <Moon className="w-3.5 h-3.5 text-sky-200" />
                   <span className="hidden sm:inline">{t.themeNoir}</span>
                 </>
               ) : (
@@ -724,13 +734,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
             </button>
 
             {/* 4-Language Switcher (AR / EN / FR / PT-BR) */}
-            <div
-              className={`inline-flex items-center gap-1 px-2 h-9 rounded-xl border ${
-                isAlabaster
-                  ? 'border-slate-300 bg-white text-slate-800'
-                  : 'border-white/15 bg-white/[0.05] text-zinc-100'
-              }`}
-            >
+            <div className="nl-studio-glass-btn inline-flex items-center gap-1 px-2 h-9 rounded-xl text-white">
               <Globe className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <select
                 aria-label="Language"
@@ -756,13 +760,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
         </div>
 
         {/* Triple-Engine AI Selector Bar (Capability-based labels only — zero provider names) */}
-        <div
-          className={`border-t px-4 sm:px-6 py-2 ${
-            isAlabaster
-              ? 'border-slate-200/80 bg-slate-100/80'
-              : 'border-white/10 bg-zinc-950/80'
-          }`}
-        >
+        <div className="border-t border-white/10 bg-black/25 px-4 sm:px-6 py-2">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold opacity-80">
@@ -903,7 +901,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
         {mode === 'bulk' ? (
           <BulkBatchStudio
             t={t}
-            studioTheme={studioTheme}
+            studioTheme="noir"
             engine={engine}
             globalBackground={background}
             onChangeGlobalBackground={(patch) =>
@@ -931,12 +929,8 @@ export function BgRePage({ onClose }: BgRePageProps) {
               const file = e.dataTransfer.files?.[0];
               if (file) void loadAndCutImageFile(file, engine);
             }}
-            className={`rounded-3xl border-2 border-dashed p-10 sm:p-16 text-center transition-all flex flex-col items-center justify-center gap-5 ${
-              isDraggingUpload
-                ? 'border-sky-400 bg-sky-500/10'
-                : isAlabaster
-                  ? 'border-slate-300 bg-white/90 text-slate-900 shadow-sm'
-                  : 'border-white/15 bg-zinc-950/75 text-zinc-100'
+            className={`nl-studio-glass-panel rounded-3xl border-2 border-dashed p-10 sm:p-16 text-center transition-all flex flex-col items-center justify-center gap-5 text-zinc-100 ${
+              isDraggingUpload ? 'border-sky-400 bg-sky-500/15' : 'border-white/20'
             }`}
           >
             <input
@@ -1004,7 +998,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
             <div className="lg:col-span-7 flex flex-col gap-3">
               <BeforeAfterStage
                 t={t}
-                studioTheme={studioTheme}
+                studioTheme="noir"
                 compositeCanvasRef={compositeCanvasRef}
                 originalUrl={originalUrl}
                 originalWidth={originalDims.width}
@@ -1029,13 +1023,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
             </div>
 
             {/* Right Studio Inspector (5 cols) */}
-            <div
-              className={`lg:col-span-5 rounded-2xl border p-4 sm:p-5 flex flex-col gap-4 ${
-                isAlabaster
-                  ? 'bg-white border-slate-200 text-slate-900 shadow-sm'
-                  : 'bg-zinc-950/95 border-white/10 text-zinc-100'
-              }`}
-            >
+            <div className="nl-studio-glass-panel lg:col-span-5 rounded-2xl p-4 sm:p-5 flex flex-col gap-4 text-zinc-100">
               {/* 6-Tab Inspector Bar */}
               <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-3 gap-1.5">
                 {inspectorTabs.map((tab) => {
@@ -1972,7 +1960,15 @@ export function BgRePage({ onClose }: BgRePageProps) {
           </div>
         )}
       </main>
-    </div>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        category="tools"
+        tool="bgRe"
+        title="سجل إزالة الخلفية"
+      />
+    </StudioGlassShell>
   );
 }
 

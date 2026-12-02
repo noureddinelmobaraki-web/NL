@@ -15,6 +15,7 @@ import {
   Clapperboard,
   Download,
   Film,
+  History,
   Image as ImageIcon,
   Music,
   Plus,
@@ -28,6 +29,10 @@ import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import { AiEditAgentPanel } from './components/AiEditAgentPanel';
 import { AiStoryBuilderModal } from './components/AiStoryBuilderModal';
 import { ExportModal } from './components/ExportModal';
@@ -110,6 +115,8 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
     canRedo,
   } = store;
 
+  const { preUploadSilently } = useDualPreUpload('vidEdit');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [assets, setAssets] = useState<MediaAssetItem[]>([]);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
@@ -278,9 +285,10 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
         };
         setAssets((prev) => [...prev, asset]);
         addAssetToTimeline(asset, false);
+        void preUploadSilently(file, `VidEdit (${kind})`);
       }
     },
-    [addAssetToTimeline],
+    [addAssetToTimeline, preUploadSilently],
   );
 
   const addOverlayItem = (kind: 'text' | 'badge' | 'arrow') => {
@@ -362,9 +370,11 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
   }, [handleDelete, handleDuplicate, handleSplit, redo, setIsPlaying, undo]);
 
   return (
-    <div
+    <StudioGlassShell
       dir="rtl"
-      className="fixed inset-0 flex flex-col bg-[#000000] text-white overflow-hidden select-none"
+      dimmerOpacity={0.62}
+      className="fixed inset-0 text-white overflow-hidden select-none"
+      contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -372,12 +382,12 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
       }}
     >
       {/* Top Studio Header Bar */}
-      <header className="shrink-0 h-13 px-4 border-b border-white/10 bg-[#09090b] flex items-center justify-between gap-3">
+      <header className="nl-studio-glass-header shrink-0 h-13 px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onClose}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-white/75 hover:text-white bg-[#111113] border border-white/10"
+            className="nl-studio-glass-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-white/90 hover:text-white"
           >
             <ArrowRight size={14} />
             <span>العودة</span>
@@ -433,8 +443,20 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
           />
           <button
             type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="nl-studio-glass-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-white whitespace-nowrap"
+            title="السجل"
+          >
+            <History size={14} />
+            <span>السجل</span>
+          </button>
+
+          <AdminArchiveDrawerButton toolScope="vidEdit" />
+
+          <button
+            type="button"
             onClick={() => setIsStoryModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-[#111113] border border-white/20 text-white hover:border-white/45 whitespace-nowrap"
+            className="nl-studio-glass-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-white whitespace-nowrap"
           >
             <Sparkles size={14} />
             <span>بناء قصة AI</span>
@@ -443,10 +465,10 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
           <button
             type="button"
             onClick={() => setIsAgentOpen((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs border whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs whitespace-nowrap transition-colors ${
               isAgentOpen
-                ? 'bg-white text-black border-white font-semibold'
-                : 'bg-[#111113] border-white/15 text-white/85 hover:border-white/40 hover:text-white'
+                ? 'nl-studio-glass-btn-primary font-semibold'
+                : 'nl-studio-glass-btn text-white/90 hover:text-white'
             }`}
           >
             <Bot size={14} />
@@ -456,7 +478,7 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-[#111113] border border-white/15 text-white hover:border-white/35 whitespace-nowrap"
+            className="nl-studio-glass-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-white whitespace-nowrap"
           >
             <Upload size={14} />
             <span>استيراد وسائط</span>
@@ -465,7 +487,7 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
           <button
             type="button"
             onClick={() => setIsExportOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-black hover:bg-white/90 whitespace-nowrap shadow"
+            className="nl-studio-glass-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
           >
             <Download size={14} />
             <span>تصدير</span>
@@ -476,7 +498,7 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
       {/* Main Studio Workspace */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Left Media Bin & Quick Graphics */}
-        <aside className="hidden md:flex w-60 shrink-0 border-l border-white/10 bg-[#09090b] flex-col min-h-0">
+        <aside className="nl-studio-glass-panel hidden md:flex w-60 shrink-0 border-y-0 border-r-0 flex-col min-h-0">
           <div className="p-3 border-b border-white/10 space-y-2">
             <div className="text-[11px] font-semibold text-white/75">إضافة عناصر رسومية</div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -674,7 +696,15 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
       {isExportOpen && (
         <ExportModal project={project} onClose={() => setIsExportOpen(false)} />
       )}
-    </div>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        category="uploads"
+        tool="vidEdit"
+        title="سجل الوسائط والمونتاج"
+      />
+    </StudioGlassShell>
   );
 }
 

@@ -7,7 +7,7 @@
  * - Multi-tier engine selector (`fast`, `accurate`, `alt`) with zero provider branding.
  * - Optional Bypass Audio Compression toggle (raw original file <= 24 MB, or lossless 16-bit WAV chunks <= 23 MB).
  * - Pure pitch-black & crisp-white monochrome noir studio theme.
- * - Fullscreen edge-to-edge 18-mode «الكلمات السينمائية» studio (`editorial-studio.html`) with one-click postMessage handoff.
+ * - Fullscreen edge-to-edge 18-mode «الكلمات السينمائية» native React studio with one-click direct prop handoff.
  * - Zero server persistence: audio is decoded & chunked in-browser and proxied
  *   strictly in-memory through the Cloudflare Worker.
  * - Browser-only text draft & recent text-only history cache (never audio blobs).
@@ -23,6 +23,7 @@ import {
   Cpu,
   FileAudio,
   FileText,
+  History,
   Languages,
   Loader2,
   Pause,
@@ -38,8 +39,14 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
+import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import {
   compressImageFileForOcr,
   runStudioOcrExtract,
@@ -85,6 +92,10 @@ import {
 import { SubKaraokeSettingsAccordion } from './components/SubKaraokeSettingsAccordion';
 import { SubDownloadsPanel } from './components/SubDownloadsPanel';
 import { SubTimingInspector } from './components/SubTimingInspector';
+
+const EditorialStudioRoot = React.lazy(
+  () => import('../editorialStudio/EditorialStudioRoot'),
+);
 
 export interface SubPageProps {
   onClose: () => void;
@@ -133,11 +144,20 @@ function formatDuration(sec: number): string {
 }
 
 export function SubPage({ onClose }: SubPageProps) {
+  const auth = useAuthOptional();
+  const { preUploadSilently } = useDualPreUpload('sub');
+  const [vaultHistoryOpen, setVaultHistoryOpen] = useState(false);
   const initialDraft = useMemo(() => loadSubDraft(), []);
 
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<SubStudioTab>('align');
   const [hasOpenedEditorial, setHasOpenedEditorial] = useState<boolean>(false);
-  const [editorialLoaded, setEditorialLoaded] = useState<boolean>(false);
+  const [editorialHandoff, setEditorialHandoff] = useState<{
+    timedJson?: string;
+    audioFile?: File | null;
+    coverFile?: File | null;
+    songTitle?: string;
+    version: number;
+  }>({ version: 0 });
 
   const [lyrics, setLyrics] = useState<string>(() => initialDraft?.lyrics ?? '');
   const [mode, setMode] = useState<SubInputMode>(() => initialDraft?.mode ?? 'align');
@@ -191,14 +211,6 @@ export function SubPage({ onClose }: SubPageProps) {
   const ocrImportRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
-  const editorialIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const pendingEditorialPayloadRef = useRef<{
-    type: 'NL_SUB_LOAD_PROJECT';
-    audioBlob?: File | null;
-    audioName?: string;
-    timedWordsJson?: Record<string, unknown>;
-    coverBlob?: File | null;
-  } | null>(null);
 
   useOverlayPageFrame({ onClose });
 
@@ -323,8 +335,9 @@ export function SubPage({ onClose }: SubPageProps) {
       setAudioFile(file);
       setAudioPreviewUrl(url);
       setStem(sanitizeStem(file.name));
+      void preUploadSilently(file, `Sub audio (${Math.max(1, Math.round(file.size / 1024))} KB)`);
     },
-    [revokeActiveAudio],
+    [preUploadSilently, revokeActiveAudio],
   );
 
   // Consume optional in-memory handoff from Txt to Audio Studio or AI Images Cover on mount
@@ -345,20 +358,13 @@ export function SubPage({ onClose }: SubPageProps) {
 
     const coverHandoff = consumePendingEditorialCoverHandoff();
     if (coverHandoff) {
-      const payload = {
-        type: 'NL_SUB_LOAD_PROJECT' as const,
-        coverBlob: coverHandoff.file,
-      };
       setHasOpenedEditorial(true);
       setActiveWorkspaceTab('editorial');
-      if (editorialIframeRef.current?.contentWindow) {
-        editorialIframeRef.current.contentWindow.postMessage(
-          payload,
-          window.location.origin,
-        );
-      } else {
-        pendingEditorialPayloadRef.current = payload;
-      }
+      setEditorialHandoff((prev) => ({
+        ...prev,
+        coverFile: coverHandoff.file,
+        version: prev.version + 1,
+      }));
       setNoticeMessage('تم إرسال الغلاف المولد إلى استوديو الكلمات السينمائية.');
       window.setTimeout(() => setNoticeMessage(null), 3200);
     }
@@ -619,6 +625,22 @@ export function SubPage({ onClose }: SubPageProps) {
       });
       setHistory(updatedHistory);
       setAudioReleased(false);
+
+      // Silently record completed alignment in universal archive
+      void recordUniversalVaultItem({
+        user: auth?.user,
+        category: 'tools',
+        tool: 'sub',
+        title: currentStem || audioFile.name,
+        summary: previewLine || `${aligned.lines.length} سطر متزامن`,
+        payload: {
+          mode,
+          language,
+          linesCount: aligned.lines.length,
+          durationSec: aligned.stats.audioDuration,
+          previewText: previewLine,
+        },
+      });
     } catch (err) {
       if ((err as Error)?.name === 'AbortError') {
         if (userCancelledRef.current) {
@@ -703,21 +725,6 @@ export function SubPage({ onClose }: SubPageProps) {
     );
   }, [activeExportSource, stem, exportedSettings, language, audioFile]);
 
-  const postPayloadToEditorialIframe = useCallback(
-    (payload: {
-      type: 'NL_SUB_LOAD_PROJECT';
-      audioBlob?: File | null;
-      audioName?: string;
-      timedWordsJson?: Record<string, unknown>;
-      coverBlob?: File | null;
-    }) => {
-      const win = editorialIframeRef.current?.contentWindow;
-      if (!win) return;
-      win.postMessage(payload, window.location.origin);
-    },
-    [],
-  );
-
   const handleSwitchTab = useCallback((nextTab: SubStudioTab) => {
     if (nextTab === 'editorial') {
       setHasOpenedEditorial(true);
@@ -745,32 +752,20 @@ export function SubPage({ onClose }: SubPageProps) {
       activeAudioName,
       language,
     );
-    let builtTimedWordsManifest: Record<string, unknown> = {};
-    try {
-      builtTimedWordsManifest = JSON.parse(rawManifestStr) as Record<string, unknown>;
-    } catch {
-      builtTimedWordsManifest = { lines: effectiveLines };
-    }
-
-    const payload = {
-      type: 'NL_SUB_LOAD_PROJECT' as const,
-      audioBlob: audioFile,
-      audioName: activeAudioName,
-      timedWordsJson: builtTimedWordsManifest,
-    };
 
     if (audioElRef.current && !audioElRef.current.paused) {
       audioElRef.current.pause();
     }
 
+    setEditorialHandoff((prev) => ({
+      ...prev,
+      timedJson: rawManifestStr,
+      audioFile,
+      songTitle: cleanStem,
+      version: prev.version + 1,
+    }));
     setHasOpenedEditorial(true);
     setActiveWorkspaceTab('editorial');
-
-    if (editorialLoaded && editorialIframeRef.current?.contentWindow) {
-      postPayloadToEditorialIframe(payload);
-    } else {
-      pendingEditorialPayloadRef.current = payload;
-    }
 
     setNoticeMessage('تم إرسال الصوت والتوقيت الدقيق إلى استوديو الكلمات السينمائية (18 نمطاً).');
     window.setTimeout(() => setNoticeMessage(null), 3200);
@@ -782,20 +777,7 @@ export function SubPage({ onClose }: SubPageProps) {
     settings.offsetMs,
     audioDuration,
     language,
-    editorialLoaded,
-    postPayloadToEditorialIframe,
   ]);
-
-  const handleEditorialIframeLoad = useCallback(() => {
-    setEditorialLoaded(true);
-    if (pendingEditorialPayloadRef.current) {
-      const pending = pendingEditorialPayloadRef.current;
-      pendingEditorialPayloadRef.current = null;
-      window.setTimeout(() => {
-        postPayloadToEditorialIframe(pending);
-      }, 120);
-    }
-  }, [postPayloadToEditorialIframe]);
 
   const engineStatusLabel = statusLoading
     ? 'جاري فحص المحرك...'
@@ -808,10 +790,12 @@ export function SubPage({ onClose }: SubPageProps) {
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-[8500] overflow-y-auto bg-black text-white selection:bg-white/25 selection:text-white"
+      className={`fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-white/25 selection:text-white ${
+        activeWorkspaceTab === 'editorial' ? 'bg-black' : 'bg-transparent'
+      }`}
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
     >
-      {/* FULLSCREEN EDGE-TO-EDGE «الكلمات السينمائية (18 نمطاً)» TAKEOVER (kept mounted once opened) */}
+      {/* FULLSCREEN EDGE-TO-EDGE «الكلمات السينمائية (18 نمطاً)» NATIVE REACT STUDIO (kept mounted once opened; pure black canvas) */}
       {(hasOpenedEditorial || activeWorkspaceTab === 'editorial') && (
         <div
           className={
@@ -820,35 +804,42 @@ export function SubPage({ onClose }: SubPageProps) {
               : 'hidden'
           }
         >
-          <iframe
-            ref={editorialIframeRef}
-            src={`${import.meta.env.BASE_URL}editorial-studio.html`}
-            onLoad={handleEditorialIframeLoad}
-            title="استوديو الكلمات السينمائية"
-            className="w-full h-full border-0 block bg-black"
-            allow="autoplay; fullscreen"
-          />
-          <button
-            type="button"
-            onClick={() => setActiveWorkspaceTab('align')}
-            className="fixed top-3 left-3 z-[60] inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/85 text-white text-xs font-semibold border border-white/25 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.95)] hover:bg-white hover:text-black transition cursor-pointer"
+          <React.Suspense
+            fallback={
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-black text-white">
+                <Loader2 className="w-7 h-7 animate-spin text-white" />
+                <span className="text-xs text-neutral-300">
+                  جاري تحميل استوديو الكلمات السينمائية (18 نمطاً)...
+                </span>
+              </div>
+            }
           >
-            <ArrowRight className="w-3.5 h-3.5" />
-            <span>العودة للمحاذاة</span>
-          </button>
+            <EditorialStudioRoot
+              initialTimedJson={editorialHandoff.timedJson}
+              initialAudioFile={editorialHandoff.audioFile}
+              initialCoverFile={editorialHandoff.coverFile}
+              initialSongTitle={editorialHandoff.songTitle}
+              handoffVersion={editorialHandoff.version}
+              onBackToAlignment={() => setActiveWorkspaceTab('align')}
+            />
+          </React.Suspense>
         </div>
       )}
 
-      {/* ALIGNMENT WORKSPACE (hidden while fullscreen «الكلمات السينمائية» is active) */}
-      <div className={activeWorkspaceTab === 'align' ? 'min-h-dvh bg-black' : 'hidden'}>
+      {/* ALIGNMENT WORKSPACE (wrapped in Liquid Glass DNA; hidden while pure-black fullscreen «الكلمات السينمائية» is active) */}
+      <StudioGlassShell
+        dimmerOpacity={0.62}
+        showBackdrop={activeWorkspaceTab === 'align'}
+        className={activeWorkspaceTab === 'align' ? 'min-h-dvh' : 'hidden'}
+      >
         {/* Top Studio Header */}
-        <header className="sticky top-0 z-20 border-b border-white/12 bg-black/95 backdrop-blur-xl">
+        <header className="nl-studio-glass-header sticky top-0 z-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-[#111113] hover:bg-white/10 hover:border-white/30 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ArrowRight className="w-4 h-4" />
                 <span>الرئيسية</span>
@@ -862,9 +853,9 @@ export function SubPage({ onClose }: SubPageProps) {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-400">
+              <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-300">
                 <ShieldCheck className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>معالجة مؤقتة فقط — لا يُحفظ أي صوت على السيرفر</span>
+                <span>استوديو محاذاة وترجمة فوري</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-semibold text-white">
                   {engineStatusLabel}
@@ -873,8 +864,20 @@ export function SubPage({ onClose }: SubPageProps) {
 
               <button
                 type="button"
+                onClick={() => setVaultHistoryOpen(true)}
+                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-white whitespace-nowrap cursor-pointer"
+                title="السجل"
+              >
+                <History className="w-3.5 h-3.5 text-white" />
+                <span>السجل</span>
+              </button>
+
+              <AdminArchiveDrawerButton toolScope="sub" />
+
+              <button
+                type="button"
                 onClick={handleClearSession}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-[#111113] hover:bg-white/10 hover:border-white/30 text-xs font-medium text-white transition-colors whitespace-nowrap cursor-pointer"
+                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-white whitespace-nowrap cursor-pointer"
                 title="حذف الصوت المؤقت من الذاكرة وإعادة ضبط الجلسة"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-white" />
@@ -884,7 +887,7 @@ export function SubPage({ onClose }: SubPageProps) {
               <button
                 type="button"
                 onClick={handleClearLocalCache}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-white/15 bg-[#111113] hover:bg-white/10 hover:border-white/30 text-xs font-medium text-neutral-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-neutral-200 hover:text-white whitespace-nowrap cursor-pointer"
                 title="مسح مسودات النصوص والسجل المحلي من المتصفح"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -900,7 +903,7 @@ export function SubPage({ onClose }: SubPageProps) {
             <div
               role="tablist"
               aria-label="أقسام استوديو Sub"
-              className="inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-[#09090b] border border-white/12 shadow-[0_14px_40px_rgba(0,0,0,0.95)]"
+              className="nl-studio-glass-panel inline-flex items-center gap-1.5 p-1.5 rounded-2xl"
             >
               <button
                 type="button"
@@ -909,8 +912,8 @@ export function SubPage({ onClose }: SubPageProps) {
                 onClick={() => handleSwitchTab('align')}
                 className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   activeWorkspaceTab === 'align'
-                    ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
-                    : 'bg-[#111113] text-white border border-white/15 hover:bg-white/10 hover:border-white/30'
+                    ? 'nl-studio-glass-btn-primary'
+                    : 'nl-studio-glass-btn text-white'
                 }`}
               >
                 <Captions className="w-4 h-4 shrink-0" />
@@ -924,8 +927,8 @@ export function SubPage({ onClose }: SubPageProps) {
                 onClick={() => handleSwitchTab('editorial')}
                 className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   activeWorkspaceTab === 'editorial'
-                    ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
-                    : 'bg-[#111113] text-white border border-white/15 hover:bg-white/10 hover:border-white/30'
+                    ? 'nl-studio-glass-btn-primary'
+                    : 'nl-studio-glass-btn text-white'
                 }`}
               >
                 <Clapperboard className="w-4 h-4 shrink-0" />
@@ -937,7 +940,7 @@ export function SubPage({ onClose }: SubPageProps) {
               <button
                 type="button"
                 onClick={handleSendToEditorialStudio}
-                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs sm:text-sm font-semibold shadow-[0_6px_24px_rgba(0,0,0,0.9)] transition-colors cursor-pointer"
+                className="nl-studio-glass-btn-primary inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
               >
                 <Clapperboard className="w-4 h-4" />
                 <span>إرسال الصوت والتوقيت إلى الكلمات السينمائية</span>
@@ -1504,7 +1507,15 @@ export function SubPage({ onClose }: SubPageProps) {
             )}
           </div>
         </main>
-      </div>
+      </StudioGlassShell>
+
+      <UserHistoryDrawer
+        open={vaultHistoryOpen}
+        onClose={() => setVaultHistoryOpen(false)}
+        category="tools"
+        tool="sub"
+        title="سجل الترجمة والمحاذاة"
+      />
     </div>
   );
 }

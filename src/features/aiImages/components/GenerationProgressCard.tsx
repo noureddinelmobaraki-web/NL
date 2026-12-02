@@ -34,13 +34,13 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
   }[] = transparentBg
     ? [
         { id: 'enhancing', stepNum: 1, labelAr: 'تحسين وتوسيع الوصف' },
-        { id: 'generating', stepNum: 2, labelAr: 'توليد الصورة عبر أسرع مزود' },
+        { id: 'generating', stepNum: 2, labelAr: 'توليد الصورة' },
         { id: 'cutting_bg', stepNum: 3, labelAr: 'تفريغ الخلفية إلى PNG شفاف' },
       ]
     : [
         { id: 'enhancing', stepNum: 1, labelAr: 'تحسين وتوسيع الوصف' },
         { id: 'generating', stepNum: 2, labelAr: 'معالجة وتوليد الصورة' },
-        { id: 'finalizing', stepNum: 3, labelAr: 'تجهيز العرض والحفظ في خزينتك' },
+        { id: 'finalizing', stepNum: 3, labelAr: 'تجهيز الصورة' },
       ];
 
   const elapsedSec = elapsedMs / 1000;

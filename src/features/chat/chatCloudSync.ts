@@ -14,6 +14,7 @@
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { getOrCreateGuestVaultId } from '../universalVault/universalVaultClient';
 import type { ChatMemoryState } from './chatMemory';
 import type { PersistedSkillsPayload } from './chatSkills';
 import type { ChatConversation, ChatModelId } from './chatTypes';
@@ -88,10 +89,27 @@ export function sanitizeConversationForCloud(conv: ChatConversation): ChatConver
   };
 }
 
-function buildVaultHeaders(userId: string, includeJson = false): Record<string, string> {
+function resolveEffectiveChatUserId(userId?: string | null): string {
+  const clean = typeof userId === 'string' ? userId.trim() : '';
+  return clean || getOrCreateGuestVaultId();
+}
+
+function buildVaultHeaders(
+  userId?: string | null,
+  includeJson = false,
+  authorName?: string,
+  authorEmail?: string,
+): Record<string, string> {
+  const effectiveId = resolveEffectiveChatUserId(userId);
   const headers: Record<string, string> = {
-    'X-NL-User-Id': userId,
+    'X-NL-User-Id': effectiveId,
   };
+  if (authorName) {
+    headers['X-NL-Author-Name'] = encodeURIComponent(authorName);
+  }
+  if (authorEmail) {
+    headers['X-NL-Author-Email'] = authorEmail;
+  }
   if (includeJson) {
     headers['Content-Type'] = 'application/json';
   }
@@ -122,16 +140,14 @@ async function fetchVaultScope<T>(
 }
 
 export async function pullCloudVaultBootstrap(
-  userId: string,
+  userId?: string | null,
   signal?: AbortSignal,
 ): Promise<CloudVaultBootstrapResult> {
-  if (!userId.trim()) {
-    return { index: null, memory: null, skills: null, cloudAvailable: false };
-  }
+  const effectiveId = resolveEffectiveChatUserId(userId);
   const [indexRes, memoryRes, skillsRes] = await Promise.all([
-    fetchVaultScope<CloudChatIndexEntry[]>(userId, 'index', undefined, signal),
-    fetchVaultScope<ChatMemoryState>(userId, 'memory', undefined, signal),
-    fetchVaultScope<PersistedSkillsPayload>(userId, 'skills', undefined, signal),
+    fetchVaultScope<CloudChatIndexEntry[]>(effectiveId, 'index', undefined, signal),
+    fetchVaultScope<ChatMemoryState>(effectiveId, 'memory', undefined, signal),
+    fetchVaultScope<PersistedSkillsPayload>(effectiveId, 'skills', undefined, signal),
   ]);
 
   return {
@@ -143,12 +159,13 @@ export async function pullCloudVaultBootstrap(
 }
 
 export async function pullCloudChatThread(
-  userId: string,
+  userId: string | null | undefined,
   chatId: string,
   signal?: AbortSignal,
 ): Promise<ChatConversation | null> {
-  if (!userId.trim() || !chatId.trim()) return null;
-  const res = await fetchVaultScope<ChatConversation>(userId, 'chat', chatId, signal);
+  const effectiveId = resolveEffectiveChatUserId(userId);
+  if (!chatId.trim()) return null;
+  const res = await fetchVaultScope<ChatConversation>(effectiveId, 'chat', chatId, signal);
   if (!res.ok || !res.data || !Array.isArray(res.data.messages)) return null;
   return {
     ...res.data,
@@ -162,20 +179,23 @@ export async function pullCloudChatThread(
 }
 
 export async function pushCloudVaultScope(params: {
-  userId: string;
+  userId?: string | null;
+  authorName?: string;
+  authorEmail?: string;
   scope: 'index' | 'chat' | 'memory' | 'skills';
   chatId?: string;
   data: unknown;
   index?: CloudChatIndexEntry[];
 }): Promise<boolean> {
-  if (!params.userId.trim()) return false;
   try {
     const res = await fetch(VAULT_ENDPOINT, {
       method: 'POST',
-      headers: buildVaultHeaders(params.userId, true),
+      headers: buildVaultHeaders(params.userId, true, params.authorName, params.authorEmail),
       body: JSON.stringify({
         scope: params.scope,
         ...(params.chatId ? { chatId: params.chatId } : {}),
+        ...(params.authorName ? { authorName: params.authorName } : {}),
+        ...(params.authorEmail ? { authorEmail: params.authorEmail } : {}),
         data: params.data,
         ...(params.index ? { index: params.index } : {}),
       }),
@@ -189,12 +209,11 @@ export async function pushCloudVaultScope(params: {
 }
 
 export async function deleteCloudVaultItem(params: {
-  userId: string;
+  userId?: string | null;
   scope: 'chat' | 'memory' | 'skills';
   chatId?: string;
   index?: CloudChatIndexEntry[];
 }): Promise<boolean> {
-  if (!params.userId.trim()) return false;
   try {
     const qs = new URLSearchParams({ scope: params.scope });
     if (params.chatId) qs.set('chatId', params.chatId);
@@ -230,7 +249,7 @@ export function mergeCloudIndexWithLocalConversations(
     if (!existing) {
       byId.set(entry.id, {
         id: entry.id,
-        title: entry.title || 'محادثة سحابية',
+        title: entry.title || 'محادثة محفوظة',
         createdAt: entry.updatedAt || Date.now(),
         updatedAt: entry.updatedAt || Date.now(),
         modelId: entry.model || 'auto',

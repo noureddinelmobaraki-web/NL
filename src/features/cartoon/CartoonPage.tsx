@@ -34,6 +34,11 @@ import {
   adaptCartoonToCinemaItem,
   getCartoonNumericId,
 } from './adapters/cartoonToCinemaAdapter';
+import { useAuthOptional } from '../../context/AuthContext';
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from '../universalVault/components/RecentSearchDropdown';
 
 export interface CartoonPageProps {
   onClose?: () => void;
@@ -99,8 +104,23 @@ const CARTOON_BRAND_TILES: ReadonlyArray<{
 ];
 
 export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
+  const auth = useAuthOptional();
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchRefreshKey, setSearchRefreshKey] = useState(0);
+  const lastRecordedSearchRef = useRef('');
   const [showWatchlist, setShowWatchlist] = useState(false);
+
+  useEffect(() => {
+    const clean = searchQuery.trim();
+    if (clean.length < 2 || clean === lastRecordedSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedSearchRef.current = clean;
+      recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+      setSearchRefreshKey((k) => k + 1);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, auth?.user]);
   const [selectedBrand, setSelectedBrand] = useState<CartoonBrandId | null>(null);
   const [brandItemsCache, setBrandItemsCache] = useState<
     Partial<Record<CartoonBrandId, CinemaItem[]>>
@@ -391,6 +411,19 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
             <input
               type="search"
               value={searchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  const clean = searchQuery.trim();
+                  if (clean.length >= 2 && clean !== lastRecordedSearchRef.current) {
+                    lastRecordedSearchRef.current = clean;
+                    recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+                    setSearchRefreshKey((k) => k + 1);
+                  }
+                  setSearchFocused(false);
+                }
+              }}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث (كونان، القناص، يوغي يو، سبونج بوب، افتح يا سمسم)..."
               className="w-full pr-9 pl-7 py-2 rounded-2xl bg-white/12 border border-white/25 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-sky-400 backdrop-blur-md"
@@ -405,6 +438,16 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                 <X size={13} />
               </button>
             )}
+            <RecentSearchDropdown
+              open={searchFocused}
+              tool="cinema"
+              currentQuery={searchQuery}
+              refreshKey={searchRefreshKey}
+              onSelectQuery={(val) => {
+                setSearchQuery(val);
+                setSearchFocused(false);
+              }}
+            />
           </div>
 
           {controller.user && (

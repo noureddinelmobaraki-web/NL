@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { X, Users, Heart, ListMusic, RefreshCw, Activity, LayoutGrid, ShieldAlert } from 'lucide-react';
+import { X, Users, Heart, ListMusic, RefreshCw, Activity, LayoutGrid, ShieldAlert, Archive } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { UserDetailPanel } from './UserDetailPanel';
@@ -55,7 +55,7 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
       aria-label="Admin Dashboard"
       className="fixed inset-0 z-[10520] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
     >
-      <div className="relative w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl">
+      <div className={`relative w-full ${tab === 'archive' ? 'max-w-6xl' : 'max-w-4xl'} max-h-[92vh] overflow-hidden flex flex-col rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl transition-all`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
           <h2 className="text-lg font-bold text-white tracking-tight">Admin Dashboard</h2>
           <div className="flex items-center gap-2">
@@ -85,11 +85,12 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
           <TabButton active={tab === 'suggestions'} onClick={() => setTab('suggestions')} icon={<ListMusic size={14} />} label="Suggestions" />
           <TabButton active={tab === 'listening'} onClick={() => setTab('listening')} icon={<Activity size={14} />} label="Listening Stats" />
           <TabButton active={tab === 'moderation'} onClick={() => setTab('moderation')} icon={<ShieldAlert size={14} />} label="Community Moderation" />
+          <TabButton active={tab === 'archive'} onClick={() => setTab('archive')} icon={<Archive size={14} />} label="الأرشيف الشامل" />
         </div>
         <div className="flex-1 overflow-y-auto p-6">
-          {loading && <p className="text-zinc-500 text-sm text-center py-12">Loading...</p>}
-          {error && <p className="text-red-400 text-sm text-center py-4">{error}</p>}
-          {!loading && !error && (
+          {tab !== 'archive' && loading && <p className="text-zinc-500 text-sm text-center py-12">Loading...</p>}
+          {tab !== 'archive' && error && <p className="text-red-400 text-sm text-center py-4">{error}</p>}
+          {(tab === 'archive' || (!loading && !error)) && (
             <AdminTabPanels
               tab={tab}
               ov={ov}

@@ -8,6 +8,7 @@
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { getOrCreateGuestVaultId } from '../universalVault/universalVaultClient';
 import { convertImageBlobFormat, fileToNormalizedBase64 } from './aiImagesClient';
 import type {
   ExploreSortMode,
@@ -16,6 +17,10 @@ import type {
 } from './aiImagesTypes';
 
 const LOCAL_RATINGS_STORAGE_KEY = 'nl_studio_explore_ratings_v1';
+
+export function getOrCreateGuestVaultUserId(): string {
+  return getOrCreateGuestVaultId();
+}
 
 export function buildStudioImageFileUrl(repoPath: string): string {
   const clean = String(repoPath || '').trim();
@@ -56,7 +61,8 @@ export function saveLocalExploreRating(imageId: string, rating: number): void {
 }
 
 export interface SaveImageToVaultParams {
-  userId: string;
+  userId?: string;
+  isGuest?: boolean;
   authorName: string;
   blob: Blob;
   prompt: string;
@@ -74,45 +80,48 @@ export async function saveGeneratedImageToVault(
   const webpBlob = await convertImageBlobFormat(params.blob, 'image/webp', 0.9).catch(
     () => params.blob,
   );
+  const resolvedUserId = params.userId?.trim() || getOrCreateGuestVaultUserId();
   const form = new FormData();
   form.append('file', webpBlob, 'generated.webp');
   form.append('prompt', params.prompt);
   if (params.enhancedPrompt) form.append('enhancedPrompt', params.enhancedPrompt);
-  form.append('authorName', params.authorName || 'مبدع NL');
+  form.append('authorName', params.authorName || (params.isGuest ? 'زائر (بدون حساب)' : 'مبدع NL'));
   form.append('tier', params.tier);
   form.append('width', String(params.width));
   form.append('height', String(params.height));
   form.append('seed', String(params.seed));
   form.append('isPublic', params.isPublic ? 'true' : 'false');
+  form.append('isGuest', params.isGuest ? 'true' : 'false');
 
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/save`, {
     method: 'POST',
     headers: {
-      'X-NL-User-Id': params.userId,
+      'X-NL-User-Id': resolvedUserId,
     },
     body: form,
   });
 
   if (!res.ok) {
-    throw new Error('تعذر حفظ الصورة في خزينتك السحابية حالياً.');
+    throw new Error('تعذر حفظ الصورة حالياً.');
   }
 
   const data = (await res.json()) as { ok?: boolean; item?: VaultImageRecord };
   if (!data.ok || !data.item) {
-    throw new Error('استجابة غير مكتملة أثناء حفظ الصورة في الخزينة.');
+    throw new Error('تعذر حفظ الصورة حالياً.');
   }
   return data.item;
 }
 
-export async function fetchMyVaultImages(userId: string): Promise<VaultImageRecord[]> {
+export async function fetchMyVaultImages(userId?: string): Promise<VaultImageRecord[]> {
+  const effectiveUserId = userId?.trim() || getOrCreateGuestVaultUserId();
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/mine`, {
     method: 'GET',
     headers: {
-      'X-NL-User-Id': userId,
+      'X-NL-User-Id': effectiveUserId,
     },
   });
   if (!res.ok) {
-    throw new Error('تعذر تحميل خزينة صورك حالياً.');
+    throw new Error('تعذر تحميل صورك حالياً.');
   }
   const data = (await res.json()) as { ok?: boolean; items?: VaultImageRecord[] };
   return Array.isArray(data.items) ? data.items : [];
@@ -175,24 +184,26 @@ export async function deleteVaultImageItem(params: {
   }
 }
 
-export async function fetchMyUploadedRefs(userId: string): Promise<VaultUploadRecord[]> {
+export async function fetchMyUploadedRefs(userId?: string): Promise<VaultUploadRecord[]> {
+  const effectiveUserId = userId?.trim() || getOrCreateGuestVaultUserId();
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/uploads`, {
     method: 'GET',
     headers: {
-      'X-NL-User-Id': userId,
+      'X-NL-User-Id': effectiveUserId,
     },
   });
   if (!res.ok) {
-    throw new Error('تعذر تحميل خزينة الصور المرفوعة.');
+    throw new Error('تعذر تحميل الصور المرفوعة حالياً.');
   }
   const data = (await res.json()) as { ok?: boolean; items?: VaultUploadRecord[] };
   return Array.isArray(data.items) ? data.items : [];
 }
 
 export async function saveUploadedRefToVault(params: {
-  userId: string;
+  userId?: string;
   file: File;
 }): Promise<VaultUploadRecord> {
+  const effectiveUserId = params.userId?.trim() || getOrCreateGuestVaultUserId();
   const webpBlob = await convertImageBlobFormat(params.file, 'image/webp', 0.9).catch(
     () => params.file,
   );
@@ -206,17 +217,17 @@ export async function saveUploadedRefToVault(params: {
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/uploads`, {
     method: 'POST',
     headers: {
-      'X-NL-User-Id': params.userId,
+      'X-NL-User-Id': effectiveUserId,
     },
     body: form,
   });
 
   if (!res.ok) {
-    throw new Error('تعذر حفظ الصورة المرجعية في خزينتك.');
+    throw new Error('تعذر حفظ الصورة المرجعية حالياً.');
   }
   const data = (await res.json()) as { ok?: boolean; item?: VaultUploadRecord };
   if (!data.ok || !data.item) {
-    throw new Error('استجابة غير مكتملة أثناء حفظ الصورة المرجعية.');
+    throw new Error('تعذر حفظ الصورة المرجعية حالياً.');
   }
   return data.item;
 }
@@ -308,7 +319,7 @@ export async function fetchVaultImageAsReference(item: {
 }): Promise<{ file: File; previewUrl: string; base64: string }> {
   const res = await fetch(item.imageUrl);
   if (!res.ok) {
-    throw new Error('تعذر استدعاء الصورة المرجعية من الخزينة.');
+    throw new Error('تعذر استدعاء الصورة المرجعية حالياً.');
   }
   const blob = await res.blob();
   const file = new File([blob], item.name || 'vault-ref.webp', {

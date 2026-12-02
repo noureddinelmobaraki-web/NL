@@ -131,13 +131,17 @@ export function PoemReaderModal({
         });
       } catch (err) {
         if (!signal?.aborted) {
-          setError(formatAdminDiagnostic(err));
+          setError(
+            canAdmin
+              ? formatAdminDiagnostic(err)
+              : 'تعذر تحميل المحتوى حالياً، يرجى المحاولة مرة أخرى.',
+          );
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [poemId, initialPoem, formatAdminDiagnostic],
+    [poemId, initialPoem, canAdmin, formatAdminDiagnostic],
   );
 
   useEffect(() => {

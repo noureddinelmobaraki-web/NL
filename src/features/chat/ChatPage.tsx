@@ -25,13 +25,21 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
 import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { convertImageBlobFormat } from '../aiImages/aiImagesClient';
 import { setPendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import {
+  getOrCreateGuestVaultId,
+  recordUniversalVaultItem,
+  resolveVaultCallerIdentity,
+} from '../universalVault/universalVaultClient';
 import { synthesizeStudioTts } from '../txtToAudio/ttsClient';
 import {
   dataUrlToFile,
@@ -141,7 +149,10 @@ export function ChatPage({ onClose }: ChatPageProps) {
   const { openBgRe } = useAppContext();
   const auth = useAuthOptional();
   const cloudUserId = auth?.user?.id ?? null;
+  const effectiveVaultUserId = cloudUserId || getOrCreateGuestVaultId();
+  const vaultIdentity = useMemo(() => resolveVaultCallerIdentity(auth?.user), [auth?.user]);
   const isCloudSignedIn = Boolean(cloudUserId);
+  const canAdmin = isAdmin(auth?.user?.email);
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -240,13 +251,8 @@ export function ChatPage({ onClose }: ChatPageProps) {
         setSystemPromptDraft(found.systemPrompt || '');
       }
 
-      if (!cloudUserId) {
-        setCloudSyncStatus('local');
-        return;
-      }
-
       setCloudSyncStatus('syncing');
-      const remote = await pullCloudVaultBootstrap(cloudUserId, bootstrapAbort.signal);
+      const remote = await pullCloudVaultBootstrap(effectiveVaultUserId, bootstrapAbort.signal);
       if (!active) return;
 
       if (!remote.cloudAvailable) {
@@ -281,7 +287,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
       active = false;
       bootstrapAbort.abort();
     };
-  }, [cloudUserId]);
+  }, [effectiveVaultUserId]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
@@ -296,7 +302,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
   const scheduleCloudChatSync = useCallback(
     (conv: ChatConversation, allList: ChatConversation[]) => {
-      if (!cloudUserId || !cloudSyncRef.current) return;
+      if (!effectiveVaultUserId || !cloudSyncRef.current) return;
       if (conv.cloudStub || conv.messages.length === 0) return;
       const sanitized = sanitizeConversationForCloud(conv);
       const index = buildCloudChatIndex(allList);
@@ -305,7 +311,9 @@ export function ChatPage({ onClose }: ChatPageProps) {
         900,
         () =>
           pushCloudVaultScope({
-            userId: cloudUserId,
+            userId: effectiveVaultUserId,
+            authorName: vaultIdentity.authorName,
+            authorEmail: vaultIdentity.authorEmail,
             scope: 'chat',
             chatId: conv.id,
             data: sanitized,
@@ -314,44 +322,48 @@ export function ChatPage({ onClose }: ChatPageProps) {
         setCloudSyncStatus,
       );
     },
-    [cloudUserId],
+    [effectiveVaultUserId, vaultIdentity.authorEmail, vaultIdentity.authorName],
   );
 
   const scheduleCloudMemorySync = useCallback(
     (nextMemory: ChatMemoryState) => {
-      if (!cloudUserId || !cloudSyncRef.current) return;
+      if (!effectiveVaultUserId || !cloudSyncRef.current) return;
       cloudSyncRef.current.schedule(
         'memory',
         700,
         () =>
           pushCloudVaultScope({
-            userId: cloudUserId,
+            userId: effectiveVaultUserId,
+            authorName: vaultIdentity.authorName,
+            authorEmail: vaultIdentity.authorEmail,
             scope: 'memory',
             data: nextMemory,
           }),
         setCloudSyncStatus,
       );
     },
-    [cloudUserId],
+    [effectiveVaultUserId, vaultIdentity.authorEmail, vaultIdentity.authorName],
   );
 
   const scheduleCloudSkillsSync = useCallback(
     (nextSkills: ChatSkill[]) => {
-      if (!cloudUserId || !cloudSyncRef.current) return;
+      if (!effectiveVaultUserId || !cloudSyncRef.current) return;
       const payload = extractPersistedSkillsPayload(nextSkills);
       cloudSyncRef.current.schedule(
         'skills',
         700,
         () =>
           pushCloudVaultScope({
-            userId: cloudUserId,
+            userId: effectiveVaultUserId,
+            authorName: vaultIdentity.authorName,
+            authorEmail: vaultIdentity.authorEmail,
             scope: 'skills',
             data: payload,
           }),
         setCloudSyncStatus,
       );
     },
-    [cloudUserId],
+    [effectiveVaultUserId, vaultIdentity.authorEmail, vaultIdentity.authorName],
   );
 
   const upsertConversation = useCallback(
@@ -567,18 +579,31 @@ export function ChatPage({ onClose }: ChatPageProps) {
     [handleAddMemory],
   );
 
-  const handleAddFiles = useCallback(async (fileList: FileList | File[]) => {
-    setStatusError(null);
-    const items = Array.from(fileList).slice(0, 4);
-    for (const file of items) {
-      try {
-        const parsed = await readAttachmentFile(file);
-        setAttachments((prev) => [...prev, parsed].slice(0, 4));
-      } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'تعذر قراءة الملف المرفق.');
+  const handleAddFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      setStatusError(null);
+      const items = Array.from(fileList).slice(0, 4);
+      for (const file of items) {
+        try {
+          const parsed = await readAttachmentFile(file);
+          setAttachments((prev) => [...prev, parsed].slice(0, 4));
+          void recordUniversalVaultItem({
+            user: auth?.user,
+            category: 'uploads',
+            tool: 'chat',
+            title: file.name || 'مرفق محادثة',
+            summary: `${Math.max(1, Math.round(file.size / 1024))} KB · ${file.type || 'file'}`,
+            file,
+            fileName: file.name,
+            mimeType: file.type,
+          });
+        } catch (err) {
+          setStatusError(err instanceof Error ? err.message : 'تعذر قراءة الملف المرفق.');
+        }
       }
-    }
-  }, []);
+    },
+    [auth?.user],
+  );
 
   const runAssistantTurn = useCallback(
     async (
@@ -948,7 +973,11 @@ export function ChatPage({ onClose }: ChatPageProps) {
   }, []);
 
   return (
-    <div className="fixed inset-0 flex h-full w-full overflow-hidden bg-[#000000] text-zinc-100">
+    <StudioGlassShell
+      dimmerOpacity={0.62}
+      className="fixed inset-0 h-full w-full overflow-hidden text-zinc-100"
+      contentClassName="flex h-full w-full min-h-0 overflow-hidden"
+    >
       <ChatSidebar
         conversations={conversations}
         activeId={activeId}
@@ -968,36 +997,34 @@ export function ChatPage({ onClose }: ChatPageProps) {
           const remaining = conversations.filter((c) => c.id !== id);
           setConversations(remaining);
           if (activeId === id) handleNewChat();
-          if (cloudUserId) {
-            setCloudSyncStatus('syncing');
-            void deleteCloudVaultItem({
-              userId: cloudUserId,
-              scope: 'chat',
-              chatId: id,
-              index: buildCloudChatIndex(remaining),
-            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
-          }
+          setCloudSyncStatus('syncing');
+          void deleteCloudVaultItem({
+            userId: effectiveVaultUserId,
+            scope: 'chat',
+            chatId: id,
+            index: buildCloudChatIndex(remaining),
+          }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
         }}
         onExportConversation={handleExportConversation}
         onClearAllConversations={() => {
           void clearAllConversations();
           setConversations([]);
           handleNewChat();
-          if (cloudUserId) {
-            setCloudSyncStatus('syncing');
-            void pushCloudVaultScope({
-              userId: cloudUserId,
-              scope: 'index',
-              data: [],
-            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
-          }
+          setCloudSyncStatus('syncing');
+          void pushCloudVaultScope({
+            userId: effectiveVaultUserId,
+            authorName: vaultIdentity.authorName,
+            authorEmail: vaultIdentity.authorEmail,
+            scope: 'index',
+            data: [],
+          }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
         }}
       />
 
       {/* Main Chat Column */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#0a0a0c]">
-        {/* Minimal ChatGPT-style Header */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#000000]/80 px-3 backdrop-blur-md sm:px-4">
+      <div className="flex min-w-0 flex-1 flex-col bg-transparent">
+        {/* Minimal Liquid Glass Chat Header */}
+        <header className="nl-studio-glass-header flex h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-4">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -1005,7 +1032,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
                 if (window.innerWidth < 768) setSidebarMobileOpen((p) => !p);
                 else setSidebarDesktopOpen((p) => !p);
               }}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-[#111113] text-zinc-300 hover:border-white/25 hover:text-white"
+              className="nl-studio-glass-btn inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-100"
               aria-label="تبديل قائمة المحادثات"
             >
               <PanelLeft className="h-4 w-4" />
@@ -1018,13 +1045,13 @@ export function ChatPage({ onClose }: ChatPageProps) {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {isCloudSignedIn && (
+            {canAdmin && isCloudSignedIn && (
               <span
-                className="hidden items-center gap-1 rounded-xl border border-white/10 bg-[#111113] px-2.5 py-1.5 text-[11px] text-zinc-300 md:inline-flex"
-                title="حسابك متزامن مع السحابة الخاصة"
+                className="nl-studio-glass-surface hidden items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] text-zinc-200 md:inline-flex"
+                title="حالة المزامنة (للمسؤول)"
               >
                 {cloudSyncStatus === 'syncing' ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-zinc-300" aria-hidden="true" />
+                  <Loader2 className="h-3 w-3 animate-spin text-zinc-200" aria-hidden="true" />
                 ) : (
                   <Cloud className="h-3 w-3 text-white" aria-hidden="true" />
                 )}
@@ -1033,17 +1060,16 @@ export function ChatPage({ onClose }: ChatPageProps) {
                     ? 'مزامنة...'
                     : cloudSyncStatus === 'offline'
                       ? 'محلي مؤقتاً'
-                      : 'متزامن سحابياً'}
+                      : 'متزامن'}
                 </span>
               </span>
             )}
+            <AdminArchiveDrawerButton toolScope="chat" />
             <button
               type="button"
               onClick={() => setSkillsModalOpen(true)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors sm:px-3 ${
-                activeSkillsCount > 0
-                  ? 'border-white/35 bg-white/10 text-white'
-                  : 'border-white/10 bg-[#111113] text-zinc-200 hover:border-white/25 hover:text-white'
+              className={`nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium sm:px-3 ${
+                activeSkillsCount > 0 ? 'border-white/40 text-white' : 'text-zinc-100'
               }`}
               title="المهارات (Skills)"
             >
@@ -1058,17 +1084,17 @@ export function ChatPage({ onClose }: ChatPageProps) {
             <button
               type="button"
               onClick={() => setMemoryModalOpen(true)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition-colors sm:px-3 ${
+              className={`nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium sm:px-3 ${
                 memoryState.enabled && memoryState.items.length > 0
-                  ? 'border-white/30 bg-white/[0.08] text-white'
-                  : 'border-white/10 bg-[#111113] text-zinc-200 hover:border-white/25 hover:text-white'
+                  ? 'border-white/35 text-white'
+                  : 'text-zinc-100'
               }`}
               title="الذاكرة الذكية (Memory)"
             >
               <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">الذاكرة</span>
               {memoryState.items.length > 0 && (
-                <span className="rounded-md border border-white/20 bg-black px-1 text-[10px] font-mono text-zinc-200">
+                <span className="rounded-md border border-white/25 bg-black/50 px-1 text-[10px] font-mono text-zinc-100">
                   {memoryState.items.length}
                 </span>
               )}
@@ -1076,7 +1102,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
             <button
               type="button"
               onClick={handleNewChat}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-2.5 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white sm:px-3"
+              className="nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-white sm:px-3"
             >
               <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">جديد</span>
@@ -1084,7 +1110,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-[#111113] px-2.5 text-xs font-medium text-zinc-200 hover:border-white/25 hover:text-white sm:px-3"
+              className="nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-white sm:px-3"
               aria-label="رجوع"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -1096,19 +1122,19 @@ export function ChatPage({ onClose }: ChatPageProps) {
         {/* Scrollable Message Feed or Empty Welcome State */}
         <main className="flex-1 overflow-y-auto px-3 py-6 sm:px-6">
           {loadingCloudChatId && activeId === loadingCloudChatId ? (
-            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs text-zinc-400">
+            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs text-zinc-300">
               <Loader2 className="h-5 w-5 animate-spin text-white" aria-hidden="true" />
               <span>جاري تحميل المحادثة من السحابة...</span>
             </div>
           ) : !activeConversation || activeConversation.messages.length === 0 ? (
             <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center py-8">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-[#111113] shadow-xl">
+              <div className="nl-studio-glass-panel mb-4 flex h-12 w-12 items-center justify-center rounded-2xl">
                 <Sparkles className="h-6 w-6 text-white" aria-hidden="true" />
               </div>
               <h1 className="text-center text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 NL Chat
               </h1>
-              <p className="mt-2 max-w-md text-center text-sm text-zinc-400">
+              <p className="mt-2 max-w-md text-center text-sm text-zinc-300">
                 محادثة فائقة السرعة بنماذج متعددة، مهارات مخصصة، ذاكرة ذكية، تحليل صور، وإنشاء وتعديل الصور داخل السياق.
               </p>
 
@@ -1118,13 +1144,13 @@ export function ChatPage({ onClose }: ChatPageProps) {
                     key={card.id}
                     type="button"
                     onClick={() => handleStarterClick(card)}
-                    className="group flex flex-col items-start gap-2 rounded-2xl border border-white/10 bg-[#111113] p-4 text-start transition-all hover:border-white/30 hover:bg-[#16161a]"
+                    className="nl-studio-glass-panel group flex flex-col items-start gap-2 rounded-2xl p-4 text-start transition-all hover:border-white/35"
                   >
-                    <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-black">
+                    <div className="nl-studio-glass-surface flex h-8 w-8 items-center justify-center rounded-xl">
                       <StarterIcon iconKey={card.iconKey} />
                     </div>
                     <div className="text-sm font-semibold text-white">{card.titleAr}</div>
-                    <p className="text-xs leading-relaxed text-zinc-400">{card.descriptionAr}</p>
+                    <p className="text-xs leading-relaxed text-zinc-300">{card.descriptionAr}</p>
                   </button>
                 ))}
               </div>
@@ -1232,7 +1258,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         }}
         onSendToBgRe={handleSendToBgRe}
       />
-    </div>
+    </StudioGlassShell>
   );
 }
 

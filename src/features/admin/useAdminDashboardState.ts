@@ -15,7 +15,8 @@ export type AdminTab =
   | 'top'
   | 'suggestions'
   | 'listening'
-  | 'moderation';
+  | 'moderation'
+  | 'archive';
 
 export interface SuggestionRow {
   id: string;

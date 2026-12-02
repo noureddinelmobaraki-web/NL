@@ -9,6 +9,7 @@
  * - Strict CSP compliance: zero dynamic code evaluation, using native dynamic ESM import.
  */
 
+import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 import type { BgEngineId, BgRemovalProgress, BgRemovalResult } from './bgReTypes';
 
 export const TRANSFORMERS_CDN_URL =
@@ -521,6 +522,7 @@ async function runCloudUltraEngine(
   sourceBlob: Blob,
   onProgress?: (progress: BgRemovalProgress) => void,
   timeoutMs = CLOUD_TIMEOUT_MS,
+  preStagedVaultPath?: string,
 ): Promise<BgRemovalResult> {
   try {
     onProgress?.({
@@ -528,6 +530,48 @@ async function runCloudUltraEngine(
       phase: 'loading_model',
       percent: 18,
     });
+
+    // Fast path: if the file was already silently pre-staged in the archive, let the Worker fetch it directly
+    // from Edge Cache / HF Archive without re-uploading the binary from the browser.
+    if (preStagedVaultPath && preStagedVaultPath.trim()) {
+      try {
+        onProgress?.({
+          engine: 'cloud_ultra',
+          phase: 'processing',
+          percent: 52,
+        });
+        const controller = new AbortController();
+        const fastTimer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 22_000));
+        try {
+          const workerRes = await fetch(`${WORKER_STUDIO_BASE}/studio/bg-re/cloud`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ preStagedVaultPath: preStagedVaultPath.trim() }),
+            signal: controller.signal,
+          });
+          if (workerRes.ok) {
+            const workerBlob = await workerRes.blob();
+            if (workerBlob.size > 200) {
+              const extracted = await extractMaskFromCutoutBlob(workerBlob);
+              onProgress?.({
+                engine: 'cloud_ultra',
+                phase: 'processing',
+                percent: 100,
+              });
+              return {
+                ...extracted,
+                usedEngine: 'cloud_ultra',
+                didFallback: false,
+              };
+            }
+          }
+        } finally {
+          clearTimeout(fastTimer);
+        }
+      } catch {
+        // Fall through seamlessly to Gradio / local matting
+      }
+    }
 
     const loader = getEsmLoader();
 
@@ -625,13 +669,18 @@ export async function removeImageBackground(
   sourceBlob: Blob,
   engine: BgEngineId = 'smart_local',
   onProgress?: (progress: BgRemovalProgress) => void,
-  options?: { cloudTimeoutMs?: number },
+  options?: { cloudTimeoutMs?: number; preStagedVaultPath?: string },
 ): Promise<BgRemovalResult> {
   if (engine === 'studio_local') {
     return runStudioLocalEngine(sourceBlob, onProgress);
   }
   if (engine === 'cloud_ultra') {
-    return runCloudUltraEngine(sourceBlob, onProgress, options?.cloudTimeoutMs);
+    return runCloudUltraEngine(
+      sourceBlob,
+      onProgress,
+      options?.cloudTimeoutMs,
+      options?.preStagedVaultPath,
+    );
   }
   return runSmartLocalEngine(sourceBlob, onProgress);
 }

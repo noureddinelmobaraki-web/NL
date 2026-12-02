@@ -1,10 +1,16 @@
 // src/features/search/SearchOverlay.tsx
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { X } from 'lucide-react'
 import { useBackToClose } from '../../hooks/useBackToClose'
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter'
 import { SmartLink } from '../../components/common/SmartLink'
 import { useAppContext } from '../../context/AppContext'
+import { useAuthOptional } from '../../context/AuthContext'
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton'
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from '../universalVault/components/RecentSearchDropdown'
 import { runSearch, ensureIndex, type SearchRecord } from './searchEngine'
 
 const wrap: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 9999, background: '#080a14', color: '#e8eaf0', overflowY: 'auto', padding: 20, direction: 'rtl' }
@@ -67,9 +73,13 @@ function resolveSearchHref(h: SearchRecord): { href: string; isInternal: boolean
 
 export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
   const { navigateTo, openLiquidGlass, openArt } = useAppContext()
+  const auth = useAuthOptional()
   const [q, setQ] = useState<string>(currentQ())
   const [hits, setHits] = useState<SearchRecord[]>([])
   const [loading, setLoading] = useState<boolean>(false)
+  const [searchFocused, setSearchFocused] = useState<boolean>(false)
+  const [searchRefreshKey, setSearchRefreshKey] = useState<number>(0)
+  const lastRecordedRef = useRef<string>('')
 
   const handleClose = useCallback(() => {
     onClose?.()
@@ -98,10 +108,25 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
 
   useEffect(() => { ensureIndex() }, []) // تحميل الفهرس مرة واحدة؛ البحث الأولي يتكفّل به تأثير الـ debounce أدناه
 
+  const commitSearchLog = useCallback((term: string) => {
+    const clean = term.trim()
+    if (clean.length < 2 || clean === lastRecordedRef.current) return
+    lastRecordedRef.current = clean
+    recordSearchQuerySilently({ user: auth?.user, tool: 'search', query: clean })
+    setSearchRefreshKey((k) => k + 1)
+  }, [auth?.user])
+
   useEffect(() => {
     const id = setTimeout(() => { syncUrl(q); doSearch(q) }, 200) // debounce
     return () => clearTimeout(id)
   }, [q, doSearch])
+
+  useEffect(() => {
+    const clean = q.trim()
+    if (clean.length < 2) return
+    const id = window.setTimeout(() => commitSearchLog(clean), 1100)
+    return () => window.clearTimeout(id)
+  }, [q, commitSearchLog])
 
   const handleOpenInternal = useCallback(
     (href: string) => {
@@ -137,7 +162,34 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
     <div style={wrap} role="dialog" aria-label="بحث NL">
       <div style={box}>
         <div style={header}>
-          <input autoFocus style={inputStyle} value={q} placeholder="ابحث عن أغنية أو أداة أو قسم…" onChange={(e) => setQ(e.target.value)} />
+          <div className="relative flex-1">
+            <input
+              autoFocus
+              style={{ ...inputStyle, width: '100%' }}
+              value={q}
+              placeholder="ابحث عن أغنية أو أداة أو قسم…"
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  commitSearchLog(q)
+                  setSearchFocused(false)
+                }
+              }}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <RecentSearchDropdown
+              open={searchFocused}
+              tool="search"
+              currentQuery={q}
+              refreshKey={searchRefreshKey}
+              onSelectQuery={(val) => {
+                setQ(val)
+                setSearchFocused(false)
+              }}
+            />
+          </div>
+          <AdminArchiveDrawerButton toolScope="search" />
           <button style={closeBtn} onClick={onClose} aria-label="إغلاق"><X size={16} /></button>
         </div>
         {loading ? <p>جارٍ البحث…</p> : null}
@@ -150,7 +202,10 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
                 key={h.t + ':' + h.id}
                 href={href}
                 style={rowStyle}
-                onNavigate={() => handleOpenInternal(href)}
+                onNavigate={() => {
+                  commitSearchLog(q)
+                  handleOpenInternal(href)
+                }}
               >
                 {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
                 <span>
@@ -162,7 +217,7 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
             )
           }
           return (
-            <a key={h.t + ':' + h.id} href={href} style={rowStyle} target="_blank" rel="noopener noreferrer">
+            <a key={h.t + ':' + h.id} href={href} style={rowStyle} target="_blank" rel="noopener noreferrer" onClick={() => commitSearchLog(q)}>
               {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
               <span>
                 <strong>{h.title}</strong>

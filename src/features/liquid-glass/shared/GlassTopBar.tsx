@@ -4,14 +4,13 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import {
-  Bookmark,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react';
+import { Bookmark, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import {
+  RecentSearchDropdown,
+  useRecentSearchTracker,
+} from '../../universalVault/components/RecentSearchDropdown';
+import type { UniversalVaultTool } from '../../universalVault/universalVaultTypes';
 import { useCatalogShellTier } from './CatalogShell';
 import { FilterControls } from './FilterControls';
 import { FilterSheet } from './FilterSheet';
@@ -51,6 +50,7 @@ export interface GlassTopBarProps {
   onToggleMute?: () => void;
   resultCount?: number;
   onClose?: () => void;
+  searchTool?: UniversalVaultTool;
 }
 
 export const GlassTopBar: React.FC<GlassTopBarProps> = ({
@@ -76,9 +76,12 @@ export const GlassTopBar: React.FC<GlassTopBarProps> = ({
   onToggleMute,
   resultCount,
   onClose,
+  searchTool = 'books',
 }) => {
   const tier = useCatalogShellTier();
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const { focused: searchFocused, setFocused: setSearchFocused, refreshKey: searchRefreshKey, commit: commitSearch } =
+    useRecentSearchTracker(searchTool, query);
 
   const defaultGenreId = genres[0]?.id || 'trending';
   const defaultLangId = languages[0]?.id || 'all';
@@ -180,29 +183,43 @@ export const GlassTopBar: React.FC<GlassTopBarProps> = ({
     >
       <div className="lg-topbar-primary-row">
         {/* Search Input Capsule */}
-        <div className="lg-track-tube lg-search-capsule">
-          <span className="lg-orb-capsule-caustic" aria-hidden="true" />
-          <span className="lg-orb-capsule-sheen" aria-hidden="true" />
-          <Search size={15} className="lg-search-capsule__icon" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder={placeholder}
-            className="lg-search-capsule__input"
-            aria-label={placeholder}
+        <div className="relative flex-1 min-w-0">
+          <div className="lg-track-tube lg-search-capsule">
+            <span className="lg-orb-capsule-caustic" aria-hidden="true" />
+            <span className="lg-orb-capsule-sheen" aria-hidden="true" />
+            <Search size={15} className="lg-search-capsule__icon" />
+            <input
+              type="search"
+              value={query}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { commitSearch(query); setSearchFocused(false); }
+              }}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder={placeholder}
+              className="lg-search-capsule__input"
+              aria-label={placeholder}
+            />
+            {query && (
+              <button
+                type="button"
+                data-compact-touch="true"
+                onClick={() => onQueryChange('')}
+                className="lg-glass-pill lg-search-capsule__clear"
+                aria-label="Clear search"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+          <RecentSearchDropdown
+            open={searchFocused}
+            tool={searchTool}
+            currentQuery={query}
+            refreshKey={searchRefreshKey}
+            onSelectQuery={(val) => { onQueryChange(val); setSearchFocused(false); }}
           />
-          {query && (
-            <button
-              type="button"
-              data-compact-touch="true"
-              onClick={() => onQueryChange('')}
-              className="lg-glass-pill lg-search-capsule__clear"
-              aria-label="Clear search"
-            >
-              <X size={12} />
-            </button>
-          )}
         </div>
 
         {/* Mobile Unified Filter Button -> Opens Bottom Sheet */}

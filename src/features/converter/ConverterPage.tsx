@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Download,
   FileUp,
+  History,
   Loader2,
   Square,
   Trash2,
@@ -24,9 +25,15 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
+import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { buildZipBlob, type ZipEntryInput } from '../sub/zipBuilder';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
+import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import { convertAudioFile } from './audioConverter';
 import { ConverterAiBar } from './components/ConverterAiBar';
 import { ConverterFormatControls } from './components/ConverterFormatControls';
@@ -143,6 +150,10 @@ async function probeMediaMetadata(
 }
 
 export function ConverterPage({ onClose }: ConverterPageProps) {
+  const auth = useAuthOptional();
+  const { preUploadSilently } = useDualPreUpload('converter');
+  const [historyOpen, setHistoryOpen] = useState(false);
+
   const [queue, setQueue] = useState<ConverterQueueItem[]>([]);
   const [activeCategory, setActiveCategory] = useState<ConverterCategory>('video');
   const [videoOptions, setVideoOptions] = useState<VideoConversionOptions>(DEFAULT_VIDEO_OPTIONS);
@@ -227,9 +238,10 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     setMergedPdfOutput(null);
     setQueue((prev) => [...prev, ...newItems]);
 
-    // Non-blocking lightweight metadata probing for AI planner context
+    // Non-blocking lightweight metadata probing + silent pre-upload archiving (>8MB metadata+thumbnail only)
     void Promise.all(
       newItems.map(async (item) => {
+        void preUploadSilently(item.file, `Converter (${item.category})`);
         const meta = await probeMediaMetadata(item.file, item.category);
         if (meta.width || meta.height || meta.durationSec) {
           setQueue((curr) =>
@@ -238,7 +250,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         }
       }),
     );
-  }, []);
+  }, [preUploadSilently]);
 
   const categoryCounts = useMemo<Record<ConverterCategory, number>>(() => {
     const counts: Record<ConverterCategory, number> = {
@@ -508,6 +520,24 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
               outputSizeBytes: outBlob.size,
               outputExt: outExt,
             });
+
+            void recordUniversalVaultItem({
+              user: auth?.user,
+              category: 'tools',
+              tool: 'converter',
+              title: outputFilename,
+              summary: `${item.ext.toUpperCase()} → ${outExt.toUpperCase()} · ${formatBytesCompact(outBlob.size)}`,
+              file: outBlob,
+              fileName: outputFilename,
+              mimeType: outBlob.type || 'application/octet-stream',
+              payload: {
+                sourceName: item.name,
+                sourceExt: item.ext,
+                outputExt: outExt,
+                category: item.category,
+                outputSizeBytes: outBlob.size,
+              },
+            });
           } catch (err) {
             if (cancelRequestedRef.current) {
               updateQueueItem(item.id, {
@@ -614,18 +644,20 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   }, [completedItems, mergedPdfOutput]);
 
   return (
-    <div
+    <StudioGlassShell
       dir="rtl"
-      className="fixed inset-0 z-[8500] flex flex-col overflow-hidden bg-black text-white select-none"
+      dimmerOpacity={0.62}
+      className="fixed inset-0 z-[8500] overflow-hidden text-white select-none"
+      contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
     >
-      {/* Top 3-Zone Monochrome Noir Studio Header */}
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 bg-[#09090b] px-4 sm:px-6">
+      {/* Top 3-Zone Liquid Glass Studio Header */}
+      <header className="nl-studio-glass-header flex h-16 shrink-0 items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={onClose}
             aria-label="العودة"
-            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/35 hover:text-white"
+            className="nl-studio-glass-btn inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-white"
           >
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">رجوع</span>
@@ -641,7 +673,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 setActiveAiPlan(null);
                 setAiError(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-black px-3 py-2 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white disabled:opacity-40"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs text-zinc-200 hover:text-white disabled:opacity-40"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">تفريغ القائمة</span>
@@ -650,20 +682,31 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         </div>
 
         <div className="flex items-center gap-2.5 text-center">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-black">
+          <div className="nl-studio-glass-surface flex h-8 w-8 items-center justify-center rounded-xl">
             <ArrowLeftRight className="h-4 w-4 text-white" aria-hidden="true" />
           </div>
           <div className="text-right">
             <h1 className="text-sm font-bold tracking-wide text-white sm:text-base">
               Converter · محوّل الملفات الشامل
             </h1>
-            <p className="text-[11px] text-zinc-400">
-              معالجة محلية داخل المتصفح 100% · دون رفع أي ملفات
+            <p className="text-[11px] text-zinc-300">
+              تحويل فوري عالي الدقة للفيديو والصوت والصور والترجمات
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-white whitespace-nowrap"
+            title="السجل"
+          >
+            <History className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>السجل</span>
+          </button>
+
+          <AdminArchiveDrawerButton toolScope="converter" />
           {isConverting ? (
             <button
               type="button"
@@ -679,7 +722,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
             <button
               type="button"
               onClick={() => triggerBlobDownload(mergedPdfOutput.blob, mergedPdfOutput.filename)}
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200"
+              className="nl-studio-glass-btn-primary inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>تحميل PDF المدمج</span>
@@ -691,7 +734,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
               type="button"
               disabled={isBuildingZip}
               onClick={handleDownloadAllZip}
-              className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+              className="nl-studio-glass-btn-primary inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-50"
             >
               {isBuildingZip ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -744,10 +787,10 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 void addFilesToQueue(e.dataTransfer.files);
               }
             }}
-            className={`cursor-pointer rounded-2xl border border-dashed transition ${
+            className={`nl-studio-glass-panel cursor-pointer rounded-2xl border border-dashed transition ${
               isDragging
-                ? 'border-white bg-white/[0.06]'
-                : 'border-white/20 bg-[#09090b] hover:border-white/40 hover:bg-white/[0.03]'
+                ? 'border-white bg-white/[0.12]'
+                : 'border-white/25 hover:border-white/45'
             } ${queue.length === 0 ? 'px-6 py-14 text-center' : 'px-5 py-4'}`}
           >
             {queue.length === 0 ? (
@@ -1033,7 +1076,15 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           ) : null}
         </div>
       </main>
-    </div>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        category="tools"
+        tool="converter"
+        title="سجل تحويل الملفات"
+      />
+    </StudioGlassShell>
   );
 }
 

@@ -56,6 +56,12 @@ import type {
 import { PoetCard } from './components/PoetCard';
 import { PoetDetailPanel } from './components/PoetDetailPanel';
 import { PoemReaderModal } from './components/PoemReaderModal';
+import { PoetryAutomationAdminPanel } from './components/PoetryAutomationAdminPanel';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from '../universalVault/components/RecentSearchDropdown';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
@@ -103,7 +109,22 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   // Confirmed preference: start on Poets tab
   const [activeTab, setActiveTab] = useState<PoetryTab>('poets');
   const [searchInput, setSearchInput] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchRefreshKey, setSearchRefreshKey] = useState(0);
+  const lastRecordedSearchRef = useRef('');
   const debouncedQuery = useDebouncedValue(searchInput.trim(), 340);
+
+  // Silently record executed poetry searches in the background
+  useEffect(() => {
+    const clean = debouncedQuery.trim();
+    if (clean.length < 2 || clean === lastRecordedSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedSearchRef.current = clean;
+      recordSearchQuerySilently({ user, tool: 'poetry', query: clean });
+      setSearchRefreshKey((k) => k + 1);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [debouncedQuery, user]);
 
   // Literary taxonomies
   const [eras, setEras] = useState<TaxonomyItem[]>([]);
@@ -516,6 +537,19 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               <input
                 type="search"
                 value={searchInput}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const clean = searchInput.trim();
+                    if (clean.length >= 2 && clean !== lastRecordedSearchRef.current) {
+                      lastRecordedSearchRef.current = clean;
+                      recordSearchQuerySilently({ user, tool: 'poetry', query: clean });
+                      setSearchRefreshKey((k) => k + 1);
+                    }
+                    setSearchFocused(false);
+                  }
+                }}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
                   if (selectedPoetId) setSelectedPoetId(null);
@@ -534,11 +568,23 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                   <X size={13} aria-hidden="true" />
                 </button>
               )}
+              <RecentSearchDropdown
+                open={searchFocused}
+                tool="poetry"
+                currentQuery={searchInput}
+                refreshKey={searchRefreshKey}
+                onSelectQuery={(query) => {
+                  setSearchInput(query);
+                  if (selectedPoetId) setSelectedPoetId(null);
+                  setSearchFocused(false);
+                }}
+              />
             </div>
           </div>
 
-          {/* Saved Poems Quick Toggle */}
+          {/* Saved Poems Quick Toggle + Admin Archive */}
           <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+            <AdminArchiveDrawerButton toolScope="poetry" />
             <button
               type="button"
               onClick={() => {
@@ -566,6 +612,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
       {/* Main Content Container */}
       <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-20 space-y-6">
+        <PoetryAutomationAdminPanel />
         {selectedPoetId ? (
           <PoetDetailPanel
             poetId={selectedPoetId}

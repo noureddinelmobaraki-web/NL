@@ -678,9 +678,11 @@ export function PoemAudioPlayer({
               <p className="text-xs sm:text-[13px] font-semibold text-amber-100">
                 جاري تحضير الإلقاء الصوتي...
               </p>
-              <p className="text-[11px] text-stone-400">
-                يُحفظ التسجيل تلقائياً ليصبح فورياً في الزيارات القادمة
-              </p>
+              {canAdmin && (
+                <p className="text-[11px] text-stone-400">
+                  يُحفظ التسجيل تلقائياً في الأرشيف ليصبح فورياً في الزيارات القادمة
+                </p>
+              )}
             </div>
           </div>
 
@@ -695,14 +697,17 @@ export function PoemAudioPlayer({
       )}
 
       {phase === 'error' && (
-        <div className="pt-0.5 flex flex-wrap items-center gap-2">
+        <div className="pt-0.5 flex flex-wrap items-center gap-2.5">
+          <span className="text-xs text-stone-300">
+            تعذر تشغيل الإلقاء حالياً، أعد المحاولة لاحقاً.
+          </span>
           <button
             type="button"
             onClick={() => void loadAndPlayPreset(preset)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border border-amber-300/25 bg-amber-500/10 text-amber-200/90 hover:bg-amber-500/20 transition cursor-pointer"
           >
             <RefreshCw size={13} aria-hidden="true" />
-            <span>أعد المحاولة لاحقاً</span>
+            <span>أعد المحاولة</span>
           </button>
         </div>
       )}

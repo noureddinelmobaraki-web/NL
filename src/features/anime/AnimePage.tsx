@@ -8,7 +8,7 @@
  * - Zero top-bar icon clutter or duplicate bottom catalog grid
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bookmark, Search, Languages, X } from 'lucide-react';
 
@@ -37,6 +37,11 @@ import {
   useAnimeCinemaBridge,
 } from './hooks';
 import { createAnimeOrthogonalShelves } from './catalog/animeShelvesConfig';
+import { useAuthOptional } from '../../context/AuthContext';
+import {
+  RecentSearchDropdown,
+  recordSearchQuerySilently,
+} from '../universalVault/components/RecentSearchDropdown';
 
 export interface AnimePageProps {
   onClose?: () => void;
@@ -52,6 +57,22 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
     setSearchQuery,
     debouncedQuery,
   } = useAnimeBrowseState();
+
+  const auth = useAuthOptional();
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchRefreshKey, setSearchRefreshKey] = useState(0);
+  const lastRecordedSearchRef = useRef('');
+
+  useEffect(() => {
+    const clean = debouncedQuery.trim();
+    if (clean.length < 2 || clean === lastRecordedSearchRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastRecordedSearchRef.current = clean;
+      recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+      setSearchRefreshKey((k) => k + 1);
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [debouncedQuery, auth?.user]);
 
   const extraAnimeMapRef = useRef<Map<number, AnimeItem>>(new Map());
   const registerAnimeItem = useCallback((numId: number, item: AnimeItem) => {
@@ -216,6 +237,19 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
               <input
                 type="search"
                 value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const clean = searchQuery.trim();
+                    if (clean.length >= 2 && clean !== lastRecordedSearchRef.current) {
+                      lastRecordedSearchRef.current = clean;
+                      recordSearchQuerySilently({ user: auth?.user, tool: 'cinema', query: clean });
+                      setSearchRefreshKey((k) => k + 1);
+                    }
+                    setSearchFocused(false);
+                  }
+                }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search anime (One Piece, Attack on Titan)..."
                 className="w-full pl-9 pr-7 py-2 rounded-2xl bg-white/12 border border-white/25 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-sky-400 backdrop-blur-md"
@@ -230,6 +264,16 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                   <X size={13} />
                 </button>
               )}
+              <RecentSearchDropdown
+                open={searchFocused}
+                tool="cinema"
+                currentQuery={searchQuery}
+                refreshKey={searchRefreshKey}
+                onSelectQuery={(val) => {
+                  setSearchQuery(val);
+                  setSearchFocused(false);
+                }}
+              />
             </div>
 
             {controller.user && (

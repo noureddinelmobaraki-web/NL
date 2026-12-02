@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { RoleBadgeChips } from '../account/roleBadge';
+import { AdminArchiveModal } from '../universalVault/components/AdminArchiveModal';
 import type { AdminTab, ModerationFeed, SuggestionRow } from './useAdminDashboardState';
 
 type Color = 'blue' | 'red' | 'purple' | 'emerald' | 'amber' | 'sky';
@@ -563,6 +564,7 @@ export function AdminTabPanels({
           )}
         </div>
       )}
+      {tab === 'archive' && <AdminArchiveModal inline />}
     </>
   );
 }

@@ -68,7 +68,7 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <FolderOpen className="h-4 w-4 text-white" />
-            <h3 className="text-sm font-bold text-white">خزينة صوري المرفوعة</h3>
+            <h3 className="text-sm font-bold text-white">صوري المرفوعة</h3>
           </div>
           <div className="flex items-center gap-2">
             {userId && (
@@ -108,7 +108,7 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
           ) : loading ? (
             <div className="flex items-center justify-center gap-2 py-12 text-xs text-zinc-400">
               <Loader2 className="h-4 w-4 animate-spin text-white" />
-              <span>جاري تحميل خزينة الصور المرفوعة...</span>
+              <span>جاري تحميل الصور المرفوعة...</span>
             </div>
           ) : error ? (
             <div className="rounded-xl border border-white/20 bg-black p-4 text-xs text-zinc-300">
@@ -119,7 +119,7 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
               <FolderOpen className="mb-3 h-8 w-8 text-zinc-500" />
               <p className="text-xs font-semibold text-white">لا توجد صور مرجعية محفوظة بعد</p>
               <p className="mt-1 text-[11px] text-zinc-400">
-                ارفع صورك المفضلة من تبويب «خزينتي» أو احفظ أي صورة ترفعها هنا لتستخدمها لاحقاً بنقرة واحدة.
+                ارفع صورك المفضلة من تبويب «صوري» أو اختر أي صورة من جهازك لاستخدامها بنقرة واحدة.
               </p>
             </div>
           ) : (

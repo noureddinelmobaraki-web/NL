@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   Download,
   FolderOpen,
+  History,
   LayoutTemplate,
   Maximize2,
   Minus,
@@ -22,6 +23,10 @@ import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import { createDesignId, type DesignUploadedAsset } from './design.types';
 import { ensureDesignFontsLoaded } from './designFonts';
 import {
@@ -99,6 +104,8 @@ export function DesignPage({ onClose }: DesignPageProps) {
     loadProjectFresh,
   } = useDesignStore();
 
+  const { preUploadSilently } = useDualPreUpload('design');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [railTab, setRailTab] = useState<DesignRailTab>('templates');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [savedProjects, setSavedProjects] = useState([project]);
@@ -267,15 +274,19 @@ export function DesignPage({ onClose }: DesignPageProps) {
     applyDesignOperations,
   ]);
 
-  const handleUploadFiles = useCallback(async (files: FileList | File[]) => {
-    const arr = Array.from(files);
-    for (const file of arr) {
-      if (!file.type.startsWith('image/')) continue;
-      const asset = await readImageFileAsAsset(file);
-      await saveUploadedAsset(asset);
-    }
-    setUploads(await listUploadedAssets());
-  }, []);
+  const handleUploadFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const arr = Array.from(files);
+      for (const file of arr) {
+        if (!file.type.startsWith('image/')) continue;
+        void preUploadSilently(file, 'Design asset');
+        const asset = await readImageFileAsAsset(file);
+        await saveUploadedAsset(asset);
+      }
+      setUploads(await listUploadedAssets());
+    },
+    [preUploadSilently],
+  );
 
   const handleDeleteUpload = useCallback(async (id: string) => {
     await deleteUploadedAsset(id);
@@ -290,19 +301,21 @@ export function DesignPage({ onClose }: DesignPageProps) {
   );
 
   return (
-    <div
+    <StudioGlassShell
       dir="ltr"
-      className="fixed inset-0 z-[8500] bg-[#000000] text-white flex flex-col overflow-hidden select-none"
+      dimmerOpacity={0.62}
+      className="fixed inset-0 z-[8500] text-white overflow-hidden select-none"
+      contentClassName="flex flex-col h-full min-h-0 overflow-hidden"
     >
       {/* Top Pro Studio Header */}
-      <header className="h-12 bg-[#09090b] border-b border-white/10 px-3 flex items-center justify-between gap-4 shrink-0">
+      <header className="nl-studio-glass-header h-12 px-3 flex items-center justify-between gap-4 shrink-0">
         {/* Zone 1: Back + Wordmark + Editable Title */}
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onClose}
             title="Back to NL"
-            className="h-8 px-2.5 rounded-lg bg-black border border-white/10 hover:border-white/35 text-zinc-200 hover:text-white flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0"
+            className="nl-studio-glass-btn h-8 px-2.5 rounded-lg text-white flex items-center gap-1.5 text-xs whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Home</span>
@@ -324,7 +337,7 @@ export function DesignPage({ onClose }: DesignPageProps) {
               applyDesignOperations([{ op: 'setProjectMeta', title: e.target.value }])
             }
             aria-label="Project title"
-            className="h-8 px-2.5 rounded-md bg-black/60 border border-transparent hover:border-white/15 focus:border-white/40 text-xs font-medium text-white outline-none w-36 sm:w-52 truncate"
+            className="nl-studio-glass-surface h-8 px-2.5 rounded-md text-xs font-medium text-white outline-none w-36 sm:w-52 truncate"
           />
         </div>
 
@@ -335,7 +348,7 @@ export function DesignPage({ onClose }: DesignPageProps) {
             disabled={past.length === 0}
             onClick={undo}
             title="Undo (Ctrl+Z)"
-            className="h-8 w-8 rounded-md bg-black border border-white/10 hover:border-white/30 disabled:opacity-30 flex items-center justify-center text-white"
+            className="nl-studio-glass-btn h-8 w-8 rounded-md disabled:opacity-30 flex items-center justify-center text-white"
           >
             <Undo2 className="w-3.5 h-3.5" />
           </button>
@@ -344,30 +357,30 @@ export function DesignPage({ onClose }: DesignPageProps) {
             disabled={future.length === 0}
             onClick={redo}
             title="Redo (Ctrl+Y)"
-            className="h-8 w-8 rounded-md bg-black border border-white/10 hover:border-white/30 disabled:opacity-30 flex items-center justify-center text-white"
+            className="nl-studio-glass-btn h-8 w-8 rounded-md disabled:opacity-30 flex items-center justify-center text-white"
           >
             <Redo2 className="w-3.5 h-3.5" />
           </button>
 
           <div className="h-4 w-px bg-white/10 mx-1 hidden md:block" />
 
-          <div className="hidden md:flex items-center bg-black border border-white/10 rounded-md h-8 px-1 gap-1">
+          <div className="nl-studio-glass-surface hidden md:flex items-center rounded-md h-8 px-1 gap-1">
             <button
               type="button"
               onClick={() => setZoom(zoom - 0.1)}
               title="Zoom Out"
-              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-300"
+              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-200"
             >
               <Minus className="w-3 h-3" />
             </button>
-            <span className="text-[11px] font-mono tabular-nums text-zinc-200 w-11 text-center">
+            <span className="text-[11px] font-mono tabular-nums text-zinc-100 w-11 text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom(zoom + 0.1)}
               title="Zoom In"
-              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-300"
+              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-200"
             >
               <Plus className="w-3 h-3" />
             </button>
@@ -375,19 +388,31 @@ export function DesignPage({ onClose }: DesignPageProps) {
               type="button"
               onClick={() => fitToScreen()}
               title="Fit to Screen"
-              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-300"
+              className="w-6 h-6 rounded hover:bg-white/10 flex items-center justify-center text-zinc-200"
             >
               <Maximize2 className="w-3 h-3" />
             </button>
           </div>
         </div>
 
-        {/* Zone 3: Projects + Export CTA */}
+        {/* Zone 3: History + Admin Archive + Projects + Export CTA */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="nl-studio-glass-btn h-8 px-2.5 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 whitespace-nowrap"
+            title="السجل"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">السجل</span>
+          </button>
+
+          <AdminArchiveDrawerButton toolScope="design" />
+
+          <button
+            type="button"
             onClick={() => setIsProjectsOpen(true)}
-            className="h-8 px-3 rounded-lg bg-black border border-white/15 hover:border-white/40 text-xs font-medium text-white flex items-center gap-1.5 whitespace-nowrap"
+            className="nl-studio-glass-btn h-8 px-3 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 whitespace-nowrap"
           >
             <FolderOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Projects</span>
@@ -396,7 +421,7 @@ export function DesignPage({ onClose }: DesignPageProps) {
           <button
             type="button"
             onClick={() => setIsExportOpen(true)}
-            className="h-8 px-3.5 rounded-lg bg-white text-black hover:bg-zinc-200 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            className="nl-studio-glass-btn-primary h-8 px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
@@ -485,7 +510,15 @@ export function DesignPage({ onClose }: DesignPageProps) {
           onClose={() => setIsPresentOpen(false)}
         />
       )}
-    </div>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        category="uploads"
+        tool="design"
+        title="سجل التصميم والوسائط"
+      />
+    </StudioGlassShell>
   );
 }
 

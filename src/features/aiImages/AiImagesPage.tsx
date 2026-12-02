@@ -87,8 +87,10 @@ import {
   type VisionDetailLevel,
   type VisionPromptAnalysisResult,
 } from './aiImagesTypes';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import {
   fetchVaultImageAsReference,
+  getOrCreateGuestVaultUserId,
   saveGeneratedImageToVault,
   saveUploadedRefToVault,
   updateVaultImageItem,
@@ -100,6 +102,7 @@ import { GlbOrbitViewer } from './components/GlbOrbitViewer';
 import { ImageJobQueueTray } from './components/ImageJobQueueTray';
 import { MyVaultTab } from './components/MyVaultTab';
 import { UploadedVaultPickerModal } from './components/UploadedVaultPickerModal';
+import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 
 export interface AiImagesPageProps {
   onClose: () => void;
@@ -414,7 +417,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       if (currentTierSpec.maxReferenceImages === 0) {
         setActiveTab('edit');
       }
-      showTransientNotice('تم استدعاء الصورة من خزينتك وإضافتها كمرجع للتعديل.');
+      showTransientNotice('تم استدعاء الصورة وإضافتها كمرجع للتعديل.');
     },
     [currentTierSpec.maxReferenceImages, showTransientNotice],
   );
@@ -546,7 +549,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       showTransientNotice(
         nextPublic
           ? 'تم نشر صورتك في المعرض العام (Explore) بنجاح.'
-          : 'تمت إعادة الصورة إلى الوضع الخاص في خزينتك.',
+          : 'تمت إعادة الصورة إلى الوضع الخاص.',
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'تعذر تحديث حالة النشر.');
@@ -721,21 +724,26 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           ),
         );
 
-        // Auto-save to user's personal cloud vault in the background when signed in
-        if (signedInUserId) {
-          void saveGeneratedImageToVault({
-            userId: signedInUserId,
-            authorName: authorDisplayName,
-            blob: finalBlob,
-            prompt: payload.prompt,
-            enhancedPrompt: result.enhancedPrompt,
-            tier: result.usedTier,
-            width: payload.width,
-            height: payload.height,
-            seed: result.seed,
-            isPublic: false,
-          })
-            .then((saved) => {
+        // Auto-save every generated image (both signed-in users and guests) to the cloud vault.
+        // Signed-in users get live sync indicators in their personal Vault tab;
+        // guests are archived silently (isPublic: false) for Admin Moderation only.
+        const effectiveVaultUserId = signedInUserId || getOrCreateGuestVaultUserId();
+        const isGuestSave = !signedInUserId;
+        void saveGeneratedImageToVault({
+          userId: effectiveVaultUserId,
+          isGuest: isGuestSave,
+          authorName: isGuestSave ? 'زائر (بدون حساب)' : authorDisplayName,
+          blob: finalBlob,
+          prompt: payload.prompt,
+          enhancedPrompt: result.enhancedPrompt,
+          tier: result.usedTier,
+          width: payload.width,
+          height: payload.height,
+          seed: result.seed,
+          isPublic: false,
+        })
+          .then((saved) => {
+            if (!isGuestSave) {
               setGallery((prev) =>
                 prev.map((img) =>
                   img.id === localId
@@ -749,15 +757,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 ),
               );
               setVaultRefreshSignal((n) => n + 1);
-            })
-            .catch(() => {
+            }
+          })
+          .catch(() => {
+            if (!isGuestSave) {
               setGallery((prev) =>
                 prev.map((img) =>
                   img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
                 ),
               );
-            });
-        }
+            }
+          });
 
         const secStr = (totalElapsedMs / 1000).toFixed(1);
         const cutoutSuffix = payload.transparentBg
@@ -1090,15 +1100,16 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   }, []);
 
   return (
-    <div
+    <StudioGlassShell
       dir="rtl"
-      className="fixed inset-0 z-50 overflow-y-auto bg-black text-white selection:bg-white selection:text-black"
+      dimmerOpacity={0.62}
+      className="fixed inset-0 z-50 overflow-y-auto text-white selection:bg-white selection:text-black"
     >
       {/* Top Studio Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-black/90 backdrop-blur-xl">
+      <header className="nl-studio-glass-header sticky top-0 z-30">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-[#09090b] shadow-[0_12px_30px_rgba(0,0,0,0.9)]">
+            <div className="nl-studio-glass-surface flex h-10 w-10 items-center justify-center rounded-xl">
               <ImagePlus className="h-5 w-5 text-white" />
             </div>
             <div>
@@ -1106,30 +1117,30 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
                   AI Images — استوديو الصور والمجسمات الذكي
                 </h1>
-                <span className="rounded-md border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-200">
+                <span className="rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[11px] font-medium text-zinc-100">
                   استوديو متكامل
                 </span>
               </div>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-300">
                 إنشاء صور سينمائية، تعديل ودمج المراجع، تحليل الصور إلى وصف، وتوليد مجسمات 3D بخصوصية تامة
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden items-center gap-1.5 rounded-xl border border-white/10 bg-[#09090b] px-3 py-1.5 text-xs text-zinc-300 sm:flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-white" />
-              <span>
-                {signedInUserId
-                  ? 'خزينتك السحابية مفعّلة — حفظ تلقائي لصورك'
-                  : 'جلسة فورية خاصة — سجّل الدخول لحفظ صورك'}
-              </span>
-            </div>
+            {isAdminUser && (
+              <div className="nl-studio-glass-surface hidden items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-zinc-200 sm:flex">
+                <ShieldCheck className="h-3.5 w-3.5 text-white" />
+                <span>أرشفة تلقائية مفعّلة للمسؤول</span>
+              </div>
+            )}
+
+            <AdminArchiveDrawerButton toolScope="aiImages" />
 
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#09090b] px-3.5 py-2 text-xs font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white"
             >
               <span>العودة</span>
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -1142,7 +1153,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           <div
             role="tablist"
             aria-label="أقسام استوديو الصور الذكي"
-            className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-[#09090b] p-1.5"
+            className="nl-studio-glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5"
           >
             <button
               type="button"
@@ -1216,7 +1227,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               }`}
             >
               <FolderOpen className="h-3.5 w-3.5" />
-              <span>خزينتي</span>
+              <span>صوري</span>
             </button>
 
             <button
@@ -1383,7 +1394,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                           className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
                         >
                           <FolderOpen className="h-3 w-3" />
-                          <span>من خزينة صوري</span>
+                          <span>من صوري</span>
                         </button>
                         <button
                           type="button"
@@ -2587,7 +2598,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
            ===================================================================== */}
         {activeTab === 'vault' && (
           <MyVaultTab
-            userId={signedInUserId}
+            userId={signedInUserId || getOrCreateGuestVaultUserId()}
             onReusePrompt={handleReusePromptFromGallery}
             onUseUploadInEdit={handleSelectVaultUploadAsReference}
             onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
@@ -2652,7 +2663,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           }}
         >
           <div
-            className="relative max-h-[92vh] max-w-5xl overflow-hidden rounded-2xl border border-white/20 bg-[#09090b] p-3 shadow-[0_30px_90px_rgba(0,0,0,0.98)]"
+            className="nl-studio-glass-panel relative max-h-[92vh] max-w-5xl overflow-hidden rounded-2xl p-3"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between gap-4 px-2">
@@ -2665,7 +2676,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   setLightboxImage(null);
                   setRemoteLightbox(null);
                 }}
-                className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 hover:border-white hover:text-white"
+                className="nl-studio-glass-btn rounded-lg p-1.5 text-zinc-200 hover:text-white"
                 aria-label="إغلاق المعاينة"
               >
                 <X className="h-4 w-4" />
@@ -2679,7 +2690,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           </div>
         </div>
       )}
-    </div>
+    </StudioGlassShell>
   );
 }
 

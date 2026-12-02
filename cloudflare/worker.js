@@ -411,6 +411,84 @@ export default {
         }
         return await handleStudioLiveToken(request, env, reqUrl);
       }
+      if (path === "/poetry/admin/automation/status") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePoetryAutomationStatus(request, env);
+      }
+      if (path === "/poetry/admin/automation/config") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePoetryAutomationConfig(request, env);
+      }
+      if (path === "/poetry/admin/automation/step") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePoetryAutomationStepRoute(request, reqUrl, env, ctx);
+      }
+      if (path === "/studio/vault/record") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultRecord(request, env, ctx);
+      }
+      if (path === "/studio/vault/history") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultHistory(request, env);
+      }
+      if (path === "/studio/vault/item") {
+        if (request.method !== "DELETE") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultSoftDelete(request, env, ctx);
+      }
+      if (path === "/studio/vault/claim-guest") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultClaimGuest(request, env, ctx);
+      }
+      if (path === "/studio/vault/file") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultFile(request, env, ctx);
+      }
+      if (path === "/studio/vault/admin/all") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultAdminAll(request, env);
+      }
+      if (path === "/studio/vault/admin/users") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultAdminUsers(request, env);
+      }
+      if (path === "/studio/vault/admin/restore") {
+        if (request.method !== "PATCH") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultAdminRestore(request, env, ctx);
+      }
+      if (path === "/studio/vault/admin/purge") {
+        if (request.method !== "DELETE") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleUniversalVaultAdminPurge(request, env, ctx);
+      }
+      if (path === "/studio/bg-re/cloud") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioBgReCloud(request, env, ctx);
+      }
       if (path === "/studio/live/ws") {
         return await handleStudioLiveWsRelay(request, env, ctx);
       }
@@ -421,6 +499,19 @@ export default {
       return await handleExtract(request, reqUrl, workerOrigin);
     } catch (err) {
       return jsonResponse({ error: "worker_failed", detail: String((err && err.message) || err) }, 502);
+    }
+  },
+  async scheduled(_event, env, ctx) {
+    const defaultOrigin =
+      (env && typeof env.WORKER_PUBLIC_ORIGIN === "string" && env.WORKER_PUBLIC_ORIGIN.trim()) ||
+      "https://broad-block-7bd7.noureddinelmobaraki.workers.dev";
+    const task = runPoetryAutomationStep(env, defaultOrigin, ctx, { forceSingleStep: false }).catch(
+      () => null,
+    );
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(task);
+    } else {
+      await task;
     }
   },
 };
@@ -3950,6 +4041,7 @@ async function readFromHfArchive(
   rangeHeader = null,
   timeoutMs = 2500,
   datasetOverride = null,
+  noCache = false,
 ) {
   try {
     const encodedPath = encodeHfRepoPath(pathInRepo);
@@ -3958,11 +4050,15 @@ async function readFromHfArchive(
       datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
         ? datasetOverride
         : getHfArchiveDataset(env);
-    const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}`;
+    const cacheBust = noCache ? `?_nc=${Date.now()}` : "";
+    const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}${cacheBust}`;
     const headers = {
       "User-Agent": WIKI_UA,
       Accept: asBinary ? "audio/wav, application/octet-stream, */*" : "application/json",
     };
+    if (noCache) {
+      headers["Cache-Control"] = "no-cache, no-store";
+    }
     const token = getHfReadToken(env);
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
@@ -3971,7 +4067,11 @@ async function readFromHfArchive(
       headers["Range"] = rangeHeader;
     }
 
-    const res = await fetchWithTimeout(url, { method: "GET", headers, redirect: "follow" }, timeoutMs);
+    const fetchOpts = { method: "GET", headers, redirect: "follow" };
+    if (noCache) {
+      fetchOpts.cf = { cacheTtl: 0, cacheEverything: false };
+    }
+    const res = await fetchWithTimeout(url, fetchOpts, timeoutMs);
     if (res.status === 404 || (!res.ok && res.status !== 206)) {
       try { await res.body?.cancel(); } catch {}
       return null;
@@ -15896,10 +15996,8 @@ function resolveVaultRepoPath(userKey, scope, chatId) {
 
 async function handleStudioVaultChat(request, env, ctx) {
   const rawUserId = request.headers.get("X-NL-User-Id") || "";
-  const userKey = await deriveSafeVaultUserKey(rawUserId);
-  if (!userKey) {
-    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
-  }
+  const { userKey, isGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
 
   const dataset = getHfUserVaultDataset(env);
   const hasWriteToken = Boolean(getHfWriteToken(env));
@@ -15911,11 +16009,27 @@ async function handleStudioVaultChat(request, env, ctx) {
     if (!VAULT_ALLOWED_SCOPES.has(scope)) {
       return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
     }
-    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
-    if (!repoPath) {
+    const canonicalPath =
+      scope === "index"
+        ? `user_vault/${userKey}/chat/index.json`
+        : scope === "chat"
+          ? VAULT_SAFE_CHAT_ID_RE.test(chatId)
+            ? `user_vault/${userKey}/chat/${chatId}.json`
+            : null
+          : resolveVaultRepoPath(userKey, scope, chatId);
+    if (!canonicalPath) {
       return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
     }
-    const data = await readFromHfArchive(repoPath, env, false, null, 4500, dataset);
+    let data = await readFromHfArchive(canonicalPath, env, false, null, 4500, dataset);
+    if (data === null && (scope === "index" || scope === "chat")) {
+      const legacyPath = resolveVaultRepoPath(userKey, scope, chatId);
+      if (legacyPath && legacyPath !== canonicalPath) {
+        data = await readFromHfArchive(legacyPath, env, false, null, 4500, dataset);
+      }
+    }
+    if (scope === "index" && Array.isArray(data)) {
+      data = data.filter((entry) => entry && entry.deletedByUser !== true);
+    }
     return jsonResponse(
       {
         ok: true,
@@ -15945,8 +16059,15 @@ async function handleStudioVaultChat(request, env, ctx) {
     if (!VAULT_ALLOWED_SCOPES.has(scope)) {
       return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
     }
-    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
-    if (!repoPath) {
+    const canonicalPath =
+      scope === "index"
+        ? `user_vault/${userKey}/chat/index.json`
+        : scope === "chat"
+          ? VAULT_SAFE_CHAT_ID_RE.test(chatId)
+            ? `user_vault/${userKey}/chat/${chatId}.json`
+            : null
+          : resolveVaultRepoPath(userKey, scope, chatId);
+    if (!canonicalPath) {
       return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
     }
 
@@ -15955,30 +16076,101 @@ async function handleStudioVaultChat(request, env, ctx) {
     }
 
     const encoder = new TextEncoder();
+    const now = Date.now();
+    const authorName =
+      String(body?.authorName || request.headers.get("X-NL-Author-Name") || "").trim().slice(0, 80) ||
+      (isGuest ? "زائر بدون حساب" : "مستخدم NL");
+    const authorEmail = String(body?.authorEmail || "").trim().slice(0, 120);
+
     const filesToCommit = [
       {
-        path: repoPath,
+        path: canonicalPath,
         bytes: encoder.encode(JSON.stringify(body.data ?? null)),
         isBinary: false,
       },
     ];
 
-    if (scope === "chat" && Array.isArray(body.index)) {
-      filesToCommit.push({
-        path: `user_vault/${userKey}/chats/index.json`,
-        bytes: encoder.encode(JSON.stringify(body.index.slice(0, 120))),
-        isBinary: false,
-      });
-    }
+    const persistTask = async () => {
+      if (scope === "chat" && chatId) {
+        const indexPath = `user_vault/${userKey}/chat/index.json`;
+        const existingIdx = await readUniversalCategoryIndex(userKey, "chat", env, dataset, true);
+        const conv = body.data && typeof body.data === "object" ? body.data : {};
+        const title = String(conv.title || "محادثة جديدة").trim().slice(0, 160);
+        const msgCount = Array.isArray(conv.messages) ? conv.messages.length : Number(conv.messageCount) || 0;
+        const lastMsg = Array.isArray(conv.messages) && conv.messages.length > 0
+          ? String(conv.messages[conv.messages.length - 1]?.content || "").slice(0, 220)
+          : "";
+        const prevEntry = existingIdx.find((i) => i.id === chatId);
+        const universalRecord = sanitizeUniversalVaultRecord({
+          id: chatId,
+          userKey,
+          isGuest,
+          authorName,
+          authorEmail,
+          category: "chat",
+          tool: "chat",
+          title,
+          summary: lastMsg || `${msgCount} رسالة`,
+          payload: {
+            model: String(conv.modelId || "auto"),
+            messageCount: msgCount,
+          },
+          filePath: canonicalPath,
+          mimeType: "application/json",
+          fileSizeBytes: filesToCommit[0].bytes.byteLength,
+          createdAt: prevEntry?.createdAt || Number(conv.createdAt) || now,
+          updatedAt: Number(conv.updatedAt) || now,
+          deletedByUser: false,
+          deletedAt: null,
+        });
+        // Preserve soft-deleted entries in chat/index.json while updating active entries
+        const deletedPreserved = existingIdx.filter((i) => i.deletedByUser === true && i.id !== chatId);
+        const activeList = Array.isArray(body.index)
+          ? body.index.slice(0, 120).map((item) => {
+              if (item && item.id === chatId && universalRecord) return { ...item, ...universalRecord };
+              const prev = existingIdx.find((p) => p.id === item?.id);
+              return {
+                ...(prev || {}),
+                ...(item || {}),
+                userKey,
+                isGuest,
+                category: "chat",
+                tool: "chat",
+                filePath: `user_vault/${userKey}/chat/${item?.id}.json`,
+                deletedByUser: false,
+              };
+            })
+          : universalRecord
+            ? [universalRecord, ...existingIdx.filter((i) => i.id !== chatId && i.deletedByUser !== true)]
+            : existingIdx;
+        const mergedIndex = [...activeList, ...deletedPreserved].slice(0, 200);
+        filesToCommit.push({
+          path: indexPath,
+          bytes: encoder.encode(JSON.stringify(mergedIndex)),
+          isBinary: false,
+        });
+        if (universalRecord) {
+          await appendUniversalMasterUpdates(
+            filesToCommit,
+            {
+              record: universalRecord,
+              userId: isGuest ? "" : rawUserId,
+              displayName: authorName,
+              email: authorEmail,
+            },
+            env,
+            dataset,
+          );
+        }
+      }
+      await commitFilesToHfArchive(filesToCommit, `Sync vault ${scope} (${userKey.slice(0, 10)})`, env, dataset);
+    };
 
-    const summary = `Sync vault ${scope} (${userKey.slice(0, 10)})`;
-    const commitTask = commitFilesToHfArchive(filesToCommit, summary, env, dataset).catch(() => ({
-      ok: false,
-    }));
+    const run = persistTask().catch(() => ({ ok: false }));
     if (ctx && typeof ctx.waitUntil === "function") {
-      ctx.waitUntil(commitTask);
+      ctx.waitUntil(run);
     } else {
-      await commitTask;
+      await run;
     }
 
     return jsonResponse({ ok: true, queued: true, scope, cloudConfigured: true }, 200, 0);
@@ -15990,34 +16182,33 @@ async function handleStudioVaultChat(request, env, ctx) {
     if (scope !== "chat" && scope !== "memory" && scope !== "skills") {
       return jsonResponse({ ok: false, error: "invalid_scope" }, 400, 0);
     }
-    const repoPath = resolveVaultRepoPath(userKey, scope, chatId);
-    if (!repoPath) {
+    if (scope === "chat" && !VAULT_SAFE_CHAT_ID_RE.test(chatId)) {
       return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
     }
     if (!hasWriteToken) {
       return jsonResponse({ ok: true, skipped: true, cloudConfigured: false }, 200, 0);
     }
 
-    const extraFiles = [];
-    try {
-      const rawText = await request.text();
-      if (rawText && rawText.length <= 256 * 1024) {
-        const parsed = JSON.parse(rawText);
-        if (scope === "chat" && Array.isArray(parsed?.index)) {
-          extraFiles.push({
-            path: `user_vault/${userKey}/chats/index.json`,
-            bytes: new TextEncoder().encode(JSON.stringify(parsed.index.slice(0, 120))),
-          });
-        }
-      }
-    } catch {
-      // Optional body ignored on DELETE
+    // Regular users & guests perform SOFT DELETE ONLY — never delete files from Hugging Face
+    if (scope === "chat" && !adminAuthorized) {
+      const softRes = await performUniversalSoftDelete(
+        { userKey, category: "chat", id: chatId, deletedByKey: userKey },
+        env,
+        dataset,
+      );
+      return jsonResponse({ ok: true, softDeleted: true, found: softRes.found, scope }, 200, 0);
     }
 
-    const summary = `Delete vault ${scope} (${userKey.slice(0, 10)})`;
-    const delTask = deleteFilesFromHfDataset([repoPath], summary, env, dataset, extraFiles).catch(
-      () => ({ ok: false }),
-    );
+    const repoPath =
+      scope === "chat"
+        ? `user_vault/${userKey}/chat/${chatId}.json`
+        : resolveVaultRepoPath(userKey, scope, chatId);
+    if (!repoPath) {
+      return jsonResponse({ ok: false, error: "invalid_chat_id" }, 400, 0);
+    }
+
+    const summary = `Admin delete vault ${scope} (${userKey.slice(0, 10)})`;
+    const delTask = deleteFilesFromHfDataset([repoPath], summary, env, dataset, []).catch(() => ({ ok: false }));
     if (ctx && typeof ctx.waitUntil === "function") {
       ctx.waitUntil(delTask);
     } else {
@@ -18566,12 +18757,35 @@ async function handleStudioLiveWsRelay(request, env, ctx) {
 
 const STUDIO_IMAGES_MASTER_INDEX_PATH = "studio_gallery/master_index.json";
 const STUDIO_IMAGE_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+const STUDIO_USER_KEY_RE = /^(u|g)_[a-f0-9]{32}$/;
 const STUDIO_IMAGE_SAFE_FILE_PATH_RE =
-  /^user_vault\/u_[a-f0-9]{32}\/(images|uploads)\/[a-zA-Z0-9_-]{4,80}\.(webp|png|jpg|jpeg)$/;
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|uploads)\/[a-zA-Z0-9_-]{4,80}\.(webp|png|jpg|jpeg)$/;
 const STUDIO_IMAGE_MAX_BINARY_BYTES = 6 * 1024 * 1024;
 const STUDIO_USER_IMAGES_MAX = 150;
 const STUDIO_USER_UPLOADS_MAX = 60;
 const STUDIO_MASTER_IMAGES_MAX = 1500;
+
+async function deriveSafeVaultUserKeyOrGuest(rawUserId, request) {
+  const clean = String(rawUserId || "").trim();
+  const isExplicitGuest = clean.startsWith("guest_");
+  if (clean && !isExplicitGuest) {
+    const uKey = await deriveSafeVaultUserKey(clean);
+    if (uKey) return { userKey: uKey, isGuest: false };
+  }
+  const ip =
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For") ||
+    "anon";
+  const seed = isExplicitGuest ? clean : `guest_ip:${ip}`;
+  const hashBuf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`nl-guest-vault::${seed}`),
+  );
+  const hex = Array.from(new Uint8Array(hashBuf), (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 32);
+  return { userKey: `g_${hex}`, isGuest: true };
+}
 
 function generateSafeStudioId(prefix) {
   const bytes = new Uint8Array(6);
@@ -18591,13 +18805,17 @@ function sanitizeStudioImageRecord(raw) {
   const id = String(raw.id || "").trim();
   const userKey = String(raw.userKey || "").trim();
   const imagePath = String(raw.imagePath || "").trim();
-  if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !/^u_[a-f0-9]{32}$/.test(userKey)) return null;
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !STUDIO_USER_KEY_RE.test(userKey)) return null;
   if (!STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(imagePath)) return null;
+  const isGuest = Boolean(raw.isGuest || userKey.startsWith("g_"));
 
   return {
     id,
     userKey,
-    authorName: String(raw.authorName || "مبدع NL").trim().slice(0, 64) || "مبدع NL",
+    isGuest,
+    authorName:
+      String(raw.authorName || (isGuest ? "زائر (بدون حساب)" : "مبدع NL")).trim().slice(0, 64) ||
+      (isGuest ? "زائر (بدون حساب)" : "مبدع NL"),
     prompt: String(raw.prompt || "").trim().slice(0, 2000),
     enhancedPrompt: String(raw.enhancedPrompt || "").trim().slice(0, 2000),
     tier: String(raw.tier || "nextgen_ultra").trim().slice(0, 48),
@@ -18610,26 +18828,31 @@ function sanitizeStudioImageRecord(raw) {
     starsCount: Math.max(0, Math.floor(Number(raw.starsCount) || 0)),
     avgRating: Math.max(0, Math.min(5, Number(raw.avgRating) || 0)),
     featured: Boolean(raw.featured),
+    deletedByUser: Boolean(raw.deletedByUser),
+    deletedAt: Number.isFinite(Number(raw.deletedAt)) ? Number(raw.deletedAt) : null,
+    deletedByKey: typeof raw.deletedByKey === "string" ? raw.deletedByKey.slice(0, 64) : undefined,
   };
 }
 
 function sanitizeStudioUploadRecord(raw) {
   if (!raw || typeof raw !== "object") return null;
   const id = String(raw.id || "").trim();
-  const path = String(raw.path || "").trim();
+  const path = String(raw.path || raw.filePath || "").trim();
   if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(path)) return null;
   return {
     id,
-    name: String(raw.name || "reference.webp").trim().slice(0, 120) || "reference.webp",
+    name: String(raw.name || raw.title || "reference.webp").trim().slice(0, 120) || "reference.webp",
     path,
     width: Math.max(64, Math.min(4096, Math.round(Number(raw.width) || 1024))),
     height: Math.max(64, Math.min(4096, Math.round(Number(raw.height) || 1024))),
     createdAt: Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now(),
+    deletedByUser: Boolean(raw.deletedByUser),
+    deletedAt: Number.isFinite(Number(raw.deletedAt)) ? Number(raw.deletedAt) : null,
   };
 }
 
-async function readStudioImagesListFromHf(repoPath, env, dataset) {
-  const data = await readFromHfArchive(repoPath, env, false, null, 5500, dataset);
+async function readStudioImagesListFromHf(repoPath, env, dataset, noCache = false) {
+  const data = await readFromHfArchive(repoPath, env, false, null, 5500, dataset, noCache);
   const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
   const out = [];
   for (const item of rawList) {
@@ -18702,12 +18925,9 @@ async function extractBinaryImageFromRequest(request) {
   return { bytes, fields: body || {} };
 }
 
-async function handleStudioImagesSave(request, env, ctx) {
+async function handleStudioImagesSave(request, env, _ctx) {
   const rawUserId = request.headers.get("X-NL-User-Id") || "";
-  const userKey = await deriveSafeVaultUserKey(rawUserId);
-  if (!userKey) {
-    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
-  }
+  const { userKey, isGuest: derivedGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
   if (!getHfWriteToken(env)) {
     return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
   }
@@ -18731,12 +18951,17 @@ async function handleStudioImagesSave(request, env, ctx) {
   const ext = getExtensionForImageMime(mimeType);
   const id = generateSafeStudioId("img");
   const imagePath = `user_vault/${userKey}/images/${id}.${ext}`;
-  const isPublicFlag = fields.isPublic === true || fields.isPublic === "true";
+  const isGuestFlag = derivedGuest || fields.isGuest === true || fields.isGuest === "true";
+  const isPublicFlag = isGuestFlag
+    ? false
+    : fields.isPublic === true || fields.isPublic === "true";
+  const defaultAuthor = isGuestFlag ? "زائر (بدون حساب)" : "مبدع NL";
 
   const record = sanitizeStudioImageRecord({
     id,
     userKey,
-    authorName: String(fields.authorName || "مبدع NL").trim().slice(0, 64) || "مبدع NL",
+    isGuest: isGuestFlag,
+    authorName: String(fields.authorName || defaultAuthor).trim().slice(0, 64) || defaultAuthor,
     prompt: String(fields.prompt || "").trim().slice(0, 2000),
     enhancedPrompt: String(fields.enhancedPrompt || "").trim().slice(0, 2000),
     tier: String(fields.tier || "nextgen_ultra").trim().slice(0, 48),
@@ -18761,8 +18986,8 @@ async function handleStudioImagesSave(request, env, ctx) {
 
   const persistTask = async () => {
     const [existingUserList, existingMasterList] = await Promise.all([
-      readStudioImagesListFromHf(userIndexPath, env, dataset),
-      readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset),
+      readStudioImagesListFromHf(userIndexPath, env, dataset, true),
+      readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset, true),
     ]);
 
     const nextUserList = [record, ...existingUserList.filter((i) => i.id !== record.id)].slice(
@@ -18775,36 +19000,87 @@ async function handleStudioImagesSave(request, env, ctx) {
     );
 
     const enc = new TextEncoder();
-    await commitFilesToHfArchive(
-      [
-        { path: imagePath, bytes, isBinary: true },
-        { path: userIndexPath, bytes: enc.encode(JSON.stringify(nextUserList)), isBinary: false },
+    const filesToCommit = [
+      { path: imagePath, bytes, isBinary: true },
+      { path: userIndexPath, bytes: enc.encode(JSON.stringify(nextUserList)), isBinary: false },
+      {
+        path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+        bytes: enc.encode(JSON.stringify(nextMasterList)),
+        isBinary: false,
+      },
+    ];
+
+    const universalMirror = sanitizeUniversalVaultRecord({
+      id: record.id,
+      userKey,
+      isGuest: isGuestFlag,
+      authorName: record.authorName,
+      authorEmail: String(fields.authorEmail || "").trim().slice(0, 120),
+      category: "images",
+      tool: "aiImages",
+      title: record.prompt.slice(0, 120),
+      summary: `${record.width}×${record.height} · ${record.tier}`,
+      payload: {
+        prompt: record.prompt,
+        enhancedPrompt: record.enhancedPrompt,
+        tier: record.tier,
+        width: record.width,
+        height: record.height,
+        seed: record.seed,
+        isPublic: record.isPublic,
+      },
+      filePath: imagePath,
+      mimeType,
+      fileSizeBytes: bytes.byteLength,
+      createdAt: record.createdAt,
+      updatedAt: record.createdAt,
+      deletedByUser: false,
+      deletedAt: null,
+    });
+    if (universalMirror) {
+      await appendUniversalMasterUpdates(
+        filesToCommit,
         {
-          path: STUDIO_IMAGES_MASTER_INDEX_PATH,
-          bytes: enc.encode(JSON.stringify(nextMasterList)),
-          isBinary: false,
+          record: universalMirror,
+          userId: isGuestFlag ? "" : rawUserId,
+          displayName: record.authorName,
+          email: String(fields.authorEmail || "").trim().slice(0, 120),
         },
-      ],
-      `NL Studio image save (${record.id})`,
+        env,
+        dataset,
+      );
+    }
+
+    const commitRes = await commitFilesToHfArchive(
+      filesToCommit,
+      `NL Studio image save (${record.id}${isGuestFlag ? " guest" : ""})`,
       env,
       dataset,
     );
+    if (!commitRes || commitRes.ok === false) {
+      throw new Error(commitRes?.error || "hf_commit_failed");
+    }
 
+    await warmUniversalVaultEdgeCache(workerOrigin, imagePath, bytes, mimeType);
     if (record.isPublic) {
       await purgeStudioExploreEdgeCache(workerOrigin);
     }
   };
 
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(persistTask());
-  } else {
+  try {
     await persistTask();
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: "vault_persist_failed", detail: String((err && err.message) || err) },
+      502,
+      0,
+    );
   }
 
   return jsonResponse(
     {
       ok: true,
-      queued: true,
+      queued: false,
       item: {
         ...record,
         imageUrl: `${workerOrigin}/studio/images/file?path=${encodeURIComponent(record.imagePath)}`,
@@ -18817,10 +19093,7 @@ async function handleStudioImagesSave(request, env, ctx) {
 
 async function handleStudioImagesMine(request, env) {
   const rawUserId = request.headers.get("X-NL-User-Id") || "";
-  const userKey = await deriveSafeVaultUserKey(rawUserId);
-  if (!userKey) {
-    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
-  }
+  const { userKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
 
   const dataset = getHfUserVaultDataset(env);
   const workerOrigin = new URL(request.url).origin;
@@ -18830,10 +19103,15 @@ async function handleStudioImagesMine(request, env) {
     readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset),
   ]);
 
-  // Merge latest rating/featured/moderation state from master index
+  // Merge latest rating/featured/moderation state from master index and hide soft-deleted items
   const masterById = new Map(masterItems.map((m) => [m.id, m]));
   const merged = userItems
-    .filter((item) => masterItems.length === 0 || masterById.has(item.id))
+    .filter((item) => {
+      if (item.deletedByUser === true) return false;
+      const m = masterById.get(item.id);
+      if (m && m.deletedByUser === true) return false;
+      return masterItems.length === 0 || masterById.has(item.id);
+    })
     .map((item) => {
       const m = masterById.get(item.id);
       if (!m) return item;
@@ -18883,7 +19161,12 @@ async function handleStudioImagesPatchItem(request, env, ctx) {
 
   const dataset = getHfUserVaultDataset(env);
   const workerOrigin = new URL(request.url).origin;
-  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const masterList = await readStudioImagesListFromHf(
+    STUDIO_IMAGES_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
   const idx = masterList.findIndex((i) => i.id === itemId);
   if (idx === -1) {
     return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
@@ -18916,7 +19199,7 @@ async function handleStudioImagesPatchItem(request, env, ctx) {
 
   const ownerIndexPath = `user_vault/${existing.userKey}/images/index.json`;
   const persistPatch = async () => {
-    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset);
+    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset, true);
     const nextOwnerList = ownerList.map((item) => (item.id === itemId ? updated : item));
     const enc = new TextEncoder();
     await commitFilesToHfArchive(
@@ -18939,11 +19222,7 @@ async function handleStudioImagesPatchItem(request, env, ctx) {
     await purgeStudioExploreEdgeCache(workerOrigin);
   };
 
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(persistPatch());
-  } else {
-    await persistPatch();
-  }
+  await persistPatch();
 
   return jsonResponse(
     {
@@ -18958,14 +19237,11 @@ async function handleStudioImagesPatchItem(request, env, ctx) {
   );
 }
 
-async function handleStudioImagesDeleteItem(request, env, ctx) {
+async function handleStudioImagesDeleteItem(request, env, _ctx) {
   const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
   const rawUserId = request.headers.get("X-NL-User-Id") || "";
-  const callerUserKey = await deriveSafeVaultUserKey(rawUserId);
+  const { userKey: callerUserKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
 
-  if (!adminAuthorized && !callerUserKey) {
-    return jsonResponse({ ok: false, error: "unauthorized" }, 401, 0);
-  }
   if (!getHfWriteToken(env)) {
     return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
   }
@@ -18978,7 +19254,12 @@ async function handleStudioImagesDeleteItem(request, env, ctx) {
 
   const dataset = getHfUserVaultDataset(env);
   const workerOrigin = url.origin;
-  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const masterList = await readStudioImagesListFromHf(
+    STUDIO_IMAGES_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
   const target = masterList.find((i) => i.id === itemId);
 
   if (!target) {
@@ -18991,46 +19272,87 @@ async function handleStudioImagesDeleteItem(request, env, ctx) {
   const ownerIndexPath = `user_vault/${target.userKey}/images/index.json`;
   const starsPath = `studio_gallery/stars/${itemId}.json`;
 
-  const persistDelete = async () => {
-    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset);
-    const nextMasterList = masterList.filter((i) => i.id !== itemId);
-    const nextOwnerList = ownerList.filter((i) => i.id !== itemId);
+  // Regular users & guests ONLY soft-delete — file remains permanently preserved in Hugging Face for Admin
+  if (!adminAuthorized) {
+    const deletedAt = Date.now();
+    const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset, true);
+    const markSoftDeleted = (item) =>
+      item.id === itemId
+        ? { ...item, deletedByUser: true, deletedAt, deletedByKey: callerUserKey, isPublic: false }
+        : item;
+    const nextMasterList = masterList.map(markSoftDeleted);
+    const nextOwnerList = ownerList.map(markSoftDeleted);
+    const activityList = await readUniversalMasterActivity(env, dataset, true);
+    const nextActivity = activityList.map((a) =>
+      a.id === itemId && a.userKey === target.userKey
+        ? { ...a, deletedByUser: true, deletedAt, deletedByKey: callerUserKey }
+        : a,
+    );
     const enc = new TextEncoder();
-
-    await deleteFilesFromHfDataset(
-      [target.imagePath, starsPath],
-      `NL Studio image delete (${itemId})`,
-      env,
-      dataset,
+    await commitFilesToHfArchive(
       [
         {
           path: STUDIO_IMAGES_MASTER_INDEX_PATH,
           bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
         },
         {
           path: ownerIndexPath,
           bytes: enc.encode(JSON.stringify(nextOwnerList)),
+          isBinary: false,
+        },
+        {
+          path: UNIVERSAL_MASTER_ACTIVITY_PATH,
+          bytes: enc.encode(JSON.stringify(nextActivity)),
+          isBinary: false,
         },
       ],
+      `NL Studio image soft-delete (${itemId})`,
+      env,
+      dataset,
     );
     await purgeStudioExploreEdgeCache(workerOrigin);
-  };
-
-  if (ctx && typeof ctx.waitUntil === "function") {
-    ctx.waitUntil(persistDelete());
-  } else {
-    await persistDelete();
+    return jsonResponse({ ok: true, deletedId: itemId, softDeleted: true }, 200, 0);
   }
 
-  return jsonResponse({ ok: true, deletedId: itemId }, 200, 0);
+  // Admin permanent hard-delete from Hugging Face
+  const ownerList = await readStudioImagesListFromHf(ownerIndexPath, env, dataset, true);
+  const activityList = await readUniversalMasterActivity(env, dataset, true);
+  const nextMasterList = masterList.filter((i) => i.id !== itemId);
+  const nextOwnerList = ownerList.filter((i) => i.id !== itemId);
+  const nextActivity = activityList.filter((a) => !(a.id === itemId && a.userKey === target.userKey));
+  const enc = new TextEncoder();
+
+  await deleteFilesFromHfDataset(
+    [target.imagePath, starsPath],
+    `NL Studio admin hard-delete (${itemId})`,
+    env,
+    dataset,
+    [
+      {
+        path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+        bytes: enc.encode(JSON.stringify(nextMasterList)),
+      },
+      {
+        path: ownerIndexPath,
+        bytes: enc.encode(JSON.stringify(nextOwnerList)),
+      },
+      {
+        path: UNIVERSAL_MASTER_ACTIVITY_PATH,
+        bytes: enc.encode(JSON.stringify(nextActivity)),
+      },
+    ],
+  );
+  await purgeStudioExploreEdgeCache(workerOrigin);
+  await purgeUniversalVaultFileEdgeCache(workerOrigin, target.imagePath);
+
+  return jsonResponse({ ok: true, deletedId: itemId, purged: true }, 200, 0);
 }
 
 async function handleStudioImagesUploads(request, env, ctx) {
   const rawUserId = request.headers.get("X-NL-User-Id") || "";
-  const userKey = await deriveSafeVaultUserKey(rawUserId);
-  if (!userKey) {
-    return jsonResponse({ ok: false, error: "unauthorized_user_id" }, 401, 0);
-  }
+  const { userKey, isGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
 
   const dataset = getHfUserVaultDataset(env);
   const url = new URL(request.url);
@@ -19039,7 +19361,8 @@ async function handleStudioImagesUploads(request, env, ctx) {
 
   if (request.method === "GET") {
     const items = await readStudioUploadsListFromHf(uploadsIndexPath, env, dataset);
-    return jsonResponse({ ok: true, items: attachStudioUploadUrls(items, workerOrigin) }, 200, 0);
+    const activeItems = items.filter((item) => item.deletedByUser !== true);
+    return jsonResponse({ ok: true, items: attachStudioUploadUrls(activeItems, workerOrigin) }, 200, 0);
   }
 
   if (!getHfWriteToken(env)) {
@@ -19081,15 +19404,38 @@ async function handleStudioImagesUploads(request, env, ctx) {
         STUDIO_USER_UPLOADS_MAX,
       );
       const enc = new TextEncoder();
-      await commitFilesToHfArchive(
-        [
-          { path: uploadPath, bytes, isBinary: true },
-          { path: uploadsIndexPath, bytes: enc.encode(JSON.stringify(nextList)), isBinary: false },
-        ],
-        `NL Studio upload save (${id})`,
-        env,
-        dataset,
-      );
+      const filesToCommit = [
+        { path: uploadPath, bytes, isBinary: true },
+        { path: uploadsIndexPath, bytes: enc.encode(JSON.stringify(nextList)), isBinary: false },
+      ];
+      const universalMirror = sanitizeUniversalVaultRecord({
+        id,
+        userKey,
+        isGuest,
+        authorName: isGuest ? "زائر بدون حساب" : "مستخدم NL",
+        category: "uploads",
+        tool: "aiImages",
+        title: record.name,
+        summary: `${record.width}×${record.height}`,
+        payload: { width: record.width, height: record.height },
+        filePath: uploadPath,
+        mimeType,
+        fileSizeBytes: bytes.byteLength,
+        createdAt: record.createdAt,
+        updatedAt: record.createdAt,
+        deletedByUser: false,
+        deletedAt: null,
+      });
+      if (universalMirror) {
+        await appendUniversalMasterUpdates(
+          filesToCommit,
+          { record: universalMirror, userId: isGuest ? "" : rawUserId, displayName: universalMirror.authorName },
+          env,
+          dataset,
+        );
+      }
+      await commitFilesToHfArchive(filesToCommit, `NL Studio upload save (${id})`, env, dataset);
+      await warmUniversalVaultEdgeCache(workerOrigin, uploadPath, bytes, mimeType);
     };
 
     if (ctx && typeof ctx.waitUntil === "function") {
@@ -19122,11 +19468,35 @@ async function handleStudioImagesUploads(request, env, ctx) {
       return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
     }
 
+    if (!adminAuthorized) {
+      const deletedAt = Date.now();
+      const nextList = existing.map((i) =>
+        i.id === uploadId ? { ...i, deletedByUser: true, deletedAt, deletedByKey: userKey } : i,
+      );
+      const activityList = await readUniversalMasterActivity(env, dataset, true);
+      const nextActivity = activityList.map((a) =>
+        a.id === uploadId && a.userKey === userKey
+          ? { ...a, deletedByUser: true, deletedAt, deletedByKey: userKey }
+          : a,
+      );
+      const enc = new TextEncoder();
+      await commitFilesToHfArchive(
+        [
+          { path: uploadsIndexPath, bytes: enc.encode(JSON.stringify(nextList)), isBinary: false },
+          { path: UNIVERSAL_MASTER_ACTIVITY_PATH, bytes: enc.encode(JSON.stringify(nextActivity)), isBinary: false },
+        ],
+        `NL Studio upload soft-delete (${uploadId})`,
+        env,
+        dataset,
+      );
+      return jsonResponse({ ok: true, deletedId: uploadId, softDeleted: true }, 200, 0);
+    }
+
     const nextList = existing.filter((i) => i.id !== uploadId);
     const persistDel = async () => {
       await deleteFilesFromHfDataset(
         [target.path],
-        `NL Studio upload delete (${uploadId})`,
+        `NL Studio admin upload delete (${uploadId})`,
         env,
         dataset,
         [
@@ -19136,6 +19506,7 @@ async function handleStudioImagesUploads(request, env, ctx) {
           },
         ],
       );
+      await purgeUniversalVaultFileEdgeCache(workerOrigin, target.path);
     };
 
     if (ctx && typeof ctx.waitUntil === "function") {
@@ -19144,7 +19515,7 @@ async function handleStudioImagesUploads(request, env, ctx) {
       await persistDel();
     }
 
-    return jsonResponse({ ok: true, deletedId: uploadId }, 200, 0);
+    return jsonResponse({ ok: true, deletedId: uploadId, purged: true }, 200, 0);
   }
 
   return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -19168,7 +19539,7 @@ async function handleStudioImagesExplore(request, env, ctx) {
 
   const dataset = getHfUserVaultDataset(env);
   const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
-  const publicItems = masterList.filter((item) => item.isPublic === true);
+  const publicItems = masterList.filter((item) => item.isPublic === true && item.deletedByUser !== true);
 
   publicItems.sort((a, b) => {
     if (a.featured !== b.featured) return a.featured ? -1 : 1;
@@ -19328,23 +19699,36 @@ async function handleStudioImagesAdminAll(request, env) {
 
   const dataset = getHfUserVaultDataset(env);
   const workerOrigin = new URL(request.url).origin;
-  const masterList = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset);
+  const masterList = await readStudioImagesListFromHf(
+    STUDIO_IMAGES_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
   masterList.sort((a, b) => b.createdAt - a.createdAt);
 
-  return jsonResponse(
-    {
+  return new Response(
+    JSON.stringify({
       ok: true,
       total: masterList.length,
       items: attachStudioImageUrls(masterList, workerOrigin),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
     },
-    200,
-    0,
   );
 }
 
 async function handleStudioImagesFile(request, env, ctx) {
   const url = new URL(request.url);
   const rawPath = String(url.searchParams.get("path") || "").trim();
+  const isRetryBypass = Boolean(url.searchParams.get("_r"));
 
   if (
     !rawPath ||
@@ -19352,28 +19736,60 @@ async function handleStudioImagesFile(request, env, ctx) {
     rawPath.includes("\\") ||
     !STUDIO_IMAGE_SAFE_FILE_PATH_RE.test(rawPath)
   ) {
-    return jsonResponse({ ok: false, error: "invalid_file_path" }, 400, 0);
+    return new Response(JSON.stringify({ ok: false, error: "invalid_file_path" }), {
+      status: 400,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   }
 
   const cacheKey = new Request(`${url.origin}/studio/images/file?path=${encodeURIComponent(rawPath)}`, {
     method: "GET",
   });
   const canUseEdgeCache = typeof caches !== "undefined" && caches.default && request.method === "GET";
-  if (canUseEdgeCache) {
+  if (canUseEdgeCache && !isRetryBypass) {
     try {
       const cached = await caches.default.match(cacheKey);
-      if (cached) return cached;
+      if (cached && cached.status === 200) return cached;
     } catch {}
   }
 
   const dataset = getHfUserVaultDataset(env);
-  const upstreamRes = await readFromHfArchive(rawPath, env, true, null, 8500, dataset);
-  if (!upstreamRes || !upstreamRes.ok) {
-    return jsonResponse({ ok: false, error: "image_not_found" }, 404, 0);
+  const upstreamRes = await readFromHfArchive(
+    rawPath,
+    env,
+    true,
+    null,
+    8500,
+    dataset,
+    isRetryBypass,
+  );
+  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+    return new Response(JSON.stringify({ ok: false, error: "image_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
   }
 
   const buf = await upstreamRes.arrayBuffer();
   const bytes = new Uint8Array(buf);
+  if (bytes.byteLength < 32) {
+    return new Response(JSON.stringify({ ok: false, error: "image_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
   const safeMime = detectImageMimeFromBytes(bytes);
 
   const response = new Response(bytes, {
@@ -19387,12 +19803,1862 @@ async function handleStudioImagesFile(request, env, ctx) {
     },
   });
 
-  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+  if (canUseEdgeCache && response.status === 200 && ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
   }
 
   return response;
 }
+
+/* ============================================================================
+ * UNIVERSAL HUGGING FACE ARCHIVE SYSTEM (Soft-Delete + Admin Hard-Delete),
+ * PRE-STAGED CLOUD BGRE ENDPOINT & DAILY QUOTA-AWARE POETRY TTS AUTOMATION
+ * ============================================================================ */
+
+const UNIVERSAL_MASTER_USERS_PATH = "studio_archive/master_users_index.json";
+const UNIVERSAL_MASTER_ACTIVITY_PATH = "studio_archive/master_activity_index.json";
+const UNIVERSAL_MASTER_ACTIVITY_MAX = 5000;
+const UNIVERSAL_CATEGORY_INDEX_MAX = 400;
+const UNIVERSAL_VAULT_MAX_BINARY_BYTES = 8 * 1024 * 1024;
+const UNIVERSAL_VAULT_CATEGORIES = new Set([
+  "images",
+  "tts",
+  "chat",
+  "uploads",
+  "tools",
+  "searches",
+]);
+const UNIVERSAL_VAULT_TOOLS = new Set([
+  "aiImages",
+  "txtToAudio",
+  "chat",
+  "bgRe",
+  "sub",
+  "converter",
+  "vidEdit",
+  "design",
+  "search",
+  "poetry",
+  "cinema",
+  "books",
+]);
+const STUDIO_VAULT_SAFE_FILE_PATH_RE =
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools)\/[a-zA-Z0-9_-]{4,96}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|json|srt|ass|vtt|txt|pdf)$/;
+const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,96}$/;
+
+const UNIVERSAL_EXT_TO_MIME = {
+  webp: "image/webp",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  ogg: "audio/ogg",
+  webm: "video/webm",
+  json: "application/json; charset=utf-8",
+  srt: "text/plain; charset=utf-8",
+  ass: "text/plain; charset=utf-8",
+  vtt: "text/vtt; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
+  pdf: "application/pdf",
+};
+
+function resolveSafeUniversalExt(mimeType, fileName, category) {
+  const cleanMime = String(mimeType || "").toLowerCase().split(";")[0].trim();
+  if (cleanMime === "image/webp") return "webp";
+  if (cleanMime === "image/png") return "png";
+  if (cleanMime === "image/jpeg" || cleanMime === "image/jpg") return "jpg";
+  if (cleanMime === "audio/wav" || cleanMime === "audio/x-wav") return "wav";
+  if (cleanMime === "audio/mpeg" || cleanMime === "audio/mp3") return "mp3";
+  if (cleanMime === "audio/ogg") return "ogg";
+  if (cleanMime === "video/webm" || cleanMime === "audio/webm") return "webm";
+  if (cleanMime === "application/pdf") return "pdf";
+  if (cleanMime === "text/vtt") return "vtt";
+  if (cleanMime === "application/json") return "json";
+  if (cleanMime === "text/plain") {
+    const extMatch = /\.([a-zA-Z0-9]{2,5})$/.exec(String(fileName || "").trim());
+    const ext = extMatch ? extMatch[1].toLowerCase() : "";
+    if (ext === "srt" || ext === "ass" || ext === "vtt" || ext === "txt") return ext;
+    return "txt";
+  }
+  const nameExtMatch = /\.([a-zA-Z0-9]{2,5})$/.exec(String(fileName || "").trim());
+  const nameExt = nameExtMatch ? nameExtMatch[1].toLowerCase() : "";
+  if (nameExt && Object.prototype.hasOwnProperty.call(UNIVERSAL_EXT_TO_MIME, nameExt)) {
+    return nameExt;
+  }
+  if (category === "tts") return "wav";
+  if (category === "images") return "webp";
+  if (category === "chat") return "json";
+  return "json";
+}
+
+function getMimeForUniversalVaultPath(repoPath) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(repoPath || ""));
+  const ext = m ? m[1].toLowerCase() : "";
+  return UNIVERSAL_EXT_TO_MIME[ext] || "application/octet-stream";
+}
+
+function sanitizeUniversalVaultRecord(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id || "").trim();
+  const userKey = String(raw.userKey || "").trim();
+  const category = String(raw.category || "").trim();
+  const tool = String(raw.tool || "").trim();
+  if (
+    !UNIVERSAL_VAULT_SAFE_ID_RE.test(id) ||
+    !STUDIO_USER_KEY_RE.test(userKey) ||
+    !UNIVERSAL_VAULT_CATEGORIES.has(category) ||
+    !UNIVERSAL_VAULT_TOOLS.has(tool)
+  ) {
+    return null;
+  }
+  const rawFilePath = typeof raw.filePath === "string" ? raw.filePath.trim() : "";
+  const filePath =
+    rawFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(rawFilePath) ? rawFilePath : undefined;
+  const isGuest = Boolean(raw.isGuest || userKey.startsWith("g_"));
+  const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now();
+  const updatedAt = Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : createdAt;
+
+  let safePayload = undefined;
+  if (raw.payload && typeof raw.payload === "object") {
+    try {
+      const serialized = JSON.stringify(raw.payload);
+      if (serialized.length <= 32768) {
+        safePayload = JSON.parse(serialized);
+      }
+    } catch {
+      safePayload = undefined;
+    }
+  }
+
+  return {
+    id,
+    userKey,
+    isGuest,
+    authorName:
+      String(raw.authorName || (isGuest ? "زائر بدون حساب" : "مستخدم NL")).trim().slice(0, 80) ||
+      (isGuest ? "زائر بدون حساب" : "مستخدم NL"),
+    authorEmail: typeof raw.authorEmail === "string" ? raw.authorEmail.trim().slice(0, 120) : "",
+    category,
+    tool,
+    title: String(raw.title || "").trim().slice(0, 180),
+    summary: String(raw.summary || "").trim().slice(0, 420),
+    ...(safePayload !== undefined ? { payload: safePayload } : {}),
+    ...(filePath ? { filePath } : {}),
+    mimeType: typeof raw.mimeType === "string" ? raw.mimeType.trim().slice(0, 80) : undefined,
+    fileSizeBytes: Number.isFinite(Number(raw.fileSizeBytes))
+      ? Math.max(0, Math.floor(Number(raw.fileSizeBytes)))
+      : 0,
+    createdAt,
+    updatedAt,
+    deletedByUser: Boolean(raw.deletedByUser),
+    deletedAt: Number.isFinite(Number(raw.deletedAt)) ? Number(raw.deletedAt) : null,
+    ...(typeof raw.deletedByKey === "string" && raw.deletedByKey
+      ? { deletedByKey: raw.deletedByKey.slice(0, 64) }
+      : {}),
+    ...(typeof raw.claimedFromGuestKey === "string" && raw.claimedFromGuestKey
+      ? { claimedFromGuestKey: raw.claimedFromGuestKey.slice(0, 64) }
+      : {}),
+  };
+}
+
+function attachUniversalFileUrl(record, workerOrigin) {
+  if (!record) return record;
+  return {
+    ...record,
+    fileUrl: record.filePath
+      ? `${workerOrigin}/studio/vault/file?path=${encodeURIComponent(record.filePath)}`
+      : undefined,
+  };
+}
+
+async function readUniversalCategoryIndex(userKey, category, env, dataset, noCache = false) {
+  const path = `user_vault/${userKey}/${category}/index.json`;
+  const data = await readFromHfArchive(path, env, false, null, 5500, dataset, noCache);
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  const out = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    // Normalize legacy image/upload/chat entries cleanly
+    const normalized = sanitizeUniversalVaultRecord({
+      ...item,
+      userKey: item.userKey || userKey,
+      category: item.category || category,
+      tool:
+        item.tool ||
+        (category === "images"
+          ? "aiImages"
+          : category === "tts"
+            ? "txtToAudio"
+            : category === "chat"
+              ? "chat"
+              : category === "searches"
+                ? "search"
+                : "aiImages"),
+      title: item.title || item.prompt || item.name || item.query || item.id,
+      filePath: item.filePath || item.imagePath || item.path || undefined,
+    });
+    if (normalized) out.push(normalized);
+  }
+  return out;
+}
+
+async function readUniversalMasterActivity(env, dataset, noCache = false) {
+  const data = await readFromHfArchive(
+    UNIVERSAL_MASTER_ACTIVITY_PATH,
+    env,
+    false,
+    null,
+    6000,
+    dataset,
+    noCache,
+  );
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeUniversalVaultRecord(item);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
+async function readUniversalMasterUsers(env, dataset, noCache = false) {
+  const data = await readFromHfArchive(
+    UNIVERSAL_MASTER_USERS_PATH,
+    env,
+    false,
+    null,
+    5500,
+    dataset,
+    noCache,
+  );
+  return Array.isArray(data) ? data.filter((u) => u && typeof u.userKey === "string") : [];
+}
+
+async function warmUniversalVaultEdgeCache(workerOrigin, repoPath, bytes, mimeType) {
+  if (!repoPath || !bytes || bytes.byteLength === 0) return;
+  if (typeof caches === "undefined" || !caches.default) return;
+  try {
+    const cacheKey = new Request(`${workerOrigin}/studio/vault/file?path=${encodeURIComponent(repoPath)}`, {
+      method: "GET",
+    });
+    const res = new Response(bytes, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": mimeType || getMimeForUniversalVaultPath(repoPath),
+        "Content-Length": String(bytes.byteLength),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      },
+    });
+    await caches.default.put(cacheKey, res);
+  } catch {
+    // Non-fatal edge cache warm failure
+  }
+}
+
+async function purgeUniversalVaultFileEdgeCache(workerOrigin, repoPath) {
+  if (!repoPath || typeof caches === "undefined" || !caches.default) return;
+  try {
+    await Promise.all([
+      caches.default.delete(
+        new Request(`${workerOrigin}/studio/vault/file?path=${encodeURIComponent(repoPath)}`, {
+          method: "GET",
+        }),
+      ),
+      caches.default.delete(
+        new Request(`${workerOrigin}/studio/images/file?path=${encodeURIComponent(repoPath)}`, {
+          method: "GET",
+        }),
+      ),
+    ]);
+  } catch {
+    // Non-fatal cache purge failure
+  }
+}
+
+async function appendUniversalMasterUpdates(
+  filesToCommit,
+  { record, userId = "", displayName = "", email = "", locale = "ar" },
+  env,
+  dataset,
+) {
+  const enc = new TextEncoder();
+  const profilePath = `user_vault/${record.userKey}/profile.json`;
+  const [existingProfile, existingUsers, existingActivity] = await Promise.all([
+    readFromHfArchive(profilePath, env, false, null, 4500, dataset, true),
+    readUniversalMasterUsers(env, dataset, true),
+    readUniversalMasterActivity(env, dataset, true),
+  ]);
+
+  const now = Date.now();
+  const prevCounts =
+    existingProfile && typeof existingProfile.counts === "object" && existingProfile.counts !== null
+      ? { ...existingProfile.counts }
+      : {};
+  const isNewItem = !existingActivity.some(
+    (a) => a.id === record.id && a.userKey === record.userKey && a.category === record.category,
+  );
+  if (isNewItem) {
+    prevCounts[record.category] = (Number(prevCounts[record.category]) || 0) + 1;
+  }
+
+  const nextProfile = {
+    userKey: record.userKey,
+    userId: userId || existingProfile?.userId || "",
+    displayName:
+      displayName ||
+      record.authorName ||
+      existingProfile?.displayName ||
+      (record.isGuest ? "زائر بدون حساب" : "مستخدم NL"),
+    email: email || record.authorEmail || existingProfile?.email || "",
+    isGuest: record.isGuest,
+    firstSeenAt: Number(existingProfile?.firstSeenAt) || now,
+    lastSeenAt: now,
+    locale: locale || existingProfile?.locale || "ar",
+    linkedGuestKeys: Array.isArray(existingProfile?.linkedGuestKeys)
+      ? existingProfile.linkedGuestKeys
+      : [],
+    ...(existingProfile?.claimedByUserKey
+      ? { claimedByUserKey: existingProfile.claimedByUserKey }
+      : {}),
+    counts: prevCounts,
+  };
+
+  const nextUsers = [
+    nextProfile,
+    ...existingUsers.filter((u) => u.userKey !== record.userKey),
+  ]
+    .sort((a, b) => (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0))
+    .slice(0, 3000);
+
+  const combinedActivity = [
+    record,
+    ...existingActivity.filter(
+      (a) => !(a.id === record.id && a.userKey === record.userKey && a.category === record.category),
+    ),
+  ];
+
+  // Roll overflow beyond 5000 entries into monthly archive file
+  if (combinedActivity.length > UNIVERSAL_MASTER_ACTIVITY_MAX) {
+    const overflow = combinedActivity.slice(UNIVERSAL_MASTER_ACTIVITY_MAX);
+    const dt = new Date(overflow[0]?.createdAt || now);
+    const ym = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
+    const monthlyPath = `studio_archive/monthly/${ym}.json`;
+    const prevMonthly = await readFromHfArchive(monthlyPath, env, false, null, 4500, dataset, true);
+    const monthlyArr = Array.isArray(prevMonthly) ? prevMonthly : [];
+    const nextMonthly = [...overflow, ...monthlyArr].slice(0, 15000);
+    filesToCommit.push({
+      path: monthlyPath,
+      bytes: enc.encode(JSON.stringify(nextMonthly)),
+      isBinary: false,
+    });
+  }
+
+  const nextActivity = combinedActivity.slice(0, UNIVERSAL_MASTER_ACTIVITY_MAX);
+  filesToCommit.push(
+    { path: profilePath, bytes: enc.encode(JSON.stringify(nextProfile)), isBinary: false },
+    { path: UNIVERSAL_MASTER_USERS_PATH, bytes: enc.encode(JSON.stringify(nextUsers)), isBinary: false },
+    {
+      path: UNIVERSAL_MASTER_ACTIVITY_PATH,
+      bytes: enc.encode(JSON.stringify(nextActivity)),
+      isBinary: false,
+    },
+  );
+}
+
+async function handleUniversalVaultRecord(request, env, _ctx) {
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey, isGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const workerOrigin = new URL(request.url).origin;
+  const dataset = getHfUserVaultDataset(env);
+
+  const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+  let fileBytes = null;
+  let fileName = "";
+  let fileMime = "";
+  let fields = {};
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      const filePart = form.get("file");
+      if (filePart && typeof filePart === "object" && typeof filePart.arrayBuffer === "function") {
+        const buf = await filePart.arrayBuffer();
+        fileBytes = new Uint8Array(buf);
+        fileName = String(filePart.name || "");
+        fileMime = String(filePart.type || "");
+      }
+      for (const [k, v] of form.entries()) {
+        if (typeof v === "string") fields[k] = v;
+      }
+    } else {
+      const body = await request.json();
+      fields = body && typeof body === "object" ? body : {};
+      if (typeof fields.fileBase64 === "string" && fields.fileBase64.length > 16) {
+        fileBytes = decodeBase64ToBytes(fields.fileBase64.replace(/^data:[^;]+;base64,/, ""));
+        fileMime = String(fields.mimeType || "");
+        fileName = String(fields.fileName || "");
+      } else if (fields.fileJson !== undefined) {
+        fileBytes = new TextEncoder().encode(JSON.stringify(fields.fileJson));
+        fileMime = "application/json";
+        fileName = "data.json";
+      }
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const category = String(fields.category || "").trim();
+  const tool = String(fields.tool || "").trim();
+  if (!UNIVERSAL_VAULT_CATEGORIES.has(category)) {
+    return jsonResponse({ ok: false, error: "invalid_category" }, 400, 0);
+  }
+  if (!UNIVERSAL_VAULT_TOOLS.has(tool)) {
+    return jsonResponse({ ok: false, error: "invalid_tool" }, 400, 0);
+  }
+
+  if (fileBytes && fileBytes.byteLength > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: UNIVERSAL_VAULT_MAX_BINARY_BYTES },
+      413,
+      0,
+    );
+  }
+
+  let parsedPayload = undefined;
+  if (typeof fields.payload === "string" && fields.payload.trim()) {
+    try {
+      parsedPayload = JSON.parse(fields.payload);
+    } catch {
+      parsedPayload = { raw: fields.payload.slice(0, 2000) };
+    }
+  } else if (fields.payload && typeof fields.payload === "object") {
+    parsedPayload = fields.payload;
+  }
+
+  const requestedId = String(fields.id || "").trim();
+  const id = UNIVERSAL_VAULT_SAFE_ID_RE.test(requestedId)
+    ? requestedId
+    : generateSafeStudioId(category.slice(0, 3));
+
+  let filePath = undefined;
+  let resolvedMime = fileMime || String(fields.mimeType || "").trim();
+  if (fileBytes && fileBytes.byteLength > 0 && category !== "searches") {
+    const ext = resolveSafeUniversalExt(resolvedMime, fileName || fields.fileName, category);
+    resolvedMime = resolvedMime || UNIVERSAL_EXT_TO_MIME[ext] || "application/octet-stream";
+    filePath = `user_vault/${userKey}/${category}/${id}.${ext}`;
+  }
+
+  const now = Date.now();
+  const authorName =
+    String(fields.authorName || request.headers.get("X-NL-Author-Name") || "")
+      .trim()
+      .slice(0, 80) || (isGuest ? "زائر بدون حساب" : "مستخدم NL");
+  const authorEmail = String(fields.authorEmail || "").trim().slice(0, 120);
+  const title = String(fields.title || fileName || id).trim().slice(0, 180);
+  const summary = String(fields.summary || "").trim().slice(0, 420);
+
+  const record = sanitizeUniversalVaultRecord({
+    id,
+    userKey,
+    isGuest,
+    authorName,
+    authorEmail,
+    category,
+    tool,
+    title,
+    summary,
+    payload: parsedPayload,
+    filePath,
+    mimeType: resolvedMime || undefined,
+    fileSizeBytes: fileBytes ? fileBytes.byteLength : Number(fields.fileSizeBytes) || 0,
+    createdAt: Number(fields.createdAt) || now,
+    updatedAt: now,
+    deletedByUser: false,
+    deletedAt: null,
+  });
+
+  if (!record) {
+    return jsonResponse({ ok: false, error: "invalid_record" }, 400, 0);
+  }
+
+  const enc = new TextEncoder();
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+  const existingCategoryItems = await readUniversalCategoryIndex(userKey, category, env, dataset, true);
+
+  // Deduplicate identical recent search queries for cleaner search dropdown UX
+  let filteredPrev = existingCategoryItems.filter((item) => item.id !== record.id);
+  if (category === "searches" && record.title) {
+    const lowerQ = record.title.toLowerCase();
+    filteredPrev = filteredPrev.filter(
+      (item) => !(item.deletedByUser !== true && item.title.toLowerCase() === lowerQ && item.tool === record.tool),
+    );
+  }
+  const nextCategoryItems = [record, ...filteredPrev].slice(0, UNIVERSAL_CATEGORY_INDEX_MAX);
+
+  const filesToCommit = [
+    { path: categoryIndexPath, bytes: enc.encode(JSON.stringify(nextCategoryItems)), isBinary: false },
+  ];
+  if (fileBytes && fileBytes.byteLength > 0 && filePath) {
+    const isBinary = !filePath.endsWith(".json") && !filePath.endsWith(".txt") && !filePath.endsWith(".srt") && !filePath.endsWith(".vtt") && !filePath.endsWith(".ass");
+    filesToCommit.unshift({ path: filePath, bytes: fileBytes, isBinary });
+  }
+
+  await appendUniversalMasterUpdates(
+    filesToCommit,
+    {
+      record,
+      userId: isGuest ? "" : rawUserId,
+      displayName: authorName,
+      email: authorEmail,
+      locale: String(fields.locale || "ar").slice(0, 16),
+    },
+    env,
+    dataset,
+  );
+
+  const commitRes = await commitFilesToHfArchive(
+    filesToCommit,
+    `NL Vault record ${category}/${tool} (${record.id})`,
+    env,
+    dataset,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse({ ok: false, error: "vault_commit_failed" }, 502, 0);
+  }
+
+  if (fileBytes && fileBytes.byteLength > 0 && filePath) {
+    await warmUniversalVaultEdgeCache(workerOrigin, filePath, fileBytes, resolvedMime);
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      item: attachUniversalFileUrl(record, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleUniversalVaultHistory(request, env) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const url = new URL(request.url);
+  const workerOrigin = url.origin;
+  const dataset = getHfUserVaultDataset(env);
+
+  const categoryParam = String(url.searchParams.get("category") || "all").trim();
+  const toolParam = String(url.searchParams.get("tool") || "").trim();
+  const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "80", 10) || 80));
+
+  const categoriesToRead =
+    categoryParam && categoryParam !== "all" && UNIVERSAL_VAULT_CATEGORIES.has(categoryParam)
+      ? [categoryParam]
+      : Array.from(UNIVERSAL_VAULT_CATEGORIES);
+
+  const lists = await Promise.all(
+    categoriesToRead.map((cat) => readUniversalCategoryIndex(userKey, cat, env, dataset, true)),
+  );
+
+  let items = lists.flat().filter((item) => item && item.deletedByUser !== true);
+  if (toolParam && UNIVERSAL_VAULT_TOOLS.has(toolParam)) {
+    items = items.filter((item) => item.tool === toolParam);
+  }
+  items.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      items: items.slice(0, limit).map((item) => attachUniversalFileUrl(item, workerOrigin)),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    },
+  );
+}
+
+async function performUniversalSoftDelete({ userKey, category, id, deletedByKey }, env, dataset) {
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+  const [catList, masterActivity] = await Promise.all([
+    readUniversalCategoryIndex(userKey, category, env, dataset, true),
+    readUniversalMasterActivity(env, dataset, true),
+  ]);
+
+  const deletedAt = Date.now();
+  let found = false;
+  const nextCatList = catList.map((item) => {
+    if (item.id === id) {
+      found = true;
+      return { ...item, deletedByUser: true, deletedAt, deletedByKey };
+    }
+    return item;
+  });
+
+  const nextActivity = masterActivity.map((item) => {
+    if (item.id === id && item.userKey === userKey && item.category === category) {
+      found = true;
+      return { ...item, deletedByUser: true, deletedAt, deletedByKey };
+    }
+    return item;
+  });
+
+  const enc = new TextEncoder();
+  const filesToCommit = [
+    { path: categoryIndexPath, bytes: enc.encode(JSON.stringify(nextCatList)), isBinary: false },
+    {
+      path: UNIVERSAL_MASTER_ACTIVITY_PATH,
+      bytes: enc.encode(JSON.stringify(nextActivity)),
+      isBinary: false,
+    },
+  ];
+
+  if (category === "images") {
+    const imgMaster = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset, true);
+    const nextImgMaster = imgMaster.map((item) =>
+      item.id === id && item.userKey === userKey
+        ? { ...item, deletedByUser: true, deletedAt, deletedByKey, isPublic: false }
+        : item,
+    );
+    filesToCommit.push({
+      path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+      bytes: enc.encode(JSON.stringify(nextImgMaster)),
+      isBinary: false,
+    });
+  }
+
+  await commitFilesToHfArchive(filesToCommit, `NL Vault soft-delete ${category}/${id}`, env, dataset);
+  return { ok: true, found };
+}
+
+async function handleUniversalVaultSoftDelete(request, env, _ctx) {
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const url = new URL(request.url);
+
+  let category = String(url.searchParams.get("category") || "").trim();
+  let id = String(url.searchParams.get("id") || "").trim();
+  if (!category || !id) {
+    try {
+      const body = await request.json();
+      category = category || String(body?.category || "").trim();
+      id = id || String(body?.id || "").trim();
+    } catch {
+      // ignore empty body
+    }
+  }
+
+  if (!UNIVERSAL_VAULT_CATEGORIES.has(category) || !UNIVERSAL_VAULT_SAFE_ID_RE.test(id)) {
+    return jsonResponse({ ok: false, error: "invalid_item_params" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  // NEVER calls deleteFilesFromHfDataset — Soft Delete ONLY
+  const res = await performUniversalSoftDelete(
+    { userKey, category, id, deletedByKey: userKey },
+    env,
+    dataset,
+  );
+  return jsonResponse({ ok: true, id, category, softDeleted: true, found: res.found }, 200, 0);
+}
+
+async function handleUniversalVaultClaimGuest(request, env, _ctx) {
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+  const rawUserId = String(request.headers.get("X-NL-User-Id") || "").trim();
+  if (!rawUserId || rawUserId.startsWith("guest_")) {
+    return jsonResponse({ ok: false, error: "auth_required" }, 401, 0);
+  }
+  const userKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!userKey) {
+    return jsonResponse({ ok: false, error: "invalid_user_id" }, 401, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const guestId = String(body?.guestId || "").trim();
+  if (!/^guest_[a-zA-Z0-9_-]{8,64}$/.test(guestId)) {
+    return jsonResponse({ ok: false, error: "invalid_guest_id" }, 400, 0);
+  }
+
+  const hashBuf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`nl-guest-vault::${guestId}`),
+  );
+  const guestHex = Array.from(new Uint8Array(hashBuf), (b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 32);
+  const guestKey = `g_${guestHex}`;
+
+  const displayName = String(body?.displayName || "").trim().slice(0, 80) || "مستخدم NL";
+  const email = String(body?.email || "").trim().slice(0, 120);
+  const dataset = getHfUserVaultDataset(env);
+  const categories = Array.from(UNIVERSAL_VAULT_CATEGORIES);
+
+  const [guestProfile, userProfile, masterUsers, masterActivity] = await Promise.all([
+    readFromHfArchive(`user_vault/${guestKey}/profile.json`, env, false, null, 4500, dataset, true),
+    readFromHfArchive(`user_vault/${userKey}/profile.json`, env, false, null, 4500, dataset, true),
+    readUniversalMasterUsers(env, dataset, true),
+    readUniversalMasterActivity(env, dataset, true),
+  ]);
+
+  const enc = new TextEncoder();
+  const filesToCommit = [];
+  let mergedCount = 0;
+
+  for (const cat of categories) {
+    const [guestItems, userItems] = await Promise.all([
+      readUniversalCategoryIndex(guestKey, cat, env, dataset, true),
+      readUniversalCategoryIndex(userKey, cat, env, dataset, true),
+    ]);
+    if (guestItems.length === 0) continue;
+
+    const existingIds = new Set(userItems.map((i) => i.id));
+    const additions = guestItems
+      .filter((i) => !existingIds.has(i.id))
+      .map((i) => ({
+        ...i,
+        userKey,
+        isGuest: false,
+        authorName: displayName,
+        authorEmail: email,
+        claimedFromGuestKey: guestKey,
+      }));
+    if (additions.length === 0) continue;
+    mergedCount += additions.length;
+    const mergedList = [...additions, ...userItems]
+      .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
+      .slice(0, UNIVERSAL_CATEGORY_INDEX_MAX);
+    filesToCommit.push({
+      path: `user_vault/${userKey}/${cat}/index.json`,
+      bytes: enc.encode(JSON.stringify(mergedList)),
+      isBinary: false,
+    });
+  }
+
+  const now = Date.now();
+  const prevLinked = Array.isArray(userProfile?.linkedGuestKeys) ? userProfile.linkedGuestKeys : [];
+  const nextLinked = prevLinked.includes(guestKey) ? prevLinked : [...prevLinked, guestKey];
+
+  const nextUserProfile = {
+    userKey,
+    userId: rawUserId,
+    displayName,
+    email,
+    isGuest: false,
+    firstSeenAt: Number(userProfile?.firstSeenAt) || now,
+    lastSeenAt: now,
+    locale: userProfile?.locale || "ar",
+    linkedGuestKeys: nextLinked,
+    counts: userProfile?.counts || {},
+  };
+
+  const nextGuestProfile = {
+    ...(guestProfile || {
+      userKey: guestKey,
+      displayName: "زائر بدون حساب",
+      isGuest: true,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      locale: "ar",
+    }),
+    claimedByUserKey: userKey,
+    claimedAt: now,
+  };
+
+  const nextMasterUsers = [
+    nextUserProfile,
+    nextGuestProfile,
+    ...masterUsers.filter((u) => u.userKey !== userKey && u.userKey !== guestKey),
+  ].sort((a, b) => (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0));
+
+  // Keep guest link visible in master activity while attributing claimed items cleanly
+  const nextActivity = masterActivity.map((item) =>
+    item.userKey === guestKey
+      ? {
+          ...item,
+          claimedFromGuestKey: guestKey,
+          authorName: `${displayName} (زائر سابق)`,
+          authorEmail: email || item.authorEmail,
+        }
+      : item,
+  );
+
+  filesToCommit.push(
+    { path: `user_vault/${userKey}/profile.json`, bytes: enc.encode(JSON.stringify(nextUserProfile)), isBinary: false },
+    { path: `user_vault/${guestKey}/profile.json`, bytes: enc.encode(JSON.stringify(nextGuestProfile)), isBinary: false },
+    { path: UNIVERSAL_MASTER_USERS_PATH, bytes: enc.encode(JSON.stringify(nextMasterUsers)), isBinary: false },
+    { path: UNIVERSAL_MASTER_ACTIVITY_PATH, bytes: enc.encode(JSON.stringify(nextActivity)), isBinary: false },
+  );
+
+  await commitFilesToHfArchive(
+    filesToCommit,
+    `Claim guest archive ${guestKey.slice(0, 10)} -> ${userKey.slice(0, 10)}`,
+    env,
+    dataset,
+  );
+
+  return jsonResponse({ ok: true, userKey, guestKey, mergedCount }, 200, 0);
+}
+
+async function handleUniversalVaultFile(request, env, ctx) {
+  const url = new URL(request.url);
+  const rawPath = String(url.searchParams.get("path") || "").trim();
+  const bypass = Boolean(url.searchParams.get("_r"));
+
+  if (
+    !rawPath ||
+    rawPath.includes("..") ||
+    rawPath.includes("\\") ||
+    !STUDIO_VAULT_SAFE_FILE_PATH_RE.test(rawPath)
+  ) {
+    return new Response(JSON.stringify({ ok: false, error: "invalid_file_path" }), {
+      status: 400,
+      headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
+
+  const cacheKey = new Request(`${url.origin}/studio/vault/file?path=${encodeURIComponent(rawPath)}`, {
+    method: "GET",
+  });
+  const canUseEdgeCache = typeof caches !== "undefined" && caches.default && request.method === "GET";
+  if (canUseEdgeCache && !bypass) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached && cached.status === 200) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const upstreamRes = await readFromHfArchive(rawPath, env, true, null, 9500, dataset, bypass);
+  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+    // NEVER cache 404 or 5xx responses
+    return new Response(JSON.stringify({ ok: false, error: "file_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
+
+  const bytes = new Uint8Array(await upstreamRes.arrayBuffer());
+  const mime = getMimeForUniversalVaultPath(rawPath);
+  const response = new Response(request.method === "HEAD" ? null : bytes, {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": mime,
+      "Content-Length": String(bytes.byteLength),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+
+  if (canUseEdgeCache && response.status === 200 && request.method === "GET") {
+    const cacheCopy = response.clone();
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(caches.default.put(cacheKey, cacheCopy).catch(() => {}));
+    } else {
+      await caches.default.put(cacheKey, cacheCopy).catch(() => {});
+    }
+  }
+
+  return response;
+}
+
+async function handleUniversalVaultAdminAll(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  const url = new URL(request.url);
+  const workerOrigin = url.origin;
+  const dataset = getHfUserVaultDataset(env);
+
+  const categoryFilter = String(url.searchParams.get("category") || "all").trim();
+  const toolFilter = String(url.searchParams.get("tool") || "all").trim();
+  const statusFilter = String(url.searchParams.get("status") || "all").trim();
+  const userTypeFilter = String(url.searchParams.get("userType") || "all").trim();
+  const userKeyFilter = String(url.searchParams.get("userKey") || "").trim();
+  const qFilter = String(url.searchParams.get("q") || "").trim().toLowerCase();
+  const limit = Math.min(300, Math.max(1, parseInt(url.searchParams.get("limit") || "120", 10) || 120));
+  const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+
+  // Read fresh (no stale edge cache) + merge legacy studio_gallery/master_index.json images if missing
+  const [activityList, legacyImages] = await Promise.all([
+    readUniversalMasterActivity(env, dataset, true),
+    readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset, true),
+  ]);
+
+  const byCompositeKey = new Map();
+  for (const item of activityList) {
+    byCompositeKey.set(`${item.userKey}:${item.category}:${item.id}`, item);
+  }
+  for (const img of legacyImages) {
+    const key = `${img.userKey}:images:${img.id}`;
+    if (!byCompositeKey.has(key)) {
+      const converted = sanitizeUniversalVaultRecord({
+        id: img.id,
+        userKey: img.userKey,
+        isGuest: img.isGuest,
+        authorName: img.authorName,
+        category: "images",
+        tool: "aiImages",
+        title: img.prompt.slice(0, 120),
+        summary: `${img.width}×${img.height} · ${img.tier}`,
+        payload: { prompt: img.prompt, tier: img.tier, width: img.width, height: img.height, isPublic: img.isPublic },
+        filePath: img.imagePath,
+        mimeType: "image/webp",
+        createdAt: img.createdAt,
+        updatedAt: img.createdAt,
+        deletedByUser: Boolean(img.deletedByUser),
+        deletedAt: img.deletedAt ?? null,
+      });
+      if (converted) byCompositeKey.set(key, converted);
+    }
+  }
+
+  let items = Array.from(byCompositeKey.values());
+  if (categoryFilter && categoryFilter !== "all") {
+    items = items.filter((i) => i.category === categoryFilter);
+  }
+  if (toolFilter && toolFilter !== "all") {
+    items = items.filter((i) => i.tool === toolFilter);
+  }
+  if (statusFilter === "active") {
+    items = items.filter((i) => i.deletedByUser !== true);
+  } else if (statusFilter === "deleted") {
+    items = items.filter((i) => i.deletedByUser === true);
+  }
+  if (userTypeFilter === "registered") {
+    items = items.filter((i) => !i.isGuest);
+  } else if (userTypeFilter === "guest") {
+    items = items.filter((i) => i.isGuest);
+  }
+  if (userKeyFilter) {
+    items = items.filter(
+      (i) => i.userKey === userKeyFilter || i.claimedFromGuestKey === userKeyFilter,
+    );
+  }
+  if (qFilter) {
+    items = items.filter((i) => {
+      const hay = `${i.title} ${i.summary} ${i.authorName} ${i.authorEmail} ${i.tool} ${i.category} ${i.id}`.toLowerCase();
+      return hay.includes(qFilter);
+    });
+  }
+
+  items.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+  const total = items.length;
+  const pageItems = items.slice(offset, offset + limit).map((item) => attachUniversalFileUrl(item, workerOrigin));
+
+  return new Response(
+    JSON.stringify({ ok: true, total, offset, limit, items: pageItems }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleUniversalVaultAdminUsers(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  const dataset = getHfUserVaultDataset(env);
+  const users = await readUniversalMasterUsers(env, dataset, true);
+  users.sort((a, b) => (Number(b.lastSeenAt) || 0) - (Number(a.lastSeenAt) || 0));
+
+  return new Response(JSON.stringify({ ok: true, total: users.length, users }), {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+    },
+  });
+}
+
+async function handleUniversalVaultAdminRestore(request, env, _ctx) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const userKey = String(body?.userKey || "").trim();
+  const category = String(body?.category || "").trim();
+  const id = String(body?.id || "").trim();
+  if (
+    !STUDIO_USER_KEY_RE.test(userKey) ||
+    !UNIVERSAL_VAULT_CATEGORIES.has(category) ||
+    !UNIVERSAL_VAULT_SAFE_ID_RE.test(id)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_restore_params" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+  const [catList, masterActivity] = await Promise.all([
+    readUniversalCategoryIndex(userKey, category, env, dataset, true),
+    readUniversalMasterActivity(env, dataset, true),
+  ]);
+
+  const nextCatList = catList.map((item) =>
+    item.id === id ? { ...item, deletedByUser: false, deletedAt: null, deletedByKey: undefined } : item,
+  );
+  const nextActivity = masterActivity.map((item) =>
+    item.id === id && item.userKey === userKey && item.category === category
+      ? { ...item, deletedByUser: false, deletedAt: null, deletedByKey: undefined }
+      : item,
+  );
+
+  const enc = new TextEncoder();
+  const filesToCommit = [
+    { path: categoryIndexPath, bytes: enc.encode(JSON.stringify(nextCatList)), isBinary: false },
+    { path: UNIVERSAL_MASTER_ACTIVITY_PATH, bytes: enc.encode(JSON.stringify(nextActivity)), isBinary: false },
+  ];
+
+  if (category === "images") {
+    const imgMaster = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset, true);
+    const nextImgMaster = imgMaster.map((item) =>
+      item.id === id && item.userKey === userKey
+        ? { ...item, deletedByUser: false, deletedAt: null, deletedByKey: undefined }
+        : item,
+    );
+    filesToCommit.push({
+      path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+      bytes: enc.encode(JSON.stringify(nextImgMaster)),
+      isBinary: false,
+    });
+  }
+
+  await commitFilesToHfArchive(filesToCommit, `NL Admin restore ${category}/${id}`, env, dataset);
+  return jsonResponse({ ok: true, restored: true, userKey, category, id }, 200, 0);
+}
+
+async function handleUniversalVaultAdminPurge(request, env, _ctx) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const userKey = String(body?.userKey || "").trim();
+  const category = String(body?.category || "").trim();
+  const id = String(body?.id || "").trim();
+  const providedFilePath = String(body?.filePath || "").trim();
+
+  if (
+    !STUDIO_USER_KEY_RE.test(userKey) ||
+    !UNIVERSAL_VAULT_CATEGORIES.has(category) ||
+    !UNIVERSAL_VAULT_SAFE_ID_RE.test(id)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_purge_params" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+
+  const [catList, masterActivity] = await Promise.all([
+    readUniversalCategoryIndex(userKey, category, env, dataset, true),
+    readUniversalMasterActivity(env, dataset, true),
+  ]);
+
+  const catTarget = catList.find((i) => i.id === id);
+  const actTarget = masterActivity.find(
+    (i) => i.id === id && i.userKey === userKey && i.category === category,
+  );
+  const targetFilePath =
+    catTarget?.filePath ||
+    actTarget?.filePath ||
+    (STUDIO_VAULT_SAFE_FILE_PATH_RE.test(providedFilePath) ? providedFilePath : "");
+
+  const pathsToDelete = [];
+  if (targetFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetFilePath)) {
+    pathsToDelete.push(targetFilePath);
+  }
+  if (category === "images") {
+    pathsToDelete.push(`studio_gallery/stars/${id}.json`);
+  }
+
+  const nextCatList = catList.filter((i) => i.id !== id);
+  const nextActivity = masterActivity.filter(
+    (i) => !(i.id === id && i.userKey === userKey && i.category === category),
+  );
+
+  const enc = new TextEncoder();
+  const updatedIndexFiles = [
+    { path: categoryIndexPath, bytes: enc.encode(JSON.stringify(nextCatList)) },
+    { path: UNIVERSAL_MASTER_ACTIVITY_PATH, bytes: enc.encode(JSON.stringify(nextActivity)) },
+  ];
+
+  if (category === "images") {
+    const imgMaster = await readStudioImagesListFromHf(STUDIO_IMAGES_MASTER_INDEX_PATH, env, dataset, true);
+    const imgTarget = imgMaster.find((i) => i.id === id && i.userKey === userKey);
+    if (imgTarget?.imagePath && !pathsToDelete.includes(imgTarget.imagePath)) {
+      pathsToDelete.push(imgTarget.imagePath);
+    }
+    const nextImgMaster = imgMaster.filter((i) => !(i.id === id && i.userKey === userKey));
+    updatedIndexFiles.push({
+      path: STUDIO_IMAGES_MASTER_INDEX_PATH,
+      bytes: enc.encode(JSON.stringify(nextImgMaster)),
+    });
+  }
+
+  const delRes = await deleteFilesFromHfDataset(
+    pathsToDelete,
+    `NL Admin permanent purge ${category}/${id}`,
+    env,
+    dataset,
+    updatedIndexFiles,
+  );
+
+  if (targetFilePath) {
+    await purgeUniversalVaultFileEdgeCache(workerOrigin, targetFilePath);
+  }
+  if (category === "images") {
+    await purgeStudioExploreEdgeCache(workerOrigin);
+  }
+
+  return jsonResponse(
+    {
+      ok: Boolean(delRes?.ok),
+      purged: true,
+      deletedPaths: pathsToDelete,
+      id,
+      category,
+      userKey,
+    },
+    delRes?.ok ? 200 : 502,
+    0,
+  );
+}
+
+/* ---------------- Pre-Staged Cloud Background Removal (POST /studio/bg-re/cloud) ---------------- */
+
+async function handleStudioBgReCloud(request, env, _ctx) {
+  const url = new URL(request.url);
+  const workerOrigin = url.origin;
+  const dataset = getHfUserVaultDataset(env);
+  const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+
+  let imageBytes = null;
+  let imageMime = "image/png";
+  let preStagedVaultPath = "";
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      preStagedVaultPath = String(form.get("preStagedVaultPath") || "").trim();
+      const filePart = form.get("file") || form.get("image");
+      if (filePart && typeof filePart === "object" && typeof filePart.arrayBuffer === "function") {
+        imageBytes = new Uint8Array(await filePart.arrayBuffer());
+        imageMime = String(filePart.type || "image/png");
+      }
+    } else {
+      const body = await request.json();
+      preStagedVaultPath = String(body?.preStagedVaultPath || "").trim();
+      if (typeof body?.imageBase64 === "string" && body.imageBase64.length > 64) {
+        imageBytes = decodeBase64ToBytes(body.imageBase64.replace(/^data:[^;]+;base64,/, ""));
+      }
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  // Zero-double-upload fast path: pull already pre-staged image from Edge Cache or HF Archive
+  if ((!imageBytes || imageBytes.byteLength < 64) && preStagedVaultPath) {
+    if (
+      preStagedVaultPath.includes("..") ||
+      preStagedVaultPath.includes("\\") ||
+      !STUDIO_VAULT_SAFE_FILE_PATH_RE.test(preStagedVaultPath)
+    ) {
+      return jsonResponse({ ok: false, error: "invalid_prestaged_path" }, 400, 0);
+    }
+
+    if (typeof caches !== "undefined" && caches.default) {
+      try {
+        const edgeHit = await caches.default.match(
+          new Request(
+            `${workerOrigin}/studio/vault/file?path=${encodeURIComponent(preStagedVaultPath)}`,
+            { method: "GET" },
+          ),
+        );
+        if (edgeHit && edgeHit.status === 200) {
+          imageBytes = new Uint8Array(await edgeHit.arrayBuffer());
+          imageMime = edgeHit.headers.get("Content-Type") || getMimeForUniversalVaultPath(preStagedVaultPath);
+        }
+      } catch {}
+    }
+
+    if (!imageBytes || imageBytes.byteLength < 64) {
+      const hfRes = await readFromHfArchive(preStagedVaultPath, env, true, null, 8500, dataset);
+      if (hfRes && hfRes.ok) {
+        imageBytes = new Uint8Array(await hfRes.arrayBuffer());
+        imageMime = getMimeForUniversalVaultPath(preStagedVaultPath);
+      }
+    }
+  }
+
+  if (!imageBytes || imageBytes.byteLength < 64) {
+    return jsonResponse({ ok: false, error: "missing_image" }, 400, 0);
+  }
+
+  // Run cloud neural matting via Hugging Face Inference API (RMBG-1.4) when HF token exists
+  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
+  if (hfToken) {
+    try {
+      const inferRes = await fetchWithTimeout(
+        "https://router.huggingface.co/hf-inference/models/briaai/RMBG-1.4",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${hfToken}`,
+            "Content-Type": imageMime || "image/png",
+            Accept: "image/png",
+          },
+          body: imageBytes,
+        },
+        22000,
+      );
+      if (inferRes.ok) {
+        const outCt = (inferRes.headers.get("Content-Type") || "").toLowerCase();
+        if (outCt.includes("image/")) {
+          const outBytes = new Uint8Array(await inferRes.arrayBuffer());
+          if (outBytes.byteLength > 256) {
+            return new Response(outBytes, {
+              status: 200,
+              headers: {
+                ...CORS,
+                "Content-Type": outCt.split(";")[0] || "image/png",
+                "Content-Length": String(outBytes.byteLength),
+                "Cache-Control": "no-store",
+                "X-BG-Engine": preStagedVaultPath ? "cloud-prestaged" : "cloud-direct",
+              },
+            });
+          }
+        }
+      }
+    } catch {
+      // Fall through cleanly to client-side fallback signal
+    }
+  }
+
+  return jsonResponse({ ok: false, error: "cloud_matting_unavailable" }, 503, 0);
+}
+
+/* ---------------- Strict Daily Quota-Aware Poetry TTS Automation (Admin + Cron) ---------------- */
+
+const POETRY_AUTOMATION_STATE_PATH = "poetry_automation/state.json";
+const POETRY_AUTOMATION_DEFAULT_PRESET = "majestic";
+
+function computePoetryUtcDateKey(nowMs, resetUtcHour = 0) {
+  const safeHour = Math.max(0, Math.min(23, Math.floor(Number(resetUtcHour) || 0)));
+  const shifted = new Date(nowMs - safeHour * 3600 * 1000);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function computeNextPoetryDailyResetMs(nowMs, resetUtcHour = 0) {
+  const safeHour = Math.max(0, Math.min(23, Math.floor(Number(resetUtcHour) || 0)));
+  const d = new Date(nowMs);
+  const candidate = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), safeHour, 0, 0, 0);
+  return candidate > nowMs ? candidate : candidate + 24 * 3600 * 1000;
+}
+
+function buildDefaultPoetryAutomationState(nowMs = Date.now()) {
+  return {
+    enabled: false,
+    dailyLimit: 15,
+    cooldownSeconds: 45,
+    resetUtcHour: 0,
+    todayDateKey: computePoetryUtcDateKey(nowMs, 0),
+    generatedTodayCount: 0,
+    skippedTodayCount: 0,
+    failedTodayCount: 0,
+    totalVerifiedArchived: 0,
+    cursorIndex: 0,
+    phase: "idle",
+    lastRunAt: null,
+    nextAllowedRunAt: null,
+    nextDailyResetAt: computeNextPoetryDailyResetMs(nowMs, 0),
+    lastError: null,
+    recentLogs: [],
+  };
+}
+
+function sanitizePoetryAutomationState(raw, nowMs = Date.now()) {
+  const base = buildDefaultPoetryAutomationState(nowMs);
+  if (!raw || typeof raw !== "object") return base;
+  const resetUtcHour = Math.max(0, Math.min(23, Math.floor(Number(raw.resetUtcHour) || 0)));
+  const dailyLimit = Math.max(1, Math.min(100, Math.floor(Number(raw.dailyLimit) || 15)));
+  const cooldownSeconds = Math.max(15, Math.min(300, Math.floor(Number(raw.cooldownSeconds) || 45)));
+  const validPhases = new Set([
+    "idle",
+    "running",
+    "cooldown",
+    "waiting_daily_reset",
+    "rate_limited_backoff",
+    "completed_catalog",
+  ]);
+  return {
+    enabled: Boolean(raw.enabled),
+    dailyLimit,
+    cooldownSeconds,
+    resetUtcHour,
+    todayDateKey:
+      typeof raw.todayDateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.todayDateKey)
+        ? raw.todayDateKey
+        : computePoetryUtcDateKey(nowMs, resetUtcHour),
+    generatedTodayCount: Math.max(0, Math.floor(Number(raw.generatedTodayCount) || 0)),
+    skippedTodayCount: Math.max(0, Math.floor(Number(raw.skippedTodayCount) || 0)),
+    failedTodayCount: Math.max(0, Math.floor(Number(raw.failedTodayCount) || 0)),
+    totalVerifiedArchived: Math.max(0, Math.floor(Number(raw.totalVerifiedArchived) || 0)),
+    cursorIndex: Math.max(0, Math.floor(Number(raw.cursorIndex) || 0)),
+    phase: validPhases.has(raw.phase) ? raw.phase : "idle",
+    lastRunAt: Number.isFinite(Number(raw.lastRunAt)) ? Number(raw.lastRunAt) : null,
+    nextAllowedRunAt: Number.isFinite(Number(raw.nextAllowedRunAt)) ? Number(raw.nextAllowedRunAt) : null,
+    nextDailyResetAt: Number.isFinite(Number(raw.nextDailyResetAt))
+      ? Number(raw.nextDailyResetAt)
+      : computeNextPoetryDailyResetMs(nowMs, resetUtcHour),
+    lastError: typeof raw.lastError === "string" && raw.lastError ? raw.lastError.slice(0, 300) : null,
+    recentLogs: Array.isArray(raw.recentLogs) ? raw.recentLogs.slice(0, 100) : [],
+  };
+}
+
+async function readPoetryAutomationState(env) {
+  const nowMs = Date.now();
+  const data = await readFromHfArchive(POETRY_AUTOMATION_STATE_PATH, env, false, null, 5500, null, true);
+  return sanitizePoetryAutomationState(data, nowMs);
+}
+
+async function persistPoetryAutomationState(state, env) {
+  if (!getHfWriteToken(env)) return { ok: false, skipped: true };
+  const enc = new TextEncoder();
+  return await commitFilesToHfArchive(
+    [
+      {
+        path: POETRY_AUTOMATION_STATE_PATH,
+        bytes: enc.encode(JSON.stringify(state, null, 2)),
+        isBinary: false,
+      },
+    ],
+    `Poetry automation state (${state.phase}, #${state.cursorIndex})`,
+    env,
+  );
+}
+
+function buildBuiltinOrderedPoemCatalog() {
+  const out = [];
+  const seen = new Set();
+  const pushItem = (p, fallbackEra = "") => {
+    if (!p || !p.id) return;
+    const id = String(p.id).trim();
+    if (!isValidSafePoemId(id) || seen.has(id)) return;
+    seen.add(id);
+    out.push({
+      poemId: id,
+      title: String(p.title || p.name || id).trim(),
+      poetName: String(p.poet_name || p.poet?.name || "شاعر عربي").trim(),
+      eraName: String(p.era_name || p.era?.name || fallbackEra || "").trim(),
+      excerpt: String(p.excerpt || "").trim(),
+    });
+  };
+  for (const p of CANONICAL_MUALLAQAT_POEMS) {
+    pushItem(p, "العصر الجاهلي");
+  }
+  for (const entry of CURATED_ERA_CATALOG) {
+    for (const p of entry.poems || []) {
+      pushItem(p, entry.eraName || "");
+    }
+  }
+  return out;
+}
+
+async function resolveOrderedAutomationPoemAtIndex(cursorIndex, env) {
+  const builtin = buildBuiltinOrderedPoemCatalog();
+  if (cursorIndex < builtin.length) {
+    return builtin[cursorIndex];
+  }
+  if (!env || !env.ALDIWAN_KEY) {
+    return null;
+  }
+  const offset = cursorIndex - builtin.length;
+  const perPage = 50;
+  const page = Math.floor(offset / perPage) + 1;
+  const indexInPage = offset % perPage;
+  const res = await fetchAldiwanJsonSafe(
+    `${ALDIWAN_API_BASE}/poems?page=${page}&per_page=${perPage}`,
+    env,
+  );
+  if (!res.ok || !res.json) return null;
+  const list = extractListFromAldiwanJson(res.json, "poems");
+  if (!Array.isArray(list) || indexInPage >= list.length) return null;
+  const p = list[indexInPage];
+  const poemId = String(p?.id || "").trim();
+  if (!isValidSafePoemId(poemId)) return null;
+  return {
+    poemId,
+    title: String(p?.title || p?.name || poemId).trim(),
+    poetName: String(p?.poet?.name || p?.poet_name || "شاعر عربي").trim(),
+    eraName: String(p?.era?.name || p?.era_name || "").trim(),
+    excerpt: String(p?.excerpt || "").trim(),
+  };
+}
+
+async function checkPoemAudioExistsInR2OrHf(poemId, resolvedPreset, env) {
+  const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+  const r2Key = `audio/poems/v1/${poemId}/${resolvedPreset}.wav`;
+  if (audioBucket) {
+    try {
+      const head = await audioBucket.head(r2Key);
+      if (head && Number(head.size) > 1024) {
+        return { exists: true, source: "r2", size: Number(head.size) };
+      }
+    } catch {}
+  }
+  const hfPath = `audio/${poemId}/${resolvedPreset}.wav`;
+  const hfRes = await readFromHfArchive(hfPath, env, true, "bytes=0-15", 5000, null, true);
+  if (hfRes && (hfRes.ok || hfRes.status === 206)) {
+    const cr = hfRes.headers.get("Content-Range") || "";
+    const totalMatch = /\/(\d+)$/.exec(cr);
+    const len = totalMatch ? Number(totalMatch[1]) : Number(hfRes.headers.get("Content-Length") || 0);
+    try { await hfRes.body?.cancel(); } catch {}
+    if (len > 1024 || hfRes.status === 206) {
+      return { exists: true, source: "hf", size: len };
+    }
+  }
+  return { exists: false, source: null, size: 0 };
+}
+
+async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep = false } = {}) {
+  const nowMs = Date.now();
+  const state = await readPoetryAutomationState(env);
+
+  // Step 1: Daily Reset & Quota Guard
+  const currentDateKey = computePoetryUtcDateKey(nowMs, state.resetUtcHour);
+  state.nextDailyResetAt = computeNextPoetryDailyResetMs(nowMs, state.resetUtcHour);
+
+  if (state.todayDateKey !== currentDateKey) {
+    state.todayDateKey = currentDateKey;
+    state.generatedTodayCount = 0;
+    state.skippedTodayCount = 0;
+    state.failedTodayCount = 0;
+    state.lastError = null;
+    if (state.enabled) {
+      state.phase = "running";
+      state.nextAllowedRunAt = null;
+    }
+  }
+
+  if (!state.enabled && !forceSingleStep) {
+    return { ok: true, state, skippedTick: true, reason: "disabled" };
+  }
+
+  if (state.generatedTodayCount >= state.dailyLimit) {
+    state.phase = "waiting_daily_reset";
+    state.nextAllowedRunAt = state.nextDailyResetAt;
+    await persistPoetryAutomationState(state, env);
+    return { ok: true, state, skippedTick: true, reason: "daily_limit_reached" };
+  }
+
+  if (!forceSingleStep && state.nextAllowedRunAt && nowMs < state.nextAllowedRunAt) {
+    state.phase = state.phase === "rate_limited_backoff" ? "rate_limited_backoff" : "cooldown";
+    return {
+      ok: true,
+      state,
+      skippedTick: true,
+      remainingSeconds: Math.ceil((state.nextAllowedRunAt - nowMs) / 1000),
+    };
+  }
+
+  if (!getHfWriteToken(env)) {
+    state.lastError = "HF write token is not configured in Worker secrets.";
+    state.phase = "idle";
+    return { ok: false, state, error: "hf_write_token_missing" };
+  }
+
+  const pushLog = (entry) => {
+    state.recentLogs = [entry, ...state.recentLogs].slice(0, 100);
+  };
+
+  // Step 2: Ordered Sequential Scan — Zero Duplicate Generation (cap 25 skips per tick)
+  const resolvedPreset = POETRY_AUTOMATION_DEFAULT_PRESET;
+  let targetPoem = null;
+  let skipsThisTick = 0;
+
+  while (skipsThisTick < 25) {
+    const candidate = await resolveOrderedAutomationPoemAtIndex(state.cursorIndex, env);
+    if (!candidate) {
+      state.phase = "completed_catalog";
+      state.lastRunAt = Date.now();
+      state.nextAllowedRunAt = null;
+      await persistPoetryAutomationState(state, env);
+      return { ok: true, state, completedCatalog: true };
+    }
+
+    const existsCheck = await checkPoemAudioExistsInR2OrHf(candidate.poemId, resolvedPreset, env);
+    if (existsCheck.exists) {
+      state.skippedTodayCount += 1;
+      state.cursorIndex += 1;
+      skipsThisTick += 1;
+      pushLog({
+        poemId: candidate.poemId,
+        title: candidate.title,
+        poetName: candidate.poetName,
+        preset: resolvedPreset,
+        status: "skipped_existing",
+        verifiedInHf: existsCheck.source === "hf",
+        hfPath: `audio/${candidate.poemId}/${resolvedPreset}.wav`,
+        fileSizeBytes: existsCheck.size || undefined,
+        detail: `مؤرشفة مسبقاً (${existsCheck.source})`,
+        ts: Date.now(),
+      });
+      continue;
+    }
+
+    targetPoem = candidate;
+    break;
+  }
+
+  if (!targetPoem) {
+    state.lastRunAt = Date.now();
+    state.phase = state.enabled ? "running" : "idle";
+    state.nextAllowedRunAt = Date.now() + 5000;
+    await persistPoetryAutomationState(state, env);
+    return { ok: true, state, skipsThisTick };
+  }
+
+  // Step 3: Generate -> Await Full HF Commit -> Mandatory Post-Commit Read Verification
+  state.lastRunAt = Date.now();
+  const hfAudioPath = `audio/${targetPoem.poemId}/${resolvedPreset}.wav`;
+  const hfMetaPath = `audio/${targetPoem.poemId}/${resolvedPreset}.meta.json`;
+  const r2Key = `audio/poems/v1/${targetPoem.poemId}/${resolvedPreset}.wav`;
+
+  try {
+    const fetchedPoem = await fetchUnifiedPoemForAudio({
+      poemId: targetPoem.poemId,
+      title: targetPoem.title,
+      poetName: targetPoem.poetName,
+      era: targetPoem.eraName,
+      excerpt: targetPoem.excerpt,
+      workerOrigin,
+      env,
+      ctx,
+    });
+    const poetObj = fetchedPoem?.poet || fetchedPoem?.author || null;
+    const poetName =
+      (poetObj && (poetObj.name || poetObj.full_name)) ||
+      fetchedPoem?.poet_name ||
+      targetPoem.poetName ||
+      "شاعر عربي";
+    const eraName =
+      (fetchedPoem?.era && fetchedPoem.era.name) ||
+      fetchedPoem?.era_name ||
+      targetPoem.eraName ||
+      "";
+    const poemTitle = fetchedPoem?.title || fetchedPoem?.name || targetPoem.title || "قصيدة";
+    const { rawBody, layout } = extractRawPoemTextForTts(fetchedPoem);
+
+    if (!rawBody || !rawBody.trim()) {
+      state.failedTodayCount += 1;
+      state.cursorIndex += 1;
+      pushLog({
+        poemId: targetPoem.poemId,
+        title: poemTitle,
+        poetName,
+        preset: resolvedPreset,
+        status: "failed",
+        verifiedInHf: false,
+        detail: "poem_text_empty",
+        ts: Date.now(),
+      });
+      state.phase = state.enabled ? "cooldown" : "idle";
+      state.nextAllowedRunAt = Date.now() + state.cooldownSeconds * 1000;
+      await persistPoetryAutomationState(state, env);
+      return { ok: true, state };
+    }
+
+    const voiceConfig = resolvePoemVoiceConfig({
+      preset: resolvedPreset,
+      poetName,
+      eraName,
+      customStyle: "",
+    });
+    const { transcript, truncated } = formatArabicPoemForTts({
+      title: poemTitle,
+      poetName,
+      rawBody,
+      layout,
+      resolvedPreset: voiceConfig.resolvedPreset,
+    });
+
+    const generated = await callGeminiTtsWithFailover(env, (model) =>
+      buildGeminiTtsRequestPayload({
+        model,
+        transcript,
+        voiceName: voiceConfig.voiceName,
+        voiceStylePrompt: voiceConfig.voiceStylePrompt,
+      }),
+    );
+
+    const { bytes, model } = generated;
+    const audioMetaRecord = {
+      poemId: targetPoem.poemId,
+      title: poemTitle,
+      poetName,
+      eraName,
+      preset: voiceConfig.resolvedPreset,
+      voiceName: voiceConfig.voiceName,
+      voiceStylePrompt: voiceConfig.voiceStylePrompt,
+      model,
+      truncated,
+      byteLength: bytes.byteLength,
+      createdAt: new Date().toISOString(),
+      source: "daily_poetry_automation",
+    };
+
+    // Persist to R2 (if bound) and explicitly AWAIT Hugging Face commit
+    const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
+    if (audioBucket) {
+      await audioBucket
+        .put(r2Key, bytes, {
+          httpMetadata: {
+            contentType: "audio/wav",
+            cacheControl: "public, max-age=31536000, immutable",
+          },
+          customMetadata: {
+            model,
+            preset: voiceConfig.resolvedPreset,
+            truncated: String(truncated),
+          },
+        })
+        .catch(() => {});
+      await syncPoemAudioPresetInR2Archive(
+        targetPoem.poemId,
+        voiceConfig.resolvedPreset,
+        { key: r2Key, model, updatedAt: audioMetaRecord.createdAt },
+        workerOrigin,
+        env,
+      ).catch(() => {});
+    }
+
+    const metaBytes = new TextEncoder().encode(JSON.stringify(audioMetaRecord, null, 2));
+    const commitRes = await commitFilesToHfArchive(
+      [
+        { path: hfAudioPath, bytes, isBinary: true },
+        { path: hfMetaPath, bytes: metaBytes, isBinary: false },
+      ],
+      `Auto-archive poem audio ${targetPoem.poemId} (${voiceConfig.resolvedPreset})`,
+      env,
+    );
+
+    if (!commitRes || !commitRes.ok) {
+      throw Object.assign(new Error(`hf_commit_failed_${commitRes?.status || "unknown"}`), {
+        status: 502,
+      });
+    }
+
+    // Strict Post-Commit Verification directly against Hugging Face
+    let verifiedInHf = false;
+    let verifiedSize = 0;
+    const verifyRes = await readFromHfArchive(hfAudioPath, env, true, null, 10000, null, true);
+    if (verifyRes && verifyRes.ok) {
+      const verifyBuf = await verifyRes.arrayBuffer();
+      verifiedSize = verifyBuf.byteLength;
+      verifiedInHf = verifiedSize > 1024;
+    }
+
+    if (!verifiedInHf) {
+      throw Object.assign(
+        new Error(`hf_post_commit_verification_failed (bytes=${verifiedSize})`),
+        { status: 502 },
+      );
+    }
+
+    // ONLY advance cursor and increment counters after verifiedInHf === true
+    state.generatedTodayCount += 1;
+    state.totalVerifiedArchived += 1;
+    state.cursorIndex += 1;
+    state.lastError = null;
+    state.nextAllowedRunAt =
+      state.generatedTodayCount >= state.dailyLimit
+        ? state.nextDailyResetAt
+        : Date.now() + state.cooldownSeconds * 1000;
+    state.phase =
+      state.generatedTodayCount >= state.dailyLimit
+        ? "waiting_daily_reset"
+        : state.enabled
+          ? "cooldown"
+          : "idle";
+
+    pushLog({
+      poemId: targetPoem.poemId,
+      title: poemTitle,
+      poetName,
+      preset: voiceConfig.resolvedPreset,
+      status: "generated_verified",
+      verifiedInHf: true,
+      hfPath: hfAudioPath,
+      fileSizeBytes: verifiedSize,
+      detail: `Verified in HF (${model})`,
+      ts: Date.now(),
+    });
+  } catch (err) {
+    // Do NOT advance cursorIndex on rate limit or HF verification failure
+    const isRateLimit = err?.status === 429 || /429|rate|quota|exhausted/i.test(String(err?.message || ""));
+    const allKeysExhausted = /all.*exhausted|daily|quota/i.test(String(err?.message || ""));
+    state.failedTodayCount += 1;
+    state.lastError = sanitizeErrorSnippet(err?.message || err);
+    state.phase = isRateLimit ? "rate_limited_backoff" : "cooldown";
+    state.nextAllowedRunAt = allKeysExhausted
+      ? state.nextDailyResetAt
+      : Date.now() + Math.max(state.cooldownSeconds * 3, 180) * 1000;
+
+    pushLog({
+      poemId: targetPoem.poemId,
+      title: targetPoem.title,
+      poetName: targetPoem.poetName,
+      preset: resolvedPreset,
+      status: isRateLimit ? "rate_limited" : "failed",
+      verifiedInHf: false,
+      detail: state.lastError || "generation_or_verify_failed",
+      ts: Date.now(),
+    });
+  }
+
+  // Step 4: Commit updated state.json to Hugging Face
+  await persistPoetryAutomationState(state, env);
+  return { ok: true, state };
+}
+
+async function handlePoetryAutomationStatus(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  const state = await readPoetryAutomationState(env);
+  return new Response(JSON.stringify({ ok: true, state, serverNow: Date.now() }), {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate",
+    },
+  });
+}
+
+async function handlePoetryAutomationConfig(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const nowMs = Date.now();
+  const state = await readPoetryAutomationState(env);
+  if (typeof body?.enabled === "boolean") {
+    state.enabled = body.enabled;
+    state.phase = body.enabled
+      ? state.generatedTodayCount >= state.dailyLimit
+        ? "waiting_daily_reset"
+        : "running"
+      : "idle";
+  }
+  if (body?.dailyLimit !== undefined) {
+    state.dailyLimit = Math.max(1, Math.min(100, Math.floor(Number(body.dailyLimit) || 15)));
+  }
+  if (body?.cooldownSeconds !== undefined) {
+    state.cooldownSeconds = Math.max(
+      15,
+      Math.min(300, Math.floor(Number(body.cooldownSeconds) || 45)),
+    );
+  }
+  if (body?.resetUtcHour !== undefined) {
+    state.resetUtcHour = Math.max(0, Math.min(23, Math.floor(Number(body.resetUtcHour) || 0)));
+    state.nextDailyResetAt = computeNextPoetryDailyResetMs(nowMs, state.resetUtcHour);
+  }
+  if (body?.resetCursor === true) {
+    state.cursorIndex = 0;
+  } else if (typeof body?.cursorIndex === "number" && Number.isFinite(body.cursorIndex)) {
+    state.cursorIndex = Math.max(0, Math.floor(body.cursorIndex));
+  }
+  if (body?.resetTodayCount === true) {
+    state.generatedTodayCount = 0;
+    state.skippedTodayCount = 0;
+    state.failedTodayCount = 0;
+    state.nextAllowedRunAt = null;
+    if (state.enabled) state.phase = "running";
+  }
+
+  await persistPoetryAutomationState(state, env);
+  return jsonResponse({ ok: true, state, serverNow: Date.now() }, 200, 0);
+}
+
+async function handlePoetryAutomationStepRoute(request, reqUrl, env, ctx) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  let forceSingleStep = false;
+  try {
+    const body = await request.json();
+    forceSingleStep = body?.forceSingleStep === true;
+  } catch {
+    forceSingleStep = false;
+  }
+
+  const result = await runPoetryAutomationStep(env, reqUrl.origin, ctx, { forceSingleStep });
+  return jsonResponse({ ...result, serverNow: Date.now() }, 200, 0);
+}
+
 
 
 

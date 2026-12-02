@@ -154,9 +154,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const t = window.setTimeout(warm, 1200); return () => window.clearTimeout(t);
   }, [getClient]);
 
-  // إغلاق نافذة الدخول تلقائيًا عند نجاح تسجيل الدخول
+  // إغلاق نافذة الدخول تلقائيًا عند نجاح تسجيل الدخول + ترقية أرشيف الزائر بصمت
   useEffect(() => {
-    if (user) setAuthModalOpen(false)
+    if (!user) return
+    setAuthModalOpen(false)
+    const displayName =
+      typeof user.user_metadata?.full_name === 'string'
+        ? user.user_metadata.full_name
+        : typeof user.user_metadata?.name === 'string'
+          ? user.user_metadata.name
+          : ''
+    void import('../features/universalVault/universalVaultClient')
+      .then(({ claimGuestArchiveToUser }) =>
+        claimGuestArchiveToUser({
+          userId: user.id,
+          displayName,
+          email: user.email ?? '',
+        }),
+      )
+      .catch(() => {
+        /* silent background promotion */
+      })
   }, [user])
 
   // إغلاق الملف الشخصي تلقائيًا عند الخروج (user أصبح null)
