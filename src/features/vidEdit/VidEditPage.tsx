@@ -166,29 +166,48 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
     };
   }, [mediaPool]);
 
-  // Real-time playback animation loop
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const playheadRef = useRef(playheadSec);
+  playheadRef.current = playheadSec;
+
+  // Sync media elements when scrubbing or paused
   useEffect(() => {
-    mediaPool.syncVideoPlayback(project, playheadSec, isPlaying);
+    if (!isPlaying) {
+      mediaPool.syncVideoPlayback(project, playheadSec, false);
+    }
+  }, [isPlaying, mediaPool, playheadSec, project]);
+
+  // Smooth uninterrupted real-time playback rAF loop (never restarts per-frame)
+  useEffect(() => {
     if (!isPlaying) return undefined;
+
+    mediaPool.syncVideoPlayback(projectRef.current, playheadRef.current, true);
 
     let rafId = 0;
     let lastTs = performance.now();
     const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
       lastTs = now;
-      setPlayheadSec((prev) => {
-        const next = prev + dt;
-        if (next >= durationSec) {
-          setIsPlaying(false);
-          return durationSec;
-        }
-        return next;
-      });
+      const next = playheadRef.current + dt;
+      if (next >= durationSec) {
+        playheadRef.current = durationSec;
+        mediaPool.syncVideoPlayback(projectRef.current, durationSec, false);
+        setPlayheadSec(durationSec);
+        setIsPlaying(false);
+        return;
+      }
+      playheadRef.current = next;
+      mediaPool.syncVideoPlayback(projectRef.current, next, true);
+      setPlayheadSec(next);
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [durationSec, isPlaying, mediaPool, playheadSec, project, setIsPlaying, setPlayheadSec]);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      mediaPool.pauseAll();
+    };
+  }, [durationSec, isPlaying, mediaPool, setIsPlaying, setPlayheadSec]);
 
   const addAssetToTimeline = useCallback(
     (asset: MediaAssetItem, asCutout = false) => {
@@ -488,7 +507,10 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
 
           <button
             type="button"
-            onClick={() => setIsExportOpen(true)}
+            onClick={() => {
+              setIsPlaying(false);
+              setIsExportOpen(true);
+            }}
             className="nl-studio-glass-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
           >
             <Download size={14} />

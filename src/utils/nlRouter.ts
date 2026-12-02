@@ -48,6 +48,7 @@ export const VALID_ROUTE_ROOTS = [
   'design',
   'converter',
   'call',
+  'admin',
 ] as const;
 
 export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
@@ -71,6 +72,8 @@ export interface ParsedNlRoute {
   profileOpen?: boolean;
   /** True when the URL used legacy `?view=...` or `?id=...` query parameters and should be canonicalized. */
   isLegacyQuery?: boolean;
+  /** Clean admin archive scope slug when route matches `/admin/archive/:scope`. */
+  adminArchiveScope?: string;
 }
 
 export type NlRouteInput = Partial<Omit<ParsedNlRoute, 'page'>> & {
@@ -438,6 +441,12 @@ export function parseNlLocation(
     if (root === 'design') return { page: 'design' };
     if (root === 'converter') return { page: 'converter' };
     if (root === 'call') return { page: 'call' };
+    if (root === 'admin' && segs[1]?.toLowerCase() === 'archive') {
+      return {
+        page: 'home',
+        adminArchiveScope: segs[2] ? segs[2].toLowerCase() : 'ai-images',
+      };
+    }
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -571,6 +580,9 @@ export function parseNlLocation(
 export function buildNlUrl(route: NlRouteInput): string {
   const base = getBasePath();
   const rootPrefix = base ? `${base}/` : '/';
+  if (route.adminArchiveScope) {
+    return `${rootPrefix}admin/archive/${encodeURIComponent(String(route.adminArchiveScope))}`;
+  }
   if (route.page === 'profile' || route.profileOpen) {
     return `${rootPrefix}profile`;
   }

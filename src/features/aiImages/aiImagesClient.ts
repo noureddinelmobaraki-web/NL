@@ -100,6 +100,7 @@ export interface GenerateStudioImageParams {
   seed?: number | null;
   enhancePrompt?: boolean;
   referenceImages?: string[];
+  adminEmail?: string | null;
   signal?: AbortSignal;
 }
 
@@ -111,6 +112,7 @@ export interface GenerateStudioImageResult {
   seed: number;
   elapsedMs?: number;
   enhancedPrompt?: string;
+  debugAttempts?: ProviderAttemptDiagnostic[];
 }
 
 export interface AnalyzeImageToPromptParams {
@@ -150,11 +152,16 @@ export async function generateStudioImage(
     });
   }
 
+  const reqHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (params.adminEmail && params.adminEmail.trim()) {
+    reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
+  }
+
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/image`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: reqHeaders,
     body: JSON.stringify({
       prompt: cleanPrompt,
       negativePrompt: params.negativePrompt ? params.negativePrompt.trim() : '',
@@ -291,6 +298,31 @@ export async function generateStudioImage(
     }
   }
 
+  let debugAttempts: ProviderAttemptDiagnostic[] | undefined;
+  const rawDebugAttempts = res.headers.get('X-Studio-Debug-Attempts');
+  if (rawDebugAttempts) {
+    try {
+      const parsedAttempts = JSON.parse(rawDebugAttempts);
+      if (Array.isArray(parsedAttempts) && parsedAttempts.length > 0) {
+        debugAttempts = parsedAttempts.map((entry: Record<string, unknown>) => ({
+          provider: String(entry?.provider || entry?.model || 'Unknown Provider').trim(),
+          model: entry?.model ? String(entry.model).trim() : undefined,
+          status:
+            typeof entry?.status === 'number' && Number.isFinite(entry.status)
+              ? entry.status
+              : undefined,
+          reason: String(entry?.reason || entry?.message || entry?.error || 'ok').trim(),
+          elapsedMs:
+            typeof entry?.elapsedMs === 'number' && Number.isFinite(entry.elapsedMs)
+              ? Math.round(entry.elapsedMs)
+              : undefined,
+        }));
+      }
+    } catch {
+      // Ignore malformed diagnostic header
+    }
+  }
+
   return {
     blob,
     usedTier,
@@ -299,6 +331,7 @@ export async function generateStudioImage(
     seed: resolvedSeed,
     elapsedMs,
     enhancedPrompt,
+    debugAttempts,
   };
 }
 

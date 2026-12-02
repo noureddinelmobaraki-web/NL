@@ -22,10 +22,16 @@ import type {
   VidProjectState,
 } from './vidEdit.types';
 
+export interface SyncPlaybackOptions {
+  forceMute?: boolean;
+  unmutedVideoUrls?: ReadonlySet<string>;
+}
+
 export class MediaElementPool {
   private videos = new Map<string, HTMLVideoElement>();
   private audios = new Map<string, HTMLAudioElement>();
   private images = new Map<string, HTMLImageElement>();
+  private lastFrames = new Map<string, HTMLCanvasElement>();
 
   getVideo(sourceUrl: string): HTMLVideoElement {
     const existing = this.videos.get(sourceUrl);
@@ -60,14 +66,69 @@ export class MediaElementPool {
     return img;
   }
 
+  /**
+   * Captures the latest valid decoded frame into a per-clip offscreen canvas
+   * and serves that cached frame whenever a video element is mid-seek or buffering,
+   * preventing black flashes and disappearing video frames.
+   */
+  getLastGoodVideoFrame(
+    clipKey: string,
+    sourceUrl: string,
+    video: HTMLVideoElement,
+  ): { source: CanvasImageSource; width: number; height: number } | null {
+    const canDrawLive =
+      video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0 && !video.seeking;
+
+    if (canDrawLive) {
+      if (typeof document !== 'undefined') {
+        try {
+          let buf = this.lastFrames.get(clipKey);
+          if (!buf) {
+            buf = document.createElement('canvas');
+            this.lastFrames.set(clipKey, buf);
+          }
+          if (buf.width !== video.videoWidth || buf.height !== video.videoHeight) {
+            buf.width = video.videoWidth;
+            buf.height = video.videoHeight;
+          }
+          const bctx = buf.getContext('2d');
+          if (bctx) {
+            bctx.drawImage(video, 0, 0, buf.width, buf.height);
+            // Also alias by sourceUrl so freshly split clips inherit an instant frame
+            if (clipKey !== sourceUrl) {
+              this.lastFrames.set(sourceUrl, buf);
+            }
+          }
+        } catch {
+          /* ignore offscreen capture failure on restricted canvas */
+        }
+      }
+      return { source: video, width: video.videoWidth, height: video.videoHeight };
+    }
+
+    const cached = this.lastFrames.get(clipKey) ?? this.lastFrames.get(sourceUrl);
+    if (cached && cached.width > 0 && cached.height > 0) {
+      return { source: cached, width: cached.width, height: cached.height };
+    }
+
+    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      return { source: video, width: video.videoWidth, height: video.videoHeight };
+    }
+
+    return null;
+  }
+
   syncVideoPlayback(
     project: VidProjectState,
     timelineSec: number,
     isPlaying: boolean,
+    options?: SyncPlaybackOptions,
   ): void {
     const hasSolo = project.tracks.some((t) => t.solo);
     const activeVideoUrls = new Set<string>();
     const activeAudioUrls = new Set<string>();
+    const forceMute = Boolean(options?.forceMute);
+    const unmutedOverrides = options?.unmutedVideoUrls;
 
     for (const clip of project.mediaClips) {
       if (clip.kind !== 'video') continue;
@@ -79,12 +140,20 @@ export class MediaElementPool {
       if (inRange) {
         activeVideoUrls.add(clip.sourceUrl);
         const speed = Math.max(0.25, clip.speed || 1);
-        const desiredTime = Math.max(0, clip.inSec + (timelineSec - clip.startSec) * speed);
-        video.playbackRate = speed;
-        video.muted = trackAudioMuted;
+        const rawDesired = Math.max(0, clip.inSec + (timelineSec - clip.startSec) * speed);
+        const desiredTime =
+          Number.isFinite(video.duration) && video.duration > 0
+            ? Math.min(Math.max(0, video.duration - 0.01), rawDesired)
+            : rawDesired;
+        if (Math.abs(video.playbackRate - speed) > 0.01) {
+          video.playbackRate = speed;
+        }
+        const shouldKeepUnmuted = Boolean(unmutedOverrides?.has(clip.sourceUrl)) && !trackAudioMuted;
+        video.muted = shouldKeepUnmuted ? false : forceMute || trackAudioMuted;
         video.volume = Math.max(0, Math.min(1, clip.volume));
         if (isPlaying) {
-          if (Math.abs(video.currentTime - desiredTime) > 0.25) {
+          // Never interrupt an active seek, and tolerate gentle 0.45s drift to eliminate stutter
+          if (!video.seeking && Math.abs(video.currentTime - desiredTime) > 0.45) {
             try {
               video.currentTime = desiredTime;
             } catch {
@@ -96,7 +165,7 @@ export class MediaElementPool {
           }
         } else {
           if (!video.paused) video.pause();
-          if (Math.abs(video.currentTime - desiredTime) > 0.03) {
+          if (!video.seeking && Math.abs(video.currentTime - desiredTime) > 0.03) {
             try {
               video.currentTime = desiredTime;
             } catch {
@@ -111,7 +180,7 @@ export class MediaElementPool {
 
     for (const aClip of project.audioClips) {
       const track = project.tracks.find((t) => t.id === aClip.trackId);
-      const trackMuted = Boolean(track?.muted) || (hasSolo && !track?.solo) || aClip.muted;
+      const trackMuted = forceMute || Boolean(track?.muted) || (hasSolo && !track?.solo) || aClip.muted;
       const inRange = timelineSec >= aClip.startSec && timelineSec <= aClip.startSec + aClip.durationSec;
       const audio = this.getAudio(aClip.sourceUrl);
       if (inRange) {
@@ -127,11 +196,13 @@ export class MediaElementPool {
         if (aClip.fadeOutSec > 0 && rem < aClip.fadeOutSec) {
           env *= Math.max(0, rem / aClip.fadeOutSec);
         }
-        audio.playbackRate = speed;
+        if (Math.abs(audio.playbackRate - speed) > 0.01) {
+          audio.playbackRate = speed;
+        }
         audio.muted = trackMuted;
         audio.volume = Math.max(0, Math.min(1, aClip.volume * env));
-        if (isPlaying) {
-          if (Math.abs(audio.currentTime - desiredTime) > 0.25) {
+        if (isPlaying && !forceMute) {
+          if (!audio.seeking && Math.abs(audio.currentTime - desiredTime) > 0.45) {
             try {
               audio.currentTime = desiredTime;
             } catch {
@@ -161,6 +232,15 @@ export class MediaElementPool {
     }
   }
 
+  pauseAll(): void {
+    for (const video of this.videos.values()) {
+      if (!video.paused) video.pause();
+    }
+    for (const audio of this.audios.values()) {
+      if (!audio.paused) audio.pause();
+    }
+  }
+
   dispose(): void {
     for (const video of this.videos.values()) {
       video.pause();
@@ -175,6 +255,7 @@ export class MediaElementPool {
     this.videos.clear();
     this.audios.clear();
     this.images.clear();
+    this.lastFrames.clear();
   }
 }
 
@@ -385,10 +466,11 @@ function drawMediaLayer(
 
   if (clip.kind === 'video') {
     const vid = mediaPool.getVideo(clip.sourceUrl);
-    if (vid.readyState >= 2 && vid.videoWidth > 0) {
-      source = vid;
-      srcW = vid.videoWidth;
-      srcH = vid.videoHeight;
+    const frame = mediaPool.getLastGoodVideoFrame(clip.id, clip.sourceUrl, vid);
+    if (frame) {
+      source = frame.source;
+      srcW = frame.width;
+      srcH = frame.height;
     }
   } else {
     const img = mediaPool.getImage(clip.sourceUrl);

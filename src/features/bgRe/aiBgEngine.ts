@@ -50,11 +50,40 @@ interface CachedSmartPipeline {
 
 let cachedSmartPipeline: CachedSmartPipeline | null = null;
 let smartPipelineLoadingPromise: Promise<CachedSmartPipeline> | null = null;
+let sharedBgWorker: Worker | null = null;
+let workerJobSeq = 0;
 
-/** Resets cached pipelines (useful in unit tests). */
+function yieldToMainThread(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function getOrCreateBgWorker(): Worker | null {
+  if (customEsmLoader !== null) return null;
+  if (typeof Worker === 'undefined') return null;
+  if (sharedBgWorker) return sharedBgWorker;
+  try {
+    sharedBgWorker = new Worker(new URL('./bgInference.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    return sharedBgWorker;
+  } catch {
+    sharedBgWorker = null;
+    return null;
+  }
+}
+
+/** Resets cached pipelines and terminates any active worker (useful in unit tests). */
 export function resetAiBgEngineCache(): void {
   cachedSmartPipeline = null;
   smartPipelineLoadingPromise = null;
+  if (sharedBgWorker) {
+    try {
+      sharedBgWorker.terminate();
+    } catch {
+      /* ignore */
+    }
+    sharedBgWorker = null;
+  }
 }
 
 function createSafeImageData(width: number, height: number, data?: Uint8ClampedArray): ImageData {
@@ -182,6 +211,7 @@ export async function buildCutoutFromAlphaMask(
   height: number;
 }> {
   const { width, height, imageData } = await decodeImageToRgba(sourceBlob);
+  await yieldToMainThread();
   const totalPixels = width * height;
   const outRgba = new Uint8ClampedArray(imageData.data);
   const maskRgba = new Uint8ClampedArray(totalPixels * 4);
@@ -199,6 +229,7 @@ export async function buildCutoutFromAlphaMask(
     maskRgba[idx + 3] = alpha;
   }
 
+  await yieldToMainThread();
   const maskImageData = createSafeImageData(width, height, maskRgba);
 
   if (typeof document === 'undefined') {
@@ -375,13 +406,117 @@ async function ensureSmartLocalPipeline(
 }
 
 /**
- * Runs Engine 1 (`smart_local`).
+ * Executes local neural matting inside `bgInference.worker.ts` off the main UI thread
+ * using Transferable ArrayBuffers so the browser never freezes.
+ */
+async function runSmartLocalInWorker(
+  worker: Worker,
+  sourceBlob: Blob,
+  onProgress?: (progress: BgRemovalProgress) => void,
+  fallbackFrom?: BgEngineId,
+): Promise<BgRemovalResult> {
+  const jobId = `bg_job_${++workerJobSeq}_${Date.now()}`;
+  const imageBuffer = await sourceBlob.arrayBuffer();
+
+  const workerResult = await new Promise<{
+    maskBytes: Uint8ClampedArray;
+    channels: number;
+  }>((resolve, reject) => {
+    const onMessage = (ev: MessageEvent<any>) => {
+      const data = ev.data;
+      if (!data || data.jobId !== jobId) return;
+      if (data.type === 'progress') {
+        onProgress?.({
+          engine: 'smart_local',
+          phase: data.phase,
+          percent: data.percent,
+          loadedMB: data.loadedMB,
+          totalMB: data.totalMB,
+          fallbackFrom,
+        });
+      } else if (data.type === 'result') {
+        cleanup();
+        resolve({
+          maskBytes: new Uint8ClampedArray(data.maskBuffer),
+          channels: Number(data.channels) || 1,
+        });
+      } else if (data.type === 'error') {
+        cleanup();
+        reject(new Error(data.message || 'WORKER_INFERENCE_FAILED'));
+      }
+    };
+
+    const onError = (err: ErrorEvent) => {
+      cleanup();
+      reject(new Error(err.message || 'WORKER_RUNTIME_ERROR'));
+    };
+
+    const cleanup = () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage(
+      {
+        type: 'run',
+        jobId,
+        imageBuffer,
+        mimeType: sourceBlob.type || 'image/png',
+        fallbackFrom,
+      },
+      [imageBuffer],
+    );
+  });
+
+  const built = await buildCutoutFromAlphaMask(
+    sourceBlob,
+    workerResult.maskBytes,
+    workerResult.channels,
+  );
+
+  onProgress?.({
+    engine: 'smart_local',
+    phase: 'processing',
+    percent: 100,
+    fallbackFrom,
+  });
+
+  return {
+    ...built,
+    usedEngine: 'smart_local',
+    didFallback: Boolean(fallbackFrom),
+    fallbackFrom,
+  };
+}
+
+/**
+ * Runs Engine 1 (`smart_local`) — prefers dedicated off-main-thread Web Worker,
+ * with graceful main-thread fallback ONLY if Web Workers are unavailable.
  */
 async function runSmartLocalEngine(
   sourceBlob: Blob,
   onProgress?: (progress: BgRemovalProgress) => void,
   fallbackFrom?: BgEngineId,
 ): Promise<BgRemovalResult> {
+  const worker = getOrCreateBgWorker();
+  if (worker) {
+    try {
+      return await runSmartLocalInWorker(worker, sourceBlob, onProgress, fallbackFrom);
+    } catch {
+      // Terminate broken worker instance and fall back cleanly to main-thread pipeline
+      try {
+        worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      if (sharedBgWorker === worker) {
+        sharedBgWorker = null;
+      }
+    }
+  }
+
   const { model, processor, RawImage } = await ensureSmartLocalPipeline(onProgress);
 
   onProgress?.({
@@ -667,7 +802,7 @@ async function runCloudUltraEngine(
  */
 export async function removeImageBackground(
   sourceBlob: Blob,
-  engine: BgEngineId = 'smart_local',
+  engine: BgEngineId = 'cloud_ultra',
   onProgress?: (progress: BgRemovalProgress) => void,
   options?: { cloudTimeoutMs?: number; preStagedVaultPath?: string },
 ): Promise<BgRemovalResult> {

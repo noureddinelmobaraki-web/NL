@@ -26,7 +26,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -13796,6 +13796,9 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 4, default: 8, max: 20 },
     providers: [
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux", textOnlyFallback: true },
     ],
   },
   flux_2_dev: {
@@ -13807,6 +13810,9 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 10, default: 20, max: 40 },
     providers: [
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux", textOnlyFallback: true },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true },
     ],
   },
   flux_1_dev: {
@@ -13822,11 +13828,15 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         providerLabel: "NVIDIA NIM",
         model: "black-forest-labs/flux.1-dev",
         endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev",
+        nvidiaSchema: "flux_1_dev",
         supportsSamples: false,
         supportsCfg: true,
         supportsNegativePrompt: false,
       },
       { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
+      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-dev" },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
     ],
   },
   sd35_large: {
@@ -13842,10 +13852,14 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         providerLabel: "NVIDIA NIM",
         model: "stabilityai/stable-diffusion-3.5-large",
         endpoint: "https://ai.api.nvidia.com/v1/genai/stabilityai/stable-diffusion-3.5-large",
+        nvidiaSchema: "sd35_large",
         supportsSamples: false,
         supportsCfg: true,
         supportsNegativePrompt: true,
       },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0" },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "stabilityai/stable-diffusion-3-5-large" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
     ],
   },
   leonardo_lucid: {
@@ -13857,6 +13871,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 10, default: 20, max: 40 },
     providers: [
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "turbo" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0" },
     ],
   },
   leonardo_phoenix: {
@@ -13868,6 +13884,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 10, default: 20, max: 40 },
     providers: [
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin" },
     ],
   },
   sdxl_horde: {
@@ -13878,6 +13896,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 12, default: 20, max: 35 },
     providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/bytedance/stable-diffusion-xl-lightning" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0" },
       {
         kind: "ai_horde",
         providerLabel: "AI Horde",
@@ -13961,11 +13981,20 @@ function isSafePublicHttpsUrl(rawUrl) {
 async function normalizeWorkersAiImageOutput(aiResult) {
   if (!aiResult) return null;
 
+  if (typeof aiResult === "string" && aiResult.length > 64) {
+    const cleaned = aiResult.replace(/^data:[^;]+;base64,/, "").trim();
+    const bytes = decodeBase64ToBytes(cleaned);
+    return bytes && bytes.byteLength > 512 ? bytes : null;
+  }
   if (typeof aiResult.image === "string" && aiResult.image.length > 64) {
-    return decodeBase64ToBytes(aiResult.image);
+    const cleaned = aiResult.image.replace(/^data:[^;]+;base64,/, "").trim();
+    const bytes = decodeBase64ToBytes(cleaned);
+    return bytes && bytes.byteLength > 512 ? bytes : null;
   }
   if (Array.isArray(aiResult.images) && typeof aiResult.images[0] === "string") {
-    return decodeBase64ToBytes(aiResult.images[0]);
+    const cleaned = aiResult.images[0].replace(/^data:[^;]+;base64,/, "").trim();
+    const bytes = decodeBase64ToBytes(cleaned);
+    return bytes && bytes.byteLength > 512 ? bytes : null;
   }
   if (aiResult instanceof Uint8Array) {
     return aiResult.byteLength > 512 ? aiResult : null;
@@ -13980,6 +14009,11 @@ async function normalizeWorkersAiImageOutput(aiResult) {
   }
   if (aiResult && typeof aiResult.arrayBuffer === "function") {
     const buf = await aiResult.arrayBuffer();
+    return buf.byteLength > 512 ? new Uint8Array(buf) : null;
+  }
+  if (aiResult && aiResult.body && typeof ReadableStream !== "undefined" && aiResult.body instanceof ReadableStream) {
+    const resp = new Response(aiResult.body);
+    const buf = await resp.arrayBuffer();
     return buf.byteLength > 512 ? new Uint8Array(buf) : null;
   }
   return null;
@@ -14001,6 +14035,35 @@ function detectImageMimeFromBytes(bytes) {
   return "image/png";
 }
 
+function buildWorkersAiMultipartPayload(fields, refBase64List = []) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) {
+    if (v !== undefined && v !== null && v !== "") {
+      form.append(k, String(v));
+    }
+  }
+  for (let i = 0; i < Math.min(4, refBase64List.length); i++) {
+    const rawB64 = String(refBase64List[i] || "").replace(/^data:[^;]+;base64,/, "").trim();
+    if (!rawB64) continue;
+    const refBytes = decodeBase64ToBytes(rawB64);
+    if (refBytes && refBytes.byteLength > 64) {
+      const mime = detectImageMimeFromBytes(refBytes);
+      const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+      form.append(`input_image_${i}`, new Blob([refBytes], { type: mime }), `ref_${i}.${ext}`);
+    }
+  }
+  const formReq = new Request("http://localhost/workers-ai-multipart", {
+    method: "POST",
+    body: form,
+  });
+  return {
+    multipart: {
+      body: formReq.body,
+      contentType: formReq.headers.get("content-type") || "multipart/form-data",
+    },
+  };
+}
+
 async function callWorkersAiImageModel(
   env,
   modelName,
@@ -14016,83 +14079,93 @@ async function callWorkersAiImageModel(
   const safeGuidance = Math.max(1.1, Math.min(15, Number(guidance) || 3.5));
   const refs = Array.isArray(referenceBase64List) ? referenceBase64List.slice(0, 4) : [];
 
-  const tryPayloads = [];
+  // Build lazy payload factories so multipart FormData streams are created fresh per attempt
+  const tryPayloadFactories = [];
 
   if (modelName === "@cf/black-forest-labs/flux-1-schnell") {
     // STRICT: flux-1-schnell accepts ONLY prompt & num_steps (1..8)
     const schnellSteps = Math.max(1, Math.min(8, Math.round(Number(steps) || 4)));
-    tryPayloads.push({
+    tryPayloadFactories.push(() => ({
       prompt: cleanPrompt,
       num_steps: schnellSteps,
-    });
-  } else if (
-    modelName === "@cf/leonardo/lucid-origin" ||
-    modelName === "@cf/leonardo/phoenix-1.0"
-  ) {
+    }));
+  } else if (modelName === "@cf/black-forest-labs/flux-2-klein-4b" || modelName === "@cf/black-forest-labs/flux-2-dev") {
+    // STRICT: Workers AI FLUX.2 models require multipart/form-data
+    const maxAllowedSteps = modelName.includes("klein") ? 20 : 40;
+    const flux2Steps = Math.max(4, Math.min(maxAllowedSteps, Math.round(Number(steps) || (modelName.includes("klein") ? 8 : 20))));
+    tryPayloadFactories.push(() =>
+      buildWorkersAiMultipartPayload(
+        {
+          prompt: cleanPrompt,
+          width: cfW,
+          height: cfH,
+          steps: flux2Steps,
+          ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+        },
+        refs,
+      ),
+    );
+    tryPayloadFactories.push(() =>
+      buildWorkersAiMultipartPayload(
+        {
+          prompt: cleanPrompt,
+          steps: Math.min(20, flux2Steps),
+        },
+        refs.slice(0, 1),
+      ),
+    );
+  } else if (modelName === "@cf/leonardo/lucid-origin") {
+    // Lucid Origin uses `steps` (NOT `num_steps`)
     const leoSteps = Math.max(10, Math.min(40, Math.round(Number(steps) || 20)));
-    const fullLeo = {
+    const fullLucid = {
+      prompt: cleanPrompt,
+      width: cfW,
+      height: cfH,
+      steps: leoSteps,
+      guidance: Math.max(1.5, Math.min(10, safeGuidance)),
+    };
+    if (Number.isFinite(seed) && seed > 0) {
+      fullLucid.seed = Math.floor(seed);
+    }
+    tryPayloadFactories.push(() => fullLucid);
+    tryPayloadFactories.push(() => ({
+      prompt: cleanPrompt,
+      steps: Math.min(25, leoSteps),
+    }));
+  } else if (modelName === "@cf/leonardo/phoenix-1.0") {
+    // Phoenix 1.0 uses `num_steps` + `guidance` clamped to 2..10
+    const leoSteps = Math.max(10, Math.min(40, Math.round(Number(steps) || 20)));
+    const fullPhoenix = {
       prompt: cleanPrompt,
       width: cfW,
       height: cfH,
       num_steps: leoSteps,
-      guidance: safeGuidance,
+      guidance: Math.max(2, Math.min(10, safeGuidance)),
     };
     if (negativePrompt) {
-      fullLeo.negative_prompt = String(negativePrompt).slice(0, 500);
+      fullPhoenix.negative_prompt = String(negativePrompt).slice(0, 500);
     }
     if (Number.isFinite(seed) && seed > 0) {
-      fullLeo.seed = Math.floor(seed);
+      fullPhoenix.seed = Math.floor(seed);
     }
-    tryPayloads.push(fullLeo);
-    tryPayloads.push({
+    tryPayloadFactories.push(() => fullPhoenix);
+    tryPayloadFactories.push(() => ({
       prompt: cleanPrompt,
-      num_steps: leoSteps,
-    });
-  } else if (modelName.startsWith("@cf/black-forest-labs/flux-2-")) {
-    const flux2Steps = Math.max(4, Math.min(40, Math.round(Number(steps) || 8)));
-    const fullFlux2 = {
+      num_steps: Math.min(25, leoSteps),
+    }));
+  } else if (modelName === "@cf/bytedance/stable-diffusion-xl-lightning") {
+    const lightningSteps = Math.max(1, Math.min(8, Math.round(Number(steps) || 4)));
+    tryPayloadFactories.push(() => ({
       prompt: cleanPrompt,
       width: cfW,
       height: cfH,
-      steps: flux2Steps,
+      num_steps: lightningSteps,
       guidance: safeGuidance,
-    };
-    if (Number.isFinite(seed) && seed > 0) {
-      fullFlux2.seed = Math.floor(seed);
-    }
-    if (refs.length > 0) {
-      fullFlux2.image_b64 = refs[0];
-      fullFlux2.images = refs;
-      for (let i = 0; i < refs.length; i++) {
-        fullFlux2[`input_image_${i}`] = refs[i];
-      }
-    }
-    tryPayloads.push(fullFlux2);
-
-    const compatFlux2 = {
-      prompt: cleanPrompt,
-      width: cfW,
-      height: cfH,
-      steps: flux2Steps,
-    };
-    if (refs.length > 0) {
-      compatFlux2.image_b64 = refs[0];
-      if (refs.length > 1) {
-        compatFlux2.images = refs;
-      }
-    }
-    tryPayloads.push(compatFlux2);
-
-    const minimalFlux2 = {
-      prompt: cleanPrompt,
-      steps: Math.min(20, flux2Steps),
-    };
-    if (refs.length > 0) {
-      minimalFlux2.image_b64 = refs[0];
-    }
-    tryPayloads.push(minimalFlux2);
+      ...(negativePrompt ? { negative_prompt: String(negativePrompt).slice(0, 500) } : {}),
+    }));
+    tryPayloadFactories.push(() => ({ prompt: cleanPrompt }));
   } else {
-    const genericSteps = Math.max(1, Math.min(40, Math.round(Number(steps) || 20)));
+    const genericSteps = Math.max(1, Math.min(20, Math.round(Number(steps) || 20)));
     const fullGeneric = {
       prompt: cleanPrompt,
       width: cfW,
@@ -14106,13 +14179,14 @@ async function callWorkersAiImageModel(
     if (Number.isFinite(seed) && seed > 0) {
       fullGeneric.seed = Math.floor(seed);
     }
-    tryPayloads.push(fullGeneric);
-    tryPayloads.push({ prompt: cleanPrompt, num_steps: genericSteps });
+    tryPayloadFactories.push(() => fullGeneric);
+    tryPayloadFactories.push(() => ({ prompt: cleanPrompt, num_steps: genericSteps }));
   }
 
   let lastErr = null;
-  for (const aiPayload of tryPayloads) {
+  for (const makePayload of tryPayloadFactories) {
     try {
+      const aiPayload = makePayload();
       const aiResult = await env.AI.run(modelName, aiPayload);
       const bytes = await normalizeWorkersAiImageOutput(aiResult);
       if (bytes && bytes.byteLength > 512) {
@@ -14132,10 +14206,31 @@ async function callWorkersAiImageModel(
   throw lastErr || createProviderError(`${modelName} failed`, 502);
 }
 
+function mapDimensionsToNvidiaAspectRatio(width, height) {
+  const ratio = (Number(width) || 1024) / Math.max(1, Number(height) || 1024);
+  if (Math.abs(ratio - 1) <= 0.12) return "1:1";
+  if (ratio >= 1.55) return "16:9";
+  if (ratio <= 0.65) return "9:16";
+  if (ratio > 1) return "4:3";
+  return "3:4";
+}
+
 async function callNvidiaImageEndpoint(
   env,
   endpointUrl,
-  { prompt, negativePrompt, width, height, steps, cfgScale, seed, includeSamples, supportsNegativePrompt, signal },
+  {
+    prompt,
+    negativePrompt,
+    width,
+    height,
+    steps,
+    cfgScale,
+    seed,
+    includeSamples,
+    supportsNegativePrompt,
+    nvidiaSchema,
+    signal,
+  },
 ) {
   const keys = getRotatedProviderKeys("nvidia_img", getNvidiaApiKeys(env));
   if (keys.length === 0) {
@@ -14143,21 +14238,54 @@ async function callNvidiaImageEndpoint(
   }
 
   const cleanPrompt = String(prompt || "").slice(0, 2000);
-  const payload = {
-    prompt: cleanPrompt,
-    width,
-    height,
-    steps,
-    seed: Number.isFinite(seed) && seed >= 0 ? Math.floor(seed) : 0,
-  };
-  if (supportsNegativePrompt && negativePrompt) {
-    payload.negative_prompt = String(negativePrompt).slice(0, 500);
-  }
-  if (includeSamples) {
-    payload.samples = 1;
-  }
-  if (Number.isFinite(cfgScale)) {
-    payload.cfg_scale = Math.max(1.1, Math.min(20, Number(cfgScale)));
+  const resolvedSeed = Number.isFinite(seed) && seed >= 0 ? Math.floor(seed) : 0;
+  const isSd35 =
+    nvidiaSchema === "sd35_large" || String(endpointUrl || "").includes("stable-diffusion-3.5");
+  const isFlux1Dev =
+    nvidiaSchema === "flux_1_dev" || String(endpointUrl || "").includes("flux.1-dev");
+
+  let payload;
+  if (isSd35) {
+    // NVIDIA SD3.5 Large strictly expects aspect_ratio + mode: "base" (NO width/height)
+    payload = {
+      prompt: cleanPrompt,
+      negative_prompt: negativePrompt ? String(negativePrompt).slice(0, 500) : "",
+      aspect_ratio: mapDimensionsToNvidiaAspectRatio(width, height),
+      cfg_scale: Math.max(1.1, Math.min(15, Number(cfgScale) || 5)),
+      steps: Math.max(10, Math.min(50, Math.round(Number(steps) || 28))),
+      seed: resolvedSeed,
+      mode: "base",
+    };
+  } else if (isFlux1Dev) {
+    // NVIDIA FLUX.1-dev expects mode: "base", cfg_scale, aligned width/height, steps, seed
+    const alignedW = Math.max(512, Math.min(1024, Math.round((Number(width) || 1024) / 64) * 64));
+    const alignedH = Math.max(512, Math.min(1024, Math.round((Number(height) || 1024) / 64) * 64));
+    payload = {
+      prompt: cleanPrompt,
+      mode: "base",
+      cfg_scale: Math.max(1.1, Math.min(15, Number(cfgScale) || 3.5)),
+      width: alignedW,
+      height: alignedH,
+      steps: Math.max(10, Math.min(50, Math.round(Number(steps) || 20))),
+      seed: resolvedSeed,
+    };
+  } else {
+    payload = {
+      prompt: cleanPrompt,
+      width,
+      height,
+      steps,
+      seed: resolvedSeed,
+    };
+    if (supportsNegativePrompt && negativePrompt) {
+      payload.negative_prompt = String(negativePrompt).slice(0, 500);
+    }
+    if (includeSamples) {
+      payload.samples = 1;
+    }
+    if (Number.isFinite(cfgScale)) {
+      payload.cfg_scale = Math.max(1.1, Math.min(20, Number(cfgScale)));
+    }
   }
 
   let lastReason = "NVIDIA upstream returned no image";
@@ -14182,15 +14310,17 @@ async function callNvidiaImageEndpoint(
       if (res.ok) {
         const data = await res.json();
         const artifact = data?.artifacts?.[0] || data?.data?.[0] || data;
-        const b64 = artifact?.base64 || artifact?.b64_json || data?.image || "";
-        if (typeof b64 === "string" && b64.length > 64) {
-          const bytes = decodeBase64ToBytes(b64);
+        const rawB64 = artifact?.base64 || artifact?.b64_json || data?.image || "";
+        if (typeof rawB64 === "string" && rawB64.length > 64) {
+          const bytes = decodeBase64ToBytes(rawB64.replace(/^data:[^;]+;base64,/, ""));
           if (bytes && bytes.byteLength > 512) {
-            const resolvedSeed =
+            const outSeed =
               artifact?.seed !== undefined && artifact?.seed !== null
                 ? Number(artifact.seed)
-                : payload.seed;
-            return { bytes, seed: resolvedSeed };
+                : data?.seed !== undefined && data?.seed !== null
+                  ? Number(data.seed)
+                  : payload.seed;
+            return { bytes, seed: outSeed };
           }
         }
         lastReason = "NVIDIA returned empty image payload";
@@ -14604,7 +14734,7 @@ async function callAiHordeImage(
     throw createProviderError("AI Horde did not return a job ID", 502);
   }
 
-  const deadline = Date.now() + 24000;
+  const deadline = Date.now() + 22000;
   let isDone = false;
   while (Date.now() < deadline) {
     await sleepWithAbort(2000, signal);
@@ -14630,7 +14760,7 @@ async function callAiHordeImage(
   }
 
   if (!isDone) {
-    throw createProviderError("AI Horde queue timeout (24s)", 504);
+    throw createProviderError("AI Horde queue timeout (22s)", 504);
   }
 
   const statusRes = await fetchWithSignalTimeout(
@@ -14832,7 +14962,7 @@ async function enhanceImagePromptFastGroq(env, rawPrompt) {
 
 function buildStudioImageSuccessResponse(
   bytes,
-  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt },
+  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt, adminDebugAttempts },
 ) {
   const mimeType = detectImageMimeFromBytes(bytes);
   const elapsedMs = Math.max(1, Date.now() - startedAt);
@@ -14849,6 +14979,13 @@ function buildStudioImageSuccessResponse(
   };
   if (enhancedPrompt && typeof enhancedPrompt === "string") {
     headers["X-Enhanced-Prompt"] = encodeURIComponent(enhancedPrompt.slice(0, 1200));
+  }
+  if (Array.isArray(adminDebugAttempts) && adminDebugAttempts.length > 0) {
+    try {
+      headers["X-Studio-Debug-Attempts"] = JSON.stringify(adminDebugAttempts).slice(0, 1500);
+    } catch {
+      // Non-fatal
+    }
   }
   return new Response(bytes, { status: 200, headers });
 }
@@ -15017,7 +15154,10 @@ async function handleStudioImageGenerate(request, env) {
     ? rawNegativePrompt.slice(0, 500)
     : "";
 
-  const configuredProviders = modelSpec.providers.filter((p) => isImageProviderConfigured(env, p));
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  const configuredProviders = modelSpec.providers.filter(
+    (p) => isImageProviderConfigured(env, p) && !(hasReferences && p.textOnlyFallback),
+  );
   const allAttempts = [];
 
   if (configuredProviders.length === 0) {
@@ -15031,12 +15171,17 @@ async function handleStudioImageGenerate(request, env) {
       });
     }
     return jsonResponse(
-      {
-        error: "all_providers_failed",
-        modelId: modelSpec.id,
-        detail: `No configured providers available for ${modelSpec.name}.`,
-        attempts: allAttempts,
-      },
+      isAdminCaller
+        ? {
+            error: "all_providers_failed",
+            modelId: modelSpec.id,
+            detail: `No configured providers available for ${modelSpec.name}.`,
+            attempts: allAttempts,
+          }
+        : {
+            error: "all_providers_failed",
+            modelId: modelSpec.id,
+          },
       502,
       0,
     );
@@ -15076,6 +15221,7 @@ async function handleStudioImageGenerate(request, env) {
               seed: resolvedSeed,
               includeSamples: provSpec.supportsSamples,
               supportsNegativePrompt: provSpec.supportsNegativePrompt,
+              nvidiaSchema: provSpec.nvidiaSchema,
               signal,
             });
           case "pollinations":
@@ -15133,7 +15279,7 @@ async function handleStudioImageGenerate(request, env) {
       },
     }));
 
-    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde") ? 29000 : 25000;
+    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde") ? 26000 : 25000;
     const { winner, attempts } = await raceProviderWave(waveTasks, waveTimeoutMs);
     if (attempts.length > 0) {
       allAttempts.push(...attempts);
@@ -15147,17 +15293,23 @@ async function handleStudioImageGenerate(request, env) {
         seed: winner.seed || resolvedSeed,
         startedAt,
         enhancedPrompt: enhancedPromptHeader,
+        adminDebugAttempts: isAdminCaller ? allAttempts : undefined,
       });
     }
   }
 
   return jsonResponse(
-    {
-      error: "all_providers_failed",
-      modelId: modelSpec.id,
-      detail: `All configured providers failed for ${modelSpec.name}.`,
-      attempts: allAttempts,
-    },
+    isAdminCaller
+      ? {
+          error: "all_providers_failed",
+          modelId: modelSpec.id,
+          detail: `All configured providers failed for ${modelSpec.name}.`,
+          attempts: allAttempts,
+        }
+      : {
+          error: "all_providers_failed",
+          modelId: modelSpec.id,
+        },
     502,
     0,
   );
@@ -20689,6 +20841,7 @@ const UNIVERSAL_VAULT_CATEGORIES = new Set([
   "uploads",
   "tools",
   "searches",
+  "prompts",
 ]);
 const UNIVERSAL_VAULT_TOOLS = new Set([
   "aiImages",
@@ -20705,7 +20858,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "books",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools)\/[a-zA-Z0-9_-]{4,96}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|json|srt|ass|vtt|txt|pdf)$/;
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts)\/[a-zA-Z0-9_-]{4,96}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|json|srt|ass|vtt|txt|pdf)$/;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,96}$/;
 
 const UNIVERSAL_EXT_TO_MIME = {
@@ -21111,7 +21264,7 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
 
   let filePath = undefined;
   let resolvedMime = fileMime || String(fields.mimeType || "").trim();
-  if (fileBytes && fileBytes.byteLength > 0 && category !== "searches") {
+  if (fileBytes && fileBytes.byteLength > 0 && category !== "searches" && category !== "prompts") {
     const ext = resolveSafeUniversalExt(resolvedMime, fileName || fields.fileName, category);
     resolvedMime = resolvedMime || UNIVERSAL_EXT_TO_MIME[ext] || "application/octet-stream";
     filePath = `user_vault/${userKey}/${category}/${id}.${ext}`;

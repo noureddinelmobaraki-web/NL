@@ -28,6 +28,12 @@ const LazyCinemaDownloadHost = lazy(() =>
   })),
 );
 
+const LazyAdminArchiveWindowHost = lazy(() =>
+  import('./features/universalVault/adminWindows/AdminArchiveWindowHost').then((m) => ({
+    default: m.AdminArchiveWindowHost,
+  })),
+);
+
 const NL_ENTER_FADE = { opacity: 0 } as const;
 
 function AppStageRouter() {
@@ -236,6 +242,9 @@ function AppStageRouter() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <LazyAdminArchiveWindowHost />
+      </Suspense>
       {loaded && (
         <>
           <NotchIsland />

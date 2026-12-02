@@ -79,28 +79,56 @@ export function PreviewCanvas({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    renderProjectFrame(ctx, dims.width, dims.height, project, playheadSec, mediaPool);
 
-    // Draw live object track reticle(s) while editing (never baked into exported video)
-    if (project.objectTracks.length > 0 && !isPlaying) {
-      for (const track of project.objectTracks) {
-        const pt = interpolateTrackPoint(track, playheadSec);
-        if (!pt) continue;
-        const bx = (pt.x - track.boxWidth / 2) * dims.width;
-        const by = (pt.y - track.boxHeight / 2) * dims.height;
-        const bw = track.boxWidth * dims.width;
-        const bh = track.boxHeight * dims.height;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = Math.max(3, Math.round(dims.width * 0.003));
-        ctx.setLineDash([10, 6]);
-        ctx.strokeRect(bx, by, bw, bh);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `600 ${Math.round(dims.width * 0.02)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.fillText(track.label, bx, Math.max(24, by - 10));
-        ctx.restore();
+    const paint = () => {
+      renderProjectFrame(ctx, dims.width, dims.height, project, playheadSec, mediaPool);
+
+      // Draw live object track reticle(s) while editing (never baked into exported video)
+      if (project.objectTracks.length > 0 && !isPlaying) {
+        for (const track of project.objectTracks) {
+          const pt = interpolateTrackPoint(track, playheadSec);
+          if (!pt) continue;
+          const bx = (pt.x - track.boxWidth / 2) * dims.width;
+          const by = (pt.y - track.boxHeight / 2) * dims.height;
+          const bw = track.boxWidth * dims.width;
+          const bh = track.boxHeight * dims.height;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = Math.max(3, Math.round(dims.width * 0.003));
+          ctx.setLineDash([10, 6]);
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `600 ${Math.round(dims.width * 0.02)}px "Plus Jakarta Sans", sans-serif`;
+          ctx.fillText(track.label, bx, Math.max(24, by - 10));
+          ctx.restore();
+        }
+      }
+    };
+
+    paint();
+
+    if (isPlaying) return undefined;
+
+    // Repaint as soon as any active paused video finishes decoding/seeking
+    const videos: HTMLVideoElement[] = [];
+    for (const clip of project.mediaClips) {
+      if (
+        clip.kind === 'video' &&
+        playheadSec >= clip.startSec &&
+        playheadSec <= clip.startSec + clip.durationSec
+      ) {
+        const vid = mediaPool.getVideo(clip.sourceUrl);
+        vid.addEventListener('seeked', paint);
+        vid.addEventListener('loadeddata', paint);
+        videos.push(vid);
       }
     }
+    return () => {
+      for (const vid of videos) {
+        vid.removeEventListener('seeked', paint);
+        vid.removeEventListener('loadeddata', paint);
+      }
+    };
   }, [dims.height, dims.width, isPlaying, mediaPool, playheadSec, project]);
 
   const toNormCoords = (e: React.PointerEvent<HTMLDivElement>) => {

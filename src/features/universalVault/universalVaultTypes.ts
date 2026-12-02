@@ -11,7 +11,8 @@ export type UniversalVaultCategory =
   | 'chat'
   | 'uploads'
   | 'tools'
-  | 'searches';
+  | 'searches'
+  | 'prompts';
 
 export type UniversalVaultTool =
   | 'aiImages'
@@ -146,4 +147,5 @@ export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategor
   uploads: 'الملفات المرفوعة',
   tools: 'مخرجات الأدوات',
   searches: 'عمليات البحث',
+  prompts: 'البرومبتات المحفوظة',
 };

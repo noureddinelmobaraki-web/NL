@@ -120,7 +120,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
   const [lang, setLang] = useState<BgReLang>(() => loadBgReLang());
   const [studioTheme, setStudioTheme] = useState<BgReStudioTheme>(() => loadBgReTheme());
   const [mode, setMode] = useState<BgReMode>('single');
-  const [engine, setEngine] = useState<BgEngineId>('smart_local');
+  const [engine, setEngine] = useState<BgEngineId>('cloud_ultra');
   const [activeTab, setActiveTab] = useState<StudioInspectorTab>('background');
   const [stageView, setStageView] = useState<StageInteractionView>('compare');
 

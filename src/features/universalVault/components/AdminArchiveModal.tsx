@@ -13,6 +13,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Archive,
@@ -819,16 +820,18 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
   );
 
   if (inline) return content;
+  if (typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[140] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[99999] flex h-[100dvh] items-center justify-center overflow-hidden bg-black/78 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="الأرشيف الشامل للمسؤول"
       onClick={onClose}
     >
       {content}
-    </div>
+    </div>,
+    document.body,
   );
 };

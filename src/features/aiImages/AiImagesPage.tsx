@@ -14,6 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
+  BookmarkPlus,
   Box,
   CheckCircle2,
   ChevronDown,
@@ -102,7 +104,17 @@ import { GlbOrbitViewer } from './components/GlbOrbitViewer';
 import { ImageJobQueueTray } from './components/ImageJobQueueTray';
 import { MyVaultTab } from './components/MyVaultTab';
 import { UploadedVaultPickerModal } from './components/UploadedVaultPickerModal';
+import {
+  SavedPromptsDrawer,
+  type SavedPromptRestoreData,
+} from './components/SavedPromptsDrawer';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import {
+  fetchUniversalHistory,
+  recordUniversalVaultItem,
+  softDeleteUniversalItem,
+} from '../universalVault/universalVaultClient';
+import type { UniversalVaultRecord } from '../universalVault/universalVaultTypes';
 
 export interface AiImagesPageProps {
   onClose: () => void;
@@ -139,12 +151,21 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [selectedStyleChipIds, setSelectedStyleChipIds] = useState<string[]>([]);
   const [aspectId, setAspectId] = useState<AiImageAspectId>('1:1');
 
-  // Dynamic Studio Sliders: Steps (per-model min..max), CFG Scale / Guidance, Seed Lock / Randomize
-  const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(true);
+  // Dynamic Studio Sliders: Steps (per-model min..max), CFG Scale / Guidance (1.0–12.0), Seed Lock / Randomize
+  const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(false);
   const [steps, setSteps] = useState<number>(4);
   const [guidance, setGuidance] = useState<number>(3.5);
   const [seedInput, setSeedInput] = useState<string>('');
   const [isSeedLocked, setIsSeedLocked] = useState<boolean>(false);
+
+  // Saved Prompts persisted in Cloud Vault (`category: 'prompts'`)
+  const [savedPrompts, setSavedPrompts] = useState<UniversalVaultRecord[]>([]);
+  const [isLoadingPrompts, setIsLoadingPrompts] = useState<boolean>(false);
+  const [isSavingPrompt, setIsSavingPrompt] = useState<boolean>(false);
+  const [deletingPromptId, setDeletingPromptId] = useState<string | null>(null);
+  const [showSavePromptPopover, setShowSavePromptPopover] = useState<boolean>(false);
+  const [savePromptTitle, setSavePromptTitle] = useState<string>('');
+  const [showSavedPromptsDrawer, setShowSavedPromptsDrawer] = useState<boolean>(false);
 
   // Multi-Reference Images (up to activeModel.maxReferenceImages, max 4) + Before/After split slider
   const [references, setReferences] = useState<ReferenceImageSlot[]>([]);
@@ -310,6 +331,114 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     setNoticeMessage(msg);
     window.setTimeout(() => setNoticeMessage(null), 3200);
   }, []);
+
+  const loadSavedPrompts = useCallback(async () => {
+    setIsLoadingPrompts(true);
+    try {
+      const items = await fetchUniversalHistory({
+        user: auth?.user,
+        category: 'prompts',
+        tool: 'aiImages',
+        limit: 100,
+      });
+      setSavedPrompts(items);
+    } catch {
+      /* non-fatal initial load */
+    } finally {
+      setIsLoadingPrompts(false);
+    }
+  }, [auth?.user]);
+
+  useEffect(() => {
+    void loadSavedPrompts();
+  }, [loadSavedPrompts]);
+
+  const handleOpenSavePromptPopover = () => {
+    const cleanPrompt = prompt.trim();
+    if (!cleanPrompt) {
+      setErrorMessage('يرجى كتابة وصف الصورة أولاً قبل حفظ البرومبت.');
+      return;
+    }
+    setErrorMessage(null);
+    setSavePromptTitle((prev) =>
+      prev.trim() ? prev : cleanPrompt.slice(0, 48).trim(),
+    );
+    setShowSavePromptPopover(true);
+  };
+
+  const handleConfirmSavePrompt = async () => {
+    const cleanPrompt = prompt.trim();
+    const cleanTitle = savePromptTitle.trim() || cleanPrompt.slice(0, 48).trim();
+    if (!cleanPrompt || !cleanTitle || isSavingPrompt) return;
+
+    setIsSavingPrompt(true);
+    setErrorMessage(null);
+    try {
+      const saved = await recordUniversalVaultItem({
+        user: auth?.user,
+        category: 'prompts',
+        tool: 'aiImages',
+        title: cleanTitle,
+        summary: cleanPrompt.slice(0, 220),
+        payload: {
+          title: cleanTitle,
+          prompt: cleanPrompt,
+          negativePrompt: negativePrompt.trim(),
+          modelId: currentTierSpec.id,
+          steps,
+          guidance,
+        },
+      });
+      if (saved) {
+        setSavedPrompts((prev) => [
+          saved,
+          ...prev.filter((item) => item.id !== saved.id),
+        ]);
+      } else {
+        void loadSavedPrompts();
+      }
+      setSavePromptTitle('');
+      setShowSavePromptPopover(false);
+      showTransientNotice(`تم حفظ البرومبت «${cleanTitle}» بنجاح.`);
+    } catch {
+      setErrorMessage('تعذر حفظ البرومبت حالياً، يرجى المحاولة مرة أخرى.');
+    } finally {
+      setIsSavingPrompt(false);
+    }
+  };
+
+  const handleRestoreSavedPrompt = useCallback(
+    (data: SavedPromptRestoreData) => {
+      // Restore ONLY prompt text and negative prompt, preserving active model & advanced settings
+      setPrompt(data.prompt);
+      setNegativePrompt(data.negativePrompt);
+      if (data.negativePrompt) {
+        setShowNegativeAccordion(true);
+      }
+      showTransientNotice(`تم تحميل البرومبت «${data.title}».`);
+    },
+    [showTransientNotice],
+  );
+
+  const handleDeleteSavedPrompt = useCallback(
+    async (id: string) => {
+      setDeletingPromptId(id);
+      try {
+        await softDeleteUniversalItem({
+          user: auth?.user,
+          category: 'prompts',
+          id,
+        });
+        setSavedPrompts((prev) => prev.filter((item) => item.id !== id));
+        showTransientNotice('تم حذف البرومبت من قائمتك المحفوظة.');
+      } catch {
+        setErrorMessage('تعذر حذف البرومبت حالياً.');
+      } finally {
+        setDeletingPromptId(null);
+      }
+    },
+    [auth?.user, showTransientNotice],
+  );
 
   const syncSlidersToModelSpec = useCallback((modelId: AiImageModelId) => {
     const spec = resolveUnifiedModelSpec(modelId);
@@ -622,6 +751,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           seed: payload.seed,
           enhancePrompt: payload.enhancePrompt,
           referenceImages: effectiveRefs,
+          adminEmail: isAdminUser ? signedInEmail : null,
           signal: controller.signal,
         });
 
@@ -639,7 +769,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             ),
           );
           try {
-            const cutout = await removeImageBackground(result.blob, 'smart_local');
+            const cutout = await removeImageBackground(result.blob, 'cloud_ultra');
             if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
               return;
             }
@@ -809,7 +939,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         jobControllersRef.current.delete(jobId);
       }
     },
-    [authorDisplayName, isAdminUser, isSeedLocked, showTransientNotice, signedInUserId],
+    [authorDisplayName, isAdminUser, isSeedLocked, showTransientNotice, signedInEmail, signedInUserId],
   );
 
   const handleGenerateImage = () => {
@@ -1506,20 +1636,94 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       : 'وصف الصورة المطلوبة (بالعربية أو الإنجليزية)'}
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleEnhancePromptPreview()}
-                    disabled={isEnhancingText || !prompt.trim()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
-                  >
-                    {isEnhancingText ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Wand2 className="h-3 w-3" />
-                    )}
-                    <span>توسيع الوصف الآن</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleOpenSavePromptPopover}
+                      disabled={!prompt.trim()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
+                    >
+                      <BookmarkPlus className="h-3 w-3" />
+                      <span>حفظ البرومبت</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSavedPromptsDrawer(true);
+                        void loadSavedPrompts();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
+                    >
+                      <Bookmark className="h-3 w-3" />
+                      <span>البرومبتات المحفوظة</span>
+                      {savedPrompts.length > 0 && (
+                        <span className="rounded bg-white/15 px-1.5 py-0.2 font-mono text-[10px] text-white">
+                          {savedPrompts.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleEnhancePromptPreview()}
+                      disabled={isEnhancingText || !prompt.trim()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
+                    >
+                      {isEnhancingText ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Wand2 className="h-3 w-3" />
+                      )}
+                      <span>توسيع الوصف الآن</span>
+                    </button>
+                  </div>
                 </div>
+
+                {/* Compact Save Prompt Name Popover */}
+                {showSavePromptPopover && (
+                  <div className="mb-2.5 rounded-xl border border-white/20 bg-black/90 p-3 space-y-2 shadow-[0_14px_30px_rgba(0,0,0,0.85)]">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                        <span>تسمية البرومبت لحفظه</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowSavePromptPopover(false)}
+                        aria-label="إغلاق نافذة الحفظ"
+                        className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={savePromptTitle}
+                        onChange={(e) => setSavePromptTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleConfirmSavePrompt();
+                          }
+                        }}
+                        placeholder="مثال: بورتريه سينمائي ليلي"
+                        maxLength={120}
+                        className="flex-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={isSavingPrompt || !savePromptTitle.trim()}
+                        onClick={() => void handleConfirmSavePrompt()}
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-40"
+                      >
+                        {isSavingPrompt && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>حفظ</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
                 <div className="relative">
@@ -1713,7 +1917,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   </div>
                 )}
 
-                {/* Dynamic Studio Sliders: Steps (min..max), optional CFG Scale, Seed Lock / Randomize */}
+                {/* Dynamic Collapsible Advanced Controls: Steps (min..max), Guidance (1.0–12.0), Seed Lock / Randomize */}
                 <div className="mt-3 border-t border-white/10 pt-3">
                   <button
                     type="button"
@@ -1724,8 +1928,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       <Sliders className="h-3.5 w-3.5" />
                       <span>
                         {currentTierSpec.supportsGuidance
-                          ? 'إعدادات الاستوديو الدقيقة (Steps / CFG Scale / Seed)'
-                          : 'إعدادات الاستوديو الدقيقة (Steps / Seed)'}
+                          ? 'إعدادات متقدمة (Steps / CFG Scale / Seed)'
+                          : 'إعدادات متقدمة (Steps / Seed)'}
                       </span>
                     </span>
                     {showAdvancedAccordion ? (
@@ -1765,15 +1969,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       {currentTierSpec.supportsGuidance && (
                         <div>
                           <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                            <span>قوة الالتزام بالوصف (CFG Scale: 1.5–15)</span>
-                            <span className="font-mono font-bold text-white">{guidance}</span>
+                            <span>قوة الالتزام بالوصف (CFG Scale: 1.0–12.0)</span>
+                            <span className="font-mono font-bold text-white">
+                              {Math.max(1.0, Math.min(12.0, guidance)).toFixed(1)}
+                            </span>
                           </div>
                           <input
                             type="range"
-                            min={1.5}
-                            max={15}
+                            min={1.0}
+                            max={12.0}
                             step={0.5}
-                            value={guidance}
+                            value={Math.max(1.0, Math.min(12.0, guidance))}
                             onChange={(e) => setGuidance(Number(e.target.value))}
                             className="w-full accent-white"
                           />
@@ -2651,6 +2857,18 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         userId={signedInUserId}
         onClose={() => setShowUploadPicker(false)}
         onSelectUpload={handleSelectVaultUploadAsReference}
+      />
+
+      {/* Saved Prompts Drawer (restores prompt & negativePrompt only) */}
+      <SavedPromptsDrawer
+        open={showSavedPromptsDrawer}
+        items={savedPrompts}
+        isLoading={isLoadingPrompts}
+        deletingId={deletingPromptId}
+        onClose={() => setShowSavedPromptsDrawer(false)}
+        onRefresh={() => void loadSavedPrompts()}
+        onSelectPrompt={handleRestoreSavedPrompt}
+        onDeletePrompt={(id) => void handleDeleteSavedPrompt(id)}
       />
 
       {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
