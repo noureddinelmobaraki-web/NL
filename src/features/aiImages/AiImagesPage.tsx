@@ -5,11 +5,10 @@
  * AiImagesPage — NL `AI Images` Super-Studio (`/NL/ai-images`)
  * - Pure Black & White Noir Studio Theme (`#000000` background, `#09090b` cards, crisp white text & buttons, zero Unicode emojis)
  * - 4 Studio Tabs:
- *   1. `إنشاء صورة` (Text-to-Image): 7-tier capability ladder, Arabic->English auto prompt enhancer, Negative Prompt, Style Chips, 5 Aspect Ratio Presets (16px snapped <= 1,062,400 px), Steps (1-50), CFG Scale (1.5-15), Seed Lock/Randomize (`X-Image-Seed`), Download (`PNG`/`WebP`/`JPG`), Send to Tab 2 / `BG RE` / `Sub`.
+ *   1. `إنشاء صورة` (Text-to-Image): 9 real verified image models with automatic failover, Arabic->English auto prompt enhancer, Negative Prompt, Style Chips, 5 Aspect Ratio Presets (16px snapped <= 1,062,400 px), Steps (1-50), CFG Scale (1.5-15), Seed Lock/Randomize (`X-Image-Seed`), Download (`PNG`/`WebP`/`JPG`), Send to Tab 2 / `BG RE` / `Sub`.
  *   2. `تعديل ودمج الصور` (Image-to-Image / Multi-Reference): Upload 1-3 reference images, 3-tier editing engine, Before/After interactive split comparison slider.
  *   3. `تحليل صورة إلى وصف` (Image-to-Prompt): Reverse-engineers any photo/artwork into English prompt, Negative prompt, Arabic summary, style tags, and suggested aspect ratio with 1-click "توليد صورة مشابهة".
  *   4. `مجسمات 3D` (Text-to-3D `.glb`): Generates binary `.glb` 3D models with interactive in-browser `<GlbOrbitViewer />` and 1-click `.glb` download.
- * - STRICT RULE: Zero provider/model brand names anywhere in UI labels or error messages.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -121,7 +120,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) state
   const [selectedTextTier, setSelectedTextTier] =
-    useState<AiImageTextTierId>('nextgen_ultra');
+    useState<AiImageTextTierId>('flux_1_schnell_cf');
   const [selectedEditTier, setSelectedEditTier] =
     useState<AiImageEditTierId>('edit_multi_ultra');
   const [prompt, setPrompt] = useState<string>('');
@@ -133,7 +132,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   // Full Studio Sliders: Steps (1-50), CFG Scale / Guidance (1.5-15), Seed Lock / Randomize
   const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(true);
-  const [steps, setSteps] = useState<number>(20);
+  const [steps, setSteps] = useState<number>(4);
   const [guidance, setGuidance] = useState<number>(3.5);
   const [seedInput, setSeedInput] = useState<string>('');
   const [isSeedLocked, setIsSeedLocked] = useState<boolean>(false);
@@ -190,7 +189,15 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const refUploadInputRef = useRef<HTMLInputElement | null>(null);
   const visionUploadInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const userCancelledRef = useRef<boolean>(false);
+  const errorBoxRef = useRef<HTMLDivElement | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    if (errorMessage && errorBoxRef.current) {
+      errorBoxRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMessage]);
 
   useOverlayPageFrame({ onClose });
 
@@ -397,6 +404,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   };
 
   const handleCancelGeneration = useCallback(() => {
+    userCancelledRef.current = true;
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
     setIsGenerating(false);
@@ -483,6 +491,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     setGenerationStage(autoEnhancePrompt ? 'enhancing' : 'generating');
     setGenerationElapsedMs(0);
 
+    userCancelledRef.current = false;
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -547,6 +556,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         negativePrompt: negativePrompt.trim(),
         tierId: targetTier,
         usedTierId: result.usedTier,
+        usedModelName: result.usedModelName,
         aspectId,
         width: currentAspectSpec.width,
         height: currentAspectSpec.height,
@@ -603,16 +613,28 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       }
 
       const secStr = ((result.elapsedMs ?? Date.now() - startedAt) / 1000).toFixed(1);
+      const resolvedModelLabel =
+        result.usedModelName || tierLabelById(result.usedTier);
       if (result.usedTier !== targetTier) {
-        const fallbackLabel = tierLabelById(result.usedTier);
         showTransientNotice(
-          `تم التوليد خلال ${secStr} ث عبر مستوى بديل (${fallbackLabel}) لضمان السرعة.`,
+          `تم التوليد خلال ${secStr} ث عبر النموذج البديل (${resolvedModelLabel}).`,
         );
       } else {
-        showTransientNotice(`تم توليد الصورة بنجاح خلال ${secStr} ثانية.`);
+        showTransientNotice(
+          `تم توليد الصورة بنجاح خلال ${secStr} ثانية عبر ${resolvedModelLabel}.`,
+        );
       }
     } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
+      if ((err as Error)?.name === 'AbortError') {
+        if (userCancelledRef.current) {
+          userCancelledRef.current = false;
+          return;
+        }
+        setErrorMessage(
+          'انتهت مهلة الاتصال بالخادم أو انقطع الطلب — يرجى المحاولة مرة أخرى أو اختيار نموذج أسرع مثل FLUX.1 Schnell أو Pollinations.',
+        );
+        return;
+      }
       setErrorMessage(
         err instanceof Error
           ? err.message
@@ -986,16 +1008,16 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-white/25 bg-[#09090b] px-4 py-3 text-xs text-white shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
+            className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs text-red-100 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
           >
             <div className="flex items-center gap-2">
-              <span className="inline-block h-2 w-2 rounded-full bg-white" />
-              <span>{errorMessage}</span>
+              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
+              <span className="leading-relaxed break-words">{errorMessage}</span>
             </div>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="rounded-lg p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-1 text-red-200 hover:bg-red-500/20 hover:text-white"
               aria-label="إغلاق التنبيه"
             >
               <X className="h-4 w-4" />
@@ -1130,13 +1152,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 </div>
               )}
 
-              {/* Capability Ladder Selector (7-Tier for Create, 3-Tier for Edit) */}
+              {/* Model Selector (9 Real Models for Create, 3 Models for Edit) */}
               <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
                 <div className="mb-3 flex items-center justify-between">
                   <label className="text-xs font-bold text-white">
                     {activeTab === 'edit'
-                      ? 'محرك التعديل ودمج المراجع (3 مستويات)'
-                      : 'مستوى الجودة والسرعة (7 مستويات مرتبة من الأقوى إلى الأسرع)'}
+                      ? 'نموذج التعديل ودمج المراجع (3 نماذج)'
+                      : 'اختر نموذج توليد الصور (9 نماذج حقيقية مع تبديل تلقائي)'}
                   </label>
                   <span className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300">
                     تبديل ذكي تلقائي
@@ -1165,10 +1187,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                               : 'border-white/10 bg-black/60 text-white hover:border-white/25 hover:bg-white/[0.04]'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <span
-                                className={`flex h-5 w-5 items-center justify-center rounded-md text-[11px] font-bold ${
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
                                   isSelected
                                     ? 'bg-black text-white'
                                     : 'border border-white/15 bg-white/[0.06] text-zinc-200'
@@ -1176,17 +1198,31 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                               >
                                 {tier.rank}
                               </span>
-                              <span className="text-xs font-bold">{tier.labelAr}</span>
+                              <span className="text-xs font-bold" dir="ltr">
+                                {tier.labelAr}
+                              </span>
                             </div>
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                                isSelected
-                                  ? 'bg-black/15 text-black'
-                                  : 'border border-white/10 bg-white/[0.05] text-zinc-300'
-                              }`}
-                            >
-                              {tier.badgeAr}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                dir="ltr"
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
+                                  isSelected
+                                    ? 'bg-black/10 text-zinc-800'
+                                    : 'border border-white/10 bg-white/[0.03] text-zinc-400'
+                                }`}
+                              >
+                                {tier.providerBadge}
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                                  isSelected
+                                    ? 'bg-black/15 text-black'
+                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
+                                }`}
+                              >
+                                {tier.badgeAr}
+                              </span>
+                            </div>
                           </div>
                           <p
                             className={`mt-1.5 text-[11px] leading-relaxed ${
@@ -1455,6 +1491,28 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   )}
                 </div>
 
+                {/* Inline High-Contrast Error Banner right above Generate Button */}
+                {errorMessage && (
+                  <div
+                    ref={errorBoxRef}
+                    role="alert"
+                    className="mt-4 flex items-start justify-between gap-2.5 rounded-xl border border-red-500/60 bg-red-950/90 px-3.5 py-2.5 text-xs text-red-100"
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
+                      <span className="leading-relaxed break-words">{errorMessage}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setErrorMessage(null)}
+                      className="shrink-0 rounded-md p-0.5 text-red-200 hover:bg-red-500/20 hover:text-white"
+                      aria-label="إغلاق رسالة الخطأ"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {/* Primary Generate Action Button */}
                 <button
                   type="button"
@@ -1513,8 +1571,11 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                         <Lock className="h-3 w-3" />
                         <span>Seed: {activeImage.seed}</span>
                       </button>
-                      <span className="rounded-lg border border-white/10 bg-black px-2.5 py-1 text-[11px] text-zinc-300">
-                        {tierLabelById(activeImage.usedTierId)}
+                      <span
+                        dir="ltr"
+                        className="rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200"
+                      >
+                        {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
                       </span>
                     </div>
                   )}

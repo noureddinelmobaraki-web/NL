@@ -37,7 +37,11 @@ import {
   formatSavingsPercent,
   type ConverterQueueItem,
 } from '../converter.types';
-import { buildVideoFfmpegArgs } from '../ffmpegEngine';
+import {
+  buildFastRemuxArgs,
+  buildVideoFfmpegArgs,
+  canFastRemuxVideo,
+} from '../ffmpegEngine';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -124,10 +128,36 @@ describe('NL Converter Routing, Launcher & Dynamic Island', () => {
 });
 
 describe('FFmpeg Argument Whitelist Sanitizer & Command Builder', () => {
-  it('accepts safe video, GIF palette, and audio extraction FFmpeg args', () => {
+  it('accepts safe video, GIF palette, realtime WebM, fast remux, and audio extraction FFmpeg args', () => {
     const gifBuilt = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'gif' });
     expect(gifBuilt.outputExt).toBe('gif');
     const safe = sanitizeFfmpegArgs(gifBuilt.args);
+    expect(safe.length).toBeGreaterThan(4);
+
+    const mp4Built = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'mp4' });
+    expect(mp4Built.args).toContain('ultrafast');
+    expect(mp4Built.args).toContain('-threads');
+    expect(sanitizeFfmpegArgs(mp4Built.args)).toContain('1');
+
+    const webmBuilt = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'webm' });
+    expect(webmBuilt.args).toContain('libvpx');
+    expect(webmBuilt.args).toContain('-deadline');
+    expect(webmBuilt.args).toContain('realtime');
+    expect(webmBuilt.args).toContain('-cpu-used');
+    expect(sanitizeFfmpegArgs(webmBuilt.args)).toContain('8');
+
+    const mp3Built = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'mp3' });
+    expect(mp3Built.args).toContain('-vn');
+    expect(mp3Built.args).toContain('-sn');
+    expect(mp3Built.args).toContain('-dn');
+    expect(sanitizeFfmpegArgs(mp3Built.args)).toContain('libmp3lame');
+
+    expect(canFastRemuxVideo('mov', { ...DEFAULT_VIDEO_OPTIONS, target: 'mp4' })).toBe(true);
+    expect(
+      canFastRemuxVideo('mov', { ...DEFAULT_VIDEO_OPTIONS, target: 'mp4', resolution: '720p' }),
+    ).toBe(false);
+    const remuxArgs = buildFastRemuxArgs('mp4');
+    expect(sanitizeFfmpegArgs(remuxArgs)).toContain('copy');
     const resolved = resolveFfmpegArgs(safe, 'in_test.mp4', 'out_test.gif');
     expect(resolved).toContain('in_test.mp4');
     expect(resolved[resolved.length - 1]).toBe('out_test.gif');

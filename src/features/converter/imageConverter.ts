@@ -256,7 +256,7 @@ export async function renderCanvasToJpegPdfInput(
 export async function convertImageFile(
   file: File,
   options: ImageConversionOptions,
-): Promise<{ blob: Blob; ext: ImageTargetFormat }> {
+): Promise<{ blob: Blob; ext: ImageTargetFormat; fallbackNotice?: string }> {
   const canvas = await renderImageToTransformedCanvas(file, options);
   const quality = Math.max(0.1, Math.min(1, (options.qualityPercent || 88) / 100));
 
@@ -289,7 +289,12 @@ export async function convertImageFile(
         return { blob, ext: 'avif' };
       }
       const webpFallback = await canvasToBlob(canvas, 'image/webp', quality);
-      return { blob: webpFallback, ext: 'webp' };
+      return {
+        blob: webpFallback,
+        ext: 'webp',
+        fallbackNotice:
+          'متصفحك لا يدعم ترميز AVIF حالياً — تم التحويل تلقائياً إلى WebP بجودة عالية.',
+      };
     }
     case 'bmp': {
       const ctx = canvas.getContext('2d');

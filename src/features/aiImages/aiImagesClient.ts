@@ -39,6 +39,7 @@ export interface GenerateStudioImageParams {
 export interface GenerateStudioImageResult {
   blob: Blob;
   usedTier: AiImageTierId;
+  usedModelName?: string;
   seed: number;
   elapsedMs?: number;
   enhancedPrompt?: string;
@@ -66,6 +67,15 @@ export interface GenerateStudio3dResult {
 }
 
 const VALID_ALL_TIERS: readonly AiImageTierId[] = [
+  'flux_1_schnell_cf',
+  'flux_2_klein_cf',
+  'flux_2_dev_cf',
+  'leonardo_lucid_cf',
+  'leonardo_phoenix_cf',
+  'flux_1_dev_nv',
+  'sd35_large_nv',
+  'pollinations_flux',
+  'ai_horde_flux',
   'nextgen_ultra',
   'cinematic_pro',
   'photoreal_alt',
@@ -82,7 +92,7 @@ const VALID_ALL_TIERS: readonly AiImageTierId[] = [
 ];
 
 /**
- * Calls `POST /studio/image` and returns the binary image Blob + resolved capability tier + seed.
+ * Calls `POST /studio/image` and returns the binary image Blob + resolved model + seed.
  */
 export async function generateStudioImage(
   params: GenerateStudioImageParams,
@@ -118,21 +128,41 @@ export async function generateStudioImage(
 
   if (!res.ok) {
     let errCode = '';
+    let errDetail = '';
     try {
-      const errJson = (await res.json()) as { error?: string };
-      errCode = String(errJson.error || '');
+      const errJson = (await res.json()) as {
+        error?: string;
+        detail?: string;
+        attempts?: Array<{ model?: string; reason?: string }>;
+      };
+      errCode = String(errJson.error || '').trim();
+      errDetail = String(errJson.detail || '').trim();
+      if (!errDetail && Array.isArray(errJson.attempts) && errJson.attempts.length > 0) {
+        errDetail = errJson.attempts
+          .map((a) => `${a.model || 'model'}: ${a.reason || 'failed'}`)
+          .join(' | ');
+      }
     } catch {
-      /* ignore */
+      try {
+        errDetail = (await res.text()).slice(0, 300).trim();
+      } catch {
+        /* ignore */
+      }
     }
     if (res.status === 429) {
       throw new Error(
-        'الخدمة مشغولة حالياً بسبب ضغط الطلبات، يرجى المحاولة بعد لحظات أو اختيار مستوى أسرع.',
+        `الخدمة مشغولة حالياً (HTTP 429)${errDetail ? `: ${errDetail}` : ' — يرجى المحاولة بعد لحظات أو اختيار نموذج Pollinations FLUX المجاني.'}`,
       );
     }
     if (errCode === 'prompt_too_long' || res.status === 413) {
       throw new Error('وصف الصورة طويل جداً، يرجى اختصاره قليلاً.');
     }
-    throw new Error('تعذر توليد الصورة حالياً، يرجى المحاولة مرة أخرى أو اختيار مستوى سرعة آخر.');
+    const diagnostic = [errCode, errDetail].filter(Boolean).join(' — ');
+    throw new Error(
+      diagnostic
+        ? `تعذر توليد الصورة (HTTP ${res.status}): ${diagnostic}`
+        : `تعذر توليد الصورة حالياً (HTTP ${res.status})، يرجى المحاولة مرة أخرى أو اختيار نموذج آخر.`,
+    );
   }
 
   const blob = await res.blob();
@@ -144,6 +174,9 @@ export async function generateStudioImage(
   const usedTier: AiImageTierId = VALID_ALL_TIERS.includes(rawTierHeader as AiImageTierId)
     ? (rawTierHeader as AiImageTierId)
     : params.tier;
+
+  const rawModelHeader = (res.headers.get('X-Studio-Image-Model') || '').trim();
+  const usedModelName = rawModelHeader || undefined;
 
   const rawSeedHeader = Number(res.headers.get('X-Image-Seed'));
   const resolvedSeed =
@@ -172,6 +205,7 @@ export async function generateStudioImage(
   return {
     blob,
     usedTier,
+    usedModelName,
     seed: resolvedSeed,
     elapsedMs,
     enhancedPrompt,

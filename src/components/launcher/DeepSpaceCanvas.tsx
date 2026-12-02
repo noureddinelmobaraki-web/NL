@@ -290,13 +290,24 @@ export const DeepSpaceCanvas = memo(function DeepSpaceCanvas({ dimmed = false }:
         rafId = requestAnimationFrame(drawFrame);
       }
     };
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        resize();
+        lastDraw = 0;
+        if (!document.hidden && !rafId) {
+          rafId = requestAnimationFrame(drawFrame);
+        }
+      }
+    };
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pageshow', onPageShow);
     rafId = requestAnimationFrame(drawFrame);
 
     return () => {
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pageshow', onPageShow);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, []);

@@ -2,8 +2,7 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Types & capability-only metadata for NL `AI Images` Super-Studio (`/NL/ai-images`).
- * STRICT RULE: Zero model/provider brand names anywhere in UI labels or descriptions.
+ * Types & model registry for NL `AI Images` Super-Studio (`/ai-images`).
  */
 
 export type AiImageStudioTab =
@@ -20,18 +19,32 @@ export type AiImageStudioMode = 'text_to_image' | 'image_edit';
 export type GenerationProgressStage = 'enhancing' | 'generating' | 'finalizing';
 
 /**
- * 7-tier Text-to-Image capability ladder (Strongest -> Fastest)
- * + 3-tier Image-to-Image / Multi-Reference editing ladder
+ * 9 verified Text-to-Image models (Cloudflare Workers AI + NVIDIA NIM + Pollinations + AI Horde)
+ * + 3 Image-to-Image / Multi-Reference editing models
  * + Legacy tier aliases for backward compatibility.
  */
 export type AiImageTextTierId =
+  | 'flux_1_schnell_cf'
+  | 'flux_2_klein_cf'
+  | 'flux_2_dev_cf'
+  | 'leonardo_lucid_cf'
+  | 'leonardo_phoenix_cf'
+  | 'flux_1_dev_nv'
+  | 'sd35_large_nv'
+  | 'pollinations_flux'
+  | 'ai_horde_flux';
+
+export type AiImageLegacyTierId =
   | 'nextgen_ultra'
   | 'cinematic_pro'
   | 'photoreal_alt'
   | 'design_covers'
   | 'creative_art'
   | 'fast_nextgen'
-  | 'instant';
+  | 'instant'
+  | 'ultra_realistic'
+  | 'smart_edit'
+  | 'fast_edit';
 
 export type AiImageEditTierId =
   | 'edit_multi_ultra'
@@ -41,14 +54,13 @@ export type AiImageEditTierId =
 export type AiImageTierId =
   | AiImageTextTierId
   | AiImageEditTierId
-  | 'ultra_realistic'
-  | 'smart_edit'
-  | 'fast_edit';
+  | AiImageLegacyTierId;
 
 export interface AiImageTierOption {
   id: AiImageTierId;
   rank: number;
   labelAr: string;
+  providerBadge: string;
   badgeAr: string;
   descAr: string;
   etaLabelAr: string;
@@ -61,71 +73,61 @@ export interface AiImageTierOption {
 }
 
 /**
- * 7-Tier Text-to-Image Capability Ladder (Strongest -> Fastest)
+ * 9 Verified Text-to-Image Models with automatic failover
  */
 export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
   {
-    id: 'nextgen_ultra',
+    id: 'flux_1_schnell_cf',
     rank: 1,
-    labelAr: 'الجيل الأحدث — فائق الدقة والتفاصيل',
-    badgeAr: 'الأقوى والأحدث',
-    descAr: 'أعلى دقة وتفاصيل بصرية من الجيل الأحدث مع إضاءة واقعية واستجابة فائقة للوصف.',
-    etaLabelAr: '10–18 ثانية',
-    etaMinSec: 10,
-    etaMaxSec: 18,
-    defaultSteps: 20,
-    maxSteps: 50,
+    labelAr: 'FLUX.1 Schnell — Cloudflare',
+    providerBadge: 'Cloudflare Workers AI',
+    badgeAr: 'فائق السرعة',
+    descAr: 'توليد فوري خلال 2–5 ثوانٍ بدقة عالية عبر @cf/black-forest-labs/flux-1-schnell (4 خطوات مثالية).',
+    etaLabelAr: '2–5 ثوانٍ',
+    etaMinSec: 2,
+    etaMaxSec: 5,
+    defaultSteps: 4,
+    maxSteps: 8,
     defaultGuidance: 3.5,
     supportsReferences: false,
   },
   {
-    id: 'cinematic_pro',
+    id: 'flux_2_klein_cf',
     rank: 2,
-    labelAr: 'سينمائي فائق العمق — احترافي',
-    badgeAr: 'سينمائي احترافي',
-    descAr: 'تدرجات لونية سينمائية عميقة، ملامح واقعية متقنة، وتفاصيل خامات استوديو.',
-    etaLabelAr: '10–18 ثانية',
-    etaMinSec: 10,
-    etaMaxSec: 18,
-    defaultSteps: 20,
-    maxSteps: 50,
+    labelAr: 'FLUX.2 Klein 4B — Cloudflare',
+    providerBadge: 'Cloudflare Workers AI',
+    badgeAr: 'سريع ومتوازن',
+    descAr: 'الجيل الثاني السريع من FLUX (@cf/black-forest-labs/flux-2-klein-4b) بتفاصيل حديثة واستجابة فائقة.',
+    etaLabelAr: '4–8 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 8,
+    defaultSteps: 8,
+    maxSteps: 20,
     defaultGuidance: 3.5,
-    supportsReferences: false,
-  },
-  {
-    id: 'photoreal_alt',
-    rank: 3,
-    labelAr: 'واقعي متقدم — بديل عالي الدقة',
-    badgeAr: 'واقعي متقدم',
-    descAr: 'محرك واقعي متقدم عالي الاستقرار للمشاهد الفوتوغرافية والبورتريهات التفصيلية.',
-    etaLabelAr: '8–14 ثانية',
-    etaMinSec: 8,
-    etaMaxSec: 14,
-    defaultSteps: 24,
-    maxSteps: 50,
-    defaultGuidance: 4.5,
     supportsReferences: true,
   },
   {
-    id: 'design_covers',
-    rank: 4,
-    labelAr: 'تصميم وأغلفة ونصوص — احترافي',
-    badgeAr: 'تصميم وأغلفة',
-    descAr: 'مثالي لأغلفة الألبومات، البوسترات، التباين العالي، والتكوينات الجرافيكية المتقنة.',
+    id: 'flux_2_dev_cf',
+    rank: 3,
+    labelAr: 'FLUX.2 Dev — Cloudflare',
+    providerBadge: 'Cloudflare Workers AI',
+    badgeAr: 'جودة استوديو',
+    descAr: 'أعلى دقة وتفاصيل فوتوغرافية عبر @cf/black-forest-labs/flux-2-dev مع إضاءة واقعية متقدمة.',
     etaLabelAr: '8–14 ثانية',
     etaMinSec: 8,
     etaMaxSec: 14,
-    defaultSteps: 22,
+    defaultSteps: 20,
     maxSteps: 40,
-    defaultGuidance: 4.5,
-    supportsReferences: false,
+    defaultGuidance: 3.5,
+    supportsReferences: true,
   },
   {
-    id: 'creative_art',
-    rank: 5,
-    labelAr: 'فني وإبداعي متوازن',
-    badgeAr: 'فني متوازن',
-    descAr: 'توازن مثالي بين الالتزام الدقيق بالوصف واللمسة الفنية الغنية بالظلال والألوان.',
+    id: 'leonardo_lucid_cf',
+    rank: 4,
+    labelAr: 'Leonardo Lucid Origin — Cloudflare',
+    providerBadge: 'Cloudflare Workers AI',
+    badgeAr: 'تصميم وأغلفة',
+    descAr: 'مثالي لأغلفة الألبومات والبوسترات والتكوينات الجرافيكية عالية التباين (@cf/leonardo/lucid-origin).',
     etaLabelAr: '7–13 ثانية',
     etaMinSec: 7,
     etaMaxSec: 13,
@@ -135,78 +137,128 @@ export const AI_IMAGE_TIERS: readonly AiImageTierOption[] = [
     supportsReferences: false,
   },
   {
-    id: 'fast_nextgen',
-    rank: 6,
-    labelAr: 'سريع ومتوازن',
-    badgeAr: 'سريع متطور',
-    descAr: 'توليد سريع بجودة حديثة عالية مع استجابة ممتازة للتفاصيل والأبعاد.',
-    etaLabelAr: '4–8 ثوانٍ',
-    etaMinSec: 4,
-    etaMaxSec: 8,
-    defaultSteps: 12,
-    maxSteps: 24,
-    defaultGuidance: 3.5,
-    supportsReferences: true,
+    id: 'leonardo_phoenix_cf',
+    rank: 5,
+    labelAr: 'Leonardo Phoenix 1.0 — Cloudflare',
+    providerBadge: 'Cloudflare Workers AI',
+    badgeAr: 'فني وإبداعي',
+    descAr: 'التزام دقيق بالوصف مع لمسة فنية غنية بالظلال والألوان (@cf/leonardo/phoenix-1.0).',
+    etaLabelAr: '7–13 ثانية',
+    etaMinSec: 7,
+    etaMaxSec: 13,
+    defaultSteps: 20,
+    maxSteps: 40,
+    defaultGuidance: 4.5,
+    supportsReferences: false,
   },
   {
-    id: 'instant',
+    id: 'flux_1_dev_nv',
+    rank: 6,
+    labelAr: 'FLUX.1 Dev — NVIDIA',
+    providerBadge: 'NVIDIA NIM',
+    badgeAr: 'سينمائي احترافي',
+    descAr: 'تدرجات لونية سينمائية عميقة وخامات استوديو واقعية عبر NVIDIA NIM FLUX.1 Dev.',
+    etaLabelAr: '10–18 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 18,
+    defaultSteps: 20,
+    maxSteps: 50,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+  },
+  {
+    id: 'sd35_large_nv',
     rank: 7,
-    labelAr: 'الأسرع — فوري',
-    badgeAr: 'فوري',
-    descAr: 'توليد فوري خلال ثوانٍ معدودة لاستكشاف الأفكار والمسودات البصرية بسرعة.',
-    etaLabelAr: '2–5 ثوانٍ',
-    etaMinSec: 2,
-    etaMaxSec: 5,
+    labelAr: 'Stable Diffusion 3.5 Large — NVIDIA',
+    providerBadge: 'NVIDIA NIM',
+    badgeAr: 'واقعي ونصوص',
+    descAr: 'محرك Stability AI SD 3.5 Large عبر NVIDIA NIM — ممتاز للبورتريه والتفاصيل الدقيقة والنصوص.',
+    etaLabelAr: '10–18 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 18,
+    defaultSteps: 28,
+    maxSteps: 50,
+    defaultGuidance: 5.0,
+    supportsReferences: false,
+  },
+  {
+    id: 'pollinations_flux',
+    rank: 8,
+    labelAr: 'Pollinations FLUX — مجاني مفتوح',
+    providerBadge: 'Pollinations.ai',
+    badgeAr: 'مجاني بلا مفتاح',
+    descAr: 'توليد مفتوح ومجاني عبر Pollinations FLUX يعمل دائماً بدون الحاجة لأي مفاتيح API.',
+    etaLabelAr: '4–10 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 10,
     defaultSteps: 4,
     maxSteps: 8,
     defaultGuidance: 3.5,
     supportsReferences: false,
   },
+  {
+    id: 'ai_horde_flux',
+    rank: 9,
+    labelAr: 'AI Horde FLUX/SDXL — مجاني مجتمعي',
+    providerBadge: 'AI Horde Grid',
+    badgeAr: 'مجتمعي مفتوح',
+    descAr: 'شبكة مجتمعية مجانية مفتوحة (FLUX.1-schnell / SDXL 1.0) تعمل كمسار بديل مضمون على الدوام.',
+    etaLabelAr: '10–24 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 24,
+    defaultSteps: 20,
+    maxSteps: 30,
+    defaultGuidance: 7.0,
+    supportsReferences: false,
+  },
 ] as const;
 
 /**
- * 3-Tier Image-to-Image / Multi-Reference Editing Capability Ladder (1–3 reference images)
+ * 3-Tier Image-to-Image / Multi-Reference Editing Models (1–3 reference images)
  */
 export const AI_IMAGE_EDIT_TIERS: readonly AiImageTierOption[] = [
   {
     id: 'edit_multi_ultra',
     rank: 1,
-    labelAr: 'تعديل متعدد المراجع — أعلى دقة',
+    labelAr: 'FLUX.2 Dev — تعديل متعدد المراجع',
+    providerBadge: 'Cloudflare Workers AI',
     badgeAr: 'أعلى دقة تعديل',
-    descAr: 'دمج وتعديل حتى 3 صور مرجعية بأعلى دقة ممكنة مع الحفاظ على الملامح والإضاءة.',
+    descAr: 'دمج وتعديل حتى 3 صور مرجعية بأعلى دقة عبر @cf/black-forest-labs/flux-2-dev مع الحفاظ على الملامح.',
     etaLabelAr: '10–18 ثانية',
     etaMinSec: 10,
     etaMaxSec: 18,
-    defaultSteps: 24,
-    maxSteps: 50,
+    defaultSteps: 20,
+    maxSteps: 40,
     defaultGuidance: 4.5,
     supportsReferences: true,
   },
   {
     id: 'edit_smart_balanced',
     rank: 2,
-    labelAr: 'تعديل ذكي متوازن',
+    labelAr: 'FLUX.2 Klein 9B — تعديل ذكي متوازن',
+    providerBadge: 'Cloudflare Workers AI',
     badgeAr: 'دمج ذكي متوازن',
-    descAr: 'توازن ممتاز بين سرعة المعالجة ودقة تطبيق التعديلات على الصور المرجعية.',
+    descAr: 'توازن ممتاز بين السرعة ودقة تعديل الصور المرجعية عبر @cf/black-forest-labs/flux-2-klein-9b.',
     etaLabelAr: '7–12 ثانية',
     etaMinSec: 7,
     etaMaxSec: 12,
-    defaultSteps: 16,
-    maxSteps: 36,
+    defaultSteps: 12,
+    maxSteps: 24,
     defaultGuidance: 4.5,
     supportsReferences: true,
   },
   {
     id: 'edit_fast',
     rank: 3,
-    labelAr: 'تعديل فائق السرعة',
+    labelAr: 'FLUX.2 Klein 4B — تعديل فائق السرعة',
+    providerBadge: 'Cloudflare Workers AI',
     badgeAr: 'تعديل سريع',
-    descAr: 'معالجة سريعة لتعديل الصور المرجعية وتجربة التغييرات البصرية فوراً.',
+    descAr: 'معالجة سريعة لتعديل الصور المرجعية عبر @cf/black-forest-labs/flux-2-klein-4b.',
     etaLabelAr: '4–8 ثوانٍ',
     etaMinSec: 4,
     etaMaxSec: 8,
-    defaultSteps: 10,
-    maxSteps: 24,
+    defaultSteps: 8,
+    maxSteps: 20,
     defaultGuidance: 4.0,
     supportsReferences: true,
   },
@@ -330,6 +382,7 @@ export interface GeneratedSessionImage {
   negativePrompt: string;
   tierId: AiImageTierId;
   usedTierId: AiImageTierId;
+  usedModelName?: string;
   aspectId: AiImageAspectId;
   width: number;
   height: number;

@@ -482,11 +482,20 @@ export function DesktopSolarLauncher({
       }
     };
 
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted && !document.hidden && !rafId) {
+        lastNowMs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onPageShow);
     rafId = requestAnimationFrame(tick);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onPageShow);
       if (rafId) cancelAnimationFrame(rafId);
       buffers.dispose();
     };

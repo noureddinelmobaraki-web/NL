@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   ArrowLeftRight,
   ArrowRight,
@@ -16,6 +17,7 @@ import {
   Download,
   FileUp,
   Loader2,
+  Square,
   Trash2,
   Upload,
   X,
@@ -44,22 +46,40 @@ import {
   type AudioConversionOptions,
   type ConvertAiPlan,
   type ConverterCategory,
+  type ConverterProgressStage,
   type ConverterQueueItem,
+  type ConverterStageUpdate,
   type ImageConversionOptions,
   type SubtitleDataConversionOptions,
   type VideoConversionOptions,
 } from './converter.types';
 import { requestAiConversionPlan } from './converterAiClient';
 import {
-  buildVideoFfmpegArgs,
-  extractVideoFramesZip,
+  convertVideoFile,
   runFfmpegArgsOnFile,
+  terminateFfmpegRuntime,
 } from './ffmpegEngine';
 import { convertImageFile, mergeImagesToSinglePdf } from './imageConverter';
 import { convertSubtitleOrDataFile } from './subtitleDataConverter';
 
 export interface ConverterPageProps {
   onClose: () => void;
+}
+
+const LARGE_MEDIA_WARNING_BYTES = 150 * 1024 * 1024;
+
+function getStageLabelAr(stage?: ConverterProgressStage): string {
+  switch (stage) {
+    case 'loading_engine':
+      return 'تحميل محرك الوسائط';
+    case 'reading':
+      return 'قراءة الملف';
+    case 'done':
+      return 'اكتمل التحويل';
+    case 'converting':
+    default:
+      return 'جاري التحويل';
+  }
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
@@ -142,11 +162,20 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     originalBytes: number;
   } | null>(null);
   const [isBuildingZip, setIsBuildingZip] = useState(false);
+  const [elapsedNowMs, setElapsedNowMs] = useState(() => Date.now());
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortAiRef = useRef<AbortController | null>(null);
+  const cancelRequestedRef = useRef(false);
 
   useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    if (!isConverting) return;
+    setElapsedNowMs(Date.now());
+    const id = window.setInterval(() => setElapsedNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [isConverting]);
 
   useEffect(() => {
     syncCleanUrl({ page: 'converter' }, 'replace');
@@ -234,6 +263,16 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     [queue],
   );
 
+  const largeMediaFiles = useMemo(
+    () =>
+      queue.filter(
+        (item) =>
+          (item.category === 'video' || item.category === 'audio') &&
+          item.sizeBytes > LARGE_MEDIA_WARNING_BYTES,
+      ),
+    [queue],
+  );
+
   const updateQueueItem = useCallback(
     (id: string, patch: Partial<ConverterQueueItem>) => {
       setQueue((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
@@ -241,12 +280,36 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     [],
   );
 
+  const handleCancelConversion = useCallback(() => {
+    cancelRequestedRef.current = true;
+    abortAiRef.current?.abort();
+    terminateFfmpegRuntime();
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.status === 'processing'
+          ? {
+              ...item,
+              status: 'error',
+              progress: 0,
+              stage: undefined,
+              stageDetail: undefined,
+              startedAtMs: undefined,
+              errorMessage: 'تم إيقاف التحويل بناءً على طلبك.',
+            }
+          : item,
+      ),
+    );
+    setIsConverting(false);
+    setIsAiBusy(false);
+  }, []);
+
   const executeConversionForItems = useCallback(
     async (
       targetItems: ConverterQueueItem[],
       customAiPlan?: ConvertAiPlan,
     ) => {
       if (targetItems.length === 0) return;
+      cancelRequestedRef.current = false;
       setIsConverting(true);
       setMergedPdfOutput(null);
 
@@ -320,15 +383,32 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
         // Standard sequential per-file processing
         for (const item of targetItems) {
+          if (cancelRequestedRef.current) break;
+
+          const itemStartedAt = Date.now();
           updateQueueItem(item.id, {
             status: 'processing',
-            progress: 5,
+            progress: 2,
+            stage: item.category === 'video' || item.category === 'audio' ? 'loading_engine' : 'reading',
+            stageDetail: undefined,
+            startedAtMs: itemStartedAt,
+            noticeMessage: undefined,
             errorMessage: undefined,
           });
+
+          const onStageProgress = (update: ConverterStageUpdate) => {
+            if (cancelRequestedRef.current) return;
+            updateQueueItem(item.id, {
+              stage: update.stage,
+              progress: update.percent,
+              stageDetail: update.detail,
+            });
+          };
 
           try {
             let outBlob: Blob;
             let outExt: string;
+            let noticeMessage: string | undefined;
 
             if (customAiPlan) {
               if (customAiPlan.engine === 'ffmpeg' && customAiPlan.ffmpegArgs) {
@@ -337,10 +417,13 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                   customAiPlan.ffmpegArgs,
                   customAiPlan.outputExt,
                   (pct) => updateQueueItem(item.id, { progress: pct }),
+                  onStageProgress,
                 );
                 outBlob = res.blob;
                 outExt = res.ext;
+                noticeMessage = res.noticeMessage;
               } else if (customAiPlan.engine === 'image_canvas' && customAiPlan.imagePipeline) {
+                onStageProgress({ stage: 'converting', percent: 45 });
                 const p = customAiPlan.imagePipeline;
                 const res = await convertImageFile(item.file, {
                   target: p.format,
@@ -356,7 +439,9 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 });
                 outBlob = res.blob;
                 outExt = res.ext;
+                noticeMessage = res.fallbackNotice;
               } else if (customAiPlan.engine === 'subtitle_data' && customAiPlan.dataPipeline) {
+                onStageProgress({ stage: 'converting', percent: 50 });
                 const res = await convertSubtitleOrDataFile(
                   item.file,
                   customAiPlan.dataPipeline.targetFormat,
@@ -371,36 +456,33 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 throw new Error('خطة المعالجة غير مكتملة.');
               }
             } else if (item.category === 'video') {
-              if (
-                videoOptions.target === 'frames_png' ||
-                videoOptions.target === 'frames_jpg'
-              ) {
-                const res = await extractVideoFramesZip(item.file, videoOptions, (pct) =>
-                  updateQueueItem(item.id, { progress: pct }),
-                );
-                outBlob = res.blob;
-                outExt = 'zip';
-              } else {
-                const { args, outputExt } = buildVideoFfmpegArgs(videoOptions);
-                const res = await runFfmpegArgsOnFile(item.file, args, outputExt, (pct) =>
-                  updateQueueItem(item.id, { progress: pct }),
-                );
-                outBlob = res.blob;
-                outExt = res.ext;
-              }
-            } else if (item.category === 'audio') {
-              const res = await convertAudioFile(item.file, audioOptions, (pct) =>
-                updateQueueItem(item.id, { progress: pct }),
+              const res = await convertVideoFile(
+                item.file,
+                videoOptions,
+                (pct) => updateQueueItem(item.id, { progress: pct }),
+                onStageProgress,
               );
               outBlob = res.blob;
               outExt = res.ext;
+              noticeMessage = res.noticeMessage;
+            } else if (item.category === 'audio') {
+              const res = await convertAudioFile(
+                item.file,
+                audioOptions,
+                (pct) => updateQueueItem(item.id, { progress: pct }),
+                onStageProgress,
+              );
+              outBlob = res.blob;
+              outExt = res.ext;
+              noticeMessage = res.noticeMessage;
             } else if (item.category === 'image') {
-              updateQueueItem(item.id, { progress: 45 });
+              onStageProgress({ stage: 'converting', percent: 45 });
               const res = await convertImageFile(item.file, imageOptions);
               outBlob = res.blob;
               outExt = res.ext;
+              noticeMessage = res.fallbackNotice;
             } else {
-              updateQueueItem(item.id, { progress: 50 });
+              onStageProgress({ stage: 'converting', percent: 50 });
               const res = await convertSubtitleOrDataFile(item.file, subtitleDataOptions.target, {
                 timeShiftMs: subtitleDataOptions.timeShiftMs,
                 prettyPrint: subtitleDataOptions.prettyPrint,
@@ -409,23 +491,40 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
               outExt = res.ext;
             }
 
+            if (cancelRequestedRef.current) break;
+
             const baseName = stripFileExtension(item.name);
             const suffix = outExt === item.ext ? '_converted' : '';
             const outputFilename = `${baseName}${suffix}.${outExt}`;
 
             updateQueueItem(item.id, {
               status: 'done',
+              stage: 'done',
+              stageDetail: undefined,
               progress: 100,
+              noticeMessage,
               outputBlob: outBlob,
               outputFilename,
               outputSizeBytes: outBlob.size,
               outputExt: outExt,
             });
           } catch (err) {
+            if (cancelRequestedRef.current) {
+              updateQueueItem(item.id, {
+                status: 'error',
+                progress: 0,
+                stage: undefined,
+                stageDetail: undefined,
+                errorMessage: 'تم إيقاف التحويل بناءً على طلبك.',
+              });
+              break;
+            }
             const message = err instanceof Error ? err.message : 'فشل تحويل هذا الملف.';
             updateQueueItem(item.id, {
               status: 'error',
               progress: 0,
+              stage: undefined,
+              stageDetail: undefined,
               errorMessage: message,
             });
           }
@@ -565,6 +664,17 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          {isConverting ? (
+            <button
+              type="button"
+              onClick={handleCancelConversion}
+              className="inline-flex items-center gap-2 rounded-xl border border-red-500/60 bg-red-950/90 px-3.5 py-2 text-xs font-semibold text-red-100 transition hover:bg-red-900"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              <span>إيقاف التحويل</span>
+            </button>
+          ) : null}
+
           {mergedPdfOutput ? (
             <button
               type="button"
@@ -707,16 +817,41 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
             />
           ) : null}
 
+          {/* >150MB In-Browser Media Size Warning */}
+          {largeMediaFiles.length > 0 ? (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-2xl border border-amber-500/45 bg-amber-950/50 px-4 py-3 text-xs text-amber-100"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+              <p className="leading-relaxed">
+                تنبيه: يوجد {largeMediaFiles.length === 1 ? 'ملف وسائط يتجاوز' : `${largeMediaFiles.length} ملفات وسائط تتجاوز`} 150 MB. المعالجة المحلية داخل المتصفح قد تستغرق وقتاً أطول أو تستهلك ذاكرة كبيرة — يُنصح بتقصير المدة أو اختيار جودة مدمجة، أو استخدام تبديل الحاوية السريع (MP4/MOV/MKV بدون تعديل الأبعاد).
+              </p>
+            </div>
+          ) : null}
+
           {/* Batch Queue Table */}
           {queue.length > 0 ? (
             <section className="rounded-2xl border border-white/10 bg-[#09090b] overflow-hidden">
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
                 <h2 className="text-xs font-semibold text-zinc-200">
                   طابور التحويل ({queue.length})
                 </h2>
-                <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
-                  مكتمل: {completedItems.length} / {queue.length}
-                </span>
+                <div className="flex items-center gap-3">
+                  {isConverting ? (
+                    <button
+                      type="button"
+                      onClick={handleCancelConversion}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-950/80 px-2.5 py-1 text-[11px] font-semibold text-red-100 transition hover:bg-red-900"
+                    >
+                      <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                      <span>إيقاف التحويل</span>
+                    </button>
+                  ) : null}
+                  <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+                    مكتمل: {completedItems.length} / {queue.length}
+                  </span>
+                </div>
               </div>
 
               <div className="divide-y divide-white/10">
@@ -783,21 +918,77 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                         </div>
 
                         {item.status === 'processing' ? (
-                          <div className="mt-2 flex items-center gap-2.5">
-                            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                          <div className="mt-2.5 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span className="font-medium text-zinc-200">
+                                {getStageLabelAr(item.stage)}
+                                {item.stageDetail ? (
+                                  <span className="mr-1.5 font-mono text-zinc-400" dir="ltr">
+                                    ({item.stageDetail})
+                                  </span>
+                                ) : null}
+                              </span>
+                              <span className="font-mono text-zinc-300 tabular-nums">
+                                {item.progress}%
+                                {item.startedAtMs
+                                  ? ` · ${Math.max(0, Math.floor((elapsedNowMs - item.startedAtMs) / 1000))}ث`
+                                  : ''}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                               <div
                                 className="h-full bg-white transition-all duration-200"
-                                style={{ width: `${Math.max(6, item.progress)}%` }}
+                                style={{ width: `${Math.max(4, item.progress)}%` }}
                               />
                             </div>
-                            <span className="font-mono text-[11px] text-zinc-300 tabular-nums">
-                              {item.progress}%
-                            </span>
+                            <div className="grid grid-cols-4 gap-1 text-[10px]">
+                              {(
+                                [
+                                  ['loading_engine', '1. المحرك'],
+                                  ['reading', '2. القراءة'],
+                                  ['converting', '3. التحويل'],
+                                  ['done', '4. الاكتمال'],
+                                ] as Array<[ConverterProgressStage, string]>
+                              ).map(([stepKey, label]) => {
+                                const order: ConverterProgressStage[] = [
+                                  'loading_engine',
+                                  'reading',
+                                  'converting',
+                                  'done',
+                                ];
+                                const curIdx = order.indexOf(item.stage || 'converting');
+                                const stepIdx = order.indexOf(stepKey);
+                                const isActive = stepIdx === curIdx;
+                                const isDone = stepIdx < curIdx;
+                                return (
+                                  <span
+                                    key={stepKey}
+                                    className={`truncate rounded px-1.5 py-0.5 text-center ${
+                                      isActive
+                                        ? 'bg-white/15 font-semibold text-white'
+                                        : isDone
+                                          ? 'text-emerald-400'
+                                          : 'text-zinc-500'
+                                    }`}
+                                  >
+                                    {label}
+                                  </span>
+                                );
+                              })}
+                            </div>
                           </div>
                         ) : null}
 
+                        {item.status === 'done' && item.noticeMessage ? (
+                          <p className="mt-1.5 text-[11px] text-amber-300/90">
+                            {item.noticeMessage}
+                          </p>
+                        ) : null}
+
                         {item.status === 'error' && item.errorMessage ? (
-                          <p className="mt-1.5 text-xs text-red-400">{item.errorMessage}</p>
+                          <p className="mt-1.5 text-xs text-red-400 break-words">
+                            {item.errorMessage}
+                          </p>
                         ) : null}
                       </div>
 
@@ -805,7 +996,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                         {item.status === 'processing' ? (
                           <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-3 py-1.5 text-xs text-zinc-300">
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                            <span>جاري التحويل</span>
+                            <span>{getStageLabelAr(item.stage)}</span>
                           </span>
                         ) : null}
 

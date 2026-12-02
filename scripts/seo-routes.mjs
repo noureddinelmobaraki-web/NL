@@ -1,12 +1,49 @@
 // scripts/seo-routes.mjs
-// Complete 29-route SEO catalog for NL (tools, media hubs, and artist authority profile).
+// Complete 29-route trilingual SEO catalog & topical cluster graph for NL.
 // Pure data + helpers, zero external dependencies.
 
-import { ARTIST, ARTIST_AR } from './build-constants.mjs';
+import {
+  ARTIST,
+  ARTIST_AR,
+  ARTIST_TAGLINE,
+  ARTIST_BIO_AR,
+  ARTIST_BIO_EN,
+  ARTIST_ALIASES,
+} from './build-constants.mjs';
+
+export const ROUTE_CLUSTERS = {
+  'ai-tools': {
+    label: 'AI Tools',
+    slugs: ['bg-re', 'ai-images', 'txt-to-audio', 'chat'],
+  },
+  'browser-tools': {
+    label: 'Browser Tools',
+    slugs: ['vid-edit', 'design', 'converter', 'sub', 'call'],
+  },
+  'watch-cinema': {
+    label: 'Watch & Cinema',
+    slugs: ['movies', 'series', 'anime', 'cartoon', 'sharat', 'noir', 'commercials', 'tv'],
+  },
+  'listen-music': {
+    label: 'Listen & Music',
+    slugs: ['music', 'albums', 'audiobooks'],
+  },
+  'read-art': {
+    label: 'Read & Art',
+    slugs: ['poetry', 'books', 'magazines', 'art', 'videos'],
+  },
+  'play-nostalgia': {
+    label: 'Play & Nostalgia',
+    slugs: ['games', 'retro', 'xp', 'about'],
+  },
+};
+
+export const FLAGSHIP_CROSS_LINKS = ['bg-re', 'music', 'poetry', 'movies', 'converter'];
 
 export const TOOL_ROUTES = [
   {
     slug: 'bg-re',
+    cluster: 'ai-tools',
     schemaKind: 'tool',
     applicationCategory: 'MultimediaApplication',
     priority: '0.9',
@@ -20,11 +57,26 @@ export const TOOL_ROUTES = [
     lead: 'قص وإزالة خلفية أي صورة بدقة احترافية مباشرة داخل المتصفح بالذكاء الاصطناعي المحلي دون رفع صورك لأي خادم خارجي، مع تصدير فوري بصيغة PNG شفافة مجاناً بالكامل.',
     leadEn:
       'Remove photo backgrounds locally in your browser using on-device AI with zero uploads, no watermark, and instant transparent PNG export.',
+    leadFr:
+      'Supprimez l’arrière-plan de vos images gratuitement dans le navigateur grâce à l’IA locale, sans filigrane et avec export PNG transparent instantané.',
     features: [
       'معالجة محلية 100% في المتصفح لحماية خصوصية صورك بالكامل',
       'قص دقيق للشعر والحواف الصعبة بدقة عالية مع معاينة فورية قبل/بعد',
       'تبديل الخلفية بلون مخصص أو صورة وتصدير PNG شفاف بدون علامة مائية',
       '100% free browser-based AI background remover with no signup required',
+    ],
+    keywords: [
+      'إزالة خلفية الصور مجاناً',
+      'ازالة الخلفية',
+      'ازاله خلفيه الصور',
+      'تفريغ الصور بدون علامة مائية',
+      'حذف خلفية الصورة بالذكاء الاصطناعي',
+      'قص الصور اونلاين',
+      'free AI background remover',
+      'remove bg online',
+      'transparent PNG cutout',
+      'supprimer arrière-plan image gratuit',
+      'détourage photo IA en ligne',
     ],
     faqs: [
       {
@@ -41,10 +93,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'إزالة خلفية الصور — BG RE',
-    searchKeywords: ['bg-re', 'background remover', 'remove bg', 'إزالة خلفية الصور', 'حذف الخلفية', 'قص الصور', 'png شفاف'],
+    searchKeywords: ['bg-re', 'background remover', 'remove bg', 'إزالة خلفية الصور', 'ازالة الخلفية', 'ازاله خلفيه', 'تفريغ صور', 'حذف الخلفية', 'قص الصور', 'png شفاف', 'supprimer arriere plan'],
   },
   {
     slug: 'ai-images',
+    cluster: 'ai-tools',
     schemaKind: 'tool',
     applicationCategory: 'MultimediaApplication',
     priority: '0.9',
@@ -58,31 +111,46 @@ export const TOOL_ROUTES = [
     lead: 'حوّل أفكارك النصية إلى صور فنية وتصاميم عالية الدقة بالذكاء الاصطناعي مباشرة من المتصفح مع أدوات تحرير وتحسين ذكية.',
     leadEn:
       'Generate, restyle, and enhance high-resolution visuals with AI directly inside your browser inside NL Studio.',
+    leadFr:
+      'Générez, retouchez et améliorez des images haute définition par intelligence artificielle gratuitement dans votre navigateur.',
     features: [
-      'توليد صور احترافية من النص بالعربية والإنجليزية بأساليب فنية متعددة',
+      'توليد صور احترافية من النص بالعربية والإنجليزية والفرنسية بأساليب فنية متعددة',
       'تحكم كامل بالأبعاد والجودة وتحسين تفاصيل الصور',
       'تصدير مباشر وسريع للصور بدون تعقيد أو برامج ثقيلة',
       'Free online AI image generator and creative visual studio',
     ],
+    keywords: [
+      'توليد الصور بالذكاء الاصطناعي مجاناً',
+      'انشاء صور AI',
+      'إنشاء صور بالذكاء الاصطناعي',
+      'رسم بالذكاء الاصطناعي',
+      'تحويل النص الى صورة',
+      'free AI image generator',
+      'text to image online',
+      'AI photo studio free',
+      'générateur d’images IA gratuit',
+      'créer image intelligence artificielle',
+    ],
     faqs: [
       {
         q: 'كيف أستخدم استوديو AI Images لتوليد الصور؟',
-        a: 'اكتب وصفاً للصورة التي تتخيلها بالعربية أو الإنجليزية، اختر الأسلوب والأبعاد المناسبة، ثم اضغط توليد للحصول على النتيجة فوراً.',
+        a: 'اكتب وصفاً للصورة التي تتخيلها بالعربية أو الإنجليزية أو الفرنسية، اختر الأسلوب والأبعاد المناسبة، ثم اضغط توليد للحصول على النتيجة فوراً.',
       },
       {
         q: 'هل يعمل مولّد الصور بالذكاء الاصطناعي بدون تحميل برامج؟',
         a: 'نعم، يعمل الاستوديو بالكامل داخل المتصفح على الحاسوب والهاتف.',
       },
       {
-        q: 'Can I write prompts in Arabic or English?',
-        a: 'Yes, AI Images supports both Arabic and English creative prompts.',
+        q: 'Can I write prompts in Arabic, English, or French?',
+        a: 'Yes, AI Images supports Arabic, English, and French creative prompts.',
       },
     ],
     searchTitle: 'توليد الصور بالذكاء الاصطناعي — AI Images',
-    searchKeywords: ['ai-images', 'ai image generator', 'توليد الصور', 'ذكاء اصطناعي صور', 'تعديل الصور', 'رسم بالذكاء الاصطناعي'],
+    searchKeywords: ['ai-images', 'ai image generator', 'text to image', 'توليد الصور', 'انشاء صور', 'ذكاء اصطناعي صور', 'تعديل الصور', 'رسم بالذكاء الاصطناعي', 'generateur images ia'],
   },
   {
     slug: 'txt-to-audio',
+    cluster: 'ai-tools',
     schemaKind: 'tool',
     applicationCategory: 'MultimediaApplication',
     priority: '0.9',
@@ -96,11 +164,24 @@ export const TOOL_ROUTES = [
     lead: 'استوديو تحويل النصوص المكتوبة إلى تعليق صوتي واقعي وواضح باللغة العربية والإنجليزية والفرنسية مع إمكانية ضبط السرعة والنبرة وتنزيل الملف الصوتي.',
     leadEn:
       'Convert Arabic, English, and French text into natural studio-quality speech directly in your browser with instant audio download.',
+    leadFr:
+      'Convertissez vos textes arabes, anglais et français en voix naturelle de qualité studio gratuitement dans votre navigateur.',
     features: [
       'أصوات طبيعية واضحة تدعم اللغة العربية والإنجليزية والفرنسية',
       'تحكم دقيق في سرعة القراءة، النبرة، ووقفات النطق',
       'تنزيل مباشر للملفات الصوتية للاستخدام في الفيديوهات والبودكاست',
       'Free browser Text-to-Speech (TTS) studio with no account required',
+    ],
+    keywords: [
+      'تحويل النص إلى صوت عربي مجاناً',
+      'تحويل النص الى صوت',
+      'قراءة النص بصوت طبيعي',
+      'تعليق صوتي بالذكاء الاصطناعي',
+      'تحويل الكتابة لصوت',
+      'free text to speech TTS',
+      'Arabic AI voice generator',
+      'synthétiseur vocal gratuit',
+      'texte en parole IA',
     ],
     faqs: [
       {
@@ -117,10 +198,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'تحويل النص إلى صوت — Txt to Audio',
-    searchKeywords: ['txt-to-audio', 'tts', 'text to speech', 'تحويل النص إلى صوت', 'قراءة النص', 'تعليق صوتي'],
+    searchKeywords: ['txt-to-audio', 'tts', 'text to speech', 'تحويل النص إلى صوت', 'تحويل النص الى صوت', 'قراءة النص', 'تعليق صوتي', 'synthetiseur vocal'],
   },
   {
     slug: 'vid-edit',
+    cluster: 'browser-tools',
     schemaKind: 'tool',
     applicationCategory: 'MultimediaApplication',
     priority: '0.9',
@@ -134,11 +216,23 @@ export const TOOL_ROUTES = [
     lead: 'محرر فيديو متكامل يعمل داخل المتصفح لقص ودمج المقاطع، إضافة الصوت والنصوص والفلاتر، وتصدير الفيديو بجودة عالية دون علامة مائية.',
     leadEn:
       'Edit videos directly in your browser with multi-track timeline trimming, audio mixing, filters, and watermark-free export.',
+    leadFr:
+      'Montez vos vidéos gratuitement en ligne dans le navigateur avec timeline multipiste, découpage, audio, filtres et export sans filigrane.',
     features: [
       'خط زمني احترافي لقص ودمج مقاطع الفيديو والصوت بدقة',
       'إضافة النصوص، الانتقالات، والفلاتر البصرية بسهولة',
       'معالجة وتصدير سريع بدون علامة مائية أو تثبيت برامج ثقيلة',
       'Free online video editor running directly in your browser',
+    ],
+    keywords: [
+      'مونتاج فيديو أونلاين مجاناً',
+      'مونتاج فيديو اونلاين بدون علامة مائية',
+      'قص وتعديل الفيديو في المتصفح',
+      'تعديل الفيديو مجانا',
+      'free online video editor',
+      'browser video editor no watermark',
+      'montage vidéo en ligne gratuit',
+      'éditeur vidéo navigateur',
     ],
     faqs: [
       {
@@ -155,10 +249,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'مونتاج الفيديو — Vid Edit',
-    searchKeywords: ['vid-edit', 'video editor', 'مونتاج فيديو', 'تعديل الفيديو أونلاين', 'قص الفيديو', 'تحرير فيديو مجاني'],
+    searchKeywords: ['vid-edit', 'video editor', 'مونتاج فيديو', 'تعديل الفيديو أونلاين', 'قص الفيديو', 'تحرير فيديو مجاني', 'montage video'],
   },
   {
     slug: 'design',
+    cluster: 'browser-tools',
     schemaKind: 'tool',
     applicationCategory: 'DesignApplication',
     priority: '0.9',
@@ -169,14 +264,27 @@ export const TOOL_ROUTES = [
     description:
       'صمّم البوسترات، الشعارات، ومنشورات السوشيال ميديا مجاناً في المتصفح ببديل سريع لـ Canva. Free online graphic design and presentation studio in NL.',
     h1: 'Design — استوديو التصميم الجرافيكي والعروض التقديمية مجاناً',
-    lead: 'مساحة تصميم سريعة ومجانية داخل المتصفح لإنشاء التصاميم، البوسترات، أغلفة الموسيقى، ومنشورات الشبكات الاجتماعية بطبقات ونصوص وأشكال مرنة.',
+    lead: 'مساحة تصميم سريعة ومجانية داخل المتصفح لإنشاء التصاميم، البوسترات، السيرة الذاتية، أغلفة الأعمال، ومنشورات الشبكات الاجتماعية بطبقات ونصوص وأشكال مرنة.',
     leadEn:
-      'Create posters, album covers, presentations, and social graphics in a fast, free browser-based design studio.',
+      'Create posters, CVs, stickers, cover art, presentations, and social graphics in a fast, free browser-based design studio.',
+    leadFr:
+      'Créez gratuitement des affiches, CV, présentations, stickers et visuels sociaux dans un studio de design graphique en ligne sans inscription.',
     features: [
       'إدارة الطبقات، الأشكال، النصوص العربية والإنجليزية، والصور بحرية كاملة',
-      'قوالب وأحجام جاهزة لمنشورات السوشيال ميديا، البوسترات، وأغلفة الألبومات',
+      'قوالب وأحجام جاهزة لمنشورات السوشيال ميديا، البوسترات، والسيرة الذاتية',
       'تصدير فوري بدقة عالية بصيغ PNG و JPG وغيرها مجاناً',
       'Free online Canva alternative built directly into NL',
+    ],
+    keywords: [
+      'تصميم صور وبوسترات مجاناً',
+      'بديل كانفا في المتصفح',
+      'تصميم سيرة ذاتية وملصقات',
+      'تصميم بوسترات اونلاين',
+      'free online graphic design studio',
+      'Canva alternative free',
+      'poster and CV maker online',
+      'studio de design graphique gratuit',
+      'alternative Canva en ligne',
     ],
     faqs: [
       {
@@ -189,14 +297,15 @@ export const TOOL_ROUTES = [
       },
       {
         q: 'What can I create in NL Design Studio?',
-        a: 'You can design posters, thumbnails, social media posts, cover art, and presentation slides.',
+        a: 'You can design posters, CVs, stickers, thumbnails, social media posts, cover art, and presentation slides.',
       },
     ],
     searchTitle: 'استوديو التصميم — Design',
-    searchKeywords: ['design', 'graphic design', 'canva alternative', 'تصميم صور', 'استوديو تصميم', 'بوسترات', 'شعارات'],
+    searchKeywords: ['design', 'graphic design', 'canva alternative', 'تصميم صور', 'بديل كانفا', 'تصميم سيرة ذاتية', 'استوديو تصميم', 'بوسترات', 'شعارات'],
   },
   {
     slug: 'converter',
+    cluster: 'browser-tools',
     schemaKind: 'tool',
     applicationCategory: 'UtilitiesApplication',
     priority: '0.9',
@@ -207,19 +316,31 @@ export const TOOL_ROUTES = [
     description:
       'حوّل الصور، الصوت، الفيديو، والمستندات محلياً في المتصفح بأمان وسرعة وبدون حدود. Free private browser-based converter for audio, video, image, and document formats.',
     h1: 'Converter — محوّل الملفات والوسائط الشامل مجاناً في المتصفح',
-    lead: 'حوّل ملفاتك بين أشهر صيغ الصور (PNG, JPG, WebP) والصوت (MP3, WAV, M4A) والفيديو (MP4, WebM) والمستندات محلياً وبسرعة داخل المتصفح.',
+    lead: 'حوّل ملفاتك بين أشهر صيغ الصور (PNG, JPG, WebP) والصوت (MP3, WAV, M4A) والفيديو (MP4, WebM) والمستندات وPDF محلياً وبسرعة داخل المتصفح.',
     leadEn:
-      'Convert images, audio, video, and document files locally inside your browser with complete privacy and zero file upload queues.',
+      'Convert images, audio, video, PDF, and document files locally inside your browser with complete privacy and zero file upload queues.',
+    leadFr:
+      'Convertissez gratuitement vos images, fichiers audio, vidéos et PDF localement dans le navigateur, sans limite et en toute confidentialité.',
     features: [
-      'تحويل الصور والصوت والفيديو والمستندات بين عشرات الصيغ الشائعة',
+      'تحويل الصور والصوت والفيديو والمستندات وPDF بين عشرات الصيغ الشائعة',
       'معالجة محلية آمنة داخل جهازك بدون رفع ملفاتك لخوادم خارجية',
       'واجهة سحب وإفلات سريعة مع ضغط وتحسين جودة الملفات',
       'Free all-in-one browser file converter with no daily limits',
     ],
+    keywords: [
+      'محول صيغ الملفات مجاناً',
+      'محول ملفات اونلاين',
+      'تحويل صور وصوت وفيديو وPDF أونلاين',
+      'تحويل صيغ بدون رفع',
+      'free online file converter',
+      'browser media converter',
+      'convertisseur de fichiers gratuit',
+      'convertir image audio vidéo PDF en ligne',
+    ],
     faqs: [
       {
         q: 'ما الصيغ التي يدعمها محوّل الملفات في NL؟',
-        a: 'يدعم تحويل أشهر صيغ الصور (WebP, PNG, JPG)، الصوت (MP3, WAV, OGG)، الفيديو (MP4, WebM)، والمستندات.',
+        a: 'يدعم تحويل أشهر صيغ الصور (WebP, PNG, JPG)، الصوت (MP3, WAV, OGG)، الفيديو (MP4, WebM)، وملفات PDF والمستندات.',
       },
       {
         q: 'هل ملفاتي آمنة أثناء التحويل؟',
@@ -231,10 +352,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'محوّل الملفات الشامل — Converter',
-    searchKeywords: ['converter', 'file converter', 'محول ملفات', 'تحويل صيغ', 'تحويل فيديو', 'تحويل صور', 'تحويل صوت'],
+    searchKeywords: ['converter', 'file converter', 'محول ملفات', 'محول صيغ', 'تحويل صيغ', 'تحويل pdf', 'تحويل فيديو', 'تحويل صور', 'تحويل صوت', 'convertisseur fichiers'],
   },
   {
     slug: 'sub',
+    cluster: 'browser-tools',
     schemaKind: 'tool',
     applicationCategory: 'MultimediaApplication',
     priority: '0.85',
@@ -248,16 +370,29 @@ export const TOOL_ROUTES = [
     lead: 'أنشئ وعدّل وزامن ملفات الترجمة للأفلام والفيديوهات (SRT / VTT) وكلمات الأغاني المتزامنة (LRC) بدقة أجزاء الثانية مباشرة في المتصفح.',
     leadEn:
       'Create, edit, and precisely synchronize SRT/VTT video subtitles and LRC song lyrics directly inside your browser.',
+    leadFr:
+      'Créez, éditez et synchronisez avec précision vos sous-titres SRT/VTT et paroles LRC directement dans le navigateur.',
     features: [
       'تحرير ومزامنة ملفات الترجمة SRT و VTT و SBV و LRC بدقة ميلي ثانية',
       'معاينة مباشرة للتوقيت مع تشغيل الصوت أو الفيديو',
       'دعم كامل للغة العربية (RTL) واللغات الأجنبية وتصدير فوري',
       'Free browser subtitle and synced lyrics alignment studio',
     ],
+    keywords: [
+      'محرر ملفات الترجمة SRT وVTT وLRC',
+      'مزامنة كلمات الأغاني',
+      'تعديل ملفات الترجمة اونلاين',
+      'انشاء ملف lrc',
+      'free subtitle editor',
+      'lyrics sync studio',
+      'SRT VTT LRC editor online',
+      'éditeur sous-titres SRT gratuit',
+      'synchronisation paroles LRC',
+    ],
     faqs: [
       {
         q: 'ما صيغ الترجمة وكلمات الأغاني المدعومة في أداة Sub؟',
-        a: 'تدعم الأداة أشهر صيغ التوقيت مثل SRT و VTT و LRC مع إمكانية التعديل والتصدير الفوري.',
+        a: 'تدعم الأداة أشهر صيغ التوقيت مثل SRT و VTT و SBV و LRC مع إمكانية التعديل والتصدير الفوري.',
       },
       {
         q: 'هل يمكن استخدام Sub لمزامنة كلمات الأغاني (LRC)؟',
@@ -269,10 +404,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'استوديو الترجمة والمحاذاة — Sub',
-    searchKeywords: ['sub', 'subtitle editor', 'srt', 'lrc', 'ترجمة فيديو', 'محاذاة كلمات الأغاني', 'تعديل الترجمة'],
+    searchKeywords: ['sub', 'subtitle editor', 'lyrics sync', 'srt', 'vtt', 'lrc', 'ترجمة فيديو', 'محاذاة كلمات الأغاني', 'مزامنة كلمات', 'تعديل الترجمة'],
   },
   {
     slug: 'chat',
+    cluster: 'ai-tools',
     schemaKind: 'tool',
     applicationCategory: 'UtilitiesApplication',
     priority: '0.85',
@@ -281,21 +417,33 @@ export const TOOL_ROUTES = [
     breadcrumbName: 'AI Chat — المحادثة الذكية',
     title: 'المحادثة الذكية بالذكاء الاصطناعي مجاناً | Multi-Model AI Chat Studio — Chat | NL',
     description:
-      'تحدث مع نماذج الذكاء الاصطناعي بالعربية والإنجليزية مجاناً داخل استوديو NL الذكي. Fast, clean AI chat workspace supporting Arabic, English, and French.',
+      'تحدث مع نماذج الذكاء الاصطناعي بالعربية والإنجليزية والفرنسية مجاناً داخل استوديو NL الذكي. Fast, clean AI chat workspace supporting Arabic, English, and French.',
     h1: 'AI Chat — استوديو المحادثة الذكية بالذكاء الاصطناعي مجاناً',
     lead: 'مساحة محادثة ذكية وسريعة تدعم اللغة العربية والإنجليزية والفرنسية للكتابة، البرمجة، الترجمة، وتوليد الأفكار الإبداعية مباشرة في المتصفح.',
     leadEn:
       'Chat with intelligent AI models in Arabic, English, and French for writing, brainstorming, translation, and coding.',
+    leadFr:
+      'Discutez gratuitement avec un assistant IA rapide en arabe, anglais et français directement dans votre navigateur.',
     features: [
-      'دعم طبيعي للغة العربية والدارجة المغربية والإنجليزية والفرنسية',
+      'دعم طبيعي للغة العربية والإنجليزية والفرنسية',
       'واجهة سريعة ونظيفة لحفظ المحادثات ونسخ الأكواد والنصوص بضغطة واحدة',
       'تبديل مرن بين النماذج والأساليب حسب نوع المهمة',
       'Clean, fast browser AI chat workspace inside NL',
     ],
+    keywords: [
+      'دردشة ذكاء اصطناعي مجانية',
+      'محادثة AI في المتصفح',
+      'شات ذكاء اصطناعي عربي',
+      'مساعد ذكي مجاني',
+      'free AI chat assistant',
+      'browser AI chat studio',
+      'chat IA gratuit en ligne',
+      'assistant intelligence artificielle',
+    ],
     faqs: [
       {
         q: 'هل يدعم NL AI Chat المحادثة باللغة العربية؟',
-        a: 'نعم، يدعم العربية الفصحى والدارجة المغربية والإنجليزية والفرنسية بسلاسة.',
+        a: 'نعم، يدعم اللغة العربية والإنجليزية والفرنسية بسلاسة.',
       },
       {
         q: 'هل يعمل استوديو المحادثة على الهاتف والحاسوب؟',
@@ -307,10 +455,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'المحادثة الذكية — AI Chat',
-    searchKeywords: ['chat', 'ai chat', 'شات ذكاء اصطناعي', 'محادثة ذكية', 'مساعد ذكي'],
+    searchKeywords: ['chat', 'ai chat', 'دردشة ذكاء اصطناعي', 'شات ذكاء اصطناعي', 'محادثة ذكية', 'مساعد ذكي', 'chat ia'],
   },
   {
     slug: 'call',
+    cluster: 'browser-tools',
     schemaKind: 'tool',
     applicationCategory: 'CommunicationApplication',
     priority: '0.8',
@@ -324,11 +473,21 @@ export const TOOL_ROUTES = [
     lead: 'أنشئ غرفة مكالمة صوتية أو مرئية فورية وشارك الرابط مع أصدقائك للتواصل المباشر من المتصفح دون الحاجة لتثبيت أي تطبيق.',
     leadEn:
       'Start instant peer-to-peer voice and video calls directly in your browser with a single shareable room link.',
+    leadFr:
+      'Lancez des appels audio et vidéo instantanés en pair-à-pair directement dans votre navigateur sans téléchargement.',
     features: [
       'مكالمات صوتية وفيديو مباشرة بجودة عالية عبر المتصفح (WebRTC)',
       'بدون تحميل برامج أو إعدادات معقدة — فقط شارك الرابط وابدأ',
       'تحكم كامل بالكاميرا والميكروفون ومشاركة الشاشة',
       'Free instant browser voice and video calling inside NL',
+    ],
+    keywords: [
+      'مكالمات فيديو وصوت مباشرة في المتصفح بدون تحميل',
+      'مكالمة صوتية اونلاين مجانا',
+      'اتصال فيديو بدون تطبيق',
+      'browser P2P voice & video call',
+      'free WebRTC video call',
+      'appel vidéo navigateur gratuit sans installation',
     ],
     faqs: [
       {
@@ -345,10 +504,11 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'المكالمات الفورية — NL Call',
-    searchKeywords: ['call', 'video call', 'voice call', 'مكالمات فيديو', 'مكالمة صوتية', 'اتصال مجاني'],
+    searchKeywords: ['call', 'video call', 'voice call', 'webrtc', 'مكالمات فيديو', 'مكالمة صوتية', 'اتصال مجاني', 'appel video'],
   },
   {
     slug: 'xp',
+    cluster: 'play-nostalgia',
     schemaKind: 'tool',
     applicationCategory: 'EntertainmentApplication',
     priority: '0.85',
@@ -362,11 +522,21 @@ export const TOOL_ROUTES = [
     lead: 'عد بالزمن إلى عصر ويندوز XP الكلاسيكي مع قائمة ابدأ، النوافذ القابلة للسحب، البرامج الكلاسيكية، والألعاب مباشرة داخل متصفحك مجاناً.',
     leadEn:
       'Experience a faithful, interactive Windows XP desktop simulation with classic apps, taskbar, Start menu, and nostalgia right in your browser.',
+    leadFr:
+      'Redécouvrez le bureau Windows XP classique dans votre navigateur avec ses fenêtres, applications rétro et jeux intégrés.',
     features: [
       'محاكاة دقيقة لواجهة Windows XP الكلاسيكية وقائمة ابدأ والنوافذ',
       'تطبيقات وألعاب ومشغلات وسائط كلاسيكية تفاعلية بالكامل',
       'يعمل فوراً داخل المتصفح على الحاسوب والهاتف بدون تثبيت',
       'Interactive Windows XP web simulator built into NL',
+    ],
+    keywords: [
+      'محاكي ويندوز XP في المتصفح مجاناً',
+      'ويندوز اكس بي اونلاين',
+      'تجربة ويندوز قديم',
+      'Windows XP browser simulator',
+      'interactive Windows XP web desktop',
+      'simulateur Windows XP en ligne gratuit',
     ],
     faqs: [
       {
@@ -383,34 +553,57 @@ export const TOOL_ROUTES = [
       },
     ],
     searchTitle: 'محاكي ويندوز XP — NL XP',
-    searchKeywords: ['xp', 'windows xp', 'simulator', 'محاكي ويندوز xp', 'ويندوز إكس بي', 'نوستالجيا'],
+    searchKeywords: ['xp', 'windows xp', 'simulator', 'محاكي ويندوز xp', 'ويندوز إكس بي', 'ويندوز اكس بي', 'نوستالجيا'],
   },
 ];
 
 export const HUB_ROUTES = [
   {
     slug: 'music',
+    cluster: 'listen-music',
     schemaKind: 'collection',
     priority: '0.95',
     changefreq: 'weekly',
     gitSourcePath: 'src/features/music',
     breadcrumbName: 'NL Music — مكتبة الموسيقى',
-    title: 'NL Music — نور الدين المباركي (Nordine GB) | مكتبة الموسيقى والراب المغربي',
-    description:
-      'استمع للأرشيف الموسيقي الكامل للفنان نور الدين المباركي (Nordine GB / NL) ومكتبة NL Music مع كلمات متزامنة وجودة عالية. Moroccan Hip-Hop & Darija Rap archive.',
-    h1: 'NL Music — الأرشيف الموسيقي الكامل للفنان نور الدين المباركي (Nordine GB / NL)',
-    lead: `استمع مباشرة إلى أعمال الفنان والمنتج المغربي ${ARTIST_AR} (${ARTIST} / Nordine GB) ومكتبة NL Music الشاملة مع كلمات الأغاني المتزامنة وقوائم التشغيل.`,
-    leadEn: `Stream the complete discography of Moroccan rap artist and producer ${ARTIST} (Nordine GB / NL) alongside synced lyrics and curated playlists.`,
+    title: 'NL Music — Noureddin El Mobaraki (Nordine GB / NL) | All in One, One in All',
+    description: `NL Music — ${ARTIST_TAGLINE}. استمع لأعمال NL (${ARTIST}) ومكتبة الموسيقى.`,
+    h1: `NL Music — مكتبة الموسيقى وأعمال NL (${ARTIST})`,
+    lead: `استمع لأعمال NL (${ARTIST_AR} / ${ARTIST} / Nordine GB) ومكتبة NL Music مع كلمات الأغاني المتزامنة وقوائم التشغيل — ${ARTIST_TAGLINE}.`,
+    leadEn: `Stream releases by NL (${ARTIST} / Nordine GB) alongside synced lyrics and curated playlists in NL Music — ${ARTIST_TAGLINE}.`,
+    leadFr: `Écoutez les œuvres de NL (${ARTIST} / Nordine GB) et la bibliothèque NL Music avec paroles synchronisées dans votre navigateur.`,
     features: [
-      'أرشيف كامل لأغاني وإصدارات نور الدين المباركي (Nordine GB / NL)',
+      'أرشيف كامل لأعمال وإصدارات NL (Noureddin El Mobaraki)',
       'كلمات متزامنة لحظياً (Synced Lyrics) وجودة صوت عالية',
       'قوائم تشغيل ومكتبة موسيقية مختارة تعمل مباشرة من المتصفح',
     ],
+    keywords: [
+      'NL Music',
+      'مكتبة موسيقى NL',
+      'أغاني نور الدين المباركي',
+      'اغاني نوردين جي بي',
+      'كلمات متزامنة LRC',
+      'Noureddin El Mobaraki music',
+      'Nordine GB Spotify NL',
+      'bibliothèque musicale en ligne NL',
+      'écouter musique paroles synchronisées',
+    ],
+    faqs: [
+      {
+        q: 'هل يمكن الاستماع لأعمال NL مع الكلمات المتزامنة مباشرة من المتصفح؟',
+        a: 'نعم، يوفر مشغّل NL Music الاستماع الفوري للأعمال مع عرض الكلمات المتزامنة (Synced Lyrics) بدون تسجيل.',
+      },
+      {
+        q: 'Where else can I listen to NL releases?',
+        a: 'NL releases are available on NL Music as well as Spotify, Apple Music, Deezer, Anghami, Qobuz, Amazon Music, SoundCloud, and YouTube.',
+      },
+    ],
     searchTitle: 'مكتبة الموسيقى — NL Music',
-    searchKeywords: ['music', 'nl music', 'موسيقى', 'أغاني نور الدين المباركي', 'نوردين جي بي', 'راب مغربي', 'nordine gb'],
+    searchKeywords: ['music', 'nl music', 'موسيقى', 'أغاني نور الدين المباركي', 'اغاني نوردين جي بي', 'نوردين جي بي', 'nordine gb', 'spotify nl'],
   },
   {
     slug: 'albums',
+    cluster: 'listen-music',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -418,19 +611,39 @@ export const HUB_ROUTES = [
     breadcrumbName: 'Albums — الألبومات',
     title: 'ألبومات NL — Noureddin El Mobaraki (Nordine GB) | NL Albums',
     description:
-      'استكشف ألبومات ومشاريع الفنان نور الدين المباركي (Nordine GB / NL) الكاملة في تجربة بصرية تفاعلية. Full discography and curated albums archive on NL.',
-    h1: 'NL Albums — ألبومات ومشاريع نور الدين المباركي (Nordine GB)',
+      'استكشف ألبومات ومشاريع NL (Noureddin El Mobaraki / Nordine GB) الكاملة في تجربة بصرية تفاعلية. Full discography and curated albums archive on NL.',
+    h1: 'NL Albums — ألبومات ومشاريع نور الدين المباركي (Nordine GB / NL)',
     lead: 'استعرض الألبومات الكاملة والمشاريع الموسيقية المختارة في عرض بصري تفاعلي بالزجاج السائل مع تشغيل فوري.',
     leadEn: 'Browse full albums, cover artwork, and curated music projects in NL’s interactive visual showcase.',
+    leadFr: 'Parcourez les albums complets, pochettes et projets musicaux de NL dans une galerie visuelle interactive.',
     features: [
       'عرض تفاعلي لأغلفة الألبومات وقوائم المسارات الكاملة',
       'ربط مباشر مع مشغّل NL Music والمنصات الرسمية',
     ],
+    keywords: [
+      'ألبومات NL',
+      'البومات نور الدين المباركي',
+      'البومات نوردين جي بي',
+      'NL Albums discography',
+      'curated albums archive',
+      'albums musique NL en ligne',
+    ],
+    faqs: [
+      {
+        q: 'ما الذي يميز قسم NL Albums؟',
+        a: 'يعرض قسم الألبومات الإصدارات والمشاريع الموسيقية الكاملة بأغلفتها ومساراتها مع تشغيل مباشر داخل المتصفح.',
+      },
+      {
+        q: 'Can I play full tracklists directly from NL Albums?',
+        a: 'Yes, selecting any album lets you explore its artwork and stream tracks immediately.',
+      },
+    ],
     searchTitle: 'الألبومات — NL Albums',
-    searchKeywords: ['albums', 'discography', 'ألبومات', 'ألبومات NL', 'ألبومات نوردين جي بي'],
+    searchKeywords: ['albums', 'discography', 'ألبومات', 'البومات', 'ألبومات NL', 'ألبومات نوردين جي بي'],
   },
   {
     slug: 'movies',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -442,15 +655,37 @@ export const HUB_ROUTES = [
     h1: 'NL Cinema — مكتبة الأفلام العالمية والعربية',
     lead: 'اكتشف آلاف الأفلام العالمية والعربية حسب التصنيف والتقييم وسنة الإصدار داخل واجهة NL Cinema السريعة.',
     leadEn: 'Explore global and Arabic cinema with ratings, trailers, cast details, and smart discovery filters inside NL Cinema.',
+    leadFr: 'Découvrez des milliers de films internationaux et arabes par genre, note et année dans NL Cinema.',
     features: [
       'تصنيفات شاملة للأفلام الرائجة والكلاسيكية مع بحث فوري',
       'بطاقات تفصيلية تضم التقييم، القصة، وطاقم العمل',
     ],
+    keywords: [
+      'أفلام أونلاين',
+      'افلام عالمية وعربية',
+      'مكتبة الأفلام NL Cinema',
+      'دليل الأفلام والتقييمات',
+      'movies discovery hub',
+      'global cinema catalog',
+      'catalogue films en ligne',
+      'découvrir films cinéma',
+    ],
+    faqs: [
+      {
+        q: 'كيف أبحث عن فيلم معين داخل NL Cinema؟',
+        a: 'يمكنك البحث باسم الفيلم أو التصنيف أو سنة الإصدار واستعراض القصة والتقييمات وطاقم العمل فوراً.',
+      },
+      {
+        q: 'Does NL Cinema include both classic and trending films?',
+        a: 'Yes, NL Cinema organizes trending, top-rated, and classic international and Arabic movies.',
+      },
+    ],
     searchTitle: 'السينما والأفلام — NL Cinema',
-    searchKeywords: ['movies', 'cinema', 'أفلام', 'سينما NL', 'مشاهدة أفلام'],
+    searchKeywords: ['movies', 'cinema', 'أفلام', 'افلام', 'سينما NL', 'مشاهدة أفلام', 'films'],
   },
   {
     slug: 'series',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -462,15 +697,35 @@ export const HUB_ROUTES = [
     h1: 'NL Series — مكتبة المسلسلات والمواسم والحلقات',
     lead: 'تصفح أشهر المسلسلات العالمية والعربية مع دليل المواسم والحلقات ومتابعة التقدم داخل NL Series.',
     leadEn: 'Discover trending and classic television series organized by seasons and episodes inside NL Series.',
+    leadFr: 'Explorez les séries télévisées populaires et classiques organisées par saisons et épisodes dans NL Series.',
     features: [
       'تنظيم كامل للمواسم والحلقات وتفاصيل كل عمل',
       'قوائم متابعة ومفضلة مدمجة داخل المنصة',
     ],
+    keywords: [
+      'مسلسلات عالمية وعربية',
+      'دليل المواسم والحلقات',
+      'مكتبة المسلسلات NL Series',
+      'TV series catalog online',
+      'discover TV shows seasons episodes',
+      'séries TV en ligne catalogue',
+    ],
+    faqs: [
+      {
+        q: 'هل يعرض قسم NL Series تفاصيل المواسم والحلقات؟',
+        a: 'نعم، يعرض كل مسلسل مواسمه وحلقاته مع ملخص وتقييمات وقائمة متابعة مدمجة.',
+      },
+      {
+        q: 'Can I browse series by genre and rating?',
+        a: 'Yes, NL Series supports instant search and filtering by category, popularity, and release year.',
+      },
+    ],
     searchTitle: 'المسلسلات — NL Series',
-    searchKeywords: ['series', 'tv shows', 'مسلسلات', 'مسلسلات عالمية', 'حلقات'],
+    searchKeywords: ['series', 'tv shows', 'مسلسلات', 'مسلسلات عالمية', 'حلقات', 'series tv'],
   },
   {
     slug: 'anime',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -482,15 +737,36 @@ export const HUB_ROUTES = [
     h1: 'NL Anime — دليل ومكتبة الأنمي الكاملة',
     lead: 'تصفح أشهر أعمال الأنمي الموسمية والكلاسيكية مع التصنيفات والتقييمات والحلقات في تجربة سريعة داخل NL Anime.',
     leadEn: 'Browse seasonal and classic anime series and films with curated genres and episode listings in NL Anime.',
+    leadFr: 'Parcourez les meilleurs animés saisonniers et classiques avec fiches détaillées et épisodes dans NL Anime.',
     features: [
       'فهرس شامل للأنمي الموسمي والكلاسيكي مع بحث ذكي',
       'تنظيم حسب التصنيف والتقييم والشعبية',
     ],
+    keywords: [
+      'عالم الأنمي',
+      'انمي مترجم',
+      'مسلسلات وأفلام أنمي',
+      'دليل الأنمي الموسمي والكلاسيكي',
+      'anime catalog discovery',
+      'seasonal and classic anime',
+      'catalogue anime japonais en ligne',
+    ],
+    faqs: [
+      {
+        q: 'هل يضم NL Anime الأعمال الموسمية والكلاسيكية معاً؟',
+        a: 'نعم، يغطي فهرس NL Anime أحدث أعمال الأنمي الموسمية إلى جانب الروائع الكلاسيكية.',
+      },
+      {
+        q: 'How is NL Anime organized?',
+        a: 'You can search by title or browse by genre, score, popularity, and episode guide.',
+      },
+    ],
     searchTitle: 'عالم الأنمي — NL Anime',
-    searchKeywords: ['anime', 'أنمي', 'مسلسلات أنمي', 'أفلام أنمي'],
+    searchKeywords: ['anime', 'أنمي', 'انمي', 'مسلسلات أنمي', 'أفلام أنمي', 'مانجا'],
   },
   {
     slug: 'cartoon',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'monthly',
@@ -502,15 +778,36 @@ export const HUB_ROUTES = [
     h1: 'NL Cartoon — أرشيف كرتون الزمن الجميل وسبيستون',
     lead: 'استرجع أجمل ذكريات الطفولة مع مجموعة مختارة من مسلسلات الكرتون الكلاسيكية المدبلجة للعربية في NL Cartoon.',
     leadEn: 'Revisit classic dubbed cartoons and nostalgic Spacetoon favorites curated inside NL Cartoon.',
+    leadFr: 'Retrouvez les dessins animés classiques et nostalgiques de l’enfance rassemblés dans NL Cartoon.',
     features: [
       'أرشيف منسق لمسلسلات الكرتون الكلاسيكية وأعمال سبيستون',
       'واجهة سريعة وتصفح مريح للحلقات',
     ],
+    keywords: [
+      'كرتون الزمن الجميل',
+      'كرتون سبيستون قديم',
+      'مسلسلات كرتون مدبلجة',
+      'ذكريات الطفولة كرتون',
+      'classic cartoons archive',
+      'Spacetoon nostalgia',
+      'dessins animés classiques nostalgie',
+    ],
+    faqs: [
+      {
+        q: 'ما نوع الأعمال الموجودة في NL Cartoon؟',
+        a: 'يضم القسم أرشيفاً منتقى من مسلسلات الكرتون الكلاسيكية وأعمال سبيستون المدبلجة للزمن الجميل.',
+      },
+      {
+        q: 'Can I browse classic cartoon episodes directly in the browser?',
+        a: 'Yes, NL Cartoon offers a fast browser archive organized by show and episode.',
+      },
+    ],
     searchTitle: 'الكرتون وسبيستون — NL Cartoon',
-    searchKeywords: ['cartoon', 'spacetoon', 'كرتون', 'سبيستون', 'كرتون قديم', 'الزمن الجميل'],
+    searchKeywords: ['cartoon', 'spacetoon', 'كرتون', 'سبيستون', 'كرتون قديم', 'الزمن الجميل', 'dessins animes'],
   },
   {
     slug: 'sharat',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'monthly',
@@ -522,15 +819,36 @@ export const HUB_ROUTES = [
     h1: 'NL Sharat — أرشيف شارات الكرتون والأنمي الكلاسيكية',
     lead: 'مجموعة مختارة من أشهر وأجمل شارات البداية والنهاية للكرتون والأنمي العربي الكلاسيكي مع تشغيل مباشر.',
     leadEn: 'Listen to iconic Arabic cartoon and anime opening themes preserved in NL Sharat.',
+    leadFr: 'Écoutez les génériques cultes de dessins animés et d’animés arabes classiques dans NL Sharat.',
     features: [
       'مكتبة شارات سبيستون والكرتون الكلاسيكي الخالدة',
       'تشغيل سريع ومتواصل داخل المتصفح',
     ],
+    keywords: [
+      'شارات سبيستون',
+      'شارات الكرتون القديمة',
+      'أغاني كرتون الزمن الجميل',
+      'اغاني سبيستون',
+      'classic Arabic cartoon opening songs',
+      'Spacetoon themes archive',
+      'génériques dessins animés classiques',
+    ],
+    faqs: [
+      {
+        q: 'هل يمكن تشغيل شارات الكرتون بشكل متواصل في NL Sharat؟',
+        a: 'نعم، يدعم القسم التشغيل المباشر والمتسلسل لأشهر شارات الكرتون الكلاسيكية.',
+      },
+      {
+        q: 'What is included in NL Sharat?',
+        a: 'A curated nostalgic collection of iconic Arabic cartoon and anime opening and ending themes.',
+      },
+    ],
     searchTitle: 'شارات الكرتون — NL Sharat',
-    searchKeywords: ['sharat', 'شارات', 'شارات سبيستون', 'أغاني كرتون قديمة'],
+    searchKeywords: ['sharat', 'شارات', 'شارات سبيستون', 'أغاني كرتون قديمة', 'اغاني سبيستون'],
   },
   {
     slug: 'noir',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.75',
     changefreq: 'monthly',
@@ -542,15 +860,35 @@ export const HUB_ROUTES = [
     h1: 'NL Noir — روائع السينما الكلاسيكية وأفلام النوار',
     lead: 'رحلة سينمائية إلى العصر الذهبي مع أرشيف مختار لأفلام النوار والسينما الكلاسيكية بالأبيض والأسود.',
     leadEn: 'Explore golden-age film noir and timeless black-and-white cinema classics curated in NL Noir.',
+    leadFr: 'Plongez dans l’âge d’or du film noir et du cinéma classique en noir et blanc avec NL Noir.',
     features: [
       'تشكيلة منتقاة من روائع أفلام النوار والسينما القديمة',
       'واجهة عرض كلاسيكية مستوحاة من سينما الأربعينات والخمسينات',
     ],
+    keywords: [
+      'أفلام النوار',
+      'سينما كلاسيكية بالأبيض والأسود',
+      'أفلام قديمة نادرة',
+      'classic film noir collection',
+      'black and white vintage cinema',
+      'cinéma noir classique en ligne',
+    ],
+    faqs: [
+      {
+        q: 'ما نوع الأفلام التي يضمها أرشيف NL Noir؟',
+        a: 'يركز القسم على روائع أفلام النوار والسينما الكلاسيكية بالأبيض والأسود من العصر الذهبي.',
+      },
+      {
+        q: 'Is NL Noir free to browse?',
+        a: 'Yes, NL Noir is openly accessible directly in your browser without signup.',
+      },
+    ],
     searchTitle: 'السينما الكلاسيكية — NL Noir',
-    searchKeywords: ['noir', 'classic cinema', 'سينما كلاسيكية', 'أفلام أبيض وأسود', 'نوار'],
+    searchKeywords: ['noir', 'classic cinema', 'سينما كلاسيكية', 'أفلام أبيض وأسود', 'افلام قديمة', 'نوار'],
   },
   {
     slug: 'commercials',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.75',
     changefreq: 'monthly',
@@ -560,17 +898,38 @@ export const HUB_ROUTES = [
     description:
       'أرشيف فريد لإعلانات التلفزيون الكلاسيكية وذكريات الزمن الجميل في NL Commercials. Nostalgic archive of vintage television commercials.',
     h1: 'NL Commercials — أرشيف إعلانات الزمن الجميل',
-    lead: 'استعد نوستالجيا التلفزيون القديم مع أرشيف ممتع لإعلانات ومقاطع الزمن الجميل المغربية والعربية والعالمية.',
+    lead: 'استعد نوستالجيا التلفزيون القديم مع أرشيف ممتع لإعلانات ومقاطع الزمن الجميل العربية والعالمية.',
     leadEn: 'Browse a nostalgic museum of vintage television commercials and retro broadcast memories.',
+    leadFr: 'Explorez un musée nostalgique de publicités télévisées vintage et souvenirs d’archives.',
     features: [
       'أرشيف إعلانات تلفزيونية كلاسيكية من الثمانينات والتسعينات والألفية',
       'عرض تلفزيوني تفاعلي بطابع الزمن الجميل',
     ],
+    keywords: [
+      'إعلانات الزمن الجميل',
+      'اعلانات قديمة',
+      'إشهارات قديمة',
+      'أرشيف التلفزيون الكلاسيكي',
+      'vintage TV commercials archive',
+      'retro television ads museum',
+      'publicités télé vintage nostalgie',
+    ],
+    faqs: [
+      {
+        q: 'ما الذي يقدمه أرشيف NL Commercials؟',
+        a: 'يعرض الأرشيف مجموعة من الإعلانات التلفزيونية الكلاسيكية من الثمانينات والتسعينات والألفية بتجربة تلفزيونية تفاعلية.',
+      },
+      {
+        q: 'Can I watch retro commercials without installing anything?',
+        a: 'Yes, every clip plays directly inside the NL Commercials browser showcase.',
+      },
+    ],
     searchTitle: 'إعلانات الزمن الجميل — NL Commercials',
-    searchKeywords: ['commercials', 'vintage ads', 'إعلانات قديمة', 'إعلانات الزمن الجميل', 'إشهارات مغربية قديمة'],
+    searchKeywords: ['commercials', 'vintage ads', 'إعلانات قديمة', 'اعلانات قديمة', 'إعلانات الزمن الجميل', 'إشهارات قديمة'],
   },
   {
     slug: 'tv',
+    cluster: 'watch-cinema',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'weekly',
@@ -582,15 +941,35 @@ export const HUB_ROUTES = [
     h1: 'NL TV — دليل ومشغّل قنوات البث المباشر',
     lead: 'شاهد وتصفح باقة متنوعة من القنوات التلفزيونية المباشرة حسب الدولة والتصنيف مباشرة داخل المتصفح.',
     leadEn: 'Watch and browse live television streams organized by country and category directly inside NL TV.',
+    leadFr: 'Regardez des chaînes de télévision en direct classées par pays et catégorie directement dans votre navigateur.',
     features: [
       'قنوات إخبارية، ثقافية، رياضية، وترفيهية مصنفة حسب الدولة',
       'مشغّل بث مباشر سريع يدعم الشاشة الكاملة',
     ],
+    keywords: [
+      'البث التلفزيوني المباشر',
+      'قنوات بث مباشر اونلاين',
+      'تلفزيون مباشر في المتصفح',
+      'live TV streaming browser',
+      'IPTV web directory free',
+      'télévision en direct en ligne gratuit',
+    ],
+    faqs: [
+      {
+        q: 'هل يعمل البث المباشر على NL TV من المتصفح مباشرة؟',
+        a: 'نعم، يوفر NL TV مشغّل بث مباشر سريع مصنف حسب الدولة والمجال بدون تحميل تطبيقات.',
+      },
+      {
+        q: 'How are channels organized in NL TV?',
+        a: 'Channels are grouped by country and category including news, culture, sports, and entertainment.',
+      },
+    ],
     searchTitle: 'البث التلفزيوني المباشر — NL TV',
-    searchKeywords: ['tv', 'live tv', 'iptv', 'تلفزيون مباشر', 'قنوات بث مباشر', 'nl tv'],
+    searchKeywords: ['tv', 'live tv', 'iptv', 'تلفزيون مباشر', 'قنوات بث مباشر', 'بث مباشر', 'nl tv'],
   },
   {
     slug: 'poetry',
+    cluster: 'read-art',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -602,15 +981,36 @@ export const HUB_ROUTES = [
     h1: 'NL Poetry — ديوان الشعر العربي والمعلقات',
     lead: 'موسوعة تفاعلية للشعر العربي الفصيح تضم المعلقات العشر ودواوين كبار الشعراء عبر العصور الجاهلي والإسلامي والعباسي والأندلسي والحديث.',
     leadEn: 'Explore classical Arabic poetry, the Mu’allaqat, and renowned poets across literary eras in NL Poetry.',
+    leadFr: 'Explorez la poésie arabe classique, les Mu’allaqat et les grands poètes à travers les époques sur NL Poetry.',
     features: [
       'تصفح القصائد حسب العصر الأدبي، الشاعر، والبحر الشعري',
       'واجهة قراءة عربية أنيقة ومريحة للعين مع بحث سريع',
     ],
+    keywords: [
+      'ديوان الشعر العربي',
+      'المعلقات العشر',
+      'قصائد عربية فصيحة',
+      'شعراء العصر الجاهلي والعباسي والأندلسي',
+      'classical Arabic poetry archive',
+      'Muallaqat poems online',
+      'poésie arabe classique et poètes',
+    ],
+    faqs: [
+      {
+        q: 'ما العصور الأدبية التي يغطيها ديوان NL Poetry؟',
+        a: 'يغطي العصر الجاهلي والإسلامي والأموي والعباسي والأندلسي والحديث، بالإضافة إلى المعلقات العشر.',
+      },
+      {
+        q: 'Can I search poems by poet name or literary era?',
+        a: 'Yes, NL Poetry lets you search by poet, poem title, meter, and literary period.',
+      },
+    ],
     searchTitle: 'ديوان الشعر العربي — NL Poetry',
-    searchKeywords: ['poetry', 'arabic poetry', 'شعر عربي', 'قصائد', 'المعلقات', 'ديوان الشعر'],
+    searchKeywords: ['poetry', 'arabic poetry', 'شعر عربي', 'قصائد', 'المعلقات', 'ديوان الشعر', 'poesie arabe'],
   },
   {
     slug: 'books',
+    cluster: 'read-art',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -622,15 +1022,35 @@ export const HUB_ROUTES = [
     h1: 'NL Books — مكتبة الكتب الرقمية المجانية',
     lead: 'ابحث واقرأ آلاف الكتب والأعمال الأدبية والعلمية المفتوحة المصدر مباشرة من المتصفح في تجربة بصرية غامرة.',
     leadEn: 'Discover and read thousands of open-access digital books and literary classics directly inside NL Books.',
+    leadFr: 'Découvrez et lisez gratuitement des milliers de livres numériques et classiques en accès libre dans NL Books.',
     features: [
       'بحث فوري في أرشيفات الكتب العالمية والمفتوحة',
       'قراءة مباشرة وتفاصيل شاملة لكل كتاب ومؤلف',
     ],
+    keywords: [
+      'مكتبة كتب إلكترونية مجانية',
+      'قراءة كتب اونلاين مجانا',
+      'تحميل كتب رقمية مفتوحة',
+      'free digital books library',
+      'open access ebooks reader',
+      'bibliothèque livres numériques gratuits',
+    ],
+    faqs: [
+      {
+        q: 'هل قراءة الكتب في مكتبة NL Books مجانية؟',
+        a: 'نعم، تربط المكتبة بين أبرز أرشيفات الكتب المفتوحة عالمياً للقراءة والتصفح المجاني من المتصفح.',
+      },
+      {
+        q: 'What genres of books are available in NL Books?',
+        a: 'Literature, philosophy, history, science, and open-access international classics across multiple languages.',
+      },
+    ],
     searchTitle: 'مكتبة الكتب — NL Books',
-    searchKeywords: ['books', 'ebooks', 'كتب', 'مكتبة كتب مجانية', 'قراءة كتب أونلاين'],
+    searchKeywords: ['books', 'ebooks', 'كتب', 'مكتبة كتب مجانية', 'قراءة كتب أونلاين', 'livres gratuits'],
   },
   {
     slug: 'audiobooks',
+    cluster: 'listen-music',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'weekly',
@@ -642,15 +1062,35 @@ export const HUB_ROUTES = [
     h1: 'NL Audiobooks — مكتبة الكتب الصوتية المجانية',
     lead: 'استمع إلى روائع الأدب والكتب الصوتية المجانية والمفتوحة مباشرة في المتصفح مع مشغّل فصول مريح.',
     leadEn: 'Stream free public-domain audiobooks chapter by chapter directly inside your browser on NL Audiobooks.',
+    leadFr: 'Écoutez gratuitement des livres audio du domaine public chapitre par chapitre dans votre navigateur.',
     features: [
       'مكتبة واسعة من الكتب الصوتية الكلاسيكية المجانية',
       'تشغيل مباشر للفصول وحفظ موضع الاستماع',
     ],
+    keywords: [
+      'كتب صوتية مجانية',
+      'كتب مسموعة اونلاين',
+      'الاستماع للكتب في المتصفح',
+      'free public domain audiobooks',
+      'stream audiobooks online free',
+      'livres audio gratuits en ligne',
+    ],
+    faqs: [
+      {
+        q: 'هل يمكن الاستماع للكتب الصوتية فصلاً بفصل على NL Audiobooks؟',
+        a: 'نعم، يوفر القسم مشغّل فصول مدمج مع إمكانية التنقل وحفظ موضع الاستماع بسهولة.',
+      },
+      {
+        q: 'Are the audiobooks free to stream?',
+        a: 'Yes, NL Audiobooks streams free open-access and public-domain recordings directly in your browser.',
+      },
+    ],
     searchTitle: 'الكتب الصوتية — NL Audiobooks',
-    searchKeywords: ['audiobooks', 'كتب صوتية', 'كتب مسموعة مجانية'],
+    searchKeywords: ['audiobooks', 'كتب صوتية', 'كتب مسموعة مجانية', 'livres audio'],
   },
   {
     slug: 'magazines',
+    cluster: 'read-art',
     schemaKind: 'collection',
     priority: '0.75',
     changefreq: 'monthly',
@@ -662,15 +1102,35 @@ export const HUB_ROUTES = [
     h1: 'NL Magazines — أرشيف المجلات الرقمية والثقافية',
     lead: 'استعرض أعداداً مختارة من المجلات الثقافية والفنية والتاريخية في تجربة تصفح مرئية أنيقة داخل NL Magazines.',
     leadEn: 'Browse curated cultural, art, and editorial digital magazines inside NL Magazines.',
+    leadFr: 'Feuilletez des archives de magazines numériques culturels, artistiques et historiques dans NL Magazines.',
     features: [
       'تصفح بصري سريع لأغلفة وأعداد المجلات الثقافية والفنية',
       'أرشيف متنوع يغطي الفن والتصميم والموسيقى والتاريخ',
     ],
+    keywords: [
+      'مجلات رقمية مجانية',
+      'أرشيف صحفي وثقافي',
+      'قراءة مجلات فنية اونلاين',
+      'digital magazines archive',
+      'editorial cultural periodicals',
+      'magazines numériques archives culturelles',
+    ],
+    faqs: [
+      {
+        q: 'ما المجالات التي تغطيها مكتبة NL Magazines؟',
+        a: 'تضم مجلات ثقافية وفنية وتاريخية وتصميمية مختارة لتصفح بصري مريح داخل المتصفح.',
+      },
+      {
+        q: 'Can I browse magazine covers and issues online?',
+        a: 'Yes, NL Magazines provides instant visual browsing of archived editorial issues.',
+      },
+    ],
     searchTitle: 'المجلات الرقمية — NL Magazines',
-    searchKeywords: ['magazines', 'مجلات', 'مجلات رقمية', 'أرشيف صحفي'],
+    searchKeywords: ['magazines', 'مجلات', 'مجلات رقمية', 'أرشيف صحفي', 'revues numeriques'],
   },
   {
     slug: 'art',
+    cluster: 'read-art',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'weekly',
@@ -680,17 +1140,37 @@ export const HUB_ROUTES = [
     description:
       'استكشف معرض NL للفنون التشكيلية، المتاحف العالمية، الصور، ورسومات نور الدين المباركي. Curated fine art, photography, and original drawings hub.',
     h1: 'NL Art Hub — معرض الفنون التشكيلية والصور والرسومات',
-    lead: 'تجوّل بين اللوحات العالمية من كبرى المتاحف المفتوحة، الصور الفوتوغرافية، ورسومات الفنان نور الدين المباركي في مكان واحد.',
+    lead: 'تجوّل بين اللوحات العالمية من كبرى المتاحف المفتوحة، الصور الفوتوغرافية، ورسومات نور الدين المباركي في مكان واحد.',
     leadEn: 'Explore museum masterpieces, photography collections, avatars, and original drawings by Noureddin El Mobaraki.',
+    leadFr: 'Explorez des chefs-d’œuvre de musées, photographies et dessins originaux de Noureddin El Mobaraki dans NL Art Hub.',
     features: [
       'أعمال فنية عالمية عالية الدقة من المتاحف المفتوحة',
       'معرض خاص للرسومات والأعمال البصرية الأصلية لـ NL',
     ],
+    keywords: [
+      'معرض فنون تشكيلية أونلاين',
+      'لوحات المتاحف العالمية',
+      'رسومات نور الدين المباركي',
+      'fine art gallery online',
+      'open museum masterpieces & photography',
+      'galerie art musées et dessins NL',
+    ],
+    faqs: [
+      {
+        q: 'ما الأقسام المتوفرة داخل NL Art Hub؟',
+        a: 'يضم المعرض اللوحات العالمية من المتاحف المفتوحة، مجموعات الصور الفوتوغرافية، والرسومات الأصلية لـ NL.',
+      },
+      {
+        q: 'Are artworks viewable in high resolution?',
+        a: 'Yes, NL Art Hub provides zoomable high-resolution viewing directly in the browser.',
+      },
+    ],
     searchTitle: 'معرض الفنون — NL Art Hub',
-    searchKeywords: ['art', 'fine art', 'drawings', 'فن', 'معرض فنون', 'لوحات فنية', 'رسومات'],
+    searchKeywords: ['art', 'fine art', 'drawings', 'فن', 'معرض فنون', 'لوحات فنية', 'رسومات', 'galerie art'],
   },
   {
     slug: 'games',
+    cluster: 'play-nostalgia',
     schemaKind: 'collection',
     priority: '0.85',
     changefreq: 'weekly',
@@ -702,15 +1182,35 @@ export const HUB_ROUTES = [
     h1: 'NL Retro Games — ألعاب ريترو وكلاسيكية أونلاين مجاناً',
     lead: 'استمتع بتشكيلة رائعة من ألعاب الأركيد والريترو الكلاسيكية مباشرة في المتصفح مجاناً بدون تحميل أو تثبيت.',
     leadEn: 'Play classic arcade, puzzle, and retro games instantly in your web browser for free inside NL Games.',
+    leadFr: 'Jouez gratuitement à des jeux rétro et d’arcade classiques directement dans votre navigateur sans téléchargement.',
     features: [
       'تشغيل فوري في المتصفح بدون تحميل أو تسجيل',
       'مجموعة متنوعة من ألعاب الأركيد والذكاء والريترو الكلاسيكية',
     ],
+    keywords: [
+      'ألعاب ريترو أونلاين مجاناً',
+      'العاب كلاسيكية بدون تحميل',
+      'ألعاب أركيد في المتصفح',
+      'free classic retro browser games',
+      'play arcade games online no download',
+      'jeux rétro gratuits navigateur',
+    ],
+    faqs: [
+      {
+        q: 'هل أحتاج لتحميل الألعاب أو تسجيل حساب في NL Games؟',
+        a: 'لا، تعمل جميع الألعاب الكلاسيكية فوراً داخل المتصفح مجاناً بدون تحميل أو حساب.',
+      },
+      {
+        q: 'What types of games are in NL Games?',
+        a: 'Classic arcade, retro console/DOS favorites, strategy, and puzzle games playable in the browser.',
+      },
+    ],
     searchTitle: 'الألعاب الكلاسيكية — NL Games',
-    searchKeywords: ['games', 'retro games', 'ألعاب', 'ألعاب ريترو', 'ألعاب أونلاين مجانية'],
+    searchKeywords: ['games', 'retro games', 'ألعاب', 'العاب', 'ألعاب ريترو', 'ألعاب أونلاين مجانية', 'jeux retro'],
   },
   {
     slug: 'retro',
+    cluster: 'play-nostalgia',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'monthly',
@@ -720,17 +1220,38 @@ export const HUB_ROUTES = [
     description:
       'عِش تجربة الإنترنت كما كانت في التسعينات مع فنون GeoCities والموسيقى في عالم NL Retro. Interactive 90s retro web art experience by Noureddin El Mobaraki.',
     h1: 'NL Retro World — تجربة إنترنت التسعينات التفاعلية',
-    lead: 'رحلة بصرية وموسيقية مستوحاة من إنترنت التسعينات وفنون GeoCities الكلاسيكية بتصميم فني خاص من نور الدين المباركي.',
+    lead: 'رحلة بصرية وموسيقية مستوحاة من إنترنت التسعينات وفنون GeoCities الكلاسيكية بتصميم تفاعلي خاص من نور الدين المباركي.',
     leadEn: 'Step into an interactive 1990s GeoCities-inspired web art collage curated and scored by Noureddin El Mobaraki.',
+    leadFr: 'Plongez dans un univers web interactif inspiré d’Internet des années 90 et de GeoCities signé Noureddin El Mobaraki.',
     features: [
       'تجربة فنية كلاسيكية تحاكي روح إنترنت التسعينات والـ GIFs القديمة',
       'موسيقى خلفية مدمجة وتحكم فوري بالصوت والعرض',
+    ],
+    keywords: [
+      'إنترنت التسعينات',
+      'انترنت التسعينات',
+      'عالم ريترو تفاعلي',
+      'نوستالجيا الويب القديم',
+      '90s GeoCities web art experience',
+      'interactive retro web world',
+      'expérience web années 90 GeoCities',
+    ],
+    faqs: [
+      {
+        q: 'ما هي تجربة NL Retro World؟',
+        a: 'هي مساحة تفاعلية تحاكي أجواء إنترنت التسعينات الكلاسيكي مع مؤثرات بصرية وموسيقى مدمجة.',
+      },
+      {
+        q: 'Can I toggle audio while exploring NL Retro World?',
+        a: 'Yes, NL Retro World includes integrated playback and instant audio controls.',
+      },
     ],
     searchTitle: 'عالم التسعينات — NL Retro',
     searchKeywords: ['retro', '90s web', 'geocities', 'ريترو', 'إنترنت التسعينات', 'نوستالجيا'],
   },
   {
     slug: 'videos',
+    cluster: 'read-art',
     schemaKind: 'collection',
     priority: '0.8',
     changefreq: 'monthly',
@@ -738,51 +1259,91 @@ export const HUB_ROUTES = [
     breadcrumbName: 'NL Videos — فيديوهات الرسم',
     title: 'فيديوهات الرسم والفن البصري — NL Videos & Drawings | Noureddin El Mobaraki',
     description:
-      'شاهد مجموعة فيديوهات الرسم القصيرة والأعمال البصرية للفنان نور الدين المباركي (Nordine GB / NL). Original drawing timelapses and visual clips on NL.',
+      'شاهد مجموعة فيديوهات الرسم القصيرة والأعمال البصرية لنور الدين المباركي (Nordine GB / NL). Original drawing timelapses and visual clips on NL.',
     h1: 'NL Videos — فيديوهات الرسم والأعمال البصرية لنور الدين المباركي',
-    lead: `مجموعة من فيديوهات الرسم القصيرة والمقاطع الإبداعية من إنجاز الفنان ${ARTIST_AR} (${ARTIST} / Nordine GB).`,
+    lead: `مجموعة من فيديوهات الرسم القصيرة والمقاطع الإبداعية من إنجاز ${ARTIST_AR} (${ARTIST} / Nordine GB — NL).`,
     leadEn: `Watch original drawing videos and visual art clips crafted by ${ARTIST} (Nordine GB / NL).`,
+    leadFr: `Découvrez les vidéos de dessin et créations visuelles originales de ${ARTIST} (Nordine GB / NL).`,
     features: [
-      'مقاطع رسم أصلية وأعمال فنية قصيرة بدقة عالية',
+      'مقاطع رسم أصلية وأعمال بصرية قصيرة بدقة عالية',
       'تشغيل متسلسل وتجربة عرض بصرية تفاعلية',
     ],
+    keywords: [
+      'فيديوهات رسم',
+      'مقاطع رسم نور الدين المباركي',
+      'أعمال بصرية NL',
+      'original drawing timelapse videos',
+      'visual art clips Noureddin El Mobaraki',
+      'vidéos dessin art visuel NL',
+    ],
+    faqs: [
+      {
+        q: 'ماذا يضم قسم NL Videos؟',
+        a: 'يضم مجموعة من فيديوهات الرسم الأصلية والمقاطع البصرية القصيرة من إنجاز نور الدين المباركي (NL).',
+      },
+      {
+        q: 'Do the drawing videos play directly in the browser?',
+        a: 'Yes, all clips stream directly inside NL’s visual showcase with sequential playback.',
+      },
+    ],
     searchTitle: 'فيديوهات الرسم — NL Videos',
-    searchKeywords: ['videos', 'drawings', 'فيديوهات رسم', 'رسم نور الدين المباركي', 'مقاطع NL'],
+    searchKeywords: ['videos', 'drawings', 'فيديوهات رسم', 'رسم نور الدين المباركي', 'مقاطع NL', 'videos dessin'],
   },
 ];
 
 export const ABOUT_ROUTE = {
   slug: 'about',
+  cluster: 'play-nostalgia',
   schemaKind: 'profile',
   priority: '0.95',
   changefreq: 'monthly',
   gitSourcePath: 'src/features/portrait',
   breadcrumbName: 'عن نور الدين المباركي — About',
-  title: 'من هو نور الدين المباركي (Nordine GB / NL) | About Noureddin El Mobaraki',
+  title: 'Noureddin El Mobaraki (Nordine GB / NL) — About | من هو',
   description:
-    'السيرة الرسمية للفنان والمنتج المغربي نور الدين المباركي (Nordine GB / Noureddine El Moubaraki / NL) من الدار البيضاء، مع كل الروابط والمنصات الرسمية.',
-  h1: 'نور الدين المباركي — Noureddin El Mobaraki (Nordine GB / NL)',
-  lead: 'نور الدين المباركي، المعروف فنياً باسم Nordine GB ويصدر أعماله الموسيقية والرقمية تحت العلامة NL، هو فنان راب ومنتج موسيقي ومطوّر تجارب ويب إبداعية مستقل من الدار البيضاء، المغرب.',
-  leadEn:
-    'Noureddin El Mobaraki — professionally known as Nordine GB and releasing under NL — is an independent Moroccan rap artist, music producer, and creative technologist based in Casablanca, Morocco.',
+    'نور الدين المباركي (Noureddin El Mobaraki) — Nordine GB على منصات التواصل وNL على سبوتيفاي. مبتكر مستقل متعدد التخصصات، في مكان ما في إفريقيا. All in One, One in All.',
+  h1: 'Noureddin El Mobaraki (Nordine GB / NL) — نور الدين المباركي',
+  lead: ARTIST_BIO_AR,
+  leadEn: ARTIST_BIO_EN,
+  leadFr:
+    'Noureddin El Mobaraki — connu en ligne sous le nom de Nordine GB et sur Spotify sous le nom de NL. Créateur indépendant multidisciplinaire, quelque part en Afrique. All in One, One in All.',
   features: [
-    'فنان راب وهيب هوب مستقل ومنتج موسيقي من الدار البيضاء، المغرب',
-    'مؤسس ومطوّر منصة NL للموسيقى، السينما، الأدب، وأدوات الذكاء الاصطناعي المجانية',
-    'متوفر على Spotify و Apple Music و Deezer و Anghami و YouTube و Qobuz و SoundCloud',
+    `${ARTIST_TAGLINE} — منصة موحدة تجمع الأعمال الإبداعية، المكتبات الثقافية، وأدوات الويب المجانية`,
+    'مبتكر مستقل متعدد التخصصات وتقني مستقل — في مكان ما في إفريقيا',
+    'الحسابات الرسمية على Spotify و Apple Music و Deezer و Anghami و YouTube و Qobuz و SoundCloud ومنصات التواصل',
   ],
-  searchTitle: 'من هو نور الدين المباركي — About NL',
+  keywords: [
+    ...ARTIST_ALIASES,
+    'Multidisciplinary Creator',
+    'Independent Technologist',
+    'Somewhere in Africa',
+    'All in One, One in All',
+    'من هو نور الدين المباركي',
+    'من هو نوردين جي بي',
+    'مبتكر مستقل متعدد التخصصات',
+    'créateur multidisciplinaire indépendant',
+  ],
+  faqs: [
+    {
+      q: 'من هو نور الدين المباركي (Noureddin El Mobaraki / Nordine GB / NL)؟',
+      a: ARTIST_BIO_AR,
+    },
+    {
+      q: 'Who is Noureddin El Mobaraki (Nordine GB / NL)?',
+      a: ARTIST_BIO_EN,
+    },
+    {
+      q: 'ما هي منصة NL (All in One, One in All)؟',
+      a: 'منصة ويب موحدة تجمع أعمال NL، المكتبات الثقافية والفنية، وأدوات الذكاء الاصطناعي والوسائط المجانية مباشرة في المتصفح.',
+    },
+  ],
+  searchTitle: 'عن نور الدين المباركي — About NL',
   searchKeywords: [
     'about',
-    'nordine gb',
-    'noureddin el mobaraki',
-    'noureddine el moubaraki',
-    'nordine lmbarki',
-    'nordine mbarki',
-    'نور الدين المباركي',
-    'نورالدين المباركي',
-    'نوردين المباركي',
-    'نوردين جي بي',
     'من هو',
+    'السيرة',
+    'all in one one in all',
+    ...ARTIST_ALIASES,
   ],
 };
 

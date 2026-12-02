@@ -66,4 +66,37 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await page.mouse.up();
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'games', { timeout: 15000 });
   });
+
+  test('browser back and forward between /bg-re/ and /converter/ updates active page and URL cleanly', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('./bg-re/');
+    await expect(page.locator('html')).toHaveAttribute('data-active-page', 'bgRe', { timeout: 30000 });
+    expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/bg-re$/);
+
+    // Mark current document instance to confirm SPA popstate navigation (no full page reload)
+    await page.evaluate(() => {
+      (window as unknown as { __nlSpaToken?: string }).__nlSpaToken = 'alive';
+    });
+
+    // Open the Notch switcher and navigate to /converter/ via SPA link
+    await page.keyboard.press('Shift+M');
+    const converterLink = page.locator('a[href$="/converter/"], a[aria-label="Converter"]').first();
+    await expect(converterLink).toBeVisible({ timeout: 15000 });
+    await converterLink.click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-active-page', 'converter', { timeout: 15000 });
+    expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/converter$/);
+
+    // Browser Back should return cleanly to /bg-re/ via popstate without full reload
+    await page.goBack();
+    await expect(page.locator('html')).toHaveAttribute('data-active-page', 'bgRe', { timeout: 15000 });
+    expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/bg-re$/);
+    expect(await page.evaluate(() => (window as unknown as { __nlSpaToken?: string }).__nlSpaToken)).toBe('alive');
+
+    // Browser Forward should return cleanly to /converter/ via popstate without full reload
+    await page.goForward();
+    await expect(page.locator('html')).toHaveAttribute('data-active-page', 'converter', { timeout: 15000 });
+    expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/converter$/);
+    expect(await page.evaluate(() => (window as unknown as { __nlSpaToken?: string }).__nlSpaToken)).toBe('alive');
+  });
 });

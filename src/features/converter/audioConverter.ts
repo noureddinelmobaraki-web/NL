@@ -10,8 +10,16 @@
 
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { buildWavBlobFromPcm } from '../txtToAudio/ttsAudioUtils';
-import type { AudioConversionOptions, AudioTargetFormat } from './converter.types';
-import { buildAudioFfmpegArgs, runFfmpegArgsOnFile } from './ffmpegEngine';
+import type {
+  AudioConversionOptions,
+  AudioTargetFormat,
+  ConverterStageUpdate,
+} from './converter.types';
+import {
+  buildAudioFfmpegArgs,
+  runFfmpegArgsOnFile,
+  type FfmpegFallbackAttempt,
+} from './ffmpegEngine';
 
 const MP3_FRAME_SAMPLES = 1152;
 
@@ -147,22 +155,57 @@ export async function convertAudioFile(
   file: File,
   options: AudioConversionOptions,
   onProgress?: (pct: number) => void,
-): Promise<{ blob: Blob; ext: AudioTargetFormat }> {
+  onStageProgress?: (update: ConverterStageUpdate) => void,
+): Promise<{ blob: Blob; ext: AudioTargetFormat; noticeMessage?: string }> {
   const canUseFastPath =
     (options.target === 'mp3' || options.target === 'wav') && !options.normalizeLoudness;
 
   if (canUseFastPath) {
     try {
-      return await tryFastWebAudioConvert(file, options, onProgress);
+      onStageProgress?.({ stage: 'reading', percent: 25 });
+      const fastRes = await tryFastWebAudioConvert(file, options, (pct) => {
+        onProgress?.(pct);
+        onStageProgress?.({
+          stage: pct >= 100 ? 'done' : pct <= 25 ? 'reading' : 'converting',
+          percent: pct,
+        });
+      });
+      return fastRes;
     } catch {
       // Fall through cleanly to FFmpeg.wasm if browser cannot decode container natively
     }
   }
 
   const { args, outputExt } = buildAudioFfmpegArgs(options);
-  const result = await runFfmpegArgsOnFile(file, args, outputExt, onProgress);
+  const fallbacks: FfmpegFallbackAttempt[] = [];
+  if (options.target === 'opus' || options.target === 'ogg') {
+    const aacFallback = buildAudioFfmpegArgs({ ...options, target: 'm4a' });
+    const mp3Fallback = buildAudioFfmpegArgs({ ...options, target: 'mp3' });
+    fallbacks.push(
+      {
+        args: aacFallback.args,
+        outputExt: 'm4a',
+        noticeMessage: `تعذر ترميز ${options.target.toUpperCase()} — تم التحويل تلقائياً إلى M4A (AAC).`,
+      },
+      {
+        args: mp3Fallback.args,
+        outputExt: 'mp3',
+        noticeMessage: `تعذر ترميز ${options.target.toUpperCase()} — تم التحويل تلقائياً إلى MP3.`,
+      },
+    );
+  }
+
+  const result = await runFfmpegArgsOnFile(
+    file,
+    args,
+    outputExt,
+    onProgress,
+    onStageProgress,
+    fallbacks.length > 0 ? fallbacks : undefined,
+  );
   return {
     blob: result.blob,
     ext: result.ext as AudioTargetFormat,
+    noticeMessage: result.noticeMessage,
   };
 }

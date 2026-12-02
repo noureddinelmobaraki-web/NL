@@ -24,6 +24,7 @@ export const WORKER_STUDIO_BASE = 'https://broad-block-7bd7.nordinegb2018.worker
 export const DIRECT_UPLOAD_MAX_BYTES = 18 * 1024 * 1024; // 18 MB
 export const BYPASS_DIRECT_UPLOAD_MAX_BYTES = 24 * 1024 * 1024; // 24 MB
 export const BYPASS_WAV_CHUNK_MAX_BYTES = 23 * 1024 * 1024; // 23 MB
+export const MAX_BROWSER_DECODE_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for in-browser decode
 const TARGET_SAMPLE_RATE = 16000;
 export const MP3_BITRATE_KBPS = 128;
 const MP3_FRAME_SAMPLES = 1152;
@@ -32,6 +33,19 @@ const GROQ_MAX_CHUNK_SEC = 8 * 60; // 8 minutes (~7.5 MB at 128 kbps mono MP3)
 const WORKERS_AI_MAX_CHUNK_SEC = 24; // 24 seconds (~384 KB at 128 kbps mono MP3)
 const BOUNDARY_SNAP_WINDOW_SEC = 2.5;
 const CHUNK_OVERLAP_SEC = 0.6;
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function assertBrowserDecodableFileSize(file: Pick<File, 'size'>): void {
+  if (file.size > MAX_BROWSER_DECODE_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(0);
+    throw new Error(
+      `حجم الملف (${sizeMb} MB) كبير جداً لفك التشفير المحلي داخل المتصفح (الحد الأقصى 250 MB). يُرجى استخراج الصوت أو ضغطه أولاً عبر أداة Converter.`,
+    );
+  }
+}
 
 export interface DecodedMonoAudio {
   samples: Float32Array;
@@ -128,9 +142,14 @@ export async function fetchWhisperStatus(
 
 /**
  * Decodes any browser-supported audio/video file at its full native sample rate
- * (downmixed losslessly to mono Float32 PCM without lossy compression or 16kHz downsampling).
+ * (downmixed losslessly to mono Float32 PCM without lossy compression or 16kHz downsampling),
+ * yielding periodically to keep the UI responsive on long files.
  */
-export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedMonoAudio> {
+export async function decodeMonoAtNativeSampleRate(
+  file: File,
+  onDecodeProgress?: (percent: number) => void,
+): Promise<DecodedMonoAudio> {
+  assertBrowserDecodableFileSize(file);
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -138,7 +157,11 @@ export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedM
     throw new Error('المتصفح لا يدعم Web Audio API لفك تشفير الصوت.');
   }
 
+  onDecodeProgress?.(10);
   let arrayBuffer: ArrayBuffer | null = await file.arrayBuffer();
+  await yieldToMain();
+  onDecodeProgress?.(35);
+
   const decodeCtx = new AudioCtx();
   let decodedBuffer: AudioBuffer | null = null;
 
@@ -153,6 +176,9 @@ export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedM
   } finally {
     await decodeCtx.close().catch(() => {});
   }
+
+  onDecodeProgress?.(65);
+  await yieldToMain();
 
   const sampleRate = decodedBuffer.sampleRate;
   const duration = decodedBuffer.duration;
@@ -163,14 +189,20 @@ export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedM
   if (numChannels === 1) {
     mono.set(decodedBuffer.getChannelData(0));
   } else {
+    const YIELD_STEP = 250_000;
     for (let ch = 0; ch < numChannels; ch++) {
       const chData = decodedBuffer.getChannelData(ch);
       for (let i = 0; i < length; i++) {
         mono[i] += chData[i] / numChannels;
+        if (i > 0 && i % YIELD_STEP === 0) {
+          await yieldToMain();
+        }
       }
+      onDecodeProgress?.(65 + Math.round(((ch + 1) / numChannels) * 30));
     }
   }
   decodedBuffer = null;
+  onDecodeProgress?.(100);
 
   return {
     samples: mono,
@@ -180,9 +212,14 @@ export async function decodeMonoAtNativeSampleRate(file: File): Promise<DecodedM
 }
 
 /**
- * Decodes any browser-supported audio/video file and resamples to 16,000 Hz Mono.
+ * Decodes any browser-supported audio/video file and resamples to 16,000 Hz Mono,
+ * reporting staged decode progress and yielding between heavy loops.
  */
-export async function decodeAndResampleTo16kMono(file: File): Promise<DecodedMonoAudio> {
+export async function decodeAndResampleTo16kMono(
+  file: File,
+  onDecodeProgress?: (percent: number) => void,
+): Promise<DecodedMonoAudio> {
+  assertBrowserDecodableFileSize(file);
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -190,7 +227,11 @@ export async function decodeAndResampleTo16kMono(file: File): Promise<DecodedMon
     throw new Error('المتصفح لا يدعم Web Audio API لفك تشفير الصوت.');
   }
 
+  onDecodeProgress?.(10);
   let arrayBuffer: ArrayBuffer | null = await file.arrayBuffer();
+  await yieldToMain();
+  onDecodeProgress?.(35);
+
   const decodeCtx = new AudioCtx();
   let decodedBuffer: AudioBuffer | null = null;
 
@@ -205,6 +246,9 @@ export async function decodeAndResampleTo16kMono(file: File): Promise<DecodedMon
   } finally {
     await decodeCtx.close().catch(() => {});
   }
+
+  onDecodeProgress?.(65);
+  await yieldToMain();
 
   const duration = decodedBuffer.duration;
   const targetLength = Math.max(1, Math.ceil(duration * TARGET_SAMPLE_RATE));
@@ -222,8 +266,12 @@ export async function decodeAndResampleTo16kMono(file: File): Promise<DecodedMon
     for (let i = 0; i < targetLength; i++) {
       const srcIdx = Math.min(ch0.length - 1, Math.floor(i * ratio));
       out[i] = ch0[srcIdx];
+      if (i > 0 && i % 250_000 === 0) {
+        await yieldToMain();
+      }
     }
     decodedBuffer = null;
+    onDecodeProgress?.(100);
     return { samples: out, sampleRate: TARGET_SAMPLE_RATE, duration };
   }
 
@@ -236,6 +284,7 @@ export async function decodeAndResampleTo16kMono(file: File): Promise<DecodedMon
   const rendered = await offline.startRendering();
   const monoCopy = new Float32Array(rendered.getChannelData(0));
   decodedBuffer = null;
+  onDecodeProgress?.(100);
 
   return {
     samples: monoCopy,
@@ -420,6 +469,56 @@ export function encodeMonoMp3Blob(
 }
 
 /**
+ * Non-blocking async MP3 encoder yielding to the browser event loop every 40 frames
+ * so long audio chunks never freeze the UI thread.
+ */
+async function encodeMonoMp3BlobAsync(
+  samples: Float32Array,
+  sampleRate = TARGET_SAMPLE_RATE,
+  kbps = MP3_BITRATE_KBPS,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const numSamples = samples.length;
+  const pcm16 = new Int16Array(numSamples);
+  for (let i = 0; i < numSamples; i++) {
+    const clamped = Math.max(-1, Math.min(1, samples[i]));
+    pcm16[i] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
+    if (i > 0 && i % 250_000 === 0) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      await yieldToMain();
+    }
+  }
+
+  const encoder = new Mp3Encoder(1, sampleRate, kbps);
+  const mp3Parts: Uint8Array<ArrayBuffer>[] = [];
+  let frameCount = 0;
+
+  for (let offset = 0; offset < numSamples; offset += MP3_FRAME_SAMPLES) {
+    const frame = pcm16.subarray(offset, Math.min(numSamples, offset + MP3_FRAME_SAMPLES));
+    const encoded = encoder.encodeBuffer(frame);
+    if (encoded.length > 0) {
+      mp3Parts.push(new Uint8Array(encoded));
+    }
+    frameCount++;
+    if (frameCount % 40 === 0) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      await yieldToMain();
+    }
+  }
+
+  const tail = encoder.flush();
+  if (tail.length > 0) {
+    mp3Parts.push(new Uint8Array(tail));
+  }
+
+  if (mp3Parts.length === 0) {
+    throw new Error('MP3 encoder produced empty output');
+  }
+
+  return new Blob(mp3Parts, { type: 'audio/mpeg' });
+}
+
+/**
  * Deduplicates words falling inside the 0.6s chunk overlap seam cleanly.
  */
 export function stitchChunkWords(
@@ -512,8 +611,19 @@ async function uploadChunkToWhisper(
   if (!res.ok) {
     let detail = `HTTP ${res.status}`;
     try {
-      const errJson = (await res.json()) as { error?: string; detail?: string };
-      detail = errJson.detail || errJson.error || detail;
+      const rawText = (await res.text()).trim();
+      if (rawText) {
+        try {
+          const errJson = JSON.parse(rawText) as { error?: string; detail?: string };
+          if (errJson.error && errJson.detail && errJson.error !== errJson.detail) {
+            detail = `${errJson.error} (${errJson.detail})`;
+          } else {
+            detail = errJson.detail || errJson.error || detail;
+          }
+        } catch {
+          detail = rawText.slice(0, 240);
+        }
+      }
     } catch {
       /* ignore */
     }
@@ -636,7 +746,16 @@ export async function transcribeAudioFileInChunks(options: {
       percent: 12,
     });
 
-    let decoded: DecodedMonoAudio | null = await decodeMonoAtNativeSampleRate(file);
+    let decoded: DecodedMonoAudio | null = await decodeMonoAtNativeSampleRate(
+      file,
+      (decodePct) => {
+        onProgress?.({
+          stage: 'decode',
+          message: `1. فك تشفير الصوت بجودته الأصلية (${decodePct}%)...`,
+          percent: Math.min(20, 8 + Math.round((decodePct / 100) * 12)),
+        });
+      },
+    );
     const duration = decoded.duration;
     const maxChunkSec = planLosslessWavChunkMaxSec(
       decoded.sampleRate,
@@ -652,6 +771,7 @@ export async function transcribeAudioFileInChunks(options: {
         if (signal?.aborted) {
           throw new DOMException('Aborted', 'AbortError');
         }
+        await yieldToMain();
         const plan = plans[i];
         onProgress?.({
           stage: 'whisper',
@@ -761,7 +881,13 @@ export async function transcribeAudioFileInChunks(options: {
     percent: 12,
   });
 
-  let decoded: DecodedMonoAudio | null = await decodeAndResampleTo16kMono(file);
+  let decoded: DecodedMonoAudio | null = await decodeAndResampleTo16kMono(file, (decodePct) => {
+    onProgress?.({
+      stage: 'decode',
+      message: `1. جاري فك تشفير الصوت وتجهيزه محلياً (${decodePct}%)...`,
+      percent: Math.min(20, 8 + Math.round((decodePct / 100) * 12)),
+    });
+  });
   const duration = decoded.duration;
 
   const maxChunkSec = useWorkersAiSizing ? WORKERS_AI_MAX_CHUNK_SEC : GROQ_MAX_CHUNK_SEC;
@@ -775,6 +901,7 @@ export async function transcribeAudioFileInChunks(options: {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
+      await yieldToMain();
       const plan = plans[i];
       onProgress?.({
         stage: 'whisper',
@@ -791,8 +918,9 @@ export async function transcribeAudioFileInChunks(options: {
       let chunkBlob: Blob | null = null;
       let chunkFilename = `chunk_${i}.mp3`;
       try {
-        chunkBlob = encodeMonoMp3Blob(slice, decoded.sampleRate, MP3_BITRATE_KBPS);
-      } catch {
+        chunkBlob = await encodeMonoMp3BlobAsync(slice, decoded.sampleRate, MP3_BITRATE_KBPS, signal);
+      } catch (encErr) {
+        if ((encErr as Error)?.name === 'AbortError') throw encErr;
         // Automatic fallback to 16-bit mono WAV if MP3 encoding fails in any environment
         chunkBlob = encodeMonoPcmWavBlob(slice, decoded.sampleRate);
         chunkFilename = `chunk_${i}.wav`;

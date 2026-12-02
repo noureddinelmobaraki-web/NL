@@ -237,16 +237,27 @@
   async function runInBrowserCanvasRender(jobId, payload) {
     const job = NL_LOCAL.jobs[jobId];
     const hw = NL_LOCAL.hw;
+    let videoStream = null;
+    let combined = null;
+    let recorder = null;
+    let rafId = 0;
+    let renderingActive = false;
+    const audioEl = document.getElementById('ed_audio_el') || document.querySelector('audio');
+
     try {
       const canvas = document.getElementById('ed_preview_canvas') || document.querySelector('canvas');
       if (!canvas || typeof canvas.captureStream !== 'function') {
         throw new Error('لم يتم العثور على لوحة المعاينة للتسجيل المباشر في المتصفح.');
       }
+      if (typeof window.MediaRecorder === 'undefined') {
+        throw new Error('متصفحك الحالي لا يدعم تسجيل الفيديو المباشر (MediaRecorder).');
+      }
+
       const requestedFps = Number(payload?.fps || hw.recommendedFps || 30);
       const fps = Math.min(hw.isMobile ? 30 : 60, Math.max(24, requestedFps));
       const isPreview = Boolean(payload?.preview);
       const previewSec = Number(payload?.preview_sec || 10);
-      const audioEl = document.getElementById('ed_audio_el') || document.querySelector('audio');
+      const hasLoadedAudio = Boolean(audioEl && (audioEl.src || NL_LOCAL.audioUrl));
       const totalDur = Math.max(
         3,
         isPreview
@@ -257,66 +268,157 @@
       job.stage = 'جاري تجهيز الرندرة على ' + (hw.tier === 'gpu-high' ? 'GPU العتادي' : 'متصفحك') + ' (' + fps + 'fps)...';
       job.pct = 4;
 
-      const videoStream = canvas.captureStream(fps);
+      // Sync frame 0 cleanly onto the preview canvas before captureStream starts
+      try {
+        if (typeof ED_STATE !== 'undefined') {
+          ED_STATE.currentTime = 0;
+        }
+        if (typeof renderEditorialFrameNow === 'function') {
+          renderEditorialFrameNow();
+        }
+      } catch (_) {}
+
+      videoStream = canvas.captureStream(fps);
       const tracks = [...videoStream.getVideoTracks()];
 
       let ac = null;
-      if (audioEl && (audioEl.src || NL_LOCAL.audioUrl)) {
+      let hasRunningAudio = false;
+      if (hasLoadedAudio) {
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
-          if (!audioEl.__nlAudioCtx) {
-            ac = new AC();
-            audioEl.__nlAudioCtx = ac;
-            audioEl.__nlMediaSource = ac.createMediaElementSource(audioEl);
-            audioEl.__nlStreamDest = ac.createMediaStreamDestination();
-            audioEl.__nlMediaSource.connect(audioEl.__nlStreamDest);
-            audioEl.__nlMediaSource.connect(ac.destination);
-          } else {
-            ac = audioEl.__nlAudioCtx;
-            if (ac.state === 'suspended') await ac.resume();
+          if (AC) {
+            if (!audioEl.__nlAudioCtx) {
+              ac = new AC();
+              audioEl.__nlAudioCtx = ac;
+              audioEl.__nlMediaSource = ac.createMediaElementSource(audioEl);
+              audioEl.__nlStreamDest = ac.createMediaStreamDestination();
+              audioEl.__nlMediaSource.connect(audioEl.__nlStreamDest);
+              audioEl.__nlMediaSource.connect(ac.destination);
+            } else {
+              ac = audioEl.__nlAudioCtx;
+            }
+            if (ac && ac.state === 'suspended') {
+              await ac.resume();
+            }
+            if (ac && ac.state === 'running' && audioEl.__nlStreamDest) {
+              const audioTracks = audioEl.__nlStreamDest.stream.getAudioTracks();
+              if (audioTracks.length > 0) {
+                tracks.push(...audioTracks);
+                hasRunningAudio = true;
+              }
+            }
           }
-          if (audioEl.__nlStreamDest) {
-            tracks.push(...audioEl.__nlStreamDest.stream.getAudioTracks());
-          }
+        } catch (_) {
+          hasRunningAudio = false;
+        }
+      }
+
+      combined = new MediaStream(tracks);
+
+      // Resilient codec ladder ordered for canvas.captureStream() reliability (WebM VP9/VP8 first, MP4 fallback)
+      const candidateMimes = hasRunningAudio
+        ? [
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=h264,aac',
+            'video/mp4',
+            'video/webm',
+          ]
+        : [
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/mp4;codecs=avc1.42E01E',
+            'video/mp4',
+            'video/webm',
+          ];
+
+      const supportedMimes = candidateMimes.filter((m) => {
+        try {
+          return typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m);
+        } catch (_) {
+          return false;
+        }
+      });
+
+      const chunks = [];
+      let chosenMime = '';
+      let donePromise = null;
+      let startErr = null;
+
+      const tryCreateAndStart = (mime) => {
+        try {
+          const opts = mime
+            ? { mimeType: mime, videoBitsPerSecond: hw.recommendedBitrate || 6000000 }
+            : undefined;
+          const rec = new MediaRecorder(combined, opts);
+          rec.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+          };
+          const promise = new Promise((resolve, reject) => {
+            rec.onstop = () => resolve();
+            rec.onerror = (ev) => {
+              const msg = ev?.error?.message || 'حدث خطأ أثناء تسجيل إطارات الفيديو';
+              reject(new Error(msg));
+            };
+          });
+          rec.start(250);
+          recorder = rec;
+          chosenMime = rec.mimeType || mime || 'video/webm';
+          donePromise = promise;
+          return true;
+        } catch (err) {
+          startErr = err;
+          return false;
+        }
+      };
+
+      for (const mime of supportedMimes) {
+        if (tryCreateAndStart(mime)) break;
+      }
+      if (!recorder) {
+        tryCreateAndStart('');
+      }
+      if (!recorder || !donePromise) {
+        throw new Error(
+          'تعذّر تهيئة مسجل الفيديو في المتصفح' +
+            (startErr && startErr.message ? ': ' + startErr.message : '.')
+        );
+      }
+
+      const isMp4 = chosenMime.startsWith('video/mp4');
+      const containerLabel = isMp4 ? 'MP4' : 'WebM';
+
+      if (audioEl && hasLoadedAudio) {
+        try {
+          audioEl.currentTime = 0;
+          await audioEl.play();
         } catch (_) {}
       }
 
-      const combined = new MediaStream(tracks);
-      const mimeTypes = [
-        'video/mp4;codecs="avc1.640028,mp4a.40.2"',
-        'video/mp4;codecs="avc1.4d401f,mp4a.40.2"',
-        'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
-        'video/mp4;codecs=avc1,mp4a',
-        'video/mp4;codecs=h264,aac',
-        'video/mp4;codecs=avc1',
-        'video/mp4;codecs=vp9,opus',
-        'video/mp4',
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm'
-      ];
-      const chosenMime = mimeTypes.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-      const isMp4 = chosenMime.startsWith('video/mp4');
-      const containerLabel = isMp4 ? 'MP4' : 'WebM';
-      const recorder = new MediaRecorder(
-        combined,
-        chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: hw.recommendedBitrate } : undefined
-      );
-      const chunks = [];
-      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
-
-      const donePromise = new Promise((resolve) => { recorder.onstop = resolve; });
-      recorder.start(250);
-
-      if (audioEl) {
-        audioEl.currentTime = 0;
-        try { await audioEl.play(); } catch (_) {}
-      }
-      if (typeof window.edTogglePlay === 'function' && window.ED_STATE && !window.ED_STATE.playing) {
-        try { window.edTogglePlay(); } catch (_) {}
-      }
-
+      // Drive preview canvas frame painting explicitly on rAF during the entire render window
       const t0 = performance.now();
+      renderingActive = true;
+      const paintLoop = () => {
+        if (!renderingActive || job.cancelled) return;
+        const elapsedSec = (performance.now() - t0) / 1000;
+        try {
+          if (typeof ED_STATE !== 'undefined') {
+            ED_STATE.currentTime =
+              audioEl && hasLoadedAudio && !audioEl.paused && isFinite(audioEl.currentTime)
+                ? audioEl.currentTime
+                : elapsedSec;
+          }
+          if (typeof renderEditorialFrameNow === 'function') {
+            renderEditorialFrameNow();
+          }
+        } catch (_) {}
+        rafId = requestAnimationFrame(paintLoop);
+      };
+      rafId = requestAnimationFrame(paintLoop);
+
       while (true) {
         if (job.cancelled) break;
         const elapsed = (performance.now() - t0) / 1000;
@@ -324,17 +426,48 @@
         job.current_fps = fps;
         job.frame = Math.round(elapsed * fps);
         job.total_frames = Math.round(totalDur * fps);
-        job.stage = 'جاري الرندرة بصيغة ' + containerLabel + ' (' + (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') + ' • ' + elapsed.toFixed(1) + 's / ' + totalDur.toFixed(1) + 's)...';
+        job.stage =
+          'جاري الرندرة بصيغة ' +
+          containerLabel +
+          ' (' +
+          (hw.tier === 'gpu-high' ? 'GPU' : 'متصفحك') +
+          ' • ' +
+          elapsed.toFixed(1) +
+          's / ' +
+          totalDur.toFixed(1) +
+          's)...';
         if (elapsed >= totalDur) break;
-        await new Promise(r => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 120));
       }
 
-      if (audioEl) { try { audioEl.pause(); } catch (_) {} }
-      if (recorder.state !== 'inactive') recorder.stop();
+      renderingActive = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (audioEl) {
+        try { audioEl.pause(); } catch (_) {}
+      }
+
+      if (recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (_) {}
+      }
       await donePromise;
 
+      if (job.cancelled) {
+        job.status = 'cancelled';
+        job.stage = 'تم إلغاء الرندرة بناءً على طلبك.';
+        return;
+      }
+
       const ext = isMp4 ? 'mp4' : 'webm';
-      const outBlob = new Blob(chunks, { type: chosenMime || (isMp4 ? 'video/mp4' : 'video/webm') });
+      const outBlob = new Blob(chunks, {
+        type: chosenMime || (isMp4 ? 'video/mp4' : 'video/webm'),
+      });
+      if (chunks.length === 0 || outBlob.size <= 1024) {
+        throw new Error('فشل تسجيل إطارات الفيديو — جرّب متصفحاً آخر أو قلل الدقة/FPS');
+      }
+
       const outUrl = URL.createObjectURL(outBlob);
       const fname = 'NL_Editorial_Cinema_' + Date.now() + '.' + ext;
 
@@ -355,14 +488,38 @@
 
       job.status = 'done';
       job.pct = 100;
-      job.stage = 'اكتملت الرندرة في متصفحك بصيغة ' + containerLabel + ' وتم تحميل الفيديو بنجاح!';
+      job.stage =
+        'اكتملت الرندرة في متصفحك بصيغة ' +
+        containerLabel +
+        ' وتم تحميل الفيديو بنجاح!';
       job.output = outUrl;
       job.files = [outUrl];
       job.download_name = fname;
     } catch (err) {
-      job.status = 'error';
-      job.error = String(err?.message || err);
-      job.stage = 'تعذرت الرندرة في المتصفح: ' + job.error;
+      if (job.cancelled) {
+        job.status = 'cancelled';
+        job.stage = 'تم إلغاء الرندرة بناءً على طلبك.';
+      } else {
+        job.status = 'error';
+        job.error = String(err?.message || err);
+        job.stage = 'تعذرت الرندرة في المتصفح: ' + job.error;
+      }
+    } finally {
+      renderingActive = false;
+      if (rafId) {
+        try { cancelAnimationFrame(rafId); } catch (_) {}
+      }
+      if (audioEl) {
+        try { audioEl.pause(); } catch (_) {}
+      }
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (_) {}
+      }
+      if (videoStream) {
+        try {
+          videoStream.getTracks().forEach((t) => t.stop());
+        } catch (_) {}
+      }
     }
   }
 

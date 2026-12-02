@@ -36,10 +36,20 @@ export async function probeAudioBlobDuration(blob: Blob): Promise<number> {
   const url = URL.createObjectURL(blob);
   try {
     return await new Promise<number>((resolve) => {
+      let settled = false;
       const a = new Audio();
+      const finish = (dur: number) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        a.onloadedmetadata = null;
+        a.onerror = null;
+        resolve(dur);
+      };
+      const timer = window.setTimeout(() => finish(4), 1200);
       a.onloadedmetadata = () =>
-        resolve(Number.isFinite(a.duration) && a.duration > 0.1 ? a.duration : 4);
-      a.onerror = () => resolve(4);
+        finish(Number.isFinite(a.duration) && a.duration > 0.1 ? a.duration : 4);
+      a.onerror = () => finish(4);
       a.src = url;
     });
   } finally {

@@ -42,7 +42,7 @@ ${lastmodLine}
     <image:image>
       <image:loc>${CDN}header_bg.webp</image:loc>
       <image:title>NL — Noureddin El Mobaraki | Official Artist Website</image:title>
-      <image:caption>Artist profile of NL, independent rap artist from Casablanca, Morocco</image:caption>
+      <image:caption>Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</image:caption>
     </image:image>
     <image:image>
       <image:loc>${CDN}nordine_portrait.webp</image:loc>

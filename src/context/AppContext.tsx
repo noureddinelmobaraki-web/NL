@@ -328,11 +328,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const prevPageRef = useRef<PageId>(initialRoute.page);
 
+  const normalizeRouteUrl = (u: string) => {
+    const [path, search] = u.split('?');
+    const cleanPath = path.replace(/\/+$/, '') || '/';
+    return search ? `${cleanPath}?${search}` : cleanPath;
+  };
+
   const pushRouteUrl = useCallback((route: Partial<ParsedNlRoute>) => {
     if (typeof window === 'undefined' || isPopStateNavRef.current) return;
     const targetUrl = buildNlUrl(route);
     const currentUrl = `${window.location.pathname}${window.location.search}`;
-    if (currentUrl === targetUrl) return;
+    if (normalizeRouteUrl(currentUrl) === normalizeRouteUrl(targetUrl)) return;
     try {
       window.history.pushState({ nlRoute: targetUrl }, '', targetUrl);
     } catch {
@@ -692,8 +698,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     if (typeof window !== 'undefined') {
       const homeUrl = buildNlUrl({ page: 'home' });
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
       try {
-        window.history.replaceState({ nlRoute: homeUrl }, '', homeUrl);
+        if (normalizeRouteUrl(currentUrl) !== normalizeRouteUrl(homeUrl)) {
+          window.history.pushState({ nlRoute: homeUrl }, '', homeUrl);
+        } else {
+          window.history.replaceState({ nlRoute: homeUrl }, '', homeUrl);
+        }
       } catch {
         /* ignore */
       }

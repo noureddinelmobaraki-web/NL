@@ -89,6 +89,87 @@ test('generateSeo writes all 29 hybrid routes, song pages, and clean sitemap int
     assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/portrait\//);
     assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/portal\//);
     assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/liquid-glass\//);
+
+    // Verify clean brand identity (no legacy genre or city clichés)
+    const aboutHtml = fs.readFileSync(path.join(tmpDir, 'about/index.html'), 'utf8');
+    const musicHtml = fs.readFileSync(path.join(tmpDir, 'music/index.html'), 'utf8');
+    assert.match(aboutHtml, /Multidisciplinary Creator &amp; Independent Technologist|Multidisciplinary Creator & Independent Technologist/);
+    assert.match(aboutHtml, /Somewhere in Africa/);
+    assert.doesNotMatch(aboutHtml, /Casablanca|Darija Rap|Moroccan Hip-Hop|الدار البيضاء|هيب هوب/i);
+    assert.doesNotMatch(musicHtml, /Casablanca|Darija Rap|Moroccan Hip-Hop|الدار البيضاء|هيب هوب/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('zero-orphan link graph: every URL in sitemap.xml is linked from at least one other generated HTML page', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-seo-orphans-'));
+  try {
+    // Copy root index.html into tmpDir so home page links participate in the crawl graph
+    fs.copyFileSync(path.resolve(process.cwd(), 'index.html'), path.join(tmpDir, 'index.html'));
+    generateSeo(tmpDir);
+
+    const sitemapXml = fs.readFileSync(path.join(tmpDir, 'sitemap.xml'), 'utf8');
+    const sitemapLocs = [...sitemapXml.matchAll(/<loc>(https?:\/\/[^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert.ok(sitemapLocs.length >= 30, 'Expected home + 29 routes + indexed songs in sitemap.xml');
+
+    // Collect every generated HTML file under tmpDir
+    const htmlFiles = [];
+    const walk = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.html')) htmlFiles.push(full);
+      }
+    };
+    walk(tmpDir);
+
+    const normalizePath = (href) => {
+      let clean = href.replace(new RegExp(`^${DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), '');
+      clean = clean.split('#')[0].split('?')[0];
+      if (!clean.startsWith('/')) clean = '/' + clean;
+      if (!clean.endsWith('/')) clean += '/';
+      try {
+        return decodeURI(clean);
+      } catch {
+        return clean;
+      }
+    };
+
+    const incomingCount = new Map();
+    for (const loc of sitemapLocs) {
+      incomingCount.set(normalizePath(loc), 0);
+    }
+
+    for (const file of htmlFiles) {
+      const rel = path.relative(tmpDir, file).replace(/\\/g, '/');
+      const sourcePath = rel === 'index.html'
+        ? '/'
+        : normalizePath('/' + rel.replace(/\/index\.html$/, '/'));
+      const html = fs.readFileSync(file, 'utf8');
+
+      // Every route & song page must expose a Related NL Pages nav
+      if (rel !== 'index.html') {
+        assert.match(html, /aria-label="Related NL Pages"/, `Missing Related NL Pages nav in ${rel}`);
+      }
+
+      const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]);
+      for (const href of hrefs) {
+        if (/^(mailto:|tel:|javascript:)/i.test(href)) continue;
+        if (/^https?:\/\//i.test(href) && !href.startsWith(DOMAIN)) continue;
+        const targetPath = normalizePath(href);
+        if (targetPath === sourcePath) continue; // ignore self-links
+        if (incomingCount.has(targetPath)) {
+          incomingCount.set(targetPath, incomingCount.get(targetPath) + 1);
+        }
+      }
+    }
+
+    const orphans = [...incomingCount.entries()]
+      .filter(([, count]) => count === 0)
+      .map(([p]) => p);
+
+    assert.deepEqual(orphans, [], `Found orphaned sitemap URLs with 0 incoming links: ${orphans.join(', ')}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

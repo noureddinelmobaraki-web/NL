@@ -16,11 +16,18 @@ import {
   CDN,
   ARTIST,
   ARTIST_AR,
+  ARTIST_JOB_TITLE,
+  ARTIST_LOCATION,
+  ARTIST_BIO_EN,
   DEFAULT_OG_IMAGE,
   ARTIST_ALIASES,
   ARTIST_SAMEAS,
 } from './build-constants.mjs';
-import { ALL_PUBLIC_ROUTES } from './seo-routes.mjs';
+import {
+  ALL_PUBLIC_ROUTES,
+  ROUTE_CLUSTERS,
+  FLAGSHIP_CROSS_LINKS,
+} from './seo-routes.mjs';
 
 const BUILD_DATE = resolveBuildDate();
 const CWD = process.cwd();
@@ -32,6 +39,8 @@ const EXCLUDED_SITEMAP_SLUGS = new Set([
   'بث-تجريبي',
   '20260916-184153275',
 ]);
+
+const ROUTE_BY_SLUG = new Map(ALL_PUBLIC_ROUTES.map((r) => [r.slug, r]));
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 export const esc = (s) =>
@@ -112,29 +121,81 @@ function safeJsonLd(obj) {
   return JSON.stringify(obj).replace(/<\/script>/gi, '<\\/script>');
 }
 
-function buildNavHtml(currentSlug) {
-  const featured = [
-    { slug: '', label: 'الرئيسية — NL Home' },
-    { slug: 'bg-re', label: 'إزالة خلفية الصور (BG RE)' },
-    { slug: 'ai-images', label: 'AI Images' },
-    { slug: 'txt-to-audio', label: 'تحويل النص لصوت' },
-    { slug: 'vid-edit', label: 'مونتاج الفيديو' },
-    { slug: 'design', label: 'استوديو التصميم' },
-    { slug: 'converter', label: 'محوّل الملفات' },
-    { slug: 'music', label: 'NL Music' },
-    { slug: 'movies', label: 'السينما' },
-    { slug: 'poetry', label: 'الشعر العربي' },
-    { slug: 'games', label: 'الألعاب' },
-    { slug: 'about', label: 'عن نور الدين المباركي' },
+function dedupeStrings(items) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const s = String(item || '').trim();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+  }
+  return out;
+}
+
+/**
+ * Zero-orphan clustered related-links mesh rendered on every one of the 29 route pages:
+ * - Home (/) and About (/about/)
+ * - All sibling routes in the same topical cluster
+ * - 2-3 cross-cluster flagship routes (bg-re, music, poetry, movies, converter)
+ */
+function buildRelatedNavHtml(currentSlug) {
+  const currentRoute = ROUTE_BY_SLUG.get(currentSlug);
+  const clusterKey = currentRoute?.cluster;
+  const clusterSlugs = (clusterKey && ROUTE_CLUSTERS[clusterKey]?.slugs) || [];
+
+  const targetSlugs = [];
+  const addSlug = (slug) => {
+    if (!slug || slug === currentSlug || targetSlugs.includes(slug)) return;
+    if (ROUTE_BY_SLUG.has(slug)) targetSlugs.push(slug);
+  };
+
+  for (const sibling of clusterSlugs) {
+    addSlug(sibling);
+  }
+
+  let crossAdded = 0;
+  for (const flagship of FLAGSHIP_CROSS_LINKS) {
+    if (crossAdded >= 3) break;
+    if (flagship === currentSlug || targetSlugs.includes(flagship)) continue;
+    addSlug(flagship);
+    crossAdded += 1;
+  }
+
+  if (currentSlug !== 'about') {
+    addSlug('about');
+  }
+
+  const items = [
+    `<li><a href="${BASE}/" style="color:#93c5fd">الرئيسية — NL Home</a></li>`,
+    ...targetSlugs.map((slug) => {
+      const r = ROUTE_BY_SLUG.get(slug);
+      const label = r?.breadcrumbName || r?.searchTitle || slug;
+      return `<li><a href="${BASE}/${slug}/" style="color:#93c5fd">${esc(label)}</a></li>`;
+    }),
   ];
-  const links = featured
-    .filter((item) => item.slug !== currentSlug)
-    .map((item) => {
-      const href = item.slug ? `${BASE}/${item.slug}/` : `${BASE}/`;
-      return `<li><a href="${href}" style="color:#93c5fd">${esc(item.label)}</a></li>`;
-    })
-    .join('');
-  return `<nav aria-label="أقسام منصة NL" style="margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.12)"><ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">${links}</ul></nav>`;
+
+  return `<nav aria-label="Related NL Pages" style="margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.12)"><ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">${items.join('')}</ul></nav>`;
+}
+
+function buildSongChainNavHtml(prevSong, nextSong) {
+  const items = [];
+  if (prevSong) {
+    items.push(
+      `<li><a href="${BASE}/song/${encodeURIComponent(prevSong.slug)}/" rel="prev" style="color:#93c5fd">← ${esc(prevSong.title)}</a></li>`,
+    );
+  }
+  if (nextSong) {
+    items.push(
+      `<li><a href="${BASE}/song/${encodeURIComponent(nextSong.slug)}/" rel="next" style="color:#93c5fd">${esc(nextSong.title)} →</a></li>`,
+    );
+  }
+  items.push(`<li><a href="${BASE}/music/" style="color:#93c5fd">NL Music — مكتبة الموسيقى</a></li>`);
+  items.push(`<li><a href="${BASE}/albums/" style="color:#93c5fd">Albums — الألبومات</a></li>`);
+  items.push(`<li><a href="${BASE}/about/" style="color:#93c5fd">عن نور الدين المباركي — About</a></li>`);
+  items.push(`<li><a href="${BASE}/" style="color:#93c5fd">الرئيسية — NL Home</a></li>`);
+
+  return `<nav aria-label="Related NL Pages" style="margin-top:28px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.12)"><ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">${items.join('')}</ul></nav>`;
 }
 
 function buildBreadcrumbLd(pageUrl, name) {
@@ -148,8 +209,22 @@ function buildBreadcrumbLd(pageUrl, name) {
   };
 }
 
+function buildFaqLd(faqs) {
+  if (!Array.isArray(faqs) || faqs.length === 0) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.q,
+      acceptedAnswer: { '@type': 'Answer', text: faq.a },
+    })),
+  };
+}
+
 function buildRouteJsonLd(route, pageUrl, extraData) {
   const graphs = [buildBreadcrumbLd(pageUrl, route.breadcrumbName || route.title)];
+  const keywords = dedupeStrings(route.keywords || []);
 
   if (route.schemaKind === 'tool') {
     graphs.push({
@@ -166,19 +241,11 @@ function buildRouteJsonLd(route, pageUrl, extraData) {
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
       creator: { '@id': `${DOMAIN}/#person` },
       featureList: route.features,
+      ...(keywords.length ? { keywords } : {}),
       image: DEFAULT_OG_IMAGE,
     });
-    if (Array.isArray(route.faqs) && route.faqs.length > 0) {
-      graphs.push({
-        '@context': 'https://schema.org',
-        '@type': 'FAQPage',
-        mainEntity: route.faqs.map((faq) => ({
-          '@type': 'Question',
-          name: faq.q,
-          acceptedAnswer: { '@type': 'Answer', text: faq.a },
-        })),
-      });
-    }
+    const faqLd = buildFaqLd(route.faqs);
+    if (faqLd) graphs.push(faqLd);
     return graphs;
   }
 
@@ -188,16 +255,18 @@ function buildRouteJsonLd(route, pageUrl, extraData) {
       '@type': 'ProfilePage',
       url: pageUrl,
       inLanguage: ['ar', 'en', 'fr'],
+      ...(keywords.length ? { keywords } : {}),
       mainEntity: {
         '@type': 'Person',
         '@id': `${DOMAIN}/#person`,
         name: ARTIST,
         alternateName: ARTIST_ALIASES,
         sameAs: ARTIST_SAMEAS,
-        jobTitle: 'Rap Artist, Music Producer & Creative Technologist',
+        jobTitle: ARTIST_JOB_TITLE,
+        description: ARTIST_BIO_EN,
         image: DEFAULT_OG_IMAGE,
         url: `${DOMAIN}/`,
-        homeLocation: { '@type': 'Place', name: 'Casablanca, Morocco' },
+        homeLocation: { '@type': 'Place', name: ARTIST_LOCATION },
       },
     });
     graphs.push({
@@ -207,11 +276,12 @@ function buildRouteJsonLd(route, pageUrl, extraData) {
       name: 'NL',
       alternateName: ARTIST_ALIASES,
       member: { '@id': `${DOMAIN}/#person` },
-      genre: ['Rap', 'Hip-Hop', 'Moroccan Hip-Hop', 'Darija Rap'],
-      foundingLocation: { '@type': 'Place', name: 'Casablanca, Morocco' },
+      foundingLocation: { '@type': 'Place', name: ARTIST_LOCATION },
       url: `${DOMAIN}/`,
       sameAs: ARTIST_SAMEAS,
     });
+    const faqLd = buildFaqLd(route.faqs);
+    if (faqLd) graphs.push(faqLd);
     return graphs;
   }
 
@@ -224,7 +294,11 @@ function buildRouteJsonLd(route, pageUrl, extraData) {
     inLanguage: ['ar', 'en', 'fr'],
     isPartOf: { '@id': `${DOMAIN}/#website` },
     about: { '@id': `${DOMAIN}/#person` },
+    ...(keywords.length ? { keywords } : {}),
   });
+
+  const faqLd = buildFaqLd(route.faqs);
+  if (faqLd) graphs.push(faqLd);
 
   if (extraData?.itemList?.length) {
     graphs.push({
@@ -260,8 +334,7 @@ function buildRouteBodyHtml(route, extraData) {
   let extraHtml = '';
   if (route.schemaKind === 'profile') {
     extraHtml =
-      `<section aria-label="أسماء وألقاب أخرى"><h2>أسماء وألقاب معروف بها الفنان / Also Known As</h2><p style="color:#b8c0d4">${esc(ARTIST_ALIASES.join(' · '))}</p></section>` +
-      `<section aria-label="المنصات الرسمية"><h2>الحسابات والمنصات الرسمية</h2><ul>${ARTIST_SAMEAS.map(
+      `<section aria-label="الحسابات والمنصات الرسمية"><h2>Official Links — الروابط الرسمية</h2><ul>${ARTIST_SAMEAS.map(
         (u) => `<li><a href="${esc(u)}" rel="me noopener noreferrer" style="color:#93c5fd">${esc(u)}</a></li>`,
       ).join('')}</ul></section>`;
   } else if (extraData?.listHtml) {
@@ -272,11 +345,12 @@ function buildRouteBodyHtml(route, extraData) {
     `<main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:960px;margin:0 auto;line-height:1.8">` +
     `<h1 style="font-size:1.75rem;margin:0 0 12px">${esc(route.h1)}</h1>` +
     `<p style="color:#d0d6e4;margin:0 0 10px">${esc(route.lead)}</p>` +
-    (route.leadEn ? `<p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 20px">${esc(route.leadEn)}</p>` : '') +
+    (route.leadEn ? `<p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 8px">${esc(route.leadEn)}</p>` : '') +
+    (route.leadFr ? `<p lang="fr" dir="ltr" style="color:#94a3b8;margin:0 0 20px">${esc(route.leadFr)}</p>` : '') +
     featuresHtml +
     faqHtml +
     extraHtml +
-    buildNavHtml(route.slug) +
+    buildRelatedNavHtml(route.slug) +
     `</main>`
   );
 }
@@ -437,27 +511,35 @@ export function generateSeo(outDirOverride) {
   assertArray(videos, 'public/data/videos.json');
   assertArray(games, 'public/data/games.json (.games)');
 
-  // ---------- 1) Per-song hybrid SPA pages ----------
+  // Precompute deduplicated slugs for every song so song chain + /music/ list stay 100% in sync
   const usedSlugs = new Set();
-  const songUrls = [];
-  const songsLastMod = getGitLastMod('public/data/songs.json');
-
-  for (const s of songs) {
+  const preparedSongs = songs.map((s) => {
     let slug = slugify(s.title, 'song-' + s.id);
     if (usedSlugs.has(slug)) slug = slug + '-' + s.id;
     usedSlugs.add(slug);
+    const isDraftOrTest = EXCLUDED_SITEMAP_SLUGS.has(slug);
+    return { ...s, slug, isDraftOrTest };
+  });
 
+  const indexableSongs = preparedSongs.filter((s) => !s.isDraftOrTest);
+  const indexableIdxBySlug = new Map(indexableSongs.map((s, idx) => [s.slug, idx]));
+
+  // ---------- 1) Per-song hybrid SPA pages ----------
+  const songUrls = [];
+  const songsLastMod = getGitLastMod('public/data/songs.json');
+
+  for (const s of preparedSongs) {
+    const { slug, isDraftOrTest } = s;
     const encodedSlug = encodeURIComponent(slug);
     const pageUrl = `${DOMAIN}/song/${encodedSlug}/`;
     const ytid = ytMap[String(s.id)];
     const cover = ytid ? yt(ytid, 'hqdefault') : DEFAULT_OG_IMAGE;
     const snippet = lyricSnippet(s.lrcFile, 5);
-    const title = `${s.title} — ${ARTIST} (${ARTIST_AR} / NL)`;
+    const title = `${s.title} — NL (${ARTIST})`;
     const desc =
-      `استمع إلى «${s.title}» للفنان ${ARTIST_AR} (${ARTIST} / Nordine GB / NL) — راب وهيب هوب مغربي من الدار البيضاء.` +
+      `استمع إلى «${s.title}» — NL (${ARTIST}).` +
       (snippet ? ` كلمات: ${snippet}` : '');
 
-    const isDraftOrTest = EXCLUDED_SITEMAP_SLUGS.has(slug);
     const robots = isDraftOrTest
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
@@ -489,13 +571,23 @@ export function generateSeo(outDirOverride) {
       ],
     };
 
+    let prevSong = null;
+    let nextSong = null;
+    if (!isDraftOrTest && indexableSongs.length > 1) {
+      const idx = indexableIdxBySlug.get(slug);
+      if (idx !== undefined) {
+        prevSong = indexableSongs[(idx - 1 + indexableSongs.length) % indexableSongs.length];
+        nextSong = indexableSongs[(idx + 1) % indexableSongs.length];
+      }
+    }
+
     const songBodyHtml =
       `<main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:760px;margin:0 auto;line-height:1.8">` +
       `<img src="${esc(cover)}" alt="${esc(s.title)} — ${esc(ARTIST)}" width="240" height="240" style="width:240px;height:240px;object-fit:cover;border-radius:16px;margin-bottom:16px">` +
       `<h1 style="font-size:1.75rem;margin:0 0 8px">${esc(s.title)}</h1>` +
-      `<p style="color:#d0d6e4;margin:0 0 12px"><strong>${esc(ARTIST_AR)} (${esc(ARTIST)} / Nordine GB — NL)</strong> — راب وهيب هوب مستقل من الدار البيضاء، المغرب.</p>` +
+      `<p style="color:#d0d6e4;margin:0 0 12px"><strong>${esc(s.title)}</strong> — NL (${esc(ARTIST)} / ${esc(ARTIST_AR)}).</p>` +
       (snippet ? `<blockquote style="margin:12px 0;padding:12px 16px;border-inline-start:3px solid #60a5fa;color:#b8c0d4">${esc(snippet)}</blockquote>` : '') +
-      buildNavHtml('music') +
+      buildSongChainNavHtml(prevSong, nextSong) +
       `</main>`;
 
     const songHtml = renderHybridRoutePage(baseDistHtml, {
@@ -505,7 +597,7 @@ export function generateSeo(outDirOverride) {
       robots,
       ogType: 'music.song',
       ogImage: cover,
-      ogImageAlt: `${s.title} — ${ARTIST}`,
+      ogImageAlt: `${s.title} — NL (${ARTIST})`,
       jsonLdBlocks: [songLd, breadcrumbLd],
       rootInnerHtml: songBodyHtml,
       rootDataAttrs: { 'nl-song-id': String(s.id) },
@@ -525,21 +617,17 @@ export function generateSeo(outDirOverride) {
   // ---------- 2) All 29 public tool, media hub, and artist profile hybrid SPA pages ----------
   const routeExtraData = {
     music: {
-      itemList: songs
-        .filter((s) => !EXCLUDED_SITEMAP_SLUGS.has(slugify(s.title, 'song-' + s.id)))
-        .slice(0, 60)
-        .map((s) => ({
-          name: s.title,
-          url: `${DOMAIN}/song/${encodeURIComponent(slugify(s.title, 'song-' + s.id))}/`,
-        })),
+      itemList: indexableSongs.slice(0, 60).map((s) => ({
+        name: s.title,
+        url: `${DOMAIN}/song/${encodeURIComponent(s.slug)}/`,
+      })),
       listHtml:
-        `<section aria-label="أعمال نور الدين المباركي"><h2>أغاني وإصدارات NL (${songs.length})</h2><ul style="columns:2;gap:24px;padding-inline-start:18px">` +
-        songs
-          .filter((s) => !EXCLUDED_SITEMAP_SLUGS.has(slugify(s.title, 'song-' + s.id)))
-          .map((s) => {
-            const slug = slugify(s.title, 'song-' + s.id);
-            return `<li><a href="${BASE}/song/${encodeURIComponent(slug)}/" style="color:#93c5fd">${esc(s.title)}</a></li>`;
-          })
+        `<section aria-label="أعمال NL"><h2>أعمال وإصدارات NL (${indexableSongs.length})</h2><ul style="columns:2;gap:24px;padding-inline-start:18px">` +
+        indexableSongs
+          .map(
+            (s) =>
+              `<li><a href="${BASE}/song/${encodeURIComponent(s.slug)}/" style="color:#93c5fd">${esc(s.title)}</a></li>`,
+          )
           .join('') +
         `</ul></section>`,
     },
@@ -630,29 +718,32 @@ export function generateSeo(outDirOverride) {
 
   write('sitemap-index.xml', smi);
 
-  // ---------- 4) search-index.json (songs + library + videos + games + all 29 sections/tools) ----------
+  // ---------- 4) search-index.json (songs + library + videos + games + all 29 sections/tools with trilingual aliases) ----------
   const searchIndex = [];
 
   for (const route of ALL_PUBLIC_ROUTES) {
+    const mergedTerms = dedupeStrings([
+      ...(route.searchKeywords || []),
+      ...(route.keywords || []),
+    ]);
     searchIndex.push({
       id: `section-${route.slug}`,
       t: route.schemaKind === 'tool' ? 'tool' : 'section',
       title: route.searchTitle || route.breadcrumbName || route.slug,
-      artist: (route.searchKeywords || []).join(' '),
+      artist: mergedTerms.join(' '),
       link: `${BASE}/${route.slug}/`,
       cover: '',
     });
   }
 
-  for (const s of songs) {
+  for (const s of preparedSongs) {
     const ytid = ytMap[String(s.id)];
-    const slug = slugify(s.title, 'song-' + s.id);
     searchIndex.push({
       id: 'own-' + s.id,
       t: 'song',
       title: s.title,
       artist: 'NL',
-      link: `${BASE}/song/${encodeURIComponent(slug)}/`,
+      link: `${BASE}/song/${encodeURIComponent(s.slug)}/`,
       cover: ytid ? yt(ytid, 'mqdefault') : '',
     });
   }

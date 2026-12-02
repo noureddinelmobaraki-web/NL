@@ -90,6 +90,18 @@ export interface SubtitleDataConversionOptions {
   prettyPrint: boolean;
 }
 
+export type ConverterProgressStage =
+  | 'loading_engine'
+  | 'reading'
+  | 'converting'
+  | 'done';
+
+export interface ConverterStageUpdate {
+  stage: ConverterProgressStage;
+  percent: number;
+  detail?: string;
+}
+
 export interface ConverterQueueItem {
   id: string;
   file: File;
@@ -103,6 +115,10 @@ export interface ConverterQueueItem {
   durationSec?: number;
   status: 'pending' | 'processing' | 'done' | 'error';
   progress: number;
+  stage?: ConverterProgressStage;
+  stageDetail?: string;
+  startedAtMs?: number;
+  noticeMessage?: string;
   errorMessage?: string;
   outputBlob?: Blob;
   outputFilename?: string;
@@ -149,7 +165,7 @@ export interface FormatOptionDescriptor<T extends string = string> {
 export const VIDEO_TARGET_OPTIONS: FormatOptionDescriptor<VideoTargetFormat>[] = [
   { id: 'mp4', label: 'MP4', hint: 'H.264 / AAC', group: 'فيديو' },
   { id: 'mp4_whatsapp', label: 'MP4 خفيف', hint: 'مضغوط للواتساب وتيليغرام', group: 'فيديو' },
-  { id: 'webm', label: 'WebM', hint: 'VP9 / Opus', group: 'فيديو' },
+  { id: 'webm', label: 'WebM', hint: 'VP8 Realtime / Opus', group: 'فيديو' },
   { id: 'mov', label: 'MOV', hint: 'QuickTime', group: 'فيديو' },
   { id: 'mkv', label: 'MKV', hint: 'Matroska', group: 'فيديو' },
   { id: 'avi', label: 'AVI', hint: 'Classic Video', group: 'فيديو' },

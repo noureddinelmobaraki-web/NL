@@ -73,9 +73,9 @@ function routeEntry(
 export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
   home: {
     slug: '',
-    title: 'NL — Noureddin El Mobaraki (Nordine GB) | نور الدين المباركي',
+    title: 'Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All',
     description:
-      'الموقع الرسمي للفنان والمنتج نور الدين المباركي (Nordine GB / NL) — مكتبة موسيقى، سينما، شعر، كتب، وأدوات ذكاء اصطناعي مجانية في المتصفح (إزالة خلفية الصور، مونتاج، تحويل ملفات).',
+      'Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All. نور الدين المباركي: منصة تجمع الأعمال الإبداعية، المكتبات الثقافية، وأدوات الذكاء الاصطناعي المجانية في المتصفح.',
     canonical: `${SITE_DOMAIN}/`,
     ogType: 'website',
   },
@@ -126,13 +126,13 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
   ),
   music: routeEntry(
     'music',
-    'NL Music — نور الدين المباركي (Nordine GB) | مكتبة الموسيقى والراب المغربي',
-    'استمع للأرشيف الموسيقي الكامل للفنان نور الدين المباركي (Nordine GB / NL) ومكتبة NL Music مع كلمات متزامنة وجودة عالية. Moroccan Hip-Hop & Darija Rap archive.',
+    'NL Music — Noureddin El Mobaraki (Nordine GB / NL) | All in One, One in All',
+    'NL Music — All in One, One in All. استمع لأعمال NL (Noureddin El Mobaraki) ومكتبة الموسيقى.',
   ),
   albums: routeEntry(
     'albums',
     'ألبومات NL — Noureddin El Mobaraki (Nordine GB) | NL Albums',
-    'استكشف ألبومات ومشاريع الفنان نور الدين المباركي (Nordine GB / NL) الكاملة في تجربة بصرية تفاعلية. Full discography and curated albums archive on NL.',
+    'استكشف ألبومات ومشاريع NL (Noureddin El Mobaraki / Nordine GB) الكاملة في تجربة بصرية تفاعلية. Full discography and curated albums archive on NL.',
   ),
   movies: routeEntry(
     'movies',
@@ -221,8 +221,8 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
   ),
   about: routeEntry(
     'about',
-    'من هو نور الدين المباركي (Nordine GB / NL) | About Noureddin El Mobaraki',
-    'السيرة الرسمية للفنان والمنتج المغربي نور الدين المباركي (Nordine GB / Noureddine El Moubaraki / NL) من الدار البيضاء، مع كل الروابط والمنصات الرسمية.',
+    'Noureddin El Mobaraki (Nordine GB / NL) — About | من هو',
+    'نور الدين المباركي (Noureddin El Mobaraki) — Nordine GB على منصات التواصل وNL على سبوتيفاي. مبتكر مستقل متعدد التخصصات، في مكان ما في إفريقيا. All in One, One in All.',
     'profile',
   ),
 };

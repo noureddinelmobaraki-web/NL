@@ -515,6 +515,23 @@ export function SubPage({ onClose }: SubPageProps) {
     }
   }, [audioPreviewUrl]);
 
+  const userCancelledRef = useRef(false);
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (errorMessage && errorAlertRef.current) {
+      errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMessage]);
+
+  const handleCancelAlignment = useCallback(() => {
+    userCancelledRef.current = true;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsRunning(false);
+    setProgressMessage('تم إيقاف التحليل والمحاذاة بناءً على طلبك.');
+  }, []);
+
   const handleRunAlignment = useCallback(async () => {
     if (!audioFile) {
       setErrorMessage('يرجى رفع ملف صوتي أو فيديو أولاً للبدء.');
@@ -527,6 +544,7 @@ export function SubPage({ onClose }: SubPageProps) {
       return;
     }
 
+    userCancelledRef.current = false;
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -602,7 +620,16 @@ export function SubPage({ onClose }: SubPageProps) {
       setHistory(updatedHistory);
       setAudioReleased(false);
     } catch (err) {
-      if ((err as Error)?.name === 'AbortError') return;
+      if ((err as Error)?.name === 'AbortError') {
+        if (userCancelledRef.current) {
+          userCancelledRef.current = false;
+          return;
+        }
+        setErrorMessage(
+          'انقطع الاتصال بخادم التحليل الصوتي أو انتهت مهلة الطلب — يرجى المحاولة مرة أخرى.',
+        );
+        return;
+      }
       setErrorMessage(
         err instanceof Error
           ? err.message
@@ -940,13 +967,13 @@ export function SubPage({ onClose }: SubPageProps) {
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-white/25 bg-[#111113] shadow-[0_14px_40px_rgba(0,0,0,0.95)] px-4 py-3 text-sm text-white flex items-center justify-between gap-3"
+              className="rounded-xl border border-red-500/60 bg-red-950/90 shadow-[0_14px_40px_rgba(0,0,0,0.95)] px-4 py-3 text-sm text-red-100 flex items-center justify-between gap-3"
             >
-              <span>{errorMessage}</span>
+              <span className="leading-relaxed break-words">{errorMessage}</span>
               <button
                 type="button"
                 onClick={() => setErrorMessage(null)}
-                className="text-xs text-neutral-300 hover:text-white underline shrink-0 cursor-pointer"
+                className="text-xs text-red-200 hover:text-white underline shrink-0 cursor-pointer"
               >
                 إغلاق
               </button>
@@ -1358,6 +1385,23 @@ export function SubPage({ onClose }: SubPageProps) {
 
             {/* Action & 4-Step Progress Bar */}
             <div className="rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
+              {errorMessage && (
+                <div
+                  ref={errorAlertRef}
+                  role="alert"
+                  className="rounded-xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs sm:text-sm text-red-100 flex items-center justify-between gap-3"
+                >
+                  <span className="leading-relaxed break-words">{errorMessage}</span>
+                  <button
+                    type="button"
+                    onClick={() => setErrorMessage(null)}
+                    className="text-xs text-red-200 hover:text-white underline shrink-0 cursor-pointer"
+                  >
+                    إغلاق
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-bold text-white">
@@ -1367,19 +1411,30 @@ export function SubPage({ onClose }: SubPageProps) {
                     ينتج 13 ملفاً قياسياً (Style 134 · Style 109 YouTube Roll-Up · Classic \kf · SRV3 · SRT · VTT · LRC · JSON) + ملف ZIP شامل
                   </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={isRunning || !audioFile}
-                  onClick={() => void handleRunAlignment()}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-[#111113] disabled:text-neutral-500 disabled:border disabled:border-white/10 text-black font-semibold text-sm shadow-[0_6px_24px_rgba(0,0,0,0.9)] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>
-                    {isRunning
-                      ? 'جاري المعالجة والمحاذاة...'
-                      : 'بدء المحاذاة وتوليد الترجمات'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isRunning && (
+                    <button
+                      type="button"
+                      onClick={handleCancelAlignment}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl border border-red-500/60 bg-red-950/90 hover:bg-red-900 text-red-100 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <span>إيقاف</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isRunning || !audioFile}
+                    onClick={() => void handleRunAlignment()}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-[#111113] disabled:text-neutral-500 disabled:border disabled:border-white/10 text-black font-semibold text-sm shadow-[0_6px_24px_rgba(0,0,0,0.9)] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>
+                      {isRunning
+                        ? 'جاري المعالجة والمحاذاة...'
+                        : 'بدء المحاذاة وتوليد الترجمات'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {(isRunning || activeStep > 0) && (
