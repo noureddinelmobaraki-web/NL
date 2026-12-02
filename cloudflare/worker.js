@@ -416,7 +416,7 @@ export default {
 
 function getAllowedOriginsList(env) {
   return env && env.ALLOWED_ORIGINS
-    ? env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean)
+    ? env.ALLOWED_ORIGINS.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean)
     : DEFAULT_ALLOWED_ORIGINS;
 }
 
