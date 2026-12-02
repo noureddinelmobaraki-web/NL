@@ -190,11 +190,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (new URLSearchParams(window.location.search).has('q') ||
       new URLSearchParams(window.location.search).has('song') ||
       Boolean(document.getElementById('root')?.dataset.nlSongId));
+  const forceLauncherParam =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('launcher') === '1';
   const [loaded, setLoaded] = useState(
-    isAutomatedCtx ||
-      initialRoute.page !== 'home' ||
-      Boolean(initialRoute.profileOpen) ||
-      hasDirectBootSignal,
+    !forceLauncherParam &&
+      (isAutomatedCtx ||
+        initialRoute.page !== 'home' ||
+        Boolean(initialRoute.profileOpen) ||
+        hasDirectBootSignal),
   );
   const [currentPage, setCurrentPage] = useState('home');
 

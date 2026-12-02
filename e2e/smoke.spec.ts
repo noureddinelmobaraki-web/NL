@@ -24,7 +24,7 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
 
   test('desktop solar orb at 960x720 stays anchored on mousedown and launches on a single click', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 720 });
-    await page.goto('./');
+    await page.goto('./?launcher=1');
 
     const gamesOrb = page.locator('a[data-orb-id="games"]');
     await expect(gamesOrb).toBeVisible({ timeout: 30000 });
