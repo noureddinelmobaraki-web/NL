@@ -78,6 +78,10 @@ test('generateSeo writes all 29 hybrid routes, song pages, and clean sitemap int
     assert.doesNotMatch(bgReHtml, /افتح داخل NL/);
 
     const sitemapXml = fs.readFileSync(path.join(tmpDir, 'sitemap.xml'), 'utf8');
+    const nlSitemapXml = fs.readFileSync(path.join(tmpDir, 'nl-sitemap.xml'), 'utf8');
+    const sitemapIndexXml = fs.readFileSync(path.join(tmpDir, 'sitemap-index.xml'), 'utf8');
+    assert.equal(nlSitemapXml, sitemapXml);
+    assert.match(sitemapIndexXml, /<loc>https:\/\/noureddinelmobaraki-web\.github\.io\/NL\/nl-sitemap\.xml<\/loc>/);
     assert.match(sitemapXml, /\/NL\/bg-re\//);
     assert.match(sitemapXml, /\/NL\/about\//);
     assert.doesNotMatch(sitemapXml, /\/NL\/accounts\//);
