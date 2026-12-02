@@ -6,6 +6,7 @@ import {
   DOMAIN,
   ARTIST,
   ARTIST_AR,
+  CDN_ORIGIN,
   CDN,
   PLAYLIST_COVER,
   DEFAULT_OG_IMAGE,
@@ -13,9 +14,9 @@ import {
 } from './build-constants.mjs';
 
 test('canonical origin and base compose the expected DOMAIN', () => {
-  assert.equal(ORIGIN, 'https://noureddinelmobaraki-web.github.io');
-  assert.equal(BASE, '/NL');
-  assert.equal(DOMAIN, 'https://noureddinelmobaraki-web.github.io/NL');
+  assert.equal(ORIGIN, 'https://noureddinelmobaraki.pages.dev');
+  assert.equal(BASE, '');
+  assert.equal(DOMAIN, 'https://noureddinelmobaraki.pages.dev');
 });
 
 test('artist identity strings and aliases are stable and comprehensive', () => {
@@ -30,7 +31,8 @@ test('artist identity strings and aliases are stable and comprehensive', () => {
 });
 
 test('CDN, playlist cover, and default OG image resolve to canonical literals', () => {
+  assert.equal(CDN_ORIGIN, 'https://noureddinelmobaraki-web.github.io');
   assert.equal(CDN, 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/');
   assert.equal(PLAYLIST_COVER, 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/playlist_cover.webp');
-  assert.equal(DEFAULT_OG_IMAGE, 'https://noureddinelmobaraki-web.github.io/NL/og-image.jpg');
+  assert.equal(DEFAULT_OG_IMAGE, 'https://noureddinelmobaraki.pages.dev/og-image.jpg');
 });

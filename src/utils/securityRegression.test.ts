@@ -243,7 +243,7 @@ describe('security and deployment regressions', () => {
       skipWaiting: async () => undefined,
       clients: { claim: async () => undefined },
       navigator: {},
-      location: { origin: 'https://noureddinelmobaraki-web.github.io' },
+      location: { origin: 'https://noureddinelmobaraki.pages.dev' },
     };
 
     runInNewContext(sw, {

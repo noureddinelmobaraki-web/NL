@@ -27,7 +27,7 @@ const VIDEO_RE = /\.(mp4|mkv|webm|avi|mov|m4v|ts)$/i;
 const IDLE_TTL_MS = Number(process.env.BRIDGE_IDLE_TTL_MS) || 15 * 60 * 1000;
 const READ_IDLE_MS = Number(process.env.BRIDGE_READ_IDLE_MS) || 45000;
 const ALLOWED_ORIGINS = (process.env.BRIDGE_ALLOWED_ORIGINS ||
-  'https://noureddinelmobaraki-web.github.io,http://localhost:3000,http://localhost:5173,http://localhost:4173')
+  'https://noureddinelmobaraki.pages.dev,https://noureddinelmobaraki-web.github.io,http://localhost:3000,http://localhost:5173,http://localhost:4173')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);

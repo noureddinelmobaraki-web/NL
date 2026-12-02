@@ -1,0 +1,26 @@
+# 1) Legacy /NL subpath -> clean root 301 permanent redirects
+/NL      /        301
+/NL/     /        301
+/NL/*    /:splat  301
+
+# 2) Dynamic deep-link SPA sub-routes -> instant HTTP 200 (static index.html pages always take precedence)
+/movies/*       /index.html  200
+/series/*       /index.html  200
+/anime/*        /index.html  200
+/cartoon/*      /index.html  200
+/sharat/*       /index.html  200
+/noir/*         /index.html  200
+/commercials/*  /index.html  200
+/art/*          /index.html  200
+/magazines/*    /index.html  200
+/poetry/*       /index.html  200
+/tv/*           /index.html  200
+/games/*        /index.html  200
+/music/*        /index.html  200
+/books/*        /index.html  200
+/audiobooks/*   /index.html  200
+/albums/*       /index.html  200
+/accounts/*     /index.html  200
+/profile/*      /index.html  200
+/portal/*       /index.html  200
+/liquid-glass/* /index.html  200

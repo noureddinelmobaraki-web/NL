@@ -77,10 +77,10 @@ export type NlRouteInput = Partial<Omit<ParsedNlRoute, 'page'>> & {
   page?: PageId | 'profile';
 };
 
-/** Returns base path without trailing slash (e.g. `"/NL"` or `""`). */
+/** Returns base path without trailing slash (e.g. `""` at root or `"/NL"`). */
 export function getBasePath(): string {
   const raw =
-    (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/NL/';
+    (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
   return raw.replace(/\/+$/, '');
 }
 

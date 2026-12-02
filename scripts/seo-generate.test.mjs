@@ -36,11 +36,11 @@ test('renderHybridRoutePage preserves Vite scripts/CSP and replaces meta, JSON-L
   <meta name="twitter:image" content="https://example.com/old.jpg">
   <meta name="twitter:image:alt" content="Old">
   <script type="application/ld+json">{"@type":"WebSite"}</script>
-  <link rel="stylesheet" href="/NL/assets/index-abc.css">
+  <link rel="stylesheet" href="/assets/index-abc.css">
 </head>
 <body>
   <div id="root"><main>Old shell</main></div>
-  <script type="module" src="/NL/assets/index-abc.js"></script>
+  <script type="module" src="/assets/index-abc.js"></script>
 </body>
 </html>`;
 
@@ -55,9 +55,9 @@ test('renderHybridRoutePage preserves Vite scripts/CSP and replaces meta, JSON-L
   });
 
   assert.match(out, /<title>BG RE Test Title<\/title>/);
-  assert.match(out, /<link rel="canonical" href="https:\/\/noureddinelmobaraki-web\.github\.io\/NL\/bg-re\/" \/>/);
-  assert.match(out, /<script type="module" src="\/NL\/assets\/index-abc\.js"><\/script>/);
-  assert.match(out, /<link rel="stylesheet" href="\/NL\/assets\/index-abc\.css">/);
+  assert.match(out, /<link rel="canonical" href="https:\/\/noureddinelmobaraki\.pages\.dev\/bg-re\/" \/>/);
+  assert.match(out, /<script type="module" src="\/assets\/index-abc\.js"><\/script>/);
+  assert.match(out, /<link rel="stylesheet" href="\/assets\/index-abc\.css">/);
   assert.match(out, /Content-Security-Policy/);
   assert.match(out, /<div id="root" data-nl-song-id="42"><main><h1>BG RE<\/h1><\/main><\/div>/);
   assert.doesNotMatch(out, /افتح داخل NL/);
@@ -81,14 +81,14 @@ test('generateSeo writes all 29 hybrid routes, song pages, and clean sitemap int
     const nlSitemapXml = fs.readFileSync(path.join(tmpDir, 'nl-sitemap.xml'), 'utf8');
     const sitemapIndexXml = fs.readFileSync(path.join(tmpDir, 'sitemap-index.xml'), 'utf8');
     assert.equal(nlSitemapXml, sitemapXml);
-    assert.match(sitemapIndexXml, /<loc>https:\/\/noureddinelmobaraki-web\.github\.io\/NL\/nl-sitemap\.xml<\/loc>/);
-    assert.match(sitemapXml, /\/NL\/bg-re\//);
-    assert.match(sitemapXml, /\/NL\/about\//);
-    assert.doesNotMatch(sitemapXml, /\/NL\/accounts\//);
-    assert.doesNotMatch(sitemapXml, /\/NL\/profile\//);
-    assert.doesNotMatch(sitemapXml, /\/NL\/portrait\//);
-    assert.doesNotMatch(sitemapXml, /\/NL\/portal\//);
-    assert.doesNotMatch(sitemapXml, /\/NL\/liquid-glass\//);
+    assert.match(sitemapIndexXml, /<loc>https:\/\/noureddinelmobaraki\.pages\.dev\/nl-sitemap\.xml<\/loc>/);
+    assert.match(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/bg-re\//);
+    assert.match(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/about\//);
+    assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/accounts\//);
+    assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/profile\//);
+    assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/portrait\//);
+    assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/portal\//);
+    assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/liquid-glass\//);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

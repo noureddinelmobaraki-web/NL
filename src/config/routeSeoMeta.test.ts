@@ -9,6 +9,7 @@ import { parseNlLocation, buildNlUrl, VALID_ROUTE_ROOTS } from '../utils/nlRoute
 
 describe('routeSeoMeta', () => {
   it('defines complete SEO metadata for home and all 29 public routes', () => {
+    expect(SITE_DOMAIN).toBe('https://noureddinelmobaraki.pages.dev');
     expect(PUBLIC_ROUTE_SLUGS).toHaveLength(29);
     expect(ROUTE_SEO_META.home.canonical).toBe(`${SITE_DOMAIN}/`);
     expect(ROUTE_SEO_META.home.title.length).toBeGreaterThan(20);
@@ -30,7 +31,7 @@ describe('routeSeoMeta', () => {
         activeOverlayId: 'bgRe',
         isSeriesOpen: false,
         liquidGlassMode: 'orbs',
-        pathname: '/NL/bg-re/',
+        pathname: '/bg-re/',
       }),
     ).toBe('bg-re');
 
@@ -39,7 +40,7 @@ describe('routeSeoMeta', () => {
         activeOverlayId: 'cinema',
         isSeriesOpen: true,
         liquidGlassMode: 'orbs',
-        pathname: '/NL/series/',
+        pathname: '/series/',
       }),
     ).toBe('series');
 
@@ -48,7 +49,7 @@ describe('routeSeoMeta', () => {
         activeOverlayId: 'liquidGlass',
         isSeriesOpen: false,
         liquidGlassMode: 'sun',
-        pathname: '/NL/albums/',
+        pathname: '/albums/',
       }),
     ).toBe('albums');
 
@@ -57,23 +58,31 @@ describe('routeSeoMeta', () => {
         activeOverlayId: 'portrait',
         isSeriesOpen: false,
         liquidGlassMode: 'orbs',
-        pathname: '/NL/about/',
+        pathname: '/about/',
       }),
     ).toBe('about');
   });
 
-  it('supports clean /NL/about/ and /NL/song/<slug>/ parsing in nlRouter', () => {
+  it('supports clean /about/ and /song/<slug>/ parsing in nlRouter plus legacy /NL/ stripping', () => {
     expect(VALID_ROUTE_ROOTS).toContain('about');
     expect(VALID_ROUTE_ROOTS).toContain('song');
 
-    const aboutRoute = parseNlLocation({ pathname: '/NL/about/', search: '', hash: '' });
+    const aboutRoute = parseNlLocation({ pathname: '/about/', search: '', hash: '' });
     expect(aboutRoute.page).toBe('portrait');
     expect(aboutRoute.isAboutAlias).toBe(true);
-    expect(buildNlUrl(aboutRoute)).toMatch(/\/about$/);
+    expect(buildNlUrl(aboutRoute)).toBe('/about');
 
-    const songRoute = parseNlLocation({ pathname: '/NL/song/captcha/', search: '', hash: '' });
+    const songRoute = parseNlLocation({ pathname: '/song/captcha/', search: '', hash: '' });
     expect(songRoute.page).toBe('music');
     expect(songRoute.songSlug).toBe('captcha');
-    expect(buildNlUrl(songRoute)).toMatch(/\/song\/captcha\/$/);
+    expect(buildNlUrl(songRoute)).toBe('/song/captcha/');
+
+    // Backward-compatible stripping of legacy /NL/ subpath URLs
+    const legacyAbout = parseNlLocation({ pathname: '/NL/about/', search: '', hash: '' });
+    expect(legacyAbout.page).toBe('portrait');
+    expect(legacyAbout.isAboutAlias).toBe(true);
+    const legacySong = parseNlLocation({ pathname: '/NL/song/captcha/', search: '', hash: '' });
+    expect(legacySong.page).toBe('music');
+    expect(legacySong.songSlug).toBe('captcha');
   });
 });

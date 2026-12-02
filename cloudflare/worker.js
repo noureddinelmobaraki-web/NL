@@ -7,6 +7,7 @@ import { connect } from "cloudflare:sockets";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const DEFAULT_ALLOWED_ORIGINS = [
+  "https://noureddinelmobaraki.pages.dev",
   "https://noureddinelmobaraki-web.github.io",
   "http://localhost:3000",
   "http://localhost:5173",
@@ -8770,7 +8771,7 @@ async function handleAldiwanProxy(reqUrl, path, env) {
 const WIKI_NON_PORTRAIT_RE =
   /\.(svg|pdf|tiff?|djvu)(\b|$)|book|cover|manuscript|calligraphy|signature|tomb|grave|stamp|flag|map|logo|icon|diwan|wikisource|commons-logo|mosque|building|street|bridge|coin|seal/i;
 
-const WIKI_UA = "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki-web.github.io/NL/)";
+const WIKI_UA = "NL-Poetry-Sanctuary/1.0 (https://noureddinelmobaraki.pages.dev/)";
 
 const ARABIC_POET_STOP_TOKENS = new Set([
   "ابو",

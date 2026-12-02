@@ -26,8 +26,8 @@ const CACHE_MOBILE_POSTERS = 'nl-mobile-posters-v1';
 const CACHE_MOBILE_META = 'nl-mobile-meta-v1';
 
 const PRECACHE_URLS = [
-  '/NL/',
-  '/NL/offline.html',
+  '/',
+  '/offline.html',
 ];
 
 const HLS_ORIGIN = 'noureddinelmobaraki-web.github.io';
@@ -551,7 +551,7 @@ self.addEventListener('fetch', (event) => {
           if (response && response.ok) {
             try {
               const cache = await caches.open(CACHE_SHELL);
-              await cache.put('/NL/', response.clone());
+              await cache.put('/', response.clone());
             } catch {}
           }
           return response;
@@ -559,10 +559,10 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cache = await caches.open(CACHE_SHELL);
           // Try cached app shell first (better UX if user navigates while online cache exists)
-          const cachedShell = await cache.match('/NL/');
+          const cachedShell = await cache.match('/');
           if (cachedShell) return cachedShell;
           // Fall back to branded offline page
-          const offline = await cache.match('/NL/offline.html');
+          const offline = await cache.match('/offline.html');
           if (offline) return offline;
           return new Response('Offline', { status: 503 });
         })
@@ -923,7 +923,7 @@ self.addEventListener('fetch', (event) => {
 
   // 6. App Shell (JS/CSS/HTML) — network-first so redeploys self-heal,
   //    and NEVER cache a non-OK (e.g. 404) response.
-  if (sameOrigin && (/\.(js|css|html)$/.test(url.pathname) || url.pathname === '/NL/')) {
+  if (sameOrigin && (/\.(js|css|html)$/.test(url.pathname) || url.pathname === '/')) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_SHELL);

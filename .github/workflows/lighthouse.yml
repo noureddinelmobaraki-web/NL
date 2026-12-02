@@ -28,21 +28,21 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_BASE_PATH: /NL/
+          VITE_BASE_PATH: /
 
       - name: Start preview server
         run: npm run preview -- --port 3000 < /dev/null &
         env:
-          VITE_BASE_PATH: /NL/
+          VITE_BASE_PATH: /
 
       - name: Wait for server
-        run: npx wait-on http-get://localhost:3000/NL/ --timeout 30000
+        run: npx wait-on http-get://localhost:3000/ --timeout 30000
 
       - name: Run Lighthouse
         uses: treosh/lighthouse-ci-action@v11
         with:
           urls: |
-            http://localhost:3000/NL/?lh=1
+            http://localhost:3000/?lh=1
           uploadArtifacts: true
           temporaryPublicStorage: true
           configPath: ./.lighthouserc.json

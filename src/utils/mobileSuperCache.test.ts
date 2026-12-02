@@ -58,8 +58,8 @@ function loadServiceWorker(mockFetch: typeof fetch, cacheStorage: ReturnType<typ
     skipWaiting: async () => undefined,
     clients: { claim: async () => undefined },
     navigator: {},
-    location: { origin: 'https://noureddinelmobaraki-web.github.io' },
-    registration: { scope: 'https://noureddinelmobaraki-web.github.io/NL/' },
+    location: { origin: 'https://noureddinelmobaraki.pages.dev' },
+    registration: { scope: 'https://noureddinelmobaraki.pages.dev/' },
   };
 
   runInNewContext(sw, {

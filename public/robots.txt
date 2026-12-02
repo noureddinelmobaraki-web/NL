@@ -1,10 +1,8 @@
 # robots.txt for NL — Noureddin El Mobaraki
-# Site: https://noureddinelmobaraki-web.github.io/NL/
+# Site: https://noureddinelmobaraki.pages.dev/
 
 User-agent: *
 Allow: /
 
-# Absolute sitemap URLs. This file is served at /NL/robots.txt.
-Sitemap: https://noureddinelmobaraki-web.github.io/NL/nl-sitemap.xml
-Sitemap: https://noureddinelmobaraki-web.github.io/NL/sitemap.xml
-Sitemap: https://noureddinelmobaraki-web.github.io/NL/sitemap-index.xml
+Sitemap: https://noureddinelmobaraki.pages.dev/sitemap.xml
+Sitemap: https://noureddinelmobaraki.pages.dev/sitemap-index.xml

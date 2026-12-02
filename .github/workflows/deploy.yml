@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
   security-events: write
 
 concurrency:
@@ -38,6 +36,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: '22.14.0'
@@ -68,7 +68,7 @@ jobs:
           VITE_USE_WORKER_META: ${{ vars.VITE_USE_WORKER_META }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_BASE_PATH: /NL/
+          VITE_BASE_PATH: /
 
       - name: Cache Vite Build
         uses: actions/cache@v4
@@ -78,47 +78,35 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-vite-
 
-      - name: Delete stale github-pages artifacts
+      - name: Upload Cloudflare Pages Dist Artifact
         if: github.ref == 'refs/heads/main'
-        uses: geekyeggo/delete-artifact@v5
+        uses: actions/upload-artifact@v4
         with:
-          name: github-pages
-          failOnError: false
-
-      - name: Upload Pages Artifact
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
-        with:
+          name: cloudflare-pages-dist
           path: dist
+          retention-days: 1
 
   deploy:
     needs: build-and-lint
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # First attempt. The GitHub Pages API intermittently returns a transient
-      # "Deployment failed, try again later." even when the build artifact is
-      # perfectly valid. We poll longer and tolerate more transient status
-      # errors, but a hard "failed" status from the API is not retried by the
-      # action itself -- so we allow this step to fail softly and retry once.
-      - id: deployment
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
+      - name: Download Cloudflare Pages Dist Artifact
+        uses: actions/download-artifact@v4
         with:
-          timeout: 600000
-          error_count: 20
-      # Automatic single retry: clears virtually all transient Pages API
-      # failures without needing a manual "Re-run jobs". Only runs if the first
-      # attempt actually failed. Note: `if` expressions do NOT use the
-      # dollar-brace wrapper, so no expansion syntax is needed here.
-      - name: Retry Pages deployment (transient API failure)
-        id: deployment_retry
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+          name: cloudflare-pages-dist
+          path: dist
+
+      - name: Ensure Cloudflare Pages project exists
+        run: npx --yes wrangler pages project create noureddinelmobaraki --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_PAGES_ACCOUNT_ID }}
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
         with:
-          timeout: 600000
-          error_count: 20
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_PAGES_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=noureddinelmobaraki --branch=main --commit-dirty=true

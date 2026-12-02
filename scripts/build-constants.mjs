@@ -3,12 +3,13 @@
 // identity strings, shared across build-time generators so their URLs can
 // never drift apart. Pure constants, no dependencies.
 
-export const ORIGIN = 'https://noureddinelmobaraki-web.github.io';
-export const BASE = '/NL';
-export const DOMAIN = ORIGIN + BASE;
+export const ORIGIN = 'https://noureddinelmobaraki.pages.dev';
+export const BASE = '';
+export const DOMAIN = ORIGIN; // https://noureddinelmobaraki.pages.dev
 export const ARTIST = 'Noureddin El Mobaraki';
 export const ARTIST_AR = 'نور الدين المباركي';
-export const CDN = ORIGIN + '/nl-audio-cdn/';
+export const CDN_ORIGIN = 'https://noureddinelmobaraki-web.github.io';
+export const CDN = CDN_ORIGIN + '/nl-audio-cdn/';
 export const PLAYLIST_COVER = CDN + 'playlist_cover.webp';
 export const DEFAULT_OG_IMAGE = DOMAIN + '/og-image.jpg';
 export const ARTIST_ALIASES = [

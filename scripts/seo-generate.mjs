@@ -11,9 +11,9 @@ import { pathToFileURL } from 'url';
 import { resolveBuildDate } from './build-metadata.mjs';
 import { assertItemsHaveFields, assertArray, assertObject } from './build-data-validation.mjs';
 import {
-  ORIGIN,
   BASE,
   DOMAIN,
+  CDN,
   ARTIST,
   ARTIST_AR,
   DEFAULT_OG_IMAGE,
@@ -663,7 +663,7 @@ export function generateSeo(outDirOverride) {
     const cover =
       r.coverUrl ||
       (fileStr
-        ? `${ORIGIN}/nl-audio-cdn/xp/media/nl-fv-songs/${String(fileStr).replace(/\.[^.]+$/, '.webp')}`
+        ? `${CDN}xp/media/nl-fv-songs/${String(fileStr).replace(/\.[^.]+$/, '.webp')}`
         : '');
     searchIndex.push({
       id: 'fv-' + r.id,

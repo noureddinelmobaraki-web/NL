@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { assertArray } from './build-data-validation.mjs';
-import { DOMAIN, BASE, PLAYLIST_COVER } from './build-constants.mjs';
+import { DOMAIN, BASE, CDN, PLAYLIST_COVER } from './build-constants.mjs';
 
 function escapeHtml(unsafe) {
   if (!unsafe) return '';
@@ -52,8 +52,7 @@ try {
     const fileStr =
       song.file || (/^\d+$/.test(sid) ? `song_${sid.padStart(3, '0')}.m4a` : '');
     const derivedCover = fileStr
-      ? 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/xp/media/nl-fv-songs/' +
-        String(fileStr).replace(/\.[^.]+$/, '.webp')
+      ? CDN + 'xp/media/nl-fv-songs/' + String(fileStr).replace(/\.[^.]+$/, '.webp')
       : '';
     const coverUrl = song.coverUrl || derivedCover || fallbackCover;
 

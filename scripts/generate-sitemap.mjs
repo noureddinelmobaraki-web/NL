@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { resolveBuildDate } from './build-metadata.mjs';
 import { assertItemsHaveFields } from './build-data-validation.mjs';
-import { DOMAIN } from './build-constants.mjs';
+import { DOMAIN, CDN } from './build-constants.mjs';
 
 const BUILD_DATE = resolveBuildDate();
 
@@ -14,7 +14,7 @@ assertItemsHaveFields(songs, ['id', 'title', 'url'], 'public/data/songs.json');
 /**
  * SITEMAP POLICY (important for SEO):
  * The site is a single-page app. Every `?s=<id>` / `?v=<id>` deep-link loads
- * the SAME index.html and shares ONE hard canonical (`/NL/`). Listing those
+ * the SAME index.html and shares ONE hard canonical (`/`). Listing those
  * query-parameter URLs makes Google report "Alternate page with proper
  * canonical tag" and excludes them. So the sitemap intentionally contains
  * ONLY the canonical home URL.
@@ -40,28 +40,28 @@ ${lastmodLine}
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/header_bg.webp</image:loc>
+      <image:loc>${CDN}header_bg.webp</image:loc>
       <image:title>NL — Noureddin El Mobaraki | Official Artist Website</image:title>
       <image:caption>Artist profile of NL, independent rap artist from Casablanca, Morocco</image:caption>
     </image:image>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp</image:loc>
+      <image:loc>${CDN}nordine_portrait.webp</image:loc>
       <image:title>NL — Noureddin El Mobaraki Portrait</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/hero_bg.webp</image:loc>
+      <image:loc>${CDN}hero_bg.webp</image:loc>
       <image:title>NL — Hero Background</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/playlist_cover.webp</image:loc>
+      <image:loc>${CDN}playlist_cover.webp</image:loc>
       <image:title>NL — Spotify Playlist Cover</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/yt_highlights.webp</image:loc>
+      <image:loc>${CDN}yt_highlights.webp</image:loc>
       <image:title>NL — YouTube Highlights</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://noureddinelmobaraki-web.github.io/nl-audio-cdn/photo.webp</image:loc>
+      <image:loc>${CDN}photo.webp</image:loc>
       <image:title>NL — Through The Lens Photography</image:title>
     </image:image>
   </url>

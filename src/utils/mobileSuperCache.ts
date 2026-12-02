@@ -60,7 +60,7 @@ const DATA_MANIFEST_FILES = [
 let activePrecachePromise: Promise<MobileCacheStatus | null> | null = null;
 
 function getBaseUrl(): string {
-  const raw = import.meta.env.BASE_URL || '/NL/';
+  const raw = import.meta.env.BASE_URL || '/';
   return raw.endsWith('/') ? raw : `${raw}/`;
 }
 

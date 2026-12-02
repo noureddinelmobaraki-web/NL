@@ -7,9 +7,9 @@
  * whenever the user navigates between sections or tools inside the SPA.
  */
 
-export const SITE_ORIGIN = 'https://noureddinelmobaraki-web.github.io';
-export const SITE_BASE = '/NL';
-export const SITE_DOMAIN = `${SITE_ORIGIN}${SITE_BASE}`;
+export const SITE_ORIGIN = 'https://noureddinelmobaraki.pages.dev';
+export const SITE_BASE = '';
+export const SITE_DOMAIN = SITE_ORIGIN;
 export const DEFAULT_OG_IMAGE = `${SITE_DOMAIN}/og-image.jpg`;
 
 export interface RouteSeoMeta {

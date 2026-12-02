@@ -8,9 +8,9 @@ import { createCinemaDownloadBridgeMiddleware } from './src/features/cinemaDownl
 
 export default defineConfig(({ mode }) => {
   return {
-    // Default to the GitHub Pages sub-path so local/preview builds match production
-    // and the service worker scope (/NL/). CI still overrides via VITE_BASE_PATH.
-    base: process.env.VITE_BASE_PATH ?? '/NL/',
+    // Default to Cloudflare Pages root path (/) so local/preview builds match production
+    // and the service worker scope (/). CI still overrides via VITE_BASE_PATH.
+    base: process.env.VITE_BASE_PATH ?? '/',
     assetsInclude: ['**/*.xml'],
     plugins: [
       {
