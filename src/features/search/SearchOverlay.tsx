@@ -17,7 +17,14 @@ const imgStyle: React.CSSProperties = { width: 52, height: 52, borderRadius: 10,
 const artistStyle: React.CSSProperties = { opacity: 0.65 }
 const badgeStyle: React.CSSProperties = { fontSize: '0.7rem', opacity: 0.7, marginInlineStart: 'auto', whiteSpace: 'nowrap' }
 
-const LABEL: Record<string, string> = { song: 'أغنية NL', library: 'مكتبة', video: 'فيديو', game: 'لعبة' }
+const LABEL: Record<string, string> = {
+  song: 'أغنية NL',
+  library: 'مكتبة',
+  video: 'فيديو',
+  game: 'لعبة',
+  tool: 'أداة ذكية',
+  section: 'قسم',
+}
 
 function currentQ(): string {
   return new URLSearchParams(window.location.search).get('q') || ''
@@ -130,7 +137,7 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
     <div style={wrap} role="dialog" aria-label="بحث NL">
       <div style={box}>
         <div style={header}>
-          <input autoFocus style={inputStyle} value={q} placeholder="ابحث عن أغنية أو فنان أو فيديو…" onChange={(e) => setQ(e.target.value)} />
+          <input autoFocus style={inputStyle} value={q} placeholder="ابحث عن أغنية أو أداة أو قسم…" onChange={(e) => setQ(e.target.value)} />
           <button style={closeBtn} onClick={onClose} aria-label="إغلاق"><X size={16} /></button>
         </div>
         {loading ? <p>جارٍ البحث…</p> : null}

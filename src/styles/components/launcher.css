@@ -526,6 +526,16 @@
   pointer-events: none;
 }
 
+/* Safe press feedback on inner content only — outer element owns translate3d(x, y, 0) */
+.nl-solar-orb-btn:active .nl-solar-orb-inner {
+  transform: scale(0.94);
+  transition: transform 90ms ease-out;
+}
+
+.nl-solar-subslice-pin:active {
+  opacity: 0.85;
+}
+
 .nl-solar-orb-label {
   font-size: clamp(8.5px, 0.64vw, 10.5px);
   font-weight: 800;

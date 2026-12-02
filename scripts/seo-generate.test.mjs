@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { ALL_PUBLIC_ROUTES } from './seo-routes.mjs';
+import { generateSeo, renderHybridRoutePage } from './seo-generate.mjs';
+import { DOMAIN, DEFAULT_OG_IMAGE } from './build-constants.mjs';
+
+test('ALL_PUBLIC_ROUTES contains all 29 unique public routes', () => {
+  assert.equal(ALL_PUBLIC_ROUTES.length, 29);
+  const slugs = ALL_PUBLIC_ROUTES.map((r) => r.slug);
+  assert.equal(new Set(slugs).size, 29);
+  for (const required of ['bg-re', 'ai-images', 'txt-to-audio', 'vid-edit', 'design', 'converter', 'sub', 'chat', 'call', 'music', 'albums', 'movies', 'series', 'anime', 'cartoon', 'sharat', 'noir', 'commercials', 'tv', 'poetry', 'books', 'audiobooks', 'magazines', 'art', 'games', 'retro', 'xp', 'videos', 'about']) {
+    assert.ok(slugs.includes(required), `Expected route ${required}`);
+  }
+});
+
+test('renderHybridRoutePage preserves Vite scripts/CSP and replaces meta, JSON-LD, and #root', () => {
+  const sampleBase = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Old</title>
+  <meta name="description" content="Old desc">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://example.com/" />
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://example.com/">
+  <meta property="og:title" content="Old">
+  <meta property="og:description" content="Old desc">
+  <meta property="og:image" content="https://example.com/old.jpg">
+  <meta property="og:image:alt" content="Old">
+  <meta name="twitter:title" content="Old">
+  <meta name="twitter:description" content="Old desc">
+  <meta name="twitter:image" content="https://example.com/old.jpg">
+  <meta name="twitter:image:alt" content="Old">
+  <script type="application/ld+json">{"@type":"WebSite"}</script>
+  <link rel="stylesheet" href="/NL/assets/index-abc.css">
+</head>
+<body>
+  <div id="root"><main>Old shell</main></div>
+  <script type="module" src="/NL/assets/index-abc.js"></script>
+</body>
+</html>`;
+
+  const out = renderHybridRoutePage(sampleBase, {
+    title: 'BG RE Test Title',
+    description: 'BG RE Test Description',
+    canonical: `${DOMAIN}/bg-re/`,
+    ogImage: DEFAULT_OG_IMAGE,
+    jsonLdBlocks: [{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'BG RE' }],
+    rootInnerHtml: '<main><h1>BG RE</h1></main>',
+    rootDataAttrs: { 'nl-song-id': '42' },
+  });
+
+  assert.match(out, /<title>BG RE Test Title<\/title>/);
+  assert.match(out, /<link rel="canonical" href="https:\/\/noureddinelmobaraki-web\.github\.io\/NL\/bg-re\/" \/>/);
+  assert.match(out, /<script type="module" src="\/NL\/assets\/index-abc\.js"><\/script>/);
+  assert.match(out, /<link rel="stylesheet" href="\/NL\/assets\/index-abc\.css">/);
+  assert.match(out, /Content-Security-Policy/);
+  assert.match(out, /<div id="root" data-nl-song-id="42"><main><h1>BG RE<\/h1><\/main><\/div>/);
+  assert.doesNotMatch(out, /افتح داخل NL/);
+});
+
+test('generateSeo writes all 29 hybrid routes, song pages, and clean sitemap into an isolated temp dir', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-seo-test-'));
+  try {
+    const result = generateSeo(tmpDir);
+    assert.equal(result.publicRoutePages, 29);
+    assert.ok(result.songPages > 0);
+    assert.equal(result.sitemapUrls, 1 + 29 + result.songPages);
+
+    const bgReHtml = fs.readFileSync(path.join(tmpDir, 'bg-re/index.html'), 'utf8');
+    assert.match(bgReHtml, /WebApplication/);
+    assert.match(bgReHtml, /FAQPage/);
+    assert.match(bgReHtml, /BreadcrumbList/);
+    assert.doesNotMatch(bgReHtml, /افتح داخل NL/);
+
+    const sitemapXml = fs.readFileSync(path.join(tmpDir, 'sitemap.xml'), 'utf8');
+    assert.match(sitemapXml, /\/NL\/bg-re\//);
+    assert.match(sitemapXml, /\/NL\/about\//);
+    assert.doesNotMatch(sitemapXml, /\/NL\/accounts\//);
+    assert.doesNotMatch(sitemapXml, /\/NL\/profile\//);
+    assert.doesNotMatch(sitemapXml, /\/NL\/portrait\//);
+    assert.doesNotMatch(sitemapXml, /\/NL\/portal\//);
+    assert.doesNotMatch(sitemapXml, /\/NL\/liquid-glass\//);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

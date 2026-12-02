@@ -1,5 +1,5 @@
 import type React from 'react';
-import { buildNlUrl, getBasePath } from '../../utils/nlRouter';
+import { buildNlUrl } from '../../utils/nlRouter';
 import type { SolarDestinationAction } from './solarCatalog';
 
 export function getSolarActionHref(action: SolarDestinationAction): string {
@@ -22,7 +22,7 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
     case 'openCommercials':
       return buildNlUrl({ page: 'commercials' });
     case 'openMusic':
-      return `${getBasePath()}/?music=1`;
+      return buildNlUrl({ page: 'music' });
     case 'openLiquidAlbums':
       return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'sun' });
     case 'openLiquidAudiobooks':

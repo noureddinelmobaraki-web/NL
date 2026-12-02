@@ -5,13 +5,21 @@ const PENDING_SONG_KEY = 'nl:pending-song';
 
 export function readPendingSong(): string | null {
   try {
+    const rootSongId =
+      typeof document !== 'undefined'
+        ? document.getElementById('root')?.dataset.nlSongId?.trim() || null
+        : null;
+    if (rootSongId) {
+      sessionStorage.setItem(PENDING_SONG_KEY, rootSongId);
+      return rootSongId;
+    }
     const parsed = parseNlLocation();
     if (parsed.page === 'music' && parsed.itemId) {
       sessionStorage.setItem(PENDING_SONG_KEY, parsed.itemId);
       return parsed.itemId;
     }
-    const p = new URLSearchParams(window.location.search).get('song');
-    if (p && p.startsWith('fv-')) {
+    const p = new URLSearchParams(window.location.search).get('song')?.trim();
+    if (p) {
       sessionStorage.setItem(PENDING_SONG_KEY, p);
       return p;
     }

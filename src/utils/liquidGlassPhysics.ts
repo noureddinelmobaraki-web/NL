@@ -206,6 +206,13 @@ export function initLiquidGlassPhysics(): () => void {
     activePressedElements.clear();
   };
 
+  const isSolarPositionedEl = (el: HTMLElement): boolean =>
+    Boolean(
+      el.closest(
+        '.nl-solar-orb-btn, .nl-solar-subslice-pin, .nl-solar-wedge-btn, .nl-solar-manuscript-core, .nl-solar-subslices-svg',
+      ),
+    );
+
   const handlePointerDown = (e: PointerEvent) => {
     if (!(e.target instanceof Element)) return;
 
@@ -213,7 +220,7 @@ export function initLiquidGlassPhysics(): () => void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const interactiveEl = e.target.closest<HTMLElement>(LIQUID_SELECTOR);
-    if (interactiveEl) {
+    if (interactiveEl && !isSolarPositionedEl(interactiveEl)) {
       if (!isTouchOrMobile) {
         updateLightPosition(interactiveEl, e.clientX, e.clientY, now);
       }
@@ -224,7 +231,7 @@ export function initLiquidGlassPhysics(): () => void {
 
     if (!isTouchOrMobile) {
       const surfaceEl = e.target.closest<HTMLElement>(LIQUID_SURFACE_SELECTOR);
-      if (surfaceEl && surfaceEl !== interactiveEl) {
+      if (surfaceEl && surfaceEl !== interactiveEl && !isSolarPositionedEl(surfaceEl)) {
         updateLightPosition(surfaceEl, e.clientX, e.clientY, now);
       }
     }

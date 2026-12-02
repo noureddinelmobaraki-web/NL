@@ -153,13 +153,13 @@ nav button, nav [role="button"] {
   }
 }
 
-/* Press feedback for all buttons on touch devices */
-@media (max-width: 1023px) {
-  button:active,
-  [role="button"]:active,
-  a:active {
-    transform: scale(0.97) !important;
-    transition: transform 80ms ease-out !important;
+/* Press feedback for touch devices ONLY — uses standalone `scale` (never overrides inline `transform: translate3d(...)`) and excludes launcher orbital elements */
+@media (max-width: 1023px) and (hover: none) and (pointer: coarse) {
+  button:not(.nl-solar-wedge-btn):not(.nl-solar-orb-btn):active,
+  [role="button"]:not(.nl-solar-manuscript-core):active,
+  a:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin):active {
+    scale: 0.97;
+    transition: scale 80ms ease-out;
   }
 }
 

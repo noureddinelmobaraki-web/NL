@@ -185,8 +185,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [activeSong, setActiveSong] = useState<ActiveSong | null>(null);
   const isAutomatedCtx = isAutomatedEnv();
+  const hasDirectBootSignal =
+    typeof window !== 'undefined' &&
+    (new URLSearchParams(window.location.search).has('q') ||
+      new URLSearchParams(window.location.search).has('song') ||
+      Boolean(document.getElementById('root')?.dataset.nlSongId));
   const [loaded, setLoaded] = useState(
-    isAutomatedCtx || initialRoute.page !== 'home' || Boolean(initialRoute.profileOpen),
+    isAutomatedCtx ||
+      initialRoute.page !== 'home' ||
+      Boolean(initialRoute.profileOpen) ||
+      hasDirectBootSignal,
   );
   const [currentPage, setCurrentPage] = useState('home');
 
@@ -431,10 +439,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Canonicalize legacy ?view= / ?id= / ?song= query URLs on initial mount without pushing a new entry
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    // Preserve site-search query URLs (`/?q=...`) so SearchOverlay remains open
+    if (params.has('q')) return;
     const parsed = initialRouteRef.current ?? parseNlLocation();
     const canonicalUrl = buildNlUrl(parsed);
     const currentUrl = `${window.location.pathname}${window.location.search}`;
-    if (parsed.isLegacyQuery || currentUrl !== canonicalUrl) {
+    const normalizedCurrent = currentUrl.replace(/\/+$/, '');
+    const normalizedCanonical = canonicalUrl.replace(/\/+$/, '');
+    if (parsed.isLegacyQuery || (normalizedCurrent !== normalizedCanonical && currentUrl !== canonicalUrl)) {
       try {
         window.history.replaceState(
           {

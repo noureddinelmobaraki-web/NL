@@ -16,6 +16,7 @@ import { MusicEngineHost } from './features/music/MusicEngineHost';
 import { AppProvider, useAppContext } from './context/AppContext';
 import { isAutomatedEnv } from './utils/env';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
+import { useRouteSeo } from './hooks/useRouteSeo';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { MainHomeScreen } from './components/app/MainHomeScreen';
 import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
@@ -160,6 +161,7 @@ function AppStageRouter() {
                                                 : null;
 
   const isAnyPageActive = activeOverlayId !== null;
+  useRouteSeo(activeOverlayId, isSeriesOpen, liquidGlassMode);
 
   useEffect(() => {
     if (isAnyPageActive) {

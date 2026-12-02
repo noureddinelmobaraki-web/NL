@@ -26,6 +26,7 @@ export const VALID_ROUTE_ROOTS = [
   'tv',
   'games',
   'music',
+  'song',
   'portal',
   'liquid-glass',
   'books',
@@ -34,6 +35,7 @@ export const VALID_ROUTE_ROOTS = [
   'videos',
   'retro',
   'xp',
+  'about',
   'accounts',
   'profile',
   'portrait',
@@ -61,6 +63,10 @@ export interface ParsedNlRoute {
   season?: number;
   episode?: number;
   watching?: boolean;
+  /** True when the clean route is `/NL/about` (canonical artist profile alias). */
+  isAboutAlias?: boolean;
+  /** Preserves `/NL/song/<slug>/` canonical slug when booted from a hybrid song page. */
+  songSlug?: string;
   /** True when the clean route targets the authenticated user's own `/NL/profile` overlay. */
   profileOpen?: boolean;
   /** True when the URL used legacy `?view=...` or `?id=...` query parameters and should be canonicalized. */
@@ -94,18 +100,18 @@ function parsePositiveInt(raw?: string | null): number | undefined {
 
 function stripBaseFromPathname(pathname: string): string {
   const base = getBasePath();
-  if (base) {
-    if (pathname === base || pathname === `${base}/`) {
+  const prefixes = base ? [base] : ['/NL'];
+  for (const prefix of prefixes) {
+    if (pathname === prefix || pathname === `${prefix}/`) {
       return '/';
     }
-    if (pathname.startsWith(`${base}/`)) {
-      return pathname.slice(base.length);
+    if (pathname.startsWith(`${prefix}/`)) {
+      return pathname.slice(prefix.length);
     }
-    // Case-insensitive match for `/nl/...` when base is `/NL`
-    if (pathname.toLowerCase().startsWith(`${base.toLowerCase()}/`)) {
-      return pathname.slice(base.length);
+    if (pathname.toLowerCase().startsWith(`${prefix.toLowerCase()}/`)) {
+      return pathname.slice(prefix.length);
     }
-    if (pathname.toLowerCase() === base.toLowerCase()) {
+    if (pathname.toLowerCase() === prefix.toLowerCase()) {
       return '/';
     }
   }
@@ -134,6 +140,7 @@ const LEGACY_VIEW_MAP: Record<
   retro: { page: 'retro' },
   xp: { page: 'xp' },
   music: { page: 'music' },
+  about: { page: 'portrait' },
   accounts: { page: 'accounts' },
   portrait: { page: 'portrait' },
   portal: { page: 'liquidGlass', liquidGlassMode: 'orbs' },
@@ -358,6 +365,18 @@ export function parseNlLocation(
       };
     }
 
+    if (root === 'song') {
+      const domSongId =
+        !loc && typeof document !== 'undefined'
+          ? document.getElementById('root')?.dataset.nlSongId || undefined
+          : undefined;
+      return {
+        page: 'music',
+        itemId: domSongId || params.get('song') || segs[1] || undefined,
+        songSlug: segs[1] || undefined,
+      };
+    }
+
     if (root === 'portal' || root === 'liquid-glass') {
       const legacyStage = parseLiquidStage(params.get('stage'));
       return {
@@ -400,6 +419,7 @@ export function parseNlLocation(
 
     if (root === 'retro') return { page: 'retro' };
     if (root === 'xp') return { page: 'xp' };
+    if (root === 'about') return { page: 'portrait', isAboutAlias: true };
     if (root === 'accounts') {
       const listSlug =
         segs[2]?.toLowerCase() === 'lists' && segs[3] ? segs[3] : undefined;
@@ -520,6 +540,9 @@ export function parseNlLocation(
     ['albums', { page: 'liquidGlass', liquidGlassMode: 'sun', isLegacyQuery: true }],
     ['retro', { page: 'retro', isLegacyQuery: true }],
     ['xp', { page: 'xp', isLegacyQuery: true }],
+    ['about', { page: 'portrait', isAboutAlias: true, isLegacyQuery: true }],
+    ['drawings', { page: 'art', artTab: 'drawings', isLegacyQuery: true }],
+    ['videos', { page: 'liquidGlass', liquidGlassMode: 'video', isLegacyQuery: true }],
     ['accounts', { page: 'accounts', isLegacyQuery: true }],
     ['profile', { page: 'home', profileOpen: true, isLegacyQuery: true }],
     ['portrait', { page: 'portrait', isLegacyQuery: true }],
@@ -635,6 +658,14 @@ export function buildNlUrl(route: NlRouteInput): string {
       return `${rootPrefix}poetry/${kind}/${encodeURIComponent(String(route.itemId))}`;
     }
     return `${rootPrefix}poetry`;
+  }
+
+  if (page === 'music' && route.songSlug) {
+    return `${rootPrefix}song/${encodeURIComponent(String(route.songSlug))}/`;
+  }
+
+  if (page === 'portrait' && route.isAboutAlias) {
+    return `${rootPrefix}about`;
   }
 
   // Standard sections with optional itemId: sharat, commercials, magazines, tv, games, music, accounts

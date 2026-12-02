@@ -1,0 +1,297 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Centralized runtime SEO metadata catalog for Home and all 29 public NL routes.
+ * Syncs document title, meta description, canonical link, and Open Graph / Twitter tags
+ * whenever the user navigates between sections or tools inside the SPA.
+ */
+
+export const SITE_ORIGIN = 'https://noureddinelmobaraki-web.github.io';
+export const SITE_BASE = '/NL';
+export const SITE_DOMAIN = `${SITE_ORIGIN}${SITE_BASE}`;
+export const DEFAULT_OG_IMAGE = `${SITE_DOMAIN}/og-image.jpg`;
+
+export interface RouteSeoMeta {
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  readonly canonical: string;
+  readonly ogType?: 'website' | 'profile';
+}
+
+export const PUBLIC_ROUTE_SLUGS = [
+  'bg-re',
+  'ai-images',
+  'txt-to-audio',
+  'vid-edit',
+  'design',
+  'converter',
+  'sub',
+  'chat',
+  'call',
+  'music',
+  'albums',
+  'movies',
+  'series',
+  'anime',
+  'cartoon',
+  'sharat',
+  'noir',
+  'commercials',
+  'tv',
+  'poetry',
+  'books',
+  'audiobooks',
+  'magazines',
+  'art',
+  'games',
+  'retro',
+  'xp',
+  'videos',
+  'about',
+] as const;
+
+export type PublicRouteSlug = (typeof PUBLIC_ROUTE_SLUGS)[number];
+export type RouteSeoKey = 'home' | PublicRouteSlug;
+
+function routeEntry(
+  slug: PublicRouteSlug,
+  title: string,
+  description: string,
+  ogType: 'website' | 'profile' = 'website',
+): RouteSeoMeta {
+  return {
+    slug,
+    title,
+    description,
+    canonical: `${SITE_DOMAIN}/${slug}/`,
+    ogType,
+  };
+}
+
+export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
+  home: {
+    slug: '',
+    title: 'NL — Noureddin El Mobaraki (Nordine GB) | نور الدين المباركي',
+    description:
+      'الموقع الرسمي للفنان والمنتج نور الدين المباركي (Nordine GB / NL) — مكتبة موسيقى، سينما، شعر، كتب، وأدوات ذكاء اصطناعي مجانية في المتصفح (إزالة خلفية الصور، مونتاج، تحويل ملفات).',
+    canonical: `${SITE_DOMAIN}/`,
+    ogType: 'website',
+  },
+  'bg-re': routeEntry(
+    'bg-re',
+    'إزالة خلفية الصور مجاناً بالذكاء الاصطناعي | Free AI Background Remover — BG RE | NL',
+    'أداة إزالة خلفية الصور والقص الذكي مجاناً في المتصفح 100% بدون رفع للخادم أو تسجيل. Remove image backgrounds locally in your browser with AI precision and instant PNG export.',
+  ),
+  'ai-images': routeEntry(
+    'ai-images',
+    'توليد وتعديل الصور بالذكاء الاصطناعي مجاناً | Free AI Image Studio — AI Images | NL',
+    'استوديو توليد وتعديل الصور والمجسمات بالذكاء الاصطناعي مباشرة من المتصفح مجاناً. Create, upscale, and transform images with AI models inside NL Studio.',
+  ),
+  'txt-to-audio': routeEntry(
+    'txt-to-audio',
+    'تحويل النص إلى صوت بالذكاء الاصطناعي مجاناً | Free Text to Speech (TTS) — NL',
+    'حوّل النصوص العربية والإنجليزية إلى صوت طبيعي احترافي مجاناً في المتصفح مع تنزيل فوري. Free browser-based AI Text-to-Speech studio with Arabic and English voices.',
+  ),
+  'vid-edit': routeEntry(
+    'vid-edit',
+    'مونتاج الفيديو أونلاين مجاناً في المتصفح | Free Browser Video Editor — Vid Edit | NL',
+    'استوديو مونتاج وتعديل الفيديو أونلاين مجاناً بدون علامة مائية — قص، دمج، فلاتر وتصدير سريع من المتصفح. Free browser-based video editor with timeline & export.',
+  ),
+  design: routeEntry(
+    'design',
+    'استوديو التصميم والعروض التقديمية مجاناً | Free Online Design Studio — Design | NL',
+    'صمّم البوسترات، الشعارات، ومنشورات السوشيال ميديا مجاناً في المتصفح ببديل سريع لـ Canva. Free online graphic design and presentation studio in NL.',
+  ),
+  converter: routeEntry(
+    'converter',
+    'محوّل الملفات والوسائط الشامل مجاناً | Free File & Media Converter — Converter | NL',
+    'حوّل الصور، الصوت، الفيديو، والمستندات محلياً في المتصفح بأمان وسرعة وبدون حدود. Free private browser-based converter for audio, video, image, and document formats.',
+  ),
+  sub: routeEntry(
+    'sub',
+    'استوديو الترجمة ومحاذاة الكلمات (SRT / LRC) مجاناً | Subtitle & Lyrics Sync — Sub | NL',
+    'أداة احترافية لإنشاء ومحاذاة ملفات الترجمة SRT و VTT وكلمات الأغاني LRC بدقة عالية في المتصفح. Free browser subtitle editor and timed lyrics alignment studio.',
+  ),
+  chat: routeEntry(
+    'chat',
+    'المحادثة الذكية بالذكاء الاصطناعي مجاناً | Multi-Model AI Chat Studio — Chat | NL',
+    'تحدث مع نماذج الذكاء الاصطناعي بالعربية والإنجليزية مجاناً داخل استوديو NL الذكي. Fast, clean AI chat workspace supporting Arabic, English, and French.',
+  ),
+  call: routeEntry(
+    'call',
+    'مكالمات صوتية وفيديو فورية في المتصفح مجاناً | Instant Browser Voice & Video Call — NL',
+    'أجرِ مكالمات صوتية ومرئية فورية مجاناً من المتصفح بدون تثبيت تطبيقات. Free instant peer-to-peer browser voice and video calling inside NL.',
+  ),
+  music: routeEntry(
+    'music',
+    'NL Music — نور الدين المباركي (Nordine GB) | مكتبة الموسيقى والراب المغربي',
+    'استمع للأرشيف الموسيقي الكامل للفنان نور الدين المباركي (Nordine GB / NL) ومكتبة NL Music مع كلمات متزامنة وجودة عالية. Moroccan Hip-Hop & Darija Rap archive.',
+  ),
+  albums: routeEntry(
+    'albums',
+    'ألبومات NL — Noureddin El Mobaraki (Nordine GB) | NL Albums',
+    'استكشف ألبومات ومشاريع الفنان نور الدين المباركي (Nordine GB / NL) الكاملة في تجربة بصرية تفاعلية. Full discography and curated albums archive on NL.',
+  ),
+  movies: routeEntry(
+    'movies',
+    'NL Cinema — مكتبة الأفلام العالمية والعربية | Movies Hub — NL',
+    'تصفح واكتشف أحدث وأفضل الأفلام العالمية والعربية في قسم NL Cinema مع تفاصيل كاملة وتقييمات. Curated cinema discovery hub inside NL.',
+  ),
+  series: routeEntry(
+    'series',
+    'NL Series — مكتبة المسلسلات العالمية والعربية | TV Series Hub — NL',
+    'تصفح أشهر المسلسلات والمواسم والحلقات في قسم NL Series بواجهة سينمائية سريعة. Discover trending and classic TV series on NL.',
+  ),
+  anime: routeEntry(
+    'anime',
+    'NL Anime — عالم الأنمي والمانجا | Anime Catalog & Discovery — NL',
+    'اكتشف أفضل مسلسلات وأفلام الأنمي مع الحلقات والتصنيفات في قسم NL Anime. Browse top seasonal and classic anime inside NL.',
+  ),
+  cartoon: routeEntry(
+    'cartoon',
+    'NL Cartoon — كرتون الزمن الجميل وسبيستون | Classic Cartoons — NL',
+    'استعد ذكريات الطفولة مع أرشيف مسلسلات الكرتون الكلاسيكية وسبيستون المدبلجة في NL Cartoon. Nostalgic classic cartoons archive.',
+  ),
+  sharat: routeEntry(
+    'sharat',
+    'NL Sharat — شارات الكرتون والأنمي الكلاسيكية | Classic Opening Songs — NL',
+    'استمع إلى أجمل شارات الكرتون والأنمي العربية الكلاسيكية بجودة عالية داخل NL Sharat. Curated archive of classic Arabic cartoon openings.',
+  ),
+  noir: routeEntry(
+    'noir',
+    'NL Noir — السينما الكلاسيكية والأفلام بالأبيض والأسود | Classic Noir Cinema — NL',
+    'مكتبة مختارة من روائع السينما الكلاسيكية وأفلام النوار بالأبيض والأسود في NL Noir. Curated vintage cinema and classic film noir collection.',
+  ),
+  commercials: routeEntry(
+    'commercials',
+    'إعلانات الزمن الجميل — أرشيف الإعلانات الكلاسيكية | Vintage TV Commercials — NL',
+    'أرشيف فريد لإعلانات التلفزيون الكلاسيكية وذكريات الزمن الجميل في NL Commercials. Nostalgic archive of vintage television commercials.',
+  ),
+  tv: routeEntry(
+    'tv',
+    'NL TV — قنوات البث التلفزيوني المباشر | Live TV Streaming — NL',
+    'شاهد قنوات البث التلفزيوني المباشر والمتنوعة من المتصفح بواجهة سريعة في NL TV. Browser-based live TV channel directory and player.',
+  ),
+  poetry: routeEntry(
+    'poetry',
+    'ديوان الشعر العربي والمعلقات — NL Poetry | Arabic Poetry Archive',
+    'اقرأ واستكشف روائع الشعر العربي الفصيح، المعلقات، ودواوين أبرز الشعراء عبر العصور في NL Poetry. Classical Arabic poetry & poets archive.',
+  ),
+  books: routeEntry(
+    'books',
+    'مكتبة الكتب الإلكترونية المجانية — NL Books | Free Digital Library',
+    'تصفح واقرأ آلاف الكتب الرقمية المجانية والعالمية في مكتبة NL Books التفاعلية. Open digital books library powered by open archives.',
+  ),
+  audiobooks: routeEntry(
+    'audiobooks',
+    'الكتب الصوتية المجانية — NL Audiobooks | Free Audiobooks Library',
+    'استمع إلى مجموعة واسعة من الكتب الصوتية المجانية مباشرة من المتصفح في NL Audiobooks. Free browser audiobooks streaming library.',
+  ),
+  magazines: routeEntry(
+    'magazines',
+    'المجلات الرقمية والأرشيف الصحفي — NL Magazines | Digital Magazines',
+    'تصفح أرشيف المجلات الرقمية والثقافية والفنية في قسم NL Magazines. Digital magazines and editorial archives inside NL.',
+  ),
+  art: routeEntry(
+    'art',
+    'معرض الفنون والصور والرسومات — NL Art Hub | Fine Art & Drawings',
+    'استكشف معرض NL للفنون التشكيلية، المتاحف العالمية، الصور، ورسومات نور الدين المباركي. Curated fine art, photography, and original drawings hub.',
+  ),
+  games: routeEntry(
+    'games',
+    'ألعاب ريترو كلاسيكية أونلاين مجاناً — NL Retro Games | Play in Browser',
+    'العب ألعاب الريترو والأركيد الكلاسيكية مباشرة في المتصفح مجاناً بدون تحميل في NL Games. Free classic retro browser games collection.',
+  ),
+  retro: routeEntry(
+    'retro',
+    'عالم إنترنت التسعينات التفاعلي — NL Retro World | 90s Web Experience',
+    'عِش تجربة الإنترنت كما كانت في التسعينات مع فنون GeoCities والموسيقى في عالم NL Retro. Interactive 90s retro web art experience by Noureddin El Mobaraki.',
+  ),
+  xp: routeEntry(
+    'xp',
+    'محاكي ويندوز XP في المتصفح مجاناً | Windows XP Browser Simulator — NL XP',
+    'جرّب سطح مكتب ويندوز XP الكلاسيكي وتطبيقاته وألعابه مباشرة داخل المتصفح مجاناً في NL XP. Interactive nostalgic Windows XP desktop simulator in your browser.',
+  ),
+  videos: routeEntry(
+    'videos',
+    'فيديوهات الرسم والفن البصري — NL Videos & Drawings | Noureddin El Mobaraki',
+    'شاهد مجموعة فيديوهات الرسم القصيرة والأعمال البصرية للفنان نور الدين المباركي (Nordine GB / NL). Original drawing timelapses and visual clips on NL.',
+  ),
+  about: routeEntry(
+    'about',
+    'من هو نور الدين المباركي (Nordine GB / NL) | About Noureddin El Mobaraki',
+    'السيرة الرسمية للفنان والمنتج المغربي نور الدين المباركي (Nordine GB / Noureddine El Moubaraki / NL) من الدار البيضاء، مع كل الروابط والمنصات الرسمية.',
+    'profile',
+  ),
+};
+
+export function resolveActiveSeoKey(params: {
+  activeOverlayId: string | null;
+  isSeriesOpen: boolean;
+  liquidGlassMode: 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks';
+  pathname: string;
+}): RouteSeoKey {
+  const { activeOverlayId, isSeriesOpen, liquidGlassMode, pathname } = params;
+  if (!activeOverlayId) return 'home';
+
+  switch (activeOverlayId) {
+    case 'bgRe':
+      return 'bg-re';
+    case 'aiImages':
+      return 'ai-images';
+    case 'txtToAudio':
+      return 'txt-to-audio';
+    case 'vidEdit':
+      return 'vid-edit';
+    case 'design':
+      return 'design';
+    case 'converter':
+      return 'converter';
+    case 'sub':
+      return 'sub';
+    case 'chat':
+      return 'chat';
+    case 'call':
+      return 'call';
+    case 'music':
+      return 'music';
+    case 'cinema':
+      return isSeriesOpen ? 'series' : 'movies';
+    case 'anime':
+      return 'anime';
+    case 'cartoon':
+      return 'cartoon';
+    case 'sharat':
+      return 'sharat';
+    case 'noir':
+      return 'noir';
+    case 'commercials':
+      return 'commercials';
+    case 'tv':
+      return 'tv';
+    case 'poetry':
+      return 'poetry';
+    case 'magazines':
+      return 'magazines';
+    case 'art':
+      return 'art';
+    case 'games':
+      return 'games';
+    case 'retro':
+      return 'retro';
+    case 'xp':
+      return 'xp';
+    case 'portrait':
+      return /\/about(?:\/|$)/i.test(pathname) ? 'about' : 'about';
+    case 'liquidGlass':
+      if (liquidGlassMode === 'sun') return 'albums';
+      if (liquidGlassMode === 'books') return 'books';
+      if (liquidGlassMode === 'audiobooks') return 'audiobooks';
+      if (liquidGlassMode === 'video') return 'videos';
+      return 'home';
+    default:
+      return 'home';
+  }
+}

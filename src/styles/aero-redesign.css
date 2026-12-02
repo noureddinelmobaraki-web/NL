@@ -380,9 +380,9 @@
     border-color 240ms ease;
 }
 
-button:not(:disabled)[data-liquid-pressed="true"],
-a[href][data-liquid-pressed="true"],
-[role="button"][data-liquid-pressed="true"],
+button:not(:disabled):not(.nl-solar-wedge-btn):not(.nl-solar-orb-btn)[data-liquid-pressed="true"],
+a[href]:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin)[data-liquid-pressed="true"],
+[role="button"]:not(.nl-solar-manuscript-core)[data-liquid-pressed="true"],
 .nl-top-nav__button[data-liquid-pressed="true"],
 .nl-bottom-nav__item[data-liquid-pressed="true"],
 .nl-lattice-glass[data-liquid-pressed="true"],
@@ -396,9 +396,9 @@ a[href][data-liquid-pressed="true"],
   transform: scale3d(0.92, 1.06, 1) translateY(1px) !important;
 }
 
-button:not(:disabled)[data-liquid-rebound="true"],
-a[href][data-liquid-rebound="true"],
-[role="button"][data-liquid-rebound="true"],
+button:not(:disabled):not(.nl-solar-wedge-btn):not(.nl-solar-orb-btn)[data-liquid-rebound="true"],
+a[href]:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin)[data-liquid-rebound="true"],
+[role="button"]:not(.nl-solar-manuscript-core)[data-liquid-rebound="true"],
 .nl-top-nav__button[data-liquid-rebound="true"],
 .nl-lattice-glass[data-liquid-rebound="true"] {
   animation: nl-liquid-rebound-spring 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both;

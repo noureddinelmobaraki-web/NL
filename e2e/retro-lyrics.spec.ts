@@ -10,6 +10,6 @@ test.describe('Retro world smoke test', () => {
     await expect(retroIframe).toBeVisible({ timeout: 30000 });
 
     const src = await retroIframe.getAttribute('src');
-    expect(src).toContain('retro/index.html');
+    expect(src).toContain('retro/world.html');
   });
 });

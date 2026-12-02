@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ORIGIN, BASE, DOMAIN, ARTIST, CDN, PLAYLIST_COVER } from './build-constants.mjs';
+import {
+  ORIGIN,
+  BASE,
+  DOMAIN,
+  ARTIST,
+  ARTIST_AR,
+  CDN,
+  PLAYLIST_COVER,
+  DEFAULT_OG_IMAGE,
+  ARTIST_ALIASES,
+} from './build-constants.mjs';
 
 test('canonical origin and base compose the expected DOMAIN', () => {
   assert.equal(ORIGIN, 'https://noureddinelmobaraki-web.github.io');
@@ -8,11 +18,19 @@ test('canonical origin and base compose the expected DOMAIN', () => {
   assert.equal(DOMAIN, 'https://noureddinelmobaraki-web.github.io/NL');
 });
 
-test('artist identity string is stable', () => {
+test('artist identity strings and aliases are stable and comprehensive', () => {
   assert.equal(ARTIST, 'Noureddin El Mobaraki');
+  assert.equal(ARTIST_AR, 'نور الدين المباركي');
+  assert.ok(ARTIST_ALIASES.includes('Nordine GB'));
+  assert.ok(ARTIST_ALIASES.includes('Noureddine El Moubaraki'));
+  assert.ok(ARTIST_ALIASES.includes('Nordine Lmbarki'));
+  assert.ok(ARTIST_ALIASES.includes('نور الدين المباركي'));
+  assert.ok(ARTIST_ALIASES.includes('نوردين جي بي'));
+  assert.equal(new Set(ARTIST_ALIASES).size, ARTIST_ALIASES.length);
 });
 
-test('CDN and playlist cover resolve to the historical literals', () => {
+test('CDN, playlist cover, and default OG image resolve to canonical literals', () => {
   assert.equal(CDN, 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/');
   assert.equal(PLAYLIST_COVER, 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/playlist_cover.webp');
+  assert.equal(DEFAULT_OG_IMAGE, 'https://noureddinelmobaraki-web.github.io/NL/og-image.jpg');
 });

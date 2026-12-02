@@ -227,7 +227,7 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
 
         <iframe
           ref={iframeRef}
-          src={`${import.meta.env.BASE_URL}retro/index.html`}
+          src={`${import.meta.env.BASE_URL}retro/world.html`}
           loading="lazy"
           style={{
             width: '100%',
