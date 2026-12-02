@@ -183,9 +183,7 @@
   display: none;
 }
 
-.nl-launcher-container[data-glass="frost"] .nl-node,
-.nl-launcher-container[data-glass="frost"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="frost"] .nl-sound-btn {
+.nl-launcher-container[data-glass="frost"] .nl-node {
   --gx: 28%;
   --gy: 0%;
   --rim-angle: 200deg;
@@ -223,9 +221,7 @@
 }
 
 /* ---- 6. Tier: LITE (Reduced motion / weak device / saveData — flat & fast) ---- */
-.nl-launcher-container[data-glass="lite"] .nl-node,
-.nl-launcher-container[data-glass="lite"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="lite"] .nl-sound-btn {
+.nl-launcher-container[data-glass="lite"] .nl-node {
   background: linear-gradient(180deg, rgba(32, 38, 46, 0.90), rgba(16, 20, 26, 0.94));
   border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: none;
@@ -233,6 +229,29 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   translate: none;
   transition: opacity 0.15s ease;
+}
+
+/* Sleek compact Desktop-matching translucent HUD pills on Mobile (frost & lite) */
+.nl-launcher-container[data-glass="frost"] .nl-topbar-btn,
+.nl-launcher-container[data-glass="frost"] .nl-sound-btn,
+.nl-launcher-container[data-glass="lite"] .nl-topbar-btn,
+.nl-launcher-container[data-glass="lite"] .nl-sound-btn {
+  height: 34px;
+  min-height: 34px;
+  padding-inline: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 28, 0.72);
+  color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .nl-launcher-container[data-glass="lite"] .nl-node::before,
@@ -324,9 +343,7 @@
     0 10px 30px rgba(0, 0, 0, 0.28);
 }
 
-.nl-launcher-container[data-glass="frost"] .nl-node.is-active,
-.nl-launcher-container[data-glass="frost"] .nl-sound-btn.is-on,
-.nl-launcher-container[data-glass="frost"] .nl-topbar-btn.is-primary {
+.nl-launcher-container[data-glass="frost"] .nl-node.is-active {
   background:
     radial-gradient(120% 95% at 50% -25%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 62%) padding-box,
     radial-gradient(85% 70% at 50% 120%, rgba(126, 240, 180, 0.42) 0%, rgba(126, 240, 180, 0) 72%) padding-box,
@@ -341,6 +358,15 @@
     0 0 0 1px rgb(var(--glass-accent) / 0.25),
     0 0 22px rgb(var(--glass-accent) / 0.28),
     0 8px 20px rgba(0, 0, 0, 0.32);
+}
+
+.nl-launcher-container[data-glass="frost"] .nl-sound-btn.is-on,
+.nl-launcher-container[data-glass="frost"] .nl-topbar-btn.is-primary {
+  border-color: rgb(var(--glass-accent) / 0.55);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    0 0 18px rgb(var(--glass-accent) / 0.26);
 }
 
 .nl-launcher-container[data-glass="lite"] .nl-node.is-active,

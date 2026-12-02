@@ -67,8 +67,6 @@ export function DesktopSolarLauncher({
   const portalPinRefs = useRef<Array<HTMLAnchorElement | null>>([]);
   const orbPositionsRef = useRef<Point2D[]>(SOLAR_ORBS.map(() => ({ x: 0, y: 0 })));
   const cameraRef = useRef(new CameraZoomController());
-  const downMetaRef = useRef<{ id: string; x: number; y: number } | null>(null);
-  const lastLaunchMsRef = useRef(0);
 
   // Integrated per-ring orbital angles & eased speeds (ZERO teleportation on hover!)
   const ringAnglesRef = useRef<number[]>([0, 0, 0, 0]);
@@ -521,36 +519,17 @@ export function DesktopSolarLauncher({
   const handleLinkPointerDown = useCallback(
     (orb: SolarOrbSpec, ev: React.PointerEvent) => {
       if (isModifiedOrAuxClick(ev)) return;
-      downMetaRef.current = { id: orb.id, x: ev.clientX, y: ev.clientY };
       ringCurSpeedsRef.current[orb.orbitRing] = 0;
     },
     [],
   );
 
-  const handleLinkPointerUp = useCallback(
-    (orb: SolarOrbSpec, ev: React.PointerEvent) => {
-      if (isModifiedOrAuxClick(ev)) return;
-      const down = downMetaRef.current;
-      downMetaRef.current = null;
-      if (down && down.id === orb.id && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) <= 28) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        lastLaunchMsRef.current = performance.now();
-        handleOrbClick(orb, ev.clientX, ev.clientY);
-      }
-    },
-    [handleOrbClick],
-  );
-
   const handleLinkClick = useCallback(
     (orb: SolarOrbSpec, ev: React.MouseEvent) => {
-      if (isModifiedOrAuxClick(ev)) return;
+      if (isModifiedOrAuxClick(ev)) return; // Middle-click / Ctrl / Cmd / Shift opens new tab natively!
       ev.preventDefault();
       ev.stopPropagation();
-      if (performance.now() - lastLaunchMsRef.current > 350) {
-        lastLaunchMsRef.current = performance.now();
-        handleOrbClick(orb, ev.clientX, ev.clientY);
-      }
+      handleOrbClick(orb, ev.clientX, ev.clientY);
     },
     [handleOrbClick],
   );
@@ -612,9 +591,8 @@ export function DesktopSolarLauncher({
                   key={item.id}
                   href={getSolarActionHref(item.action)}
                   aria-label={item.label}
+                  onDragStart={(ev) => ev.preventDefault()}
                   onPointerDown={(ev) => handleLinkPointerDown(item, ev)}
-                  onPointerUp={(ev) => handleLinkPointerUp(item, ev)}
-                  onPointerCancel={() => { downMetaRef.current = null; }}
                   onClick={(ev) => handleLinkClick(item, ev)}
                 >
                   <path
@@ -640,6 +618,8 @@ export function DesktopSolarLauncher({
                 key={item.id}
                 ref={(el) => { subSlicePinRefs.current[j] = el; }}
                 href={getSolarActionHref(item.action)}
+                draggable={false}
+                onDragStart={(ev) => ev.preventDefault()}
                 className={`nl-solar-subslice-pin${isSliceHov ? ' is-hovered' : ''}`}
                 onMouseEnter={() => {
                   cancelWedgeLeave();
@@ -648,8 +628,6 @@ export function DesktopSolarLauncher({
                 }}
                 onMouseLeave={() => setHoveredSliceOrbId((cur) => (cur === item.id ? null : cur))}
                 onPointerDown={(ev) => handleLinkPointerDown(item, ev)}
-                onPointerUp={(ev) => handleLinkPointerUp(item, ev)}
-                onPointerCancel={() => { downMetaRef.current = null; }}
                 onClick={(ev) => handleLinkClick(item, ev)}
               >
                 <AnimatedIcon name={item.icon} size={16} variant="wedge" hovered={isSliceHov} />
@@ -702,9 +680,8 @@ export function DesktopSolarLauncher({
                   key={item.id}
                   href={getSolarActionHref(item.action)}
                   aria-label={item.label}
+                  onDragStart={(ev) => ev.preventDefault()}
                   onPointerDown={(ev) => handleLinkPointerDown(item, ev)}
-                  onPointerUp={(ev) => handleLinkPointerUp(item, ev)}
-                  onPointerCancel={() => { downMetaRef.current = null; }}
                   onClick={(ev) => handleLinkClick(item, ev)}
                 >
                   <path
@@ -729,6 +706,8 @@ export function DesktopSolarLauncher({
                 key={item.id}
                 ref={(el) => { portalPinRefs.current[j] = el; }}
                 href={getSolarActionHref(item.action)}
+                draggable={false}
+                onDragStart={(ev) => ev.preventDefault()}
                 className={`nl-solar-subslice-pin${isFocus ? ' is-hovered' : ''}`}
                 onMouseEnter={() => {
                   cancelOrbLeave();
@@ -736,8 +715,6 @@ export function DesktopSolarLauncher({
                   warmLauncherAction(item.action);
                 }}
                 onPointerDown={(ev) => handleLinkPointerDown(item, ev)}
-                onPointerUp={(ev) => handleLinkPointerUp(item, ev)}
-                onPointerCancel={() => { downMetaRef.current = null; }}
                 onClick={(ev) => handleLinkClick(item, ev)}
               >
                 <AnimatedIcon name={item.icon} size={15} variant="wedge" hovered={isFocus} />
@@ -811,6 +788,8 @@ export function DesktopSolarLauncher({
               key={orb.id}
               ref={(el) => { orbElsRef.current[idx] = el; }}
               href={getSolarActionHref(orb.action)}
+              draggable={false}
+              onDragStart={(ev) => ev.preventDefault()}
               data-orb-id={orb.id}
               className={`lum-orb-hit nl-solar-orb-btn${isLinkedLit || isSliceMatch ? ' is-linked-lit' : ''}${
                 isHovered ? ' is-orb-hovered' : ''
@@ -830,8 +809,6 @@ export function DesktopSolarLauncher({
               }}
               onBlur={() => setHoveredOrbId((cur) => (cur === orb.id ? null : cur))}
               onPointerDown={(ev) => handleLinkPointerDown(orb, ev)}
-              onPointerUp={(ev) => handleLinkPointerUp(orb, ev)}
-              onPointerCancel={() => { downMetaRef.current = null; }}
               onClick={(ev) => handleLinkClick(orb, ev)}
             >
               {isHovered ? <OrbHoverPreview animId={orb.animId} /> : null}

@@ -315,6 +315,8 @@
   color: #ffffff;
   text-decoration: none;
   touch-action: manipulation;
+  -webkit-user-drag: none;
+  user-drag: none;
   cursor: pointer;
   text-align: center;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92), 0 0 10px rgba(0, 0, 0, 0.7);
@@ -456,6 +458,8 @@
   color: #000000;
   text-decoration: none;
   touch-action: manipulation;
+  -webkit-user-drag: none;
+  user-drag: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -666,6 +670,8 @@
   letter-spacing: 0.02em;
   text-decoration: none;
   touch-action: manipulation;
+  -webkit-user-drag: none;
+  user-drag: none;
   cursor: pointer;
   overflow: hidden;
 }

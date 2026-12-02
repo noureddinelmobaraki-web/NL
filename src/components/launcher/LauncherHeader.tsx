@@ -102,6 +102,8 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
     <div className="nl-launcher-topbar">
       <m.a
         href={getSolarActionHref({ kind: 'home' })}
+        draggable={false}
+        onDragStart={(ev) => ev.preventDefault()}
         whileHover={hoverProps}
         whileTap={tapProps}
         transition={transitionProps}
@@ -116,6 +118,8 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
 
       <m.a
         href={getSolarActionHref({ kind: 'open', handler: 'openAccounts' })}
+        draggable={false}
+        onDragStart={(ev) => ev.preventDefault()}
         whileHover={hoverProps}
         whileTap={tapProps}
         transition={transitionProps}

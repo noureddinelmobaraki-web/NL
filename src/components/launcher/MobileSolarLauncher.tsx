@@ -655,6 +655,7 @@ export function MobileSolarLauncher({
                     key={item.id}
                     href={getSolarActionHref(item.action)}
                     aria-label={item.label}
+                    onDragStart={(ev) => ev.preventDefault()}
                     onPointerDown={(ev) => handleMobileItemPointerDown(item, ev)}
                     onPointerUp={(ev) => handleMobileItemPointerUp(item, ev)}
                     onPointerCancel={() => { orbTouchStartRef.current = null; }}
@@ -677,6 +678,8 @@ export function MobileSolarLauncher({
                   key={item.id}
                   ref={(el) => { subSlicePinRefs.current[j] = el; }}
                   href={getSolarActionHref(item.action)}
+                  draggable={false}
+                  onDragStart={(ev) => ev.preventDefault()}
                   className={`nl-solar-subslice-pin nl-solar-subslice-pin--mobile${isFoc ? ' is-hovered' : ''}`}
                   onPointerDown={(ev) => handleMobileItemPointerDown(item, ev)}
                   onPointerUp={(ev) => handleMobileItemPointerUp(item, ev)}
@@ -740,6 +743,8 @@ export function MobileSolarLauncher({
                   orbElsRef.current[idx] = el;
                 }}
                 href={getSolarActionHref(orb.action)}
+                draggable={false}
+                onDragStart={(ev) => ev.preventDefault()}
                 data-orb-id={orb.id}
                 className={`mob-lum-orb-hit nl-solar-orb-btn nl-solar-orb-btn--mobile${
                   isCompactAll ? ' is-compact' : ''
