@@ -26,7 +26,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "*",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Elapsed-Ms, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -88,6 +88,10 @@ export default {
     if (path === "/health") {
       const geminiKeys = getGeminiApiKeys(env);
       const nvidiaKeys = getNvidiaApiKeys(env);
+      const pollinationsKeys = getPollinationsApiKeys(env);
+      const deapiKeys = getDeapiApiKeys(env);
+      const siliconflowKeys = getSiliconflowApiKeys(env);
+      const wavespeedKeys = getWavespeedApiKeys(env);
       return jsonResponse({
         ok: true,
         btTunnel: true,
@@ -106,6 +110,15 @@ export default {
           groq: Boolean(env.GROQ_API_KEY || env.GROQ_API_KEYS),
           nvidia: nvidiaKeys.length > 0,
           nvidiaKeyCount: nvidiaKeys.length,
+          pollinations: pollinationsKeys.length > 0,
+          pollinationsKeyCount: pollinationsKeys.length,
+          deapi: deapiKeys.length > 0,
+          deapiKeyCount: deapiKeys.length,
+          siliconflow: siliconflowKeys.length > 0,
+          siliconflowKeyCount: siliconflowKeys.length,
+          wavespeed: wavespeedKeys.length > 0,
+          wavespeedKeyCount: wavespeedKeys.length,
+          aiHorde: true,
           gemini: geminiKeys.length > 0,
           geminiKeyCount: geminiKeys.length,
           portraitsR2: Boolean(env.PORTRAITS_BUCKET),
@@ -12731,16 +12744,28 @@ async function handleStudioTtsSynthesize(request, env) {
 
 let studioNvidiaKeyCursor = 0;
 
-function getNvidiaApiKeys(env) {
+function parseSecretKeys(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  const seen = new Set();
   const keys = [];
-  if (env && typeof env.NVIDIA_API_KEY === "string" && env.NVIDIA_API_KEY.trim()) {
-    keys.push(env.NVIDIA_API_KEY.trim());
+  for (const part of raw.split(/[\s,]+/)) {
+    const trimmed = part.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      keys.push(trimmed);
+    }
   }
-  if (env && typeof env.NVIDIA_API_KEYS === "string" && env.NVIDIA_API_KEYS.trim()) {
-    for (const part of env.NVIDIA_API_KEYS.split(",")) {
-      const trimmed = part.trim();
-      if (trimmed && !keys.includes(trimmed)) {
-        keys.push(trimmed);
+  return keys;
+}
+
+function getNvidiaApiKeys(env) {
+  const seen = new Set();
+  const keys = [];
+  for (const source of [env && env.NVIDIA_API_KEY, env && env.NVIDIA_API_KEYS]) {
+    for (const k of parseSecretKeys(source)) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
       }
     }
   }
@@ -13518,123 +13543,258 @@ async function handleStudio3dGenerate(request, env) {
   );
 }
 
-/* ---------------- Stateless Dual-Cloud Multi-Tier Image Studio Proxy (POST /studio/image) ---------------- */
+/* ---------------- Stateless Unified Multi-Provider Image Studio Proxy (POST /studio/image) ---------------- */
 /* Zero persistence: NEVER writes prompts, reference images, or generated images to R2, HF, KV, or Cache API. */
 
-const STUDIO_TEXT_TO_IMAGE_LADDER = [
-  {
-    id: "flux_1_schnell_cf",
-    label: "FLUX.1 Schnell (Cloudflare)",
-    provider: "workers_ai",
-    model: "@cf/black-forest-labs/flux-1-schnell",
-    defaultSteps: 4,
-    maxSteps: 8,
-  },
-  {
-    id: "flux_2_klein_cf",
-    label: "FLUX.2 Klein 4B (Cloudflare)",
-    provider: "workers_ai",
-    model: "@cf/black-forest-labs/flux-2-klein-4b",
-    defaultSteps: 8,
-    maxSteps: 20,
-  },
-  {
-    id: "flux_2_dev_cf",
-    label: "FLUX.2 Dev (Cloudflare)",
-    provider: "workers_ai",
-    model: "@cf/black-forest-labs/flux-2-dev",
-    defaultSteps: 20,
-    maxSteps: 40,
-  },
-  {
-    id: "leonardo_lucid_cf",
-    label: "Leonardo Lucid Origin (Cloudflare)",
-    provider: "workers_ai",
-    model: "@cf/leonardo/lucid-origin",
-    defaultSteps: 20,
-    maxSteps: 40,
-  },
-  {
-    id: "leonardo_phoenix_cf",
-    label: "Leonardo Phoenix 1.0 (Cloudflare)",
-    provider: "workers_ai",
-    model: "@cf/leonardo/phoenix-1.0",
-    defaultSteps: 20,
-    maxSteps: 40,
-  },
-  {
-    id: "flux_1_dev_nv",
-    label: "FLUX.1 Dev (NVIDIA)",
-    provider: "nvidia",
-    endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev",
-    defaultSteps: 20,
-    maxSteps: 50,
-    supportsSamples: false,
-    supportsCfg: true,
-  },
-  {
-    id: "sd35_large_nv",
-    label: "Stable Diffusion 3.5 Large (NVIDIA)",
-    provider: "nvidia",
-    endpoint: "https://ai.api.nvidia.com/v1/genai/stabilityai/stable-diffusion-3.5-large",
-    defaultSteps: 28,
-    maxSteps: 50,
-    supportsSamples: false,
-    supportsCfg: true,
-  },
-  {
-    id: "pollinations_flux",
-    label: "Pollinations FLUX",
-    provider: "pollinations",
-    defaultSteps: 4,
-    maxSteps: 8,
-  },
-  {
-    id: "ai_horde_flux",
-    label: "AI Horde FLUX / SDXL",
-    provider: "ai_horde",
-    defaultSteps: 20,
-    maxSteps: 40,
-  },
-];
+const studioImageProviderKeyCursors = Object.create(null);
 
-const STUDIO_IMAGE_EDIT_LADDER = [
-  {
-    id: "edit_multi_ultra",
-    label: "FLUX.2 Dev (Cloudflare)",
-    model: "@cf/black-forest-labs/flux-2-dev",
-    defaultSteps: 20,
-    maxSteps: 40,
+function getPollinationsApiKeys(env) {
+  return parseSecretKeys(env && env.POLLINATIONS_API_KEY);
+}
+
+function getDeapiApiKeys(env) {
+  return parseSecretKeys(env && env.DEAPI_API_KEY);
+}
+
+function getSiliconflowApiKeys(env) {
+  return parseSecretKeys(env && env.SILICONFLOW_API_KEY);
+}
+
+function getWavespeedApiKeys(env) {
+  return parseSecretKeys(env && env.WAVESPEED_API_KEY);
+}
+
+function getAiHordeApiKeys(env) {
+  const keys = parseSecretKeys(env && env.AI_HORDE_API_KEY);
+  return keys.length > 0 ? keys : ["0000000000"];
+}
+
+function getRotatedProviderKeys(providerId, keys) {
+  if (!Array.isArray(keys) || keys.length <= 1) return Array.isArray(keys) ? keys : [];
+  const start = (studioImageProviderKeyCursors[providerId] || 0) % keys.length;
+  studioImageProviderKeyCursors[providerId] = (start + 1) % keys.length;
+  return [...keys.slice(start), ...keys.slice(0, start)];
+}
+
+function createProviderError(message, status) {
+  const err = new Error(String(message || "Provider failed"));
+  if (Number.isFinite(Number(status)) && Number(status) > 0) {
+    err.status = Number(status);
+  }
+  return err;
+}
+
+function isKeyRotationRetryStatus(status) {
+  return status === 429 || status === 401 || status === 402 || status >= 500;
+}
+
+async function fetchWithSignalTimeout(url, init, timeoutMs, externalSignal) {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw createProviderError("Aborted", 499);
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+      redirect: "follow",
+    });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
+async function sleepWithAbort(ms, signal) {
+  if (signal && signal.aborted) {
+    throw createProviderError("Aborted", 499);
+  }
+  await new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createProviderError("Aborted", 499));
+    };
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  });
+}
+
+async function readShortErrorReason(res, fallbackLabel) {
+  const status = res.status;
+  let snippet = "";
+  try {
+    const txt = await res.text();
+    try {
+      const parsed = JSON.parse(txt);
+      snippet =
+        parsed?.error?.message ||
+        parsed?.message ||
+        parsed?.detail ||
+        (typeof parsed?.error === "string" ? parsed.error : "") ||
+        txt;
+    } catch {
+      snippet = txt;
+    }
+  } catch {}
+  const cleaned = sanitizeErrorSnippet(String(snippet || "").slice(0, 240));
+  return cleaned ? `${fallbackLabel} HTTP ${status}: ${cleaned}` : `${fallbackLabel} HTTP ${status}`;
+}
+
+const STUDIO_UNIFIED_IMAGE_MODELS = {
+  flux_1_schnell: {
+    id: "flux_1_schnell",
+    name: "FLUX.1 Schnell",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 1, default: 4, max: 8 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1-schnell" },
+      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-schnell" },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "black-forest-labs/FLUX.1-schnell" },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
+      { kind: "ai_horde", providerLabel: "AI Horde", model: "FLUX.1-schnell", hordeModels: ["FLUX.1-schnell"] },
+    ],
   },
-  {
-    id: "edit_smart_balanced",
-    label: "FLUX.2 Klein 9B (Cloudflare)",
-    model: "@cf/black-forest-labs/flux-2-klein-9b",
-    defaultSteps: 12,
-    maxSteps: 24,
+  flux_2_klein: {
+    id: "flux_2_klein",
+    name: "FLUX.2 Klein 4B",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: true,
+    steps: { min: 4, default: 8, max: 20 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b" },
+    ],
   },
-  {
-    id: "edit_fast",
-    label: "FLUX.2 Klein 4B (Cloudflare)",
-    model: "@cf/black-forest-labs/flux-2-klein-4b",
-    defaultSteps: 8,
-    maxSteps: 20,
+  flux_2_dev: {
+    id: "flux_2_dev",
+    name: "FLUX.2 Dev",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 40 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
+    ],
   },
-];
+  flux_1_dev: {
+    id: "flux_1_dev",
+    name: "FLUX.1 Dev",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 50 },
+    providers: [
+      {
+        kind: "nvidia",
+        providerLabel: "NVIDIA NIM",
+        model: "black-forest-labs/flux.1-dev",
+        endpoint: "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-dev",
+        supportsSamples: false,
+        supportsCfg: true,
+        supportsNegativePrompt: false,
+      },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
+    ],
+  },
+  sd35_large: {
+    id: "sd35_large",
+    name: "Stable Diffusion 3.5 Large",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 28, max: 50 },
+    providers: [
+      {
+        kind: "nvidia",
+        providerLabel: "NVIDIA NIM",
+        model: "stabilityai/stable-diffusion-3.5-large",
+        endpoint: "https://ai.api.nvidia.com/v1/genai/stabilityai/stable-diffusion-3.5-large",
+        supportsSamples: false,
+        supportsCfg: true,
+        supportsNegativePrompt: true,
+      },
+    ],
+  },
+  leonardo_lucid: {
+    id: "leonardo_lucid",
+    name: "Leonardo Lucid Origin",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 40 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin" },
+    ],
+  },
+  leonardo_phoenix: {
+    id: "leonardo_phoenix",
+    name: "Leonardo Phoenix 1.0",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 40 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0" },
+    ],
+  },
+  sdxl_horde: {
+    id: "sdxl_horde",
+    name: "SDXL Community",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 20, max: 35 },
+    providers: [
+      {
+        kind: "ai_horde",
+        providerLabel: "AI Horde",
+        model: "SDXL 1.0 / Deliberate",
+        hordeModels: ["SDXL 1.0", "Deliberate"],
+      },
+    ],
+  },
+};
 
 const LEGACY_TIER_ALIAS_MAP = {
-  nextgen_ultra: "flux_2_dev_cf",
-  cinematic_pro: "flux_1_dev_nv",
-  photoreal_alt: "sd35_large_nv",
-  design_covers: "leonardo_lucid_cf",
-  creative_art: "leonardo_phoenix_cf",
-  fast_nextgen: "flux_2_klein_cf",
-  instant: "flux_1_schnell_cf",
-  ultra_realistic: "flux_2_dev_cf",
-  smart_edit: "edit_smart_balanced",
-  fast_edit: "flux_2_klein_cf",
-  fast_story: "flux_2_klein_cf",
-  story: "flux_2_klein_cf",
+  flux_1_schnell_cf: "flux_1_schnell",
+  flux_2_klein_cf: "flux_2_klein",
+  flux_2_dev_cf: "flux_2_dev",
+  leonardo_lucid_cf: "leonardo_lucid",
+  leonardo_phoenix_cf: "leonardo_phoenix",
+  flux_1_dev_nv: "flux_1_dev",
+  sd35_large_nv: "sd35_large",
+  pollinations_flux: "flux_1_schnell",
+  ai_horde_flux: "sdxl_horde",
+  nextgen_ultra: "flux_2_dev",
+  cinematic_pro: "flux_1_dev",
+  photoreal_alt: "sd35_large",
+  design_covers: "leonardo_lucid",
+  creative_art: "leonardo_phoenix",
+  fast_nextgen: "flux_2_klein",
+  instant: "flux_1_schnell",
+  ultra_realistic: "flux_2_dev",
+  edit_multi_ultra: "flux_2_dev",
+  edit_smart_balanced: "flux_2_klein",
+  edit_fast: "flux_2_klein",
+  smart_edit: "flux_2_klein",
+  fast_edit: "flux_2_klein",
+  fast_story: "flux_2_klein",
+  story: "flux_2_klein",
 };
 
 function clampAndSnapImageDimensions(rawW, rawH) {
@@ -13690,19 +13850,19 @@ async function normalizeWorkersAiImageOutput(aiResult) {
     return decodeBase64ToBytes(aiResult.images[0]);
   }
   if (aiResult instanceof Uint8Array) {
-    return aiResult.byteLength > 64 ? aiResult : null;
+    return aiResult.byteLength > 512 ? aiResult : null;
   }
   if (aiResult instanceof ArrayBuffer) {
-    return aiResult.byteLength > 64 ? new Uint8Array(aiResult) : null;
+    return aiResult.byteLength > 512 ? new Uint8Array(aiResult) : null;
   }
   if (typeof ReadableStream !== "undefined" && aiResult instanceof ReadableStream) {
     const resp = new Response(aiResult);
     const buf = await resp.arrayBuffer();
-    return buf.byteLength > 64 ? new Uint8Array(buf) : null;
+    return buf.byteLength > 512 ? new Uint8Array(buf) : null;
   }
   if (aiResult && typeof aiResult.arrayBuffer === "function") {
     const buf = await aiResult.arrayBuffer();
-    return buf.byteLength > 64 ? new Uint8Array(buf) : null;
+    return buf.byteLength > 512 ? new Uint8Array(buf) : null;
   }
   return null;
 }
@@ -13723,103 +13883,25 @@ function detectImageMimeFromBytes(bytes) {
   return "image/png";
 }
 
-async function callNvidiaImageEndpoint(
-  env,
-  endpointUrl,
-  { prompt, width, height, steps, cfgScale, seed, includeSamples },
-) {
-  const nvidiaKeys = getNvidiaApiKeys(env);
-  if (nvidiaKeys.length === 0) {
-    throw new Error("NVIDIA_API_KEY not configured");
-  }
-
-  const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
-  studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
-
-  const cleanPrompt = String(prompt || "").slice(0, 2000);
-  const payload = {
-    prompt: cleanPrompt,
-    width,
-    height,
-    steps,
-    seed: Number.isFinite(seed) && seed >= 0 ? Math.floor(seed) : 0,
-  };
-  if (includeSamples) {
-    payload.samples = 1;
-  }
-  if (Number.isFinite(cfgScale)) {
-    payload.cfg_scale = Math.max(1.1, Math.min(20, Number(cfgScale)));
-  }
-
-  let lastReason = "NVIDIA upstream returned no image";
-  for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
-    const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
-    try {
-      const res = await fetchWithHeaderTimeout(
-        endpointUrl,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
-          },
-          body: JSON.stringify(payload),
-        },
-        22000,
-      );
-
-      if (res.ok) {
-        const data = await res.json();
-        const artifact = data?.artifacts?.[0] || data?.data?.[0] || data;
-        const b64 = artifact?.base64 || artifact?.b64_json || data?.image || "";
-        if (typeof b64 === "string" && b64.length > 64) {
-          const bytes = decodeBase64ToBytes(b64);
-          const resolvedSeed =
-            artifact?.seed !== undefined && artifact?.seed !== null
-              ? Number(artifact.seed)
-              : payload.seed;
-          return { bytes, seed: resolvedSeed };
-        }
-        lastReason = "NVIDIA returned empty image payload";
-      } else {
-        const status = res.status;
-        lastReason = `NVIDIA HTTP ${status}`;
-        try {
-          await res.body?.cancel();
-        } catch {}
-        if (status === 429 || status >= 500) {
-          continue;
-        }
-        break;
-      }
-    } catch (err) {
-      lastReason = String((err && err.message) || err);
-      continue;
-    }
-  }
-
-  throw new Error(lastReason);
-}
-
 async function callWorkersAiImageModel(
   env,
   modelName,
   { prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List },
 ) {
   if (!env || !env.AI || typeof env.AI.run !== "function") {
-    throw new Error("Workers AI binding unavailable");
+    throw createProviderError("Workers AI binding unavailable", 503);
   }
 
-  // Workers AI dimensions snap cleanly to 64px multiples within 512..1536
   const cfW = Math.max(512, Math.min(1536, Math.round(width / 64) * 64));
   const cfH = Math.max(512, Math.min(1536, Math.round(height / 64) * 64));
   const cleanPrompt = String(prompt || "").slice(0, 2000);
   const safeGuidance = Math.max(1.1, Math.min(15, Number(guidance) || 3.5));
+  const refs = Array.isArray(referenceBase64List) ? referenceBase64List.slice(0, 4) : [];
 
   const tryPayloads = [];
 
   if (modelName === "@cf/black-forest-labs/flux-1-schnell") {
+    // STRICT: flux-1-schnell accepts ONLY prompt & num_steps (1..8)
     const schnellSteps = Math.max(1, Math.min(8, Math.round(Number(steps) || 4)));
     tryPayloads.push({
       prompt: cleanPrompt,
@@ -13829,7 +13911,7 @@ async function callWorkersAiImageModel(
     modelName === "@cf/leonardo/lucid-origin" ||
     modelName === "@cf/leonardo/phoenix-1.0"
   ) {
-    const leoSteps = Math.max(1, Math.min(40, Math.round(Number(steps) || 20)));
+    const leoSteps = Math.max(10, Math.min(40, Math.round(Number(steps) || 20)));
     const fullLeo = {
       prompt: cleanPrompt,
       width: cfW,
@@ -13849,35 +13931,48 @@ async function callWorkersAiImageModel(
       num_steps: leoSteps,
     });
   } else if (modelName.startsWith("@cf/black-forest-labs/flux-2-")) {
-    const flux2Steps = Math.max(1, Math.min(40, Math.round(Number(steps) || 8)));
+    const flux2Steps = Math.max(4, Math.min(40, Math.round(Number(steps) || 8)));
     const fullFlux2 = {
       prompt: cleanPrompt,
       width: cfW,
       height: cfH,
       steps: flux2Steps,
+      guidance: safeGuidance,
     };
     if (Number.isFinite(seed) && seed > 0) {
       fullFlux2.seed = Math.floor(seed);
     }
-    if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
-      fullFlux2.image_b64 = referenceBase64List[0];
-      if (referenceBase64List.length > 1) {
-        fullFlux2.images = referenceBase64List;
+    if (refs.length > 0) {
+      fullFlux2.image_b64 = refs[0];
+      fullFlux2.images = refs;
+      for (let i = 0; i < refs.length; i++) {
+        fullFlux2[`input_image_${i}`] = refs[i];
       }
     }
     tryPayloads.push(fullFlux2);
-    const minimalFlux2 = {
+
+    const compatFlux2 = {
       prompt: cleanPrompt,
+      width: cfW,
+      height: cfH,
       steps: flux2Steps,
     };
-    if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
-      minimalFlux2.image_b64 = referenceBase64List[0];
+    if (refs.length > 0) {
+      compatFlux2.image_b64 = refs[0];
+      if (refs.length > 1) {
+        compatFlux2.images = refs;
+      }
+    }
+    tryPayloads.push(compatFlux2);
+
+    const minimalFlux2 = {
+      prompt: cleanPrompt,
+      steps: Math.min(20, flux2Steps),
+    };
+    if (refs.length > 0) {
+      minimalFlux2.image_b64 = refs[0];
     }
     tryPayloads.push(minimalFlux2);
-    tryPayloads.push({
-      prompt: cleanPrompt,
-      num_steps: Math.min(8, flux2Steps),
-    });
   } else {
     const genericSteps = Math.max(1, Math.min(40, Math.round(Number(steps) || 20)));
     const fullGeneric = {
@@ -13902,191 +13997,659 @@ async function callWorkersAiImageModel(
     try {
       const aiResult = await env.AI.run(modelName, aiPayload);
       const bytes = await normalizeWorkersAiImageOutput(aiResult);
-      if (bytes && bytes.byteLength > 100) {
+      if (bytes && bytes.byteLength > 512) {
         return {
           bytes,
           seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
         };
       }
-      lastErr = new Error(`${modelName} returned empty output`);
+      lastErr = createProviderError(`${modelName} returned empty output`, 502);
     } catch (err) {
-      lastErr = err;
+      const msg = String((err && err.message) || err);
+      const inferredStatus =
+        /429|quota|neuron|limit/i.test(msg) ? 429 : /400|invalid|schema/i.test(msg) ? 400 : 502;
+      lastErr = createProviderError(msg, inferredStatus);
     }
   }
-  throw lastErr || new Error(`${modelName} failed`);
+  throw lastErr || createProviderError(`${modelName} failed`, 502);
 }
 
-async function callPollinationsImage({ prompt, width, height, seed, referenceImageUrl }) {
+async function callNvidiaImageEndpoint(
+  env,
+  endpointUrl,
+  { prompt, negativePrompt, width, height, steps, cfgScale, seed, includeSamples, supportsNegativePrompt, signal },
+) {
+  const keys = getRotatedProviderKeys("nvidia_img", getNvidiaApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("NVIDIA_API_KEY not configured", 503);
+  }
+
+  const cleanPrompt = String(prompt || "").slice(0, 2000);
+  const payload = {
+    prompt: cleanPrompt,
+    width,
+    height,
+    steps,
+    seed: Number.isFinite(seed) && seed >= 0 ? Math.floor(seed) : 0,
+  };
+  if (supportsNegativePrompt && negativePrompt) {
+    payload.negative_prompt = String(negativePrompt).slice(0, 500);
+  }
+  if (includeSamples) {
+    payload.samples = 1;
+  }
+  if (Number.isFinite(cfgScale)) {
+    payload.cfg_scale = Math.max(1.1, Math.min(20, Number(cfgScale)));
+  }
+
+  let lastReason = "NVIDIA upstream returned no image";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        endpointUrl,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        24000,
+        signal,
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        const artifact = data?.artifacts?.[0] || data?.data?.[0] || data;
+        const b64 = artifact?.base64 || artifact?.b64_json || data?.image || "";
+        if (typeof b64 === "string" && b64.length > 64) {
+          const bytes = decodeBase64ToBytes(b64);
+          if (bytes && bytes.byteLength > 512) {
+            const resolvedSeed =
+              artifact?.seed !== undefined && artifact?.seed !== null
+                ? Number(artifact.seed)
+                : payload.seed;
+            return { bytes, seed: resolvedSeed };
+          }
+        }
+        lastReason = "NVIDIA returned empty image payload";
+        lastStatus = 502;
+      } else {
+        lastStatus = res.status;
+        lastReason = await readShortErrorReason(res, "NVIDIA NIM");
+        if (isKeyRotationRetryStatus(lastStatus)) {
+          continue;
+        }
+        break;
+      }
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
+  }
+
+  throw createProviderError(lastReason, lastStatus);
+}
+
+async function callPollinationsImage(
+  env,
+  { prompt, width, height, seed, model, signal },
+) {
+  const keys = getRotatedProviderKeys("pollinations", getPollinationsApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("POLLINATIONS_API_KEY not configured", 503);
+  }
+
   const cleanPrompt = String(prompt || "").slice(0, 1200);
   const w = Math.max(512, Math.min(1280, Math.round(width / 16) * 16));
   const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
-  const resolvedSeed = Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : Math.floor(Math.random() * 2147483647) + 1;
+  const resolvedSeed =
+    Number.isFinite(seed) && seed > 0
+      ? Math.floor(seed)
+      : Math.floor(Math.random() * 2147483647) + 1;
+  const targetModel = String(model || "black-forest-labs/flux.1-schnell");
+  const url = `https://gen.pollinations.ai/image/${encodeURIComponent(cleanPrompt)}?model=${encodeURIComponent(targetModel)}&width=${w}&height=${h}&seed=${resolvedSeed}&nologo=true`;
 
-  let url = `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=${w}&height=${h}&seed=${resolvedSeed}&model=flux&nologo=true&enhance=false`;
-  if (referenceImageUrl && isSafePublicHttpsUrl(referenceImageUrl)) {
-    url += `&image=${encodeURIComponent(referenceImageUrl)}`;
+  let lastReason = "Pollinations request failed";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        url,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: "image/*",
+            "User-Agent": UA,
+          },
+        },
+        22000,
+        signal,
+      );
+      if (!res.ok) {
+        lastStatus = res.status;
+        lastReason = await readShortErrorReason(res, "Pollinations.ai");
+        if (isKeyRotationRetryStatus(lastStatus)) continue;
+        break;
+      }
+      const ct = (res.headers.get("Content-Type") || "").toLowerCase();
+      if (!ct.startsWith("image/")) {
+        lastStatus = 502;
+        lastReason = `Pollinations returned non-image (${ct || "unknown"})`;
+        continue;
+      }
+      const buf = await res.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      if (bytes.byteLength <= 512) {
+        lastStatus = 502;
+        lastReason = "Pollinations returned empty image";
+        continue;
+      }
+      return { bytes, seed: resolvedSeed };
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 22000);
-  try {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "image/*",
-        "User-Agent": UA,
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      throw new Error(`Pollinations HTTP ${res.status}`);
-    }
-    const ct = (res.headers.get("Content-Type") || "").toLowerCase();
-    if (!ct.startsWith("image/")) {
-      throw new Error(`Pollinations returned non-image (${ct || "unknown"})`);
-    }
-    const buf = await res.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    if (bytes.byteLength <= 512) {
-      throw new Error("Pollinations returned tiny/empty image");
-    }
-    return { bytes, seed: resolvedSeed, modelName: "Pollinations FLUX" };
-  } finally {
-    clearTimeout(timer);
-  }
+  throw createProviderError(lastReason, lastStatus);
 }
 
-async function callAiHordeImage(env, { prompt, width, height, steps, seed }) {
-  const apiKey = (env && env.AI_HORDE_API_KEY) || "0000000000";
+async function callDeapiImage(env, { prompt, width, height, seed, model, signal }) {
+  const keys = getRotatedProviderKeys("deapi", getDeapiApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("DEAPI_API_KEY not configured", 503);
+  }
+
+  const w = Math.max(512, Math.min(1280, Math.round(width / 16) * 16));
+  const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
+  const cleanPrompt = String(prompt || "").slice(0, 1500);
+  const payload = {
+    model: String(model || "flux-1-schnell"),
+    prompt: cleanPrompt,
+    size: `${w}x${h}`,
+    response_format: "b64_json",
+  };
+
+  let lastReason = "deAPI request failed";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        "https://oai.deapi.ai/v1/images/generations",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        22000,
+        signal,
+      );
+      if (!res.ok) {
+        lastStatus = res.status;
+        lastReason = await readShortErrorReason(res, "deAPI");
+        if (isKeyRotationRetryStatus(lastStatus)) continue;
+        break;
+      }
+      const data = await res.json();
+      const item = data?.data?.[0] || data;
+      const b64 = item?.b64_json || item?.base64 || "";
+      if (typeof b64 === "string" && b64.length > 64) {
+        const bytes = decodeBase64ToBytes(b64.replace(/^data:[^;]+;base64,/, ""));
+        if (bytes && bytes.byteLength > 512) {
+          return { bytes, seed: seed || 0 };
+        }
+      }
+      const imgUrl = typeof item?.url === "string" ? item.url.trim() : "";
+      if (imgUrl && isSafePublicHttpsUrl(imgUrl)) {
+        const imgRes = await fetchWithSignalTimeout(imgUrl, { method: "GET" }, 15000, signal);
+        if (imgRes.ok) {
+          const bytes = new Uint8Array(await imgRes.arrayBuffer());
+          if (bytes.byteLength > 512) {
+            return { bytes, seed: seed || 0 };
+          }
+        }
+      }
+      lastStatus = 502;
+      lastReason = "deAPI returned empty image payload";
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
+  }
+
+  throw createProviderError(lastReason, lastStatus);
+}
+
+async function callSiliconflowImage(env, { prompt, width, height, steps, seed, model, signal }) {
+  const keys = getRotatedProviderKeys("siliconflow", getSiliconflowApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("SILICONFLOW_API_KEY not configured", 503);
+  }
+
+  const w = Math.max(512, Math.min(1280, Math.round(width / 16) * 16));
+  const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
+  const cleanPrompt = String(prompt || "").slice(0, 1500);
+  const safeSteps = Math.max(1, Math.min(20, Math.round(Number(steps) || 8)));
+  const payload = {
+    model: String(model || "black-forest-labs/FLUX.1-schnell"),
+    prompt: cleanPrompt,
+    image_size: `${w}x${h}`,
+    num_inference_steps: safeSteps,
+    ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+  };
+
+  let lastReason = "SiliconFlow request failed";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        "https://api.siliconflow.com/v1/images/generations",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        22000,
+        signal,
+      );
+      if (!res.ok) {
+        lastStatus = res.status;
+        lastReason = await readShortErrorReason(res, "SiliconFlow");
+        if (isKeyRotationRetryStatus(lastStatus)) continue;
+        break;
+      }
+      const data = await res.json();
+      const item = data?.images?.[0] || data?.data?.[0] || data;
+      const b64 = item?.b64_json || item?.base64 || "";
+      if (typeof b64 === "string" && b64.length > 64) {
+        const bytes = decodeBase64ToBytes(b64.replace(/^data:[^;]+;base64,/, ""));
+        if (bytes && bytes.byteLength > 512) {
+          return { bytes, seed: Number(data?.seed) || seed || 0 };
+        }
+      }
+      const imgUrl = typeof item?.url === "string" ? item.url.trim() : "";
+      if (imgUrl && isSafePublicHttpsUrl(imgUrl)) {
+        const imgRes = await fetchWithSignalTimeout(imgUrl, { method: "GET" }, 15000, signal);
+        if (imgRes.ok) {
+          const bytes = new Uint8Array(await imgRes.arrayBuffer());
+          if (bytes.byteLength > 512) {
+            return { bytes, seed: Number(data?.seed) || seed || 0 };
+          }
+        }
+      }
+      lastStatus = 502;
+      lastReason = "SiliconFlow returned empty image payload";
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
+  }
+
+  throw createProviderError(lastReason, lastStatus);
+}
+
+async function callWavespeedImage(env, { prompt, width, height, steps, seed, signal }) {
+  const keys = getRotatedProviderKeys("wavespeed", getWavespeedApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("WAVESPEED_API_KEY not configured", 503);
+  }
+
+  const w = Math.max(512, Math.min(1280, Math.round(width / 16) * 16));
+  const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
+  const cleanPrompt = String(prompt || "").slice(0, 1500);
+  const safeSteps = Math.max(1, Math.min(8, Math.round(Number(steps) || 4)));
+
+  let lastReason = "WaveSpeedAI request failed";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const submitRes = await fetchWithSignalTimeout(
+        "https://api.wavespeed.ai/api/v3/wavespeed-ai/flux-schnell",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            prompt: cleanPrompt,
+            size: `${w}*${h}`,
+            num_inference_steps: safeSteps,
+            ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+          }),
+        },
+        12000,
+        signal,
+      );
+      if (!submitRes.ok) {
+        lastStatus = submitRes.status;
+        lastReason = await readShortErrorReason(submitRes, "WaveSpeedAI");
+        if (isKeyRotationRetryStatus(lastStatus)) continue;
+        break;
+      }
+
+      const submitJson = await submitRes.json();
+      let outputs = submitJson?.data?.outputs || submitJson?.outputs || [];
+      const pollUrl = String(submitJson?.data?.urls?.get || submitJson?.urls?.get || "").trim();
+
+      if ((!Array.isArray(outputs) || outputs.length === 0) && pollUrl) {
+        if (!isSafePublicHttpsUrl(pollUrl)) {
+          lastStatus = 502;
+          lastReason = "WaveSpeedAI returned unsafe poll URL";
+          continue;
+        }
+        const deadline = Date.now() + 20000;
+        while (Date.now() < deadline) {
+          await sleepWithAbort(1200, signal);
+          const pollRes = await fetchWithSignalTimeout(
+            pollUrl,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                Accept: "application/json",
+              },
+            },
+            6000,
+            signal,
+          );
+          if (!pollRes.ok) continue;
+          const pollJson = await pollRes.json();
+          const st = String(pollJson?.data?.status || pollJson?.status || "").toLowerCase();
+          const pollOutputs = pollJson?.data?.outputs || pollJson?.outputs || [];
+          if (st === "failed" || st === "error") {
+            throw createProviderError(
+              pollJson?.data?.error || pollJson?.error || "WaveSpeedAI task failed",
+              502,
+            );
+          }
+          if (Array.isArray(pollOutputs) && pollOutputs.length > 0) {
+            outputs = pollOutputs;
+            break;
+          }
+        }
+      }
+
+      const outUrl = Array.isArray(outputs) && typeof outputs[0] === "string" ? outputs[0].trim() : "";
+      if (!outUrl || !isSafePublicHttpsUrl(outUrl)) {
+        lastStatus = 504;
+        lastReason = "WaveSpeedAI timed out or returned no output URL";
+        continue;
+      }
+
+      const imgRes = await fetchWithSignalTimeout(outUrl, { method: "GET" }, 12000, signal);
+      if (!imgRes.ok) {
+        lastStatus = imgRes.status;
+        lastReason = `WaveSpeedAI image download HTTP ${imgRes.status}`;
+        continue;
+      }
+      const bytes = new Uint8Array(await imgRes.arrayBuffer());
+      if (bytes.byteLength <= 512) {
+        lastStatus = 502;
+        lastReason = "WaveSpeedAI returned empty image";
+        continue;
+      }
+      return { bytes, seed: seed || 0 };
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
+  }
+
+  throw createProviderError(lastReason, lastStatus);
+}
+
+async function callAiHordeImage(
+  env,
+  { prompt, negativePrompt, width, height, steps, guidance, seed, hordeModels, signal },
+) {
+  const keys = getRotatedProviderKeys("ai_horde", getAiHordeApiKeys(env));
+  const apiKey = keys[0] || "0000000000";
   const hordeHeaders = {
     apikey: apiKey,
-    "Client-Agent": "NL-Studio:1.0:noureddinelmobaraki.pages.dev",
+    "Client-Agent": "NL-Studio:2.0:noureddinelmobaraki.pages.dev",
     "Content-Type": "application/json",
     Accept: "application/json",
   };
 
-  // Snap to multiples of 64, capped at 768x768 for fast anonymous queue priority
   let hw = Math.max(512, Math.min(768, Math.round((Number(width) || 512) / 64) * 64));
   let hh = Math.max(512, Math.min(768, Math.round((Number(height) || 512) / 64) * 64));
   if (hw * hh > 768 * 768) {
     hw = 512;
     hh = 512;
   }
-  const safeSteps = Math.max(10, Math.min(30, Math.round(Number(steps) || 20)));
+  const safeSteps = Math.max(4, Math.min(35, Math.round(Number(steps) || 20)));
+  const safeCfg = Math.max(1.5, Math.min(15, Number(guidance) || 7));
+  const combinedPrompt = negativePrompt
+    ? `${String(prompt || "").slice(0, 1000)} ### ${String(negativePrompt).slice(0, 300)}`
+    : String(prompt || "").slice(0, 1200);
+  const models =
+    Array.isArray(hordeModels) && hordeModels.length > 0
+      ? hordeModels
+      : ["SDXL 1.0", "Deliberate"];
 
-  const submitCtrl = new AbortController();
-  const submitTimer = setTimeout(() => submitCtrl.abort(), 10000);
-  let jobId = "";
-  try {
-    const submitRes = await fetch("https://stablehorde.net/api/v2/generate/async", {
+  const submitRes = await fetchWithSignalTimeout(
+    "https://stablehorde.net/api/v2/generate/async",
+    {
       method: "POST",
       headers: hordeHeaders,
       body: JSON.stringify({
-        prompt: String(prompt || "").slice(0, 1200),
+        prompt: combinedPrompt,
         params: {
           width: hw,
           height: hh,
           steps: safeSteps,
           n: 1,
           sampler_name: "k_euler_a",
-          cfg_scale: 7,
+          cfg_scale: safeCfg,
           ...(Number.isFinite(seed) && seed > 0 ? { seed: String(Math.floor(seed)) } : {}),
         },
         nsfw: false,
         censor_nsfw: true,
         r2: true,
-        models: ["FLUX.1-schnell", "SDXL 1.0", "Deliberate"],
+        models,
       }),
-      signal: submitCtrl.signal,
-    });
-    if (!submitRes.ok) {
-      throw new Error(`AI Horde submit HTTP ${submitRes.status}`);
-    }
-    const submitJson = await submitRes.json();
-    jobId = String(submitJson?.id || "").trim();
-    if (!jobId) {
-      throw new Error("AI Horde did not return a job ID");
-    }
-  } finally {
-    clearTimeout(submitTimer);
+    },
+    10000,
+    signal,
+  );
+  if (!submitRes.ok) {
+    throw createProviderError(await readShortErrorReason(submitRes, "AI Horde"), submitRes.status);
+  }
+  const submitJson = await submitRes.json();
+  const jobId = String(submitJson?.id || "").trim();
+  if (!jobId) {
+    throw createProviderError("AI Horde did not return a job ID", 502);
   }
 
   const deadline = Date.now() + 24000;
   let isDone = false;
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const checkCtrl = new AbortController();
-    const checkTimer = setTimeout(() => checkCtrl.abort(), 5000);
-    try {
-      const checkRes = await fetch(`https://stablehorde.net/api/v2/generate/check/${encodeURIComponent(jobId)}`, {
+    await sleepWithAbort(2000, signal);
+    const checkRes = await fetchWithSignalTimeout(
+      `https://stablehorde.net/api/v2/generate/check/${encodeURIComponent(jobId)}`,
+      {
         method: "GET",
         headers: { "Client-Agent": hordeHeaders["Client-Agent"], Accept: "application/json" },
-        signal: checkCtrl.signal,
-      });
-      if (checkRes.ok) {
-        const checkJson = await checkRes.json();
-        if (checkJson?.faulted) {
-          throw new Error("AI Horde job faulted");
-        }
-        if (checkJson?.done === true) {
-          isDone = true;
-          break;
-        }
+      },
+      5000,
+      signal,
+    );
+    if (checkRes.ok) {
+      const checkJson = await checkRes.json();
+      if (checkJson?.faulted) {
+        throw createProviderError("AI Horde job faulted", 502);
       }
-    } finally {
-      clearTimeout(checkTimer);
+      if (checkJson?.done === true) {
+        isDone = true;
+        break;
+      }
     }
   }
 
   if (!isDone) {
-    throw new Error("AI Horde queue timeout (24s)");
+    throw createProviderError("AI Horde queue timeout (24s)", 504);
   }
 
-  const statusCtrl = new AbortController();
-  const statusTimer = setTimeout(() => statusCtrl.abort(), 10000);
-  try {
-    const statusRes = await fetch(`https://stablehorde.net/api/v2/generate/status/${encodeURIComponent(jobId)}`, {
+  const statusRes = await fetchWithSignalTimeout(
+    `https://stablehorde.net/api/v2/generate/status/${encodeURIComponent(jobId)}`,
+    {
       method: "GET",
       headers: { "Client-Agent": hordeHeaders["Client-Agent"], Accept: "application/json" },
-      signal: statusCtrl.signal,
-    });
-    if (!statusRes.ok) {
-      throw new Error(`AI Horde status HTTP ${statusRes.status}`);
-    }
-    const statusJson = await statusRes.json();
-    const gen = statusJson?.generations?.[0];
-    const imgField = String(gen?.img || "").trim();
-    if (!imgField) {
-      throw new Error("AI Horde returned no image data");
-    }
-
-    let bytes = null;
-    if (imgField.startsWith("https://")) {
-      if (!isSafePublicHttpsUrl(imgField)) {
-        throw new Error("AI Horde returned unsafe image URL");
-      }
-      const imgRes = await fetch(imgField, { method: "GET" });
-      if (!imgRes.ok) {
-        throw new Error(`AI Horde image download HTTP ${imgRes.status}`);
-      }
-      bytes = new Uint8Array(await imgRes.arrayBuffer());
-    } else {
-      bytes = decodeBase64ToBytes(imgField.replace(/^data:[^;]+;base64,/, ""));
-    }
-
-    if (!bytes || bytes.byteLength <= 512) {
-      throw new Error("AI Horde image payload empty");
-    }
-    const usedModel = gen?.model ? `AI Horde (${gen.model})` : "AI Horde FLUX / SDXL";
-    const outSeed = Number(gen?.seed);
-    return {
-      bytes,
-      seed: Number.isFinite(outSeed) && outSeed > 0 ? Math.floor(outSeed) : (seed || 0),
-      modelName: usedModel,
-    };
-  } finally {
-    clearTimeout(statusTimer);
+    },
+    10000,
+    signal,
+  );
+  if (!statusRes.ok) {
+    throw createProviderError(`AI Horde status HTTP ${statusRes.status}`, statusRes.status);
   }
+  const statusJson = await statusRes.json();
+  const gen = statusJson?.generations?.[0];
+  const imgField = String(gen?.img || "").trim();
+  if (!imgField) {
+    throw createProviderError("AI Horde returned no image data", 502);
+  }
+
+  let bytes = null;
+  if (imgField.startsWith("https://")) {
+    if (!isSafePublicHttpsUrl(imgField)) {
+      throw createProviderError("AI Horde returned unsafe image URL", 502);
+    }
+    const imgRes = await fetchWithSignalTimeout(imgField, { method: "GET" }, 12000, signal);
+    if (!imgRes.ok) {
+      throw createProviderError(`AI Horde image download HTTP ${imgRes.status}`, imgRes.status);
+    }
+    bytes = new Uint8Array(await imgRes.arrayBuffer());
+  } else {
+    bytes = decodeBase64ToBytes(imgField.replace(/^data:[^;]+;base64,/, ""));
+  }
+
+  if (!bytes || bytes.byteLength <= 512) {
+    throw createProviderError("AI Horde image payload empty", 502);
+  }
+  const outSeed = Number(gen?.seed);
+  return {
+    bytes,
+    seed: Number.isFinite(outSeed) && outSeed > 0 ? Math.floor(outSeed) : seed || 0,
+    modelName: gen?.model ? String(gen.model) : undefined,
+  };
+}
+
+/**
+ * Races up to 3 provider adapters in parallel with individual AbortControllers.
+ * Immediately aborts losing siblings the instant ANY adapter returns valid image bytes (> 512B).
+ * Failed adapters never interrupt in-flight siblings; their diagnostics are collected cleanly.
+ */
+async function raceProviderWave(tasks, timeoutMs = 26000) {
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    return { winner: null, attempts: [] };
+  }
+
+  return new Promise((resolve) => {
+    const controllers = tasks.map(() => new AbortController());
+    const timers = [];
+    const attempts = [];
+    let settled = 0;
+    let resolved = false;
+
+    const abortSiblings = (winnerIdx) => {
+      for (let i = 0; i < controllers.length; i++) {
+        if (timers[i]) clearTimeout(timers[i]);
+        if (i !== winnerIdx) {
+          try {
+            controllers[i].abort();
+          } catch {}
+        }
+      }
+    };
+
+    tasks.forEach((task, idx) => {
+      const taskStarted = Date.now();
+      const ctrl = controllers[idx];
+      timers[idx] = setTimeout(() => {
+        try {
+          ctrl.abort();
+        } catch {}
+      }, timeoutMs);
+
+      Promise.resolve()
+        .then(() => task.run(ctrl.signal))
+        .then((res) => {
+          clearTimeout(timers[idx]);
+          if (resolved) return;
+          if (res && res.bytes && res.bytes.byteLength > 512) {
+            resolved = true;
+            abortSiblings(idx);
+            resolve({
+              winner: {
+                bytes: res.bytes,
+                seed: res.seed,
+                provider: task.provider,
+                model: res.modelName || task.model,
+                elapsedMs: Math.max(1, Date.now() - taskStarted),
+              },
+              attempts,
+            });
+            return;
+          }
+          attempts.push({
+            provider: task.provider,
+            model: task.model,
+            status: 502,
+            reason: "Returned empty image payload",
+            elapsedMs: Math.max(1, Date.now() - taskStarted),
+          });
+          settled += 1;
+          if (settled === tasks.length && !resolved) {
+            resolved = true;
+            resolve({ winner: null, attempts });
+          }
+        })
+        .catch((err) => {
+          clearTimeout(timers[idx]);
+          if (resolved) return;
+          const isTimeout = ctrl.signal.aborted && (!err?.status || err.status === 499);
+          attempts.push({
+            provider: task.provider,
+            model: task.model,
+            status: isTimeout ? 504 : err?.status || 502,
+            reason: isTimeout
+              ? `Timed out after ${Math.round(timeoutMs / 1000)}s`
+              : sanitizeErrorSnippet(String((err && err.message) || err)) || "Provider failed",
+            elapsedMs: Math.max(1, Date.now() - taskStarted),
+          });
+          settled += 1;
+          if (settled === tasks.length && !resolved) {
+            resolved = true;
+            resolve({ winner: null, attempts });
+          }
+        });
+    });
+  });
 }
 
 async function enhanceImagePromptFastGroq(env, rawPrompt) {
@@ -14151,7 +14714,7 @@ async function enhanceImagePromptFastGroq(env, rawPrompt) {
 
 function buildStudioImageSuccessResponse(
   bytes,
-  { tierId, modelName, seed, startedAt, enhancedPrompt },
+  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt },
 ) {
   const mimeType = detectImageMimeFromBytes(bytes);
   const elapsedMs = Math.max(1, Date.now() - startedAt);
@@ -14160,8 +14723,9 @@ function buildStudioImageSuccessResponse(
     "Content-Type": mimeType,
     "Content-Length": String(bytes.byteLength),
     "Cache-Control": "no-store",
-    "X-Studio-Image-Tier": String(tierId || "flux_1_schnell_cf"),
-    "X-Studio-Image-Model": String(modelName || tierId || "FLUX.1 Schnell (Cloudflare)"),
+    "X-Studio-Image-Tier": String(tierId || "flux_1_schnell"),
+    "X-Studio-Image-Model": String(modelName || tierId || "FLUX.1 Schnell"),
+    "X-Studio-Image-Provider": String(providerName || "Cloudflare Workers AI"),
     "X-Studio-Image-Elapsed-Ms": String(elapsedMs),
     "X-Image-Seed": String(seed || 0),
   };
@@ -14171,15 +14735,33 @@ function buildStudioImageSuccessResponse(
   return new Response(bytes, { status: 200, headers });
 }
 
+function isImageProviderConfigured(env, providerSpec) {
+  switch (providerSpec.kind) {
+    case "workers_ai":
+      return Boolean(env && env.AI && typeof env.AI.run === "function");
+    case "nvidia":
+      return getNvidiaApiKeys(env).length > 0;
+    case "pollinations":
+      return getPollinationsApiKeys(env).length > 0;
+    case "deapi":
+      return getDeapiApiKeys(env).length > 0;
+    case "siliconflow":
+      return getSiliconflowApiKeys(env).length > 0;
+    case "wavespeed":
+      return getWavespeedApiKeys(env).length > 0;
+    case "ai_horde":
+      return true;
+    default:
+      return false;
+  }
+}
+
 async function handleStudioImageGenerate(request, env) {
   const startedAt = Date.now();
-  const hasWorkersAi = Boolean(env && env.AI && typeof env.AI.run === "function");
-  const hasNvidia = getNvidiaApiKeys(env).length > 0;
-
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
   let rawPrompt = "";
   let rawNegativePrompt = "";
-  let requestedTier = "flux_1_schnell_cf";
+  let requestedTier = "flux_1_schnell";
   let rawMode = "";
   let rawWidth = 1024;
   let rawHeight = 1024;
@@ -14187,7 +14769,6 @@ async function handleStudioImageGenerate(request, env) {
   let guidance = 3.5;
   let seed = null;
   let enhancePrompt = false;
-  let referenceImageUrl = "";
   const referenceBase64List = [];
 
   if (ct.includes("multipart/form-data")) {
@@ -14199,11 +14780,10 @@ async function handleStudioImageGenerate(request, env) {
     }
     rawPrompt = String(formData.get("prompt") || "").trim();
     rawNegativePrompt = String(formData.get("negativePrompt") || "").trim();
-    requestedTier = String(formData.get("tier") || "flux_1_schnell_cf").trim();
+    requestedTier = String(formData.get("tier") || formData.get("modelId") || "flux_1_schnell").trim();
     rawMode = String(formData.get("mode") || "").trim().toLowerCase();
     rawWidth = formData.get("width");
     rawHeight = formData.get("height");
-    referenceImageUrl = String(formData.get("referenceImageUrl") || "").trim();
     if (formData.get("steps") !== null && formData.get("steps") !== "") {
       steps = Number(formData.get("steps"));
     }
@@ -14218,7 +14798,7 @@ async function handleStudioImageGenerate(request, env) {
     }
     enhancePrompt = String(formData.get("enhancePrompt") || "") === "true";
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const f = formData.get(`image_${i}`) || (i === 0 ? formData.get("image") : null);
       if (f && typeof f === "object" && typeof f.arrayBuffer === "function") {
         const buf = await f.arrayBuffer();
@@ -14238,11 +14818,10 @@ async function handleStudioImageGenerate(request, env) {
     }
     rawPrompt = String(body?.prompt || "").trim();
     rawNegativePrompt = String(body?.negativePrompt || "").trim();
-    requestedTier = String(body?.tier || "flux_1_schnell_cf").trim();
+    requestedTier = String(body?.tier || body?.modelId || "flux_1_schnell").trim();
     rawMode = String(body?.mode || "").trim().toLowerCase();
     rawWidth = body?.width;
     rawHeight = body?.height;
-    referenceImageUrl = String(body?.referenceImageUrl || "").trim();
     if (body?.steps !== undefined && body?.steps !== null) {
       steps = Number(body.steps);
     }
@@ -14257,7 +14836,7 @@ async function handleStudioImageGenerate(request, env) {
     enhancePrompt = Boolean(body?.enhancePrompt);
 
     if (Array.isArray(body?.referenceImages)) {
-      for (const ref of body.referenceImages.slice(0, 3)) {
+      for (const ref of body.referenceImages.slice(0, 4)) {
         if (typeof ref === "string" && ref.trim().length > 64) {
           referenceBase64List.push(ref.trim().replace(/^data:[^;]+;base64,/, ""));
         }
@@ -14272,12 +14851,19 @@ async function handleStudioImageGenerate(request, env) {
     return jsonResponse({ error: "prompt_too_long", maxChars: 3000 }, 413, 0);
   }
 
-  // Workers-AI-First for fast/story/instant tiers
-  if (rawMode === "story" && requestedTier !== "instant" && requestedTier !== "flux_1_schnell_cf") {
-    requestedTier = "flux_2_klein_cf";
+  if (rawMode === "story" && requestedTier !== "instant" && requestedTier !== "flux_1_schnell") {
+    requestedTier = "flux_2_klein";
   }
   if (LEGACY_TIER_ALIAS_MAP[requestedTier]) {
     requestedTier = LEGACY_TIER_ALIAS_MAP[requestedTier];
+  }
+
+  let modelSpec =
+    STUDIO_UNIFIED_IMAGE_MODELS[requestedTier] || STUDIO_UNIFIED_IMAGE_MODELS.flux_1_schnell;
+
+  const hasReferences = referenceBase64List.length > 0;
+  if (hasReferences && modelSpec.maxReferenceImages === 0) {
+    modelSpec = STUDIO_UNIFIED_IMAGE_MODELS.flux_2_dev;
   }
 
   const { width, height } = clampAndSnapImageDimensions(rawWidth, rawHeight);
@@ -14285,6 +14871,13 @@ async function handleStudioImageGenerate(request, env) {
     Number.isFinite(seed) && seed > 0
       ? Math.floor(seed)
       : Math.floor(Math.random() * 2147483647) + 1;
+
+  const safeSteps = Number.isFinite(steps)
+    ? Math.max(modelSpec.steps.min, Math.min(modelSpec.steps.max, Math.round(steps)))
+    : modelSpec.steps.default;
+  const safeGuidance = Number.isFinite(guidance)
+    ? Math.max(1.1, Math.min(15, Number(guidance)))
+    : 3.5;
 
   let effectivePrompt = rawPrompt;
   let enhancedPromptHeader = "";
@@ -14302,249 +14895,150 @@ async function handleStudioImageGenerate(request, env) {
     }
   }
 
-  if (rawNegativePrompt) {
-    effectivePrompt = `${effectivePrompt}. Avoid: ${rawNegativePrompt.slice(0, 400)}`.slice(0, 2000);
-  }
+  const effectiveNegativePrompt = modelSpec.supportsNegativePrompt
+    ? rawNegativePrompt.slice(0, 500)
+    : "";
 
-  const hasReferences = referenceBase64List.length > 0;
-  const attempts = [];
+  const configuredProviders = modelSpec.providers.filter((p) => isImageProviderConfigured(env, p));
+  const allAttempts = [];
 
-  // 1. Image-to-Image / Multi-Reference Editing Mode
-  if (hasReferences) {
-    const startIdx = Math.max(
-      0,
-      STUDIO_IMAGE_EDIT_LADDER.findIndex((t) => t.id === requestedTier),
-    );
-    const orderedEditTiers = [
-      ...STUDIO_IMAGE_EDIT_LADDER.slice(startIdx),
-      ...STUDIO_IMAGE_EDIT_LADDER.slice(0, startIdx),
-    ];
-
-    if (hasWorkersAi) {
-      for (const editSpec of orderedEditTiers) {
-        try {
-          const safeSteps = Number.isFinite(steps)
-            ? Math.max(1, Math.min(editSpec.maxSteps, Math.round(steps)))
-            : editSpec.defaultSteps;
-          const out = await callWorkersAiImageModel(env, editSpec.model, {
-            prompt: effectivePrompt,
-            negativePrompt: rawNegativePrompt,
-            width,
-            height,
-            steps: safeSteps,
-            guidance,
-            seed: resolvedSeed,
-            referenceBase64List,
-          });
-          if (out && out.bytes) {
-            return buildStudioImageSuccessResponse(out.bytes, {
-              tierId: editSpec.id,
-              modelName: editSpec.label,
-              seed: out.seed || resolvedSeed,
-              startedAt,
-              enhancedPrompt: enhancedPromptHeader,
-            });
-          }
-        } catch (err) {
-          attempts.push({
-            id: editSpec.id,
-            model: editSpec.label,
-            reason: sanitizeErrorSnippet(String((err && err.message) || err)),
-          });
-        }
-      }
-    } else {
-      attempts.push({
-        id: "edit_workers_ai",
-        model: "Cloudflare Workers AI",
-        reason: "Workers AI binding unavailable",
+  if (configuredProviders.length === 0) {
+    for (const p of modelSpec.providers) {
+      allAttempts.push({
+        provider: p.providerLabel,
+        model: p.model,
+        status: 503,
+        reason: "Provider secret or binding is not configured in Worker env",
+        elapsedMs: 0,
       });
     }
-
-    // Fallback to Pollinations if a public reference URL is available
-    if (referenceImageUrl && isSafePublicHttpsUrl(referenceImageUrl)) {
-      try {
-        const pollOut = await callPollinationsImage({
-          prompt: effectivePrompt,
-          width,
-          height,
-          seed: resolvedSeed,
-          referenceImageUrl,
-        });
-        if (pollOut && pollOut.bytes) {
-          return buildStudioImageSuccessResponse(pollOut.bytes, {
-            tierId: "pollinations_flux",
-            modelName: pollOut.modelName,
-            seed: pollOut.seed || resolvedSeed,
-            startedAt,
-            enhancedPrompt: enhancedPromptHeader,
-          });
-        }
-      } catch (err) {
-        attempts.push({
-          id: "pollinations_flux",
-          model: "Pollinations FLUX",
-          reason: sanitizeErrorSnippet(String((err && err.message) || err)),
-        });
-      }
-    }
-
-    const lastReason = attempts[attempts.length - 1]?.reason || "Reference image editing failed.";
     return jsonResponse(
       {
-        error: "image_edit_failed",
-        detail: lastReason,
-        attempts,
+        error: "all_providers_failed",
+        modelId: modelSpec.id,
+        detail: `No configured providers available for ${modelSpec.name}.`,
+        attempts: allAttempts,
       },
       502,
       0,
     );
   }
 
-  // 2. Text-to-Image Resilient Failover Cascade:
-  // Try the exact selected model first, then available configured models -> Pollinations FLUX -> AI Horde
-  const selectedSpec =
-    STUDIO_TEXT_TO_IMAGE_LADDER.find((t) => t.id === requestedTier) ||
-    STUDIO_TEXT_TO_IMAGE_LADDER[0];
+  // Split configured providers into waves of up to 3 for parallel first-success racing
+  const WAVE_SIZE = 3;
+  for (let waveStart = 0; waveStart < configuredProviders.length; waveStart += WAVE_SIZE) {
+    const waveSpecs = configuredProviders.slice(waveStart, waveStart + WAVE_SIZE);
+    const waveTasks = waveSpecs.map((provSpec) => ({
+      provider: provSpec.providerLabel,
+      model: provSpec.model,
+      run: async (signal) => {
+        switch (provSpec.kind) {
+          case "workers_ai":
+            return callWorkersAiImageModel(env, provSpec.model, {
+              prompt: effectivePrompt,
+              negativePrompt: effectiveNegativePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+              seed: resolvedSeed,
+              referenceBase64List:
+                modelSpec.maxReferenceImages > 0
+                  ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
+                  : [],
+            });
+          case "nvidia":
+            return callNvidiaImageEndpoint(env, provSpec.endpoint, {
+              prompt: effectivePrompt,
+              negativePrompt: effectiveNegativePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              cfgScale: provSpec.supportsCfg ? safeGuidance : undefined,
+              seed: resolvedSeed,
+              includeSamples: provSpec.supportsSamples,
+              supportsNegativePrompt: provSpec.supportsNegativePrompt,
+              signal,
+            });
+          case "pollinations":
+            return callPollinationsImage(env, {
+              prompt: effectivePrompt,
+              width,
+              height,
+              seed: resolvedSeed,
+              model: provSpec.model,
+              signal,
+            });
+          case "deapi":
+            return callDeapiImage(env, {
+              prompt: effectivePrompt,
+              width,
+              height,
+              seed: resolvedSeed,
+              model: provSpec.model,
+              signal,
+            });
+          case "siliconflow":
+            return callSiliconflowImage(env, {
+              prompt: effectivePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              seed: resolvedSeed,
+              model: provSpec.model,
+              signal,
+            });
+          case "wavespeed":
+            return callWavespeedImage(env, {
+              prompt: effectivePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              seed: resolvedSeed,
+              signal,
+            });
+          case "ai_horde":
+            return callAiHordeImage(env, {
+              prompt: effectivePrompt,
+              negativePrompt: effectiveNegativePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              guidance: safeGuidance,
+              seed: resolvedSeed,
+              hordeModels: provSpec.hordeModels,
+              signal,
+            });
+          default:
+            throw createProviderError(`Unsupported provider kind: ${provSpec.kind}`, 500);
+        }
+      },
+    }));
 
-  const orderedCandidates = [];
-  const seenIds = new Set();
-  const pushCandidate = (spec) => {
-    if (!spec || seenIds.has(spec.id)) return;
-    seenIds.add(spec.id);
-    orderedCandidates.push(spec);
-  };
-
-  pushCandidate(selectedSpec);
-  for (const spec of STUDIO_TEXT_TO_IMAGE_LADDER) {
-    if (spec.provider === "workers_ai" && hasWorkersAi) pushCandidate(spec);
-  }
-  for (const spec of STUDIO_TEXT_TO_IMAGE_LADDER) {
-    if (spec.provider === "nvidia" && hasNvidia) pushCandidate(spec);
-  }
-  pushCandidate(STUDIO_TEXT_TO_IMAGE_LADDER.find((t) => t.id === "pollinations_flux"));
-  pushCandidate(STUDIO_TEXT_TO_IMAGE_LADDER.find((t) => t.id === "ai_horde_flux"));
-
-  for (const tierSpec of orderedCandidates) {
-    if (tierSpec.provider === "workers_ai" && !hasWorkersAi) {
-      attempts.push({
-        id: tierSpec.id,
-        model: tierSpec.label,
-        reason: "Workers AI binding not configured",
-      });
-      continue;
+    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde") ? 29000 : 25000;
+    const { winner, attempts } = await raceProviderWave(waveTasks, waveTimeoutMs);
+    if (attempts.length > 0) {
+      allAttempts.push(...attempts);
     }
-    if (tierSpec.provider === "nvidia" && !hasNvidia) {
-      attempts.push({
-        id: tierSpec.id,
-        model: tierSpec.label,
-        reason: "NVIDIA_API_KEY not configured",
-      });
-      continue;
-    }
 
-    const safeSteps = Number.isFinite(steps)
-      ? Math.max(1, Math.min(tierSpec.maxSteps, Math.round(steps)))
-      : tierSpec.defaultSteps;
-    const safeCfg = Number.isFinite(guidance)
-      ? Math.max(1.1, Math.min(20, Number(guidance)))
-      : 3.5;
-
-    try {
-      if (tierSpec.provider === "workers_ai") {
-        const cfOut = await callWorkersAiImageModel(env, tierSpec.model, {
-          prompt: effectivePrompt,
-          negativePrompt: rawNegativePrompt,
-          width,
-          height,
-          steps: safeSteps,
-          guidance: safeCfg,
-          seed: resolvedSeed,
-          referenceBase64List: [],
-        });
-        if (cfOut && cfOut.bytes) {
-          return buildStudioImageSuccessResponse(cfOut.bytes, {
-            tierId: tierSpec.id,
-            modelName: tierSpec.label,
-            seed: cfOut.seed || resolvedSeed,
-            startedAt,
-            enhancedPrompt: enhancedPromptHeader,
-          });
-        }
-      } else if (tierSpec.provider === "nvidia") {
-        const nvOut = await callNvidiaImageEndpoint(env, tierSpec.endpoint, {
-          prompt: effectivePrompt,
-          width,
-          height,
-          steps: safeSteps,
-          cfgScale: tierSpec.supportsCfg ? safeCfg : undefined,
-          seed: resolvedSeed,
-          includeSamples: tierSpec.supportsSamples,
-        });
-        if (nvOut && nvOut.bytes) {
-          return buildStudioImageSuccessResponse(nvOut.bytes, {
-            tierId: tierSpec.id,
-            modelName: tierSpec.label,
-            seed: nvOut.seed || resolvedSeed,
-            startedAt,
-            enhancedPrompt: enhancedPromptHeader,
-          });
-        }
-      } else if (tierSpec.provider === "pollinations") {
-        const pollOut = await callPollinationsImage({
-          prompt: effectivePrompt,
-          width,
-          height,
-          seed: resolvedSeed,
-          referenceImageUrl,
-        });
-        if (pollOut && pollOut.bytes) {
-          return buildStudioImageSuccessResponse(pollOut.bytes, {
-            tierId: tierSpec.id,
-            modelName: pollOut.modelName || tierSpec.label,
-            seed: pollOut.seed || resolvedSeed,
-            startedAt,
-            enhancedPrompt: enhancedPromptHeader,
-          });
-        }
-      } else if (tierSpec.provider === "ai_horde") {
-        const hordeOut = await callAiHordeImage(env, {
-          prompt: effectivePrompt,
-          width,
-          height,
-          steps: safeSteps,
-          seed: resolvedSeed,
-        });
-        if (hordeOut && hordeOut.bytes) {
-          return buildStudioImageSuccessResponse(hordeOut.bytes, {
-            tierId: tierSpec.id,
-            modelName: hordeOut.modelName || tierSpec.label,
-            seed: hordeOut.seed || resolvedSeed,
-            startedAt,
-            enhancedPrompt: enhancedPromptHeader,
-          });
-        }
-      }
-    } catch (err) {
-      attempts.push({
-        id: tierSpec.id,
-        model: tierSpec.label,
-        reason: sanitizeErrorSnippet(String((err && err.message) || err)),
+    if (winner && winner.bytes) {
+      return buildStudioImageSuccessResponse(winner.bytes, {
+        tierId: modelSpec.id,
+        modelName: modelSpec.name,
+        providerName: winner.provider,
+        seed: winner.seed || resolvedSeed,
+        startedAt,
+        enhancedPrompt: enhancedPromptHeader,
       });
-      continue;
     }
   }
-
-  const summaryDetail =
-    attempts.length > 0
-      ? attempts.map((a) => `${a.model}: ${a.reason}`).join(" | ").slice(0, 600)
-      : "All image generation models failed.";
 
   return jsonResponse(
     {
-      error: "image_generation_failed",
-      detail: summaryDetail,
-      attempts,
+      error: "all_providers_failed",
+      modelId: modelSpec.id,
+      detail: `All configured providers failed for ${modelSpec.name}.`,
+      attempts: allAttempts,
     },
     502,
     0,

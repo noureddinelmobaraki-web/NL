@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { CheckCircle2, Clock, Loader2, Sparkles, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, Scissors, Sparkles, XCircle } from 'lucide-react';
 import type { AiImageTierOption, GenerationProgressStage } from '../aiImagesTypes';
 
 interface GenerationProgressCardProps {
@@ -15,37 +15,49 @@ interface GenerationProgressCardProps {
   elapsedMs: number;
   tier: AiImageTierOption;
   isSignedIn: boolean;
+  transparentBg?: boolean;
   onCancel: () => void;
 }
-
-const STAGES: readonly {
-  id: GenerationProgressStage;
-  stepNum: number;
-  labelAr: string;
-}[] = [
-  { id: 'enhancing', stepNum: 1, labelAr: 'تحسين وتوسيع الوصف' },
-  { id: 'generating', stepNum: 2, labelAr: 'معالجة وتوليد الصورة' },
-  { id: 'finalizing', stepNum: 3, labelAr: 'تجهيز العرض والحفظ في خزينتك' },
-];
 
 export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
   stage,
   elapsedMs,
   tier,
   isSignedIn,
+  transparentBg = false,
   onCancel,
 }) => {
-  const elapsedSec = elapsedMs / 1000;
-  const activeIndex = STAGES.findIndex((s) => s.id === stage);
+  const stages: readonly {
+    id: GenerationProgressStage;
+    stepNum: number;
+    labelAr: string;
+  }[] = transparentBg
+    ? [
+        { id: 'enhancing', stepNum: 1, labelAr: 'تحسين وتوسيع الوصف' },
+        { id: 'generating', stepNum: 2, labelAr: 'توليد الصورة عبر أسرع مزود' },
+        { id: 'cutting_bg', stepNum: 3, labelAr: 'تفريغ الخلفية إلى PNG شفاف' },
+      ]
+    : [
+        { id: 'enhancing', stepNum: 1, labelAr: 'تحسين وتوسيع الوصف' },
+        { id: 'generating', stepNum: 2, labelAr: 'معالجة وتوليد الصورة' },
+        { id: 'finalizing', stepNum: 3, labelAr: 'تجهيز العرض والحفظ في خزينتك' },
+      ];
 
-  // Smooth asymptotic progress curve based on tier's realistic ETA
+  const elapsedSec = elapsedMs / 1000;
+  const activeIndex = Math.max(
+    0,
+    stages.findIndex((s) => s.id === stage),
+  );
+
   const targetSec = Math.max(4, (tier.etaMinSec + tier.etaMaxSec) / 2);
   const rawPct =
     stage === 'enhancing'
       ? Math.min(22, 8 + elapsedSec * 9)
-      : stage === 'finalizing'
-        ? 95
-        : Math.min(92, 22 + (1 - Math.exp(-elapsedSec / targetSec)) * 70);
+      : stage === 'cutting_bg'
+        ? 88
+        : stage === 'finalizing'
+          ? 96
+          : Math.min(86, 22 + (1 - Math.exp(-elapsedSec / targetSec)) * 64);
   const progressPct = Math.round(rawPct);
 
   return (
@@ -58,17 +70,27 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-black">
-              <Loader2 className="h-5 w-5 animate-spin text-white" />
+              {stage === 'cutting_bg' ? (
+                <Scissors className="h-5 w-5 animate-pulse text-white" />
+              ) : (
+                <Loader2 className="h-5 w-5 animate-spin text-white" />
+              )}
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">جاري تنفيذ المهمة البصرية...</h3>
-              <p className="text-[11px] text-zinc-400">{tier.labelAr}</p>
+              <h3 className="text-sm font-bold text-white">
+                {stage === 'cutting_bg'
+                  ? 'جاري تفريغ الخلفية إلى PNG شفاف...'
+                  : 'جاري تنفيذ المهمة البصرية...'}
+              </h3>
+              <p dir="ltr" className="text-right text-[11px] text-zinc-400">
+                {tier.name}
+              </p>
             </div>
           </div>
 
           <div className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black px-3 py-1.5 text-[11px] text-zinc-200">
             <Clock className="h-3.5 w-3.5 text-zinc-400" />
-            <span className="font-mono">
+            <span className="font-mono tabular-nums">
               الوقت المنقضي: {elapsedSec.toFixed(1)} ث
             </span>
             <span className="text-zinc-600">·</span>
@@ -92,7 +114,7 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
 
         {/* 3-Stage Stepper */}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {STAGES.map((item, idx) => {
+          {stages.map((item, idx) => {
             const isCompleted = idx < activeIndex;
             const isActive = idx === activeIndex;
             return (
@@ -132,9 +154,7 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
       {/* Footer with Cancel Button */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
         <p className="text-[11px] text-zinc-400">
-          {elapsedSec > tier.etaMaxSec
-            ? 'قد يستغرق الطلب لحظات إضافية بسبب الضغط؛ يتم التبديل التلقائي لأسرع مسار متاح.'
-            : 'يتم تحسين الوصف ومعالجة الإطارات بأعلى دقة متاحة.'}
+          يمكنك اختيار موديل آخر وإطلاق مهمة جديدة بالتوازي دون انتظار انتهاء هذه المهمة.
         </p>
 
         <button

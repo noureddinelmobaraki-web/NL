@@ -51,6 +51,7 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { removeImageBackground } from '../bgRe/aiBgEngine';
 import { runStudioTextAssist } from '../studioAssist/textAssistClient';
 import {
   setPendingBgReHandoff,
@@ -61,23 +62,26 @@ import {
   analyzeImageToPrompt,
   convertImageBlobFormat,
   fileToNormalizedBase64,
+  formatStudioImageErrorForRole,
   generateStudio3dModel,
   generateStudioImage,
 } from './aiImagesClient';
 import {
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
+  AI_IMAGE_MODELS,
   AI_IMAGE_STYLE_CHIPS,
-  AI_IMAGE_TIERS,
+  resolveUnifiedModelSpec,
   type AiImageAspectId,
   type AiImageEditTierId,
+  type AiImageModelId,
   type AiImageStudioTab,
-  type AiImageTextTierId,
   type AiImageTierId,
   type Generated3dModelItem,
   type GeneratedSessionImage,
-  type GenerationProgressStage,
   type ImageExportFormat,
+  type ImageGenerationJob,
+  type ImageGenerationJobRetryPayload,
   type ReferenceImageSlot,
   type VaultUploadRecord,
   type VisionDetailLevel,
@@ -93,6 +97,7 @@ import { AdminModerationTab } from './components/AdminModerationTab';
 import { ExploreGalleryTab } from './components/ExploreGalleryTab';
 import { GenerationProgressCard } from './components/GenerationProgressCard';
 import { GlbOrbitViewer } from './components/GlbOrbitViewer';
+import { ImageJobQueueTray } from './components/ImageJobQueueTray';
 import { MyVaultTab } from './components/MyVaultTab';
 import { UploadedVaultPickerModal } from './components/UploadedVaultPickerModal';
 
@@ -118,26 +123,27 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   // Active 7-tab switcher
   const [activeTab, setActiveTab] = useState<AiImageStudioTab>('create');
 
-  // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) state
+  // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) unified state
   const [selectedTextTier, setSelectedTextTier] =
-    useState<AiImageTextTierId>('flux_1_schnell_cf');
+    useState<AiImageModelId>('flux_1_schnell');
   const [selectedEditTier, setSelectedEditTier] =
-    useState<AiImageEditTierId>('edit_multi_ultra');
+    useState<AiImageEditTierId>('flux_2_dev');
   const [prompt, setPrompt] = useState<string>('');
   const [autoEnhancePrompt, setAutoEnhancePrompt] = useState<boolean>(true);
+  const [transparentBg, setTransparentBg] = useState<boolean>(false);
   const [showNegativeAccordion, setShowNegativeAccordion] = useState<boolean>(false);
   const [negativePrompt, setNegativePrompt] = useState<string>('');
   const [selectedStyleChipIds, setSelectedStyleChipIds] = useState<string[]>([]);
   const [aspectId, setAspectId] = useState<AiImageAspectId>('1:1');
 
-  // Full Studio Sliders: Steps (1-50), CFG Scale / Guidance (1.5-15), Seed Lock / Randomize
+  // Dynamic Studio Sliders: Steps (per-model min..max), CFG Scale / Guidance, Seed Lock / Randomize
   const [showAdvancedAccordion, setShowAdvancedAccordion] = useState<boolean>(true);
   const [steps, setSteps] = useState<number>(4);
   const [guidance, setGuidance] = useState<number>(3.5);
   const [seedInput, setSeedInput] = useState<string>('');
   const [isSeedLocked, setIsSeedLocked] = useState<boolean>(false);
 
-  // Tab 2: Reference Images (1 to 3 slots) + Before/After split slider position (0..100)
+  // Multi-Reference Images (up to activeModel.maxReferenceImages, max 4) + Before/After split slider
   const [references, setReferences] = useState<ReferenceImageSlot[]>([]);
   const [isDraggingRef, setIsDraggingRef] = useState<boolean>(false);
   const [splitComparePercent, setSplitComparePercent] = useState<number>(50);
@@ -164,11 +170,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [models3d, setModels3d] = useState<Generated3dModelItem[]>([]);
   const [active3dId, setActive3dId] = useState<string | null>(null);
 
-  // Shared Status, Live Progress & Gallery states
-  const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [generationStage, setGenerationStage] =
-    useState<GenerationProgressStage>('enhancing');
-  const [generationElapsedMs, setGenerationElapsedMs] = useState<number>(0);
+  // Non-blocking Concurrent Job Queue & Shared Notices
+  const [jobs, setJobs] = useState<ImageGenerationJob[]>([]);
   const [isEnhancingText, setIsEnhancingText] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
@@ -188,8 +191,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   const refUploadInputRef = useRef<HTMLInputElement | null>(null);
   const visionUploadInputRef = useRef<HTMLInputElement | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const userCancelledRef = useRef<boolean>(false);
+  const jobControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const cancelledJobIdsRef = useRef<Set<string>>(new Set());
   const errorBoxRef = useRef<HTMLDivElement | null>(null);
   const objectUrlsRef = useRef<string[]>([]);
 
@@ -228,13 +231,36 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     };
   }, []);
 
-  // Cleanup session ObjectURLs on unmount
+  // Cleanup session ObjectURLs & abort in-flight job requests on unmount
   useEffect(() => {
+    const controllers = jobControllersRef.current;
     return () => {
-      abortControllerRef.current?.abort();
+      controllers.forEach((ctrl) => ctrl.abort());
+      controllers.clear();
       objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  const hasActiveJobs = useMemo(
+    () => jobs.some((j) => j.status === 'running' || j.status === 'cutting_bg'),
+    [jobs],
+  );
+
+  // Shared 100ms live timer interval while any job is active
+  useEffect(() => {
+    if (!hasActiveJobs) return;
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.status === 'running' || j.status === 'cutting_bg'
+            ? { ...j, elapsedMs: Math.max(0, now - j.startedAt) }
+            : j,
+        ),
+      );
+    }, 100);
+    return () => window.clearInterval(intervalId);
+  }, [hasActiveJobs]);
 
   const currentTierSpec = useMemo(() => {
     if (activeTab === 'edit') {
@@ -244,9 +270,21 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       );
     }
     return (
-      AI_IMAGE_TIERS.find((t) => t.id === selectedTextTier) ?? AI_IMAGE_TIERS[0]
+      AI_IMAGE_MODELS.find((t) => t.id === selectedTextTier) ?? AI_IMAGE_MODELS[0]
     );
   }, [activeTab, selectedEditTier, selectedTextTier]);
+
+  const activeJobsCount = useMemo(
+    () =>
+      jobs.filter((j) => j.status === 'running' || j.status === 'cutting_bg').length,
+    [jobs],
+  );
+
+  const latestActiveJob = useMemo(
+    () =>
+      jobs.find((j) => j.status === 'running' || j.status === 'cutting_bg') ?? null,
+    [jobs],
+  );
 
   const currentAspectSpec = useMemo(
     () =>
@@ -270,22 +308,28 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     window.setTimeout(() => setNoticeMessage(null), 3200);
   }, []);
 
-  const handleSelectTextTier = (tierId: AiImageTextTierId) => {
-    setSelectedTextTier(tierId);
-    const spec = AI_IMAGE_TIERS.find((t) => t.id === tierId);
-    if (spec) {
-      setSteps(spec.defaultSteps);
-      setGuidance(spec.defaultGuidance);
+  const syncSlidersToModelSpec = useCallback((modelId: AiImageModelId) => {
+    const spec = resolveUnifiedModelSpec(modelId);
+    setSteps((prev) => {
+      if (prev < spec.steps.min || prev > spec.steps.max) {
+        return spec.steps.default;
+      }
+      return spec.steps.default;
+    });
+    setGuidance(spec.defaultGuidance);
+    if (spec.maxReferenceImages > 0) {
+      setReferences((prev) => prev.slice(0, spec.maxReferenceImages));
     }
+  }, []);
+
+  const handleSelectTextTier = (tierId: AiImageModelId) => {
+    setSelectedTextTier(tierId);
+    syncSlidersToModelSpec(tierId);
   };
 
   const handleSelectEditTier = (tierId: AiImageEditTierId) => {
     setSelectedEditTier(tierId);
-    const spec = AI_IMAGE_EDIT_TIERS.find((t) => t.id === tierId);
-    if (spec) {
-      setSteps(spec.defaultSteps);
-      setGuidance(spec.defaultGuidance);
-    }
+    syncSlidersToModelSpec(tierId);
   };
 
   const handleToggleStyleChip = (chipId: string) => {
@@ -301,11 +345,15 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   };
 
   const addReferenceFiles = useCallback(
-    async (files: FileList | File[]) => {
+    async (files: FileList | File[], forceEditTab = false) => {
       const incoming = Array.from(files).filter((f) => f.type.startsWith('image/'));
       if (incoming.length === 0) return;
 
       setErrorMessage(null);
+      const maxSlots =
+        currentTierSpec.maxReferenceImages > 0
+          ? currentTierSpec.maxReferenceImages
+          : 4;
       const createdSlots: ReferenceImageSlot[] = [];
 
       for (const file of incoming) {
@@ -325,8 +373,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       }
 
       if (createdSlots.length > 0) {
-        setReferences((prev) => [...prev, ...createdSlots].slice(0, 3));
-        setActiveTab('edit');
+        setReferences((prev) => [...prev, ...createdSlots].slice(0, maxSlots));
+        if (forceEditTab || currentTierSpec.maxReferenceImages === 0) {
+          setActiveTab('edit');
+        }
 
         // Silently archive uploaded references to the user's cloud upload vault when signed in
         if (signedInUserId) {
@@ -340,7 +390,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         }
       }
     },
-    [signedInUserId],
+    [currentTierSpec.maxReferenceImages, signedInUserId],
   );
 
   const handleSelectVaultUploadAsReference = useCallback(
@@ -356,11 +406,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         previewUrl: refData.previewUrl,
         base64: refData.base64,
       };
-      setReferences((prev) => [...prev, slot].slice(0, 3));
-      setActiveTab('edit');
+      const maxSlots =
+        currentTierSpec.maxReferenceImages > 0
+          ? currentTierSpec.maxReferenceImages
+          : 4;
+      setReferences((prev) => [...prev, slot].slice(0, maxSlots));
+      if (currentTierSpec.maxReferenceImages === 0) {
+        setActiveTab('edit');
+      }
       showTransientNotice('تم استدعاء الصورة من خزينتك وإضافتها كمرجع للتعديل.');
     },
-    [showTransientNotice],
+    [currentTierSpec.maxReferenceImages, showTransientNotice],
   );
 
   const handleReusePromptFromGallery = useCallback(
@@ -403,14 +459,40 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
   };
 
-  const handleCancelGeneration = useCallback(() => {
-    userCancelledRef.current = true;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setIsGenerating(false);
-    setGenerationElapsedMs(0);
-    showTransientNotice('تم إلغاء المهمة البصرية بنجاح.');
-  }, [showTransientNotice]);
+  const handleCancelJob = useCallback(
+    (jobId: string) => {
+      cancelledJobIdsRef.current.add(jobId);
+      const ctrl = jobControllersRef.current.get(jobId);
+      if (ctrl) {
+        ctrl.abort();
+        jobControllersRef.current.delete(jobId);
+      }
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === jobId && (j.status === 'running' || j.status === 'cutting_bg')
+            ? {
+                ...j,
+                status: 'cancelled',
+                finishedAt: Date.now(),
+                elapsedMs: Math.max(0, Date.now() - j.startedAt),
+              }
+            : j,
+        ),
+      );
+      showTransientNotice('تم إلغاء المهمة البصرية بنجاح.');
+    },
+    [showTransientNotice],
+  );
+
+  const handleDismissJob = useCallback((jobId: string) => {
+    setJobs((prev) => prev.filter((j) => j.id !== jobId));
+  }, []);
+
+  const handleClearFinishedJobs = useCallback(() => {
+    setJobs((prev) =>
+      prev.filter((j) => j.status === 'running' || j.status === 'cutting_bg'),
+    );
+  }, []);
 
   const handleTogglePublishActiveImage = async (item: GeneratedSessionImage) => {
     if (!signedInUserId) {
@@ -473,7 +555,254 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
   };
 
-  const handleGenerateImage = async () => {
+  const executeImageJob = useCallback(
+    async (payload: ImageGenerationJobRetryPayload) => {
+      const modelSpec = resolveUnifiedModelSpec(payload.modelId);
+      const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const startedAt = Date.now();
+      const controller = new AbortController();
+      jobControllersRef.current.set(jobId, controller);
+      cancelledJobIdsRef.current.delete(jobId);
+
+      const newJob: ImageGenerationJob = {
+        id: jobId,
+        prompt: payload.prompt,
+        negativePrompt: payload.negativePrompt || undefined,
+        modelId: modelSpec.id,
+        modelName: modelSpec.name,
+        aspectId: payload.aspectId,
+        width: payload.width,
+        height: payload.height,
+        transparentBg: payload.transparentBg,
+        status: 'running',
+        startedAt,
+        elapsedMs: 0,
+        retryPayload: payload,
+      };
+
+      setJobs((prev) => [newJob, ...prev]);
+
+      try {
+        const styleSuffixes = AI_IMAGE_STYLE_CHIPS.filter((c) =>
+          payload.styleChipIds.includes(c.id),
+        ).map((c) => c.promptSuffix);
+
+        let composedPrompt =
+          styleSuffixes.length > 0
+            ? `${payload.prompt}, ${styleSuffixes.join(', ')}`
+            : payload.prompt;
+
+        if (payload.transparentBg) {
+          composedPrompt = `${composedPrompt}, isolated subject on pure solid white studio background, clean crisp edges, no shadows`;
+        }
+
+        const effectiveRefs =
+          modelSpec.maxReferenceImages > 0 && Array.isArray(payload.referenceImages)
+            ? payload.referenceImages.slice(0, modelSpec.maxReferenceImages)
+            : undefined;
+
+        const clampedSteps = Math.max(
+          modelSpec.steps.min,
+          Math.min(modelSpec.steps.max, Math.round(payload.steps)),
+        );
+
+        const result = await generateStudioImage({
+          prompt: composedPrompt,
+          negativePrompt: modelSpec.supportsNegativePrompt
+            ? payload.negativePrompt
+            : '',
+          tier: modelSpec.id,
+          width: payload.width,
+          height: payload.height,
+          steps: clampedSteps,
+          guidance: modelSpec.supportsGuidance ? payload.guidance : undefined,
+          seed: payload.seed,
+          enhancePrompt: payload.enhancePrompt,
+          referenceImages: effectiveRefs,
+          signal: controller.signal,
+        });
+
+        if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
+          return;
+        }
+
+        let finalBlob = result.blob;
+        let cutoutSucceeded = false;
+
+        if (payload.transparentBg) {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === jobId ? { ...j, status: 'cutting_bg' } : j,
+            ),
+          );
+          try {
+            const cutout = await removeImageBackground(result.blob, 'smart_local');
+            if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
+              return;
+            }
+            if (cutout?.cutoutBlob && cutout.cutoutBlob.size > 64) {
+              finalBlob = cutout.cutoutBlob;
+              cutoutSucceeded = true;
+            }
+          } catch {
+            // Graceful fallback to original generated image if in-browser cutout fails
+            cutoutSucceeded = false;
+          }
+        }
+
+        if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
+          return;
+        }
+
+        const finishedAt = Date.now();
+        const totalElapsedMs = Math.max(1, finishedAt - startedAt);
+        const objectUrl = URL.createObjectURL(finalBlob);
+        objectUrlsRef.current.push(objectUrl);
+
+        if (isSeedLocked && result.seed > 0) {
+          setSeedInput(String(result.seed));
+        }
+
+        const localId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const newItem: GeneratedSessionImage = {
+          id: localId,
+          blob: finalBlob,
+          objectUrl,
+          prompt: payload.prompt,
+          enhancedPrompt: result.enhancedPrompt,
+          negativePrompt: modelSpec.supportsNegativePrompt
+            ? payload.negativePrompt
+            : '',
+          tierId: modelSpec.id,
+          usedTierId: result.usedTier,
+          usedModelName: result.usedModelName || modelSpec.name,
+          usedProvider: result.usedProvider,
+          isTransparentCutout: cutoutSucceeded,
+          aspectId: payload.aspectId,
+          width: payload.width,
+          height: payload.height,
+          seed: result.seed,
+          steps: clampedSteps,
+          guidance: payload.guidance,
+          elapsedMs: totalElapsedMs,
+          createdAt: finishedAt,
+          mode:
+            effectiveRefs && effectiveRefs.length > 0
+              ? 'image_edit'
+              : payload.mode,
+          beforePreviewUrl:
+            effectiveRefs && effectiveRefs.length > 0
+              ? payload.beforePreviewUrl
+              : undefined,
+          isPublic: false,
+          vaultSyncState: signedInUserId ? 'saving' : 'idle',
+        };
+
+        setGallery((prev) => [newItem, ...prev]);
+        setActiveImageId(newItem.id);
+
+        setJobs((prev) =>
+          prev.map((j) =>
+            j.id === jobId
+              ? {
+                  ...j,
+                  status: 'done',
+                  finishedAt,
+                  elapsedMs: totalElapsedMs,
+                  usedProvider: result.usedProvider,
+                  usedModelName: result.usedModelName || modelSpec.name,
+                  seed: result.seed,
+                  enhancedPrompt: result.enhancedPrompt,
+                  outputItemId: localId,
+                  previewUrl: objectUrl,
+                  cutoutSucceeded,
+                }
+              : j,
+          ),
+        );
+
+        // Auto-save to user's personal cloud vault in the background when signed in
+        if (signedInUserId) {
+          void saveGeneratedImageToVault({
+            userId: signedInUserId,
+            authorName: authorDisplayName,
+            blob: finalBlob,
+            prompt: payload.prompt,
+            enhancedPrompt: result.enhancedPrompt,
+            tier: result.usedTier,
+            width: payload.width,
+            height: payload.height,
+            seed: result.seed,
+            isPublic: false,
+          })
+            .then((saved) => {
+              setGallery((prev) =>
+                prev.map((img) =>
+                  img.id === localId
+                    ? {
+                        ...img,
+                        vaultRecordId: saved.id,
+                        isPublic: saved.isPublic,
+                        vaultSyncState: 'saved',
+                      }
+                    : img,
+                ),
+              );
+              setVaultRefreshSignal((n) => n + 1);
+            })
+            .catch(() => {
+              setGallery((prev) =>
+                prev.map((img) =>
+                  img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
+                ),
+              );
+            });
+        }
+
+        const secStr = (totalElapsedMs / 1000).toFixed(1);
+        const cutoutSuffix = payload.transparentBg
+          ? cutoutSucceeded
+            ? ' (PNG شفاف)'
+            : ' (تم حفظ الأصل لتعذر التفريغ)'
+          : '';
+        showTransientNotice(
+          `تم توليد الصورة عبر ${modelSpec.name} خلال ${secStr} ثانية${cutoutSuffix}.`,
+        );
+      } catch (err) {
+        const wasCancelled =
+          cancelledJobIdsRef.current.has(jobId) ||
+          ((err as Error)?.name === 'AbortError' && controller.signal.aborted);
+        if (wasCancelled) {
+          cancelledJobIdsRef.current.delete(jobId);
+          return;
+        }
+
+        const formatted = formatStudioImageErrorForRole(err, isAdminUser);
+        const finishedAt = Date.now();
+        setJobs((prev) =>
+          prev.map((j) =>
+            j.id === jobId
+              ? {
+                  ...j,
+                  status: 'error',
+                  finishedAt,
+                  elapsedMs: Math.max(0, finishedAt - startedAt),
+                  userError: formatted.message,
+                  adminDetail: formatted.adminDetail,
+                  adminAttempts: formatted.attempts,
+                }
+              : j,
+          ),
+        );
+        setErrorMessage(formatted.message);
+      } finally {
+        jobControllersRef.current.delete(jobId);
+      }
+    },
+    [authorDisplayName, isAdminUser, isSeedLocked, showTransientNotice, signedInUserId],
+  );
+
+  const handleGenerateImage = () => {
     const isEditMode = activeTab === 'edit';
     const cleanPrompt = prompt.trim();
     if (!cleanPrompt) {
@@ -487,165 +816,79 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
     setErrorMessage(null);
     setNoticeMessage(null);
-    setIsGenerating(true);
-    setGenerationStage(autoEnhancePrompt ? 'enhancing' : 'generating');
-    setGenerationElapsedMs(0);
 
-    userCancelledRef.current = false;
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const parsedSeed =
+      seedInput.trim() !== '' && Number.isFinite(Number(seedInput.trim()))
+        ? Math.max(0, Math.floor(Number(seedInput.trim())))
+        : null;
 
-    const startedAt = Date.now();
-    const tickId = window.setInterval(() => {
-      setGenerationElapsedMs(Date.now() - startedAt);
-    }, 100);
-    const stageTimeoutId = window.setTimeout(() => {
-      setGenerationStage((prev) => (prev === 'enhancing' ? 'generating' : prev));
-    }, 850);
+    const targetModelId: AiImageModelId = isEditMode
+      ? selectedEditTier
+      : selectedTextTier;
+    const modelSpec = resolveUnifiedModelSpec(targetModelId);
+    const activeRefs =
+      modelSpec.maxReferenceImages > 0 && references.length > 0
+        ? references.slice(0, modelSpec.maxReferenceImages)
+        : [];
 
-    try {
-      const styleSuffixes = AI_IMAGE_STYLE_CHIPS.filter((c) =>
-        selectedStyleChipIds.includes(c.id),
-      ).map((c) => c.promptSuffix);
+    // NOTE: Prompt text is intentionally preserved so the user can immediately launch
+    // another model in parallel or tweak parameters without re-typing.
+    void executeImageJob({
+      prompt: cleanPrompt,
+      negativePrompt: modelSpec.supportsNegativePrompt ? negativePrompt.trim() : '',
+      modelId: modelSpec.id,
+      aspectId,
+      width: currentAspectSpec.width,
+      height: currentAspectSpec.height,
+      steps,
+      guidance,
+      seed: parsedSeed,
+      enhancePrompt: autoEnhancePrompt,
+      transparentBg,
+      styleChipIds: [...selectedStyleChipIds],
+      referenceImages: activeRefs.length > 0 ? activeRefs.map((r) => r.base64) : undefined,
+      beforePreviewUrl: activeRefs[0]?.previewUrl,
+      mode: activeRefs.length > 0 ? 'image_edit' : 'text_to_image',
+    });
+  };
 
-      const composedPrompt =
-        styleSuffixes.length > 0
-          ? `${cleanPrompt}, ${styleSuffixes.join(', ')}`
-          : cleanPrompt;
-
-      const parsedSeed =
-        seedInput.trim() !== '' && Number.isFinite(Number(seedInput.trim()))
-          ? Math.max(0, Math.floor(Number(seedInput.trim())))
-          : null;
-
-      const targetTier: AiImageTierId = isEditMode
-        ? selectedEditTier
-        : selectedTextTier;
-
-      const result = await generateStudioImage({
-        prompt: composedPrompt,
-        negativePrompt: negativePrompt.trim(),
-        tier: targetTier,
-        width: currentAspectSpec.width,
-        height: currentAspectSpec.height,
-        steps,
-        guidance,
-        seed: parsedSeed,
-        enhancePrompt: autoEnhancePrompt,
-        referenceImages: isEditMode ? references.map((r) => r.base64) : undefined,
-        signal: controller.signal,
-      });
-
-      setGenerationStage('finalizing');
-
-      const objectUrl = URL.createObjectURL(result.blob);
-      objectUrlsRef.current.push(objectUrl);
-
-      if (isSeedLocked) {
-        setSeedInput(String(result.seed));
-      }
-
-      const localId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const newItem: GeneratedSessionImage = {
-        id: localId,
-        blob: result.blob,
-        objectUrl,
-        prompt: cleanPrompt,
-        enhancedPrompt: result.enhancedPrompt,
-        negativePrompt: negativePrompt.trim(),
-        tierId: targetTier,
-        usedTierId: result.usedTier,
-        usedModelName: result.usedModelName,
-        aspectId,
-        width: currentAspectSpec.width,
-        height: currentAspectSpec.height,
-        seed: result.seed,
-        steps,
-        guidance,
-        elapsedMs: result.elapsedMs ?? Date.now() - startedAt,
-        createdAt: Date.now(),
-        mode: isEditMode ? 'image_edit' : 'text_to_image',
-        beforePreviewUrl: isEditMode ? references[0]?.previewUrl : undefined,
-        isPublic: false,
-        vaultSyncState: signedInUserId ? 'saving' : 'idle',
-      };
-
-      setGallery((prev) => [newItem, ...prev]);
-      setActiveImageId(newItem.id);
-
-      // Auto-save to user's personal cloud vault in the background when signed in
-      if (signedInUserId) {
-        void saveGeneratedImageToVault({
-          userId: signedInUserId,
-          authorName: authorDisplayName,
-          blob: result.blob,
-          prompt: cleanPrompt,
-          enhancedPrompt: result.enhancedPrompt,
-          tier: result.usedTier,
-          width: currentAspectSpec.width,
-          height: currentAspectSpec.height,
-          seed: result.seed,
-          isPublic: false,
-        })
-          .then((saved) => {
-            setGallery((prev) =>
-              prev.map((img) =>
-                img.id === localId
-                  ? {
-                      ...img,
-                      vaultRecordId: saved.id,
-                      isPublic: saved.isPublic,
-                      vaultSyncState: 'saved',
-                    }
-                  : img,
-              ),
-            );
-            setVaultRefreshSignal((n) => n + 1);
-          })
-          .catch(() => {
-            setGallery((prev) =>
-              prev.map((img) =>
-                img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
-              ),
-            );
-          });
-      }
-
-      const secStr = ((result.elapsedMs ?? Date.now() - startedAt) / 1000).toFixed(1);
-      const resolvedModelLabel =
-        result.usedModelName || tierLabelById(result.usedTier);
-      if (result.usedTier !== targetTier) {
-        showTransientNotice(
-          `تم التوليد خلال ${secStr} ث عبر النموذج البديل (${resolvedModelLabel}).`,
-        );
-      } else {
-        showTransientNotice(
-          `تم توليد الصورة بنجاح خلال ${secStr} ثانية عبر ${resolvedModelLabel}.`,
-        );
-      }
-    } catch (err) {
-      if ((err as Error)?.name === 'AbortError') {
-        if (userCancelledRef.current) {
-          userCancelledRef.current = false;
-          return;
-        }
-        setErrorMessage(
-          'انتهت مهلة الاتصال بالخادم أو انقطع الطلب — يرجى المحاولة مرة أخرى أو اختيار نموذج أسرع مثل FLUX.1 Schnell أو Pollinations.',
-        );
+  const handleRetryJob = useCallback(
+    (job: ImageGenerationJob) => {
+      if (job.retryPayload) {
+        void executeImageJob(job.retryPayload);
         return;
       }
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'تعذر توليد الصورة حالياً، يرجى المحاولة مرة أخرى.',
-      );
-    } finally {
-      window.clearInterval(tickId);
-      window.clearTimeout(stageTimeoutId);
-      setIsGenerating(false);
-    }
-  };
+      const spec = resolveUnifiedModelSpec(job.modelId);
+      void executeImageJob({
+        prompt: job.prompt,
+        negativePrompt: job.negativePrompt || '',
+        modelId: spec.id,
+        aspectId: job.aspectId,
+        width: job.width,
+        height: job.height,
+        steps: spec.steps.default,
+        guidance: spec.defaultGuidance,
+        seed: null,
+        enhancePrompt: autoEnhancePrompt,
+        transparentBg: job.transparentBg,
+        styleChipIds: [],
+        mode: 'text_to_image',
+      });
+    },
+    [autoEnhancePrompt, executeImageJob],
+  );
+
+  const handleOpenJobInViewer = useCallback(
+    (job: ImageGenerationJob) => {
+      if (job.outputItemId) {
+        setActiveImageId(job.outputItemId);
+        if (activeTab !== 'create' && activeTab !== 'edit') {
+          setActiveTab('create');
+        }
+      }
+    },
+    [activeTab],
+  );
 
   // Tab 3: Image-to-Prompt handler
   const handleSelectVisionFile = async (file: File) => {
@@ -791,8 +1034,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       const file = new File([item.blob], `reference_${item.id}.png`, {
         type: item.blob.type || 'image/png',
       });
-      await addReferenceFiles([file]);
-      setActiveTab('edit');
+      await addReferenceFiles([file], true);
       showTransientNotice('تمت إضافة الصورة كمرجع في تبويب تعديل ودمج الصور.');
     } catch {
       setErrorMessage('تعذر تحويل الصورة إلى مرجع.');
@@ -829,12 +1071,22 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     });
   };
 
+  const handleDownloadJobOutput = useCallback(
+    (job: ImageGenerationJob) => {
+      const target = gallery.find((item) => item.id === job.outputItemId);
+      if (target) {
+        void handleDownloadImage(
+          target,
+          target.isTransparentCutout ? 'image/png' : downloadFormat,
+        );
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [downloadFormat, gallery],
+  );
+
   const tierLabelById = useCallback((tierId: AiImageTierId) => {
-    const foundText = AI_IMAGE_TIERS.find((t) => t.id === tierId);
-    if (foundText) return foundText.labelAr;
-    const foundEdit = AI_IMAGE_EDIT_TIERS.find((t) => t.id === tierId);
-    if (foundEdit) return foundEdit.labelAr;
-    return AI_IMAGE_TIERS[0].labelAr;
+    return resolveUnifiedModelSpec(tierId).name;
   }, []);
 
   return (
@@ -1039,14 +1291,91 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Right Column in RTL (Controls & Prompt Studio — 5 cols) */}
             <section className="space-y-5 lg:col-span-5">
-              {/* Tab 2 Multi-Reference Upload Zone (1 to 3 reference images) */}
-              {activeTab === 'edit' && (
+              {/* Model Selector (8 Deduplicated Unified Models for Create, 2 Reference-Capable Models for Edit) */}
+              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
+                <div className="mb-3 flex items-center justify-between">
+                  <label className="text-xs font-bold text-white">
+                    {activeTab === 'edit'
+                      ? 'موديلات تعديل ودمج المراجع (حتى 4 صور)'
+                      : 'اختر الموديل (8 موديلات موحدة بلا تكرار)'}
+                  </label>
+                  <span className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300">
+                    سباق مزودين متوازٍ
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {(activeTab === 'edit' ? AI_IMAGE_EDIT_TIERS : AI_IMAGE_MODELS).map(
+                    (model) => {
+                      const isSelected =
+                        activeTab === 'edit'
+                          ? selectedEditTier === model.id
+                          : selectedTextTier === model.id;
+                      return (
+                        <button
+                          key={model.id}
+                          type="button"
+                          onClick={() =>
+                            activeTab === 'edit'
+                              ? handleSelectEditTier(model.id as AiImageEditTierId)
+                              : handleSelectTextTier(model.id)
+                          }
+                          className={`w-full rounded-xl border p-3 text-right transition ${
+                            isSelected
+                              ? 'border-white bg-white text-black shadow-[0_14px_30px_rgba(0,0,0,0.9)]'
+                              : 'border-white/10 bg-black/60 text-white hover:border-white/25 hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
+                                  isSelected
+                                    ? 'bg-black text-white'
+                                    : 'border border-white/15 bg-white/[0.06] text-zinc-200'
+                                }`}
+                              >
+                                {model.rank}
+                              </span>
+                              <span className="text-xs font-bold" dir="ltr">
+                                {model.name}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                                  isSelected
+                                    ? 'bg-black/15 text-black'
+                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
+                                }`}
+                              >
+                                {model.badge}
+                              </span>
+                            </div>
+                          </div>
+                          <p
+                            className={`mt-1.5 text-[11px] leading-relaxed ${
+                              isSelected ? 'text-zinc-800' : 'text-zinc-400'
+                            }`}
+                          >
+                            {model.descAr}
+                          </p>
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+              </div>
+
+              {/* Dynamic Multi-Reference Upload Zone: ONLY rendered when activeModel.maxReferenceImages > 0 */}
+              {currentTierSpec.maxReferenceImages > 0 && (
                 <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white">
-                      الصور المرجعية للتعديل أو الدمج ({references.length}/3)
+                      {references.length} / {currentTierSpec.maxReferenceImages} صور مرجعية
+                      {activeTab === 'create' ? ' (اختياري للتعديل والدمج)' : ''}
                     </span>
-                    {references.length < 3 && (
+                    {references.length < currentTierSpec.maxReferenceImages && (
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -1054,7 +1383,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                           className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
                         >
                           <FolderOpen className="h-3 w-3" />
-                          <span>اختيار من خزينة صوري المرفوعة</span>
+                          <span>من خزينة صوري</span>
                         </button>
                         <button
                           type="button"
@@ -1097,7 +1426,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                         }
                       }}
                       onClick={() => refUploadInputRef.current?.click()}
-                      className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center transition ${
+                      className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition ${
                         isDraggingRef
                           ? 'border-white bg-white/10'
                           : 'border-white/20 bg-black/60 hover:border-white/40 hover:bg-white/[0.03]'
@@ -1105,14 +1434,14 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     >
                       <Upload className="mb-2 h-5 w-5 text-zinc-300" />
                       <p className="text-xs font-medium text-white">
-                        اسحب وأفلت حتى 3 صور مرجعية هنا أو اضغط للاختيار
+                        اسحب وأفلت حتى {currentTierSpec.maxReferenceImages} صور مرجعية هنا أو اضغط للاختيار
                       </p>
                       <p className="mt-1 text-[11px] text-zinc-400">
-                        لتعديل عناصر الصورة أو دمج أسلوب ومحتوى عدة صور مرجعية مع مقارنة قبل/بعد
+                        يدعم موديل {currentTierSpec.name} تعديل ودمج حتى {currentTierSpec.maxReferenceImages} صور مرجعية مع مقارنة قبل/بعد
                       </p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       {references.map((slot, index) => (
                         <div
                           key={slot.id}
@@ -1137,7 +1466,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                         </div>
                       ))}
 
-                      {references.length < 3 && (
+                      {references.length < currentTierSpec.maxReferenceImages && (
                         <button
                           type="button"
                           onClick={() => refUploadInputRef.current?.click()}
@@ -1152,93 +1481,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 </div>
               )}
 
-              {/* Model Selector (9 Real Models for Create, 3 Models for Edit) */}
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex items-center justify-between">
-                  <label className="text-xs font-bold text-white">
-                    {activeTab === 'edit'
-                      ? 'نموذج التعديل ودمج المراجع (3 نماذج)'
-                      : 'اختر نموذج توليد الصور (9 نماذج حقيقية مع تبديل تلقائي)'}
-                  </label>
-                  <span className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300">
-                    تبديل ذكي تلقائي
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  {(activeTab === 'edit' ? AI_IMAGE_EDIT_TIERS : AI_IMAGE_TIERS).map(
-                    (tier) => {
-                      const isSelected =
-                        activeTab === 'edit'
-                          ? selectedEditTier === tier.id
-                          : selectedTextTier === tier.id;
-                      return (
-                        <button
-                          key={tier.id}
-                          type="button"
-                          onClick={() =>
-                            activeTab === 'edit'
-                              ? handleSelectEditTier(tier.id as AiImageEditTierId)
-                              : handleSelectTextTier(tier.id as AiImageTextTierId)
-                          }
-                          className={`w-full rounded-xl border p-3 text-right transition ${
-                            isSelected
-                              ? 'border-white bg-white text-black shadow-[0_14px_30px_rgba(0,0,0,0.9)]'
-                              : 'border-white/10 bg-black/60 text-white hover:border-white/25 hover:bg-white/[0.04]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
-                                  isSelected
-                                    ? 'bg-black text-white'
-                                    : 'border border-white/15 bg-white/[0.06] text-zinc-200'
-                                }`}
-                              >
-                                {tier.rank}
-                              </span>
-                              <span className="text-xs font-bold" dir="ltr">
-                                {tier.labelAr}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                dir="ltr"
-                                className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
-                                  isSelected
-                                    ? 'bg-black/10 text-zinc-800'
-                                    : 'border border-white/10 bg-white/[0.03] text-zinc-400'
-                                }`}
-                              >
-                                {tier.providerBadge}
-                              </span>
-                              <span
-                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                                  isSelected
-                                    ? 'bg-black/15 text-black'
-                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
-                                }`}
-                              >
-                                {tier.badgeAr}
-                              </span>
-                            </div>
-                          </div>
-                          <p
-                            className={`mt-1.5 text-[11px] leading-relaxed ${
-                              isSelected ? 'text-zinc-800' : 'text-zinc-400'
-                            }`}
-                          >
-                            {tier.descAr}
-                          </p>
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </div>
-
-              {/* Prompt Studio, Style Presets, Aspect Ratios & Full Sliders */}
+              {/* Prompt Studio, Style Presets, Aspect Ratios & Dynamic Per-Model Controls */}
               <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <label
@@ -1265,18 +1508,32 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   </button>
                 </div>
 
-                <textarea
-                  id="ai-images-prompt-input"
-                  rows={4}
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={
-                    activeTab === 'edit'
-                      ? 'مثال: اجعل الإضاءة سينمائية داكنة بأسلوب النوير مع الحفاظ على ملامح الشخصية...'
-                      : 'مثال: بورتريه سينمائي لشاعر عربي في مكتبة كلاسيكية مضاءة بالشموع، تفاصيل دقيقة جداً...'
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                />
+                {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
+                <div className="relative">
+                  <textarea
+                    id="ai-images-prompt-input"
+                    rows={4}
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder={
+                      activeTab === 'edit'
+                        ? 'مثال: اجعل الإضاءة سينمائية داكنة بأسلوب النوير مع الحفاظ على ملامح الشخصية...'
+                        : 'مثال: بورتريه سينمائي لشاعر عربي في مكتبة كلاسيكية مضاءة بالشموع، تفاصيل دقيقة جداً...'
+                    }
+                    className="w-full rounded-xl border border-white/15 bg-black p-3 pl-9 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                  />
+                  {prompt.trim().length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPrompt('')}
+                      aria-label="مسح الوصف"
+                      title="مسح الوصف"
+                      className="absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-zinc-950/90 text-zinc-400 transition hover:border-white/40 hover:bg-white/10 hover:text-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 {/* Auto-Translate & Enhance Toggle */}
                 <div className="mt-3 flex items-center justify-between rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
@@ -1311,6 +1568,46 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     />
                   </button>
                 </div>
+
+                {/* Transparent Background PNG Cutout Toggle */}
+                {currentTierSpec.supportsTransparentBg && (
+                  <div className="mt-2.5 flex items-center justify-between rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <Scissors className="h-3.5 w-3.5 text-white" />
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                          <span>خلفية شفافة PNG</span>
+                          <span className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-zinc-300">
+                            تفريغ تلقائي
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-zinc-400">
+                          يعزل العنصر على خلفية بيضاء نقية ثم يفرّغ الخلفية تلقائياً داخل المتصفح
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-label="خلفية شفافة PNG"
+                      aria-checked={transparentBg}
+                      onClick={() => setTransparentBg((v) => !v)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                        transparentBg
+                          ? 'border-white bg-white'
+                          : 'border-white/20 bg-zinc-900'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full transition ${
+                          transparentBg
+                            ? '-translate-x-1 bg-black'
+                            : '-translate-x-5 bg-zinc-400'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                )}
 
                 {/* Visual Style Chips */}
                 <div className="mt-4">
@@ -1374,34 +1671,36 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   </div>
                 </div>
 
-                {/* Negative Prompt Accordion */}
-                <div className="mt-4 border-t border-white/10 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowNegativeAccordion((v) => !v)}
-                    className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
-                  >
-                    <span>استبعاد عناصر من الصورة (Negative Prompt)</span>
-                    {showNegativeAccordion ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
+                {/* Dynamic Negative Prompt Accordion — ONLY rendered when activeModel.supportsNegativePrompt */}
+                {currentTierSpec.supportsNegativePrompt && (
+                  <div className="mt-4 border-t border-white/10 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowNegativeAccordion((v) => !v)}
+                      className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
+                    >
+                      <span>استبعاد عناصر من الصورة (Negative Prompt)</span>
+                      {showNegativeAccordion ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </button>
+                    {showNegativeAccordion && (
+                      <div className="mt-2">
+                        <input
+                          type="text"
+                          value={negativePrompt}
+                          onChange={(e) => setNegativePrompt(e.target.value)}
+                          placeholder="مثال: تشويش، نصوص مشوهة، علامة مائية، إضاءة باهتة..."
+                          className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                        />
+                      </div>
                     )}
-                  </button>
-                  {showNegativeAccordion && (
-                    <div className="mt-2">
-                      <input
-                        type="text"
-                        value={negativePrompt}
-                        onChange={(e) => setNegativePrompt(e.target.value)}
-                        placeholder="مثال: تشويش، نصوص مشوهة، علامة مائية، إضاءة باهتة..."
-                        className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                      />
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
-                {/* Full Studio Sliders: Steps (1-50), CFG Scale (1.5-15), Seed Lock / Randomize */}
+                {/* Dynamic Studio Sliders: Steps (min..max), optional CFG Scale, Seed Lock / Randomize */}
                 <div className="mt-3 border-t border-white/10 pt-3">
                   <button
                     type="button"
@@ -1410,7 +1709,11 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <Sliders className="h-3.5 w-3.5" />
-                      <span>إعدادات الاستوديو الدقيقة (Steps / CFG Scale / Seed)</span>
+                      <span>
+                        {currentTierSpec.supportsGuidance
+                          ? 'إعدادات الاستوديو الدقيقة (Steps / CFG Scale / Seed)'
+                          : 'إعدادات الاستوديو الدقيقة (Steps / Seed)'}
+                      </span>
                     </span>
                     {showAdvancedAccordion ? (
                       <ChevronUp className="h-4 w-4" />
@@ -1423,34 +1726,46 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-black/60 p-3">
                       <div>
                         <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                          <span>عدد خطوات المعالجة (Steps: 1–{currentTierSpec.maxSteps})</span>
-                          <span className="font-mono font-bold text-white">{steps}</span>
+                          <span>
+                            عدد خطوات المعالجة (Steps: {currentTierSpec.steps.min}–{currentTierSpec.steps.max})
+                          </span>
+                          <span className="font-mono font-bold text-white">
+                            {Math.max(
+                              currentTierSpec.steps.min,
+                              Math.min(currentTierSpec.steps.max, steps),
+                            )}
+                          </span>
                         </div>
                         <input
                           type="range"
-                          min={1}
-                          max={currentTierSpec.maxSteps}
-                          value={Math.min(steps, currentTierSpec.maxSteps)}
+                          min={currentTierSpec.steps.min}
+                          max={currentTierSpec.steps.max}
+                          value={Math.max(
+                            currentTierSpec.steps.min,
+                            Math.min(currentTierSpec.steps.max, steps),
+                          )}
                           onChange={(e) => setSteps(Number(e.target.value))}
                           className="w-full accent-white"
                         />
                       </div>
 
-                      <div>
-                        <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                          <span>قوة الالتزام بالوصف (CFG Scale: 1.5–15)</span>
-                          <span className="font-mono font-bold text-white">{guidance}</span>
+                      {currentTierSpec.supportsGuidance && (
+                        <div>
+                          <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
+                            <span>قوة الالتزام بالوصف (CFG Scale: 1.5–15)</span>
+                            <span className="font-mono font-bold text-white">{guidance}</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={1.5}
+                            max={15}
+                            step={0.5}
+                            value={guidance}
+                            onChange={(e) => setGuidance(Number(e.target.value))}
+                            className="w-full accent-white"
+                          />
                         </div>
-                        <input
-                          type="range"
-                          min={1.5}
-                          max={15}
-                          step={0.5}
-                          value={guidance}
-                          onChange={(e) => setGuidance(Number(e.target.value))}
-                          className="w-full accent-white"
-                        />
-                      </div>
+                      )}
 
                       <div>
                         <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-300">
@@ -1513,28 +1828,20 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   </div>
                 )}
 
-                {/* Primary Generate Action Button */}
+                {/* Non-Blocking Primary Generate Action Button */}
                 <button
                   type="button"
-                  onClick={() => void handleGenerateImage()}
-                  disabled={isGenerating}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200 disabled:opacity-50"
+                  onClick={handleGenerateImage}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
                 >
-                  {isGenerating ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>جاري توليد الصورة بجودة الاستوديو...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4" />
-                      <span>
-                        {activeTab === 'edit'
-                          ? 'تطبيق التعديل وتوليد الصورة'
-                          : 'توليد الصورة الآن'}
-                      </span>
-                    </>
-                  )}
+                  <Sparkles className="h-4 w-4" />
+                  <span>
+                    {activeTab === 'edit'
+                      ? 'تطبيق التعديل وتوليد الصورة'
+                      : activeJobsCount > 0
+                        ? `إطلاق مهمة جديدة بالتوازي (${activeJobsCount} قيد التنفيذ)`
+                        : 'توليد الصورة الآن'}
+                  </span>
                 </button>
               </div>
             </section>
@@ -1549,10 +1856,22 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     <h2 className="text-xs font-bold text-white">
                       مسرح العرض والمعاينة الفورية
                     </h2>
+                    {activeJobsCount > 0 && activeImage && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <span>{activeJobsCount} قيد التنفيذ</span>
+                      </span>
+                    )}
                   </div>
 
                   {activeImage && (
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {activeImage.isTransparentCutout && (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-[11px] font-bold text-white">
+                          <Scissors className="h-3 w-3" />
+                          <span>PNG شفاف</span>
+                        </span>
+                      )}
                       <span className="rounded-lg border border-white/10 bg-black px-2.5 py-1 text-[11px] text-zinc-300">
                         {activeImage.width}×{activeImage.height} ({activeImage.aspectId})
                       </span>
@@ -1577,17 +1896,32 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       >
                         {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
                       </span>
+                      {isAdminUser && activeImage.usedProvider && (
+                        <span
+                          dir="ltr"
+                          className="rounded-lg border border-white/20 bg-white/[0.06] px-2 py-1 text-[10px] font-semibold text-zinc-200"
+                        >
+                          {activeImage.usedProvider}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {isGenerating ? (
+                {!activeImage && latestActiveJob ? (
                   <GenerationProgressCard
-                    stage={generationStage}
-                    elapsedMs={generationElapsedMs}
-                    tier={currentTierSpec}
+                    stage={
+                      latestActiveJob.status === 'cutting_bg'
+                        ? 'cutting_bg'
+                        : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
+                          ? 'enhancing'
+                          : 'generating'
+                    }
+                    elapsedMs={latestActiveJob.elapsedMs}
+                    tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
                     isSignedIn={Boolean(signedInUserId)}
-                    onCancel={handleCancelGeneration}
+                    transparentBg={latestActiveJob.transparentBg}
+                    onCancel={() => handleCancelJob(latestActiveJob.id)}
                   />
                 ) : !activeImage ? (
                   <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/70 p-8 text-center">
@@ -1598,7 +1932,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       اكتب وصفاً بصرياً واضغط &quot;توليد الصورة الآن&quot;
                     </h3>
                     <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                      يمكنك الكتابة بالعربية أو الإنجليزية، واختيار المستوى الأنسب من سلم القدرات البصرية، ثم حفظ النتيجة في خزينتك أو نشرها في المعرض أو إرسالها إلى BG RE والكلمات السينمائية.
+                      يمكنك تشغيل عدة موديلات بالتوازي ومقارنة النتائج مباشرة، مع تفريغ خلفية PNG تلقائي وتعديل حتى 4 صور مرجعية.
                     </p>
                   </div>
                 ) : (
@@ -1657,7 +1991,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                         </div>
                       </div>
                     ) : (
-                      <div className="group relative flex max-h-[540px] min-h-[360px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black">
+                      <div
+                        className={`group relative flex max-h-[540px] min-h-[360px] items-center justify-center overflow-hidden rounded-xl border border-white/15 ${
+                          activeImage.isTransparentCutout
+                            ? 'bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:14px_14px] bg-zinc-950'
+                            : 'bg-black'
+                        }`}
+                      >
                         <img
                           src={activeImage.objectUrl}
                           alt={activeImage.prompt}
@@ -2278,6 +2618,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           />
         )}
       </main>
+
+      {/* Non-Blocking Multi-Job Queue Floating Tray */}
+      <ImageJobQueueTray
+        jobs={jobs}
+        isAdminUser={isAdminUser}
+        onCancelJob={handleCancelJob}
+        onRetryJob={handleRetryJob}
+        onOpenJobInViewer={handleOpenJobInViewer}
+        onDownloadJob={handleDownloadJobOutput}
+        onReusePrompt={handleReusePromptFromGallery}
+        onDismissJob={handleDismissJob}
+        onClearFinished={handleClearFinishedJobs}
+      />
 
       {/* Uploaded Reference Vault Picker Modal for Tab 2 */}
       <UploadedVaultPickerModal

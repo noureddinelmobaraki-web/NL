@@ -4,14 +4,22 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
+  AI_IMAGE_MODELS,
   AI_IMAGE_STYLE_CHIPS,
   AI_IMAGE_TIERS,
+  normalizeUnifiedModelId,
+  resolveUnifiedModelSpec,
+  type ImageGenerationJob,
 } from '../aiImagesTypes';
 import {
+  FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+  StudioImageError,
   analyzeImageToPrompt,
+  formatStudioImageErrorForRole,
   generateStudio3dModel,
   generateStudioImage,
 } from '../aiImagesClient';
+import { summarizeJobQueueCounts } from '../components/ImageJobQueueTray';
 import { parseGlbBinaryMesh } from '../components/GlbOrbitViewer';
 import {
   runStudioOcrExtract,
@@ -103,39 +111,89 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(aiDest?.isActive).toBe(true);
   });
 
-  it('exposes 9 verified real Text-to-Image models, 3 Image-Edit models, 5 aspect presets (16px multiples <= 1,062,400px), and 7 style chips', () => {
-    expect(AI_IMAGE_TIERS).toHaveLength(9);
-    expect(AI_IMAGE_TIERS.map((t) => t.id)).toEqual([
-      'flux_1_schnell_cf',
-      'flux_2_klein_cf',
-      'flux_2_dev_cf',
-      'leonardo_lucid_cf',
-      'leonardo_phoenix_cf',
-      'flux_1_dev_nv',
-      'sd35_large_nv',
-      'pollinations_flux',
-      'ai_horde_flux',
+  it('exposes 8 deduplicated unified models with exact capability matrix, 2 reference-capable edit models, legacy alias normalization, 5 aspect presets (16px multiples <= 1,062,400px), and 7 style chips', () => {
+    expect(AI_IMAGE_MODELS).toHaveLength(8);
+    expect(AI_IMAGE_TIERS).toHaveLength(8);
+    expect(AI_IMAGE_MODELS.map((m) => m.id)).toEqual([
+      'flux_1_schnell',
+      'flux_2_klein',
+      'flux_2_dev',
+      'flux_1_dev',
+      'sd35_large',
+      'leonardo_lucid',
+      'leonardo_phoenix',
+      'sdxl_horde',
     ]);
 
-    for (const tier of AI_IMAGE_TIERS) {
-      expect(tier.labelAr.length).toBeGreaterThan(3);
-      expect(tier.providerBadge.length).toBeGreaterThan(2);
-      expect(tier.badgeAr.length).toBeGreaterThan(1);
-      expect(tier.descAr.length).toBeGreaterThan(5);
+    const byId = Object.fromEntries(AI_IMAGE_MODELS.map((m) => [m.id, m]));
+
+    expect(byId.flux_1_schnell.supportsNegativePrompt).toBe(false);
+    expect(byId.flux_1_schnell.maxReferenceImages).toBe(0);
+    expect(byId.flux_1_schnell.supportsGuidance).toBe(false);
+    expect(byId.flux_1_schnell.steps).toEqual({ min: 1, default: 4, max: 8 });
+    expect(byId.flux_1_schnell.supportsTransparentBg).toBe(true);
+
+    expect(byId.flux_2_klein.supportsNegativePrompt).toBe(false);
+    expect(byId.flux_2_klein.maxReferenceImages).toBe(4);
+    expect(byId.flux_2_klein.supportsGuidance).toBe(true);
+    expect(byId.flux_2_klein.steps).toEqual({ min: 4, default: 8, max: 20 });
+
+    expect(byId.flux_2_dev.supportsNegativePrompt).toBe(false);
+    expect(byId.flux_2_dev.maxReferenceImages).toBe(4);
+    expect(byId.flux_2_dev.supportsGuidance).toBe(true);
+    expect(byId.flux_2_dev.steps).toEqual({ min: 10, default: 20, max: 40 });
+
+    expect(byId.flux_1_dev.supportsNegativePrompt).toBe(false);
+    expect(byId.flux_1_dev.maxReferenceImages).toBe(0);
+    expect(byId.flux_1_dev.supportsGuidance).toBe(true);
+    expect(byId.flux_1_dev.steps).toEqual({ min: 10, default: 20, max: 50 });
+
+    expect(byId.sd35_large.supportsNegativePrompt).toBe(true);
+    expect(byId.sd35_large.maxReferenceImages).toBe(0);
+    expect(byId.sd35_large.supportsGuidance).toBe(true);
+    expect(byId.sd35_large.steps).toEqual({ min: 12, default: 28, max: 50 });
+
+    expect(byId.leonardo_lucid.supportsNegativePrompt).toBe(true);
+    expect(byId.leonardo_lucid.maxReferenceImages).toBe(0);
+    expect(byId.leonardo_lucid.supportsGuidance).toBe(true);
+    expect(byId.leonardo_lucid.steps).toEqual({ min: 10, default: 20, max: 40 });
+
+    expect(byId.leonardo_phoenix.supportsNegativePrompt).toBe(true);
+    expect(byId.leonardo_phoenix.maxReferenceImages).toBe(0);
+    expect(byId.leonardo_phoenix.supportsGuidance).toBe(true);
+    expect(byId.leonardo_phoenix.steps).toEqual({ min: 10, default: 20, max: 40 });
+
+    expect(byId.sdxl_horde.supportsNegativePrompt).toBe(true);
+    expect(byId.sdxl_horde.maxReferenceImages).toBe(0);
+    expect(byId.sdxl_horde.supportsGuidance).toBe(true);
+    expect(byId.sdxl_horde.steps).toEqual({ min: 12, default: 20, max: 35 });
+
+    for (const model of AI_IMAGE_MODELS) {
+      expect(model.name.length).toBeGreaterThan(3);
+      expect(model.labelAr.length).toBeGreaterThan(3);
+      expect(model.providerBadge.length).toBeGreaterThan(2);
+      expect(model.badgeAr.length).toBeGreaterThan(1);
+      expect(model.descAr.length).toBeGreaterThan(5);
+      expect(model.etaLabelAr.length).toBeGreaterThan(2);
     }
 
-    expect(AI_IMAGE_EDIT_TIERS).toHaveLength(3);
+    expect(AI_IMAGE_EDIT_TIERS).toHaveLength(2);
     expect(AI_IMAGE_EDIT_TIERS.map((t) => t.id)).toEqual([
-      'edit_multi_ultra',
-      'edit_smart_balanced',
-      'edit_fast',
+      'flux_2_dev',
+      'flux_2_klein',
     ]);
-
     for (const editTier of AI_IMAGE_EDIT_TIERS) {
-      expect(editTier.labelAr.length).toBeGreaterThan(3);
-      expect(editTier.providerBadge.length).toBeGreaterThan(2);
-      expect(editTier.badgeAr.length).toBeGreaterThan(1);
+      expect(editTier.maxReferenceImages).toBe(4);
     }
+
+    expect(normalizeUnifiedModelId('flux_1_schnell_cf')).toBe('flux_1_schnell');
+    expect(normalizeUnifiedModelId('pollinations_flux')).toBe('flux_1_schnell');
+    expect(normalizeUnifiedModelId('ai_horde_flux')).toBe('sdxl_horde');
+    expect(normalizeUnifiedModelId('edit_multi_ultra')).toBe('flux_2_dev');
+    expect(normalizeUnifiedModelId('edit_fast')).toBe('flux_2_klein');
+    expect(normalizeUnifiedModelId('nextgen_ultra')).toBe('flux_2_dev');
+    expect(normalizeUnifiedModelId('instant')).toBe('flux_1_schnell');
+    expect(resolveUnifiedModelSpec('design_covers').id).toBe('leonardo_lucid');
 
     expect(AI_IMAGE_ASPECT_PRESETS).toHaveLength(5);
     for (const preset of AI_IMAGE_ASPECT_PRESETS) {
@@ -187,8 +245,9 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
           headers: {
             'Content-Type': 'image/png',
             'Cache-Control': 'no-store',
-            'X-Studio-Image-Tier': 'flux_1_schnell_cf',
-            'X-Studio-Image-Model': 'FLUX.1 Schnell (Cloudflare Workers AI)',
+            'X-Studio-Image-Tier': 'flux_1_schnell',
+            'X-Studio-Image-Model': 'FLUX.1 Schnell',
+            'X-Studio-Image-Provider': 'Cloudflare Workers AI',
             'X-Image-Seed': '424242',
           },
         });
@@ -261,15 +320,16 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
 
     const imgRes = await generateStudioImage({
       prompt: 'بورتريه سينمائي نوير',
-      tier: 'flux_1_schnell_cf',
+      tier: 'flux_1_schnell',
       width: 1024,
       height: 1024,
       steps: 4,
       guidance: 3.5,
       enhancePrompt: true,
     });
-    expect(imgRes.usedTier).toBe('flux_1_schnell_cf');
-    expect(imgRes.usedModelName).toBe('FLUX.1 Schnell (Cloudflare Workers AI)');
+    expect(imgRes.usedTier).toBe('flux_1_schnell');
+    expect(imgRes.usedModelName).toBe('FLUX.1 Schnell');
+    expect(imgRes.usedProvider).toBe('Cloudflare Workers AI');
     expect(imgRes.seed).toBe(424242);
     expect(imgRes.blob.size).toBe(256);
 
@@ -312,15 +372,7 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     fetchSpy.mockRestore();
   });
 
-  it('uses fast step defaults, parses X-Studio-Image-Model/elapsed headers, and surfaces backend failure details', async () => {
-    const schnell = AI_IMAGE_TIERS.find((t) => t.id === 'flux_1_schnell_cf');
-    const fluxDev = AI_IMAGE_TIERS.find((t) => t.id === 'flux_2_dev_cf');
-    expect(schnell?.defaultSteps).toBe(4);
-    expect(fluxDev?.defaultSteps).toBe(20);
-    for (const tier of [...AI_IMAGE_TIERS, ...AI_IMAGE_EDIT_TIERS]) {
-      expect(tier.etaLabelAr.length).toBeGreaterThan(2);
-    }
-
+  it('parses X-Studio-Image-Provider headers and formats role-aware StudioImageError (friendly for regular users, technical breakdown for admin)', async () => {
     const fakePng = new Uint8Array(128);
     fakePng[0] = 0x89;
     fakePng[1] = 0x50;
@@ -331,9 +383,10 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
           status: 200,
           headers: {
             'Content-Type': 'image/png',
-            'X-Studio-Image-Tier': 'pollinations_flux',
-            'X-Studio-Image-Model': 'Pollinations FLUX (Free Open Engine)',
-            'X-Studio-Image-Elapsed-Ms': '5420',
+            'X-Studio-Image-Tier': 'flux_1_schnell',
+            'X-Studio-Image-Model': 'FLUX.1 Schnell',
+            'X-Studio-Image-Provider': 'deAPI',
+            'X-Studio-Image-Elapsed-Ms': '2480',
             'X-Image-Seed': '9911',
             'X-Enhanced-Prompt': encodeURIComponent(
               'cinematic noir Casablanca skyline at dusk',
@@ -344,9 +397,23 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            error: 'تعذر توليد الصورة من جميع المحركات المتاحة حالياً',
-            detail: 'pollinations_flux: HTTP 503',
-            attempts: [{ model: 'Pollinations FLUX', status: 503 }],
+            error: 'all_providers_failed',
+            modelId: 'flux_1_schnell',
+            detail: 'Cloudflare Workers AI: HTTP 429 | deAPI: HTTP 503',
+            attempts: [
+              {
+                provider: 'Cloudflare Workers AI',
+                status: 429,
+                reason: 'quota_exceeded',
+                elapsedMs: 410,
+              },
+              {
+                provider: 'deAPI',
+                status: 503,
+                reason: 'upstream_timeout',
+                elapsedMs: 1200,
+              },
+            ],
           }),
           {
             status: 502,
@@ -357,29 +424,133 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
 
     const res = await generateStudioImage({
       prompt: 'سماء الدار البيضاء',
-      tier: 'flux_1_schnell_cf',
+      tier: 'flux_1_schnell',
       width: 1024,
       height: 1024,
       enhancePrompt: true,
     });
-    expect(res.usedTier).toBe('pollinations_flux');
-    expect(res.usedModelName).toBe('Pollinations FLUX (Free Open Engine)');
-    expect(res.elapsedMs).toBe(5420);
+    expect(res.usedTier).toBe('flux_1_schnell');
+    expect(res.usedModelName).toBe('FLUX.1 Schnell');
+    expect(res.usedProvider).toBe('deAPI');
+    expect(res.elapsedMs).toBe(2480);
     expect(res.enhancedPrompt).toBe('cinematic noir Casablanca skyline at dusk');
 
-    await expect(
-      generateStudioImage({
+    let caught: unknown = null;
+    try {
+      await generateStudioImage({
         prompt: 'test failure detail',
-        tier: 'pollinations_flux',
+        tier: 'flux_1_schnell',
         width: 1024,
         height: 1024,
-      }),
-    ).rejects.toThrow(/HTTP 503/);
+      });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(StudioImageError);
+    const studioErr = caught as StudioImageError;
+    expect(studioErr.httpStatus).toBe(502);
+    expect(studioErr.attempts).toHaveLength(2);
+
+    const regularView = formatStudioImageErrorForRole(studioErr, false);
+    expect(regularView.message).toBe(FRIENDLY_TRY_ANOTHER_MODEL_ERROR);
+    expect(regularView.message).toContain('جرّب موديلاً آخر');
+    expect(regularView.adminDetail).toBeUndefined();
+    expect(regularView.attempts).toEqual([]);
+
+    const adminView = formatStudioImageErrorForRole(studioErr, true);
+    expect(adminView.message).toBe(FRIENDLY_TRY_ANOTHER_MODEL_ERROR);
+    expect(adminView.adminDetail).toContain('HTTP 429');
+    expect(adminView.adminDetail).toContain('HTTP 503');
+    expect(adminView.attempts).toHaveLength(2);
+    expect(adminView.attempts[0].provider).toBe('Cloudflare Workers AI');
+    expect(adminView.attempts[1].provider).toBe('deAPI');
 
     fetchSpy.mockRestore();
   });
 
-  it('registers all 9 /studio/images/* Worker routes, Pollinations & AI Horde fallbacks, X-Studio-Image-Model CORS, and safe file-path regex', () => {
+  it('tracks concurrent job queue states accurately across running, cutting_bg, done, error, and cancelled jobs', () => {
+    const sampleJobs: ImageGenerationJob[] = [
+      {
+        id: 'j1',
+        modelId: 'flux_1_schnell',
+        modelName: 'FLUX.1 Schnell',
+        prompt: 'A',
+        aspectId: '1:1',
+        width: 1024,
+        height: 1024,
+        transparentBg: false,
+        status: 'running',
+        startedAt: 1000,
+        elapsedMs: 1200,
+      },
+      {
+        id: 'j2',
+        modelId: 'flux_2_dev',
+        modelName: 'FLUX.2 Dev',
+        prompt: 'B',
+        aspectId: '16:9',
+        width: 1280,
+        height: 720,
+        transparentBg: true,
+        status: 'cutting_bg',
+        startedAt: 1200,
+        elapsedMs: 4100,
+      },
+      {
+        id: 'j3',
+        modelId: 'sd35_large',
+        modelName: 'Stable Diffusion 3.5 Large',
+        prompt: 'C',
+        aspectId: '1:1',
+        width: 1024,
+        height: 1024,
+        transparentBg: false,
+        status: 'done',
+        startedAt: 500,
+        finishedAt: 3500,
+        elapsedMs: 3000,
+      },
+      {
+        id: 'j4',
+        modelId: 'leonardo_lucid',
+        modelName: 'Leonardo Lucid Origin',
+        prompt: 'D',
+        aspectId: '3:4',
+        width: 768,
+        height: 1024,
+        transparentBg: false,
+        status: 'error',
+        startedAt: 400,
+        finishedAt: 1900,
+        elapsedMs: 1500,
+        userError: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+      },
+      {
+        id: 'j5',
+        modelId: 'sdxl_horde',
+        modelName: 'SDXL Community',
+        prompt: 'E',
+        aspectId: '1:1',
+        width: 1024,
+        height: 1024,
+        transparentBg: false,
+        status: 'cancelled',
+        startedAt: 300,
+        finishedAt: 900,
+        elapsedMs: 600,
+      },
+    ];
+
+    expect(summarizeJobQueueCounts(sampleJobs)).toEqual({
+      activeCount: 2,
+      doneCount: 1,
+      errorCount: 1,
+      cancelledCount: 1,
+    });
+  });
+
+  it('registers all 7 active multi-provider adapters (excluding Genspark), parallel wave racing, multi-key rotation, X-Studio-Image-Provider CORS, and /studio/images/* routes in Worker', () => {
     const workerSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'cloudflare/worker.js'),
       'utf8',
@@ -387,11 +558,21 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
     expect(workerSrc).toContain('X-Studio-Image-Elapsed-Ms');
     expect(workerSrc).toContain('X-Studio-Image-Model');
+    expect(workerSrc).toContain('X-Studio-Image-Provider');
     expect(workerSrc).toContain('X-Enhanced-Prompt');
+    expect(workerSrc).toContain('parseSecretKeys');
+    expect(workerSrc).toContain('raceProviderWave');
+    expect(workerSrc).toContain('STUDIO_UNIFIED_IMAGE_MODELS');
+    expect(workerSrc).toContain('LEGACY_TIER_ALIAS_MAP');
+    expect(workerSrc).toContain('callWorkersAiImageModel');
+    expect(workerSrc).toContain('callNvidiaImageEndpoint');
     expect(workerSrc).toContain('callPollinationsImage');
+    expect(workerSrc).toContain('callDeapiImage');
+    expect(workerSrc).toContain('callSiliconflowImage');
+    expect(workerSrc).toContain('callWavespeedImage');
     expect(workerSrc).toContain('callAiHordeImage');
-    expect(workerSrc).toContain('pollinations_flux');
-    expect(workerSrc).toContain('ai_horde_flux');
+    expect(workerSrc).toContain('all_providers_failed');
+    expect(workerSrc.toLowerCase()).not.toContain('genspark');
     expect(workerSrc).not.toContain('flux.3-image-klein');
     expect(workerSrc).toContain('/studio/images/save');
     expect(workerSrc).toContain('/studio/images/mine');
@@ -410,6 +591,7 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
       'src/features/aiImages/AiImagesPage.tsx',
       'src/features/aiImages/aiImagesVaultClient.ts',
       'src/features/aiImages/components/GenerationProgressCard.tsx',
+      'src/features/aiImages/components/ImageJobQueueTray.tsx',
       'src/features/aiImages/components/MyVaultTab.tsx',
       'src/features/aiImages/components/ExploreGalleryTab.tsx',
       'src/features/aiImages/components/AdminModerationTab.tsx',

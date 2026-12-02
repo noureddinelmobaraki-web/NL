@@ -411,8 +411,8 @@ describe('NL Vid Edit AI Director & Generative FX (Part 2)', () => {
     expect(workerSrc).toContain('responseMimeType: "application/json"');
     expect(workerSrc).toContain('z-ai/glm-5-3-flash');
     expect(workerSrc).toContain('minimaxai/minimax-m3.1-flash');
-    expect(workerSrc).toContain('fast_story: "flux_2_klein_cf"');
-    expect(workerSrc).toContain('Workers-AI-First for fast/story/instant tiers');
+    expect(workerSrc).toContain('fast_story: "flux_2_klein"');
+    expect(workerSrc).toContain('raceProviderWave');
 
     const groqIdx = workerSrc.indexOf('// 1. Primary: Groq LPU');
     const geminiIdx = workerSrc.indexOf('// 2. Secondary: Gemini 3.8 Flash');

@@ -3,24 +3,91 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Stateless client for:
- * - `POST /studio/image` (Dual-Cloud 7-tier Text-to-Image & 3-tier Multi-Reference Image Edit)
+ * - `POST /studio/image` (Unified 8-model multi-provider wave-racing engine)
  * - `POST /studio/vision` (Image-to-Prompt Reverse Engineering)
  * - `POST /studio/3d` (Text-to-3D `.glb` generation)
  * - Offscreen Canvas image conversion & normalization
- *
- * STRICT RULES:
- * - Zero server persistence (`Cache-Control: no-store`).
- * - Zero provider/model brand names in error or status strings.
+ * - Role-aware error formatting (`StudioImageError`)
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
-import type {
-  AiImageAspectId,
-  AiImageTierId,
-  ImageExportFormat,
-  VisionDetailLevel,
-  VisionPromptAnalysisResult,
+import {
+  normalizeUnifiedModelId,
+  type AiImageAspectId,
+  type AiImageModelId,
+  type AiImageTierId,
+  type ImageExportFormat,
+  type ProviderAttemptDiagnostic,
+  type VisionDetailLevel,
+  type VisionPromptAnalysisResult,
 } from './aiImagesTypes';
+
+export const FRIENDLY_TRY_ANOTHER_MODEL_ERROR =
+  'تعذر توليد الصورة بهذا الموديل حالياً — جرّب موديلاً آخر.';
+
+export class StudioImageError extends Error {
+  readonly userMessage: string;
+  readonly adminDetail: string;
+  readonly attempts: ProviderAttemptDiagnostic[];
+  readonly httpStatus: number;
+  readonly errorCode: string;
+  readonly modelId?: string;
+
+  constructor(params: {
+    userMessage: string;
+    adminDetail: string;
+    attempts?: ProviderAttemptDiagnostic[];
+    httpStatus?: number;
+    errorCode?: string;
+    modelId?: string;
+  }) {
+    super(params.userMessage);
+    this.name = 'StudioImageError';
+    this.userMessage = params.userMessage;
+    this.adminDetail = params.adminDetail;
+    this.attempts = Array.isArray(params.attempts) ? params.attempts : [];
+    this.httpStatus = params.httpStatus ?? 502;
+    this.errorCode = params.errorCode ?? 'all_providers_failed';
+    this.modelId = params.modelId;
+  }
+}
+
+export interface RoleFormattedImageError {
+  message: string;
+  adminDetail?: string;
+  attempts: ProviderAttemptDiagnostic[];
+  httpStatus?: number;
+}
+
+/**
+ * Formats any image generation failure cleanly by role:
+ * - Regular users ALWAYS get a friendly, non-technical message ("جرّب موديلاً آخر").
+ * - Admins receive the full technical detail and per-provider attempt breakdown.
+ */
+export function formatStudioImageErrorForRole(
+  err: unknown,
+  isAdminUser: boolean,
+): RoleFormattedImageError {
+  if (err instanceof StudioImageError) {
+    return {
+      message: err.userMessage,
+      adminDetail: isAdminUser ? err.adminDetail : undefined,
+      attempts: isAdminUser ? err.attempts : [],
+      httpStatus: err.httpStatus,
+    };
+  }
+
+  const rawMsg =
+    err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return {
+    message: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+    adminDetail: isAdminUser && rawMsg ? rawMsg : undefined,
+    attempts:
+      isAdminUser && rawMsg
+        ? [{ provider: 'Client / Network', reason: rawMsg }]
+        : [],
+  };
+}
 
 export interface GenerateStudioImageParams {
   prompt: string;
@@ -38,8 +105,9 @@ export interface GenerateStudioImageParams {
 
 export interface GenerateStudioImageResult {
   blob: Blob;
-  usedTier: AiImageTierId;
+  usedTier: AiImageModelId;
   usedModelName?: string;
+  usedProvider?: string;
   seed: number;
   elapsedMs?: number;
   enhancedPrompt?: string;
@@ -66,40 +134,20 @@ export interface GenerateStudio3dResult {
   seed: number;
 }
 
-const VALID_ALL_TIERS: readonly AiImageTierId[] = [
-  'flux_1_schnell_cf',
-  'flux_2_klein_cf',
-  'flux_2_dev_cf',
-  'leonardo_lucid_cf',
-  'leonardo_phoenix_cf',
-  'flux_1_dev_nv',
-  'sd35_large_nv',
-  'pollinations_flux',
-  'ai_horde_flux',
-  'nextgen_ultra',
-  'cinematic_pro',
-  'photoreal_alt',
-  'design_covers',
-  'creative_art',
-  'fast_nextgen',
-  'instant',
-  'edit_multi_ultra',
-  'edit_smart_balanced',
-  'edit_fast',
-  'ultra_realistic',
-  'smart_edit',
-  'fast_edit',
-];
-
 /**
- * Calls `POST /studio/image` and returns the binary image Blob + resolved model + seed.
+ * Calls `POST /studio/image` and returns the binary image Blob + resolved model, provider, and seed.
  */
 export async function generateStudioImage(
   params: GenerateStudioImageParams,
 ): Promise<GenerateStudioImageResult> {
   const cleanPrompt = String(params.prompt || '').trim();
   if (!cleanPrompt) {
-    throw new Error('يرجى كتابة وصف الصورة أولاً.');
+    throw new StudioImageError({
+      userMessage: 'يرجى كتابة وصف الصورة أولاً.',
+      adminDetail: 'Empty prompt submitted.',
+      httpStatus: 400,
+      errorCode: 'empty_prompt',
+    });
   }
 
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/image`, {
@@ -120,7 +168,7 @@ export async function generateStudioImage(
         : {}),
       enhancePrompt: Boolean(params.enhancePrompt),
       ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
-        ? { referenceImages: params.referenceImages.slice(0, 3) }
+        ? { referenceImages: params.referenceImages.slice(0, 4) }
         : {}),
     }),
     signal: params.signal,
@@ -129,18 +177,39 @@ export async function generateStudioImage(
   if (!res.ok) {
     let errCode = '';
     let errDetail = '';
+    let modelId: string | undefined;
+    let attempts: ProviderAttemptDiagnostic[] = [];
+
     try {
       const errJson = (await res.json()) as {
         error?: string;
+        modelId?: string;
         detail?: string;
-        attempts?: Array<{ model?: string; reason?: string }>;
+        attempts?: Array<{
+          provider?: string;
+          model?: string;
+          status?: number;
+          reason?: string;
+          elapsedMs?: number;
+        }>;
       };
       errCode = String(errJson.error || '').trim();
       errDetail = String(errJson.detail || '').trim();
-      if (!errDetail && Array.isArray(errJson.attempts) && errJson.attempts.length > 0) {
-        errDetail = errJson.attempts
-          .map((a) => `${a.model || 'model'}: ${a.reason || 'failed'}`)
-          .join(' | ');
+      modelId = errJson.modelId ? String(errJson.modelId).trim() : undefined;
+      if (Array.isArray(errJson.attempts)) {
+        attempts = errJson.attempts.map((a) => ({
+          provider: String(a.provider || a.model || 'Unknown Provider').trim(),
+          model: a.model ? String(a.model).trim() : undefined,
+          status:
+            typeof a.status === 'number' && Number.isFinite(a.status)
+              ? a.status
+              : undefined,
+          reason: String(a.reason || 'Failed').trim(),
+          elapsedMs:
+            typeof a.elapsedMs === 'number' && Number.isFinite(a.elapsedMs)
+              ? Math.round(a.elapsedMs)
+              : undefined,
+        }));
       }
     } catch {
       try {
@@ -149,34 +218,54 @@ export async function generateStudioImage(
         /* ignore */
       }
     }
-    if (res.status === 429) {
-      throw new Error(
-        `الخدمة مشغولة حالياً (HTTP 429)${errDetail ? `: ${errDetail}` : ' — يرجى المحاولة بعد لحظات أو اختيار نموذج Pollinations FLUX المجاني.'}`,
-      );
-    }
-    if (errCode === 'prompt_too_long' || res.status === 413) {
-      throw new Error('وصف الصورة طويل جداً، يرجى اختصاره قليلاً.');
-    }
-    const diagnostic = [errCode, errDetail].filter(Boolean).join(' — ');
-    throw new Error(
-      diagnostic
-        ? `تعذر توليد الصورة (HTTP ${res.status}): ${diagnostic}`
-        : `تعذر توليد الصورة حالياً (HTTP ${res.status})، يرجى المحاولة مرة أخرى أو اختيار نموذج آخر.`,
-    );
+
+    const userMessage =
+      errCode === 'prompt_too_long' || res.status === 413
+        ? 'وصف الصورة طويل جداً، يرجى اختصاره قليلاً.'
+        : FRIENDLY_TRY_ANOTHER_MODEL_ERROR;
+
+    const diagnosticParts = [
+      `HTTP ${res.status}`,
+      errCode,
+      errDetail,
+      attempts.length > 0
+        ? attempts
+            .map(
+              (a) =>
+                `${a.provider}${a.status ? ` (${a.status})` : ''}: ${a.reason}`,
+            )
+            .join(' | ')
+        : '',
+    ].filter(Boolean);
+
+    throw new StudioImageError({
+      userMessage,
+      adminDetail: diagnosticParts.join(' — '),
+      attempts,
+      httpStatus: res.status,
+      errorCode: errCode || `http_${res.status}`,
+      modelId,
+    });
   }
 
   const blob = await res.blob();
   if (!blob || blob.size < 64) {
-    throw new Error('تم استلام بيانات صورة غير مكتملة، يرجى إعادة المحاولة.');
+    throw new StudioImageError({
+      userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+      adminDetail: 'Received incomplete or empty image binary payload (< 64 bytes).',
+      httpStatus: 502,
+      errorCode: 'empty_image_blob',
+    });
   }
 
   const rawTierHeader = (res.headers.get('X-Studio-Image-Tier') || params.tier).trim();
-  const usedTier: AiImageTierId = VALID_ALL_TIERS.includes(rawTierHeader as AiImageTierId)
-    ? (rawTierHeader as AiImageTierId)
-    : params.tier;
+  const usedTier = normalizeUnifiedModelId(rawTierHeader);
 
   const rawModelHeader = (res.headers.get('X-Studio-Image-Model') || '').trim();
   const usedModelName = rawModelHeader || undefined;
+
+  const rawProviderHeader = (res.headers.get('X-Studio-Image-Provider') || '').trim();
+  const usedProvider = rawProviderHeader || undefined;
 
   const rawSeedHeader = Number(res.headers.get('X-Image-Seed'));
   const resolvedSeed =
@@ -206,6 +295,7 @@ export async function generateStudioImage(
     blob,
     usedTier,
     usedModelName,
+    usedProvider,
     seed: resolvedSeed,
     elapsedMs,
     enhancedPrompt,
