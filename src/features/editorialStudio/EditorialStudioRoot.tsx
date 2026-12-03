@@ -45,6 +45,8 @@ import { LyricsAndAudioPanel } from './components/LyricsAndAudioPanel';
 import { TypographyAndOpticalPanel } from './components/TypographyAndOpticalPanel';
 import { RenderExportPanel } from './components/RenderExportPanel';
 import { ColorStudioModal } from './components/ColorStudioModal';
+import { useAuthOptional } from '../../context/AuthContext';
+import { isAdmin } from '../../config/admin';
 
 export interface EditorialStudioHandoffProps {
   initialTimedJson?: string;
@@ -80,6 +82,9 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
   useMemo(() => {
     ensureAllStylesRegistered();
   }, []);
+
+  const auth = useAuthOptional();
+  const isAdminUser = isAdmin(auth?.user?.email);
 
   const { profile: hardwareProfile } = useHardwareProfile();
   const {
@@ -135,6 +140,9 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
   const coverBlobUrlRef = useRef<string | null>(null);
   const customBgBlobUrlRef = useRef<string | null>(null);
   const customFrameBlobUrlRef = useRef<string | null>(null);
+  const coverFileRef = useRef<File | null>(null);
+  const customBgFileRef = useRef<File | null>(null);
+  const customFrameFileRef = useRef<File | null>(null);
   const lastHandoffVersionRef = useRef<number>(-1);
   const lastCoverFileRef = useRef<File | null>(null);
   const lastAudioFileRef = useRef<File | null>(null);
@@ -227,6 +235,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
         const loaded = await loadCoverMediaFromFile(file);
         if (coverBlobUrlRef.current) URL.revokeObjectURL(coverBlobUrlRef.current);
         coverBlobUrlRef.current = loaded.url;
+        coverFileRef.current = file;
         setCoverMedia(loaded.element);
         patchSection('cover', {
           sourceUrl: loaded.url,
@@ -246,6 +255,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
       URL.revokeObjectURL(coverBlobUrlRef.current);
       coverBlobUrlRef.current = null;
     }
+    coverFileRef.current = null;
     setCoverMedia(null);
     patchSection('cover', { sourceUrl: null, sourceType: 'none' });
   }, [patchSection]);
@@ -261,6 +271,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
       }
       if (customBgBlobUrlRef.current) URL.revokeObjectURL(customBgBlobUrlRef.current);
       customBgBlobUrlRef.current = url;
+      customBgFileRef.current = file;
       setCustomBgImage(img);
       patchSection('cover', { bgTextureMode: 'custom_image', customBgImageUrl: url });
       renderCtrl.appendLog('info', `تم تفعيل خلفية مخصصة: ${file.name}`);
@@ -273,6 +284,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
       URL.revokeObjectURL(customBgBlobUrlRef.current);
       customBgBlobUrlRef.current = null;
     }
+    customBgFileRef.current = null;
     setCustomBgImage(null);
     patchSection('cover', { bgTextureMode: 'cover_blur', customBgImageUrl: null });
   }, [patchSection]);
@@ -288,6 +300,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
       }
       if (customFrameBlobUrlRef.current) URL.revokeObjectURL(customFrameBlobUrlRef.current);
       customFrameBlobUrlRef.current = url;
+      customFrameFileRef.current = file;
       setFrameImage(img);
       patchSection('cover', { frameId: 'custom_png' });
       renderCtrl.appendLog('info', `تم تحميل إطار PNG مخصص: ${file.name}`);
@@ -578,6 +591,23 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
     await renderCtrl.resumeRender(playback.getPlaybackBridge());
   }, [renderCtrl, playback]);
 
+  const executeCloudRender = useCallback(
+    (trialMode: boolean) => {
+      void renderCtrl.startCloudRender({
+        config,
+        lines,
+        audioFile: playback.getAudioFile(),
+        coverFile: coverFileRef.current,
+        customBgFile: customBgFileRef.current,
+        customFrameFile: customFrameFileRef.current,
+        trialMode,
+        user: auth?.user,
+        isAdminUser,
+      });
+    },
+    [renderCtrl, config, lines, playback, auth?.user, isAdminUser]
+  );
+
   return (
     <div
       dir="rtl"
@@ -727,6 +757,10 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
                 logs={renderCtrl.logs}
                 lastExport={renderCtrl.lastExport}
                 isRendering={renderCtrl.isRendering}
+                cloudJob={renderCtrl.cloudJob}
+                isCloudBusy={renderCtrl.isCloudBusy}
+                hasLyrics={lines.length > 0}
+                isAdminUser={isAdminUser}
                 onPatchExport={handlePatchExport}
                 onSelectResolutionPreset={setResolutionPreset}
                 onStartFullRender={() => executeRender(false)}
@@ -734,6 +768,9 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
                 onResumeRender={handleResumePlaybackAndRender}
                 onCancelRender={renderCtrl.cancelRender}
                 onClearLogs={renderCtrl.clearLogs}
+                onStartCloudFullRender={() => executeCloudRender(false)}
+                onStartCloudTrialRender={() => executeCloudRender(true)}
+                onResetCloudJob={renderCtrl.resetCloudJob}
               />
             )}
           </div>

@@ -39,6 +39,7 @@ import {
   subscribeDeepLink,
   type PendingDeepLinkTarget,
 } from '../../context/profileDeepLinkBus';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
@@ -94,6 +95,17 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
   const [selectedMagazine, setSelectedMagazine] = useState<BookItem | null>(null);
   const [resolveResult, setResolveResult] = useState<BookResolveResult | null>(null);
   const [resolving, setResolving] = useState(false);
+
+  useEffect(() => {
+    if (!selectedMagazine) return;
+    trackVaultActivity({
+      domain: 'poetry_art',
+      tool: 'magazines',
+      action: 'read_magazine',
+      title: selectedMagazine.title,
+      itemId: selectedMagazine.id,
+    });
+  }, [selectedMagazine?.id, selectedMagazine?.title]);
 
   const openMagazineReader = useCallback(async (magazine: BookItem) => {
     setSelectedMagazine(magazine);

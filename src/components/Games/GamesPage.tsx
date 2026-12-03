@@ -8,7 +8,7 @@
  * .nl-games-main) while integrating the unified multi-engine catalog.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,7 @@ import { SidebarSearchAndSort } from './components/SidebarSearchAndSort';
 import { SidebarCategoryPills } from './components/SidebarCategoryPills';
 import { EnhancedGameListItem } from './components/EnhancedGameListItem';
 import { AddCustomPcGameModal } from './components/AddCustomPcGameModal';
+import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 import './games.css';
 
 interface GamesPageProps {
@@ -66,6 +67,21 @@ export function GamesPage({ onClose }: GamesPageProps) {
 
   const { bundle, resolving, resolveError } =
     useGameBundleResolver(selectedGame);
+
+  useEffect(() => {
+    if (!selectedGame) return;
+    trackVaultActivity({
+      domain: 'games',
+      tool: 'games',
+      action: 'play_game',
+      title: selectedGame.title,
+      itemId: selectedGame.id,
+      meta: {
+        engine: selectedGame.engine || null,
+        category: selectedGame.category || null,
+      },
+    });
+  }, [selectedGame?.id, selectedGame?.title, selectedGame?.engine, selectedGame?.category]);
 
   const bgVideo = (
     <video

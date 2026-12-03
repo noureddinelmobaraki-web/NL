@@ -6,6 +6,7 @@
 import type { Track } from '../../engine/types';
 import { audioEngine } from '../../engine/audioEngine';
 import { logPlay } from '../../data/playTracking';
+import { trackVaultActivity } from '../../../universalVault/vaultActivityQueue';
 import { getNextTrackId } from './queueSlice';
 import type { MusicState } from '../musicStore';
 
@@ -66,6 +67,13 @@ export function createPlaybackActions(
         item_id: track.id,
         title: track.title,
         seconds: Math.round(track.durationSec || 0),
+      });
+      trackVaultActivity({
+        domain: 'music_books',
+        tool: 'music',
+        action: 'play_song',
+        title: track.artist ? `${track.title} — ${track.artist}` : track.title,
+        itemId: track.id,
       });
 
       try {

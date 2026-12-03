@@ -24,3 +24,5 @@
 /profile/*      /index.html  200
 /portal/*       /index.html  200
 /liquid-glass/* /index.html  200
+/admin/*        /index.html  200
+

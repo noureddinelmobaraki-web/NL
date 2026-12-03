@@ -12,6 +12,7 @@ import {
   recordSearchQuerySilently,
 } from '../universalVault/components/RecentSearchDropdown'
 import { runSearch, ensureIndex, type SearchRecord } from './searchEngine'
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue'
 
 const wrap: React.CSSProperties = { position: 'fixed', inset: 0, zIndex: 9999, background: '#080a14', color: '#e8eaf0', overflowY: 'auto', padding: 20, direction: 'rtl' }
 const box: React.CSSProperties = { maxWidth: 720, margin: '0 auto' }
@@ -125,6 +126,13 @@ export default function SearchOverlay({
     if (clean.length < 2 || clean === lastRecordedRef.current) return
     lastRecordedRef.current = clean
     recordSearchQuerySilently({ user: auth?.user, tool: 'search', query: clean })
+    trackVaultActivity({
+      user: auth?.user,
+      domain: 'nav_search',
+      tool: 'search',
+      action: 'search_query',
+      title: clean,
+    })
     setSearchRefreshKey((k) => k + 1)
   }, [auth?.user])
 
@@ -217,6 +225,14 @@ export default function SearchOverlay({
                 style={rowStyle}
                 onNavigate={() => {
                   commitSearchLog(q)
+                  trackVaultActivity({
+                    user: auth?.user,
+                    domain: 'nav_search',
+                    tool: 'search',
+                    action: 'open_search_result',
+                    title: h.title,
+                    itemId: `${h.t}:${h.id}`,
+                  })
                   handleOpenInternal(href)
                 }}
               >

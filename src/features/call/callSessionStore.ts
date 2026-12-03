@@ -16,6 +16,12 @@ import {
 } from './callTypes';
 import { loadSavedCallSettings, saveCallSettings } from './callSettingsStorage';
 import { GeminiLiveCallClient, type LiveConnectionDiagnostic } from './geminiLiveClient';
+import {
+  appendCallArchiveTurn,
+  attachCallAudioStreamsForArchive,
+  beginCallArchiveSession,
+  finalizeCallArchiveSession,
+} from './callArchiveRecorder';
 
 export type CallViewMode = 'full' | 'floating';
 export type CallEndReason = 'user' | 'silence' | 'media_playback';
@@ -142,9 +148,15 @@ function createBoundClient(
     ...cfg,
     personaMode: isAdminUser ? cfg.personaMode !== false : true,
   };
-  return new GeminiLiveCallClient(effectiveCfg, {
+  let clientRef: GeminiLiveCallClient | null = null;
+  clientRef = new GeminiLiveCallClient(effectiveCfg, {
     onPhaseChange: (nextPhase) => {
       if (epoch !== sessionEpoch) return;
+      if (nextPhase === 'listening' && clientRef) {
+        attachCallAudioStreamsForArchive(clientRef.getAudioStreamsForRecording());
+      } else if (nextPhase === 'idle' || nextPhase === 'error') {
+        void finalizeCallArchiveSession(nextPhase === 'error' ? 'error' : 'disconnect');
+      }
       useCallSessionStore.setState((state) => ({
         phase: nextPhase,
         errorText: nextPhase !== 'error' ? null : state.errorText,
@@ -160,6 +172,19 @@ function createBoundClient(
     onAssistantTranscript: (text) => {
       if (epoch !== sessionEpoch) return;
       useCallSessionStore.setState({ assistantTranscript: text });
+    },
+    onTurnCommitted: (role, text) => {
+      if (epoch !== sessionEpoch) return;
+      appendCallArchiveTurn({ role, text });
+    },
+    onToolLogged: (toolName, args, resultSummary) => {
+      if (epoch !== sessionEpoch) return;
+      appendCallArchiveTurn({
+        role: 'tool',
+        toolName,
+        toolArgs: args,
+        toolResult: resultSummary,
+      });
     },
     onGroundingLinks: (links) => {
       if (epoch !== sessionEpoch) return;
@@ -189,6 +214,7 @@ function createBoundClient(
       return registeredSiteControlHandler(args);
     },
   });
+  return clientRef;
 }
 
 export const useCallSessionStore = create<CallSessionState>((set, get) => ({
@@ -272,6 +298,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       const prev = activeClient;
       activeClient = null;
       await prev.stop();
+      await finalizeCallArchiveSession('reconnect');
     }
 
     if (myEpoch !== sessionEpoch) {
@@ -279,6 +306,11 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     }
 
     const latest = get();
+    beginCallArchiveSession({
+      voice: latest.settings.voiceName,
+      personaMode: latest.isAdminUser ? latest.settings.personaMode !== false : true,
+      initialPage: shouldFloat ? 'floating' : 'call',
+    });
     const client = createBoundClient(latest.settings, latest.isAdminUser, myEpoch);
     client.setMuted(latest.muted);
     activeClient = client;
@@ -299,6 +331,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   },
 
   endCall: async (reason: CallEndReason = 'user') => {
+    activeClient?.flushArchiveTurns();
     ++sessionEpoch;
     stopAndClearVideoStream();
     const notice: AutoEndNotice | null =
@@ -334,6 +367,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       activeClient = null;
       await toStop.stop();
     }
+    void finalizeCallArchiveSession(reason);
   },
 
   toggleMute: () => {

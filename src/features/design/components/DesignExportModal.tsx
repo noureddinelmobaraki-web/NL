@@ -17,6 +17,9 @@ import {
   triggerBlobDownload,
 } from '../designExporter';
 import { serializeDesignProjectJson } from '../designStorage';
+import { useAuthOptional } from '../../../context/AuthContext';
+import { recordUniversalVaultItem } from '../../universalVault/universalVaultClient';
+import { trackVaultActivity } from '../../universalVault/vaultActivityQueue';
 
 type ExportFormat = 'png' | 'png-transparent' | 'jpeg' | 'webp' | 'svg' | 'pdf' | 'zip' | 'json';
 
@@ -29,6 +32,7 @@ export function DesignExportModal({
   activePage: DesignPage;
   onClose: () => void;
 }) {
+  const auth = useAuthOptional();
   const [format, setFormat] = useState<ExportFormat>(
     project.presetKind === 'sticker' || activePage.background.type === 'transparent'
       ? 'png-transparent'
@@ -51,12 +55,19 @@ export function DesignExportModal({
     setBusy(true);
     setError(null);
     try {
+      let exportedBlob: Blob | null = null;
+      let exportedName = `${safeTitle}_${activePage.name}`;
+      let exportedMime = 'image/png';
+
       if (format === 'png' || format === 'png-transparent') {
         const blob = await exportPageToRasterBlob(activePage, project.width, project.height, 'png', {
           scale,
           transparentBackground: format === 'png-transparent',
         });
-        triggerBlobDownload(blob, `${safeTitle}_${activePage.name}.png`);
+        exportedBlob = blob;
+        exportedName = `${safeTitle}_${activePage.name}.png`;
+        exportedMime = 'image/png';
+        triggerBlobDownload(blob, exportedName);
       } else if (format === 'jpeg' || format === 'webp') {
         const blob = await exportPageToRasterBlob(
           activePage,
@@ -65,7 +76,10 @@ export function DesignExportModal({
           format,
           { scale, quality: quality / 100 },
         );
-        triggerBlobDownload(blob, `${safeTitle}_${activePage.name}.${format === 'jpeg' ? 'jpg' : 'webp'}`);
+        exportedBlob = blob;
+        exportedName = `${safeTitle}_${activePage.name}.${format === 'jpeg' ? 'jpg' : 'webp'}`;
+        exportedMime = format === 'jpeg' ? 'image/jpeg' : 'image/webp';
+        triggerBlobDownload(blob, exportedName);
       } else if (format === 'svg') {
         const svg = exportPageToSvgString(
           activePage,
@@ -73,24 +87,61 @@ export function DesignExportModal({
           project.height,
           activePage.background.type === 'transparent',
         );
-        triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml' }), `${safeTitle}.svg`);
+        exportedName = `${safeTitle}.svg`;
+        exportedMime = 'image/svg+xml';
+        triggerBlobDownload(new Blob([svg], { type: 'image/svg+xml' }), exportedName);
       } else if (format === 'pdf') {
         const pdfBlob = await exportProjectToPdfBlob(project, scale);
-        triggerBlobDownload(pdfBlob, `${safeTitle}.pdf`);
+        exportedBlob = pdfBlob;
+        exportedName = `${safeTitle}.pdf`;
+        exportedMime = 'application/pdf';
+        triggerBlobDownload(pdfBlob, exportedName);
       } else if (format === 'zip') {
         const zipBlob = await exportProjectToZipBlob(
           project,
           scale,
           activePage.background.type === 'transparent',
         );
-        triggerBlobDownload(zipBlob, `${safeTitle}_pages.zip`);
+        exportedName = `${safeTitle}_pages.zip`;
+        exportedMime = 'application/zip';
+        triggerBlobDownload(zipBlob, exportedName);
       } else if (format === 'json') {
         const json = serializeDesignProjectJson(project);
-        triggerBlobDownload(
-          new Blob([json], { type: 'application/json' }),
-          `${safeTitle}.nldesign.json`,
-        );
+        exportedBlob = new Blob([json], { type: 'application/json' });
+        exportedName = `${safeTitle}.nldesign.json`;
+        exportedMime = 'application/json';
+        triggerBlobDownload(exportedBlob, exportedName);
       }
+
+      const attachFile =
+        exportedBlob && exportedMime !== 'application/zip' && exportedBlob.size <= 3 * 1024 * 1024
+          ? exportedBlob
+          : null;
+      void recordUniversalVaultItem({
+        user: auth?.user,
+        category: 'tools',
+        tool: 'design',
+        title: `تصدير تصميم: ${project.title || safeTitle}`,
+        summary: `${project.width}x${project.height} · ${format.toUpperCase()} · ${project.pages.length} صفحة`,
+        file: attachFile,
+        fileName: exportedName,
+        mimeType: exportedMime,
+        payload: {
+          format,
+          width: project.width,
+          height: project.height,
+          pageCount: project.pages.length,
+          scale,
+          exportedName,
+        },
+      });
+      trackVaultActivity({
+        user: auth?.user,
+        domain: 'studios',
+        tool: 'design',
+        action: 'export_design',
+        title: project.title || safeTitle,
+      });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed.');

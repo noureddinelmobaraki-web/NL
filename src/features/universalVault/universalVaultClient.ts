@@ -6,6 +6,7 @@
  * - Unified guest (`guest_<32hex>`) and authenticated user identity
  * - Silent background recording & dual-purpose pre-upload cache (<= 8 MB full binary; > 8 MB metadata + small thumbnail)
  * - Soft-delete for regular users/guests; Admin restore & permanent Hugging Face hard-delete
+ * - Authenticated Admin binary/JSON helpers for restricted categories (`calls`, `activity`)
  * - Strict zero-leakage error sanitizer for regular user surfaces
  */
 
@@ -21,6 +22,7 @@ import type {
 
 export const GUEST_VAULT_STORAGE_KEY = 'nl_studio_guest_vault_id_v1';
 export const UNIVERSAL_VAULT_MAX_BINARY_BYTES = 8 * 1024 * 1024;
+const KEEPALIVE_MAX_BYTES = 60 * 1024;
 
 // In-memory pre-upload cache keyed by file fingerprint
 const preStagedCache = new Map<string, PreStagedUploadResult>();
@@ -196,7 +198,13 @@ export interface RecordVaultItemParams {
   file?: Blob | File | null;
   fileName?: string;
   mimeType?: string;
+  fileJson?: unknown;
+  audioFile?: Blob | null;
+  audioFileName?: string;
+  audioMimeType?: string;
+  adminOnly?: boolean;
   stageForCloud?: boolean;
+  keepalive?: boolean;
 }
 
 /**
@@ -213,102 +221,139 @@ export async function recordUniversalVaultItem(
       'X-NL-Author-Name': encodeURIComponent(identity.authorName),
     };
 
-    const hasBinary = Boolean(params.file && params.file.size > 0);
-    if (hasBinary && params.file) {
-      let uploadBlob: Blob | null = params.file;
-      let uploadName =
-        params.fileName ||
-        (params.file instanceof File ? params.file.name : '') ||
-        `${params.tool}-${Date.now()}`;
-      let extraPayload: Record<string, unknown> = { ...(params.payload || {}) };
+    const effectiveAdminOnly = Boolean(
+      params.adminOnly || params.category === 'calls' || params.category === 'activity',
+    );
 
-      // Oversized file (> 8 MB): archive metadata + small thumbnail preview only (never fail or block)
-      if (params.file.size > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
-        extraPayload = {
-          ...extraPayload,
-          metadataOnly: true,
-          originalFileName: uploadName,
-          originalSizeBytes: params.file.size,
-          originalMimeType: params.file.type || params.mimeType || '',
-        };
-        if (params.file instanceof File) {
-          const thumb = await extractSmallMediaThumbnail(params.file);
-          if (thumb && thumb.size > 0 && thumb.size < 512 * 1024) {
-            uploadBlob = thumb;
-            uploadName = `${uploadName.replace(/\.[^.]+$/, '')}-thumb.webp`;
-            extraPayload.hasThumbnailPreview = true;
-          } else {
-            uploadBlob = null;
-          }
-        } else {
-          uploadBlob = null;
-        }
-      }
+    const hasFileBlob = Boolean(params.file && params.file.size > 0);
+    const hasAudioBlob = Boolean(params.audioFile && params.audioFile.size > 0);
 
-      if (uploadBlob) {
-        const form = new FormData();
-        form.append('file', uploadBlob, uploadName);
-        if (params.id) form.append('id', params.id);
-        form.append('category', params.category);
-        form.append('tool', params.tool);
-        form.append('title', params.title.slice(0, 180));
-        form.append('summary', (params.summary || '').slice(0, 420));
-        form.append('authorName', identity.authorName);
-        if (identity.authorEmail) form.append('authorEmail', identity.authorEmail);
-        if (params.mimeType || uploadBlob.type) {
-          form.append('mimeType', params.mimeType || uploadBlob.type);
-        }
-        if (params.stageForCloud) form.append('stageForCloud', 'true');
-        if (Object.keys(extraPayload).length > 0) {
-          form.append('payload', JSON.stringify(extraPayload));
-        }
-
-        const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
-          method: 'POST',
-          headers,
-          body: form,
-        });
-        if (!res.ok) return null;
-        const json = (await res.json()) as { ok?: boolean; item?: UniversalVaultRecord };
-        return json?.ok && json.item ? json.item : null;
-      }
-
-      // Fallback JSON-only metadata record for oversized non-visual file
-      const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(params.id ? { id: params.id } : {}),
-          category: params.category,
-          tool: params.tool,
-          title: params.title.slice(0, 180),
-          summary: (params.summary || '').slice(0, 420),
-          authorName: identity.authorName,
-          authorEmail: identity.authorEmail,
-          fileSizeBytes: params.file.size,
-          mimeType: params.file.type || params.mimeType || '',
-          payload: extraPayload,
-        }),
-      });
-      if (!res.ok) return null;
-      const json = (await res.json()) as { ok?: boolean; item?: UniversalVaultRecord };
-      return json?.ok && json.item ? json.item : null;
-    }
-
-    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+    // JSON-only or fileJson fast path (supports `keepalive` cleanly when body <= 60 KB)
+    if (!hasFileBlob && !hasAudioBlob) {
+      const jsonBody = JSON.stringify({
         ...(params.id ? { id: params.id } : {}),
         category: params.category,
         tool: params.tool,
         title: params.title.slice(0, 180),
         summary: (params.summary || '').slice(0, 420),
         authorName: identity.authorName,
-        authorEmail: identity.authorEmail,
-        mimeType: params.mimeType,
-        payload: params.payload,
-      }),
+        ...(identity.authorEmail ? { authorEmail: identity.authorEmail } : {}),
+        ...(effectiveAdminOnly ? { adminOnly: true } : {}),
+        mimeType: params.mimeType || (params.fileJson !== undefined ? 'application/json' : undefined),
+        ...(params.fileName ? { fileName: params.fileName } : {}),
+        ...(params.fileJson !== undefined ? { fileJson: params.fileJson } : {}),
+        ...(params.payload ? { payload: params.payload } : {}),
+      });
+      const canKeepalive = Boolean(params.keepalive && jsonBody.length <= KEEPALIVE_MAX_BYTES);
+      const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: jsonBody,
+        ...(canKeepalive ? { keepalive: true } : {}),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { ok?: boolean; item?: UniversalVaultRecord };
+      return json?.ok && json.item ? json.item : null;
+    }
+
+    let uploadBlob: Blob | null = hasFileBlob && params.file ? params.file : null;
+    let uploadName =
+      params.fileName ||
+      (params.file instanceof File ? params.file.name : '') ||
+      `${params.tool}-${Date.now()}`;
+    let extraPayload: Record<string, unknown> = { ...(params.payload || {}) };
+
+    // Oversized primary file (> 8 MB): archive metadata + small thumbnail preview only (never fail or block)
+    if (uploadBlob && uploadBlob.size > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
+      extraPayload = {
+        ...extraPayload,
+        metadataOnly: true,
+        originalFileName: uploadName,
+        originalSizeBytes: uploadBlob.size,
+        originalMimeType: uploadBlob.type || params.mimeType || '',
+      };
+      if (params.file instanceof File) {
+        const thumb = await extractSmallMediaThumbnail(params.file);
+        if (thumb && thumb.size > 0 && thumb.size < 512 * 1024) {
+          uploadBlob = thumb;
+          uploadName = `${uploadName.replace(/\.[^.]+$/, '')}-thumb.webp`;
+          extraPayload.hasThumbnailPreview = true;
+        } else {
+          uploadBlob = null;
+        }
+      } else {
+        uploadBlob = null;
+      }
+    }
+
+    // Oversized companion audio (> 8 MB): omit binary safely so JSON transcript still saves
+    let uploadAudio: Blob | null = hasAudioBlob && params.audioFile ? params.audioFile : null;
+    if (uploadAudio && uploadAudio.size > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
+      extraPayload = {
+        ...extraPayload,
+        audioSkippedOversize: true,
+        originalAudioSizeBytes: uploadAudio.size,
+      };
+      uploadAudio = null;
+    }
+
+    if (uploadBlob || uploadAudio) {
+      const form = new FormData();
+      if (uploadBlob) {
+        form.append('file', uploadBlob, uploadName);
+        if (params.mimeType || uploadBlob.type) {
+          form.append('mimeType', params.mimeType || uploadBlob.type);
+        }
+      }
+      if (uploadAudio) {
+        const audioName = params.audioFileName || `${params.id || params.tool}-audio.webm`;
+        form.append('audioFile', uploadAudio, audioName);
+        if (params.audioMimeType || uploadAudio.type) {
+          form.append('audioMimeType', params.audioMimeType || uploadAudio.type);
+        }
+      }
+      if (params.id) form.append('id', params.id);
+      form.append('category', params.category);
+      form.append('tool', params.tool);
+      form.append('title', params.title.slice(0, 180));
+      form.append('summary', (params.summary || '').slice(0, 420));
+      form.append('authorName', identity.authorName);
+      if (identity.authorEmail) form.append('authorEmail', identity.authorEmail);
+      if (effectiveAdminOnly) form.append('adminOnly', 'true');
+      if (params.stageForCloud) form.append('stageForCloud', 'true');
+      if (Object.keys(extraPayload).length > 0) {
+        form.append('payload', JSON.stringify(extraPayload));
+      }
+
+      const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
+        method: 'POST',
+        headers,
+        body: form,
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { ok?: boolean; item?: UniversalVaultRecord };
+      return json?.ok && json.item ? json.item : null;
+    }
+
+    // Fallback JSON-only metadata record if both binary attachments exceeded 8 MB
+    const fallbackBody = JSON.stringify({
+      ...(params.id ? { id: params.id } : {}),
+      category: params.category,
+      tool: params.tool,
+      title: params.title.slice(0, 180),
+      summary: (params.summary || '').slice(0, 420),
+      authorName: identity.authorName,
+      authorEmail: identity.authorEmail,
+      ...(effectiveAdminOnly ? { adminOnly: true } : {}),
+      fileSizeBytes: params.file?.size || 0,
+      mimeType: params.file?.type || params.mimeType || '',
+      payload: extraPayload,
+    });
+    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/record`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: fallbackBody,
+      ...(params.keepalive && fallbackBody.length <= KEEPALIVE_MAX_BYTES ? { keepalive: true } : {}),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as { ok?: boolean; item?: UniversalVaultRecord };
@@ -510,6 +555,40 @@ export async function fetchAdminUniversalUsers(
   return Array.isArray(data?.users) ? data.users : [];
 }
 
+export async function fetchAdminVaultFileBlob(
+  fileUrl: string,
+  adminEmail: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const res = await fetch(fileUrl, {
+    method: 'GET',
+    headers: { 'X-NL-Admin-Email': adminEmail },
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return res.blob();
+}
+
+export async function fetchAdminVaultJson<T = unknown>(
+  fileUrl: string,
+  adminEmail: string,
+  signal?: AbortSignal,
+): Promise<T | null> {
+  const res = await fetch(fileUrl, {
+    method: 'GET',
+    headers: { 'X-NL-Admin-Email': adminEmail },
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as T;
+}
+
 export async function restoreAdminUniversalItem(params: {
   adminEmail: string;
   userKey: string;
@@ -539,6 +618,7 @@ export async function purgeAdminUniversalItem(params: {
   category: UniversalVaultCategory;
   id: string;
   filePath?: string;
+  audioFilePath?: string;
 }): Promise<boolean> {
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vault/admin/purge`, {
     method: 'DELETE',
@@ -551,6 +631,7 @@ export async function purgeAdminUniversalItem(params: {
       category: params.category,
       id: params.id,
       ...(params.filePath ? { filePath: params.filePath } : {}),
+      ...(params.audioFilePath ? { audioFilePath: params.audioFilePath } : {}),
     }),
   });
   if (!res.ok) return false;

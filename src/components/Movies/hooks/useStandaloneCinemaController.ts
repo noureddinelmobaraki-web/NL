@@ -33,6 +33,7 @@ import {
   type PendingDeepLinkTarget,
 } from "../../../context/profileDeepLinkBus";
 import { parseNlLocation, syncCleanUrl } from "../../../utils/nlRouter";
+import { trackVaultActivity } from "../../../features/universalVault/vaultActivityQueue";
 
 export interface UseStandaloneCinemaControllerOptions {
   items: CinemaItem[];
@@ -197,6 +198,40 @@ export function useStandaloneCinemaController({
       setDetailedItem(rich);
     }
   }, [items, selectedItemId, detailedItem]);
+
+  useEffect(() => {
+    if (!detailedItem) return;
+    const tool =
+      hub === "anime"
+        ? "anime"
+        : hub === "cartoon"
+          ? "cartoon"
+          : hub === "noir"
+            ? "noir"
+            : "cinema";
+    trackVaultActivity({
+      domain: "cinema",
+      tool,
+      action: isWatchingInGallery ? `watch_${tool}` : `open_${tool}`,
+      title: detailedItem.title,
+      itemId: `${detailedItem.mediaType}_${detailedItem.id}`,
+      meta: {
+        hub,
+        season: selectedSeason,
+        episode: selectedEpisode,
+      },
+      user,
+    });
+  }, [
+    detailedItem?.id,
+    detailedItem?.mediaType,
+    detailedItem?.title,
+    hub,
+    isWatchingInGallery,
+    selectedSeason,
+    selectedEpisode,
+    user,
+  ]);
 
   const applyStandaloneBusTarget = useCallback(
     (target: PendingDeepLinkTarget) => {

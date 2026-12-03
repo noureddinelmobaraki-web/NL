@@ -20,6 +20,11 @@ import {
   subscribeGlobalSearch,
   type ControlNlSiteArgs,
 } from '../agentControl';
+import { setVaultActivityUser } from '../universalVault/vaultActivityQueue';
+import {
+  appendCallArchivePageVisit,
+  setCallRecorderUser,
+} from './callArchiveRecorder';
 import { startCallQuotaGuard } from './callQuotaGuard';
 import {
   isCallPhaseActive,
@@ -56,7 +61,9 @@ export function CallEngineHost() {
 
   useEffect(() => {
     setAdminUser(isAdminUser);
-  }, [isAdminUser, setAdminUser]);
+    setVaultActivityUser(auth?.user ?? null);
+    setCallRecorderUser(auth?.user ?? null);
+  }, [auth?.user, isAdminUser, setAdminUser]);
 
   // Global search overlay subscription (enables open_search from any page)
   useEffect(() => {
@@ -153,13 +160,31 @@ export function CallEngineHost() {
       getIsCallOpen: () => appRef.current.isCallOpen,
       isCallSessionActive: () => isCallPhaseActive(useCallSessionStore.getState().phase),
       minimizeCallToFloating: () => useCallSessionStore.getState().minimizeToFloating(),
-      navigateTo: (page, cinemaTab) => appRef.current.navigateTo(page, cinemaTab),
-      openLiquidGlass: (mode) => appRef.current.openLiquidGlass(mode),
-      openArt: (tab) => appRef.current.openArt(tab),
-      setArtTab: (tab) => appRef.current.setArtTab(tab),
+      navigateTo: (page, cinemaTab) => {
+        appendCallArchivePageVisit(page, cinemaTab ? `${page}:${cinemaTab}` : page);
+        appRef.current.navigateTo(page, cinemaTab);
+      },
+      openLiquidGlass: (mode) => {
+        appendCallArchivePageVisit('liquidGlass', `liquidGlass:${mode}`);
+        appRef.current.openLiquidGlass(mode);
+      },
+      openArt: (tab) => {
+        appendCallArchivePageVisit('art', tab ? `art:${tab}` : 'art');
+        appRef.current.openArt(tab);
+      },
+      setArtTab: (tab) => {
+        appendCallArchivePageVisit('art', `art:${tab}`);
+        appRef.current.setArtTab(tab);
+      },
       openProfile: () => authRef.current?.openProfile?.(),
-      returnToWelcome: () => appRef.current.returnToWelcome(),
-      openGlobalSearch: (query) => openGlobalSearch(query),
+      returnToWelcome: () => {
+        appendCallArchivePageVisit('welcome', 'welcome');
+        appRef.current.returnToWelcome();
+      },
+      openGlobalSearch: (query) => {
+        appendCallArchivePageVisit('search', query ? `search:${query}` : 'search');
+        openGlobalSearch(query);
+      },
       closeGlobalSearch: () => closeGlobalSearch(),
     });
 
@@ -172,6 +197,48 @@ export function CallEngineHost() {
       registerCallSiteControlBridge(null, null);
     };
   }, []);
+
+  // Track user page navigation while a call session is running
+  useEffect(() => {
+    if (!isCallActive) return;
+    if (app.isMoviesOpen || app.isSeriesOpen) appendCallArchivePageVisit('cinema');
+    else if (app.isAnimeOpen) appendCallArchivePageVisit('anime');
+    else if (app.isCartoonOpen) appendCallArchivePageVisit('cartoon');
+    else if (app.isSharatOpen) appendCallArchivePageVisit('sharat');
+    else if (app.isNoirOpen) appendCallArchivePageVisit('noir');
+    else if (app.isCommercialsOpen) appendCallArchivePageVisit('commercials');
+    else if (app.isTvOpen) appendCallArchivePageVisit('tv');
+    else if (app.isGamesOpen) appendCallArchivePageVisit('games');
+    else if (app.isMusicOpen) appendCallArchivePageVisit('music');
+    else if (app.isPoetryOpen) appendCallArchivePageVisit('poetry');
+    else if (app.isArtOpen) appendCallArchivePageVisit('art');
+    else if (app.isMagazinesOpen) appendCallArchivePageVisit('magazines');
+    else if (app.isLiquidGlassOpen) appendCallArchivePageVisit('liquidGlass');
+    else if (app.isRetroOpen) appendCallArchivePageVisit('retro');
+    else if (app.isXpOpen) appendCallArchivePageVisit('xp');
+    else if (app.isCallOpen) appendCallArchivePageVisit('call');
+    else if (app.currentPage) appendCallArchivePageVisit(app.currentPage);
+  }, [
+    isCallActive,
+    app.currentPage,
+    app.isMoviesOpen,
+    app.isSeriesOpen,
+    app.isAnimeOpen,
+    app.isCartoonOpen,
+    app.isSharatOpen,
+    app.isNoirOpen,
+    app.isCommercialsOpen,
+    app.isTvOpen,
+    app.isGamesOpen,
+    app.isMusicOpen,
+    app.isPoetryOpen,
+    app.isArtOpen,
+    app.isMagazinesOpen,
+    app.isLiquidGlassOpen,
+    app.isRetroOpen,
+    app.isXpOpen,
+    app.isCallOpen,
+  ]);
 
   const homeQuerySearchOpen =
     typeof window !== 'undefined' &&

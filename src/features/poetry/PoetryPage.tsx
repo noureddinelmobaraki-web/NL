@@ -62,6 +62,7 @@ import { PoetDetailPanel } from './components/PoetDetailPanel';
 import { PoemReaderModal } from './components/PoemReaderModal';
 import { PoetryAutomationAdminPanel } from './components/PoetryAutomationAdminPanel';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
@@ -342,6 +343,31 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
       syncCleanUrl({ page: 'poetry' }, 'replace');
     }
   }, [activePoemId, selectedPoetId]);
+
+  useEffect(() => {
+    if (!activePoemId) return;
+    trackVaultActivity({
+      domain: 'poetry_art',
+      tool: 'poetry',
+      action: 'read_poem',
+      title: activePoemPreview?.title || `قصيدة #${activePoemId}`,
+      itemId: activePoemId,
+      meta: { poet: activePoemPreview?.poetName || null },
+      user,
+    });
+  }, [activePoemId, activePoemPreview?.title, activePoemPreview?.poetName, user]);
+
+  useEffect(() => {
+    if (!selectedPoetId) return;
+    trackVaultActivity({
+      domain: 'poetry_art',
+      tool: 'poetry',
+      action: 'view_poet',
+      title: selectedPoetPreview?.name || `شاعر #${selectedPoetId}`,
+      itemId: selectedPoetId,
+      user,
+    });
+  }, [selectedPoetId, selectedPoetPreview?.name, user]);
 
   // Reset pagination when filters/tab/query change
   useEffect(() => {

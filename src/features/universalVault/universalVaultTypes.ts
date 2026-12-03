@@ -12,7 +12,9 @@ export type UniversalVaultCategory =
   | 'uploads'
   | 'tools'
   | 'searches'
-  | 'prompts';
+  | 'prompts'
+  | 'calls'
+  | 'activity';
 
 export type UniversalVaultTool =
   | 'aiImages'
@@ -26,12 +28,28 @@ export type UniversalVaultTool =
   | 'search'
   | 'poetry'
   | 'cinema'
-  | 'books';
+  | 'books'
+  | 'call'
+  | 'anime'
+  | 'cartoon'
+  | 'sharat'
+  | 'noir'
+  | 'commercials'
+  | 'tv'
+  | 'games'
+  | 'music'
+  | 'audiobooks'
+  | 'art'
+  | 'magazines'
+  | 'retro'
+  | 'xp'
+  | 'navigation';
 
 export interface UniversalVaultRecord {
   id: string;
   userKey: string;
   isGuest: boolean;
+  adminOnly?: boolean;
   authorName: string;
   authorEmail?: string;
   category: UniversalVaultCategory;
@@ -41,8 +59,12 @@ export interface UniversalVaultRecord {
   payload?: Record<string, unknown>;
   filePath?: string;
   fileUrl?: string;
+  audioFilePath?: string;
+  audioFileUrl?: string;
   mimeType?: string;
+  audioMimeType?: string;
   fileSizeBytes?: number;
+  audioFileSizeBytes?: number;
   createdAt: number;
   updatedAt: number;
   deletedByUser: boolean;
@@ -138,6 +160,21 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   poetry: 'الشعر العربي',
   cinema: 'السينما',
   books: 'المكتبة والكتب',
+  call: 'المكالمات الصوتية الذكية',
+  anime: 'الأنمي',
+  cartoon: 'الكرتون',
+  sharat: 'الشارات الكلاسيكية',
+  noir: 'سينما النوار',
+  commercials: 'إعلانات الزمن الجميل',
+  tv: 'التلفزيون الكلاسيكي',
+  games: 'الألعاب',
+  music: 'الموسيقى',
+  audiobooks: 'الكتب الصوتية',
+  art: 'متحف الفن',
+  magazines: 'المجلات المصورة',
+  retro: 'عالم ريترو',
+  xp: 'ويندوز XP',
+  navigation: 'التنقل داخل المنصة',
 };
 
 export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategory, string>> = {
@@ -148,4 +185,6 @@ export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategor
   tools: 'مخرجات الأدوات',
   searches: 'عمليات البحث',
   prompts: 'البرومبتات المحفوظة',
+  calls: 'تسجيلات المكالمات (أدمن)',
+  activity: 'سجل النشاط العام (أدمن)',
 };

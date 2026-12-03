@@ -141,6 +141,11 @@ export const AdminArchiveItemFooter: React.FC<AdminArchiveItemMetaProps> = ({
             <span>{formatArchiveBytes(item.fileSizeBytes)}</span>
           </>
         ) : null}
+        {item.adminOnly && (
+          <span className="inline-flex items-center rounded-md border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 whitespace-nowrap">
+            أدمن فقط
+          </span>
+        )}
         {item.deletedByUser && (
           <span className="inline-flex items-center rounded-md border border-red-500/40 bg-red-500/20 px-2 py-0.5 text-[10px] font-semibold text-red-200 whitespace-nowrap">
             تم حذفه من قبل المستخدم
@@ -150,7 +155,7 @@ export const AdminArchiveItemFooter: React.FC<AdminArchiveItemMetaProps> = ({
 
       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
         {extraActions}
-        {item.fileUrl && (
+        {item.fileUrl && !item.adminOnly && (
           <a
             href={item.fileUrl}
             download
@@ -240,6 +245,8 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
     return () => window.removeEventListener('keydown', onKey);
   }, [canAccess, confirmPurgeItem, onClose]);
 
+  const effectiveCategoryFilter = categoryFilter !== 'all' ? categoryFilter : meta.category ?? 'all';
+
   const loadArchive = useCallback(async () => {
     if (!canAccess) return;
     setLoading(true);
@@ -247,7 +254,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
     try {
       const res = await fetchAdminUniversalArchive(adminEmail, {
         tool: meta.tool,
-        category: categoryFilter,
+        category: effectiveCategoryFilter,
         status: statusFilter,
         userType: userTypeFilter,
         userKey: selectedUserKey || undefined,
@@ -261,7 +268,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
     } finally {
       setLoading(false);
     }
-  }, [canAccess, adminEmail, meta.tool, categoryFilter, statusFilter, userTypeFilter, selectedUserKey, searchQuery]);
+  }, [canAccess, adminEmail, meta.tool, effectiveCategoryFilter, statusFilter, userTypeFilter, selectedUserKey, searchQuery]);
 
   const loadUsers = useCallback(async () => {
     if (!canAccess) return;
@@ -397,6 +404,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
         category: target.category,
         id: target.id,
         filePath: target.filePath,
+        audioFilePath: target.audioFilePath,
       });
       if (ok) {
         setItems((prev) =>

@@ -48,6 +48,7 @@ import {
   type UniversalVaultTool,
   type UniversalVaultUserProfile,
 } from '../universalVaultTypes';
+import { openAdminArchiveWindow } from '../adminWindows/adminArchiveBus';
 
 export interface AdminArchiveModalProps {
   open?: boolean;
@@ -103,6 +104,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
   const canAccess = isAdmin(adminEmail);
 
   const [viewMode, setViewMode] = useState<'activity' | 'users'>('activity');
+  const [groupBy, setGroupBy] = useState<'none' | 'user' | 'date'>('none');
   const [toolFilter, setToolFilter] = useState<UniversalVaultTool | 'all'>(toolScope ?? 'all');
   const [categoryFilter, setCategoryFilter] = useState<UniversalVaultCategory | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'deleted'>('all');
@@ -195,6 +197,29 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
     };
   }, [items, total]);
 
+  const groupedSections = useMemo(() => {
+    if (groupBy === 'none') {
+      return [{ key: 'all', heading: '', items }];
+    }
+    const map = new Map<string, { key: string; heading: string; items: UniversalVaultRecord[] }>();
+    for (const item of items) {
+      if (groupBy === 'user') {
+        const key = item.userKey;
+        const heading = `${item.isGuest ? 'زائر بدون حساب' : item.authorName}${item.authorEmail ? ` (${item.authorEmail})` : ''}`;
+        const existing = map.get(key) || { key, heading, items: [] };
+        existing.items.push(item);
+        map.set(key, existing);
+      } else {
+        const d = new Date(item.createdAt || Date.now());
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const existing = map.get(key) || { key, heading: key, items: [] };
+        existing.items.push(item);
+        map.set(key, existing);
+      }
+    }
+    return Array.from(map.values());
+  }, [items, groupBy]);
+
   const handleRestore = async (item: UniversalVaultRecord) => {
     setBusyId(`restore:${item.id}`);
     try {
@@ -229,6 +254,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
         category: target.category,
         id: target.id,
         filePath: target.filePath,
+        audioFilePath: target.audioFilePath,
       });
       if (ok) {
         setItems((prev) =>
@@ -459,6 +485,43 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
             ))}
           </select>
 
+          {/* Grouping toggle */}
+          <div className="inline-flex rounded-lg border border-white/12 bg-black/30 p-0.5 text-xs">
+            {(
+              [
+                ['none', 'زمني'],
+                ['user', 'حسب المستخدم'],
+                ['date', 'حسب التاريخ'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setGroupBy(val)}
+                className={`whitespace-nowrap rounded-md px-2 py-1 transition ${
+                  groupBy === val ? 'bg-white/15 text-white' : 'text-white/55 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openAdminArchiveWindow('calls')}
+            className="rounded-lg border border-amber-400/30 bg-amber-500/12 px-2.5 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/22"
+          >
+            أرشيف المكالمات
+          </button>
+          <button
+            type="button"
+            onClick={() => openAdminArchiveWindow('activity')}
+            className="rounded-lg border border-sky-400/30 bg-sky-500/12 px-2.5 py-1.5 text-xs font-medium text-sky-200 hover:bg-sky-500/22"
+          >
+            نشاط الصفحات
+          </button>
+
           {selectedUserKey && (
             <button
               type="button"
@@ -579,24 +642,34 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
             لا توجد سجلات مطابقة للفلاتر الحالية.
           </div>
         ) : (
-          <div className="space-y-3">
-            {items.map((item) => {
-              const showImg = isImageItem(item) && Boolean(item.fileUrl);
-              const showAudio = isAudioItem(item) && Boolean(item.fileUrl);
-              const rowKey = `${item.userKey}:${item.category}:${item.id}`;
-              const isExpanded = expandedJsonId === rowKey;
-              const isBusy = busyId === `restore:${item.id}` || busyId === `purge:${item.id}`;
+          <div className="space-y-5">
+            {groupedSections.map((group) => (
+              <div key={group.key} className="space-y-3">
+                {group.heading && (
+                  <div className="flex items-center justify-between border-b border-white/10 pb-1.5 text-xs font-semibold text-amber-200/90">
+                    <span>{group.heading}</span>
+                    <span className="font-mono text-[11px] text-white/45 tabular-nums">
+                      {group.items.length}
+                    </span>
+                  </div>
+                )}
+                {group.items.map((item) => {
+                  const showImg = isImageItem(item) && Boolean(item.fileUrl);
+                  const showAudio = !item.adminOnly && isAudioItem(item) && Boolean(item.fileUrl);
+                  const rowKey = `${item.userKey}:${item.category}:${item.id}`;
+                  const isExpanded = expandedJsonId === rowKey;
+                  const isBusy = busyId === `restore:${item.id}` || busyId === `purge:${item.id}`;
 
-              return (
-                <article
-                  key={rowKey}
-                  className={`rounded-xl border p-4 transition ${
-                    item.deletedByUser
-                      ? 'border-red-500/30 bg-red-950/15'
-                      : 'border-white/10 bg-white/[0.03]'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start gap-4">
+                  return (
+                    <article
+                      key={rowKey}
+                      className={`rounded-xl border p-4 transition ${
+                        item.deletedByUser
+                          ? 'border-red-500/30 bg-red-950/15'
+                          : 'border-white/10 bg-white/[0.03]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start gap-4">
                     {/* Thumbnail / Icon */}
                     {showImg ? (
                       <a
@@ -628,6 +701,12 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
                         <h3 className="text-sm font-semibold text-white">
                           {item.title || 'بدون عنوان'}
                         </h3>
+
+                        {item.adminOnly && (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                            أدمن فقط
+                          </span>
+                        )}
 
                         {item.deletedByUser && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-red-500/40 bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-200">
@@ -692,7 +771,18 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
 
                     {/* Actions */}
                     <div className="flex flex-wrap items-center gap-2">
-                      {item.fileUrl && (
+                      {item.adminOnly && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openAdminArchiveWindow(item.category === 'calls' ? 'calls' : 'activity')
+                          }
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/25"
+                        >
+                          <span>فتح العرض المخصص</span>
+                        </button>
+                      )}
+                      {item.fileUrl && !item.adminOnly && (
                         <a
                           href={item.fileUrl}
                           download
@@ -748,8 +838,10 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
                     </pre>
                   )}
                 </article>
-              );
-            })}
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
       </div>

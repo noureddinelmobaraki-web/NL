@@ -18,6 +18,7 @@ export interface PlaybackEngineHandle {
   seekTo: (sec: number) => void;
   sampleAudioEnergy: () => AudioEnergyFrame;
   getPlaybackBridge: () => PlaybackBridge;
+  getAudioFile: () => File | null;
   getCurrentTimeSync: () => number;
   isPlayingSync: () => boolean;
 }
@@ -31,6 +32,7 @@ export function usePlaybackEngine(fallbackDurationSec: number): PlaybackEngineHa
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const audioFileRef = useRef<File | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const mediaDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
@@ -144,6 +146,7 @@ export function usePlaybackEngine(fallbackDurationSec: number): PlaybackEngineHa
       audioUrlRef.current = null;
     }
     decodedBufferRef.current = null;
+    audioFileRef.current = null;
     isPlayingRef.current = false;
     virtualTimeRef.current = 0;
     setIsPlaying(false);
@@ -164,6 +167,7 @@ export function usePlaybackEngine(fallbackDurationSec: number): PlaybackEngineHa
       }
       const url = URL.createObjectURL(file);
       audioUrlRef.current = url;
+      audioFileRef.current = file;
       el.src = url;
       el.currentTime = 0;
       setAudioFileName(file.name);
@@ -374,6 +378,7 @@ export function usePlaybackEngine(fallbackDurationSec: number): PlaybackEngineHa
     seekTo,
     sampleAudioEnergy,
     getPlaybackBridge,
+    getAudioFile: () => audioFileRef.current,
     getCurrentTimeSync,
     isPlayingSync,
   };

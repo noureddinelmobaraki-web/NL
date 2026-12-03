@@ -1,0 +1,249 @@
+import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import type { PythonEditorialPayload } from './cloudRenderMapper';
+
+export type CloudAssetKind = 'audio' | 'cover' | 'bg' | 'overlay' | 'frame';
+export type CloudJobRemoteState = 'queued' | 'rendering' | 'completed' | 'failed';
+
+export const EDITORIAL_CLOUD_MAX_ASSET_BYTES = 95 * 1024 * 1024;
+
+export interface CloudRenderStatusResult {
+  ok: boolean;
+  jobId: string;
+  state: CloudJobRemoteState;
+  progress: number;
+  downloadUrl: string;
+  previewUrl: string;
+  filename: string;
+  sizeMb: number;
+  error?: string;
+}
+
+export class CloudRenderClientError extends Error {
+  readonly userMessage: string;
+  readonly adminDiagnostic: string;
+  readonly statusCode?: number;
+
+  constructor(userMessage: string, adminDiagnostic: string, statusCode?: number) {
+    super(userMessage);
+    this.name = 'CloudRenderClientError';
+    this.userMessage = userMessage;
+    this.adminDiagnostic = adminDiagnostic;
+    this.statusCode = statusCode;
+  }
+}
+
+export function generateCloudJobId(): string {
+  const ts = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 6);
+  return `ed_${ts}_${rand}`;
+}
+
+export function resolveCloudMediaUrl(pathOrUrl: string): string {
+  if (!pathOrUrl) return '';
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const normalized = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`;
+  return `${WORKER_STUDIO_BASE}${normalized}`;
+}
+
+export function buildCloudPreviewUrl(downloadUrl: string): string {
+  const resolved = resolveCloudMediaUrl(downloadUrl);
+  if (!resolved) return '';
+  return resolved.includes('?') ? `${resolved}&inline=1` : `${resolved}?inline=1`;
+}
+
+export function getCloudStageArabicLabel(state: string, progress: number): string {
+  if (state === 'failed') return 'تعذّرت المعالجة السحابية، يمكنك المحاولة مجدداً.';
+  if (state === 'completed' || progress >= 100) return 'الفيديو جاهز للتنزيل';
+  if (state === 'uploading' || state === 'queued' || progress < 25) return 'تجهيز الملفات';
+  if (progress >= 82) return 'دمج الصوت عالي الجودة';
+  return 'رندرة الإطارات المتوازية';
+}
+
+export async function uploadEditorialCloudAsset(
+  jobId: string,
+  kind: CloudAssetKind,
+  file: File,
+): Promise<string> {
+  if (file.size > EDITORIAL_CLOUD_MAX_ASSET_BYTES) {
+    throw new CloudRenderClientError(
+      'حجم أحد الملفات المرفقة يتجاوز الحد الأقصى المسموح به للرندرة السحابية (95 MB).',
+      `Asset ${kind} (${file.name}) size=${file.size} exceeds 95MB cap.`,
+      413,
+    );
+  }
+
+  const form = new FormData();
+  form.append('jobId', jobId);
+  form.append('kind', kind);
+  form.append('file', file, file.name);
+
+  let res: Response;
+  try {
+    res = await fetch(`${WORKER_STUDIO_BASE}/api/editorial-cloud/upload-asset`, {
+      method: 'POST',
+      body: form,
+    });
+  } catch (err) {
+    throw new CloudRenderClientError(
+      'تعذّر رفع ملفات المشروع إلى خادم المعالجة. تحقّق من الاتصال وأعد المحاولة.',
+      `Network error uploading ${kind}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  let data: { ok?: boolean; url?: string; error?: string; status?: number } | null = null;
+  try {
+    data = (await res.json()) as { ok?: boolean; url?: string; error?: string; status?: number };
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok || !data?.ok || !data.url) {
+    const userMsg =
+      res.status === 413
+        ? 'حجم الملف المرفق يتجاوز الحد المسموح به للرفع السحابي (95 MB).'
+        : 'تعذّر تجهيز ملفات المشروع للرندرة السحابية. يرجى المحاولة مجدداً.';
+    const diag = `Upload ${kind} HTTP ${res.status}: ${data?.error || 'unknown'} (upstream=${data?.status ?? '-'})`;
+    throw new CloudRenderClientError(userMsg, diag, res.status);
+  }
+
+  return data.url;
+}
+
+export async function dispatchEditorialCloudJob(params: {
+  jobId: string;
+  slices: number;
+  payload: PythonEditorialPayload;
+}): Promise<{ ok: boolean; jobId: string; state: 'queued' }> {
+  let res: Response;
+  try {
+    res = await fetch(`${WORKER_STUDIO_BASE}/api/editorial-cloud/dispatch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jobId: params.jobId,
+        slices: params.slices,
+        payload: params.payload,
+      }),
+    });
+  } catch (err) {
+    throw new CloudRenderClientError(
+      'تعذّر بدء المعالجة السحابية في الوقت الحالي. يرجى المحاولة بعد قليل.',
+      `Network error dispatching ${params.jobId}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  let data: {
+    ok?: boolean;
+    jobId?: string;
+    state?: 'queued';
+    error?: string;
+    status?: number;
+    detail?: string;
+  } | null = null;
+  try {
+    data = (await res.json()) as {
+      ok?: boolean;
+      jobId?: string;
+      state?: 'queued';
+      error?: string;
+      status?: number;
+      detail?: string;
+    };
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok || !data?.ok) {
+    const userMsg =
+      res.status === 503
+        ? 'خدمة المعالجة السحابية غير متاحة مؤقتاً. يمكنك استخدام التصدير المحلي مؤقتاً.'
+        : 'تعذّر إرسال مهمة الرندرة السحابية. يرجى المحاولة مجدداً.';
+    const diag = `Dispatch HTTP ${res.status}: ${data?.error || 'unknown'} status=${data?.status ?? '-'} ${data?.detail || ''}`.trim();
+    throw new CloudRenderClientError(userMsg, diag, res.status);
+  }
+
+  return {
+    ok: true,
+    jobId: data.jobId || params.jobId,
+    state: 'queued',
+  };
+}
+
+export async function fetchEditorialCloudStatus(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<CloudRenderStatusResult> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `${WORKER_STUDIO_BASE}/api/editorial-cloud/status/${encodeURIComponent(jobId)}`,
+      {
+        method: 'GET',
+        cache: 'no-store',
+        signal,
+      },
+    );
+  } catch (err) {
+    throw new CloudRenderClientError(
+      'انقطع الاتصال أثناء متابعة تقدم الرندرة السحابية.',
+      `Status poll network error for ${jobId}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  let data: {
+    ok?: boolean;
+    jobId?: string;
+    state?: CloudJobRemoteState;
+    progress?: number;
+    downloadUrl?: string;
+    filename?: string;
+    sizeMb?: number;
+    error?: string;
+  } | null = null;
+
+  try {
+    data = (await res.json()) as {
+      ok?: boolean;
+      jobId?: string;
+      state?: CloudJobRemoteState;
+      progress?: number;
+      downloadUrl?: string;
+      filename?: string;
+      sizeMb?: number;
+      error?: string;
+    };
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok || !data?.ok) {
+    throw new CloudRenderClientError(
+      res.status === 404
+        ? 'تعذّر العثور على جلسة المعالجة السحابية المطلوبة.'
+        : 'تعذّر تحديث حالة المعالجة السحابية.',
+      `Status HTTP ${res.status} for ${jobId}: ${data?.error || 'unknown'}`,
+      res.status,
+    );
+  }
+
+  const state: CloudJobRemoteState =
+    data.state === 'completed' || data.state === 'failed' || data.state === 'rendering'
+      ? data.state
+      : 'queued';
+  const progress = Math.max(0, Math.min(100, Number(data.progress) || 0));
+  const fullDownloadUrl = resolveCloudMediaUrl(
+    data.downloadUrl || `/api/editorial-cloud/download/${encodeURIComponent(jobId)}`,
+  );
+
+  return {
+    ok: true,
+    jobId: data.jobId || jobId,
+    state,
+    progress,
+    downloadUrl: fullDownloadUrl,
+    previewUrl: buildCloudPreviewUrl(fullDownloadUrl),
+    filename: data.filename || `NL_Editorial_${jobId}.mp4`,
+    sizeMb: Number(data.sizeMb) || 0,
+    error: data.error ? String(data.error) : undefined,
+  };
+}

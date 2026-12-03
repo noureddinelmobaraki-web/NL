@@ -41,6 +41,8 @@ export interface LiveClientCallbacks {
   onPhaseChange?: (phase: CallPhase) => void;
   onUserTranscript?: (text: string) => void;
   onAssistantTranscript?: (text: string) => void;
+  onTurnCommitted?: (role: 'user' | 'assistant', text: string) => void;
+  onToolLogged?: (toolName: string, args: Record<string, unknown>, resultSummary: string) => void;
   onGroundingLinks?: (links: GroundingLink[]) => void;
   onError?: (message: string) => void;
   onDiagnostic?: (diagnostic: LiveConnectionDiagnostic | null) => void;
@@ -265,6 +267,7 @@ export class GeminiLiveCallClient {
   // Output playback pipeline (24 kHz PCM)
   private outputCtx: AudioContext | null = null;
   private outputAnalyser: AnalyserNode | null = null;
+  private outputRecordDest: MediaStreamAudioDestinationNode | null = null;
   private nextPlaybackTime = 0;
   private activeOutputSources = new Set<AudioBufferSourceNode>();
 
@@ -283,6 +286,8 @@ export class GeminiLiveCallClient {
   // Captions accumulator
   private userCaptionBuffer = '';
   private assistantCaptionBuffer = '';
+  private archiveUserTurnBuffer = '';
+  private archiveAssistantTurnBuffer = '';
   private lastActivityEmitAt = 0;
 
   constructor(settings: CallSettings, callbacks: LiveClientCallbacks = {}) {
@@ -329,6 +334,33 @@ export class GeminiLiveCallClient {
       } catch {
         /* ignore */
       }
+    }
+  }
+
+  public getAudioStreamsForRecording(): {
+    micStream: MediaStream | null;
+    outputStream: MediaStream | null;
+  } {
+    return {
+      micStream: this.micStream,
+      outputStream: this.outputRecordDest?.stream ?? null,
+    };
+  }
+
+  public flushArchiveTurns(): void {
+    this.flushArchiveTurnBuffers(true, true);
+  }
+
+  private flushArchiveTurnBuffers(flushUser = true, flushAssistant = true): void {
+    if (flushUser && this.archiveUserTurnBuffer.trim()) {
+      const text = this.archiveUserTurnBuffer.trim();
+      this.archiveUserTurnBuffer = '';
+      this.callbacks.onTurnCommitted?.('user', text);
+    }
+    if (flushAssistant && this.archiveAssistantTurnBuffer.trim()) {
+      const text = this.archiveAssistantTurnBuffer.trim();
+      this.archiveAssistantTurnBuffer = '';
+      this.callbacks.onTurnCommitted?.('assistant', text);
     }
   }
 
@@ -504,6 +536,14 @@ export class GeminiLiveCallClient {
       this.outFreqBuf = new Uint8Array(this.outputAnalyser.frequencyBinCount);
       this.outTimeBuf = new Uint8Array(this.outputAnalyser.fftSize);
       this.outputAnalyser.connect(this.outputCtx.destination);
+      try {
+        if (typeof this.outputCtx.createMediaStreamDestination === 'function') {
+          this.outputRecordDest = this.outputCtx.createMediaStreamDestination();
+          this.outputAnalyser.connect(this.outputRecordDest);
+        }
+      } catch {
+        this.outputRecordDest = null;
+      }
     }
     if (this.outputCtx.state === 'suspended') {
       await this.outputCtx.resume();
@@ -774,6 +814,11 @@ export class GeminiLiveCallClient {
                 const sectionArg =
                   typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
                 const data = getSiteSectionById(sectionArg);
+                this.callbacks.onToolLogged?.(
+                  'get_nl_site_info',
+                  fc.args ?? { section: sectionArg },
+                  `section=${sectionArg}`,
+                );
                 functionResponses.push({
                   id: fc.id,
                   name: fc.name,
@@ -801,6 +846,7 @@ export class GeminiLiveCallClient {
 
         if (content.interrupted) {
           this.flushOutputAudio();
+          this.flushArchiveTurnBuffers(false, true);
           this.assistantCaptionBuffer = '';
           this.setPhase(this.isThinkingInProgress ? 'thinking' : 'listening');
           return;
@@ -820,12 +866,16 @@ export class GeminiLiveCallClient {
 
         if (content.inputTranscription?.text) {
           this.emitActivity('user');
+          this.flushArchiveTurnBuffers(false, true);
+          this.archiveUserTurnBuffer += content.inputTranscription.text;
           this.userCaptionBuffer += content.inputTranscription.text;
           this.callbacks.onUserTranscript?.(this.userCaptionBuffer.trim());
         }
 
         if (content.outputTranscription?.text) {
           this.emitActivity('assistant');
+          this.flushArchiveTurnBuffers(true, false);
+          this.archiveAssistantTurnBuffer += content.outputTranscription.text;
           this.assistantCaptionBuffer += content.outputTranscription.text;
           this.callbacks.onAssistantTranscript?.(this.assistantCaptionBuffer.trim());
         }
@@ -859,6 +909,7 @@ export class GeminiLiveCallClient {
         }
 
         if (content.turnComplete || content.generationComplete) {
+          this.flushArchiveTurnBuffers(true, Boolean(content.turnComplete));
           // Reset turn transcript accumulators for the next conversational exchange
           if (this.userCaptionBuffer) {
             this.userCaptionBuffer = '';
@@ -962,6 +1013,11 @@ export class GeminiLiveCallClient {
             const result = this.callbacks.onSiteControlCall
               ? await this.callbacks.onSiteControlCall(fc.args ?? {})
               : { ok: false, message: 'Site control bridge unavailable.' };
+            const summary =
+              result && typeof result === 'object' && 'message' in result
+                ? String((result as Record<string, unknown>).message || '')
+                : JSON.stringify(result ?? '');
+            this.callbacks.onToolLogged?.('control_nl_site', fc.args ?? {}, summary);
             return {
               id: fc.id,
               name: fc.name,
@@ -1137,6 +1193,7 @@ export class GeminiLiveCallClient {
   }
 
   public async stop(options?: { preserveErrorPhase?: boolean }): Promise<void> {
+    this.flushArchiveTurnBuffers(true, true);
     this.intentionalClose = true;
     this.setupComplete = false;
     this.isThinkingInProgress = false;
@@ -1197,6 +1254,12 @@ export class GeminiLiveCallClient {
       this.inputCtx = null;
     }
 
+    if (this.outputRecordDest) {
+      try {
+        this.outputRecordDest.disconnect();
+      } catch {}
+      this.outputRecordDest = null;
+    }
     if (this.outputAnalyser) {
       try {
         this.outputAnalyser.disconnect();

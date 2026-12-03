@@ -37,6 +37,7 @@ import { useBooksCatalog } from './hooks/useBooksCatalog';
 import { useBookmarks } from './hooks/useBookmarks';
 import { useBookRouteSync } from './hooks/useBookRouteSync';
 import { CatalogShell } from '../../shared/CatalogShell';
+import { trackVaultActivity } from '../../../universalVault/vaultActivityQueue';
 import '../../shared/glass.css';
 import './books.css';
 
@@ -102,6 +103,18 @@ export const BooksStage: React.FC<BooksStageProps> = ({
   const [resolveResult, setResolveResult] = useState<BookResolveResult | null>(null);
   const [resolving, setResolving] = useState(false);
   const [isMorphingOut, setIsMorphingOut] = useState(false);
+
+  useEffect(() => {
+    if (!selectedBook) return;
+    trackVaultActivity({
+      domain: 'music_books',
+      tool: 'books',
+      action: 'open_book',
+      title: selectedBook.title,
+      itemId: selectedBook.id,
+      meta: { author: selectedBook.author || null },
+    });
+  }, [selectedBook?.id, selectedBook?.title, selectedBook?.author]);
 
   const openBookReader = useCallback(
     async (book: BookItem) => {

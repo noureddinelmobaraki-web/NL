@@ -27,6 +27,7 @@ import {
   type PendingDeepLinkTarget,
 } from '../../context/profileDeepLinkBus';
 import { useAgentTabListener } from '../agentControl/useAgentTabListener';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
@@ -113,6 +114,28 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
       syncCleanUrl({ page: 'art', artTab: initialTab }, 'replace');
     }
   }, [catalog.selectedArtwork, initialTab]);
+
+  useEffect(() => {
+    const piece = catalog.selectedArtwork;
+    if (!piece) return;
+    trackVaultActivity({
+      domain: 'poetry_art',
+      tool: 'art',
+      action: 'view_artwork',
+      title: piece.title,
+      itemId: piece.id,
+      meta: {
+        artist: piece.artist || null,
+        museum: piece.sourceLabel || piece.source || null,
+      },
+    });
+  }, [
+    catalog.selectedArtwork?.id,
+    catalog.selectedArtwork?.title,
+    catalog.selectedArtwork?.artist,
+    catalog.selectedArtwork?.sourceLabel,
+    catalog.selectedArtwork?.source,
+  ]);
 
   return createPortal(
     <div

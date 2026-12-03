@@ -10,6 +10,7 @@ import { audioManager } from '../../audio/audioManager';
 import { ensureAutoplay } from '../../audio/ensureAutoplay';
 import { useAppContext } from '../../context/AppContext';
 import { RetroViewportProvider } from '../RetroViewportProvider';
+import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 
 interface RetroWorldPageProps {
   onClose?: () => void;
@@ -34,6 +35,13 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
   useEffect(() => {
     if (isRetroOpen) {
       document.body.classList.add('retro-active');
+      trackVaultActivity({
+        domain: 'games',
+        tool: 'retro',
+        action: 'open_retro',
+        title: 'Retro 3D World',
+        itemId: 'retro',
+      });
     }
     return () => {
       document.body.classList.remove('retro-active');

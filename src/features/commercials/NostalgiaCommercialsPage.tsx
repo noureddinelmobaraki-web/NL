@@ -31,6 +31,7 @@ import {
   searchCommercialsArchive,
   type CommercialPlayableClip,
 } from './services/commercialsArchiveService';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 
 export interface NostalgiaCommercialsPageProps {
   onClose?: () => void;
@@ -87,6 +88,18 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
   }, [searchQuery]);
 
   const activeClip = playlistQueue[activeClipIndex] || null;
+
+  useEffect(() => {
+    if (!activeClip) return;
+    trackVaultActivity({
+      domain: 'cinema',
+      tool: 'commercials',
+      action: 'watch_commercial',
+      title: activeClip.title,
+      itemId: activeClip.archiveIds?.[0] || String(activeClip.id),
+      meta: { category: activeCategoryId },
+    });
+  }, [activeClip?.id, activeClip?.title, activeCategoryId]);
 
   const startPlaylistFromShelf = useCallback(
     async (clickedItem: CinemaItem, shelfItems: CinemaItem[]) => {

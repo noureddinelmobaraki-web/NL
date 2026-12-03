@@ -17,6 +17,7 @@ import type { SharatTrack } from './types/sharat.types';
 import { SHARAT_VERIFIED_CATALOG } from './catalog/sharatVerifiedCatalog';
 import { SharatAscendedWorkspace } from './components/SharatAscendedWorkspace';
 import { resolveFullSharatArchiveCatalog } from './services/sharatArchiveResolver';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 
 export const SharatPage: React.FC = () => {
   const { navigateTo } = useAppContext();
@@ -100,6 +101,18 @@ export const SharatPage: React.FC = () => {
     },
     [activeTrack, filteredTracks],
   );
+
+  useEffect(() => {
+    if (!activeTrack) return;
+    trackVaultActivity({
+      domain: 'cinema',
+      tool: 'sharat',
+      action: 'play_sharat',
+      title: `${activeTrack.seriesAr} · ${activeTrack.titleAr}`,
+      itemId: activeTrack.id,
+      meta: { artist: activeTrack.artistAr || null },
+    });
+  }, [activeTrack?.id, activeTrack?.seriesAr, activeTrack?.titleAr, activeTrack?.artistAr]);
 
   const handleBack = useCallback(() => {
     if (activeTrack) {

@@ -8,12 +8,14 @@
  */
 
 import { getBasePath } from '../../../utils/nlRouter';
-import type { UniversalVaultTool } from '../universalVaultTypes';
+import type { UniversalVaultCategory, UniversalVaultTool } from '../universalVaultTypes';
 
 export type AdminArchiveSlug =
   | 'ai-images'
   | 'txt-to-audio'
   | 'chat'
+  | 'calls'
+  | 'activity'
   | 'bg-re'
   | 'sub'
   | 'converter'
@@ -26,6 +28,8 @@ export type AdminArchiveSlug =
 export interface AdminArchiveScopeMeta {
   slug: AdminArchiveSlug;
   tool: UniversalVaultTool | 'all';
+  category?: UniversalVaultCategory | 'all';
+  adminOnly?: boolean;
   titleAr: string;
   shortLabelAr: string;
   subtitleAr: string;
@@ -49,9 +53,28 @@ export const ADMIN_ARCHIVE_SCOPES: readonly AdminArchiveScopeMeta[] = [
   {
     slug: 'chat',
     tool: 'chat',
+    category: 'chat',
     titleAr: 'أرشيف المحادثة الذكية',
     shortLabelAr: 'المحادثة الذكية',
     subtitleAr: 'سجل المحادثات الكامل لكل مستخدم وزائر مع قارئ النصوص والردود',
+  },
+  {
+    slug: 'calls',
+    tool: 'call',
+    category: 'calls',
+    adminOnly: true,
+    titleAr: 'أرشيف المكالمات الصوتية (أدمن فقط)',
+    shortLabelAr: 'المكالمات (أدمن)',
+    subtitleAr: 'تسجيلات المكالمات المزدوجة والتفريغ النصي الكامل والصفحات المزارة — سري للمسؤول فقط',
+  },
+  {
+    slug: 'activity',
+    tool: 'all',
+    category: 'activity',
+    adminOnly: true,
+    titleAr: 'أرشيف نشاط جميع الصفحات (أدمن فقط)',
+    shortLabelAr: 'النشاط العام (أدمن)',
+    subtitleAr: 'سجل التصفح، المشاهدات، الاستماع، الكتب، الألعاب، والاستوديوهات — سري للمسؤول فقط',
   },
   {
     slug: 'bg-re',
@@ -112,6 +135,8 @@ const TOOL_TO_SLUG: Record<string, AdminArchiveSlug> = {
   aiImages: 'ai-images',
   txtToAudio: 'txt-to-audio',
   chat: 'chat',
+  call: 'calls',
+  activity: 'activity',
   bgRe: 'bg-re',
   sub: 'sub',
   converter: 'converter',

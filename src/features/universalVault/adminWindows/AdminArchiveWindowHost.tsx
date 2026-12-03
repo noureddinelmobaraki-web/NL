@@ -25,7 +25,9 @@ import {
   AdminArchiveItemFooter,
   AdminArchiveWindowShell,
 } from './AdminArchiveWindowShell';
+import { ActivityArchiveWindow } from './ActivityArchiveWindow';
 import { BgReArchiveWindow } from './BgReArchiveWindow';
+import { CallsArchiveWindow } from './CallsArchiveWindow';
 import { ChatArchiveWindow } from './ChatArchiveWindow';
 import { ConverterArchiveWindow } from './ConverterArchiveWindow';
 import { DesignArchiveWindow } from './DesignArchiveWindow';
@@ -159,6 +161,10 @@ export const AdminArchiveWindowHost: React.FC = () => {
       return <TxtToAudioArchiveWindow onClose={handleClose} />;
     case 'chat':
       return <ChatArchiveWindow onClose={handleClose} />;
+    case 'calls':
+      return <CallsArchiveWindow onClose={handleClose} />;
+    case 'activity':
+      return <ActivityArchiveWindow onClose={handleClose} />;
     case 'bg-re':
       return <BgReArchiveWindow onClose={handleClose} />;
     case 'sub':

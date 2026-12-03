@@ -20,6 +20,8 @@ import {
   type ResolutionPreset,
   type StudioLogEntry,
 } from '../types/editorial.types';
+import type { CloudRenderJobState } from '../hooks/useRenderController';
+import { CloudRenderCard } from './CloudRenderCard';
 
 export interface RenderExportPanelProps {
   exportConfig: ExportConfig;
@@ -28,6 +30,10 @@ export interface RenderExportPanelProps {
   logs: StudioLogEntry[];
   lastExport: { filename: string; sizeMb: number; url: string } | null;
   isRendering: boolean;
+  cloudJob: CloudRenderJobState;
+  isCloudBusy: boolean;
+  hasLyrics: boolean;
+  isAdminUser: boolean;
   onPatchExport: (patch: Partial<ExportConfig>) => void;
   onSelectResolutionPreset: (preset: ResolutionPreset) => void;
   onStartFullRender: () => Promise<void>;
@@ -35,6 +41,9 @@ export interface RenderExportPanelProps {
   onResumeRender: () => Promise<void>;
   onCancelRender: () => void;
   onClearLogs: () => void;
+  onStartCloudFullRender: () => void;
+  onStartCloudTrialRender: () => void;
+  onResetCloudJob: () => void;
 }
 
 function fmtEta(sec: number | null): string {
@@ -52,6 +61,10 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
   logs,
   lastExport,
   isRendering,
+  cloudJob,
+  isCloudBusy,
+  hasLyrics,
+  isAdminUser,
   onPatchExport,
   onSelectResolutionPreset,
   onStartFullRender,
@@ -59,6 +72,9 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
   onResumeRender,
   onCancelRender,
   onClearLogs,
+  onStartCloudFullRender,
+  onStartCloudTrialRender,
+  onResetCloudJob,
 }) => {
   const [logSearch, setLogSearch] = useState('');
   const [copiedLogs, setCopiedLogs] = useState(false);
@@ -107,6 +123,19 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
 
   return (
     <div className="space-y-4 text-xs">
+      {/* 0. Primary Studio Cloud Render */}
+      <CloudRenderCard
+        cloudJob={cloudJob}
+        isCloudBusy={isCloudBusy}
+        isLocalRendering={isRendering}
+        exportConfig={exportConfig}
+        hasLyrics={hasLyrics}
+        isAdminUser={isAdminUser}
+        onStartCloudFullRender={onStartCloudFullRender}
+        onStartCloudTrialRender={onStartCloudTrialRender}
+        onResetCloudJob={onResetCloudJob}
+      />
+
       {/* 1. Export Settings */}
       <section className="rounded-xl border border-white/10 bg-[#09090b] p-3.5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -288,29 +317,35 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
           </div>
         </div>
 
-        <div className="text-[11px] text-neutral-500">المسار المتاح على جهازك: {pipelineHint}</div>
+        <div className="pt-1 border-t border-white/10 space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-neutral-300">تصدير محلي سريع في المتصفح</span>
+            <span className="text-[10px] text-neutral-500">{pipelineHint}</span>
+          </div>
 
-        {/* Action Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {!isRendering ? (
-            <>
-              <button
-                type="button"
-                onClick={onStartFullRender}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-colors cursor-pointer"
-              >
-                <Film className="w-4 h-4" />
-                <span>بدء الرندرة الكاملة</span>
-              </button>
-              <button
-                type="button"
-                onClick={onStartTrialRender}
-                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-white/20 bg-[#111113] text-white font-semibold text-xs hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5" />
-                <span>رندرة تجريبية ({exportConfig.trialDurationSec}ث)</span>
-              </button>
-            </>
+          {/* Local Action Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {!isRendering ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isCloudBusy}
+                  onClick={onStartFullRender}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-white/20 bg-white/10 text-white font-semibold text-xs hover:bg-white/15 transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Film className="w-4 h-4" />
+                  <span>تصدير محلي كامل</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isCloudBusy}
+                  onClick={onStartTrialRender}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-white/15 bg-[#111113] text-neutral-200 font-semibold text-xs hover:bg-white/10 transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>تصدير محلي تجريبي ({exportConfig.trialDurationSec}ث)</span>
+                </button>
+              </>
           ) : (
             <button
               type="button"
@@ -320,7 +355,8 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>إلغاء وإيقاف الرندرة</span>
             </button>
-          )}
+            )}
+          </div>
         </div>
       </section>
 

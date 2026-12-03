@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopViewportProvider } from '../DesktopViewportProvider';
+import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 
 interface WindowsXpPageProps {
   onClose: () => void;
@@ -33,6 +34,13 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
   // قفل تمرير الموقع خلف المحاكي + كلاس للتحكم في CSS
   useEffect(() => {
     document.body.classList.add('xp-active');
+    trackVaultActivity({
+      domain: 'games',
+      tool: 'xp',
+      action: 'open_xp',
+      title: 'Windows XP Simulator',
+      itemId: 'xp',
+    });
     return () => document.body.classList.remove('xp-active');
   }, []);
 

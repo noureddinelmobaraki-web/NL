@@ -30,6 +30,7 @@ import { useDocumentMeta } from "../../hooks/useDocumentMeta";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { usePreconnect } from "../../hooks/usePreconnect";
 import { PUBLIC_TMDB_KEY, PUBLIC_OMDB_KEY } from "../../config/publicKeys";
+import { trackVaultActivity } from "../../features/universalVault/vaultActivityQueue";
 import {
   useResolvedImdbSources,
   type PlaySource,
@@ -742,6 +743,29 @@ export function MoviesPage({
 
   const isCinemaFocusActive =
     isWatchingInGallery && selectedItemId !== null && Boolean(detailedItem);
+
+  useEffect(() => {
+    if (!detailedItem) return;
+    trackVaultActivity({
+      domain: "cinema",
+      tool: "cinema",
+      action: isWatchingInGallery ? "watch_cinema" : "open_cinema",
+      title: detailedItem.title,
+      itemId: `${detailedItem.mediaType}_${detailedItem.id}`,
+      meta: {
+        mediaType: detailedItem.mediaType,
+        year: detailedItem.year || null,
+      },
+      user,
+    });
+  }, [
+    detailedItem?.id,
+    detailedItem?.mediaType,
+    detailedItem?.title,
+    detailedItem?.year,
+    isWatchingInGallery,
+    user,
+  ]);
 
   return createPortal(
     <div

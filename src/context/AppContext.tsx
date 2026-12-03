@@ -9,6 +9,7 @@ import { historyLayerManager } from './historyLayerManager';
 import { buildNlUrl, parseNlLocation, type ParsedNlRoute } from '../utils/nlRouter';
 import { registerAppNavActions } from './profileDeepLinkBus';
 import { triggerLuminousFlash } from '../transitions/luminousFlash';
+import { trackVaultActivity } from '../features/universalVault/vaultActivityQueue';
 
 interface AppContextType {
   theme: Theme;
@@ -401,6 +402,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
           isEnteringFromWelcome)
       ) {
         triggerLuminousFlash({ source: 'route' });
+        trackVaultActivity({
+          domain: 'nav_search',
+          tool: 'navigation',
+          action: 'navigate_page',
+          title:
+            page === 'cinema'
+              ? `cinema:${nextCinemaTab}`
+              : page === 'liquidGlass'
+                ? `liquidGlass:${nextLiquidMode}`
+                : page === 'art'
+                  ? `art:${nextArtTab}`
+                  : page,
+          itemId: page,
+        });
       }
 
       if (!isPopStateNavRef.current) {

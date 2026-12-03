@@ -141,6 +141,7 @@ export default {
           geminiKeyCount: geminiKeys.length,
           portraitsR2: Boolean(env.PORTRAITS_BUCKET),
           poetryAudioR2: Boolean(env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET),
+          editorialCloudGitHub: Boolean(env.GITHUB_TOKEN),
         },
         time: new Date().toISOString(),
       });
@@ -509,6 +510,34 @@ export default {
       }
       if (path === "/studio/live/ws") {
         return await handleStudioLiveWsRelay(request, env, ctx);
+      }
+      if (path === "/api/editorial-cloud/upload-asset") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEditorialCloudUploadAsset(request, env);
+      }
+      if (path === "/api/editorial-cloud/dispatch") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEditorialCloudDispatch(request, env);
+      }
+      const editorialCloudStatusMatch =
+        /^\/api\/editorial-cloud\/status\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (editorialCloudStatusMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEditorialCloudStatus(editorialCloudStatusMatch[1], request, env);
+      }
+      const editorialCloudDownloadMatch =
+        /^\/api\/editorial-cloud\/download\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (editorialCloudDownloadMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEditorialCloudDownload(editorialCloudDownloadMatch[1], request, reqUrl, env);
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
@@ -4111,7 +4140,7 @@ async function readFromHfArchive(
   }
 }
 
-async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride = null) {
+async function commitFilesToHfArchiveAttempt(files, commitSummary, env, datasetOverride = null) {
   const token = getHfWriteToken(env);
   if (!token || !Array.isArray(files) || files.length === 0) {
     return { ok: false, skipped: true };
@@ -4207,7 +4236,7 @@ async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride
             headers: putHeaders,
             body: f.bytes,
           },
-          25000,
+          Math.max(25000, Math.min(90000, Math.round(f.bytes.byteLength / 1024) + 15000)),
         );
         if (!putRes.ok) {
           try { await putRes.body?.cancel(); } catch {}
@@ -4277,6 +4306,28 @@ async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride
   const ok = commitRes.ok;
   try { await commitRes.body?.cancel(); } catch {}
   return { ok, status: commitRes.status };
+}
+
+async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride = null) {
+  let lastResult = { ok: false, status: 0 };
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    lastResult = await commitFilesToHfArchiveAttempt(files, commitSummary, env, datasetOverride);
+    if (lastResult.ok || lastResult.skipped) {
+      return lastResult;
+    }
+    const retryable =
+      lastResult.status === 409 ||
+      lastResult.status === 429 ||
+      lastResult.status === 502 ||
+      lastResult.status === 503 ||
+      lastResult.status === 504;
+    if (!retryable || attempt === 2) {
+      return lastResult;
+    }
+    const backoffMs = 400 * (attempt + 1) + Math.floor(Math.random() * 220);
+    await new Promise((resolve) => setTimeout(resolve, backoffMs));
+  }
+  return lastResult;
 }
 
 async function deleteFilesFromHfDataset(
@@ -17210,7 +17261,11 @@ async function handleStudioVaultChat(request, env, ctx) {
         env,
         dataset,
       );
-      return jsonResponse({ ok: true, softDeleted: true, found: softRes.found, scope }, 200, 0);
+      return jsonResponse(
+        { ok: Boolean(softRes?.ok), softDeleted: Boolean(softRes?.ok), found: softRes.found, scope },
+        softRes?.ok ? 200 : 502,
+        0,
+      );
     }
 
     const repoPath =
@@ -20842,6 +20897,8 @@ const UNIVERSAL_VAULT_CATEGORIES = new Set([
   "tools",
   "searches",
   "prompts",
+  "calls",
+  "activity",
 ]);
 const UNIVERSAL_VAULT_TOOLS = new Set([
   "aiImages",
@@ -20856,10 +20913,28 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "poetry",
   "cinema",
   "books",
+  "call",
+  "anime",
+  "cartoon",
+  "sharat",
+  "noir",
+  "commercials",
+  "tv",
+  "games",
+  "music",
+  "audiobooks",
+  "art",
+  "magazines",
+  "retro",
+  "xp",
+  "navigation",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts)\/[a-zA-Z0-9_-]{4,96}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|json|srt|ass|vtt|txt|pdf)$/;
-const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,96}$/;
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|mp4|m4a|opus|json|srt|ass|vtt|txt|pdf)$/;
+const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
+const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
+const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(calls|activity)\//;
 
 const UNIVERSAL_EXT_TO_MIME = {
   webp: "image/webp",
@@ -20869,7 +20944,10 @@ const UNIVERSAL_EXT_TO_MIME = {
   wav: "audio/wav",
   mp3: "audio/mpeg",
   ogg: "audio/ogg",
-  webm: "video/webm",
+  webm: "audio/webm",
+  mp4: "audio/mp4",
+  m4a: "audio/mp4",
+  opus: "audio/opus",
   json: "application/json; charset=utf-8",
   srt: "text/plain; charset=utf-8",
   ass: "text/plain; charset=utf-8",
@@ -20885,7 +20963,10 @@ function resolveSafeUniversalExt(mimeType, fileName, category) {
   if (cleanMime === "image/jpeg" || cleanMime === "image/jpg") return "jpg";
   if (cleanMime === "audio/wav" || cleanMime === "audio/x-wav") return "wav";
   if (cleanMime === "audio/mpeg" || cleanMime === "audio/mp3") return "mp3";
-  if (cleanMime === "audio/ogg") return "ogg";
+  if (cleanMime === "audio/ogg" || cleanMime === "application/ogg") return "ogg";
+  if (cleanMime === "audio/opus") return "opus";
+  if (cleanMime === "audio/mp4" || cleanMime === "audio/x-m4a" || cleanMime === "audio/aac") return "m4a";
+  if (cleanMime === "video/mp4") return "mp4";
   if (cleanMime === "video/webm" || cleanMime === "audio/webm") return "webm";
   if (cleanMime === "application/pdf") return "pdf";
   if (cleanMime === "text/vtt") return "vtt";
@@ -20902,8 +20983,9 @@ function resolveSafeUniversalExt(mimeType, fileName, category) {
     return nameExt;
   }
   if (category === "tts") return "wav";
+  if (category === "calls") return "webm";
   if (category === "images") return "webp";
-  if (category === "chat") return "json";
+  if (category === "chat" || category === "activity") return "json";
   return "json";
 }
 
@@ -20930,7 +21012,15 @@ function sanitizeUniversalVaultRecord(raw) {
   const rawFilePath = typeof raw.filePath === "string" ? raw.filePath.trim() : "";
   const filePath =
     rawFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(rawFilePath) ? rawFilePath : undefined;
+  const rawAudioFilePath = typeof raw.audioFilePath === "string" ? raw.audioFilePath.trim() : "";
+  const audioFilePath =
+    rawAudioFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(rawAudioFilePath)
+      ? rawAudioFilePath
+      : undefined;
   const isGuest = Boolean(raw.isGuest || userKey.startsWith("g_"));
+  const adminOnly = Boolean(
+    raw.adminOnly || UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(category),
+  );
   const createdAt = Number.isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : Date.now();
   const updatedAt = Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : createdAt;
 
@@ -20938,7 +21028,7 @@ function sanitizeUniversalVaultRecord(raw) {
   if (raw.payload && typeof raw.payload === "object") {
     try {
       const serialized = JSON.stringify(raw.payload);
-      if (serialized.length <= 32768) {
+      if (serialized.length <= 65536) {
         safePayload = JSON.parse(serialized);
       }
     } catch {
@@ -20950,6 +21040,7 @@ function sanitizeUniversalVaultRecord(raw) {
     id,
     userKey,
     isGuest,
+    ...(adminOnly ? { adminOnly: true } : {}),
     authorName:
       String(raw.authorName || (isGuest ? "زائر بدون حساب" : "مستخدم NL")).trim().slice(0, 80) ||
       (isGuest ? "زائر بدون حساب" : "مستخدم NL"),
@@ -20960,10 +21051,17 @@ function sanitizeUniversalVaultRecord(raw) {
     summary: String(raw.summary || "").trim().slice(0, 420),
     ...(safePayload !== undefined ? { payload: safePayload } : {}),
     ...(filePath ? { filePath } : {}),
+    ...(audioFilePath ? { audioFilePath } : {}),
     mimeType: typeof raw.mimeType === "string" ? raw.mimeType.trim().slice(0, 80) : undefined,
+    ...(typeof raw.audioMimeType === "string" && raw.audioMimeType
+      ? { audioMimeType: raw.audioMimeType.trim().slice(0, 80) }
+      : {}),
     fileSizeBytes: Number.isFinite(Number(raw.fileSizeBytes))
       ? Math.max(0, Math.floor(Number(raw.fileSizeBytes)))
       : 0,
+    ...(Number.isFinite(Number(raw.audioFileSizeBytes)) && Number(raw.audioFileSizeBytes) > 0
+      ? { audioFileSizeBytes: Math.floor(Number(raw.audioFileSizeBytes)) }
+      : {}),
     createdAt,
     updatedAt,
     deletedByUser: Boolean(raw.deletedByUser),
@@ -20984,6 +21082,11 @@ function attachUniversalFileUrl(record, workerOrigin) {
     fileUrl: record.filePath
       ? `${workerOrigin}/studio/vault/file?path=${encodeURIComponent(record.filePath)}`
       : undefined,
+    ...(record.audioFilePath
+      ? {
+          audioFileUrl: `${workerOrigin}/studio/vault/file?path=${encodeURIComponent(record.audioFilePath)}`,
+        }
+      : {}),
   };
 }
 
@@ -21007,9 +21110,13 @@ async function readUniversalCategoryIndex(userKey, category, env, dataset, noCac
             ? "txtToAudio"
             : category === "chat"
               ? "chat"
-              : category === "searches"
-                ? "search"
-                : "aiImages"),
+              : category === "calls"
+                ? "call"
+                : category === "activity"
+                  ? "navigation"
+                  : category === "searches"
+                    ? "search"
+                    : "aiImages"),
       title: item.title || item.prompt || item.name || item.query || item.id,
       filePath: item.filePath || item.imagePath || item.path || undefined,
     });
@@ -21197,6 +21304,9 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
   let fileBytes = null;
   let fileName = "";
   let fileMime = "";
+  let audioBytes = null;
+  let audioFileName = "";
+  let audioMime = "";
   let fields = {};
 
   try {
@@ -21208,6 +21318,13 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
         fileBytes = new Uint8Array(buf);
         fileName = String(filePart.name || "");
         fileMime = String(filePart.type || "");
+      }
+      const audioPart = form.get("audioFile");
+      if (audioPart && typeof audioPart === "object" && typeof audioPart.arrayBuffer === "function") {
+        const buf = await audioPart.arrayBuffer();
+        audioBytes = new Uint8Array(buf);
+        audioFileName = String(audioPart.name || "");
+        audioMime = String(audioPart.type || "");
       }
       for (const [k, v] of form.entries()) {
         if (typeof v === "string") fields[k] = v;
@@ -21223,6 +21340,11 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
         fileBytes = new TextEncoder().encode(JSON.stringify(fields.fileJson));
         fileMime = "application/json";
         fileName = "data.json";
+      }
+      if (typeof fields.audioBase64 === "string" && fields.audioBase64.length > 16) {
+        audioBytes = decodeBase64ToBytes(fields.audioBase64.replace(/^data:[^;]+;base64,/, ""));
+        audioMime = String(fields.audioMimeType || "audio/webm");
+        audioFileName = String(fields.audioFileName || "call-audio.webm");
       }
     }
   } catch {
@@ -21241,6 +21363,13 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
   if (fileBytes && fileBytes.byteLength > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
     return jsonResponse(
       { ok: false, error: "file_too_large", maxBytes: UNIVERSAL_VAULT_MAX_BINARY_BYTES },
+      413,
+      0,
+    );
+  }
+  if (audioBytes && audioBytes.byteLength > UNIVERSAL_VAULT_MAX_BINARY_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "audio_file_too_large", maxBytes: UNIVERSAL_VAULT_MAX_BINARY_BYTES },
       413,
       0,
     );
@@ -21270,19 +21399,84 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
     filePath = `user_vault/${userKey}/${category}/${id}.${ext}`;
   }
 
+  let audioFilePath = undefined;
+  let resolvedAudioMime = audioMime || String(fields.audioMimeType || "").trim();
+  if (audioBytes && audioBytes.byteLength > 0 && category !== "searches" && category !== "prompts") {
+    const audioExt = resolveSafeUniversalExt(
+      resolvedAudioMime,
+      audioFileName || fields.audioFileName || "audio.webm",
+      "calls",
+    );
+    resolvedAudioMime = resolvedAudioMime || UNIVERSAL_EXT_TO_MIME[audioExt] || "audio/webm";
+    audioFilePath = `user_vault/${userKey}/${category}/${id}-audio.${audioExt}`;
+  } else if (
+    typeof fields.audioFilePath === "string" &&
+    STUDIO_VAULT_SAFE_FILE_PATH_RE.test(fields.audioFilePath.trim()) &&
+    fields.audioFilePath.trim().startsWith(`user_vault/${userKey}/`)
+  ) {
+    audioFilePath = fields.audioFilePath.trim();
+  }
+
+  const enc = new TextEncoder();
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+  const existingCategoryItems = await readUniversalCategoryIndex(userKey, category, env, dataset, true);
+  const existingItem = existingCategoryItems.find((item) => item.id === id) || null;
+
+  // Smart incremental merge for daily-session `activity` records so batch flushes never overwrite earlier events
+  if (category === "activity" && fileBytes && fileBytes.byteLength > 0 && existingItem?.filePath) {
+    try {
+      const prevJson = await readFromHfArchive(existingItem.filePath, env, false, null, 4500, dataset, true);
+      const nextJson = JSON.parse(new TextDecoder().decode(fileBytes));
+      if (prevJson && Array.isArray(prevJson.events) && nextJson && Array.isArray(nextJson.events)) {
+        const seen = new Set();
+        const merged = [];
+        for (const ev of [...prevJson.events, ...nextJson.events]) {
+          if (!ev || typeof ev !== "object") continue;
+          const dedupKey = `${ev.ts || 0}:${ev.domain || ""}:${ev.action || ""}:${ev.itemId || ""}:${ev.title || ""}`;
+          if (seen.has(dedupKey)) continue;
+          seen.add(dedupKey);
+          merged.push(ev);
+        }
+        const capped = merged.slice(-500);
+        const domains = Array.from(new Set(capped.map((e) => e.domain).filter(Boolean)));
+        nextJson.events = capped;
+        nextJson.eventCount = capped.length;
+        nextJson.domains = domains;
+        fileBytes = enc.encode(JSON.stringify(nextJson));
+        parsedPayload = {
+          ...(parsedPayload && typeof parsedPayload === "object" ? parsedPayload : {}),
+          eventCount: capped.length,
+          domains,
+          lastEvent: capped[capped.length - 1] || null,
+        };
+      }
+    } catch {
+      // Fall back cleanly to incoming JSON if merge fails
+    }
+  }
+
   const now = Date.now();
   const authorName =
     String(fields.authorName || request.headers.get("X-NL-Author-Name") || "")
       .trim()
-      .slice(0, 80) || (isGuest ? "زائر بدون حساب" : "مستخدم NL");
-  const authorEmail = String(fields.authorEmail || "").trim().slice(0, 120);
+      .slice(0, 80) ||
+    existingItem?.authorName ||
+    (isGuest ? "زائر بدون حساب" : "مستخدم NL");
+  const authorEmail =
+    String(fields.authorEmail || "").trim().slice(0, 120) || existingItem?.authorEmail || "";
   const title = String(fields.title || fileName || id).trim().slice(0, 180);
   const summary = String(fields.summary || "").trim().slice(0, 420);
+  const isAdminOnly = Boolean(
+    fields.adminOnly === true ||
+      fields.adminOnly === "true" ||
+      UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(category),
+  );
 
   const record = sanitizeUniversalVaultRecord({
     id,
     userKey,
     isGuest,
+    adminOnly: isAdminOnly,
     authorName,
     authorEmail,
     category,
@@ -21290,10 +21484,17 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
     title,
     summary,
     payload: parsedPayload,
-    filePath,
-    mimeType: resolvedMime || undefined,
-    fileSizeBytes: fileBytes ? fileBytes.byteLength : Number(fields.fileSizeBytes) || 0,
-    createdAt: Number(fields.createdAt) || now,
+    filePath: filePath || existingItem?.filePath,
+    audioFilePath: audioFilePath || existingItem?.audioFilePath,
+    mimeType: resolvedMime || existingItem?.mimeType || undefined,
+    audioMimeType: resolvedAudioMime || existingItem?.audioMimeType || undefined,
+    fileSizeBytes: fileBytes
+      ? fileBytes.byteLength
+      : Number(fields.fileSizeBytes) || existingItem?.fileSizeBytes || 0,
+    audioFileSizeBytes: audioBytes
+      ? audioBytes.byteLength
+      : existingItem?.audioFileSizeBytes || 0,
+    createdAt: existingItem?.createdAt || Number(fields.createdAt) || now,
     updatedAt: now,
     deletedByUser: false,
     deletedAt: null,
@@ -21302,10 +21503,6 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
   if (!record) {
     return jsonResponse({ ok: false, error: "invalid_record" }, 400, 0);
   }
-
-  const enc = new TextEncoder();
-  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
-  const existingCategoryItems = await readUniversalCategoryIndex(userKey, category, env, dataset, true);
 
   // Deduplicate identical recent search queries for cleaner search dropdown UX
   let filteredPrev = existingCategoryItems.filter((item) => item.id !== record.id);
@@ -21321,8 +21518,16 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
     { path: categoryIndexPath, bytes: enc.encode(JSON.stringify(nextCategoryItems)), isBinary: false },
   ];
   if (fileBytes && fileBytes.byteLength > 0 && filePath) {
-    const isBinary = !filePath.endsWith(".json") && !filePath.endsWith(".txt") && !filePath.endsWith(".srt") && !filePath.endsWith(".vtt") && !filePath.endsWith(".ass");
+    const isBinary =
+      !filePath.endsWith(".json") &&
+      !filePath.endsWith(".txt") &&
+      !filePath.endsWith(".srt") &&
+      !filePath.endsWith(".vtt") &&
+      !filePath.endsWith(".ass");
     filesToCommit.unshift({ path: filePath, bytes: fileBytes, isBinary });
+  }
+  if (audioBytes && audioBytes.byteLength > 0 && audioFilePath) {
+    filesToCommit.unshift({ path: audioFilePath, bytes: audioBytes, isBinary: true });
   }
 
   await appendUniversalMasterUpdates(
@@ -21348,8 +21553,17 @@ async function handleUniversalVaultRecord(request, env, _ctx) {
     return jsonResponse({ ok: false, error: "vault_commit_failed" }, 502, 0);
   }
 
+  // Never publicly edge-cache admin-restricted files (`calls` / `activity`) or mutable JSON transcripts
+  const isCacheablePublicAsset =
+    !UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(category) &&
+    category !== "chat" &&
+    Boolean(filePath && !filePath.endsWith(".json"));
   if (fileBytes && fileBytes.byteLength > 0 && filePath) {
-    await warmUniversalVaultEdgeCache(workerOrigin, filePath, fileBytes, resolvedMime);
+    if (isCacheablePublicAsset) {
+      await warmUniversalVaultEdgeCache(workerOrigin, filePath, fileBytes, resolvedMime);
+    } else {
+      await purgeUniversalVaultFileEdgeCache(workerOrigin, filePath);
+    }
   }
 
   return jsonResponse(
@@ -21373,16 +21587,39 @@ async function handleUniversalVaultHistory(request, env) {
   const toolParam = String(url.searchParams.get("tool") || "").trim();
   const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "80", 10) || 80));
 
+  // Strictly isolate Admin-Only categories (`calls`, `activity`) from user/guest history
+  if (UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(categoryParam)) {
+    return new Response(JSON.stringify({ ok: true, items: [] }), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
+
+  const publicCategories = Array.from(UNIVERSAL_VAULT_CATEGORIES).filter(
+    (c) => !UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(c),
+  );
   const categoriesToRead =
-    categoryParam && categoryParam !== "all" && UNIVERSAL_VAULT_CATEGORIES.has(categoryParam)
+    categoryParam && categoryParam !== "all" && publicCategories.includes(categoryParam)
       ? [categoryParam]
-      : Array.from(UNIVERSAL_VAULT_CATEGORIES);
+      : publicCategories;
 
   const lists = await Promise.all(
     categoriesToRead.map((cat) => readUniversalCategoryIndex(userKey, cat, env, dataset, true)),
   );
 
-  let items = lists.flat().filter((item) => item && item.deletedByUser !== true);
+  let items = lists
+    .flat()
+    .filter(
+      (item) =>
+        item &&
+        item.deletedByUser !== true &&
+        item.adminOnly !== true &&
+        !UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(item.category),
+    );
   if (toolParam && UNIVERSAL_VAULT_TOOLS.has(toolParam)) {
     items = items.filter((item) => item.tool === toolParam);
   }
@@ -21453,8 +21690,13 @@ async function performUniversalSoftDelete({ userKey, category, id, deletedByKey 
     });
   }
 
-  await commitFilesToHfArchive(filesToCommit, `NL Vault soft-delete ${category}/${id}`, env, dataset);
-  return { ok: true, found };
+  const commitRes = await commitFilesToHfArchive(
+    filesToCommit,
+    `NL Vault soft-delete ${category}/${id}`,
+    env,
+    dataset,
+  );
+  return { ok: Boolean(commitRes?.ok), found };
 }
 
 async function handleUniversalVaultSoftDelete(request, env, _ctx) {
@@ -21477,7 +21719,11 @@ async function handleUniversalVaultSoftDelete(request, env, _ctx) {
     }
   }
 
-  if (!UNIVERSAL_VAULT_CATEGORIES.has(category) || !UNIVERSAL_VAULT_SAFE_ID_RE.test(id)) {
+  if (
+    !UNIVERSAL_VAULT_CATEGORIES.has(category) ||
+    UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES.has(category) ||
+    !UNIVERSAL_VAULT_SAFE_ID_RE.test(id)
+  ) {
     return jsonResponse({ ok: false, error: "invalid_item_params" }, 400, 0);
   }
 
@@ -21488,6 +21734,9 @@ async function handleUniversalVaultSoftDelete(request, env, _ctx) {
     env,
     dataset,
   );
+  if (!res.ok) {
+    return jsonResponse({ ok: false, error: "vault_commit_failed" }, 502, 0);
+  }
   return jsonResponse({ ok: true, id, category, softDeleted: true, found: res.found }, 200, 0);
 }
 
@@ -21626,12 +21875,15 @@ async function handleUniversalVaultClaimGuest(request, env, _ctx) {
     { path: UNIVERSAL_MASTER_ACTIVITY_PATH, bytes: enc.encode(JSON.stringify(nextActivity)), isBinary: false },
   );
 
-  await commitFilesToHfArchive(
+  const claimRes = await commitFilesToHfArchive(
     filesToCommit,
     `Claim guest archive ${guestKey.slice(0, 10)} -> ${userKey.slice(0, 10)}`,
     env,
     dataset,
   );
+  if (!claimRes?.ok) {
+    return jsonResponse({ ok: false, error: "vault_commit_failed" }, 502, 0);
+  }
 
   return jsonResponse({ ok: true, userKey, guestKey, mergedCount }, 200, 0);
 }
@@ -21653,10 +21905,28 @@ async function handleUniversalVaultFile(request, env, ctx) {
     });
   }
 
+  const isAdminRestrictedFile = UNIVERSAL_ADMIN_RESTRICTED_PATH_RE.test(rawPath);
+  if (isAdminRestrictedFile && !isAuthorizedPoemAudioAdmin(request, env)) {
+    return new Response(JSON.stringify({ ok: false, error: "admin_forbidden" }), {
+      status: 403,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "private, no-store, no-cache",
+      },
+    });
+  }
+
+  const isMutableJson = rawPath.includes("/chat/") || rawPath.endsWith(".json");
   const cacheKey = new Request(`${url.origin}/studio/vault/file?path=${encodeURIComponent(rawPath)}`, {
     method: "GET",
   });
-  const canUseEdgeCache = typeof caches !== "undefined" && caches.default && request.method === "GET";
+  const canUseEdgeCache =
+    !isAdminRestrictedFile &&
+    !isMutableJson &&
+    typeof caches !== "undefined" &&
+    caches.default &&
+    request.method === "GET";
   if (canUseEdgeCache && !bypass) {
     try {
       const cached = await caches.default.match(cacheKey);
@@ -21665,7 +21935,15 @@ async function handleUniversalVaultFile(request, env, ctx) {
   }
 
   const dataset = getHfUserVaultDataset(env);
-  const upstreamRes = await readFromHfArchive(rawPath, env, true, null, 9500, dataset, bypass);
+  const upstreamRes = await readFromHfArchive(
+    rawPath,
+    env,
+    true,
+    null,
+    9500,
+    dataset,
+    bypass || isAdminRestrictedFile || isMutableJson,
+  );
   if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
     // NEVER cache 404 or 5xx responses
     return new Response(JSON.stringify({ ok: false, error: "file_not_found" }), {
@@ -21680,15 +21958,24 @@ async function handleUniversalVaultFile(request, env, ctx) {
 
   const bytes = new Uint8Array(await upstreamRes.arrayBuffer());
   const mime = getMimeForUniversalVaultPath(rawPath);
+  const responseHeaders = {
+    ...CORS,
+    "Content-Type": mime,
+    "Content-Length": String(bytes.byteLength),
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": isAdminRestrictedFile
+      ? "private, no-store, no-cache"
+      : isMutableJson
+        ? "no-store, no-cache"
+        : "public, max-age=31536000, immutable",
+  };
+  if (isAdminRestrictedFile) {
+    responseHeaders["Vary"] = "X-NL-Admin-Email";
+  }
+
   const response = new Response(request.method === "HEAD" ? null : bytes, {
     status: 200,
-    headers: {
-      ...CORS,
-      "Content-Type": mime,
-      "Content-Length": String(bytes.byteLength),
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=31536000, immutable",
-    },
+    headers: responseHeaders,
   });
 
   if (canUseEdgeCache && response.status === 200 && request.method === "GET") {
@@ -21881,7 +22168,15 @@ async function handleUniversalVaultAdminRestore(request, env, _ctx) {
     });
   }
 
-  await commitFilesToHfArchive(filesToCommit, `NL Admin restore ${category}/${id}`, env, dataset);
+  const restoreRes = await commitFilesToHfArchive(
+    filesToCommit,
+    `NL Admin restore ${category}/${id}`,
+    env,
+    dataset,
+  );
+  if (!restoreRes?.ok) {
+    return jsonResponse({ ok: false, error: "vault_commit_failed" }, 502, 0);
+  }
   return jsonResponse({ ok: true, restored: true, userKey, category, id }, 200, 0);
 }
 
@@ -21904,6 +22199,7 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
   const category = String(body?.category || "").trim();
   const id = String(body?.id || "").trim();
   const providedFilePath = String(body?.filePath || "").trim();
+  const providedAudioFilePath = String(body?.audioFilePath || "").trim();
 
   if (
     !STUDIO_USER_KEY_RE.test(userKey) ||
@@ -21930,10 +22226,21 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
     catTarget?.filePath ||
     actTarget?.filePath ||
     (STUDIO_VAULT_SAFE_FILE_PATH_RE.test(providedFilePath) ? providedFilePath : "");
+  const targetAudioFilePath =
+    catTarget?.audioFilePath ||
+    actTarget?.audioFilePath ||
+    (STUDIO_VAULT_SAFE_FILE_PATH_RE.test(providedAudioFilePath) ? providedAudioFilePath : "");
 
   const pathsToDelete = [];
   if (targetFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetFilePath)) {
     pathsToDelete.push(targetFilePath);
+  }
+  if (
+    targetAudioFilePath &&
+    STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetAudioFilePath) &&
+    !pathsToDelete.includes(targetAudioFilePath)
+  ) {
+    pathsToDelete.push(targetAudioFilePath);
   }
   if (category === "images") {
     pathsToDelete.push(`studio_gallery/stars/${id}.json`);
@@ -21973,6 +22280,9 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
 
   if (targetFilePath) {
     await purgeUniversalVaultFileEdgeCache(workerOrigin, targetFilePath);
+  }
+  if (targetAudioFilePath) {
+    await purgeUniversalVaultFileEdgeCache(workerOrigin, targetAudioFilePath);
   }
   if (category === "images") {
     await purgeStudioExploreEdgeCache(workerOrigin);
@@ -22673,6 +22983,446 @@ async function handlePoetryAutomationStepRoute(request, reqUrl, env, ctx) {
   const result = await runPoetryAutomationStep(env, reqUrl.origin, ctx, { forceSingleStep });
   return jsonResponse({ ...result, serverNow: Date.now() }, 200, 0);
 }
+
+/* ============================================================================
+ * EDITORIAL LIQUID GLASS STUDIO — CLOUD RENDERING ROUTES (/api/editorial-cloud/*)
+ * ============================================================================ */
+
+const EDITORIAL_CLOUD_DEFAULT_GITHUB_REPO = "noureddinelmobaraki-web/nl-audio-cdn";
+const EDITORIAL_CLOUD_DEFAULT_WORKFLOW = "editorial-cloud-render.yml";
+const EDITORIAL_CLOUD_DEFAULT_HF_REPO = "Nordinegb/nl-studio-assets";
+const EDITORIAL_CLOUD_ALLOWED_KINDS = new Set(["audio", "cover", "bg", "overlay", "frame"]);
+const EDITORIAL_CLOUD_SAFE_JOB_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
+const EDITORIAL_CLOUD_WORKFLOW_RE = /^[a-zA-Z0-9_.-]{1,100}\.ya?ml$/;
+const EDITORIAL_CLOUD_MAX_ASSET_BYTES = 95 * 1024 * 1024;
+const EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE =
+  /^(?:huggingface\.co|(?:[a-z0-9-]+\.)?hf\.co|(?:[a-z0-9-]+\.)?huggingface\.co)$/i;
+
+function getEditorialCloudHfRepo(env) {
+  const raw =
+    env && typeof env.NL_HF_RENDERS_REPO === "string" ? env.NL_HF_RENDERS_REPO.trim() : "";
+  return VALID_HF_DATASET_RE.test(raw) ? raw : EDITORIAL_CLOUD_DEFAULT_HF_REPO;
+}
+
+function getEditorialCloudHfToken(env) {
+  return getHfWriteToken(env) || getHfReadToken(env);
+}
+
+function getEditorialCloudGithubRepo(env) {
+  const raw = env && typeof env.GITHUB_REPO === "string" ? env.GITHUB_REPO.trim() : "";
+  return VALID_HF_DATASET_RE.test(raw) ? raw : EDITORIAL_CLOUD_DEFAULT_GITHUB_REPO;
+}
+
+function getEditorialCloudWorkflowFile(env) {
+  const raw =
+    env && typeof env.GITHUB_WORKFLOW_FILE === "string" ? env.GITHUB_WORKFLOW_FILE.trim() : "";
+  return EDITORIAL_CLOUD_WORKFLOW_RE.test(raw) ? raw : EDITORIAL_CLOUD_DEFAULT_WORKFLOW;
+}
+
+function sanitizeEditorialCloudFilename(rawName, fallback = "asset.bin") {
+  const base = String(rawName || "")
+    .split(/[\\/]/)
+    .pop()
+    .trim();
+  if (!base) return fallback;
+  const cleaned = base
+    .replace(/\.\.+/g, ".")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^[._]+|[._]+$/g, "")
+    .slice(0, 80);
+  if (!cleaned || cleaned === "." || cleaned === "..") return fallback;
+  return cleaned;
+}
+
+async function readEditorialCloudStatusDoc(jobId, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken || !EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) return null;
+  const repo = getEditorialCloudHfRepo(env);
+  const url = `https://huggingface.co/datasets/${repo}/resolve/main/cloud-renders/${jobId}/status.json?t=${Date.now()}`;
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          Accept: "application/json",
+          "Cache-Control": "no-cache, no-store",
+          "User-Agent": WIKI_UA,
+        },
+        redirect: "follow",
+        cf: { cacheTtl: 0, cacheEverything: false },
+      },
+      9000,
+    );
+    if (!res.ok) {
+      try {
+        await res.body?.cancel();
+      } catch {}
+      return null;
+    }
+    const text = await res.text();
+    if (!text) return null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function handleEditorialCloudUploadAsset(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_form_data" }, 400, 0);
+  }
+
+  const jobId = String(form.get("jobId") || "").trim();
+  const kind = String(form.get("kind") || "").trim().toLowerCase();
+  const filePart = form.get("file");
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!EDITORIAL_CLOUD_ALLOWED_KINDS.has(kind)) {
+    return jsonResponse({ ok: false, error: "invalid_asset_kind" }, 400, 0);
+  }
+  if (!filePart || typeof filePart !== "object" || typeof filePart.arrayBuffer !== "function") {
+    return jsonResponse({ ok: false, error: "missing_file" }, 400, 0);
+  }
+  if (typeof filePart.size === "number" && filePart.size > EDITORIAL_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: EDITORIAL_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const buf = await filePart.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.byteLength === 0) {
+    return jsonResponse({ ok: false, error: "empty_file" }, 400, 0);
+  }
+  if (bytes.byteLength > EDITORIAL_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: EDITORIAL_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const safeFilename = sanitizeEditorialCloudFilename(filePart.name, `${kind}.bin`);
+  const repo = getEditorialCloudHfRepo(env);
+  const repoPath = `cloud-renders/${jobId}/inputs/${kind}_${safeFilename}`;
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+
+  const commitRes = await commitFilesToHfArchive(
+    [{ path: repoPath, bytes, isBinary: true }],
+    `Editorial cloud input ${jobId}/${kind}`,
+    writeEnv,
+    repo,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "asset_upload_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      url: `https://huggingface.co/datasets/${repo}/resolve/main/${repoPath}`,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleEditorialCloudDispatch(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_render_not_configured" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const jobId = String(body?.jobId || "").trim();
+  const rawPayload = body?.payload;
+  const slices = Math.max(1, Math.min(8, Math.floor(Number(body?.slices) || 4)));
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const repo = getEditorialCloudHfRepo(env);
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getEditorialCloudWorkflowFile(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+
+  const jobPayload = { ...rawPayload, job_id: jobId };
+  const initialStatus = {
+    job_id: jobId,
+    state: "queued",
+    progress: 5,
+    updated_at: new Date().toISOString(),
+  };
+
+  const commitRes = await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/${jobId}/job.json`,
+        bytes: enc.encode(JSON.stringify(jobPayload)),
+        isBinary: false,
+      },
+      {
+        path: `cloud-renders/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(initialStatus)),
+        isBinary: false,
+      },
+    ],
+    `Editorial cloud dispatch ${jobId}`,
+    writeEnv,
+    repo,
+  );
+
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "job_commit_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  const jobUrl = `https://huggingface.co/datasets/${repo}/resolve/main/cloud-renders/${jobId}/job.json`;
+  const dispatchEndpoint = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/dispatches`;
+
+  try {
+    const ghRes = await fetchWithTimeout(
+      dispatchEndpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${githubToken}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+          "User-Agent": "NL-Studio-Worker",
+        },
+        body: JSON.stringify({
+          ref: "main",
+          inputs: {
+            job_id: jobId,
+            job_url: jobUrl,
+            slices: String(slices),
+          },
+        }),
+      },
+      12000,
+    );
+
+    if (ghRes.status === 204 || ghRes.ok) {
+      try {
+        await ghRes.body?.cancel();
+      } catch {}
+      return jsonResponse({ ok: true, jobId, state: "queued" }, 200, 0);
+    }
+
+    const errText = await ghRes.text().catch(() => "");
+    return jsonResponse(
+      {
+        ok: false,
+        error: "github_dispatch_failed",
+        status: ghRes.status,
+        detail: errText.slice(0, 300),
+      },
+      502,
+      0,
+    );
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "github_dispatch_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleEditorialCloudStatus(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const statusDoc = await readEditorialCloudStatusDoc(jobId, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+
+  const rawState = String(statusDoc.state || "queued").trim().toLowerCase();
+  const state =
+    rawState === "queued"
+      ? "queued"
+      : rawState === "completed"
+        ? "completed"
+        : rawState === "failed" || rawState === "error"
+          ? "failed"
+          : "rendering";
+
+  const progress = Math.max(
+    0,
+    Math.min(100, Number(statusDoc.progress ?? (state === "completed" ? 100 : 0)) || 0),
+  );
+  const fallbackName = `NL_Editorial_${jobId}.mp4`;
+  const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+  const sizeMb = Number(statusDoc.size_mb ?? statusDoc.sizeMb ?? 0) || 0;
+  const error = String(statusDoc.error || "");
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state,
+      progress,
+      downloadUrl: `/api/editorial-cloud/download/${jobId}`,
+      filename,
+      sizeMb,
+      error,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  const statusDoc = await readEditorialCloudStatusDoc(jobId, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+  if (String(statusDoc.state || "").trim().toLowerCase() !== "completed") {
+    return jsonResponse({ ok: false, error: "job_not_completed" }, 409, 0);
+  }
+
+  const rawDownloadUrl = String(
+    statusDoc.download_url || statusDoc.downloadUrl || "",
+  ).trim();
+  if (!rawDownloadUrl) {
+    return jsonResponse({ ok: false, error: "download_url_missing" }, 404, 0);
+  }
+
+  let targetUrl;
+  try {
+    targetUrl = new URL(rawDownloadUrl);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_download_url" }, 400, 0);
+  }
+  if (
+    targetUrl.protocol !== "https:" ||
+    !EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE.test(targetUrl.hostname)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_download_origin" }, 403, 0);
+  }
+
+  const upstreamHeaders = {
+    Authorization: `Bearer ${hfToken}`,
+    "User-Agent": WIKI_UA,
+  };
+  const rangeHeader = request.headers.get("Range");
+  if (rangeHeader) {
+    upstreamHeaders["Range"] = rangeHeader;
+  }
+
+  try {
+    const upstreamRes = await fetchWithTimeout(
+      targetUrl.toString(),
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: upstreamHeaders,
+        redirect: "follow",
+      },
+      30000,
+    );
+
+    if (!upstreamRes.ok && upstreamRes.status !== 206) {
+      try {
+        await upstreamRes.body?.cancel();
+      } catch {}
+      return jsonResponse(
+        { ok: false, error: "upstream_download_failed", status: upstreamRes.status },
+        502,
+        0,
+      );
+    }
+
+    const fallbackName = `NL_Editorial_${jobId}.mp4`;
+    const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+    const isInline = reqUrl.searchParams.get("inline") === "1";
+
+    const headers = {
+      ...CORS,
+      "Content-Type": "video/mp4",
+      "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename="${filename}"`,
+      "Accept-Ranges": upstreamRes.headers.get("Accept-Ranges") || "bytes",
+      "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    };
+    const contentLen = upstreamRes.headers.get("Content-Length");
+    if (contentLen) headers["Content-Length"] = contentLen;
+    const contentRange = upstreamRes.headers.get("Content-Range");
+    if (contentRange) headers["Content-Range"] = contentRange;
+
+    return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+      status: upstreamRes.status,
+      headers,
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "download_proxy_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
 
 
 

@@ -48,6 +48,8 @@ import {
   readAttachmentFile,
   streamStudioChat,
 } from './chatClient';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
+import { archiveChatConversationSnapshot } from './chatVaultArchiver';
 import {
   buildCloudChatIndex,
   ChatCloudSyncController,
@@ -193,6 +195,9 @@ export function ChatPage({ onClose }: ChatPageProps) {
   const cloudSyncRef = useRef<ChatCloudSyncController | null>(null);
   const conversationsRef = useRef<ChatConversation[]>(conversations);
   conversationsRef.current = conversations;
+  const pendingChatFlushRef = useRef<ChatConversation | null>(null);
+  const authRef = useRef(auth);
+  authRef.current = auth;
 
   if (!cloudSyncRef.current) {
     cloudSyncRef.current = new ChatCloudSyncController();
@@ -226,6 +231,15 @@ export function ChatPage({ onClose }: ChatPageProps) {
       audioManager.releaseBg('chat_mode');
       abortRef.current?.abort();
       cloudSyncRef.current?.dispose();
+      const pendingConv = pendingChatFlushRef.current;
+      if (pendingConv) {
+        pendingChatFlushRef.current = null;
+        void archiveChatConversationSnapshot({
+          conv: pendingConv,
+          user: authRef.current?.user,
+          keepalive: true,
+        });
+      }
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -306,13 +320,14 @@ export function ChatPage({ onClose }: ChatPageProps) {
     (conv: ChatConversation, allList: ChatConversation[]) => {
       if (!effectiveVaultUserId || !cloudSyncRef.current) return;
       if (conv.cloudStub || conv.messages.length === 0) return;
+      pendingChatFlushRef.current = conv;
       const sanitized = sanitizeConversationForCloud(conv);
       const index = buildCloudChatIndex(allList);
       cloudSyncRef.current.schedule(
         `chat:${conv.id}`,
         900,
-        () =>
-          pushCloudVaultScope({
+        async () => {
+          const ok = await pushCloudVaultScope({
             userId: effectiveVaultUserId,
             authorName: vaultIdentity.authorName,
             authorEmail: vaultIdentity.authorEmail,
@@ -320,7 +335,12 @@ export function ChatPage({ onClose }: ChatPageProps) {
             chatId: conv.id,
             data: sanitized,
             index,
-          }),
+          });
+          if (pendingChatFlushRef.current?.id === conv.id) {
+            pendingChatFlushRef.current = null;
+          }
+          return ok;
+        },
         setCloudSyncStatus,
       );
     },
@@ -683,6 +703,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
       });
 
       const patchAssistant = (patch: Partial<ChatMessage>) => {
+        const isFinalizing = patch.isStreaming === false;
         let finalizedConv: ChatConversation | null = null;
         let nextAllList: ChatConversation[] = [];
         setConversations((prev) => {
@@ -695,7 +716,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               updatedAt: Date.now(),
               messages: nextMsgs,
             };
-            if (!patch.isStreaming) {
+            if (isFinalizing) {
               finalizedConv = nextConv;
               void saveConversation(nextConv);
             }
@@ -703,8 +724,29 @@ export function ChatPage({ onClose }: ChatPageProps) {
           });
           return nextAllList;
         });
-        if (!patch.isStreaming && finalizedConv) {
-          scheduleCloudChatSync(finalizedConv, nextAllList);
+        if (isFinalizing) {
+          // Ensure latest conversation snapshot is queued even under React 18 deferred batching
+          const targetList =
+            nextAllList.length > 0 ? nextAllList : conversationsRef.current;
+          const targetConv =
+            finalizedConv ??
+            (() => {
+              const base =
+                targetList.find((c) => c.id === workingConv.id) ?? workingConv;
+              const nextMsgs = base.messages.map((m) =>
+                m.id === assistantId ? { ...m, ...patch } : m,
+              );
+              return { ...base, cloudStub: false, updatedAt: Date.now(), messages: nextMsgs };
+            })();
+          scheduleCloudChatSync(targetConv, targetList);
+          trackVaultActivity({
+            user: authRef.current?.user,
+            domain: 'studios',
+            tool: 'chat',
+            action: 'chat_turn',
+            title: targetConv.title || 'محادثة ذكية',
+            itemId: targetConv.id,
+          });
         }
       };
 

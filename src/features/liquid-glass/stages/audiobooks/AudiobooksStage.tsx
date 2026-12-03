@@ -14,17 +14,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
-  Compass,
-  Eye,
-  Feather,
-  Flame,
   Headphones,
-  Landmark,
-  Orbit,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
+import { AUDIOBOOK_GENRES as GENRES, AUDIOBOOK_LANGUAGES as LANGUAGES } from './audiobooksConstants';
 import { useIsPhone, useIsTouch } from '../../../../hooks/useMediaQuery';
 import { isLowEndDevice, prefersReducedMotion } from '../../../../utils/perf';
 import {
@@ -53,6 +46,7 @@ import {
   reconstructAudiobookFromMetadata,
   useAudiobooksLibrary,
 } from './hooks/useAudiobooksLibrary';
+import { trackVaultActivity } from '../../../universalVault/vaultActivityQueue';
 
 export { reconstructAudiobookFromMetadata };
 
@@ -66,26 +60,6 @@ export interface AudiobooksStageProps {
   initialSelectedAudiobook?: AudiobookItem | null;
   onSwitchToBook?: (query: string, matchedBook?: BookItem) => void;
 }
-
-const GENRES = [
-  { id: 'popular', label: 'Popular', icon: Sparkles },
-  { id: 'literature', label: 'Literature', icon: Feather },
-  { id: 'science fiction', label: 'Sci-Fi', icon: Orbit },
-  { id: 'mystery', label: 'Mystery', icon: Eye },
-  { id: 'philosophy', label: 'Philosophy', icon: Compass },
-  { id: 'history', label: 'History', icon: Landmark },
-  { id: 'poetry', label: 'Poetry', icon: BookOpen },
-  { id: 'fantasy', label: 'Fantasy', icon: Flame },
-];
-
-const LANGUAGES = [
-  { id: 'all', label: 'All Languages' },
-  { id: 'English', label: 'English' },
-  { id: 'Arabic', label: 'Arabic' },
-  { id: 'French', label: 'French' },
-  { id: 'Spanish', label: 'Spanish' },
-  { id: 'German', label: 'German' },
-];
 
 export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
   externalMuted,
@@ -146,6 +120,18 @@ export const AudiobooksStage: React.FC<AudiobooksStageProps> = ({
     onAudioElementMount,
     saveProgress,
   });
+
+  useEffect(() => {
+    if (!selectedBook) return;
+    trackVaultActivity({
+      domain: 'music_books',
+      tool: 'audiobooks',
+      action: 'open_audiobook',
+      title: selectedBook.title,
+      itemId: selectedBook.id,
+      meta: { author: selectedBook.author || null },
+    });
+  }, [selectedBook?.id, selectedBook?.title, selectedBook?.author]);
 
   const openAudiobook = useCallback(
     async (book: AudiobookItem, autoResume = true) => {

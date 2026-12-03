@@ -19,6 +19,7 @@ import {
 } from "../../context/profileDeepLinkBus";
 import { useUserLibrary } from "../../features/account/useUserLibrary";
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from "../../utils/nlRouter";
+import { trackVaultActivity } from "../../features/universalVault/vaultActivityQueue";
 
 import { TvStatic } from "./TvStatic";
 import { TvPlayer } from "./TvPlayer";
@@ -140,6 +141,45 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
     setSelectedChannel(null);
     setIsPlaying(false);
   }, [setSelectedChannel, setIsPlaying]);
+
+  useEffect(() => {
+    if (!selectedChannel) return;
+    trackVaultActivity({
+      domain: "cinema",
+      tool: "tv",
+      action: "watch_tv_channel",
+      title: selectedChannel.name,
+      itemId: selectedChannel.id,
+      meta: {
+        country: selectedChannel.country || selectedCountry?.code || null,
+      },
+    });
+  }, [
+    selectedChannel?.id,
+    selectedChannel?.name,
+    selectedChannel?.country,
+    selectedCountry?.code,
+  ]);
+
+  useEffect(() => {
+    if (!activeStation || !isRadioPlaying) return;
+    trackVaultActivity({
+      domain: "cinema",
+      tool: "tv",
+      action: "listen_tv_radio",
+      title: activeStation.name,
+      itemId: activeStation.stationuuid || activeStation.name,
+      meta: {
+        country: activeStation.countrycode || selectedCountry?.code || null,
+      },
+    });
+  }, [
+    activeStation?.stationuuid,
+    activeStation?.name,
+    activeStation?.countrycode,
+    isRadioPlaying,
+    selectedCountry?.code,
+  ]);
 
   const handleCloseCountry = useCallback(() => {
     setSelectedCountry(null);

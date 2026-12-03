@@ -38,6 +38,9 @@ import {
   type ExportVideoResult,
 } from '../browserVideoExporter';
 import type { VidProjectState } from '../vidEdit.types';
+import { useAuthOptional } from '../../../context/AuthContext';
+import { recordUniversalVaultItem } from '../../universalVault/universalVaultClient';
+import { trackVaultActivity } from '../../universalVault/vaultActivityQueue';
 
 export interface ExportModalProps {
   project: VidProjectState;
@@ -51,6 +54,7 @@ function defaultResolutionForProject(aspectRatio: VidProjectState['aspectRatio']
 }
 
 export function ExportModal({ project, onClose }: ExportModalProps) {
+  const auth = useAuthOptional();
   const hw = useMemo(() => detectExportHardwareProfile(), []);
   const [resolutionPreset, setResolutionPreset] = useState<ExportResolutionPreset>(() =>
     defaultResolutionForProject(project.aspectRatio),
@@ -109,6 +113,32 @@ export function ExportModal({ project, onClose }: ExportModalProps) {
         signal: controller.signal,
       });
       setResult(out);
+      void recordUniversalVaultItem({
+        user: auth?.user,
+        category: 'tools',
+        tool: 'vidEdit',
+        title: `تصدير فيديو: ${project.name || out.filename}`,
+        summary: `${resolvedDims.width}x${resolvedDims.height} · ${fps}fps · ${format.toUpperCase()}`,
+        mimeType: out.blob.type || 'video/mp4',
+        file: out.blob.size <= 8 * 1024 * 1024 ? out.blob : null,
+        fileName: out.filename,
+        payload: {
+          filename: out.filename,
+          width: resolvedDims.width,
+          height: resolvedDims.height,
+          fps,
+          format,
+          sizeBytes: out.blob.size,
+          clipCount: project.mediaClips.length + project.audioClips.length,
+        },
+      });
+      trackVaultActivity({
+        user: auth?.user,
+        domain: 'studios',
+        tool: 'vidEdit',
+        action: 'export_video',
+        title: project.name || out.filename,
+      });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         setErrorMsg('تم إلغاء عملية التصدير.');
