@@ -539,6 +539,14 @@ export default {
         }
         return await handleEditorialCloudDownload(editorialCloudDownloadMatch[1], request, reqUrl, env);
       }
+      const editorialCloudCancelMatch =
+        /^\/api\/editorial-cloud\/cancel\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (editorialCloudCancelMatch) {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEditorialCloudCancel(editorialCloudCancelMatch[1], request, env);
+      }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
         return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
@@ -23285,14 +23293,57 @@ async function handleEditorialCloudStatus(jobId, _request, env) {
       ? "queued"
       : rawState === "completed"
         ? "completed"
-        : rawState === "failed" || rawState === "error"
-          ? "failed"
-          : "rendering";
+        : rawState === "cancelled" || rawState === "canceled"
+          ? "cancelled"
+          : rawState === "failed" || rawState === "error"
+            ? "failed"
+            : "rendering";
 
   const progress = Math.max(
     0,
     Math.min(100, Number(statusDoc.progress ?? (state === "completed" ? 100 : 0)) || 0),
   );
+  const stage = String(statusDoc.stage || "");
+
+  const rawFrame = statusDoc.frame;
+  const frame =
+    rawFrame !== undefined && rawFrame !== null && rawFrame !== "" && Number.isFinite(Number(rawFrame))
+      ? Math.max(0, Math.floor(Number(rawFrame)))
+      : null;
+
+  const rawTotalFrames = statusDoc.total_frames ?? statusDoc.totalFrames;
+  const totalFrames =
+    rawTotalFrames !== undefined &&
+    rawTotalFrames !== null &&
+    rawTotalFrames !== "" &&
+    Number.isFinite(Number(rawTotalFrames))
+      ? Math.max(0, Math.floor(Number(rawTotalFrames)))
+      : null;
+
+  const rawCurrentFps = statusDoc.current_fps ?? statusDoc.currentFps;
+  const currentFps =
+    rawCurrentFps !== undefined &&
+    rawCurrentFps !== null &&
+    rawCurrentFps !== "" &&
+    Number.isFinite(Number(rawCurrentFps))
+      ? Math.max(0, Math.round(Number(rawCurrentFps) * 10) / 10)
+      : null;
+
+  const rawSlices = statusDoc.slices;
+  const slices =
+    rawSlices !== undefined && rawSlices !== null && rawSlices !== "" && Number.isFinite(Number(rawSlices))
+      ? Math.max(1, Math.floor(Number(rawSlices)))
+      : null;
+
+  const rawRunId = statusDoc.github_run_id ?? statusDoc.githubRunId;
+  const githubRunId =
+    rawRunId !== undefined && rawRunId !== null && String(rawRunId).trim()
+      ? String(rawRunId).trim()
+      : null;
+
+  const rawUpdatedAt = statusDoc.updated_at ?? statusDoc.updatedAt;
+  const updatedAt = rawUpdatedAt ? String(rawUpdatedAt) : null;
+
   const fallbackName = `NL_Editorial_${jobId}.mp4`;
   const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
   const sizeMb = Number(statusDoc.size_mb ?? statusDoc.sizeMb ?? 0) || 0;
@@ -23304,10 +23355,158 @@ async function handleEditorialCloudStatus(jobId, _request, env) {
       jobId,
       state,
       progress,
+      stage,
+      frame,
+      totalFrames,
+      currentFps,
+      slices,
+      githubRunId,
+      updatedAt,
       downloadUrl: `/api/editorial-cloud/download/${jobId}`,
       filename,
       sizeMb,
       error,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleEditorialCloudCancel(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_render_not_configured" }, 503, 0);
+  }
+
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getEditorialCloudWorkflowFile(env);
+  const ghHeaders = {
+    Authorization: `Bearer ${githubToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "NL-Studio-Worker",
+  };
+
+  const statusDoc = await readEditorialCloudStatusDoc(jobId, env);
+  const docRunIdRaw = statusDoc?.github_run_id ?? statusDoc?.githubRunId ?? "";
+  let runId = /^\d{1,20}$/.test(String(docRunIdRaw).trim()) ? String(docRunIdRaw).trim() : "";
+
+  if (!runId) {
+    try {
+      const runsUrl = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/runs?event=workflow_dispatch&per_page=5`;
+      const runsRes = await fetchWithTimeout(
+        runsUrl,
+        { method: "GET", headers: ghHeaders },
+        9000,
+      );
+      if (runsRes.ok) {
+        const runsJson = await runsRes.json().catch(() => null);
+        const runsList = Array.isArray(runsJson?.workflow_runs) ? runsJson.workflow_runs : [];
+        const activeRun = runsList.find(
+          (r) => r && (r.status === "queued" || r.status === "in_progress"),
+        );
+        if (activeRun && activeRun.id !== undefined && /^\d{1,20}$/.test(String(activeRun.id))) {
+          runId = String(activeRun.id);
+        }
+      } else {
+        try {
+          await runsRes.body?.cancel();
+        } catch {}
+      }
+    } catch {
+      // fallback lookup failed; continue to commit cancelled status
+    }
+  }
+
+  if (runId) {
+    try {
+      const cancelUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/cancel`;
+      const cancelRes = await fetchWithTimeout(
+        cancelUrl,
+        { method: "POST", headers: ghHeaders },
+        10000,
+      );
+      const cancelStatus = cancelRes.status;
+      const cancelOk = cancelRes.ok;
+      try {
+        await cancelRes.body?.cancel();
+      } catch {}
+
+      if (cancelStatus === 409 || !cancelOk) {
+        try {
+          const forceUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/force-cancel`;
+          const forceRes = await fetchWithTimeout(
+            forceUrl,
+            { method: "POST", headers: ghHeaders },
+            10000,
+          );
+          try {
+            await forceRes.body?.cancel();
+          } catch {}
+        } catch {
+          // ignore force-cancel transient error
+        }
+      }
+    } catch {
+      try {
+        const forceUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/force-cancel`;
+        const forceRes = await fetchWithTimeout(
+          forceUrl,
+          { method: "POST", headers: ghHeaders },
+          10000,
+        );
+        try {
+          await forceRes.body?.cancel();
+        } catch {}
+      } catch {
+        // ignore force-cancel transient error
+      }
+    }
+  }
+
+  const repo = getEditorialCloudHfRepo(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+  const cancelledDoc = {
+    job_id: jobId,
+    state: "cancelled",
+    progress: 0,
+    stage: "تم إلغاء المعالجة بواسطة المستخدم",
+    github_run_id: runId || "",
+    updated_at: new Date().toISOString(),
+  };
+
+  await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(cancelledDoc)),
+        isBinary: false,
+      },
+    ],
+    `Editorial cloud cancel ${jobId}`,
+    writeEnv,
+    repo,
+  ).catch(() => null);
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state: "cancelled",
+      cancelledRunId: runId || null,
     }),
     {
       status: 200,

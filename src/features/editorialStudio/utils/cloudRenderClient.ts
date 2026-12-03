@@ -2,7 +2,7 @@ import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type { PythonEditorialPayload } from './cloudRenderMapper';
 
 export type CloudAssetKind = 'audio' | 'cover' | 'bg' | 'overlay' | 'frame';
-export type CloudJobRemoteState = 'queued' | 'rendering' | 'completed' | 'failed';
+export type CloudJobRemoteState = 'queued' | 'rendering' | 'completed' | 'failed' | 'cancelled';
 
 export const EDITORIAL_CLOUD_MAX_ASSET_BYTES = 95 * 1024 * 1024;
 
@@ -11,6 +11,13 @@ export interface CloudRenderStatusResult {
   jobId: string;
   state: CloudJobRemoteState;
   progress: number;
+  stage?: string;
+  frame?: number | null;
+  totalFrames?: number | null;
+  currentFps?: number | null;
+  slices?: number | null;
+  githubRunId?: string | null;
+  updatedAt?: string | null;
   downloadUrl: string;
   previewUrl: string;
   filename: string;
@@ -52,11 +59,24 @@ export function buildCloudPreviewUrl(downloadUrl: string): string {
 }
 
 export function getCloudStageArabicLabel(state: string, progress: number): string {
+  if (state === 'cancelled') return 'تم إلغاء المعالجة السحابية.';
   if (state === 'failed') return 'تعذّرت المعالجة السحابية، يمكنك المحاولة مجدداً.';
   if (state === 'completed' || progress >= 100) return 'الفيديو جاهز للتنزيل';
   if (state === 'uploading' || state === 'queued' || progress < 25) return 'تجهيز الملفات';
   if (progress >= 82) return 'دمج الصوت عالي الجودة';
   return 'رندرة الإطارات المتوازية';
+}
+
+const UNSAFE_STAGE_TOKEN_RE =
+  /(?:https?:\/\/|github|hugging|cloudflare|hf\.co|workers\.dev|nl-audio|workflow|actions\/runs|runner)/i;
+
+export function sanitizeCloudStageText(rawStage?: string | null): string | null {
+  if (!rawStage) return null;
+  const cleaned = String(rawStage).replace(/\s+/g, ' ').trim();
+  if (!cleaned || UNSAFE_STAGE_TOKEN_RE.test(cleaned)) {
+    return null;
+  }
+  return cleaned.slice(0, 120);
 }
 
 export async function uploadEditorialCloudAsset(
@@ -169,6 +189,12 @@ export async function dispatchEditorialCloudJob(params: {
   };
 }
 
+function toFiniteNumberOrNull(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
 export async function fetchEditorialCloudStatus(
   jobId: string,
   signal?: AbortSignal,
@@ -195,6 +221,13 @@ export async function fetchEditorialCloudStatus(
     jobId?: string;
     state?: CloudJobRemoteState;
     progress?: number;
+    stage?: string;
+    frame?: number | null;
+    totalFrames?: number | null;
+    currentFps?: number | null;
+    slices?: number | null;
+    githubRunId?: string | null;
+    updatedAt?: string | null;
     downloadUrl?: string;
     filename?: string;
     sizeMb?: number;
@@ -207,6 +240,13 @@ export async function fetchEditorialCloudStatus(
       jobId?: string;
       state?: CloudJobRemoteState;
       progress?: number;
+      stage?: string;
+      frame?: number | null;
+      totalFrames?: number | null;
+      currentFps?: number | null;
+      slices?: number | null;
+      githubRunId?: string | null;
+      updatedAt?: string | null;
       downloadUrl?: string;
       filename?: string;
       sizeMb?: number;
@@ -227,7 +267,10 @@ export async function fetchEditorialCloudStatus(
   }
 
   const state: CloudJobRemoteState =
-    data.state === 'completed' || data.state === 'failed' || data.state === 'rendering'
+    data.state === 'completed' ||
+    data.state === 'failed' ||
+    data.state === 'rendering' ||
+    data.state === 'cancelled'
       ? data.state
       : 'queued';
   const progress = Math.max(0, Math.min(100, Number(data.progress) || 0));
@@ -240,10 +283,61 @@ export async function fetchEditorialCloudStatus(
     jobId: data.jobId || jobId,
     state,
     progress,
+    stage: typeof data.stage === 'string' ? data.stage : undefined,
+    frame: toFiniteNumberOrNull(data.frame),
+    totalFrames: toFiniteNumberOrNull(data.totalFrames),
+    currentFps: toFiniteNumberOrNull(data.currentFps),
+    slices: toFiniteNumberOrNull(data.slices),
+    githubRunId:
+      typeof data.githubRunId === 'string' && data.githubRunId.trim()
+        ? data.githubRunId.trim()
+        : null,
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
     downloadUrl: fullDownloadUrl,
     previewUrl: buildCloudPreviewUrl(fullDownloadUrl),
     filename: data.filename || `NL_Editorial_${jobId}.mp4`,
     sizeMb: Number(data.sizeMb) || 0,
     error: data.error ? String(data.error) : undefined,
+  };
+}
+
+export async function cancelEditorialCloudJob(
+  jobId: string,
+): Promise<{ ok: boolean; jobId: string; state: 'cancelled' }> {
+  let res: Response;
+  try {
+    res = await fetch(
+      `${WORKER_STUDIO_BASE}/api/editorial-cloud/cancel/${encodeURIComponent(jobId)}`,
+      {
+        method: 'POST',
+        cache: 'no-store',
+      },
+    );
+  } catch (err) {
+    throw new CloudRenderClientError(
+      'تعذّر إرسال طلب إلغاء المعالجة السحابية حالياً.',
+      `Cancel network error for ${jobId}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  let data: { ok?: boolean; jobId?: string; state?: string; error?: string } | null = null;
+  try {
+    data = (await res.json()) as { ok?: boolean; jobId?: string; state?: string; error?: string };
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok || !data?.ok) {
+    throw new CloudRenderClientError(
+      'تعذّر إيقاف المعالجة السحابية حالياً.',
+      `Cancel HTTP ${res.status} for ${jobId}: ${data?.error || 'unknown'}`,
+      res.status,
+    );
+  }
+
+  return {
+    ok: true,
+    jobId: data.jobId || jobId,
+    state: 'cancelled',
   };
 }

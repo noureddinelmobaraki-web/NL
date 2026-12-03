@@ -9,6 +9,7 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import type { CloudRenderJobState } from '../hooks/useRenderController';
@@ -23,6 +24,7 @@ export interface CloudRenderCardProps {
   isAdminUser: boolean;
   onStartCloudFullRender: () => void;
   onStartCloudTrialRender: () => void;
+  onCancelCloudRender: () => void;
   onResetCloudJob: () => void;
 }
 
@@ -49,6 +51,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
   isAdminUser,
   onStartCloudFullRender,
   onStartCloudTrialRender,
+  onCancelCloudRender,
   onResetCloudJob,
 }) => {
   const isNonStandardAspect =
@@ -57,6 +60,23 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
     exportConfig.preset === 'custom';
 
   const disabledButtons = isCloudBusy || isLocalRendering || !hasLyrics;
+
+  const framesDisplay =
+    cloudJob.frame !== null && cloudJob.totalFrames !== null && cloudJob.totalFrames > 0
+      ? `${cloudJob.frame} / ${cloudJob.totalFrames}`
+      : cloudJob.frame !== null && cloudJob.frame > 0
+        ? `${cloudJob.frame}`
+        : 'جارٍ الحساب...';
+
+  const speedDisplay =
+    cloudJob.currentFps !== null && cloudJob.currentFps > 0
+      ? `${cloudJob.currentFps.toFixed(1)} إطار/ث`
+      : 'جارٍ القياس...';
+
+  const slicesDisplay =
+    cloudJob.slices !== null && cloudJob.slices > 1
+      ? `${cloudJob.slices} مسارات متوازية`
+      : 'مسار مباشر';
 
   return (
     <section className="rounded-2xl border border-white/18 bg-white/[0.04] backdrop-blur-md p-4 space-y-3.5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
@@ -88,7 +108,9 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
       )}
 
       {/* Primary Cloud CTA Buttons */}
-      {(cloudJob.state === 'idle' || cloudJob.state === 'failed') && (
+      {(cloudJob.state === 'idle' ||
+        cloudJob.state === 'failed' ||
+        cloudJob.state === 'cancelled') && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button
             type="button"
@@ -130,9 +152,13 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
 
           {/* Progress Track */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-sky-200 font-semibold">{cloudJob.stageLabel}</span>
-              <span className="text-white font-bold tabular-nums">{Math.round(cloudJob.progress)}%</span>
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="text-sky-200 font-semibold truncate">
+                {cloudJob.liveStageDetail || cloudJob.stageLabel}
+              </span>
+              <span className="text-white font-bold tabular-nums shrink-0">
+                {Math.round(cloudJob.progress)}%
+              </span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
               <div
@@ -142,12 +168,29 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
             </div>
           </div>
 
+          {/* Live Telemetry Strip (3 compact Glass pills) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] tabular-nums">
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+              <span className="text-neutral-400">الإطارات: </span>
+              <span className="text-white font-semibold">{framesDisplay}</span>
+            </div>
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+              <span className="text-neutral-400">السرعة: </span>
+              <span className="text-white font-semibold">{speedDisplay}</span>
+            </div>
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+              <span className="text-neutral-400">المعالجة: </span>
+              <span className="text-white font-semibold">{slicesDisplay}</span>
+            </div>
+          </div>
+
           {/* Stage Checkpoints */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-0.5">
             {CLOUD_STAGES.map((stage) => {
-              const reached = cloudJob.progress >= stage.minProgress && stage.minProgress < 100
-                ? true
-                : cloudJob.progress >= stage.minProgress;
+              const reached =
+                cloudJob.progress >= stage.minProgress && stage.minProgress < 100
+                  ? true
+                  : cloudJob.progress >= stage.minProgress;
               const isCurrent = cloudJob.stageLabel === stage.label;
               return (
                 <div
@@ -165,6 +208,52 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               );
             })}
           </div>
+
+          {/* Real Server-Side Cancel Action */}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {isAdminUser && cloudJob.jobId ? (
+              <span
+                dir="ltr"
+                className="text-[10px] font-mono text-neutral-400 truncate max-w-[60%]"
+              >
+                job={cloudJob.jobId}
+                {cloudJob.githubRunId ? ` · run=${cloudJob.githubRunId}` : ''}
+              </span>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              disabled={cloudJob.isCancelling}
+              onClick={onCancelCloudRender}
+              aria-label="إلغاء العملية"
+              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full border border-red-400/35 bg-red-500/15 backdrop-blur-sm text-red-100 font-semibold text-[11px] hover:bg-red-500/25 transition-colors disabled:opacity-55 cursor-pointer"
+            >
+              {cloudJob.isCancelling ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <XCircle className="w-3.5 h-3.5 text-red-300" />
+              )}
+              <span>{cloudJob.isCancelling ? 'جارٍ الإلغاء...' : 'إلغاء العملية'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Neutral Notice When Cancelled */}
+      {cloudJob.state === 'cancelled' && (
+        <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-neutral-200">
+          <div className="flex items-center gap-2">
+            <Info className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+            <span>تم إلغاء المعالجة السحابية.</span>
+          </div>
+          <button
+            type="button"
+            onClick={onResetCloudJob}
+            className="text-[10px] text-neutral-400 underline hover:text-white shrink-0 cursor-pointer"
+          >
+            إخفاء
+          </button>
         </div>
       )}
 
@@ -230,12 +319,18 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               إخفاء
             </button>
           </div>
-          {isAdminUser && cloudJob.adminDiagnostic && (
+          {isAdminUser && (cloudJob.adminDiagnostic || cloudJob.jobId) && (
             <div
               dir="ltr"
-              className="rounded-lg border border-red-400/20 bg-black/60 p-2 font-mono text-[10px] text-red-200/90 break-all"
+              className="rounded-lg border border-red-400/20 bg-black/60 p-2 font-mono text-[10px] text-red-200/90 break-all space-y-0.5"
             >
-              {cloudJob.adminDiagnostic}
+              {cloudJob.jobId && (
+                <div>
+                  job={cloudJob.jobId}
+                  {cloudJob.githubRunId ? ` · run=${cloudJob.githubRunId}` : ''}
+                </div>
+              )}
+              {cloudJob.adminDiagnostic && <div>{cloudJob.adminDiagnostic}</div>}
             </div>
           )}
         </div>

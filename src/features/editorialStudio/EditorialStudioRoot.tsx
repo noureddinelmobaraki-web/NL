@@ -770,6 +770,9 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
                 onClearLogs={renderCtrl.clearLogs}
                 onStartCloudFullRender={() => executeCloudRender(false)}
                 onStartCloudTrialRender={() => executeCloudRender(true)}
+                onCancelCloudRender={() => {
+                  void renderCtrl.cancelCloudRender();
+                }}
                 onResetCloudJob={renderCtrl.resetCloudJob}
               />
             )}

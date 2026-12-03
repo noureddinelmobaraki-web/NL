@@ -11,6 +11,7 @@ import {
   buildCloudPreviewUrl,
   generateCloudJobId,
   getCloudStageArabicLabel,
+  sanitizeCloudStageText,
 } from '../utils/cloudRenderClient';
 
 const ALL_18_STYLES: StyleId[] = [
@@ -197,6 +198,10 @@ describe('Editorial Studio Cloud Render Mapper & Contract', () => {
     expect(getCloudStageArabicLabel('rendering', 55)).toBe('رندرة الإطارات المتوازية');
     expect(getCloudStageArabicLabel('rendering', 90)).toBe('دمج الصوت عالي الجودة');
     expect(getCloudStageArabicLabel('completed', 100)).toBe('الفيديو جاهز للتنزيل');
+    expect(getCloudStageArabicLabel('cancelled', 0)).toBe('تم إلغاء المعالجة السحابية.');
+    expect(sanitizeCloudStageText('رندرة الشريحة 2 من 4')).toBe('رندرة الشريحة 2 من 4');
+    expect(sanitizeCloudStageText('Running on GitHub Actions runner')).toBeNull();
+    expect(sanitizeCloudStageText('Uploading to https://huggingface.co/datasets/x')).toBeNull();
   });
 
   it('maintains strict Stealth Zero-Leakage across all user-facing cloud render modules', () => {
@@ -229,6 +234,13 @@ describe('Editorial Studio Cloud Render Mapper & Contract', () => {
     expect(workerSrc.includes('handleEditorialCloudStatus')).toBe(true);
     expect(workerSrc.includes('/api/editorial-cloud/download/')).toBe(true);
     expect(workerSrc.includes('handleEditorialCloudDownload')).toBe(true);
+    expect(workerSrc.includes('\\/api\\/editorial-cloud\\/cancel\\/')).toBe(true);
+    expect(workerSrc.includes('handleEditorialCloudCancel')).toBe(true);
+    expect(workerSrc.includes('/actions/runs/${runId}/cancel')).toBe(true);
+    expect(workerSrc.includes('/actions/runs/${runId}/force-cancel')).toBe(true);
+    expect(workerSrc.includes('totalFrames')).toBe(true);
+    expect(workerSrc.includes('currentFps')).toBe(true);
+    expect(workerSrc.includes('githubRunId')).toBe(true);
     expect(workerSrc.includes('EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE')).toBe(true);
     expect(workerSrc.includes('no-store, no-cache, must-revalidate')).toBe(true);
     expect(workerSrc.includes('/actions/workflows/${ghWorkflow}/dispatches')).toBe(true);

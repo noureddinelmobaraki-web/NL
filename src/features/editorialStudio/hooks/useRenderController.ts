@@ -9,11 +9,13 @@ import type {
 } from '../types/editorial.types';
 import { buildPythonEditorialPayload } from '../utils/cloudRenderMapper';
 import {
+  cancelEditorialCloudJob,
   CloudRenderClientError,
   dispatchEditorialCloudJob,
   fetchEditorialCloudStatus,
   generateCloudJobId,
   getCloudStageArabicLabel,
+  sanitizeCloudStageText,
   uploadEditorialCloudAsset,
 } from '../utils/cloudRenderClient';
 import { recordUniversalVaultItem } from '../../universalVault/universalVaultClient';
@@ -28,13 +30,21 @@ export type CloudRenderPhase =
   | 'queued'
   | 'rendering'
   | 'completed'
-  | 'failed';
+  | 'failed'
+  | 'cancelled';
 
 export interface CloudRenderJobState {
   jobId: string | null;
   state: CloudRenderPhase;
   progress: number;
   stageLabel: string;
+  liveStageDetail: string | null;
+  frame: number | null;
+  totalFrames: number | null;
+  currentFps: number | null;
+  slices: number | null;
+  githubRunId: string | null;
+  isCancelling: boolean;
   elapsedSec: number;
   downloadUrl: string | null;
   previewUrl: string | null;
@@ -73,6 +83,13 @@ const INITIAL_CLOUD_JOB: CloudRenderJobState = {
   state: 'idle',
   progress: 0,
   stageLabel: '',
+  liveStageDetail: null,
+  frame: null,
+  totalFrames: null,
+  currentFps: null,
+  slices: null,
+  githubRunId: null,
+  isCancelling: false,
   elapsedSec: 0,
   downloadUrl: null,
   previewUrl: null,
@@ -174,6 +191,7 @@ export function useRenderController() {
   const elapsedTimerRef = useRef<number | null>(null);
   const pollAbortRef = useRef<AbortController | null>(null);
   const activeRunEpochRef = useRef<number>(0);
+  const activeCloudJobIdRef = useRef<string | null>(null);
 
   const appendLog = useCallback((level: StudioLogEntry['level'], message: string) => {
     setLogs((prev) => [...prev.slice(-199), makeLogEntry(level, message)]);
@@ -227,14 +245,25 @@ export function useRenderController() {
           if (activeRunEpochRef.current !== meta.epoch) return;
           consecutiveErrors = 0;
 
+          const safeLiveStage = sanitizeCloudStageText(remote.stage);
+          const safeRunId = meta.isAdminUser ? (remote.githubRunId ?? null) : null;
+
           if (remote.state === 'completed') {
             stopCloudTimers();
             persistStoredCloudJob(null);
+            activeCloudJobIdRef.current = null;
             setCloudJob((prev) => ({
               ...prev,
               state: 'completed',
               progress: 100,
               stageLabel: getCloudStageArabicLabel('completed', 100),
+              liveStageDetail: null,
+              frame: remote.frame ?? prev.frame,
+              totalFrames: remote.totalFrames ?? prev.totalFrames,
+              currentFps: remote.currentFps ?? prev.currentFps,
+              slices: remote.slices ?? prev.slices,
+              githubRunId: safeRunId ?? prev.githubRunId,
+              isCancelling: false,
               downloadUrl: remote.downloadUrl,
               previewUrl: remote.previewUrl,
               filename: remote.filename,
@@ -261,14 +290,41 @@ export function useRenderController() {
             return;
           }
 
+          if (remote.state === 'cancelled') {
+            stopCloudTimers();
+            persistStoredCloudJob(null);
+            activeCloudJobIdRef.current = null;
+            setCloudJob((prev) => ({
+              ...prev,
+              state: 'cancelled',
+              progress: 0,
+              stageLabel: getCloudStageArabicLabel('cancelled', 0),
+              liveStageDetail: safeLiveStage,
+              githubRunId: safeRunId ?? prev.githubRunId,
+              isCancelling: false,
+              error: null,
+              adminDiagnostic: null,
+            }));
+            appendLog('warn', 'تم إيقاف المعالجة السحابية.');
+            return;
+          }
+
           if (remote.state === 'failed') {
             stopCloudTimers();
             persistStoredCloudJob(null);
+            activeCloudJobIdRef.current = null;
             setCloudJob((prev) => ({
               ...prev,
               state: 'failed',
               progress: remote.progress,
               stageLabel: getCloudStageArabicLabel('failed', remote.progress),
+              liveStageDetail: null,
+              frame: remote.frame ?? prev.frame,
+              totalFrames: remote.totalFrames ?? prev.totalFrames,
+              currentFps: remote.currentFps ?? prev.currentFps,
+              slices: remote.slices ?? prev.slices,
+              githubRunId: safeRunId ?? prev.githubRunId,
+              isCancelling: false,
               error: 'تعذّر إتمام الرندرة السحابية. يمكنك تعديل الإعدادات أو المحاولة مجدداً.',
               adminDiagnostic: meta.isAdminUser ? remote.error || 'Remote job marked failed' : null,
             }));
@@ -282,6 +338,12 @@ export function useRenderController() {
             state: remote.state,
             progress: effectiveProgress,
             stageLabel: getCloudStageArabicLabel(remote.state, effectiveProgress),
+            liveStageDetail: safeLiveStage ?? prev.liveStageDetail,
+            frame: remote.frame ?? prev.frame,
+            totalFrames: remote.totalFrames ?? prev.totalFrames,
+            currentFps: remote.currentFps ?? prev.currentFps,
+            slices: remote.slices ?? prev.slices,
+            githubRunId: safeRunId ?? prev.githubRunId,
           }));
 
           pollTimerRef.current = window.setTimeout(() => {
@@ -335,6 +397,7 @@ export function useRenderController() {
     const stored = readStoredCloudJob();
     if (!stored) return;
     const epoch = ++activeRunEpochRef.current;
+    activeCloudJobIdRef.current = stored.jobId;
     const elapsedSec = Math.max(0, Math.floor((Date.now() - stored.startedAt) / 1000));
     setCloudJob({
       ...INITIAL_CLOUD_JOB,
@@ -342,6 +405,7 @@ export function useRenderController() {
       state: 'queued',
       progress: 20,
       stageLabel: getCloudStageArabicLabel('queued', 20),
+      slices: stored.trialMode ? 1 : 4,
       elapsedSec,
       trialMode: stored.trialMode,
     });
@@ -373,8 +437,10 @@ export function useRenderController() {
       stopCloudTimers();
 
       const jobId = generateCloudJobId();
+      activeCloudJobIdRef.current = jobId;
       const startedAt = Date.now();
       const trialMode = Boolean(params.trialMode);
+      const plannedSlices = trialMode ? 1 : 4;
       const songTitle = params.config.cover.songTitleBelow?.trim() || undefined;
 
       setCloudJob({
@@ -383,6 +449,7 @@ export function useRenderController() {
         state: 'uploading',
         progress: 5,
         stageLabel: 'تجهيز الملفات',
+        slices: plannedSlices,
         elapsedSec: 0,
         trialMode,
       });
@@ -531,10 +598,44 @@ export function useRenderController() {
 
   const resetCloudJob = useCallback(() => {
     activeRunEpochRef.current += 1;
+    activeCloudJobIdRef.current = null;
     stopCloudTimers();
     persistStoredCloudJob(null);
     setCloudJob(INITIAL_CLOUD_JOB);
   }, [stopCloudTimers]);
+
+  const cancelCloudRender = useCallback(async () => {
+    const targetJobId = activeCloudJobIdRef.current;
+    activeRunEpochRef.current += 1;
+    stopCloudTimers();
+
+    setCloudJob((prev) => ({
+      ...prev,
+      isCancelling: true,
+    }));
+
+    if (targetJobId) {
+      try {
+        await cancelEditorialCloudJob(targetJobId);
+      } catch {
+        // Even if the remote cancel call failed transiently, proceed to clean local state
+      }
+    }
+
+    stopCloudTimers();
+    persistStoredCloudJob(null);
+    activeCloudJobIdRef.current = null;
+    setCloudJob((prev) => ({
+      ...prev,
+      state: 'cancelled',
+      progress: 0,
+      stageLabel: getCloudStageArabicLabel('cancelled', 0),
+      liveStageDetail: null,
+      isCancelling: false,
+      error: null,
+    }));
+    appendLog('warn', 'تم إيقاف المعالجة السحابية بنجاح.');
+  }, [appendLog, stopCloudTimers]);
 
   const startRender = useCallback(
     async (
@@ -653,6 +754,7 @@ export function useRenderController() {
       cloudJob.state === 'queued' ||
       cloudJob.state === 'rendering',
     startCloudRender,
+    cancelCloudRender,
     resetCloudJob,
   };
 }

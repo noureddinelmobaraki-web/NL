@@ -43,6 +43,7 @@ export interface RenderExportPanelProps {
   onClearLogs: () => void;
   onStartCloudFullRender: () => void;
   onStartCloudTrialRender: () => void;
+  onCancelCloudRender: () => void;
   onResetCloudJob: () => void;
 }
 
@@ -74,6 +75,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
   onClearLogs,
   onStartCloudFullRender,
   onStartCloudTrialRender,
+  onCancelCloudRender,
   onResetCloudJob,
 }) => {
   const [logSearch, setLogSearch] = useState('');
@@ -133,6 +135,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
         isAdminUser={isAdminUser}
         onStartCloudFullRender={onStartCloudFullRender}
         onStartCloudTrialRender={onStartCloudTrialRender}
+        onCancelCloudRender={onCancelCloudRender}
         onResetCloudJob={onResetCloudJob}
       />
 
