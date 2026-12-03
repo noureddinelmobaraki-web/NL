@@ -1,4 +1,5 @@
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { clearWarmSession, getReadyWarmId } from '../../../utils/cloudRunnerWarmClient';
 import type { PythonEditorialPayload } from './cloudRenderMapper';
 
 export type CloudAssetKind = 'audio' | 'cover' | 'bg' | 'overlay' | 'frame';
@@ -22,6 +23,8 @@ export interface CloudRenderStatusResult {
   previewUrl: string;
   filename: string;
   sizeMb: number;
+  previewSizeMb: number;
+  hasLightweightPreview: boolean;
   error?: string;
 }
 
@@ -55,7 +58,7 @@ export function resolveCloudMediaUrl(pathOrUrl: string): string {
 export function buildCloudPreviewUrl(downloadUrl: string): string {
   const resolved = resolveCloudMediaUrl(downloadUrl);
   if (!resolved) return '';
-  return resolved.includes('?') ? `${resolved}&inline=1` : `${resolved}?inline=1`;
+  return resolved.includes('?') ? `${resolved}&inline=1&preview=1` : `${resolved}?inline=1&preview=1`;
 }
 
 export function getCloudStageArabicLabel(state: string, progress: number): string {
@@ -133,7 +136,9 @@ export async function dispatchEditorialCloudJob(params: {
   jobId: string;
   slices: number;
   payload: PythonEditorialPayload;
-}): Promise<{ ok: boolean; jobId: string; state: 'queued' }> {
+  warmId?: string | null;
+}): Promise<{ ok: boolean; jobId: string; state: 'queued'; handoff?: 'warm' | 'cold' }> {
+  const activeWarmId = params.warmId ?? getReadyWarmId();
   let res: Response;
   try {
     res = await fetch(`${WORKER_STUDIO_BASE}/api/editorial-cloud/dispatch`, {
@@ -143,6 +148,7 @@ export async function dispatchEditorialCloudJob(params: {
         jobId: params.jobId,
         slices: params.slices,
         payload: params.payload,
+        ...(activeWarmId ? { warmId: activeWarmId } : {}),
       }),
     });
   } catch (err) {
@@ -156,6 +162,7 @@ export async function dispatchEditorialCloudJob(params: {
     ok?: boolean;
     jobId?: string;
     state?: 'queued';
+    handoff?: 'warm' | 'cold';
     error?: string;
     status?: number;
     detail?: string;
@@ -165,6 +172,7 @@ export async function dispatchEditorialCloudJob(params: {
       ok?: boolean;
       jobId?: string;
       state?: 'queued';
+      handoff?: 'warm' | 'cold';
       error?: string;
       status?: number;
       detail?: string;
@@ -182,10 +190,15 @@ export async function dispatchEditorialCloudJob(params: {
     throw new CloudRenderClientError(userMsg, diag, res.status);
   }
 
+  if (data.handoff === 'warm') {
+    clearWarmSession();
+  }
+
   return {
     ok: true,
     jobId: data.jobId || params.jobId,
     state: 'queued',
+    handoff: data.handoff,
   };
 }
 
@@ -231,6 +244,8 @@ export async function fetchEditorialCloudStatus(
     downloadUrl?: string;
     filename?: string;
     sizeMb?: number;
+    previewSizeMb?: number;
+    hasLightweightPreview?: boolean;
     error?: string;
   } | null = null;
 
@@ -250,6 +265,8 @@ export async function fetchEditorialCloudStatus(
       downloadUrl?: string;
       filename?: string;
       sizeMb?: number;
+      previewSizeMb?: number;
+      hasLightweightPreview?: boolean;
       error?: string;
     };
   } catch {
@@ -297,6 +314,8 @@ export async function fetchEditorialCloudStatus(
     previewUrl: buildCloudPreviewUrl(fullDownloadUrl),
     filename: data.filename || `NL_Editorial_${jobId}.mp4`,
     sizeMb: Number(data.sizeMb) || 0,
+    previewSizeMb: Number(data.previewSizeMb) || 0,
+    hasLightweightPreview: Boolean(data.hasLightweightPreview),
     error: data.error ? String(data.error) : undefined,
   };
 }

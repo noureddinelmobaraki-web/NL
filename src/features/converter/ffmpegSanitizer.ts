@@ -3,8 +3,8 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Strict client-side FFmpeg argument validator and placeholder resolver.
- * Mirrors worker-side security rules so untrusted or malformed FFmpeg args can
- * never escape the MEMFS sandbox inside FFmpeg.wasm.
+ * Mirrors edge-side security rules so untrusted or malformed FFmpeg args can
+ * never escape the sandboxed filesystem inside FFmpeg.wasm.
  */
 
 export const ALLOWED_FFMPEG_FLAGS = new Set<string>([
@@ -35,6 +35,7 @@ export const ALLOWED_FFMPEG_FLAGS = new Set<string>([
   '-threads',
   '-deadline',
   '-cpu-used',
+  '-row-mt',
   '-pix_fmt',
   '-profile:v',
   '-level',
@@ -52,6 +53,8 @@ export const ALLOWED_FFMPEG_FLAGS = new Set<string>([
   '-tune',
   '-shortest',
   '-frames:v',
+  '-vframes',
+  '-aframes',
   '-vsync',
   '-fps_mode',
   '-fs',
@@ -59,6 +62,25 @@ export const ALLOWED_FFMPEG_FLAGS = new Set<string>([
   '-bufsize',
   '-aspect',
   '-s',
+  '-fflags',
+  '-max_muxing_queue_size',
+  '-strict',
+  '-lossless',
+  '-quality',
+  '-avoid_negative_ts',
+  '-copyts',
+  '-start_at_zero',
+  '-metadata',
+  '-g',
+  '-keyint_min',
+  '-sc_threshold',
+  '-sample_fmt',
+  '-channel_layout',
+  '-tag:v',
+  '-tag:a',
+  '-bsf:v',
+  '-bsf:a',
+  '-stream_loop',
 ]);
 
 const FILTER_GRAPH_FLAGS = new Set(['-vf', '-af', '-filter:v', '-filter:a', '-filter_complex']);
@@ -71,13 +93,15 @@ const UNSAFE_FILTER_COMPLEX_RE =
 
 const SAFE_FILTER_EXPR_RE = /^[a-zA-Z0-9_\s.,:;=\[\]\(\)\+\-\*\/'%]+$/;
 
+const TRUSTED_WORKERFS_INPUT_RE = /^\/work_[a-zA-Z0-9_-]{3,40}\/[a-zA-Z0-9._-]+$/;
+
 /**
  * Validates raw FFmpeg argument tokens returned by AI or generated internally.
  * Throws a clear error if any token attempts protocol access, path traversal,
  * shell injection, disallowed flags, or omits `{{INPUT}}` / `{{OUTPUT}}`.
  */
 export function sanitizeFfmpegArgs(rawArgs: unknown): string[] {
-  if (!Array.isArray(rawArgs) || rawArgs.length < 3 || rawArgs.length > 44) {
+  if (!Array.isArray(rawArgs) || rawArgs.length < 3 || rawArgs.length > 64) {
     throw new Error('عدد معاملات أوامر المعالجة غير صالح.');
   }
 
@@ -92,7 +116,7 @@ export function sanitizeFfmpegArgs(rawArgs: unknown): string[] {
     const isFilterComplex = prevFlag === '-filter_complex';
     const isSimpleFilter = FILTER_GRAPH_FLAGS.has(prevFlag) && !isFilterComplex;
 
-    if (!token || token.length > 320) {
+    if (!token || token.length > 360) {
       throw new Error('أحد معاملات المعالجة فارغ أو يتجاوز الحد المسموح.');
     }
 
@@ -143,7 +167,8 @@ export function sanitizeFfmpegArgs(rawArgs: unknown): string[] {
 
 /**
  * Safely substitutes `{{INPUT}}` and `{{OUTPUT}}` placeholders with sandboxed
- * flat MEMFS filenames (stripping any directory separators).
+ * filenames. Supports both flat MEMFS filenames and trusted internal WORKERFS
+ * mount paths (`/work_<id>/<filename>`) without relaxing untrusted arg checks.
  */
 export function resolveFfmpegArgs(
   rawArgs: string[],
@@ -151,8 +176,28 @@ export function resolveFfmpegArgs(
   outputMemfsName: string,
 ): string[] {
   const safeArgs = sanitizeFfmpegArgs(rawArgs);
-  const safeIn = inputMemfsName.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const safeOut = outputMemfsName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const trimmedIn = String(inputMemfsName || '').trim();
+  const trimmedOut = String(outputMemfsName || '').trim();
+
+  if (!trimmedIn || !trimmedOut || trimmedIn.includes('..') || trimmedOut.includes('..') || trimmedIn.includes('\\') || trimmedOut.includes('\\')) {
+    throw new Error('مسار الملف المؤقت غير آمن.');
+  }
+
+  let safeIn: string;
+  if (trimmedIn.includes('/')) {
+    if (!TRUSTED_WORKERFS_INPUT_RE.test(trimmedIn)) {
+      throw new Error('مسار الإدخال غير مسموح به داخل بيئة المعالجة المعزولة.');
+    }
+    safeIn = trimmedIn;
+  } else {
+    safeIn = trimmedIn.replace(/[^a-zA-Z0-9._-]/g, '_');
+  }
+
+  if (trimmedOut.includes('/')) {
+    throw new Error('مسار الإخراج يجب أن يكون اسم ملف مسطحاً فقط.');
+  }
+  const safeOut = trimmedOut.replace(/[^a-zA-Z0-9._-]/g, '_');
+
   if (!safeIn || !safeOut) {
     throw new Error('اسم الملف المؤقت غير صالح.');
   }

@@ -14,16 +14,31 @@ import { buildPdfFromPageJpegs } from '../../design/designExporter';
 import {
   buildIcoBlobFromPngEntries,
   encodeImageDataToBmpBlob,
+  encodeImageDataToGifBlob,
+  encodeImageDataToTiffBlob,
 } from '../imageConverter';
 import {
   convertSubtitleOrDataFile,
   htmlToMarkdown,
   markdownToSafeHtml,
+  parseIni,
+  parseJsonl,
   parseSimpleYaml,
   parseSubtitleText,
+  parseToml,
+  parseXmlToData,
+  scaleSubtitleCuesByFps,
+  serializeDataToHtmlTable,
+  serializeDataToMarkdownTable,
+  serializeDataToXml,
   serializeSubtitles,
+  serializeTextToRtf,
+  serializeToIni,
+  serializeToJsonl,
+  serializeToToml,
   serializeToYaml,
   shiftSubtitleCues,
+  stripSubtitleTags,
 } from '../subtitleDataConverter';
 import {
   formatFfmpegPreview,
@@ -32,16 +47,25 @@ import {
 } from '../ffmpegSanitizer';
 import { requestAiConversionPlan } from '../converterAiClient';
 import {
+  DEFAULT_AUDIO_OPTIONS,
   DEFAULT_VIDEO_OPTIONS,
   detectFileCategory,
   formatSavingsPercent,
+  parseTimecodeToSec,
   type ConverterQueueItem,
 } from '../converter.types';
 import {
+  buildAtempoChain,
+  buildAudioFfmpegArgs,
   buildFastRemuxArgs,
   buildVideoFfmpegArgs,
   canFastRemuxVideo,
+  parseFfmpegProgressLine,
 } from '../ffmpegEngine';
+import {
+  diagnoseFfmpegStderr,
+  translateConverterErrorAr,
+} from '../converterDiagnostics';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -395,3 +419,234 @@ describe('AI Conversion Planner Client & Worker Security Checks', () => {
     }
   });
 });
+
+describe('Upgraded FFmpeg Video/Audio Pipeline, Telemetry, Diagnostics & WORKERFS Sanitizer', () => {
+  it('enforces explicit stream mapping, CFR FPS reduction, yuv420p even scaling, and libopus 48kHz', () => {
+    const fpsReduced = buildVideoFfmpegArgs({
+      ...DEFAULT_VIDEO_OPTIONS,
+      target: 'mp4',
+      fps: 24,
+      reencodeMode: 'force_reencode',
+    });
+    expect(fpsReduced.outputExt).toBe('mp4');
+    expect(fpsReduced.args).toContain('-fflags');
+    expect(fpsReduced.args).toContain('+genpts');
+    expect(fpsReduced.args).toContain('-map');
+    expect(fpsReduced.args).toContain('0:v:0');
+    expect(fpsReduced.args).toContain('0:a:0?');
+    expect(fpsReduced.args).toContain('-sn');
+    expect(fpsReduced.args).toContain('-dn');
+    expect(fpsReduced.args).toContain('-vsync');
+    expect(fpsReduced.args).toContain('cfr');
+    expect(fpsReduced.args).toContain('-pix_fmt');
+    expect(fpsReduced.args).toContain('yuv420p');
+    expect(fpsReduced.args).toContain('-max_muxing_queue_size');
+    const vfIdx = fpsReduced.args.indexOf('-vf');
+    expect(vfIdx).toBeGreaterThan(-1);
+    expect(fpsReduced.args[vfIdx + 1]).toContain('fps=24');
+    expect(fpsReduced.args[vfIdx + 1]).toContain('scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p');
+
+    const customFps = buildVideoFfmpegArgs({
+      ...DEFAULT_VIDEO_OPTIONS,
+      target: 'mp4',
+      fps: 'custom',
+      customFps: '12.5',
+    });
+    expect(customFps.args[customFps.args.indexOf('-vf') + 1]).toContain('fps=12.5');
+
+    const webmBuilt = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'webm' });
+    expect(webmBuilt.args).toContain('libopus');
+    expect(webmBuilt.args).toContain('-ar');
+    expect(webmBuilt.args).toContain('48000');
+
+    const vp9Built = buildVideoFfmpegArgs({ ...DEFAULT_VIDEO_OPTIONS, target: 'webm_vp9' });
+    expect(vp9Built.outputExt).toBe('webm');
+    expect(vp9Built.args).toContain('libvpx-vp9');
+    expect(vp9Built.args).toContain('48000');
+  });
+
+  it('respects reencodeMode toggles (auto vs force_reencode vs fast_remux)', () => {
+    expect(
+      canFastRemuxVideo('mov', { ...DEFAULT_VIDEO_OPTIONS, target: 'mp4', reencodeMode: 'auto' }),
+    ).toBe(true);
+    expect(
+      canFastRemuxVideo('mp4', { ...DEFAULT_VIDEO_OPTIONS, target: 'mp4', reencodeMode: 'auto' }),
+    ).toBe(false);
+    expect(
+      canFastRemuxVideo('mov', {
+        ...DEFAULT_VIDEO_OPTIONS,
+        target: 'mp4',
+        reencodeMode: 'force_reencode',
+      }),
+    ).toBe(false);
+    expect(
+      canFastRemuxVideo('mp4', {
+        ...DEFAULT_VIDEO_OPTIONS,
+        target: 'mp4',
+        reencodeMode: 'fast_remux',
+      }),
+    ).toBe(true);
+  });
+
+  it('builds chained atempo speed filters, parses timecodes, and builds audio DSP args safely', () => {
+    expect(buildAtempoChain(0.25)).toEqual(['atempo=0.5', 'atempo=0.5']);
+    expect(buildAtempoChain(4)).toEqual(['atempo=2.0', 'atempo=2.0']);
+    expect(parseTimecodeToSec('01:02:03.5')).toBeCloseTo(3723.5, 2);
+    expect(parseTimecodeToSec('02:15')).toBe(135);
+    expect(parseTimecodeToSec('42')).toBe(42);
+    expect(parseTimecodeToSec('')).toBeNull();
+
+    const opusAudio = buildAudioFfmpegArgs(
+      {
+        ...DEFAULT_AUDIO_OPTIONS,
+        target: 'opus',
+        speed: 1.5,
+        normalizeLoudness: true,
+        volumeDb: 3,
+        fadeInSec: 1,
+        fadeOutSec: 2,
+      },
+      60,
+    );
+    expect(opusAudio.outputExt).toBe('opus');
+    expect(opusAudio.args).toContain('libopus');
+    expect(opusAudio.args).toContain('48000');
+    const afVal = opusAudio.args[opusAudio.args.indexOf('-af') + 1];
+    expect(afVal).toContain('atempo=1.500');
+    expect(afVal).toContain('volume=3dB');
+    expect(afVal).toContain('loudnorm=');
+    expect(afVal).toContain('afade=t=in');
+    expect(afVal).toContain('afade=t=out');
+
+    const wav24 = buildAudioFfmpegArgs({ ...DEFAULT_AUDIO_OPTIONS, target: 'wav_24' });
+    expect(wav24.outputExt).toBe('wav');
+    expect(wav24.args).toContain('pcm_s24le');
+  });
+
+  it('parses FFmpeg stderr telemetry and diagnoses known failure signatures cleanly', () => {
+    expect(parseFfmpegProgressLine('  Duration: 00:02:30.50, start: 0.000000, bitrate: 1500 kb/s')).toEqual({
+      durationSec: 150.5,
+    });
+    const line = parseFfmpegProgressLine(
+      'frame=  420 fps= 28.5 q=24.0 size=    4096kB time=00:00:14.00 bitrate=2396.7kbits/s speed=1.42x',
+    );
+    expect(line?.frame).toBe(420);
+    expect(line?.fps).toBe(28.5);
+    expect(line?.timeSec).toBe(14);
+    expect(line?.speedX).toBe(1.42);
+    expect(line?.sizeKb).toBe(4096);
+
+    expect(diagnoseFfmpegStderr('RuntimeError: memory access out of bounds')).toBe('OOM_ERROR');
+    expect(diagnoseFfmpegStderr("Stream map '0:a:0' matches no streams")).toBe('NO_AUDIO_STREAM');
+    expect(diagnoseFfmpegStderr('Invalid sample rate 44100 for libopus')).toBe(
+      'AUDIO_SAMPLE_RATE_OR_CODEC_ERROR',
+    );
+    expect(diagnoseFfmpegStderr('height not divisible by 2 (1920x1081)')).toBe(
+      'PIXEL_FORMAT_OR_CODEC_ERROR',
+    );
+    expect(diagnoseFfmpegStderr('Non-monotonous DTS in output stream')).toBe('CORRUPT_TIMESTAMPS');
+
+    const translatedOom = translateConverterErrorAr(new Error('Aborted(OOM)'));
+    expect(translatedOom.canSafeRetry).toBe(true);
+    expect(translatedOom.titleAr).toContain('ذاكرة');
+
+    const translatedQuota = translateConverterErrorAr(new Error('QuotaExceededError: disk full'));
+    expect(translatedQuota.titleAr).toContain('تخزين');
+  });
+
+  it('permits trusted WORKERFS mounted paths in resolveFfmpegArgs while blocking traversal', () => {
+    const template = ['-y', '-i', '{{INPUT}}', '-c', 'copy', '{{OUTPUT}}'];
+    const resolved = resolveFfmpegArgs(template, '/work_abc123/in_abc123.mp4', 'out_abc123.mp4');
+    expect(resolved[2]).toBe('/work_abc123/in_abc123.mp4');
+    expect(() => resolveFfmpegArgs(template, '/work_abc123/../etc/passwd', 'out.mp4')).toThrow();
+    expect(() => resolveFfmpegArgs(template, '/etc/passwd', 'out.mp4')).toThrow();
+  });
+});
+
+describe('Expanded Image Binary Encoders (TIFF, GIF89a) & Subtitle/Data/Doc Suite', () => {
+  it('encodes uncompressed TIFF (II*) and GIF89a headers cleanly in pure TS', async () => {
+    const imgData = {
+      width: 2,
+      height: 2,
+      data: new Uint8ClampedArray([
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 0, 255,
+      ]),
+    } as ImageData;
+
+    const tiffBlob = encodeImageDataToTiffBlob(imgData);
+    const tiffBytes = new Uint8Array(await tiffBlob.arrayBuffer());
+    expect(tiffBytes[0]).toBe(0x49); // 'I'
+    expect(tiffBytes[1]).toBe(0x49); // 'I'
+    expect(tiffBytes[2]).toBe(42);
+
+    const gifBlob = encodeImageDataToGifBlob(imgData);
+    const gifHeader = new TextDecoder().decode((await gifBlob.arrayBuffer()).slice(0, 6));
+    expect(gifHeader).toBe('GIF89a');
+  });
+
+  it('handles SBV subtitles, FPS sync scaling, tag stripping, JSONL/INI/TOML/XML, HTML table XSS safety, and RTF Unicode', () => {
+    const cues = parseSubtitleText('1\n00:00:10,000 --> 00:00:12,000\n<i>مرحباً</i> {\\an8}بالعالم\n', 'srt');
+    expect(stripSubtitleTags(cues[0].text)).toBe('مرحباً بالعالم');
+
+    const scaled = scaleSubtitleCuesByFps(cues, '23.976_to_25');
+    expect(scaled[0].startMs).toBeLessThan(cues[0].startMs);
+
+    const sbv = serializeSubtitles(cues, 'sbv');
+    expect(sbv).toContain('0:00:10.000,0:00:12.000');
+
+    const rows = [
+      { name: 'NL', score: 99, tag: '<script>x</script>' },
+      { name: 'Studio', score: 100, tag: 'safe' },
+    ];
+    const jsonl = serializeToJsonl(rows);
+    expect(parseJsonl(jsonl)).toHaveLength(2);
+
+    const iniText = serializeToIni({ app: { name: 'NL', port: 3000 } });
+    expect((parseIni(iniText) as Record<string, Record<string, unknown>>).app.port).toBe(3000);
+
+    const tomlText = serializeToToml({ title: 'NL', enabled: true, count: 4 });
+    expect((parseToml(tomlText) as Record<string, unknown>).enabled).toBe(true);
+
+    const xmlText = serializeDataToXml(rows);
+    expect(xmlText).toContain('&lt;script&gt;');
+    expect(parseXmlToData(xmlText)).toBeTruthy();
+
+    const mdTable = serializeDataToMarkdownTable(rows);
+    expect(mdTable).toContain('| name | score | tag |');
+
+    const htmlTable = serializeDataToHtmlTable(rows, 'Report');
+    expect(htmlTable).not.toContain('<script>x</script>');
+    expect(htmlTable).toContain('&lt;script&gt;x&lt;/script&gt;');
+
+    const rtf = serializeTextToRtf('مرحباً NL');
+    expect(rtf.startsWith('{\\rtf1')).toBe(true);
+    expect(rtf).toContain('\\u');
+  });
+});
+
+describe('Cloud Converter & Admin Pre-Warm Worker Contracts + Stealth Isolation', () => {
+  it('registers /api/converter-cloud/* and /api/cloud-runner/warm* routes with warm handoff in worker.js', () => {
+    const workerSrc = fs.readFileSync(path.resolve('cloudflare/worker.js'), 'utf8');
+    expect(workerSrc.includes('/api/converter-cloud/upload-asset')).toBe(true);
+    expect(workerSrc.includes('/api/converter-cloud/dispatch')).toBe(true);
+    expect(workerSrc.includes('\\/api\\/converter-cloud\\/status\\/')).toBe(true);
+    expect(workerSrc.includes('\\/api\\/converter-cloud\\/download\\/')).toBe(true);
+    expect(workerSrc.includes('\\/api\\/converter-cloud\\/cancel\\/')).toBe(true);
+    expect(workerSrc.includes('/api/cloud-runner/warm')).toBe(true);
+    expect(workerSrc.includes('handleConverterCloudDispatch')).toBe(true);
+    expect(workerSrc.includes('handleCloudRunnerWarmStart')).toBe(true);
+    expect(workerSrc.includes('tryWarmSlotHandoff')).toBe(true);
+  });
+
+  it('keeps AdminCloudPrewarmPill and cloudRunnerWarmClient strictly stealth-clean without provider branding', () => {
+    for (const relPath of [
+      'src/components/AdminCloudPrewarmPill.tsx',
+      'src/utils/cloudRunnerWarmClient.ts',
+    ]) {
+      const src = fs.readFileSync(path.resolve(relPath), 'utf8');
+      expect(src).not.toMatch(/\b(GitHub Actions|nl-audio-cdn|Hugging Face|huggingface\.co|Cloudflare)\b/i);
+      expect(src).not.toMatch(/\beval\s*\(/);
+    }
+  });
+});
+

@@ -154,7 +154,9 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="text-sky-200 font-semibold truncate">
-                {cloudJob.liveStageDetail || cloudJob.stageLabel}
+                {cloudJob.isReconnecting
+                  ? 'جارٍ إعادة الاتصال تلقائياً...'
+                  : cloudJob.liveStageDetail || cloudJob.stageLabel}
               </span>
               <span className="text-white font-bold tabular-nums shrink-0">
                 {Math.round(cloudJob.progress)}%
@@ -257,7 +259,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
         </div>
       )}
 
-      {/* Completed Result: Inline Video Preview + MP4 Download */}
+      {/* Completed Result: Lightweight Fast-Start Video Preview + Full Master MP4 Download */}
       {cloudJob.state === 'completed' && cloudJob.previewUrl && cloudJob.downloadUrl && (
         <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/[0.06] p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -270,13 +272,25 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
             </span>
           </div>
 
-          <video
-            controls
-            playsInline
-            preload="metadata"
-            src={cloudJob.previewUrl}
-            className="w-full rounded-xl border border-white/15 bg-black aspect-video max-h-64 object-contain"
-          />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-400/10 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>
+                  معاينة فورية خفيفة للبث
+                  {cloudJob.previewSizeMb > 0 ? ` · ${cloudJob.previewSizeMb.toFixed(1)} MB` : ''}
+                </span>
+              </span>
+            </div>
+
+            <video
+              controls
+              preload="metadata"
+              playsInline
+              src={cloudJob.previewUrl}
+              className="w-full rounded-xl border border-white/15 bg-black aspect-video max-h-64 object-contain"
+            />
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <a
@@ -284,10 +298,11 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               download={cloudJob.filename || 'editorial-studio.mp4'}
               className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-colors"
             >
-              <Download className="w-4 h-4" />
+              <Download className="w-4 h-4 shrink-0" />
               <span>
-                تنزيل الفيديو (MP4)
-                {cloudJob.sizeMb > 0 ? ` — ${cloudJob.sizeMb.toFixed(1)} MB` : ''}
+                {cloudJob.sizeMb > 0
+                  ? `تنزيل النسخة الأصلية (Master MP4 · ${cloudJob.sizeMb.toFixed(1)} MB)`
+                  : 'تنزيل النسخة الأصلية (Master MP4)'}
               </span>
             </a>
 
@@ -297,7 +312,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-white/20 bg-white/[0.05] text-xs text-neutral-200 hover:bg-white/10 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>رندرة جديدة</span>
+              <span>إخفاء / رندرة جديدة</span>
             </button>
           </div>
         </div>

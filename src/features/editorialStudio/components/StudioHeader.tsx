@@ -13,12 +13,14 @@ import type {
   HardwareProfile,
   StudioProfilePreset,
 } from '../types/editorial.types';
+import { AdminCloudPrewarmPill } from '../../../components/AdminCloudPrewarmPill';
 
 export interface StudioHeaderProps {
   config: EditorialStudioConfig;
   hardwareProfile: HardwareProfile | null;
   liveFps: number;
   profiles: StudioProfilePreset[];
+  isAdminUser?: boolean;
   onSaveProfile: (name: string) => void;
   onLoadProfile: (id: string) => void;
   onDeleteProfile: (id: string) => void;
@@ -32,6 +34,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   hardwareProfile,
   liveFps,
   profiles,
+  isAdminUser = false,
   onSaveProfile,
   onLoadProfile,
   onDeleteProfile,
@@ -105,8 +108,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           </div>
         </div>
 
-        {/* Left side (RTL): Profiles + Reset + Fullscreen */}
+        {/* Left side (RTL): Admin Pre-Warm + Profiles + Reset + Fullscreen */}
         <div className="flex items-center gap-1.5 shrink-0 relative">
+          {isAdminUser && <AdminCloudPrewarmPill isAdminUser={isAdminUser} compact />}
           <button
             type="button"
             onClick={() => setProfileMenuOpen((v) => !v)}

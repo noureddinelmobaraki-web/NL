@@ -547,6 +547,64 @@ export default {
         }
         return await handleEditorialCloudCancel(editorialCloudCancelMatch[1], request, env);
       }
+      if (path === "/api/converter-cloud/upload-asset") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleConverterCloudUploadAsset(request, env);
+      }
+      if (path === "/api/converter-cloud/dispatch") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleConverterCloudDispatch(request, env);
+      }
+      const converterCloudStatusMatch =
+        /^\/api\/converter-cloud\/status\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (converterCloudStatusMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleConverterCloudStatus(converterCloudStatusMatch[1], request, env);
+      }
+      const converterCloudDownloadMatch =
+        /^\/api\/converter-cloud\/download\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (converterCloudDownloadMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleConverterCloudDownload(converterCloudDownloadMatch[1], request, reqUrl, env);
+      }
+      const converterCloudCancelMatch =
+        /^\/api\/converter-cloud\/cancel\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (converterCloudCancelMatch) {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleConverterCloudCancel(converterCloudCancelMatch[1], request, env);
+      }
+      if (path === "/api/cloud-runner/warm") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleCloudRunnerWarmStart(request, env);
+      }
+      const cloudRunnerWarmStopMatch =
+        /^\/api\/cloud-runner\/warm\/([a-zA-Z0-9_-]{4,80})\/stop$/.exec(path);
+      if (cloudRunnerWarmStopMatch) {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleCloudRunnerWarmStop(cloudRunnerWarmStopMatch[1], request, env);
+      }
+      const cloudRunnerWarmStatusMatch =
+        /^\/api\/cloud-runner\/warm\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (cloudRunnerWarmStatusMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleCloudRunnerWarmStatus(cloudRunnerWarmStatusMatch[1], request, env);
+      }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
         return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
@@ -18843,6 +18901,7 @@ const CONVERT_ALLOWED_FFMPEG_FLAGS = new Set([
   "-filter:a",
   "-filter_complex",
   "-map",
+  "-c",
   "-c:v",
   "-vcodec",
   "-c:a",
@@ -18871,6 +18930,8 @@ const CONVERT_ALLOWED_FFMPEG_FLAGS = new Set([
   "-tune",
   "-shortest",
   "-frames:v",
+  "-vframes",
+  "-aframes",
   "-vsync",
   "-fps_mode",
   "-fs",
@@ -18878,6 +18939,29 @@ const CONVERT_ALLOWED_FFMPEG_FLAGS = new Set([
   "-bufsize",
   "-aspect",
   "-s",
+  "-threads",
+  "-deadline",
+  "-cpu-used",
+  "-row-mt",
+  "-fflags",
+  "-max_muxing_queue_size",
+  "-strict",
+  "-lossless",
+  "-quality",
+  "-avoid_negative_ts",
+  "-copyts",
+  "-start_at_zero",
+  "-metadata",
+  "-g",
+  "-keyint_min",
+  "-sc_threshold",
+  "-sample_fmt",
+  "-channel_layout",
+  "-tag:v",
+  "-tag:a",
+  "-bsf:v",
+  "-bsf:a",
+  "-stream_loop",
 ]);
 
 const CONVERT_FILTER_FLAGS = new Set(["-vf", "-af", "-filter:v", "-filter:a", "-filter_complex"]);
@@ -18890,11 +18974,42 @@ const CONVERT_UNSAFE_FILTER_COMPLEX_RE =
 
 const CONVERT_SAFE_FILTER_EXPR_RE = /^[a-zA-Z0-9_\s.,:;=\[\]\(\)\+\-\*\/'%]+$/;
 
-const CONVERT_IMAGE_FORMATS = new Set(["png", "jpg", "jpeg", "webp", "avif", "bmp", "ico", "pdf"]);
-const CONVERT_DATA_FORMATS = new Set(["srt", "vtt", "ass", "lrc", "txt", "json", "csv", "tsv", "yaml", "md", "html"]);
+const CONVERT_IMAGE_FORMATS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "avif",
+  "bmp",
+  "ico",
+  "gif",
+  "tiff",
+  "svg",
+  "pdf",
+]);
+const CONVERT_DATA_FORMATS = new Set([
+  "srt",
+  "vtt",
+  "ass",
+  "lrc",
+  "sbv",
+  "txt",
+  "json",
+  "csv",
+  "tsv",
+  "yaml",
+  "xml",
+  "toml",
+  "ini",
+  "jsonl",
+  "md",
+  "html",
+  "rtf",
+  "pdf",
+]);
 
 function sanitizeConvertFfmpegArgs(rawArgs) {
-  if (!Array.isArray(rawArgs) || rawArgs.length < 3 || rawArgs.length > 44) {
+  if (!Array.isArray(rawArgs) || rawArgs.length < 3 || rawArgs.length > 64) {
     throw new Error("invalid_ffmpeg_args_length");
   }
   const args = [];
@@ -18908,7 +19023,7 @@ function sanitizeConvertFfmpegArgs(rawArgs) {
     const isFilterComplex = prevFlag === "-filter_complex";
     const isSimpleFilter = CONVERT_FILTER_FLAGS.has(prevFlag) && !isFilterComplex;
 
-    if (!token || token.length > 320) {
+    if (!token || token.length > 360) {
       throw new Error("invalid_ffmpeg_arg_token");
     }
     if (token !== "{{INPUT}}" && token !== "{{OUTPUT}}") {
@@ -18991,19 +19106,32 @@ function validateAndClampConvertAiPlan(parsed) {
     if (fmt === "jpeg") fmt = "jpg";
     if (!CONVERT_IMAGE_FORMATS.has(fmt)) fmt = "webp";
     result.outputExt = fmt;
-    const crop = ["none", "1:1", "16:9", "9:16"].includes(raw.cropAspect) ? raw.cropAspect : "none";
+    const crop = ["none", "1:1", "16:9", "9:16", "4:3", "4:5"].includes(raw.cropAspect)
+      ? raw.cropAspect
+      : "none";
     const rotateDeg = [0, 90, 180, 270].includes(Number(raw.rotateDeg)) ? Number(raw.rotateDeg) : 0;
+    const resizeMode = ["fit", "cover", "exact"].includes(raw.resizeMode) ? raw.resizeMode : "fit";
+    const icoSize = [16, 32, 48, 64, 128, 256].includes(Number(raw.icoSize))
+      ? Number(raw.icoSize)
+      : 256;
+    const bgColor =
+      typeof raw.backgroundColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.backgroundColor.trim())
+        ? raw.backgroundColor.trim()
+        : "#ffffff";
     result.imagePipeline = {
       format: fmt,
       quality: Number(vidAiClampNum(raw.quality, 0.1, 1, 0.88).toFixed(2)),
       maxWidth: raw.maxWidth ? Math.round(vidAiClampNum(raw.maxWidth, 32, 8192, 1920)) : null,
       maxHeight: raw.maxHeight ? Math.round(vidAiClampNum(raw.maxHeight, 32, 8192, 1920)) : null,
+      resizeMode,
       cropAspect: crop,
       rotateDeg,
       flipH: Boolean(raw.flipH),
       flipV: Boolean(raw.flipV),
       grayscale: Boolean(raw.grayscale),
       mergePdf: Boolean(raw.mergePdf) && fmt === "pdf",
+      icoSize,
+      backgroundColor: bgColor,
     };
   } else if (engine === "subtitle_data") {
     const raw = parsed.dataPipeline && typeof parsed.dataPipeline === "object" ? parsed.dataPipeline : {};
@@ -19012,10 +19140,18 @@ function validateAndClampConvertAiPlan(parsed) {
     if (targetFormat === "yml") targetFormat = "yaml";
     if (!CONVERT_DATA_FORMATS.has(targetFormat)) targetFormat = "txt";
     result.outputExt = targetFormat;
+    const fpsConvert = ["none", "23.976_to_25", "25_to_23.976", "23.976_to_24", "24_to_23.976"].includes(
+      raw.fpsConvert,
+    )
+      ? raw.fpsConvert
+      : "none";
     result.dataPipeline = {
       targetFormat,
       timeShiftMs: Math.round(vidAiClampNum(raw.timeShiftMs, -3600000, 3600000, 0)),
       prettyPrint: raw.prettyPrint !== false,
+      fpsConvert,
+      stripTags: Boolean(raw.stripTags),
+      includeBom: Boolean(raw.includeBom),
     };
   }
 
@@ -19024,17 +19160,25 @@ function validateAndClampConvertAiPlan(parsed) {
 
 function buildConvertAiSystemPrompt() {
   return (
-    "You are an expert browser media, FFmpeg.wasm, Canvas image, subtitle, and structured data conversion planner.\n" +
+    "You are an expert browser media, FFmpeg.wasm, Canvas image, subtitle, document, and structured data conversion planner.\n" +
     "Given the user's Arabic or English instruction and metadata of local browser files (NO file bytes exist on server), return ONLY a single valid JSON execution plan.\n\n" +
     "ENGINES:\n" +
-    '1) engine="ffmpeg" for video/audio conversions, GIF creation, trimming, compression, resolution scaling, frame rate, audio extraction, or LUFS loudness normalization.\n' +
-    '   - Provide `outputExt` (e.g. "mp4", "webm", "gif", "mp3", "wav", "m4a", "ogg", "opus", "flac", "mov", "mkv", "avi") and `ffmpegArgs` string array.\n' +
+    '1) engine="ffmpeg" for video/audio conversions, GIF/WebP creation, trimming, compression, resolution scaling, frame rate changes, speed changes, audio extraction, or LUFS loudness normalization.\n' +
+    '   - Provide `outputExt` (e.g. "mp4", "webm", "mov", "mkv", "avi", "flv", "mpeg", "3gp", "ts", "ogv", "gif", "webp", "mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "aiff", "m4r", "ac3") and `ffmpegArgs` string array.\n' +
     '   - `ffmpegArgs` MUST contain "-i", "{{INPUT}}" and MUST end with "{{OUTPUT}}".\n' +
-    "   - Single-Thread FFmpeg.wasm rules: prefer fast single-thread compatible flags (`-c:v libx264 -preset veryfast -pix_fmt yuv420p` for MP4, `-c:v libvpx -b:v 1M` or `-c:v vp8` for WebM, `-c:a libmp3lame` for MP3, `-filter_complex \"[0:v] fps=12,scale=480:-1:flags=lanczos,split [a][b];[a] palettegen [p];[b][p] paletteuse\"` for crisp GIF). Avoid external URLs or scripts.\n" +
-    '2) engine="image_canvas" for images (PNG, JPG, WebP, AVIF, BMP, ICO, PDF, resize, crop, grayscale, rotate, merge images into 1 PDF).\n' +
-    '   - Provide `outputExt` and `imagePipeline`: { format, quality (0.1..1), maxWidth (number|null), maxHeight (number|null), cropAspect ("none"|"1:1"|"16:9"|"9:16"), rotateDeg (0|90|180|270), flipH (bool), flipV (bool), grayscale (bool), mergePdf (bool) }.\n' +
-    '3) engine="subtitle_data" for SRT/VTT/ASS/LRC/TXT subtitles (including timeShiftMs in ms) or JSON/CSV/TSV/YAML/MD/HTML data transformations.\n' +
-    '   - Provide `outputExt` and `dataPipeline`: { targetFormat, timeShiftMs (number), prettyPrint (bool) }.\n\n' +
+    "   - MANDATORY FFmpeg.wasm safety & reliability rules:\n" +
+    "     * For video outputs, ALWAYS include explicit stream mapping: `-map 0:v:0 -map 0:a:0? -sn -dn` (or `-map 0:v:0 -an -sn -dn` when muted) plus `-max_muxing_queue_size 1024 -fflags +genpts`.\n" +
+    "     * For `libx264` MP4/MOV/MKV/TS: ALWAYS use `-c:v libx264 -preset ultrafast -threads 1 -pix_fmt yuv420p` and include `scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,format=yuv420p` inside `-vf`.\n" +
+    "     * For FPS reduction/change (e.g. 60->30 or 24 or 15): ALWAYS put `fps=<N>` inside `-vf` AND add `-vsync cfr`.\n" +
+    "     * For `libopus` (WebM/Opus): ALWAYS include `-ar 48000 -ac 2` because libopus rejects 44100 Hz.\n" +
+    "     * For WebM VP8 fast encode: use `-c:v libvpx -deadline realtime -cpu-used 8 -b:v 1M -threads 1`.\n" +
+    "     * For audio-only outputs: include `-vn -sn -dn`.\n" +
+    '     * For crisp GIF: `-filter_complex "[0:v] fps=12,scale=480:-1:flags=lanczos,split [a][b];[a] palettegen [p];[b][p] paletteuse"`.\n' +
+    "     * Never emit external URLs, file paths starting with `/`, or shell metacharacters.\n" +
+    '2) engine="image_canvas" for images (PNG, JPG, WebP, AVIF, BMP, ICO, GIF, TIFF, SVG, PDF, resize, crop, grayscale, rotate, merge images into 1 PDF).\n' +
+    '   - Provide `outputExt` and `imagePipeline`: { format, quality (0.1..1), maxWidth (number|null), maxHeight (number|null), resizeMode ("fit"|"cover"|"exact"), cropAspect ("none"|"1:1"|"16:9"|"9:16"|"4:3"|"4:5"), rotateDeg (0|90|180|270), flipH (bool), flipV (bool), grayscale (bool), mergePdf (bool), icoSize (16|32|48|64|128|256), backgroundColor ("#ffffff") }.\n' +
+    '3) engine="subtitle_data" for SRT/VTT/ASS/LRC/SBV/TXT subtitles (including timeShiftMs, fpsConvert, stripTags, includeBom) or JSON/CSV/TSV/YAML/XML/TOML/INI/JSONL/MD/HTML/RTF/PDF transformations.\n' +
+    '   - Provide `outputExt` and `dataPipeline`: { targetFormat, timeShiftMs (number), prettyPrint (bool), fpsConvert ("none"|"23.976_to_25"|"25_to_23.976"|"23.976_to_24"|"24_to_23.976"), stripTags (bool), includeBom (bool) }.\n\n' +
     "OUTPUT FORMAT (strict JSON only, no markdown):\n" +
     '{ "summaryArabic": "وصف موجز وواضح للتحويل بالعربية", "engine": "ffmpeg"|"image_canvas"|"subtitle_data", "outputExt": string, "ffmpegArgs"?: string[], "imagePipeline"?: {...}, "dataPipeline"?: {...} }'
   );
@@ -23172,6 +23316,8 @@ async function handleEditorialCloudDispatch(request, env) {
   const jobId = String(body?.jobId || "").trim();
   const rawPayload = body?.payload;
   const slices = Math.max(1, Math.min(8, Math.floor(Number(body?.slices) || 4)));
+  const rawWarmId = String(body?.warmId || "").trim();
+  const warmId = EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(rawWarmId) ? rawWarmId : "";
 
   if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
     return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
@@ -23221,6 +23367,24 @@ async function handleEditorialCloudDispatch(request, env) {
   }
 
   const jobUrl = `https://huggingface.co/datasets/${repo}/resolve/main/cloud-renders/${jobId}/job.json`;
+
+  if (warmId) {
+    const handedOff = await tryWarmSlotHandoff(
+      warmId,
+      {
+        kind: "editorial",
+        job_id: jobId,
+        job_url: jobUrl,
+        slices,
+        assigned_at: new Date().toISOString(),
+      },
+      env,
+    );
+    if (handedOff) {
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "warm", warmId }, 200, 0);
+    }
+  }
+
   const dispatchEndpoint = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/dispatches`;
 
   try {
@@ -23251,7 +23415,7 @@ async function handleEditorialCloudDispatch(request, env) {
       try {
         await ghRes.body?.cancel();
       } catch {}
-      return jsonResponse({ ok: true, jobId, state: "queued" }, 200, 0);
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "cold" }, 200, 0);
     }
 
     const errText = await ghRes.text().catch(() => "");
@@ -23347,6 +23511,10 @@ async function handleEditorialCloudStatus(jobId, _request, env) {
   const fallbackName = `NL_Editorial_${jobId}.mp4`;
   const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
   const sizeMb = Number(statusDoc.size_mb ?? statusDoc.sizeMb ?? 0) || 0;
+  const previewSizeMb = Number(statusDoc.preview_size_mb ?? statusDoc.previewSizeMb ?? 0) || 0;
+  const rawPreviewUrl = String(statusDoc.preview_url || statusDoc.previewUrl || "").trim();
+  const rawDownloadUrl = String(statusDoc.download_url || statusDoc.downloadUrl || "").trim();
+  const hasLightweightPreview = Boolean(rawPreviewUrl && rawPreviewUrl !== rawDownloadUrl);
   const error = String(statusDoc.error || "");
 
   return new Response(
@@ -23365,6 +23533,8 @@ async function handleEditorialCloudStatus(jobId, _request, env) {
       downloadUrl: `/api/editorial-cloud/download/${jobId}`,
       filename,
       sizeMb,
+      previewSizeMb,
+      hasLightweightPreview,
       error,
     }),
     {
@@ -23537,9 +23707,686 @@ async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
     return jsonResponse({ ok: false, error: "job_not_completed" }, 409, 0);
   }
 
+  const wantPreview = reqUrl.searchParams.get("preview") === "1";
+  const rawPreviewUrl = String(
+    statusDoc.preview_url || statusDoc.previewUrl || "",
+  ).trim();
   const rawDownloadUrl = String(
     statusDoc.download_url || statusDoc.downloadUrl || "",
   ).trim();
+
+  const parseAllowedHfUrl = (candidate) => {
+    if (!candidate) return null;
+    try {
+      const parsed = new URL(candidate);
+      if (
+        parsed.protocol === "https:" &&
+        EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE.test(parsed.hostname)
+      ) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  let targetUrl = null;
+  let streamingPreview = false;
+  if (wantPreview && rawPreviewUrl) {
+    const validPreview = parseAllowedHfUrl(rawPreviewUrl);
+    if (validPreview) {
+      targetUrl = validPreview;
+      streamingPreview = true;
+    }
+  }
+
+  if (!targetUrl) {
+    if (!rawDownloadUrl) {
+      return jsonResponse({ ok: false, error: "download_url_missing" }, 404, 0);
+    }
+    let parsedDownload;
+    try {
+      parsedDownload = new URL(rawDownloadUrl);
+    } catch {
+      return jsonResponse({ ok: false, error: "invalid_download_url" }, 400, 0);
+    }
+    if (
+      parsedDownload.protocol !== "https:" ||
+      !EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE.test(parsedDownload.hostname)
+    ) {
+      return jsonResponse({ ok: false, error: "invalid_download_origin" }, 403, 0);
+    }
+    targetUrl = parsedDownload;
+  }
+
+  const upstreamHeaders = {
+    Authorization: `Bearer ${hfToken}`,
+    "User-Agent": WIKI_UA,
+  };
+  const rangeHeader = request.headers.get("Range");
+  if (rangeHeader) {
+    upstreamHeaders["Range"] = rangeHeader;
+  }
+
+  try {
+    const upstreamRes = await fetchWithTimeout(
+      targetUrl.toString(),
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: upstreamHeaders,
+        redirect: "follow",
+      },
+      30000,
+    );
+
+    if (!upstreamRes.ok && upstreamRes.status !== 206) {
+      try {
+        await upstreamRes.body?.cancel();
+      } catch {}
+      return jsonResponse(
+        { ok: false, error: "upstream_download_failed", status: upstreamRes.status },
+        502,
+        0,
+      );
+    }
+
+    const fallbackName = `NL_Editorial_${jobId}.mp4`;
+    const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+    const isInline = wantPreview || streamingPreview || reqUrl.searchParams.get("inline") === "1";
+
+    const headers = {
+      ...CORS,
+      "Content-Type": "video/mp4",
+      "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename="${filename}"`,
+      "Accept-Ranges": upstreamRes.headers.get("Accept-Ranges") || "bytes",
+      "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    };
+    const contentLen = upstreamRes.headers.get("Content-Length");
+    if (contentLen) headers["Content-Length"] = contentLen;
+    const contentRange = upstreamRes.headers.get("Content-Range");
+    if (contentRange) headers["Content-Range"] = contentRange;
+
+    return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+      status: upstreamRes.status,
+      headers,
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "download_proxy_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+/* ============================================================================
+ * UNIVERSAL CONVERTER CLOUD ENGINE (/api/converter-cloud/*)
+ * & ADMIN SMART PRE-WARM STANDBY RUNNER (/api/cloud-runner/warm*)
+ * ============================================================================ */
+
+const CONVERTER_CLOUD_DEFAULT_WORKFLOW = "universal-cloud-converter.yml";
+const WARM_STANDBY_DEFAULT_WORKFLOW = "cloud-runner-warm-standby.yml";
+const CONVERTER_CLOUD_MAX_ASSET_BYTES = 250 * 1024 * 1024;
+
+function getConverterCloudWorkflowFile(env) {
+  const raw =
+    env && typeof env.CONVERTER_CLOUD_WORKFLOW_FILE === "string"
+      ? env.CONVERTER_CLOUD_WORKFLOW_FILE.trim()
+      : "";
+  return EDITORIAL_CLOUD_WORKFLOW_RE.test(raw) ? raw : CONVERTER_CLOUD_DEFAULT_WORKFLOW;
+}
+
+function getWarmStandbyWorkflowFile(env) {
+  const raw =
+    env && typeof env.CLOUD_WARM_WORKFLOW_FILE === "string"
+      ? env.CLOUD_WARM_WORKFLOW_FILE.trim()
+      : "";
+  return EDITORIAL_CLOUD_WORKFLOW_RE.test(raw) ? raw : WARM_STANDBY_DEFAULT_WORKFLOW;
+}
+
+async function readHfDatasetJsonDoc(repoPath, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken || !repoPath || repoPath.includes("..")) return null;
+  const repo = getEditorialCloudHfRepo(env);
+  const url = `https://huggingface.co/datasets/${repo}/resolve/main/${repoPath}?t=${Date.now()}`;
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          Accept: "application/json",
+          "Cache-Control": "no-cache, no-store",
+          "User-Agent": WIKI_UA,
+        },
+        redirect: "follow",
+        cf: { cacheTtl: 0, cacheEverything: false },
+      },
+      9000,
+    );
+    if (!res.ok) {
+      try {
+        await res.body?.cancel();
+      } catch {}
+      return null;
+    }
+    const text = await res.text();
+    if (!text) return null;
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function cancelGithubWorkflowRunWithFallback(ghRepo, ghWorkflow, knownRunId, githubToken) {
+  const ghHeaders = {
+    Authorization: `Bearer ${githubToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "NL-Studio-Worker",
+  };
+  let runId = /^\d{1,20}$/.test(String(knownRunId || "").trim())
+    ? String(knownRunId).trim()
+    : "";
+
+  if (!runId) {
+    try {
+      const runsUrl = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/runs?event=workflow_dispatch&per_page=5`;
+      const runsRes = await fetchWithTimeout(runsUrl, { method: "GET", headers: ghHeaders }, 9000);
+      if (runsRes.ok) {
+        const runsJson = await runsRes.json().catch(() => null);
+        const runsList = Array.isArray(runsJson?.workflow_runs) ? runsJson.workflow_runs : [];
+        const activeRun = runsList.find(
+          (r) => r && (r.status === "queued" || r.status === "in_progress"),
+        );
+        if (activeRun && activeRun.id !== undefined && /^\d{1,20}$/.test(String(activeRun.id))) {
+          runId = String(activeRun.id);
+        }
+      } else {
+        try {
+          await runsRes.body?.cancel();
+        } catch {}
+      }
+    } catch {
+      // fallback lookup failed; continue gracefully
+    }
+  }
+
+  if (runId) {
+    try {
+      const cancelUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/cancel`;
+      const cancelRes = await fetchWithTimeout(
+        cancelUrl,
+        { method: "POST", headers: ghHeaders },
+        10000,
+      );
+      const cancelStatus = cancelRes.status;
+      const cancelOk = cancelRes.ok;
+      try {
+        await cancelRes.body?.cancel();
+      } catch {}
+
+      if (cancelStatus === 409 || !cancelOk) {
+        const forceUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/force-cancel`;
+        const forceRes = await fetchWithTimeout(
+          forceUrl,
+          { method: "POST", headers: ghHeaders },
+          10000,
+        ).catch(() => null);
+        try {
+          await forceRes?.body?.cancel();
+        } catch {}
+      }
+    } catch {
+      const forceUrl = `https://api.github.com/repos/${ghRepo}/actions/runs/${runId}/force-cancel`;
+      const forceRes = await fetchWithTimeout(
+        forceUrl,
+        { method: "POST", headers: ghHeaders },
+        10000,
+      ).catch(() => null);
+      try {
+        await forceRes?.body?.cancel();
+      } catch {}
+    }
+  }
+
+  return runId || null;
+}
+
+async function tryWarmSlotHandoff(warmId, assignment, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(warmId)) return false;
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) return false;
+  const slot = await readHfDatasetJsonDoc(`cloud-renders/warm/${warmId}/slot.json`, env);
+  if (!slot) return false;
+  const slotState = String(slot.state || "").trim().toLowerCase();
+  if (slotState !== "ready") return false;
+  const expiresAtMs = slot.expires_at ? Date.parse(String(slot.expires_at)) : 0;
+  if (expiresAtMs && Number.isFinite(expiresAtMs) && Date.now() >= expiresAtMs) {
+    return false;
+  }
+
+  const repo = getEditorialCloudHfRepo(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+  const updatedSlot = {
+    ...slot,
+    state: "busy",
+    assigned_job_id: assignment.job_id,
+    assigned_kind: assignment.kind,
+    updated_at: new Date().toISOString(),
+  };
+
+  const commitRes = await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/warm/${warmId}/assigned_job.json`,
+        bytes: enc.encode(JSON.stringify(assignment)),
+        isBinary: false,
+      },
+      {
+        path: `cloud-renders/warm/${warmId}/slot.json`,
+        bytes: enc.encode(JSON.stringify(updatedSlot)),
+        isBinary: false,
+      },
+    ],
+    `Warm runner handoff ${warmId} -> ${assignment.job_id}`,
+    writeEnv,
+    repo,
+  ).catch(() => null);
+
+  return Boolean(commitRes && commitRes.ok !== false);
+}
+
+async function handleConverterCloudUploadAsset(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_form_data" }, 400, 0);
+  }
+
+  const jobId = String(form.get("jobId") || "").trim();
+  const filePart = form.get("file");
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!filePart || typeof filePart !== "object" || typeof filePart.arrayBuffer !== "function") {
+    return jsonResponse({ ok: false, error: "missing_file" }, 400, 0);
+  }
+  if (typeof filePart.size === "number" && filePart.size > CONVERTER_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: CONVERTER_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const buf = await filePart.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.byteLength === 0) {
+    return jsonResponse({ ok: false, error: "empty_file" }, 400, 0);
+  }
+  if (bytes.byteLength > CONVERTER_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: CONVERTER_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const safeFilename = sanitizeEditorialCloudFilename(filePart.name, "input.bin");
+  const repo = getEditorialCloudHfRepo(env);
+  const repoPath = `cloud-renders/converter/${jobId}/inputs/${safeFilename}`;
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+
+  const commitRes = await commitFilesToHfArchive(
+    [{ path: repoPath, bytes, isBinary: true }],
+    `Converter cloud input ${jobId}`,
+    writeEnv,
+    repo,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "asset_upload_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      url: `https://huggingface.co/datasets/${repo}/resolve/main/${repoPath}`,
+      filename: safeFilename,
+      sizeBytes: bytes.byteLength,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleConverterCloudDispatch(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_converter_not_configured" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const jobId = String(body?.jobId || "").trim();
+  const rawPayload = body?.payload;
+  const rawWarmId = String(body?.warmId || "").trim();
+  const warmId = EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(rawWarmId) ? rawWarmId : "";
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const repo = getEditorialCloudHfRepo(env);
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getConverterCloudWorkflowFile(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+
+  const jobPayload = { ...rawPayload, job_id: jobId };
+  const initialStatus = {
+    job_id: jobId,
+    state: "queued",
+    progress: 5,
+    stage: "في انتظار المعالج السحابي...",
+    updated_at: new Date().toISOString(),
+  };
+
+  const commitRes = await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/converter/${jobId}/job.json`,
+        bytes: enc.encode(JSON.stringify(jobPayload)),
+        isBinary: false,
+      },
+      {
+        path: `cloud-renders/converter/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(initialStatus)),
+        isBinary: false,
+      },
+    ],
+    `Converter cloud dispatch ${jobId}`,
+    writeEnv,
+    repo,
+  );
+
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "job_commit_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  const jobUrl = `https://huggingface.co/datasets/${repo}/resolve/main/cloud-renders/converter/${jobId}/job.json`;
+
+  if (warmId) {
+    const handedOff = await tryWarmSlotHandoff(
+      warmId,
+      {
+        kind: "converter",
+        job_id: jobId,
+        job_url: jobUrl,
+        assigned_at: new Date().toISOString(),
+      },
+      env,
+    );
+    if (handedOff) {
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "warm", warmId }, 200, 0);
+    }
+  }
+
+  const dispatchEndpoint = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/dispatches`;
+  try {
+    const ghRes = await fetchWithTimeout(
+      dispatchEndpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${githubToken}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+          "User-Agent": "NL-Studio-Worker",
+        },
+        body: JSON.stringify({
+          ref: "main",
+          inputs: {
+            job_id: jobId,
+            job_url: jobUrl,
+          },
+        }),
+      },
+      12000,
+    );
+
+    if (ghRes.status === 204 || ghRes.ok) {
+      try {
+        await ghRes.body?.cancel();
+      } catch {}
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "cold" }, 200, 0);
+    }
+
+    const errText = await ghRes.text().catch(() => "");
+    return jsonResponse(
+      {
+        ok: false,
+        error: "cloud_dispatch_failed",
+        status: ghRes.status,
+        detail: errText.slice(0, 300),
+      },
+      502,
+      0,
+    );
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "cloud_dispatch_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleConverterCloudStatus(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/converter/${jobId}/status.json`, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+
+  const rawState = String(statusDoc.state || "queued").trim().toLowerCase();
+  const state =
+    rawState === "queued"
+      ? "queued"
+      : rawState === "completed"
+        ? "completed"
+        : rawState === "cancelled" || rawState === "canceled"
+          ? "cancelled"
+          : rawState === "failed" || rawState === "error"
+            ? "failed"
+            : "processing";
+
+  const progress = Math.max(
+    0,
+    Math.min(100, Number(statusDoc.progress ?? (state === "completed" ? 100 : 0)) || 0),
+  );
+  const stage = String(statusDoc.stage || "");
+  const fps = Number.isFinite(Number(statusDoc.current_fps ?? statusDoc.fps))
+    ? Math.max(0, Math.round(Number(statusDoc.current_fps ?? statusDoc.fps) * 10) / 10)
+    : null;
+  const speedX = Number.isFinite(Number(statusDoc.speed_x ?? statusDoc.speedX))
+    ? Math.max(0, Math.round(Number(statusDoc.speed_x ?? statusDoc.speedX) * 100) / 100)
+    : null;
+  const frame = Number.isFinite(Number(statusDoc.frame))
+    ? Math.max(0, Math.floor(Number(statusDoc.frame)))
+    : null;
+  const totalFrames = Number.isFinite(Number(statusDoc.total_frames ?? statusDoc.totalFrames))
+    ? Math.max(0, Math.floor(Number(statusDoc.total_frames ?? statusDoc.totalFrames)))
+    : null;
+  const rawRunId = statusDoc.github_run_id ?? statusDoc.githubRunId;
+  const githubRunId =
+    rawRunId !== undefined && rawRunId !== null && String(rawRunId).trim()
+      ? String(rawRunId).trim()
+      : null;
+
+  const fallbackName = `NL_Converted_${jobId}.bin`;
+  const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+  const mimeType = String(statusDoc.mime_type || statusDoc.mimeType || "application/octet-stream");
+  const sizeMb = Number(statusDoc.size_mb ?? statusDoc.sizeMb ?? 0) || 0;
+  const error = String(statusDoc.error || "");
+  const updatedAt = statusDoc.updated_at ? String(statusDoc.updated_at) : null;
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state,
+      progress,
+      stage,
+      fps,
+      speedX,
+      frame,
+      totalFrames,
+      githubRunId,
+      updatedAt,
+      downloadUrl: `/api/converter-cloud/download/${jobId}`,
+      filename,
+      mimeType,
+      sizeMb,
+      error,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleConverterCloudCancel(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_converter_not_configured" }, 503, 0);
+  }
+
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getConverterCloudWorkflowFile(env);
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/converter/${jobId}/status.json`, env);
+  const knownRunId = statusDoc?.github_run_id ?? statusDoc?.githubRunId ?? "";
+  const cancelledRunId = await cancelGithubWorkflowRunWithFallback(
+    ghRepo,
+    ghWorkflow,
+    knownRunId,
+    githubToken,
+  );
+
+  const repo = getEditorialCloudHfRepo(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+  const cancelledDoc = {
+    job_id: jobId,
+    state: "cancelled",
+    progress: 0,
+    stage: "تم إلغاء التحويل السحابي بواسطة المستخدم",
+    github_run_id: cancelledRunId || "",
+    updated_at: new Date().toISOString(),
+  };
+
+  await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/converter/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(cancelledDoc)),
+        isBinary: false,
+      },
+    ],
+    `Converter cloud cancel ${jobId}`,
+    writeEnv,
+    repo,
+  ).catch(() => null);
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state: "cancelled",
+      cancelledRunId,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleConverterCloudDownload(jobId, request, reqUrl, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/converter/${jobId}/status.json`, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+  if (String(statusDoc.state || "").trim().toLowerCase() !== "completed") {
+    return jsonResponse({ ok: false, error: "job_not_completed" }, 409, 0);
+  }
+
+  const rawDownloadUrl = String(statusDoc.download_url || statusDoc.downloadUrl || "").trim();
   if (!rawDownloadUrl) {
     return jsonResponse({ ok: false, error: "download_url_missing" }, 404, 0);
   }
@@ -23576,7 +24423,6 @@ async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
       },
       30000,
     );
-
     if (!upstreamRes.ok && upstreamRes.status !== 206) {
       try {
         await upstreamRes.body?.cancel();
@@ -23588,13 +24434,17 @@ async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
       );
     }
 
-    const fallbackName = `NL_Editorial_${jobId}.mp4`;
+    const fallbackName = `NL_Converted_${jobId}.bin`;
     const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
     const isInline = reqUrl.searchParams.get("inline") === "1";
+    const mimeType =
+      String(statusDoc.mime_type || statusDoc.mimeType || "").trim() ||
+      upstreamRes.headers.get("Content-Type") ||
+      "application/octet-stream";
 
     const headers = {
       ...CORS,
-      "Content-Type": "video/mp4",
+      "Content-Type": mimeType,
       "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename="${filename}"`,
       "Accept-Ranges": upstreamRes.headers.get("Accept-Ranges") || "bytes",
       "Cache-Control": "private, max-age=3600",
@@ -23621,6 +24471,264 @@ async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
     );
   }
 }
+
+async function handleCloudRunnerWarmStart(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_warm_not_configured" }, 503, 0);
+  }
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    body = {};
+  }
+
+  const rawWarmId = String(body?.warmId || "").trim();
+  const randomSuffix = Math.random().toString(36).slice(2, 8);
+  const warmId = EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(rawWarmId)
+    ? rawWarmId
+    : `warm_${Date.now().toString(36)}_${randomSuffix}`;
+  const ttlSeconds = Math.max(120, Math.min(900, Math.floor(Number(body?.ttlSeconds) || 600)));
+
+  const nowMs = Date.now();
+  const createdAt = new Date(nowMs).toISOString();
+  const expiresAt = new Date(nowMs + ttlSeconds * 1000).toISOString();
+
+  const repo = getEditorialCloudHfRepo(env);
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getWarmStandbyWorkflowFile(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+
+  const slotDoc = {
+    warm_id: warmId,
+    state: "warming",
+    stage: "جاري تشغيل وتدفئة السيرفر السحابي...",
+    ttl_seconds: ttlSeconds,
+    created_at: createdAt,
+    expires_at: expiresAt,
+    updated_at: createdAt,
+  };
+
+  const commitRes = await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/warm/${warmId}/slot.json`,
+        bytes: enc.encode(JSON.stringify(slotDoc)),
+        isBinary: false,
+      },
+    ],
+    `Cloud warm standby start ${warmId}`,
+    writeEnv,
+    repo,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "warm_slot_commit_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  const dispatchEndpoint = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/dispatches`;
+  try {
+    const ghRes = await fetchWithTimeout(
+      dispatchEndpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${githubToken}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+          "User-Agent": "NL-Studio-Worker",
+        },
+        body: JSON.stringify({
+          ref: "main",
+          inputs: {
+            warm_id: warmId,
+            ttl_seconds: String(ttlSeconds),
+          },
+        }),
+      },
+      12000,
+    );
+
+    if (ghRes.status === 204 || ghRes.ok) {
+      try {
+        await ghRes.body?.cancel();
+      } catch {}
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          warmId,
+          state: "warming",
+          stage: slotDoc.stage,
+          ttlSeconds,
+          expiresAt,
+          remainingSeconds: ttlSeconds,
+        }),
+        {
+          status: 200,
+          headers: {
+            ...CORS,
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            Pragma: "no-cache",
+          },
+        },
+      );
+    }
+
+    const errText = await ghRes.text().catch(() => "");
+    return jsonResponse(
+      {
+        ok: false,
+        error: "warm_dispatch_failed",
+        status: ghRes.status,
+        detail: errText.slice(0, 300),
+      },
+      502,
+      0,
+    );
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "warm_dispatch_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleCloudRunnerWarmStatus(warmId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(warmId)) {
+    return jsonResponse({ ok: false, error: "invalid_warm_id" }, 400, 0);
+  }
+  const slot = await readHfDatasetJsonDoc(`cloud-renders/warm/${warmId}/slot.json`, env);
+  if (!slot) {
+    return jsonResponse({ ok: false, error: "warm_slot_not_found" }, 404, 0);
+  }
+
+  let state = String(slot.state || "warming").trim().toLowerCase();
+  const expiresAt = slot.expires_at ? String(slot.expires_at) : null;
+  const expiresAtMs = expiresAt ? Date.parse(expiresAt) : 0;
+  const remainingSeconds =
+    expiresAtMs && Number.isFinite(expiresAtMs)
+      ? Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000))
+      : 0;
+
+  if (
+    (state === "warming" || state === "ready") &&
+    expiresAtMs &&
+    Number.isFinite(expiresAtMs) &&
+    Date.now() >= expiresAtMs
+  ) {
+    state = "expired";
+  }
+
+  const allowedStates = new Set(["warming", "ready", "busy", "stopped", "expired", "failed"]);
+  if (!allowedStates.has(state)) {
+    state = "warming";
+  }
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      warmId,
+      state,
+      stage: String(slot.stage || ""),
+      expiresAt,
+      remainingSeconds,
+      githubRunId: slot.github_run_id ? String(slot.github_run_id) : null,
+      assignedJobId: slot.assigned_job_id ? String(slot.assigned_job_id) : null,
+      updatedAt: slot.updated_at ? String(slot.updated_at) : null,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleCloudRunnerWarmStop(warmId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(warmId)) {
+    return jsonResponse({ ok: false, error: "invalid_warm_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_warm_not_configured" }, 503, 0);
+  }
+
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getWarmStandbyWorkflowFile(env);
+  const slot = await readHfDatasetJsonDoc(`cloud-renders/warm/${warmId}/slot.json`, env);
+  const knownRunId = slot?.github_run_id ?? "";
+  const cancelledRunId = await cancelGithubWorkflowRunWithFallback(
+    ghRepo,
+    ghWorkflow,
+    knownRunId,
+    githubToken,
+  );
+
+  const repo = getEditorialCloudHfRepo(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+  const stoppedSlot = {
+    ...(slot && typeof slot === "object" ? slot : {}),
+    warm_id: warmId,
+    state: "stopped",
+    stage: "تم إيقاف وضع الاستعداد",
+    github_run_id: cancelledRunId || "",
+    updated_at: new Date().toISOString(),
+  };
+
+  await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/warm/${warmId}/slot.json`,
+        bytes: enc.encode(JSON.stringify(stoppedSlot)),
+        isBinary: false,
+      },
+    ],
+    `Cloud warm standby stop ${warmId}`,
+    writeEnv,
+    repo,
+  ).catch(() => null);
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      warmId,
+      state: "stopped",
+      cancelledRunId,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
 
 
 

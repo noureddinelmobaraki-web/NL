@@ -619,6 +619,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
         hardwareProfile={hardwareProfile}
         liveFps={liveFps}
         profiles={profiles}
+        isAdminUser={isAdminUser}
         onSaveProfile={saveProfile}
         onLoadProfile={loadProfile}
         onDeleteProfile={deleteProfile}

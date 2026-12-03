@@ -22,7 +22,10 @@ import { recordUniversalVaultItem } from '../../universalVault/universalVaultCli
 
 const CLOUD_JOB_STORAGE_KEY = 'nl_editorial_cloud_job_v1';
 const CLOUD_POLL_INTERVAL_MS = 6000;
-const CLOUD_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const CLOUD_RETRY_BACKOFF_MS = [6000, 10000, 15000, 20000] as const;
+const CLOUD_NOT_FOUND_GRACE_MS = 180_000;
+const CLOUD_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const CLOUD_SAFE_JOB_ID_RE = /^[a-zA-Z0-9_-]{4,80}$/;
 
 export type CloudRenderPhase =
   | 'idle'
@@ -45,11 +48,14 @@ export interface CloudRenderJobState {
   slices: number | null;
   githubRunId: string | null;
   isCancelling: boolean;
+  isReconnecting: boolean;
   elapsedSec: number;
   downloadUrl: string | null;
   previewUrl: string | null;
   filename: string | null;
   sizeMb: number;
+  previewSizeMb: number;
+  hasLightweightPreview: boolean;
   error: string | null;
   adminDiagnostic: string | null;
   trialMode: boolean;
@@ -76,6 +82,7 @@ interface StoredCloudJobRef {
   startedAt: number;
   trialMode: boolean;
   songTitle?: string;
+  completed?: boolean;
 }
 
 const INITIAL_CLOUD_JOB: CloudRenderJobState = {
@@ -90,11 +97,14 @@ const INITIAL_CLOUD_JOB: CloudRenderJobState = {
   slices: null,
   githubRunId: null,
   isCancelling: false,
+  isReconnecting: false,
   elapsedSec: 0,
   downloadUrl: null,
   previewUrl: null,
   filename: null,
   sizeMb: 0,
+  previewSizeMb: 0,
+  hasLightweightPreview: false,
   error: null,
   adminDiagnostic: null,
   trialMode: false,
@@ -143,7 +153,15 @@ function readStoredCloudJob(): StoredCloudJobRef | null {
     const raw = localStorage.getItem(CLOUD_JOB_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredCloudJobRef>;
-    if (!parsed?.jobId || typeof parsed.startedAt !== 'number') return null;
+    if (
+      !parsed?.jobId ||
+      typeof parsed.jobId !== 'string' ||
+      !CLOUD_SAFE_JOB_ID_RE.test(parsed.jobId) ||
+      typeof parsed.startedAt !== 'number' ||
+      !Number.isFinite(parsed.startedAt)
+    ) {
+      return null;
+    }
     if (Date.now() - parsed.startedAt > CLOUD_MAX_AGE_MS) {
       localStorage.removeItem(CLOUD_JOB_STORAGE_KEY);
       return null;
@@ -152,7 +170,8 @@ function readStoredCloudJob(): StoredCloudJobRef | null {
       jobId: parsed.jobId,
       startedAt: parsed.startedAt,
       trialMode: Boolean(parsed.trialMode),
-      songTitle: parsed.songTitle,
+      songTitle: typeof parsed.songTitle === 'string' ? parsed.songTitle : undefined,
+      completed: Boolean(parsed.completed),
     };
   } catch {
     return null;
@@ -190,6 +209,7 @@ export function useRenderController() {
   const pollTimerRef = useRef<number | null>(null);
   const elapsedTimerRef = useRef<number | null>(null);
   const pollAbortRef = useRef<AbortController | null>(null);
+  const pollListenersCleanupRef = useRef<(() => void) | null>(null);
   const activeRunEpochRef = useRef<number>(0);
   const activeCloudJobIdRef = useRef<string | null>(null);
 
@@ -214,6 +234,10 @@ export function useRenderController() {
       pollAbortRef.current.abort();
       pollAbortRef.current = null;
     }
+    if (pollListenersCleanupRef.current) {
+      pollListenersCleanupRef.current();
+      pollListenersCleanupRef.current = null;
+    }
   }, []);
 
   const beginPollingJob = useCallback(
@@ -225,9 +249,28 @@ export function useRenderController() {
       songTitle?: string;
       user?: StartCloudRenderParams['user'];
       isAdminUser?: boolean;
+      restoredCompleted?: boolean;
     }) => {
       stopCloudTimers();
       let consecutiveErrors = 0;
+      let isPollInFlight = false;
+
+      const isTabHidden = (): boolean =>
+        typeof document !== 'undefined' && document.hidden === true;
+
+      const scheduleNextPoll = (delayMs: number) => {
+        if (activeRunEpochRef.current !== meta.epoch) return;
+        if (pollTimerRef.current !== null) {
+          window.clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+        // Pause active timeout polling while tab is backgrounded so suspended OS sockets never accumulate fake errors
+        if (isTabHidden()) return;
+        pollTimerRef.current = window.setTimeout(() => {
+          pollTimerRef.current = null;
+          void pollOnce();
+        }, delayMs);
+      };
 
       elapsedTimerRef.current = window.setInterval(() => {
         if (activeRunEpochRef.current !== meta.epoch) return;
@@ -237,11 +280,15 @@ export function useRenderController() {
 
       const pollOnce = async () => {
         if (activeRunEpochRef.current !== meta.epoch) return;
+        if (isTabHidden() || isPollInFlight) return;
+        isPollInFlight = true;
+
         const ac = new AbortController();
         pollAbortRef.current = ac;
 
         try {
           const remote = await fetchEditorialCloudStatus(meta.jobId, ac.signal);
+          isPollInFlight = false;
           if (activeRunEpochRef.current !== meta.epoch) return;
           consecutiveErrors = 0;
 
@@ -250,7 +297,14 @@ export function useRenderController() {
 
           if (remote.state === 'completed') {
             stopCloudTimers();
-            persistStoredCloudJob(null);
+            // Keep completed result persisted in localStorage (24h) until user dismisses or starts a new render
+            persistStoredCloudJob({
+              jobId: meta.jobId,
+              startedAt: meta.startedAt,
+              trialMode: meta.trialMode,
+              songTitle: meta.songTitle,
+              completed: true,
+            });
             activeCloudJobIdRef.current = null;
             setCloudJob((prev) => ({
               ...prev,
@@ -264,29 +318,34 @@ export function useRenderController() {
               slices: remote.slices ?? prev.slices,
               githubRunId: safeRunId ?? prev.githubRunId,
               isCancelling: false,
+              isReconnecting: false,
               downloadUrl: remote.downloadUrl,
               previewUrl: remote.previewUrl,
               filename: remote.filename,
               sizeMb: remote.sizeMb,
+              previewSizeMb: remote.previewSizeMb,
+              hasLightweightPreview: remote.hasLightweightPreview,
               error: null,
               adminDiagnostic: null,
             }));
-            appendLog('success', 'اكتملت المعالجة السحابية وأصبح الفيديو جاهزاً للمعاينة والتنزيل.');
-            void recordUniversalVaultItem({
-              user: meta.user,
-              id: meta.jobId,
-              category: 'tools',
-              tool: 'sub',
-              title: meta.songTitle || (meta.trialMode ? 'معاينة سحابية (30ث)' : 'رندرة استوديو سحابية'),
-              summary: `${remote.filename} · ${remote.sizeMb ? `${remote.sizeMb.toFixed(1)} MB` : 'MP4'}`,
-              payload: {
-                cloudJobId: meta.jobId,
-                trialMode: meta.trialMode,
-                filename: remote.filename,
-                sizeMb: remote.sizeMb,
-                downloadUrl: remote.downloadUrl,
-              },
-            });
+            if (!meta.restoredCompleted) {
+              appendLog('success', 'اكتملت المعالجة السحابية وأصبح الفيديو جاهزاً للمعاينة والتنزيل.');
+              void recordUniversalVaultItem({
+                user: meta.user,
+                id: meta.jobId,
+                category: 'tools',
+                tool: 'sub',
+                title: meta.songTitle || (meta.trialMode ? 'معاينة سحابية (30ث)' : 'رندرة استوديو سحابية'),
+                summary: `${remote.filename} · ${remote.sizeMb ? `${remote.sizeMb.toFixed(1)} MB` : 'MP4'}`,
+                payload: {
+                  cloudJobId: meta.jobId,
+                  trialMode: meta.trialMode,
+                  filename: remote.filename,
+                  sizeMb: remote.sizeMb,
+                  downloadUrl: remote.downloadUrl,
+                },
+              });
+            }
             return;
           }
 
@@ -302,6 +361,7 @@ export function useRenderController() {
               liveStageDetail: safeLiveStage,
               githubRunId: safeRunId ?? prev.githubRunId,
               isCancelling: false,
+              isReconnecting: false,
               error: null,
               adminDiagnostic: null,
             }));
@@ -325,6 +385,7 @@ export function useRenderController() {
               slices: remote.slices ?? prev.slices,
               githubRunId: safeRunId ?? prev.githubRunId,
               isCancelling: false,
+              isReconnecting: false,
               error: 'تعذّر إتمام الرندرة السحابية. يمكنك تعديل الإعدادات أو المحاولة مجدداً.',
               adminDiagnostic: meta.isAdminUser ? remote.error || 'Remote job marked failed' : null,
             }));
@@ -344,34 +405,31 @@ export function useRenderController() {
             currentFps: remote.currentFps ?? prev.currentFps,
             slices: remote.slices ?? prev.slices,
             githubRunId: safeRunId ?? prev.githubRunId,
+            isReconnecting: false,
           }));
 
-          pollTimerRef.current = window.setTimeout(() => {
-            void pollOnce();
-          }, CLOUD_POLL_INTERVAL_MS);
+          scheduleNextPoll(CLOUD_POLL_INTERVAL_MS);
         } catch (err) {
+          isPollInFlight = false;
           if (ac.signal.aborted || activeRunEpochRef.current !== meta.epoch) return;
-          consecutiveErrors += 1;
-          const isNotFound = err instanceof CloudRenderClientError && err.statusCode === 404;
 
-          if (consecutiveErrors >= 5 || (isNotFound && consecutiveErrors >= 3)) {
+          const isNotFound = err instanceof CloudRenderClientError && err.statusCode === 404;
+          const pastNotFoundGrace = Date.now() - meta.startedAt > CLOUD_NOT_FOUND_GRACE_MS;
+
+          // Only fail and clear localStorage on explicit 404 after the 180s grace period.
+          // Never fail or clear localStorage on transient network/offline/background-tab errors!
+          if (isNotFound && pastNotFoundGrace) {
             stopCloudTimers();
             persistStoredCloudJob(null);
-            const userMsg =
-              err instanceof CloudRenderClientError
-                ? err.userMessage
-                : 'تعذّر متابعة المعالجة السحابية. يرجى المحاولة لاحقاً.';
-            const diag =
-              err instanceof CloudRenderClientError
-                ? err.adminDiagnostic
-                : err instanceof Error
-                  ? err.message
-                  : String(err);
+            activeCloudJobIdRef.current = null;
+            const userMsg = err.userMessage;
+            const diag = err.adminDiagnostic;
 
             setCloudJob((prev) => ({
               ...prev,
               state: 'failed',
               stageLabel: getCloudStageArabicLabel('failed', prev.progress),
+              isReconnecting: false,
               error: userMsg,
               adminDiagnostic: meta.isAdminUser ? diag : null,
             }));
@@ -379,32 +437,72 @@ export function useRenderController() {
             return;
           }
 
-          pollTimerRef.current = window.setTimeout(() => {
-            void pollOnce();
-          }, CLOUD_POLL_INTERVAL_MS);
+          consecutiveErrors += 1;
+          setCloudJob((prev) =>
+            prev.jobId === meta.jobId &&
+            (prev.state === 'queued' || prev.state === 'rendering' || prev.state === 'uploading')
+              ? { ...prev, isReconnecting: true }
+              : prev,
+          );
+
+          const backoffIdx = Math.min(consecutiveErrors - 1, CLOUD_RETRY_BACKOFF_MS.length - 1);
+          scheduleNextPoll(CLOUD_RETRY_BACKOFF_MS[backoffIdx]);
         }
       };
 
-      pollTimerRef.current = window.setTimeout(() => {
+      // Instant re-sync when returning to the tab, focusing the window, or regaining network connectivity
+      const handleWakeOrVisibility = () => {
+        if (activeRunEpochRef.current !== meta.epoch) return;
+        if (isTabHidden()) {
+          if (pollTimerRef.current !== null) {
+            window.clearTimeout(pollTimerRef.current);
+            pollTimerRef.current = null;
+          }
+          return;
+        }
+        consecutiveErrors = 0;
+        if (pollTimerRef.current !== null) {
+          window.clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
         void pollOnce();
-      }, 2500);
+      };
+
+      if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+        document.addEventListener('visibilitychange', handleWakeOrVisibility);
+        window.addEventListener('focus', handleWakeOrVisibility);
+        window.addEventListener('online', handleWakeOrVisibility);
+        pollListenersCleanupRef.current = () => {
+          document.removeEventListener('visibilitychange', handleWakeOrVisibility);
+          window.removeEventListener('focus', handleWakeOrVisibility);
+          window.removeEventListener('online', handleWakeOrVisibility);
+        };
+      }
+
+      if (meta.restoredCompleted) {
+        void pollOnce();
+      } else {
+        scheduleNextPoll(2500);
+      }
     },
     [appendLog, stopCloudTimers],
   );
 
-  // Resume active cloud render job across page reloads
+  // Resume active or recently completed (24h) cloud render job across page reloads
   useEffect(() => {
     const stored = readStoredCloudJob();
     if (!stored) return;
     const epoch = ++activeRunEpochRef.current;
-    activeCloudJobIdRef.current = stored.jobId;
+    activeCloudJobIdRef.current = stored.completed ? null : stored.jobId;
     const elapsedSec = Math.max(0, Math.floor((Date.now() - stored.startedAt) / 1000));
     setCloudJob({
       ...INITIAL_CLOUD_JOB,
       jobId: stored.jobId,
-      state: 'queued',
-      progress: 20,
-      stageLabel: getCloudStageArabicLabel('queued', 20),
+      state: stored.completed ? 'rendering' : 'queued',
+      progress: stored.completed ? 99 : 20,
+      stageLabel: stored.completed
+        ? 'جارٍ استعادة معاينة الفيديو الجاهز...'
+        : getCloudStageArabicLabel('queued', 20),
       slices: stored.trialMode ? 1 : 4,
       elapsedSec,
       trialMode: stored.trialMode,
@@ -415,6 +513,7 @@ export function useRenderController() {
       trialMode: stored.trialMode,
       epoch,
       songTitle: stored.songTitle,
+      restoredCompleted: stored.completed,
     });
 
     return () => {

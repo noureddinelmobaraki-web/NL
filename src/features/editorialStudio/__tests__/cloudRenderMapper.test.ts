@@ -193,7 +193,10 @@ describe('Editorial Studio Cloud Render Mapper & Contract', () => {
   it('generates safe job IDs, preview URLs, and clean Arabic stages', () => {
     const id = generateCloudJobId();
     expect(id).toMatch(/^[a-zA-Z0-9_-]{4,80}$/);
-    expect(buildCloudPreviewUrl('/api/editorial-cloud/download/ed_abc')).toContain('?inline=1');
+    expect(buildCloudPreviewUrl('/api/editorial-cloud/download/ed_abc')).toContain('?inline=1&preview=1');
+    expect(buildCloudPreviewUrl('/api/editorial-cloud/download/ed_abc?v=2')).toContain(
+      '&inline=1&preview=1',
+    );
     expect(getCloudStageArabicLabel('queued', 10)).toBe('تجهيز الملفات');
     expect(getCloudStageArabicLabel('rendering', 55)).toBe('رندرة الإطارات المتوازية');
     expect(getCloudStageArabicLabel('rendering', 90)).toBe('دمج الصوت عالي الجودة');
@@ -244,5 +247,34 @@ describe('Editorial Studio Cloud Render Mapper & Contract', () => {
     expect(workerSrc.includes('EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE')).toBe(true);
     expect(workerSrc.includes('no-store, no-cache, must-revalidate')).toBe(true);
     expect(workerSrc.includes('/actions/workflows/${ghWorkflow}/dispatches')).toBe(true);
+    expect(workerSrc.includes('previewSizeMb')).toBe(true);
+    expect(workerSrc.includes('hasLightweightPreview')).toBe(true);
+    expect(workerSrc.includes('reqUrl.searchParams.get("preview") === "1"')).toBe(true);
+    expect(workerSrc.includes('statusDoc.preview_url')).toBe(true);
+  });
+
+  it('enforces background-tab resilience, 24h completion persistence, and lightweight preview UI labels', () => {
+    const controllerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/editorialStudio/hooks/useRenderController.ts'),
+      'utf8',
+    );
+    expect(controllerSrc.includes('consecutiveErrors >= 5')).toBe(false);
+    expect(controllerSrc.includes('visibilitychange')).toBe(true);
+    expect(controllerSrc.includes("addEventListener('focus'")).toBe(true);
+    expect(controllerSrc.includes("addEventListener('online'")).toBe(true);
+    expect(controllerSrc.includes('document.hidden')).toBe(true);
+    expect(controllerSrc.includes('180_000')).toBe(true);
+    expect(controllerSrc.includes('24 * 60 * 60 * 1000')).toBe(true);
+    expect(controllerSrc.includes('completed: true')).toBe(true);
+    expect(controllerSrc.includes('isReconnecting: true')).toBe(true);
+
+    const cardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/editorialStudio/components/CloudRenderCard.tsx'),
+      'utf8',
+    );
+    expect(cardSrc.includes('preload="metadata"')).toBe(true);
+    expect(cardSrc.includes('معاينة فورية خفيفة للبث')).toBe(true);
+    expect(cardSrc.includes('تنزيل النسخة الأصلية (Master MP4')).toBe(true);
+    expect(cardSrc.includes('جارٍ إعادة الاتصال تلقائياً...')).toBe(true);
   });
 });

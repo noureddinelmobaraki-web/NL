@@ -3,25 +3,25 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Hybrid Browser Audio Converter:
- * Fast-path Web Audio API + OfflineAudioContext + `@breezystack/lamejs` for instant MP3/WAV
- * without waiting for WASM download, with automatic Single-Thread FFmpeg.wasm fallback
- * for FLAC, OGG, M4A, OPUS, AIFF, or `-14 LUFS` loudness normalization.
+ * Fast-path Web Audio API + OfflineAudioContext + `@breezystack/lamejs` strictly for
+ * lightweight (<= 20 MB), 1x-speed MP3/WAV conversions without DSP filters,
+ * routing all large files, pitch-preserving speed (`atempo`), gain, fade, loudness
+ * normalization (`-14 LUFS`), metadata stripping, and advanced codecs through
+ * FFmpeg.wasm with full WORKERFS streaming & telemetry.
  */
 
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { buildWavBlobFromPcm } from '../txtToAudio/ttsAudioUtils';
-import type {
-  AudioConversionOptions,
-  AudioTargetFormat,
-  ConverterStageUpdate,
-} from './converter.types';
 import {
-  buildAudioFfmpegArgs,
-  runFfmpegArgsOnFile,
-  type FfmpegFallbackAttempt,
-} from './ffmpegEngine';
+  type AudioConversionOptions,
+  type AudioTargetFormat,
+  type ConverterStageUpdate,
+  parseTimecodeToSec,
+} from './converter.types';
+import { convertAudioViaFfmpeg, getOutputExtForAudioTarget } from './ffmpegEngine';
 
 const MP3_FRAME_SAMPLES = 1152;
+const WEB_AUDIO_FAST_PATH_MAX_BYTES = 20 * 1024 * 1024;
 
 function floatToInt16(channelData: Float32Array): Int16Array {
   const out = new Int16Array(channelData.length);
@@ -86,6 +86,18 @@ function encodeAudioBufferToMp3Blob(buffer: AudioBuffer, kbps: number): Blob {
   return new Blob(parts, { type: 'audio/mpeg' });
 }
 
+export function canUseWebAudioFastPath(file: File, options: AudioConversionOptions): boolean {
+  if (file.size > WEB_AUDIO_FAST_PATH_MAX_BYTES) return false;
+  if (options.target !== 'mp3' && options.target !== 'wav') return false;
+  if (Math.abs((options.speed ?? 1) - 1) >= 0.01) return false;
+  if (options.normalizeLoudness) return false;
+  if (typeof options.volumeDb === 'number' && Math.abs(options.volumeDb) >= 0.5) return false;
+  if (typeof options.fadeInSec === 'number' && options.fadeInSec > 0) return false;
+  if (typeof options.fadeOutSec === 'number' && options.fadeOutSec > 0) return false;
+  if (options.stripMetadata) return false;
+  return true;
+}
+
 async function tryFastWebAudioConvert(
   file: File,
   options: AudioConversionOptions,
@@ -112,27 +124,28 @@ async function tryFastWebAudioConvert(
     await decodeCtx.close().catch(() => undefined);
   }
 
-  const startSecRaw = Number(options.trimStartSec);
-  const endSecRaw = Number(options.trimEndSec);
+  const parsedStart = parseTimecodeToSec(options.trimStartSec);
+  const parsedEnd = parseTimecodeToSec(options.trimEndSec);
   const startSec =
-    options.trimStartSec.trim() !== '' && Number.isFinite(startSecRaw) && startSecRaw > 0
-      ? Math.min(decoded.duration, startSecRaw)
-      : 0;
+    parsedStart !== null && parsedStart > 0 ? Math.min(decoded.duration, parsedStart) : 0;
   const endSec =
-    options.trimEndSec.trim() !== '' && Number.isFinite(endSecRaw) && endSecRaw > startSec
-      ? Math.min(decoded.duration, endSecRaw)
+    parsedEnd !== null && parsedEnd > startSec
+      ? Math.min(decoded.duration, parsedEnd)
       : decoded.duration;
   const clipDuration = Math.max(0.1, endSec - startSec);
-  const speed = Math.max(0.5, Math.min(2.0, Number(options.speed) || 1));
-  const outputDuration = clipDuration / speed;
-  const targetChannels = options.channels === 'mono' ? 1 : 2;
-  const targetSampleRate = options.sampleRate || 44100;
-  const totalFrames = Math.max(1, Math.ceil(outputDuration * targetSampleRate));
+  const targetChannels =
+    options.channels === 'mono'
+      ? 1
+      : options.channels === 'stereo'
+        ? 2
+        : Math.min(2, Math.max(1, decoded.numberOfChannels));
+  const targetSampleRate =
+    options.sampleRate === 'original' ? decoded.sampleRate || 44100 : options.sampleRate || 44100;
+  const totalFrames = Math.max(1, Math.ceil(clipDuration * targetSampleRate));
 
   const offline = new OfflineCtx(targetChannels, totalFrames, targetSampleRate);
   const srcNode = offline.createBufferSource();
   srcNode.buffer = decoded;
-  srcNode.playbackRate.value = speed;
   srcNode.connect(offline.destination);
   srcNode.start(0, startSec, clipDuration);
 
@@ -156,18 +169,42 @@ export async function convertAudioFile(
   options: AudioConversionOptions,
   onProgress?: (pct: number) => void,
   onStageProgress?: (update: ConverterStageUpdate) => void,
-): Promise<{ blob: Blob; ext: AudioTargetFormat; noticeMessage?: string }> {
-  const canUseFastPath =
-    (options.target === 'mp3' || options.target === 'wav') && !options.normalizeLoudness;
-
-  if (canUseFastPath) {
+  knownDurationSec?: number,
+): Promise<{ blob: Blob; ext: string; noticeMessage?: string }> {
+  if (canUseWebAudioFastPath(file, options)) {
+    const startedAt = Date.now();
     try {
-      onStageProgress?.({ stage: 'reading', percent: 25 });
+      onStageProgress?.({
+        stage: 'reading',
+        percent: 20,
+        detail: 'معالجة صوتية فورية عبر محرك المتصفح السريع...',
+        telemetry: {
+          percent: 20,
+          elapsedSec: 0,
+          etaSec: 2,
+          processedSec: null,
+          totalDurationSec: knownDurationSec ?? null,
+          speedX: null,
+          fps: null,
+          engineMode: 'webaudio',
+        },
+      });
       const fastRes = await tryFastWebAudioConvert(file, options, (pct) => {
         onProgress?.(pct);
         onStageProgress?.({
           stage: pct >= 100 ? 'done' : pct <= 25 ? 'reading' : 'converting',
           percent: pct,
+          detail: pct >= 100 ? 'اكتمل التحويل الفوري' : 'جاري ترميز الصوت...',
+          telemetry: {
+            percent: pct,
+            elapsedSec: (Date.now() - startedAt) / 1000,
+            etaSec: pct >= 100 ? 0 : 1,
+            processedSec: null,
+            totalDurationSec: knownDurationSec ?? null,
+            speedX: null,
+            fps: null,
+            engineMode: 'webaudio',
+          },
         });
       });
       return fastRes;
@@ -176,36 +213,19 @@ export async function convertAudioFile(
     }
   }
 
-  const { args, outputExt } = buildAudioFfmpegArgs(options);
-  const fallbacks: FfmpegFallbackAttempt[] = [];
-  if (options.target === 'opus' || options.target === 'ogg') {
-    const aacFallback = buildAudioFfmpegArgs({ ...options, target: 'm4a' });
-    const mp3Fallback = buildAudioFfmpegArgs({ ...options, target: 'mp3' });
-    fallbacks.push(
-      {
-        args: aacFallback.args,
-        outputExt: 'm4a',
-        noticeMessage: `تعذر ترميز ${options.target.toUpperCase()} — تم التحويل تلقائياً إلى M4A (AAC).`,
-      },
-      {
-        args: mp3Fallback.args,
-        outputExt: 'mp3',
-        noticeMessage: `تعذر ترميز ${options.target.toUpperCase()} — تم التحويل تلقائياً إلى MP3.`,
-      },
-    );
-  }
-
-  const result = await runFfmpegArgsOnFile(
+  const result = await convertAudioViaFfmpeg(
     file,
-    args,
-    outputExt,
-    onProgress,
-    onStageProgress,
-    fallbacks.length > 0 ? fallbacks : undefined,
+    options,
+    (update) => {
+      onProgress?.(update.percent);
+      onStageProgress?.(update);
+    },
+    knownDurationSec,
   );
+  const resolvedExt = result.filename.split('.').pop()?.toLowerCase() || getOutputExtForAudioTarget(options.target);
   return {
     blob: result.blob,
-    ext: result.ext as AudioTargetFormat,
-    noticeMessage: result.noticeMessage,
+    ext: resolvedExt,
+    noticeMessage: result.notice,
   };
 }
