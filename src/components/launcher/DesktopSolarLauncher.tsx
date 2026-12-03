@@ -40,7 +40,6 @@ export interface DesktopSolarLauncherProps {
   viewportW: number;
   viewportH: number;
   paused: boolean;
-  warpOrigin?: Point2D | null;
   onLaunch: (
     action: SolarDestinationAction,
     animId: CapsuleId,
@@ -54,7 +53,6 @@ export function DesktopSolarLauncher({
   viewportW,
   viewportH,
   paused,
-  warpOrigin = null,
   onLaunch,
 }: DesktopSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -138,14 +136,6 @@ export function DesktopSolarLauncher({
   useEffect(() => { hoveredSliceOrbRef.current = hoveredSliceOrbId; }, [hoveredSliceOrbId]);
   useEffect(() => { hoveredOrbRef.current = hoveredOrbId; }, [hoveredOrbId]);
   useEffect(() => { verseHoveredRef.current = verseHovered; }, [verseHovered]);
-
-  useEffect(() => {
-    if (warpOrigin) {
-      cameraRef.current.warpTo(warpOrigin.x, warpOrigin.y, viewportW, viewportH);
-    } else {
-      cameraRef.current.warpActive = false;
-    }
-  }, [warpOrigin, viewportW, viewportH]);
 
   const scheduleWedgeLeave = useCallback(() => {
     window.clearTimeout(wedgeLeaveTimerRef.current);
@@ -281,23 +271,21 @@ export function DesktopSolarLauncher({
 
       // 3) Rock-Steady Fixed-Point CameraZoomController
       const cam = cameraRef.current;
-      if (!cam.warpActive) {
-        if (curVerseHov) {
-          cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, true);
-        } else if (hovOrbIdx >= 0 && actIdx < 0) {
-          const hp = orbPositionsRef.current[hovOrbIdx];
-          cam.focusOn(hp.x, hp.y, 1.30, viewportW, viewportH, true);
-        } else if (actIdx >= 0) {
-          const arc = wedgeArcs[actIdx];
-          const midA = (arc.a0 + arc.a1) * 0.5;
-          const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
-          const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, 0, false);
-          const fx = curDisc.cx * 0.72 + wp.x * 0.28;
-          const fy = curDisc.cy * 0.72 + wp.y * 0.28;
-          cam.focusOn(fx, fy, 1.28, viewportW, viewportH, false);
-        } else {
-          cam.reset();
-        }
+      if (curVerseHov) {
+        cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, true);
+      } else if (hovOrbIdx >= 0 && actIdx < 0) {
+        const hp = orbPositionsRef.current[hovOrbIdx];
+        cam.focusOn(hp.x, hp.y, 1.30, viewportW, viewportH, true);
+      } else if (actIdx >= 0) {
+        const arc = wedgeArcs[actIdx];
+        const midA = (arc.a0 + arc.a1) * 0.5;
+        const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
+        const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, 0, false);
+        const fx = curDisc.cx * 0.72 + wp.x * 0.28;
+        const fy = curDisc.cy * 0.72 + wp.y * 0.28;
+        cam.focusOn(fx, fy, 1.28, viewportW, viewportH, false);
+      } else {
+        cam.reset();
       }
       cam.step(dt);
       if (rigRef.current) {

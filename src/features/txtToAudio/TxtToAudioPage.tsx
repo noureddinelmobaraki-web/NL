@@ -74,6 +74,10 @@ import { synthesizeStudioTts } from './ttsClient';
 import { VoiceLibraryPicker } from './VoiceLibraryPicker';
 import { TtsMultiSpeakerEditor } from './components/TtsMultiSpeakerEditor';
 import { TtsOutputStudioPlayer } from './components/TtsOutputStudioPlayer';
+import {
+  AGENT_SWITCH_TAB_EVENT,
+  type DispatchAgentEventDetail,
+} from '../agentControl/types';
 
 export interface TxtToAudioPageProps {
   onClose: () => void;
@@ -149,6 +153,18 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   const outputUrlRef = useRef<string | null>(null);
 
   useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    const onAgentTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
+      if (detail?.page !== 'txtToAudio') return;
+      if (detail.tab === 'single' || detail.tab === 'multi') {
+        setMode(detail.tab);
+      }
+    };
+    window.addEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+    return () => window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+  }, []);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -875,6 +891,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
                 <textarea
                   ref={scriptTextareaRef}
+                  data-nl-input="tts-script"
                   rows={9}
                   dir="auto"
                   value={script}
@@ -993,6 +1010,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
 
           <button
             type="button"
+            data-nl-action="tts.generate"
             disabled={
               isGenerating ||
               (mode === 'single' ? !script.trim() : turns.every((t) => !t.text.trim()))

@@ -1,0 +1,131 @@
+/* ============================================================================
+   Global Zero-Latency Luminous Flash Transition System
+   - Strictly GPU-composited (opacity & transform: scale3d only)
+   - Zero Canvas 2D loops, zero rAF, zero backdrop-filter, zero filter: blur()
+   - Soft, natural pearl-white luminous bloom masking T=0ms instant swaps
+   ============================================================================ */
+
+.nl-luminous-flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483640;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  isolation: isolate;
+}
+
+.nl-luminous-flash-veil,
+.nl-luminous-flash-bloom,
+.nl-luminous-flash-sheen {
+  position: absolute;
+  pointer-events: none;
+  will-change: opacity, transform;
+  backface-visibility: hidden;
+}
+
+/* Layer 1: Ambient Soft Pearl-White Veil (warm natural pearl -> daylight -> soft edge) */
+.nl-luminous-flash-veil {
+  inset: 0;
+  background: radial-gradient(
+    125% 125% at var(--nl-flash-x, 50%) var(--nl-flash-y, 50%),
+    rgba(255, 253, 249, 0.95) 0%,
+    rgba(244, 247, 255, 0.90) 48%,
+    rgba(232, 240, 255, 0.84) 100%
+  );
+  animation: nl-luminous-veil 500ms both;
+}
+
+/* Layer 2: Organic Luminous Core Bloom expanding softly from click/tap origin */
+.nl-luminous-flash-bloom {
+  left: var(--nl-flash-x, 50%);
+  top: var(--nl-flash-y, 50%);
+  width: 120vmax;
+  height: 120vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 252, 246, 0.74) 24%,
+    rgba(241, 246, 255, 0.36) 52%,
+    rgba(232, 240, 255, 0) 74%
+  );
+  transform: translate3d(-50%, -50%, 0) scale3d(0.2, 0.2, 1);
+  animation: nl-luminous-bloom 500ms both;
+}
+
+/* Layer 3: Ultra-subtle Specular Sheen & Peripheral Softness */
+.nl-luminous-flash-sheen {
+  inset: -6%;
+  background: radial-gradient(
+    ellipse 92% 84% at 50% 48%,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(246, 249, 255, 0.14) 56%,
+    rgba(226, 236, 255, 0) 100%
+  );
+  animation: nl-luminous-sheen 500ms both;
+}
+
+@keyframes nl-luminous-veil {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  42% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  52% {
+    opacity: 0.96;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes nl-luminous-bloom {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale3d(0.18, 0.18, 1);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  44% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale3d(1.04, 1.04, 1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale3d(1.52, 1.52, 1);
+  }
+}
+
+@keyframes nl-luminous-sheen {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.96, 0.96, 1);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  46% {
+    opacity: 0.85;
+    transform: scale3d(1, 1, 1);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(1.04, 1.04, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-luminous-flash-overlay {
+    display: none !important;
+  }
+  .nl-luminous-flash-veil,
+  .nl-luminous-flash-bloom,
+  .nl-luminous-flash-sheen {
+    animation: none !important;
+    transform: none !important;
+  }
+}

@@ -33,6 +33,7 @@ import {
   xInfiniteFeedEngine,
   type XFeedVideoItem,
 } from './services/xInfiniteFeedService';
+import { useAgentTabListener } from '../agentControl/useAgentTabListener';
 import './stages/orbs/portal.css';
 
 export {
@@ -211,6 +212,14 @@ export default function LiquidGlassPortalPage({
     setMode('orbs');
     onVideoAudioActiveChange?.(false);
   }, [onVideoAudioActiveChange, persistStageMode]);
+
+  useAgentTabListener('liquidGlass', (tab) => {
+    if (tab === 'orbs') handleReturnToOrbs();
+    else if (tab === 'books') onOpenBooksWindow();
+    else if (tab === 'audiobooks') onOpenAudiobooksWindow();
+    else if (tab === 'sun') onOpenSunWindow();
+    else if (tab === 'video') triggerRandomVideo();
+  });
 
   useBackToClose(mode !== 'orbs', handleReturnToOrbs, {
     priority: 15,

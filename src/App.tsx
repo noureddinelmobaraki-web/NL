@@ -3,7 +3,6 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { m, AnimatePresence } from "framer-motion";
 import { useEffect, Suspense, lazy } from "react";
 import { savePrefs } from './utils/userPrefs';
 import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
@@ -14,13 +13,14 @@ import { NotchIsland } from "./components/notch/NotchIsland";
 import { NowPlayingBridge } from './audio/NowPlayingBridge';
 import { MusicEngineHost } from './features/music/MusicEngineHost';
 import { AppProvider, useAppContext } from './context/AppContext';
-import { isAutomatedEnv } from './utils/env';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { MainHomeScreen } from './components/app/MainHomeScreen';
 import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
 import { useCloudProgressHydrator } from './features/account/useCloudProgress';
+import { LuminousFlashOverlay } from './transitions/luminousFlash';
+import { CallEngineHost } from './features/call/CallEngineHost';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -33,8 +33,6 @@ const LazyAdminArchiveWindowHost = lazy(() =>
     default: m.AdminArchiveWindowHost,
   })),
 );
-
-const NL_ENTER_FADE = { opacity: 0 } as const;
 
 function AppStageRouter() {
   const {
@@ -98,8 +96,7 @@ function AppStageRouter() {
     endTransition,
     openMusic,
   } = useAppContext();
-  const isAutomated = isAutomatedEnv();
-  const bootedFromDeepLink = usePendingSongDeepLink(loaded, setLoaded, openMusic);
+  usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
   useCloudProgressHydrator();
 
@@ -181,7 +178,8 @@ function AppStageRouter() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-active-page', activePageKey);
-  }, [activePageKey]);
+    endTransition();
+  }, [activePageKey, endTransition]);
 
   const activeDescriptor = loaded && activeOverlayId ? PAGES[activeOverlayId] : null;
   const ActiveOverlayComponent = activeDescriptor?.component ?? null;
@@ -255,35 +253,23 @@ function AppStageRouter() {
           </Suspense>
         </>
       )}
-      <AnimatePresence mode="wait" onExitComplete={endTransition}>
-        {activeDescriptor && ActiveOverlayComponent ? (
-          <m.div
-            key={activeDescriptor.key}
-            data-mode={theme}
-            initial={isAutomated || bootedFromDeepLink ? false : NL_ENTER_FADE}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-            className={activeDescriptor.wrapperClassName}
-          >
-            <SectionErrorBoundary sectionName={activeDescriptor.sectionName}>
-              <Suspense fallback={<PageLoader pageType={activeDescriptor.loaderType} />}>
-                <ActiveOverlayComponent {...overlayProps} />
-              </Suspense>
-            </SectionErrorBoundary>
-          </m.div>
-        ) : (
-          <m.div
-            key="main-app-screen"
-            initial={isAutomated || bootedFromDeepLink ? false : NL_ENTER_FADE}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35, ease: 'easeOut' }}
-          >
-            <MainHomeScreen />
-          </m.div>
-        )}
-      </AnimatePresence>
+      <CallEngineHost />
+      <LuminousFlashOverlay />
+      {activeDescriptor && ActiveOverlayComponent ? (
+        <div
+          key={activeDescriptor.key}
+          data-mode={theme}
+          className={activeDescriptor.wrapperClassName}
+        >
+          <SectionErrorBoundary sectionName={activeDescriptor.sectionName}>
+            <Suspense fallback={<PageLoader pageType={activeDescriptor.loaderType} />}>
+              <ActiveOverlayComponent {...overlayProps} />
+            </Suspense>
+          </SectionErrorBoundary>
+        </div>
+      ) : (
+        <MainHomeScreen />
+      )}
     </>
   );
 }

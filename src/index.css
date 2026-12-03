@@ -48,6 +48,7 @@
    نُقلت إلى هنا بطبقات صريحة حتى لا يحسمها ترتيب الاستيراد. */
 @import "./styles/aero-theme.css"                    layer(features);
 @import "./transitions/genie.css"                    layer(features);
+@import "./transitions/luminousFlash/luminousFlash.css" layer(features);
 @import "./styles/page-mode-layer.css"               layer(features);
 @import "./styles/home-map.css"                      layer(features);
 @import "./styles/components/home-motion-system.css" layer(features);

@@ -71,10 +71,16 @@ function resolveSearchHref(h: SearchRecord): { href: string; isInternal: boolean
   }
 }
 
-export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
+export default function SearchOverlay({
+  onClose,
+  initialQuery,
+}: {
+  onClose?: () => void;
+  initialQuery?: string;
+}) {
   const { navigateTo, openLiquidGlass, openArt } = useAppContext()
   const auth = useAuthOptional()
-  const [q, setQ] = useState<string>(currentQ())
+  const [q, setQ] = useState<string>(() => initialQuery || currentQ())
   const [hits, setHits] = useState<SearchRecord[]>([])
   const [loading, setLoading] = useState<boolean>(false)
   const [searchFocused, setSearchFocused] = useState<boolean>(false)
@@ -105,6 +111,12 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
     setLoading(true)
     runSearch(term).then((r) => { setHits(r); setLoading(false) })
   }, [])
+
+  useEffect(() => {
+    if (typeof initialQuery === 'string' && initialQuery !== '') {
+      setQ(initialQuery)
+    }
+  }, [initialQuery])
 
   useEffect(() => { ensureIndex() }, []) // تحميل الفهرس مرة واحدة؛ البحث الأولي يتكفّل به تأثير الـ debounce أدناه
 
@@ -165,6 +177,7 @@ export default function SearchOverlay({ onClose }: { onClose?: () => void }) {
           <div className="relative flex-1">
             <input
               autoFocus
+              data-nl-input="global-search"
               style={{ ...inputStyle, width: '100%' }}
               value={q}
               placeholder="ابحث عن أغنية أو أداة أو قسم…"

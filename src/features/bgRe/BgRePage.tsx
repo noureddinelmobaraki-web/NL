@@ -105,6 +105,10 @@ import {
   type StageInteractionView,
 } from './components/BeforeAfterStage';
 import { BulkBatchStudio } from './components/BulkBatchStudio';
+import {
+  AGENT_SWITCH_TAB_EVENT,
+  type DispatchAgentEventDetail,
+} from '../agentControl/types';
 
 export interface BgRePageProps {
   onClose: () => void;
@@ -175,6 +179,29 @@ export function BgRePage({ onClose }: BgRePageProps) {
   const isAlabaster = false;
 
   useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    const onAgentTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
+      if (detail?.page !== 'bgRe') return;
+      if (detail.tab === 'single' || detail.tab === 'bulk') {
+        setMode(detail.tab);
+        return;
+      }
+      if (
+        detail.tab === 'background' ||
+        detail.tab === 'text' ||
+        detail.tab === 'effects' ||
+        detail.tab === 'brush' ||
+        detail.tab === 'adjust' ||
+        detail.tab === 'export'
+      ) {
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+    return () => window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+  }, []);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -808,6 +835,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  data-nl-action="bgre.remove"
                   disabled={isProcessing}
                   onClick={() => void loadAndCutImageFile(sourceFile, engine)}
                   className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-xs font-semibold cursor-pointer disabled:opacity-40 transition-colors"

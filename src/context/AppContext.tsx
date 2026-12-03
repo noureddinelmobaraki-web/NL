@@ -8,6 +8,7 @@ import { navReducer, initialNavState, type PageId, type CinemaTab } from './navi
 import { historyLayerManager } from './historyLayerManager';
 import { buildNlUrl, parseNlLocation, type ParsedNlRoute } from '../utils/nlRouter';
 import { registerAppNavActions } from './profileDeepLinkBus';
+import { triggerLuminousFlash } from '../transitions/luminousFlash';
 
 interface AppContextType {
   theme: Theme;
@@ -193,13 +194,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const forceLauncherParam =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('launcher') === '1';
-  const [loaded, setLoaded] = useState(
+  const [loaded, setLoadedRaw] = useState(
     !forceLauncherParam &&
       (isAutomatedCtx ||
         initialRoute.page !== 'home' ||
         Boolean(initialRoute.profileOpen) ||
         hasDirectBootSignal),
   );
+  const loadedRef = useRef(loaded);
+  const setLoaded = useCallback((next: boolean) => {
+    loadedRef.current = next;
+    setLoadedRaw(next);
+  }, []);
+  const isBootHydratingRef = useRef(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      isBootHydratingRef.current = false;
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, []);
   const [currentPage, setCurrentPage] = useState('home');
 
   const isPopStateNavRef = useRef(false);
@@ -237,6 +250,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     return 'photos';
   });
+
+  const activePageRef = useRef<PageId>(nav.activePage);
+  const cinemaTabRef = useRef<CinemaTab>(nav.cinemaTab);
+  const liquidGlassModeRef = useRef<LiquidMode>(liquidGlassMode);
+  const artTabRef = useRef<'photos' | 'drawings' | 'avatars'>(artTab);
+  activePageRef.current = nav.activePage;
+  cinemaTabRef.current = nav.cinemaTab;
+  liquidGlassModeRef.current = liquidGlassMode;
+  artTabRef.current = artTab;
 
   const isGamesOpen = nav.activePage === 'games';
   const isMoviesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'movies';
@@ -352,23 +374,60 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cinemaTab?: CinemaTab,
       overrides?: { liquidGlassMode?: LiquidMode; artTab?: 'photos' | 'drawings' | 'avatars' },
     ) => {
+      const prevPage = activePageRef.current;
+      const prevCinemaTab = cinemaTabRef.current;
+      const prevLiquidMode = liquidGlassModeRef.current;
+      const prevArtTab = artTabRef.current;
+      const nextCinemaTab = cinemaTab ?? prevCinemaTab;
+      const nextLiquidMode = overrides?.liquidGlassMode ?? prevLiquidMode;
+      const nextArtTab = overrides?.artTab ?? prevArtTab;
+
+      const isPageChanged = page !== prevPage;
+      const isCinemaTabChanged =
+        page === 'cinema' && prevPage === 'cinema' && nextCinemaTab !== prevCinemaTab;
+      const isLiquidModeChanged =
+        page === 'liquidGlass' && prevPage === 'liquidGlass' && nextLiquidMode !== prevLiquidMode;
+      const isArtTabChanged =
+        page === 'art' && prevPage === 'art' && nextArtTab !== prevArtTab;
+      const isEnteringFromWelcome = !loadedRef.current && page !== 'home';
+
+      if (
+        !isBootHydratingRef.current &&
+        !isPopStateNavRef.current &&
+        (isPageChanged ||
+          isCinemaTabChanged ||
+          isLiquidModeChanged ||
+          isArtTabChanged ||
+          isEnteringFromWelcome)
+      ) {
+        triggerLuminousFlash({ source: 'route' });
+      }
+
       if (!isPopStateNavRef.current) {
         historyLayerManager.clearAllLayersForRouteChange();
       }
       if (page !== 'home') {
         setLoaded(true);
       }
+      activePageRef.current = page;
+      cinemaTabRef.current = nextCinemaTab;
+      if (overrides?.liquidGlassMode) {
+        liquidGlassModeRef.current = overrides.liquidGlassMode;
+      }
+      if (overrides?.artTab) {
+        artTabRef.current = overrides.artTab;
+      }
       dispatch({ type: 'NAVIGATE', page, cinemaTab });
 
       const nextRoute: Partial<ParsedNlRoute> = {
         page,
         cinemaTab: page === 'cinema' ? cinemaTab ?? 'movies' : undefined,
-        liquidGlassMode: page === 'liquidGlass' ? overrides?.liquidGlassMode ?? liquidGlassMode : undefined,
+        liquidGlassMode: page === 'liquidGlass' ? nextLiquidMode : undefined,
         artTab: page === 'art' ? overrides?.artTab ?? artTab : undefined,
       };
       pushRouteUrl(nextRoute);
     },
-    [liquidGlassMode, artTab, pushRouteUrl],
+    [artTab, pushRouteUrl, setLoaded],
   );
 
   const navigateTo = useCallback(
@@ -428,7 +487,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
     if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
     if (prev === 'converter') { try { audioManager.releaseBg('converter_mode'); } catch {} }
-    if (prev === 'call') { try { audioManager.releaseBg('call_mode'); } catch {} }
+    if (prev === 'call') { try { audioManager.releaseBg('call_mode'); audioManager.releaseBg('call_page_open'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -480,9 +539,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined') return undefined;
     return historyLayerManager.setRoutePopHandler(() => {
       const parsed = parseNlLocation(window.location);
+      const prevPage = activePageRef.current;
+      const prevCinemaTab = cinemaTabRef.current;
+      const prevLiquidMode = liquidGlassModeRef.current;
+      const prevArtTab = artTabRef.current;
+      const nextCinemaTab = parsed.cinemaTab ?? prevCinemaTab;
+      const nextLiquidMode =
+        parsed.liquidGlassMode ?? (parsed.page === 'liquidGlass' ? 'orbs' : prevLiquidMode);
+      const nextArtTab =
+        parsed.artTab ?? (parsed.page === 'art' ? 'photos' : prevArtTab);
+      const didRouteChange =
+        parsed.page !== prevPage ||
+        (parsed.page === 'cinema' && nextCinemaTab !== prevCinemaTab) ||
+        (parsed.page === 'liquidGlass' && nextLiquidMode !== prevLiquidMode) ||
+        (parsed.page === 'art' && nextArtTab !== prevArtTab);
+
+      if (didRouteChange && loadedRef.current && !isBootHydratingRef.current) {
+        triggerLuminousFlash({
+          originX: window.innerWidth * 0.5,
+          originY: window.innerHeight * 0.5,
+          source: 'popstate',
+        });
+      }
+
       isPopStateNavRef.current = true;
       endTransition();
       if (parsed.page === 'liquidGlass' && parsed.liquidGlassMode) {
+        liquidGlassModeRef.current = parsed.liquidGlassMode;
         setLiquidGlassMode(parsed.liquidGlassMode);
         try {
           if (parsed.liquidGlassMode !== 'orbs') {
@@ -495,21 +578,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }
       if (parsed.page === 'art' && parsed.artTab) {
+        artTabRef.current = parsed.artTab;
         setArtTabState(parsed.artTab);
       }
       if (parsed.page !== 'home') {
         setLoaded(true);
       }
+      activePageRef.current = parsed.page;
+      cinemaTabRef.current = nextCinemaTab;
       dispatch({ type: 'NAVIGATE', page: parsed.page, cinemaTab: parsed.cinemaTab });
       window.setTimeout(() => {
         isPopStateNavRef.current = false;
       }, 0);
     });
-  }, [endTransition]);
+  }, [endTransition, setLoaded]);
 
   useEffect(() => {
     if (!nav.transitioning) return undefined;
-    const t = setTimeout(() => dispatch({ type: 'TRANSITION_END' }), 500);
+    const t = setTimeout(() => dispatch({ type: 'TRANSITION_END' }), 50);
     return () => clearTimeout(t);
   }, [nav.transitioning]);
 
@@ -570,12 +656,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    liquidGlassModeRef.current = 'orbs';
     setLiquidGlassMode('orbs');
     navigateWithRoute('home');
   }, [navigateWithRoute]);
 
   const setArtTab = useCallback(
     (tab: 'photos' | 'drawings' | 'avatars') => {
+      if (
+        nav.activePage === 'art' &&
+        artTabRef.current !== tab &&
+        !isBootHydratingRef.current &&
+        !isPopStateNavRef.current
+      ) {
+        triggerLuminousFlash({ source: 'route' });
+      }
+      artTabRef.current = tab;
       setArtTabState(tab);
       if (nav.activePage === 'art') {
         pushRouteUrl({ page: 'art', artTab: tab });
@@ -665,6 +761,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   ]);
 
   const returnToWelcome = useCallback(() => {
+    if (loadedRef.current && !isBootHydratingRef.current) {
+      triggerLuminousFlash({ source: 'returnToWelcome' });
+    }
     historyLayerManager.clearAllLayersForRouteChange();
     gameBackRef.current = null;
     setGameActive(false);
@@ -685,7 +784,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    liquidGlassModeRef.current = 'orbs';
     setLiquidGlassMode('orbs');
+    activePageRef.current = 'home';
+    cinemaTabRef.current = 'movies';
     dispatch({ type: 'RESET' });
     prevPageRef.current = 'home';
     try {
@@ -709,7 +811,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-  }, []);
+  }, [setLoaded]);
 
   const contextValue = useMemo<AppContextType>(
     () => ({

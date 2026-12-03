@@ -4,13 +4,14 @@
  *   ancient Arabic manuscript core run on pre-placed procedural Canvas 2D engines.
  * - Switches cleanly between DesktopSolarLauncher (>= 900px) and MobileSolarLauncher (< 900px).
  * - Dispatches every destination (Home, Accounts, بيت اليوم, and all 26 orbital sections)
- *   through the seamless additive WarpTransition with CameraZoom acceleration to 5.6x.
+ *   immediately at T = 0ms under the global GPU-composited Luminous Flash overlay.
  */
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
 import { introAudioController } from '../../audio/introAudioController';
+import { triggerLuminousFlash } from '../../transitions/luminousFlash';
 import { supportsRefraction, useGlassTier } from './glass/useGlassTier';
 import { initLauncherEngines, type CapsuleId } from './engines/engineRegistry';
 import { ensureAnimatedIconStyles } from './icons/iconRegistry';
@@ -19,7 +20,6 @@ import { LauncherSound } from './LauncherSound';
 import { DesktopSolarLauncher } from './DesktopSolarLauncher';
 import { MobileSolarLauncher } from './MobileSolarLauncher';
 import { DeepSpaceCanvas } from './DeepSpaceCanvas';
-import { WarpTransition, type WarpPayload } from './WarpTransition';
 import { warmLauncherAction } from './launcher.prefetch';
 import type { SolarDestinationAction, WarpStyle } from './solarCatalog';
 
@@ -40,7 +40,6 @@ export default function LauncherPage() {
   const modalOpen = isProfileOpen || isAuthModalOpen;
   const [tethersRequested, setTethersRequested] = useState(modalOpen);
   const [viewport, setViewport] = useState(readViewport);
-  const [warp, setWarp] = useState<WarpPayload | null>(null);
 
   const glassTier = useGlassTier();
   const canRefract = glassTier === 'liquid' && supportsRefraction();
@@ -191,64 +190,17 @@ export default function LauncherPage() {
   const handleLaunch = useCallback(
     (
       action: SolarDestinationAction,
-      animId: CapsuleId,
-      warpStyle: WarpStyle,
+      _animId: CapsuleId,
+      _warpStyle: WarpStyle,
       originX: number,
       originY: number,
     ) => {
-      if (warp) return;
-
-      // T=0ms: immediately warm the destination lazy JS chunk during the warp animation
       warmLauncherAction(action);
-
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      if (prefersReduced) {
-        executeDestination(action);
-        return;
-      }
-
-      setWarp({
-        animId,
-        warpStyle,
-        originX,
-        originY,
-        onPeak: () => {
-          if (typeof document === 'undefined' || !document.body) {
-            executeDestination(action);
-            return;
-          }
-
-          // Spawn a self-cleaning pure-white dissolve veil on document.body so the peak
-          // white flash survives LauncherPage unmounting and melts silkily over the target page.
-          const veil = document.createElement('div');
-          veil.setAttribute('aria-hidden', 'true');
-          veil.style.cssText =
-            'position: fixed; inset: 0; background: #ffffff; opacity: 1; z-index: 99999; pointer-events: none; transition: opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);';
-          document.body.appendChild(veil);
-
-          try {
-            executeDestination(action);
-          } finally {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                veil.style.opacity = '0';
-                window.setTimeout(() => {
-                  veil.remove();
-                }, 400);
-              });
-            });
-          }
-        },
-      });
+      triggerLuminousFlash({ originX, originY, source: 'launcher' });
+      executeDestination(action);
     },
-    [warp, executeDestination],
+    [executeDestination],
   );
-
-  const handleWarpComplete = useCallback(() => {
-    setWarp(null);
-  }, []);
 
   return (
     <div
@@ -256,16 +208,14 @@ export default function LauncherPage() {
       id="nl-launcher"
       data-glass={glassTier}
       data-refract={canRefract ? '1' : '0'}
-      data-warping={warp ? 'true' : 'false'}
     >
       <DeepSpaceCanvas />
-      <div className={`nl-solar-camera-zoom${warp ? ' is-warping' : ''}`}>
+      <div className="nl-solar-camera-zoom">
         {isMobileSolar ? (
           <MobileSolarLauncher
             viewportW={viewport.w}
             viewportH={viewport.h}
             paused={false}
-            warpOrigin={warp ? { x: warp.originX, y: warp.originY } : null}
             onLaunch={handleLaunch}
           />
         ) : (
@@ -273,7 +223,6 @@ export default function LauncherPage() {
             viewportW={viewport.w}
             viewportH={viewport.h}
             paused={false}
-            warpOrigin={warp ? { x: warp.originX, y: warp.originY } : null}
             onLaunch={handleLaunch}
           />
         )}
@@ -281,8 +230,6 @@ export default function LauncherPage() {
 
       <LauncherHeader onLaunch={handleLaunch} />
       <LauncherSound />
-
-      <WarpTransition warp={warp} onComplete={handleWarpComplete} />
 
       {tethersRequested ? (
         <Suspense fallback={null}>

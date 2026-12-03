@@ -1,0 +1,88 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Persistent Call Studio settings loader & v1 -> v2 migration helper.
+ */
+
+import {
+  CALL_VOICE_OPTIONS,
+  DEFAULT_CALL_SETTINGS,
+  type CallModelId,
+  type CallSettings,
+  type CallVoiceName,
+  type ThinkingLevelOption,
+} from './callTypes';
+
+export const CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v2';
+const LEGACY_CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v1';
+
+const VALID_VOICE_IDS = new Set<CallVoiceName>(CALL_VOICE_OPTIONS.map((v) => v.id));
+
+export function saveCallSettings(settings: CallSettings): void {
+  try {
+    window.localStorage.setItem(CALL_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+export function loadSavedCallSettings(): CallSettings {
+  try {
+    const rawV2 = window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<CallSettings>;
+      const model: CallModelId =
+        parsed.model === 'gemini-3.8-live-extended-thinking'
+          ? 'gemini-3.8-live-extended-thinking'
+          : 'gemini-3.8-live';
+      const thinkingLevel: ThinkingLevelOption =
+        parsed.thinkingLevel === 'LOW' ||
+        parsed.thinkingLevel === 'MEDIUM' ||
+        parsed.thinkingLevel === 'HIGH'
+          ? parsed.thinkingLevel
+          : DEFAULT_CALL_SETTINGS.thinkingLevel;
+      const voiceName: CallVoiceName =
+        parsed.voiceName && VALID_VOICE_IDS.has(parsed.voiceName)
+          ? parsed.voiceName
+          : DEFAULT_CALL_SETTINGS.voiceName;
+      return {
+        model,
+        thinkingLevel,
+        googleSearch:
+          typeof parsed.googleSearch === 'boolean'
+            ? parsed.googleSearch
+            : DEFAULT_CALL_SETTINGS.googleSearch,
+        voiceName,
+        showCaptions:
+          typeof parsed.showCaptions === 'boolean'
+            ? parsed.showCaptions
+            : DEFAULT_CALL_SETTINGS.showCaptions,
+        personaMode:
+          typeof parsed.personaMode === 'boolean'
+            ? parsed.personaMode
+            : DEFAULT_CALL_SETTINGS.personaMode,
+      };
+    }
+
+    const rawV1 = window.localStorage.getItem(LEGACY_CALL_SETTINGS_STORAGE_KEY);
+    if (!rawV1) return DEFAULT_CALL_SETTINGS;
+    const legacy = JSON.parse(rawV1) as Partial<CallSettings>;
+    const migrated: CallSettings = {
+      ...DEFAULT_CALL_SETTINGS,
+      googleSearch: false,
+      voiceName:
+        legacy.voiceName && VALID_VOICE_IDS.has(legacy.voiceName)
+          ? legacy.voiceName
+          : DEFAULT_CALL_SETTINGS.voiceName,
+      showCaptions:
+        typeof legacy.showCaptions === 'boolean'
+          ? legacy.showCaptions
+          : DEFAULT_CALL_SETTINGS.showCaptions,
+    };
+    saveCallSettings(migrated);
+    return migrated;
+  } catch {
+    return DEFAULT_CALL_SETTINGS;
+  }
+}

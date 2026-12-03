@@ -38,16 +38,12 @@
   filter: brightness(0.45);
 }
 
-/* ---- CameraZoom wrapper: pointer lock during WarpTransition (GPU transform owned by CameraZoomController on rig) ---- */
+/* ---- CameraZoom wrapper (GPU transform owned by CameraZoomController on rig) ---- */
 .nl-solar-camera-zoom {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.nl-solar-camera-zoom.is-warping {
-  pointer-events: none;
 }
 
 /* ---- Stage, GPU CameraZoom Rig & Unified Canvas ---- */
@@ -71,17 +67,6 @@
   height: 100%;
   display: block;
   z-index: 1;
-}
-
-/* ---- Seamless Additive Fullscreen Warp Canvas ---- */
-.nl-solar-warp-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  z-index: 9500;
-  pointer-events: none;
-  display: block;
 }
 
 /* ---- Exact Inner Ellipse Core: Ancient Arabic Manuscript ---- */

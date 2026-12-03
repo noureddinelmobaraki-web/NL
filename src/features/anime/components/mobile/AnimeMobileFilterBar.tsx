@@ -46,6 +46,7 @@ export const AnimeMobileFilterBar: React.FC<AnimeMobileFilterBarProps> = ({
           />
           <input
             type="text"
+            data-nl-input="anime-search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="ابحث عن أنمي..."

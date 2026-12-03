@@ -26,6 +26,7 @@ import {
   subscribeDeepLink,
   type PendingDeepLinkTarget,
 } from '../../context/profileDeepLinkBus';
+import { useAgentTabListener } from '../agentControl/useAgentTabListener';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
@@ -53,6 +54,11 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
   useOverlayPageFrame({
     onClose,
     isInnerLayerOpen: () => Boolean(catalog.selectedArtwork),
+  });
+
+  useAgentTabListener('art', (tab) => {
+    catalog.setShowSavedOnly(false);
+    catalog.setGenre(tab === 'photos' ? 'all' : 'paintings');
   });
 
   // Consume profile deep-link targets immediately (reconstruct piece from metadata if not in current museum page)

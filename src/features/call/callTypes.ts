@@ -147,6 +147,64 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
             required: ['section'],
           },
         },
+        {
+          name: 'control_nl_site',
+          description:
+            'Navigate NL pages, switch tabs, search inside global search or active page, scroll, minimize call, or run a multi-step macro.',
+          behavior: 'NON_BLOCKING',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              action: {
+                type: 'STRING',
+                enum: [
+                  'navigate',
+                  'switch_tab',
+                  'close_overlay',
+                  'open_search',
+                  'type_and_search',
+                  'scroll',
+                  'click_control',
+                  'minimize_call',
+                  'run_macro',
+                ],
+                description: 'Site UI action to perform immediately without disconnecting the voice call.',
+              },
+              target: {
+                type: 'STRING',
+                description:
+                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), or allowlisted control ID.',
+              },
+              tab: {
+                type: 'STRING',
+                description: 'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export).',
+              },
+              query: {
+                type: 'STRING',
+                description: 'Text or search query for open_search, type_and_search, or run_macro.',
+              },
+              direction: {
+                type: 'STRING',
+                enum: ['up', 'down', 'top', 'bottom'],
+                description: 'Scroll direction for scroll action.',
+              },
+              amountPx: {
+                type: 'NUMBER',
+                description: 'Optional scroll distance in pixels (120..2000).',
+              },
+              submit: {
+                type: 'BOOLEAN',
+                description: 'Whether to submit/press Enter after typing.',
+              },
+              macro: {
+                type: 'STRING',
+                enum: ['search_movies', 'search_anime_and_scroll', 'prepare_ai_image_prompt'],
+                description: 'Named multi-step macro ID when action is run_macro.',
+              },
+            },
+            required: ['action'],
+          },
+        },
       ],
     });
   }

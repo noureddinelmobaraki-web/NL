@@ -9,8 +9,8 @@
  *   • Tapping ANY of the 8 capsule wedges smoothly expands that wedge across 360° via coupled springs,
  *     splits it into clickable colored 3D Liquid-Glass SVG sub-slices, syncs the bottom dock pill,
  *     and reveals its orbital satellites without resetting disc rotation.
- *   • Shared GPU fixed-point CameraZoomController (1.16x orb focus, 1.18x wedge focus, 1.24x verse focus,
- *     5.6x warp into clicked origin) while keeping the bottom dock outside the zoomed rig.
+ *   • Shared GPU fixed-point CameraZoomController (1.16x orb focus, 1.18x wedge focus, 1.24x verse focus)
+ *     while keeping the bottom dock outside the zoomed rig.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -57,7 +57,6 @@ export interface MobileSolarLauncherProps {
   viewportW: number;
   viewportH: number;
   paused: boolean;
-  warpOrigin?: Point2D | null;
   onLaunch: (
     action: SolarDestinationAction,
     animId: CapsuleId,
@@ -77,7 +76,6 @@ export function MobileSolarLauncher({
   viewportW,
   viewportH,
   paused,
-  warpOrigin = null,
   onLaunch,
 }: MobileSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -153,15 +151,6 @@ export function MobileSolarLauncher({
     () => (activeWedge ? wedgeSubItemsMap.get(activeWedge) ?? [] : []),
     [activeWedge, wedgeSubItemsMap],
   );
-
-  // Warp acceleration into clicked origin
-  useEffect(() => {
-    if (warpOrigin) {
-      cameraRef.current.warpTo(warpOrigin.x, warpOrigin.y, viewportW, viewportH);
-    } else {
-      cameraRef.current.warpActive = false;
-    }
-  }, [warpOrigin, viewportW, viewportH]);
 
   // Remove the collapsed All pill from flex layout after its 480ms transition -> zero empty left gap
   useEffect(() => {
@@ -328,23 +317,21 @@ export function MobileSolarLauncher({
         }
       }
 
-      // Step Fixed-Point CameraZoomController (1.16x orb, 1.18x wedge, 1.24x verse, 5.6x warp)
+      // Step Fixed-Point CameraZoomController (1.16x orb, 1.18x wedge, 1.24x verse)
       const cam = cameraRef.current;
-      if (!cam.warpActive) {
-        const focIdx = curFocusedOrb ? curOrbs.findIndex((o) => o.id === curFocusedOrb) : -1;
-        if (curVerseFoc) {
-          cam.focusOn(curDisc.cx, curDisc.cy, 1.24, viewportW, viewportH, false);
-        } else if (focIdx >= 0 && positions[focIdx]) {
-          cam.focusOn(positions[focIdx].x, positions[focIdx].y, 1.16, viewportW, viewportH, true);
-        } else if (actIdx >= 0) {
-          const arc = wedgeArcs[actIdx];
-          const midA = (arc.a0 + arc.a1) * 0.5;
-          const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
-          const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
-          cam.focusOn(wp.x, wp.y, 1.18, viewportW, viewportH, false);
-        } else {
-          cam.reset();
-        }
+      const focIdx = curFocusedOrb ? curOrbs.findIndex((o) => o.id === curFocusedOrb) : -1;
+      if (curVerseFoc) {
+        cam.focusOn(curDisc.cx, curDisc.cy, 1.24, viewportW, viewportH, false);
+      } else if (focIdx >= 0 && positions[focIdx]) {
+        cam.focusOn(positions[focIdx].x, positions[focIdx].y, 1.16, viewportW, viewportH, true);
+      } else if (actIdx >= 0) {
+        const arc = wedgeArcs[actIdx];
+        const midA = (arc.a0 + arc.a1) * 0.5;
+        const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
+        const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
+        cam.focusOn(wp.x, wp.y, 1.18, viewportW, viewportH, false);
+      } else {
+        cam.reset();
       }
       cam.step(dt);
       if (rigRef.current) {
@@ -480,7 +467,6 @@ export function MobileSolarLauncher({
     (orb: SolarOrbSpec, fallbackX?: number, fallbackY?: number) => {
       userInteractedRef.current = true;
       lastControlInteractionMsRef.current = performance.now();
-      setFocusedOrbId(orb.id);
       const idx = visibleOrbsRef.current.findIndex((o) => o.id === orb.id);
       const pt = idx >= 0 ? orbPositionsRef.current[idx] : undefined;
       onLaunch(orb.action, orb.animId, orb.warpStyle, fallbackX ?? pt?.x ?? disc.cx, fallbackY ?? pt?.y ?? disc.cy);

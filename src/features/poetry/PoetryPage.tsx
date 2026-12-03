@@ -37,6 +37,10 @@ import { useUserLibrary } from '../account/useUserLibrary';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import {
+  AGENT_SWITCH_TAB_EVENT,
+  type DispatchAgentEventDetail,
+} from '../agentControl/types';
+import {
   PoetryApiError,
   fetchEras,
   fetchMeters,
@@ -108,6 +112,24 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
   // Confirmed preference: start on Poets tab
   const [activeTab, setActiveTab] = useState<PoetryTab>('poets');
+
+  useEffect(() => {
+    const onAgentTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
+      if (detail?.page !== 'poetry') return;
+      if (
+        detail.tab === 'poets' ||
+        detail.tab === 'poems' ||
+        detail.tab === 'quotes' ||
+        detail.tab === 'saved'
+      ) {
+        setSearchInput('');
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+    return () => window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+  }, []);
   const [searchInput, setSearchInput] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);

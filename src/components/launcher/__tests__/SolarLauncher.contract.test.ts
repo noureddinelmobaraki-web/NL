@@ -194,4 +194,31 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it('uses zero-latency Luminous Flash instead of WarpTransition, 5.6x warp zoom, or blocking mode="wait"', () => {
+    const launcherPage = read('src/components/launcher/LauncherPage.tsx');
+    const desktop = read('src/components/launcher/DesktopSolarLauncher.tsx');
+    const mobile = read('src/components/launcher/MobileSolarLauncher.tsx');
+    const cameraZoom = read('src/components/launcher/cameraZoom.ts');
+    const appTsx = read('src/App.tsx');
+
+    expect(launcherPage).toContain('triggerLuminousFlash');
+    expect(launcherPage).not.toContain('WarpTransition');
+    expect(launcherPage).not.toContain('data-warping');
+    expect(launcherPage).not.toContain("createElement('div')");
+
+    expect(desktop).not.toContain('warpOrigin');
+    expect(desktop).not.toContain('warpTo');
+    expect(desktop).toContain('cam.focusOn(');
+
+    expect(mobile).not.toContain('warpOrigin');
+    expect(mobile).not.toContain('warpTo');
+    expect(mobile).toContain('cam.focusOn(');
+
+    expect(cameraZoom).not.toContain('warpTo');
+    expect(cameraZoom).toContain('focusOn(');
+
+    expect(appTsx).toContain('LuminousFlashOverlay');
+    expect(appTsx).not.toContain('mode="wait"');
+  });
 });

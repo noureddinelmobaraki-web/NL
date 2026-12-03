@@ -21,14 +21,12 @@ export const initialNavState: NavState = {
 export function navReducer(state: NavState, action: NavAction): NavState {
   switch (action.type) {
     case 'NAVIGATE': {
-      // قفل الانتقال: تجاهل الطلبات المتتالية السريعة (يمنع السباق)
-      if (state.transitioning) return state;
       const nextTab = action.cinemaTab ?? state.cinemaTab;
       const same =
         state.activePage === action.page &&
         (action.page !== 'cinema' || state.cinemaTab === nextTab);
-      if (same) return state; // لا تغيير
-      return { activePage: action.page, cinemaTab: nextTab, transitioning: true };
+      if (same) return state;
+      return { activePage: action.page, cinemaTab: nextTab, transitioning: false };
     }
     case 'TRANSITION_END':
       return state.transitioning ? { ...state, transitioning: false } : state;

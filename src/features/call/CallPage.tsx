@@ -3,10 +3,8 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * CallPage — Pure White Minimalist Real-Time Voice & Video Call Studio (`/NL/call`).
- * - Pure stark white (#FFFFFF) sanctuary with central audio-reactive 3D Liquid-Glass Orb
- * - Tiny floating frosted bottom dock: Video, Mute, Start/End Call, Settings
- * - Compact settings popover: Fast / Deep Thinking (+ Low/Med/High), Live Web Search,
- *   10 voices, Live Captions (OFF by default), and Screen Share
+ * Bound to the root `useCallSessionStore` so active calls persist across navigation
+ * in a floating bubble when minimized or when leaving `/call`.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,6 +15,7 @@ import {
   Globe,
   Mic,
   MicOff,
+  Minimize2,
   MonitorUp,
   Phone,
   PhoneOff,
@@ -31,33 +30,30 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
-import { isAdmin } from '../../config/admin';
-import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { LiquidGlassOrb } from './LiquidGlassOrb';
 import {
+  CALL_SETTINGS_STORAGE_KEY,
+  loadSavedCallSettings,
+} from './callSettingsStorage';
+import {
+  getActiveCallVideoStream,
+  getCallMeterSnapshot,
+  isCallPhaseActive,
+  useCallSessionStore,
+} from './callSessionStore';
+import {
   CALL_VOICE_OPTIONS,
-  DEFAULT_CALL_SETTINGS,
   type AudioMeterSnapshot,
-  type CallModelId,
-  type CallPhase,
-  type CallSettings,
-  type CallVoiceName,
-  type GroundingLink,
   type ThinkingLevelOption,
-  type VideoSourceMode,
 } from './callTypes';
-import { GeminiLiveCallClient, type LiveConnectionDiagnostic } from './geminiLiveClient';
+
+export { CALL_SETTINGS_STORAGE_KEY, loadSavedCallSettings };
 
 export interface CallPageProps {
   onClose: () => void;
 }
-
-export const CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v2';
-const LEGACY_CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v1';
-
-const VALID_VOICE_IDS = new Set<CallVoiceName>(CALL_VOICE_OPTIONS.map((v) => v.id));
 
 const THINKING_LEVELS: readonly { id: ThinkingLevelOption; label: string }[] = [
   { id: 'LOW', label: 'منخفض' },
@@ -65,117 +61,49 @@ const THINKING_LEVELS: readonly { id: ThinkingLevelOption; label: string }[] = [
   { id: 'HIGH', label: 'عالٍ' },
 ] as const;
 
-const EMPTY_METER: AudioMeterSnapshot = {
-  inputLevel: 0,
-  outputLevel: 0,
-  bass: 0,
-  mid: 0,
-  treble: 0,
-};
-
-export function loadSavedCallSettings(): CallSettings {
-  try {
-    const rawV2 = window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2) as Partial<CallSettings>;
-      const model: CallModelId =
-        parsed.model === 'gemini-3.8-live-extended-thinking'
-          ? 'gemini-3.8-live-extended-thinking'
-          : 'gemini-3.8-live';
-      const thinkingLevel: ThinkingLevelOption =
-        parsed.thinkingLevel === 'LOW' ||
-        parsed.thinkingLevel === 'MEDIUM' ||
-        parsed.thinkingLevel === 'HIGH'
-          ? parsed.thinkingLevel
-          : DEFAULT_CALL_SETTINGS.thinkingLevel;
-      const voiceName: CallVoiceName =
-        parsed.voiceName && VALID_VOICE_IDS.has(parsed.voiceName)
-          ? parsed.voiceName
-          : DEFAULT_CALL_SETTINGS.voiceName;
-      return {
-        model,
-        thinkingLevel,
-        googleSearch:
-          typeof parsed.googleSearch === 'boolean'
-            ? parsed.googleSearch
-            : DEFAULT_CALL_SETTINGS.googleSearch,
-        voiceName,
-        showCaptions:
-          typeof parsed.showCaptions === 'boolean'
-            ? parsed.showCaptions
-            : DEFAULT_CALL_SETTINGS.showCaptions,
-        personaMode:
-          typeof parsed.personaMode === 'boolean'
-            ? parsed.personaMode
-            : DEFAULT_CALL_SETTINGS.personaMode,
-      };
-    }
-
-    const rawV1 = window.localStorage.getItem(LEGACY_CALL_SETTINGS_STORAGE_KEY);
-    if (!rawV1) return DEFAULT_CALL_SETTINGS;
-    const legacy = JSON.parse(rawV1) as Partial<CallSettings>;
-    const migrated: CallSettings = {
-      ...DEFAULT_CALL_SETTINGS,
-      googleSearch: false,
-      voiceName:
-        legacy.voiceName && VALID_VOICE_IDS.has(legacy.voiceName)
-          ? legacy.voiceName
-          : DEFAULT_CALL_SETTINGS.voiceName,
-      showCaptions:
-        typeof legacy.showCaptions === 'boolean'
-          ? legacy.showCaptions
-          : DEFAULT_CALL_SETTINGS.showCaptions,
-    };
-    saveCallSettings(migrated);
-    return migrated;
-  } catch {
-    return DEFAULT_CALL_SETTINGS;
-  }
-}
-
-function saveCallSettings(settings: CallSettings): void {
-  try {
-    window.localStorage.setItem(CALL_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Ignore storage quota or private browsing errors
-  }
-}
-
-function isSafeExternalUrl(uri: string): boolean {
-  try {
-    const parsed = new URL(uri);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
 export function CallPage({ onClose }: CallPageProps) {
-  const auth = useAuthOptional();
-  const isAdminUser = isAdmin(auth?.user?.email);
+  const phase = useCallSessionStore((s) => s.phase);
+  const muted = useCallSessionStore((s) => s.muted);
+  const videoMode = useCallSessionStore((s) => s.videoMode);
+  const facingMode = useCallSessionStore((s) => s.facingMode);
+  const settings = useCallSessionStore((s) => s.settings);
+  const isAdminUser = useCallSessionStore((s) => s.isAdminUser);
+  const errorText = useCallSessionStore((s) => s.errorText);
+  const diagnostic = useCallSessionStore((s) => s.diagnostic);
+  const userTranscript = useCallSessionStore((s) => s.userTranscript);
+  const assistantTranscript = useCallSessionStore((s) => s.assistantTranscript);
+  const groundingLinks = useCallSessionStore((s) => s.groundingLinks);
+  const silenceWarningSecondsLeft = useCallSessionStore((s) => s.silenceWarningSecondsLeft);
 
-  const [settings, setSettings] = useState<CallSettings>(() => loadSavedCallSettings());
-  const [phase, setPhase] = useState<CallPhase>('idle');
-  const [muted, setMuted] = useState(false);
-  const [videoMode, setVideoMode] = useState<VideoSourceMode>('none');
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const startCall = useCallSessionStore((s) => s.startCall);
+  const endCall = useCallSessionStore((s) => s.endCall);
+  const toggleMute = useCallSessionStore((s) => s.toggleMute);
+  const toggleVideo = useCallSessionStore((s) => s.toggleVideo);
+  const flipCamera = useCallSessionStore((s) => s.flipCamera);
+  const toggleScreenShare = useCallSessionStore((s) => s.toggleScreenShare);
+  const stopVideoTracks = useCallSessionStore((s) => s.stopVideoTracks);
+  const minimizeToFloating = useCallSessionStore((s) => s.minimizeToFloating);
+  const flushOutputAudio = useCallSessionStore((s) => s.flushOutputAudio);
+  const applySettingChange = useCallSessionStore((s) => s.applySettingChange);
+  const keepActive = useCallSessionStore((s) => s.keepActive);
+
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const [diagnostic, setDiagnostic] = useState<LiveConnectionDiagnostic | null>(null);
-  const [userTranscript, setUserTranscript] = useState('');
-  const [assistantTranscript, setAssistantTranscript] = useState('');
-  const [groundingLinks, setGroundingLinks] = useState<GroundingLink[]>([]);
 
-  const clientRef = useRef<GeminiLiveCallClient | null>(null);
-  const videoStreamRef = useRef<MediaStream | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+
+  const isCallActive = isCallPhaseActive(phase);
 
   const canScreenShare =
     typeof navigator !== 'undefined' &&
     typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+
+  const handleCloseOrMinimize = useCallback(() => {
+    if (isCallActive) {
+      minimizeToFloating();
+    }
+    onClose();
+  }, [isCallActive, minimizeToFloating, onClose]);
 
   useOverlayPageFrame({
     onClose: () => {
@@ -183,89 +111,43 @@ export function CallPage({ onClose }: CallPageProps) {
         setSettingsOpen(false);
         return;
       }
-      onClose();
+      handleCloseOrMinimize();
     },
     isInnerLayerOpen: () => settingsOpen,
   });
 
-  const stopVideoTracks = useCallback(() => {
-    clientRef.current?.attachVideoStream(null);
-    if (videoStreamRef.current) {
-      for (const track of videoStreamRef.current.getTracks()) {
-        try {
-          track.stop();
-        } catch {
-          // Ignore track stop errors
-        }
-      }
-      videoStreamRef.current = null;
-    }
-    if (previewVideoRef.current) {
-      previewVideoRef.current.srcObject = null;
-    }
-    setVideoMode('none');
-  }, []);
-
-  const createClient = useCallback(
-    (cfg: CallSettings): GeminiLiveCallClient => {
-      const effectiveCfg: CallSettings = {
-        ...cfg,
-        personaMode: isAdminUser ? cfg.personaMode !== false : true,
-      };
-      const client = new GeminiLiveCallClient(effectiveCfg, {
-        onPhaseChange: (nextPhase) => {
-          setPhase(nextPhase);
-          if (nextPhase !== 'error') {
-            setErrorText(null);
-            if (nextPhase === 'listening') {
-              setDiagnostic(null);
-            }
-          }
-        },
-        onUserTranscript: (text) => {
-          setUserTranscript(text);
-        },
-        onAssistantTranscript: (text) => {
-          setAssistantTranscript(text);
-        },
-        onGroundingLinks: (links) => {
-          setGroundingLinks(links.filter((l) => isSafeExternalUrl(l.uri)).slice(0, 4));
-        },
-        onError: (msg) => {
-          setErrorText(msg);
-        },
-        onDiagnostic: (diag) => {
-          setDiagnostic(diag);
-        },
-      });
-      return client;
-    },
-    [isAdminUser],
-  );
-
   useEffect(() => {
     syncCleanUrl({ page: 'call' }, 'replace');
     introAudioController.fadeOut(400);
-    audioManager.stop('bg');
-    audioManager.suppressBg('call_mode');
+    try {
+      audioManager.stop('bg');
+      audioManager.suppressBg('call_page_open');
+    } catch {
+      /* ignore */
+    }
 
+    const previewEl = previewVideoRef.current;
     return () => {
-      stopVideoTracks();
-      if (clientRef.current) {
-        void clientRef.current.stop();
-        clientRef.current = null;
+      if (previewEl) {
+        previewEl.srcObject = null;
       }
-      audioManager.releaseBg('call_mode');
+      try {
+        audioManager.releaseBg('call_page_open');
+      } catch {
+        /* ignore */
+      }
     };
-  }, [stopVideoTracks]);
+  }, []);
 
   // Attach active MediaStream to self-view <video> whenever videoMode changes
   useEffect(() => {
     const el = previewVideoRef.current;
-    const stream = videoStreamRef.current;
+    const stream = getActiveCallVideoStream();
     if (el && stream && videoMode !== 'none') {
       el.srcObject = stream;
       void el.play().catch(() => {});
+    } else if (el && videoMode === 'none') {
+      el.srcObject = null;
     }
   }, [videoMode, facingMode]);
 
@@ -282,158 +164,24 @@ export function CallPage({ onClose }: CallPageProps) {
   }, [settingsOpen]);
 
   const getMeterSnapshot = useCallback((): AudioMeterSnapshot => {
-    return clientRef.current?.getMeterSnapshot() ?? EMPTY_METER;
-  }, []);
-
-  const startCall = useCallback(async () => {
-    setErrorText(null);
-    setDiagnostic(null);
-    setUserTranscript('');
-    setAssistantTranscript('');
-    setGroundingLinks([]);
-
-    if (clientRef.current) {
-      await clientRef.current.stop();
-    }
-    const client = createClient(settingsRef.current);
-    client.setMuted(muted);
-    clientRef.current = client;
-    await client.start();
-    if (videoStreamRef.current) {
-      client.attachVideoStream(videoStreamRef.current);
-    }
-  }, [createClient, muted]);
-
-  const endCall = useCallback(async () => {
-    stopVideoTracks();
-    setUserTranscript('');
-    setAssistantTranscript('');
-    setGroundingLinks([]);
-    setErrorText(null);
-    setDiagnostic(null);
-    if (clientRef.current) {
-      await clientRef.current.stop();
-      clientRef.current = null;
-    }
-    setPhase('idle');
-  }, [stopVideoTracks]);
-
-  const startCameraStream = useCallback(
-    async (mode: 'user' | 'environment'): Promise<boolean> => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setErrorText('المتصفح لا يدعم تشغيل الكاميرا.');
-        return false;
-      }
-      stopVideoTracks();
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: mode },
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-          },
-          audio: false,
-        });
-        videoStreamRef.current = stream;
-        setFacingMode(mode);
-        setVideoMode('camera');
-        clientRef.current?.attachVideoStream(stream);
-        return true;
-      } catch {
-        setErrorText('تعذّر الوصول إلى الكاميرا.');
-        return false;
-      }
-    },
-    [stopVideoTracks],
-  );
-
-  const handleToggleVideo = useCallback(async () => {
-    if (videoMode === 'camera') {
-      stopVideoTracks();
-      return;
-    }
-    const ok = await startCameraStream(facingMode);
-    if (ok && (phase === 'idle' || phase === 'error')) {
-      await startCall();
-    }
-  }, [facingMode, phase, startCall, startCameraStream, stopVideoTracks, videoMode]);
-
-  const handleFlipCamera = useCallback(async () => {
-    const nextFacing = facingMode === 'user' ? 'environment' : 'user';
-    await startCameraStream(nextFacing);
-  }, [facingMode, startCameraStream]);
-
-  const handleToggleScreenShare = useCallback(async () => {
-    if (videoMode === 'screen') {
-      stopVideoTracks();
-      return;
-    }
-    if (!navigator.mediaDevices?.getDisplayMedia) return;
-    stopVideoTracks();
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
-      });
-      const [track] = stream.getVideoTracks();
-      if (track) {
-        track.onended = () => {
-          stopVideoTracks();
-        };
-      }
-      videoStreamRef.current = stream;
-      setVideoMode('screen');
-      setSettingsOpen(false);
-      clientRef.current?.attachVideoStream(stream);
-      if (phase === 'idle' || phase === 'error') {
-        await startCall();
-      }
-    } catch {
-      // User dismissed screen-share picker
-    }
-  }, [phase, startCall, stopVideoTracks, videoMode]);
-
-  const handleToggleMute = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      clientRef.current?.setMuted(next);
-      return next;
-    });
+    return getCallMeterSnapshot();
   }, []);
 
   const handleMainCallButton = useCallback(() => {
-    if (phase === 'idle' || phase === 'error') {
+    if (!isCallActive) {
       void startCall();
     } else {
-      void endCall();
+      void endCall('user');
     }
-  }, [endCall, phase, startCall]);
+  }, [endCall, isCallActive, startCall]);
 
   const handleOrbActivate = useCallback(() => {
-    if (phase === 'idle' || phase === 'error') {
+    if (!isCallActive) {
       void startCall();
     } else if (phase === 'speaking') {
-      clientRef.current?.flushOutputAudio();
+      flushOutputAudio();
     }
-  }, [phase, startCall]);
-
-  const applySettingChange = useCallback(
-    (updater: (prev: CallSettings) => CallSettings, requiresReconnect: boolean) => {
-      const next = updater(settingsRef.current);
-      settingsRef.current = next;
-      setSettings(next);
-      saveCallSettings(next);
-
-      if (requiresReconnect && phase !== 'idle' && phase !== 'error') {
-        void startCall();
-      } else {
-        clientRef.current?.updateSettings(next);
-      }
-    },
-    [phase, startCall],
-  );
-
-  const isCallActive = phase !== 'idle' && phase !== 'error';
+  }, [flushOutputAudio, isCallActive, phase, startCall]);
 
   const statusWhisper =
     phase === 'error'
@@ -457,17 +205,31 @@ export function CallPage({ onClose }: CallPageProps) {
       dir="rtl"
       className="fixed inset-0 w-full h-dvh bg-white text-neutral-900 overflow-hidden select-none flex flex-col items-center justify-center"
     >
-      {/* Discreet top-right Back button */}
-      <button
-        type="button"
-        onClick={() => {
-          void endCall().finally(onClose);
-        }}
-        aria-label="العودة"
-        className="fixed top-5 right-5 z-20 w-11 h-11 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300"
-      >
-        <ArrowRight className="w-5 h-5" aria-hidden="true" />
-      </button>
+      {/* Top-right Back + Optional Minimize-to-Floating controls */}
+      <div className="fixed top-5 right-5 z-20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleCloseOrMinimize}
+          aria-label="العودة"
+          className="w-11 h-11 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer"
+        >
+          <ArrowRight className="w-5 h-5" aria-hidden="true" />
+        </button>
+
+        {isCallActive && (
+          <button
+            type="button"
+            data-nl-action="call.minimize"
+            onClick={handleCloseOrMinimize}
+            aria-label="تصغير المكالمة إلى فقاعة عائمة"
+            title="تصغير إلى فقاعة عائمة"
+            className="h-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold text-neutral-600 bg-neutral-100/90 hover:bg-neutral-200/80 hover:text-neutral-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer"
+          >
+            <Minimize2 className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden sm:inline">تصغير</span>
+          </button>
+        )}
+      </div>
 
       {/* Center Stage: Pure White + Single Audio-Reactive 3D Liquid-Glass Orb */}
       <main className="relative z-10 flex flex-col items-center justify-center -mt-6 px-6">
@@ -486,6 +248,19 @@ export function CallPage({ onClose }: CallPageProps) {
         >
           {statusWhisper}
         </p>
+
+        {isCallActive && silenceWarningSecondsLeft !== null && (
+          <div className="mt-3 flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] text-neutral-700 shadow-sm">
+            <span>{`صمت مطوّل — ستُغلق المكالمة خلال ${silenceWarningSecondsLeft} ث`}</span>
+            <button
+              type="button"
+              onClick={keepActive}
+              className="rounded-full bg-neutral-900 text-white px-2.5 py-0.5 text-[10.5px] font-bold hover:bg-neutral-700 transition-colors cursor-pointer"
+            >
+              إبقاء المكالمة
+            </button>
+          </div>
+        )}
 
         {phase === 'error' && isAdminUser && diagnostic && (
           <p
@@ -531,6 +306,7 @@ export function CallPage({ onClose }: CallPageProps) {
         <div className="fixed bottom-24 right-5 z-20 w-[120px] h-[160px] rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.12)] border border-neutral-200/80 bg-neutral-100">
           <video
             ref={previewVideoRef}
+            data-nl-call-media="true"
             muted
             playsInline
             autoPlay
@@ -541,7 +317,7 @@ export function CallPage({ onClose }: CallPageProps) {
           {videoMode === 'camera' && (
             <button
               type="button"
-              onClick={() => void handleFlipCamera()}
+              onClick={() => void flipCamera()}
               aria-label="تبديل الكاميرا"
               className="absolute top-2 left-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-md text-neutral-800 flex items-center justify-center shadow-sm hover:bg-white transition-colors"
             >
@@ -723,7 +499,10 @@ export function CallPage({ onClose }: CallPageProps) {
               {canScreenShare && (
                 <button
                   type="button"
-                  onClick={() => void handleToggleScreenShare()}
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    void toggleScreenShare();
+                  }}
                   className={`w-full flex items-center justify-between py-1.5 text-xs transition-colors ${
                     videoMode === 'screen' ? 'text-neutral-950 font-medium' : 'text-neutral-700'
                   }`}
@@ -775,10 +554,11 @@ export function CallPage({ onClose }: CallPageProps) {
           {/* Video Call Toggle */}
           <button
             type="button"
-            onClick={() => void handleToggleVideo()}
+            data-nl-action="call.toggle-camera"
+            onClick={() => void toggleVideo()}
             aria-label={videoMode === 'camera' ? 'إيقاف الفيديو' : 'تشغيل مكالمة فيديو'}
             aria-pressed={videoMode === 'camera'}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
               videoMode === 'camera'
                 ? 'bg-neutral-900 text-white'
                 : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'
@@ -794,10 +574,10 @@ export function CallPage({ onClose }: CallPageProps) {
           {/* Mic Mute Toggle */}
           <button
             type="button"
-            onClick={handleToggleMute}
+            onClick={toggleMute}
             aria-label={muted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}
             aria-pressed={muted}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
               muted
                 ? 'bg-neutral-900 text-white'
                 : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'
@@ -813,9 +593,10 @@ export function CallPage({ onClose }: CallPageProps) {
           {/* Main Start / End Call Button */}
           <button
             type="button"
+            data-nl-action={isCallActive ? 'call.end' : undefined}
             onClick={handleMainCallButton}
             aria-label={isCallActive ? 'إنهاء المكالمة' : 'بدء المكالمة'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center text-white shadow-sm transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
+            className={`w-12 h-12 rounded-full flex items-center justify-center text-white shadow-sm transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 cursor-pointer ${
               isCallActive
                 ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
                 : 'bg-[#111111] hover:bg-neutral-800'
@@ -834,7 +615,7 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-label="إعدادات المكالمة"
             aria-expanded={settingsOpen}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
               settingsOpen
                 ? 'bg-neutral-900 text-white'
                 : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'

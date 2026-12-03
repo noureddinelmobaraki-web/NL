@@ -115,6 +115,10 @@ import {
   softDeleteUniversalItem,
 } from '../universalVault/universalVaultClient';
 import type { UniversalVaultRecord } from '../universalVault/universalVaultTypes';
+import {
+  AGENT_SWITCH_TAB_EVENT,
+  type DispatchAgentEventDetail,
+} from '../agentControl/types';
 
 export interface AiImagesPageProps {
   onClose: () => void;
@@ -227,6 +231,25 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   }, [errorMessage]);
 
   useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    const onAgentTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
+      if (detail?.page !== 'aiImages') return;
+      if (
+        detail.tab === 'create' ||
+        detail.tab === 'edit' ||
+        detail.tab === 'vision' ||
+        detail.tab === 'model3d' ||
+        detail.tab === 'vault' ||
+        detail.tab === 'explore'
+      ) {
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+    return () => window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+  }, []);
 
   useEffect(() => {
     const prevTitle = document.title;
@@ -1729,6 +1752,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 <div className="relative">
                   <textarea
                     id="ai-images-prompt-input"
+                    data-nl-input="ai-images-prompt"
                     rows={4}
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
@@ -2050,6 +2074,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 {/* Non-Blocking Primary Generate Action Button */}
                 <button
                   type="button"
+                  data-nl-action="ai-images.generate"
                   onClick={handleGenerateImage}
                   className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
                 >

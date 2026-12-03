@@ -5,7 +5,6 @@ export class CameraZoomController {
   ty = 0;
   targetTx = 0;
   targetTy = 0;
-  warpActive = false;
 
   focusOn(
     fx: number,
@@ -27,20 +26,14 @@ export class CameraZoomController {
     }
   }
 
-  warpTo(fx: number, fy: number, viewportW: number, viewportH: number): void {
-    this.warpActive = true;
-    this.focusOn(fx, fy, 5.6, viewportW, viewportH, false);
-  }
-
   reset(): void {
-    this.warpActive = false;
     this.targetScale = 1.0;
     this.targetTx = 0;
     this.targetTy = 0;
   }
 
   step(dt: number): void {
-    const k = Math.min(1, dt * (this.warpActive ? 11.5 : 6.8));
+    const k = Math.min(1, dt * 6.8);
     this.scale += (this.targetScale - this.scale) * k;
     this.tx += (this.targetTx - this.tx) * k;
     this.ty += (this.targetTy - this.ty) * k;

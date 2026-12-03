@@ -44,6 +44,8 @@ export interface LiveClientCallbacks {
   onGroundingLinks?: (links: GroundingLink[]) => void;
   onError?: (message: string) => void;
   onDiagnostic?: (diagnostic: LiveConnectionDiagnostic | null) => void;
+  onSiteControlCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+  onActivity?: (kind: 'user' | 'assistant' | 'tool') => void;
 }
 
 interface EphemeralTokenResponse {
@@ -281,6 +283,7 @@ export class GeminiLiveCallClient {
   // Captions accumulator
   private userCaptionBuffer = '';
   private assistantCaptionBuffer = '';
+  private lastActivityEmitAt = 0;
 
   constructor(settings: CallSettings, callbacks: LiveClientCallbacks = {}) {
     this.settings = { ...settings };
@@ -306,6 +309,39 @@ export class GeminiLiveCallClient {
 
   public updateSettings(next: CallSettings): void {
     this.settings = { ...next };
+  }
+
+  public updateCallbacks(next: LiveClientCallbacks): void {
+    this.callbacks = next;
+  }
+
+  public async resumeAudioContexts(): Promise<void> {
+    if (this.inputCtx && this.inputCtx.state === 'suspended') {
+      try {
+        await this.inputCtx.resume();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (this.outputCtx && this.outputCtx.state === 'suspended') {
+      try {
+        await this.outputCtx.resume();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private emitActivity(kind: 'user' | 'assistant' | 'tool'): void {
+    if (kind === 'tool') {
+      this.lastActivityEmitAt = Date.now();
+      this.callbacks.onActivity?.(kind);
+      return;
+    }
+    const now = Date.now();
+    if (now - this.lastActivityEmitAt < 500) return;
+    this.lastActivityEmitAt = now;
+    this.callbacks.onActivity?.(kind);
   }
 
   public getMeterSnapshot(): AudioMeterSnapshot {
@@ -413,6 +449,17 @@ export class GeminiLiveCallClient {
           return;
         }
         const raw = ev.inputBuffer.getChannelData(0);
+        let energySum = 0;
+        const step = Math.max(1, Math.floor(raw.length / 64));
+        let samplesCount = 0;
+        for (let i = 0; i < raw.length; i += step) {
+          const v = raw[i];
+          energySum += v * v;
+          samplesCount += 1;
+        }
+        if (samplesCount > 0 && Math.sqrt(energySum / samplesCount) > 0.045) {
+          this.emitActivity('user');
+        }
         const sourceRate = this.inputCtx?.sampleRate || INPUT_SAMPLE_RATE;
         const samples16k =
           sourceRate === INPUT_SAMPLE_RATE
@@ -711,35 +758,41 @@ export class GeminiLiveCallClient {
           }, 150);
         }
 
-        // Local < 1 ms NON_BLOCKING site knowledge tool resolution
+        // Local < 1 ms NON_BLOCKING site knowledge & site control tool resolution
         const fnCalls = msg.toolCall?.functionCalls;
         if (Array.isArray(fnCalls) && fnCalls.length > 0) {
-          const functionResponses: Array<{
-            id?: string;
-            name: string;
-            response: { result: unknown; scheduling: 'WHEN_IDLE' };
-          }> = [];
-          for (const fc of fnCalls) {
-            if (fc?.name === 'get_nl_site_info') {
-              const sectionArg =
-                typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
-              const data = getSiteSectionById(sectionArg);
-              functionResponses.push({
-                id: fc.id,
-                name: fc.name,
-                response: {
-                  result: data,
-                  scheduling: 'WHEN_IDLE',
-                },
-              });
+          this.emitActivity('tool');
+          const hasSiteControl = fnCalls.some((fc) => fc?.name === 'control_nl_site');
+          if (!hasSiteControl) {
+            const functionResponses: Array<{
+              id?: string;
+              name: string;
+              response: { result: unknown; scheduling: 'WHEN_IDLE' };
+            }> = [];
+            for (const fc of fnCalls) {
+              if (fc?.name === 'get_nl_site_info') {
+                const sectionArg =
+                  typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
+                const data = getSiteSectionById(sectionArg);
+                functionResponses.push({
+                  id: fc.id,
+                  name: fc.name,
+                  response: {
+                    result: data,
+                    scheduling: 'WHEN_IDLE',
+                  },
+                });
+              }
             }
-          }
-          if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN) {
-            try {
-              ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
-            } catch {
-              // Ignore transient send failure
+            if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN) {
+              try {
+                ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+              } catch {
+                // Ignore transient send failure
+              }
             }
+          } else {
+            void this.resolveAsyncToolCalls(ws, fnCalls);
           }
         }
 
@@ -766,11 +819,13 @@ export class GeminiLiveCallClient {
         }
 
         if (content.inputTranscription?.text) {
+          this.emitActivity('user');
           this.userCaptionBuffer += content.inputTranscription.text;
           this.callbacks.onUserTranscript?.(this.userCaptionBuffer.trim());
         }
 
         if (content.outputTranscription?.text) {
+          this.emitActivity('assistant');
           this.assistantCaptionBuffer += content.outputTranscription.text;
           this.callbacks.onAssistantTranscript?.(this.assistantCaptionBuffer.trim());
         }
@@ -884,7 +939,67 @@ export class GeminiLiveCallClient {
     }
   }
 
+  private async resolveAsyncToolCalls(
+    ws: WebSocket,
+    fnCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }>,
+  ): Promise<void> {
+    const responses = await Promise.all(
+      fnCalls.map(async (fc) => {
+        if (fc?.name === 'get_nl_site_info') {
+          const sectionArg =
+            typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
+          return {
+            id: fc.id,
+            name: fc.name,
+            response: {
+              result: getSiteSectionById(sectionArg),
+              scheduling: 'WHEN_IDLE' as const,
+            },
+          };
+        }
+        if (fc?.name === 'control_nl_site') {
+          try {
+            const result = this.callbacks.onSiteControlCall
+              ? await this.callbacks.onSiteControlCall(fc.args ?? {})
+              : { ok: false, message: 'Site control bridge unavailable.' };
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result,
+                scheduling: 'WHEN_IDLE' as const,
+              },
+            };
+          } catch (err) {
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result: {
+                  ok: false,
+                  message: err instanceof Error ? err.message : 'Control dispatch failed.',
+                },
+                scheduling: 'WHEN_IDLE' as const,
+              },
+            };
+          }
+        }
+        return null;
+      }),
+    );
+
+    const functionResponses = responses.filter((r): r is NonNullable<typeof r> => r !== null);
+    if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN && !this.intentionalClose) {
+      try {
+        ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
+      } catch {
+        // Ignore transient send failure
+      }
+    }
+  }
+
   private enqueueOutputPcm(base64: string): void {
+    this.emitActivity('assistant');
     if (!this.outputCtx || !this.outputAnalyser) return;
     if (this.outputCtx.state === 'suspended') {
       void this.outputCtx.resume();

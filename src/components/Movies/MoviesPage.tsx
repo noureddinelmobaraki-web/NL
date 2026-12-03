@@ -83,6 +83,10 @@ import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
 } from "../../features/universalVault/components/RecentSearchDropdown";
+import {
+  AGENT_SWITCH_TAB_EVENT,
+  type DispatchAgentEventDetail,
+} from "../../features/agentControl/types";
 
 export { fetchWithCache, normalizeItem };
 export type { CastMember, ActorDetails, CinemaItem };
@@ -176,6 +180,17 @@ export function MoviesPage({
   const [cinemaSearchFocused, setCinemaSearchFocused] = useState(false);
   const [cinemaSearchRefreshKey, setCinemaSearchRefreshKey] = useState(0);
   const lastRecordedCinemaSearchRef = useRef("");
+
+  useEffect(() => {
+    const onAgentTab = (ev: Event) => {
+      const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
+      if (detail?.page === "cinema" && (detail.tab === "movies" || detail.tab === "series")) {
+        setActiveTab(detail.tab);
+      }
+    };
+    window.addEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+    return () => window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onAgentTab);
+  }, [setActiveTab]);
 
   useEffect(() => {
     const clean = searchQuery.trim();
@@ -860,6 +875,7 @@ export function MoviesPage({
                     >
                       <input
                         type="search"
+                        data-nl-input="cinema-search"
                         placeholder={
                           activeTab === "movies"
                             ? t("movies.search") || "Search..."
@@ -887,6 +903,7 @@ export function MoviesPage({
                     <button
                       type="button"
                       data-compact-touch="true"
+                      data-nl-action="cinema.toggle-search"
                       onClick={() => setSearchOpen(!searchOpen)}
                       className={`lg-cinema-icon-pill ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""
@@ -908,6 +925,7 @@ export function MoviesPage({
                     >
                       <input
                         type="search"
+                        data-nl-input="cinema-search"
                         placeholder={
                           activeTab === "movies"
                             ? t("movies.search") || "Search..."
@@ -933,6 +951,7 @@ export function MoviesPage({
                     </m.div>
                     <button
                       type="button"
+                      data-nl-action="cinema.toggle-search"
                       onClick={() => setSearchOpen(!searchOpen)}
                       className={`lg-cinema-icon-pill ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""

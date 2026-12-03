@@ -176,6 +176,7 @@ export const AnimeDesktopLayout: React.FC<AnimeDesktopLayoutProps> = ({
             />
             <input
               type="text"
+              data-nl-input="anime-search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="ابحث عن أنمي (عربي / English)..."

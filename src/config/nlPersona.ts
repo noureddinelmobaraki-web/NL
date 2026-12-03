@@ -41,4 +41,5 @@ export const NL_CALL_VOICE_ADDON = `
 - Keep spoken replies short (1 to 3 natural sentences), punchy, and easy to interrupt.
 - Speak naturally in Moroccan Darija by default unless the caller speaks another language.
 - When the caller asks about any section, page, or tool on the NL website, call \`get_nl_site_info\` with the matching section ID instead of guessing.
+- When the caller asks to open, navigate, switch tabs, search, scroll, or minimize the call, immediately execute \`control_nl_site\` (your voice call stays active in a floating bubble while navigating) and confirm briefly.
 `.trim();

@@ -1,0 +1,374 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Canonical NL Page & Tab Allowlist Registry.
+ * Strictly excludes unsafe/admin/mutation routes and theme-switching (`midnight` theme is locked).
+ */
+
+import type { PageId } from '../../context/navigationController';
+
+export interface CanonicalPageEntry {
+  canonicalId: string;
+  page: PageId | 'welcome' | 'profile';
+  cinemaTab?: 'movies' | 'series';
+  liquidGlassMode?: 'orbs' | 'books' | 'audiobooks' | 'sun' | 'video';
+  artTab?: 'photos' | 'drawings' | 'avatars';
+  allowedTabs?: readonly string[];
+  aliases: readonly string[];
+}
+
+export const FORBIDDEN_TARGET_KEYWORDS = [
+  'admin',
+  'ban',
+  'delete',
+  'purge',
+  'token',
+  'key',
+  'theme',
+  'set_theme',
+  'logout',
+  'signout',
+  'login',
+  'signup',
+  'auth',
+  'password',
+] as const;
+
+export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
+  {
+    canonicalId: 'home',
+    page: 'home',
+    aliases: ['home', 'main', 'الرئيسية', 'المركز'],
+  },
+  {
+    canonicalId: 'welcome',
+    page: 'welcome',
+    aliases: ['welcome', 'intro', 'launcher', 'solar', 'المدار', 'شاشة_الاستقبال', 'البداية', 'الترحيب'],
+  },
+  {
+    canonicalId: 'movies',
+    page: 'cinema',
+    cinemaTab: 'movies',
+    allowedTabs: ['movies', 'series'],
+    aliases: ['movies', 'cinema', 'film', 'films', 'الأفلام', 'أفلام', 'السينما'],
+  },
+  {
+    canonicalId: 'series',
+    page: 'cinema',
+    cinemaTab: 'series',
+    allowedTabs: ['movies', 'series'],
+    aliases: ['series', 'shows', 'tvshows', 'المسلسلات', 'مسلسلات'],
+  },
+  {
+    canonicalId: 'anime',
+    page: 'anime',
+    aliases: ['anime', 'الأنمي', 'أنمي', 'انمي'],
+  },
+  {
+    canonicalId: 'cartoon',
+    page: 'cartoon',
+    aliases: ['cartoon', 'cartoons', 'الكرتون', 'كرتون'],
+  },
+  {
+    canonicalId: 'sharat',
+    page: 'sharat',
+    aliases: ['sharat', 'openings', 'spacetoon', 'الشارات', 'شارات'],
+  },
+  {
+    canonicalId: 'noir',
+    page: 'noir',
+    aliases: ['noir', 'classic', 'نوار'],
+  },
+  {
+    canonicalId: 'commercials',
+    page: 'commercials',
+    aliases: ['commercials', 'ads', 'الإعلانات', 'إعلانات'],
+  },
+  {
+    canonicalId: 'tv',
+    page: 'tv',
+    aliases: ['tv', 'live-tv', 'livetv', 'channels', 'التلفاز', 'التلفزيون', 'القنوات'],
+  },
+  {
+    canonicalId: 'games',
+    page: 'games',
+    aliases: ['games', 'arcade', 'الألعاب', 'ألعاب'],
+  },
+  {
+    canonicalId: 'music',
+    page: 'music',
+    aliases: ['music', 'songs', 'audio', 'الموسيقى', 'الأغاني', 'أغاني'],
+  },
+  {
+    canonicalId: 'liquid_glass',
+    page: 'liquidGlass',
+    liquidGlassMode: 'orbs',
+    allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
+    aliases: ['liquid_glass', 'liquidglass', 'orbs', 'portal', 'الزجاج', 'الكرات'],
+  },
+  {
+    canonicalId: 'books',
+    page: 'liquidGlass',
+    liquidGlassMode: 'books',
+    allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
+    aliases: ['books', 'library', 'read', 'الكتب', 'المكتبة', 'كتب'],
+  },
+  {
+    canonicalId: 'audiobooks',
+    page: 'liquidGlass',
+    liquidGlassMode: 'audiobooks',
+    allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
+    aliases: ['audiobooks', 'audio_books', 'الكتب_الصوتية', 'كتب صوتية'],
+  },
+  {
+    canonicalId: 'albums',
+    page: 'liquidGlass',
+    liquidGlassMode: 'sun',
+    allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
+    aliases: ['albums', 'sun', 'photos_universe', 'الألبومات', 'ألبومات'],
+  },
+  {
+    canonicalId: 'videos',
+    page: 'liquidGlass',
+    liquidGlassMode: 'video',
+    allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
+    aliases: ['videos', 'video', 'reels', 'الفيديوهات', 'فيديو'],
+  },
+  {
+    canonicalId: 'art',
+    page: 'art',
+    artTab: 'photos',
+    allowedTabs: ['photos', 'drawings', 'avatars'],
+    aliases: ['art', 'museum', 'gallery', 'المتحف', 'الفن', 'لوحات'],
+  },
+  {
+    canonicalId: 'magazines',
+    page: 'magazines',
+    aliases: ['magazines', 'magazine', 'المجلات', 'مجلات'],
+  },
+  {
+    canonicalId: 'poetry',
+    page: 'poetry',
+    allowedTabs: ['poets', 'poems', 'quotes', 'saved'],
+    aliases: ['poetry', 'poems', 'poets', 'الشعر', 'قصائد', 'شعر'],
+  },
+  {
+    canonicalId: 'retro',
+    page: 'retro',
+    aliases: ['retro', 'win98', '98', 'الريترو', 'ريترو'],
+  },
+  {
+    canonicalId: 'xp',
+    page: 'xp',
+    aliases: ['xp', 'winxp', 'ويندوز', 'إكس بي'],
+  },
+  {
+    canonicalId: 'portrait',
+    page: 'portrait',
+    aliases: ['portrait', 'about', 'noureddin', 'who', 'من_أنا', 'عني', 'نورالدين'],
+  },
+  {
+    canonicalId: 'accounts',
+    page: 'accounts',
+    aliases: ['accounts', 'social', 'links', 'contact', 'الحسابات', 'التواصل'],
+  },
+  {
+    canonicalId: 'profile',
+    page: 'profile',
+    aliases: ['profile', 'account', 'user', 'حسابي', 'الملف_الشخصي'],
+  },
+  {
+    canonicalId: 'ai_images',
+    page: 'aiImages',
+    allowedTabs: ['create', 'edit', 'vision', 'model3d', 'vault', 'explore'],
+    aliases: ['ai_images', 'aiimages', 'images', 'image_gen', 'توليد_الصور', 'صور_الذكاء'],
+  },
+  {
+    canonicalId: 'txt_to_audio',
+    page: 'txtToAudio',
+    allowedTabs: ['single', 'multi'],
+    aliases: ['txt_to_audio', 'txttoaudio', 'tts', 'voice_studio', 'تحويل_النص_لصوت', 'النطق'],
+  },
+  {
+    canonicalId: 'bg_re',
+    page: 'bgRe',
+    allowedTabs: ['single', 'bulk', 'background', 'text', 'effects', 'brush', 'adjust', 'export'],
+    aliases: ['bg_re', 'bgre', 'background_remover', 'عزل_الخلفية', 'الخلفية'],
+  },
+  {
+    canonicalId: 'sub',
+    page: 'sub',
+    aliases: ['sub', 'subtitles', 'lyrics_studio', 'الترجمة', 'الترجمة_والكلمات'],
+  },
+  {
+    canonicalId: 'converter',
+    page: 'converter',
+    aliases: ['converter', 'convert', 'files', 'محول_الملفات', 'المحول'],
+  },
+  {
+    canonicalId: 'vid_edit',
+    page: 'vidEdit',
+    aliases: ['vid_edit', 'videdit', 'video_editor', 'مونتاج', 'تعديل_الفيديو'],
+  },
+  {
+    canonicalId: 'design',
+    page: 'design',
+    aliases: ['design', 'canvas', 'التصميم', 'تصميم'],
+  },
+  {
+    canonicalId: 'chat',
+    page: 'chat',
+    aliases: ['chat', 'assistant', 'text_chat', 'المحادثة', 'الدردشة', 'شات'],
+  },
+  {
+    canonicalId: 'call',
+    page: 'call',
+    aliases: ['call', 'voice', 'المكالمة', 'مكالمة'],
+  },
+];
+
+const TAB_ALIASES: Record<string, Record<string, string>> = {
+  cinema: {
+    movies: 'movies',
+    movie: 'movies',
+    films: 'movies',
+    'أفلام': 'movies',
+    'الأفلام': 'movies',
+    series: 'series',
+    shows: 'series',
+    'مسلسلات': 'series',
+    'المسلسلات': 'series',
+  },
+  liquidGlass: {
+    orbs: 'orbs',
+    portal: 'orbs',
+    books: 'books',
+    'الكتب': 'books',
+    audiobooks: 'audiobooks',
+    'الكتب الصوتية': 'audiobooks',
+    sun: 'sun',
+    albums: 'sun',
+    'الألبومات': 'sun',
+    video: 'video',
+    videos: 'video',
+    'الفيديوهات': 'video',
+  },
+  art: {
+    photos: 'photos',
+    'صور': 'photos',
+    drawings: 'drawings',
+    paintings: 'drawings',
+    'لوحات': 'drawings',
+    avatars: 'avatars',
+    'أفاتار': 'avatars',
+  },
+  poetry: {
+    poets: 'poets',
+    'الشعراء': 'poets',
+    poems: 'poems',
+    'القصائد': 'poems',
+    quotes: 'quotes',
+    'اقتباسات': 'quotes',
+    saved: 'saved',
+    'محفوظاتي': 'saved',
+  },
+  aiImages: {
+    create: 'create',
+    generate: 'create',
+    'إنشاء': 'create',
+    edit: 'edit',
+    'تعديل': 'edit',
+    vision: 'vision',
+    analyze: 'vision',
+    'تحليل': 'vision',
+    model3d: 'model3d',
+    '3d': 'model3d',
+    vault: 'vault',
+    'صوري': 'vault',
+    explore: 'explore',
+    gallery: 'explore',
+    'المعرض': 'explore',
+  },
+  txtToAudio: {
+    single: 'single',
+    'متحدث واحد': 'single',
+    multi: 'multi',
+    dialogue: 'multi',
+    'حوار': 'multi',
+  },
+  bgRe: {
+    single: 'single',
+    bulk: 'bulk',
+    background: 'background',
+    text: 'text',
+    effects: 'effects',
+    brush: 'brush',
+    adjust: 'adjust',
+    export: 'export',
+  },
+};
+
+function normalizeToken(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+/, '')
+    .replace(/^nl\//i, '')
+    .replace(/[\s-]+/g, '_');
+}
+
+export function isForbiddenTarget(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const camelSplit = raw.replace(/([a-z\d])([A-Z])/g, '$1_$2');
+  const normalized = normalizeToken(camelSplit);
+  if (!normalized) return false;
+  const segments = new Set(normalized.split(/[._:/]+/).filter(Boolean));
+  return FORBIDDEN_TARGET_KEYWORDS.some((kw) => normalized === kw || segments.has(kw));
+}
+
+export function resolveCanonicalPageTarget(raw: string | undefined): CanonicalPageEntry | null {
+  if (!raw) return null;
+  if (isForbiddenTarget(raw)) return null;
+
+  const normalized = normalizeToken(raw);
+  if (!normalized) return null;
+
+  for (const entry of ALLOWED_PAGE_ENTRIES) {
+    if (normalizeToken(entry.canonicalId) === normalized || normalizeToken(String(entry.page)) === normalized) {
+      return entry;
+    }
+    if (entry.aliases.some((alias) => normalizeToken(alias) === normalized)) {
+      return entry;
+    }
+  }
+  return null;
+}
+
+export function resolveTabForPage(page: PageId, rawTab: string | undefined): string | null {
+  if (!rawTab) return null;
+  if (isForbiddenTarget(rawTab)) return null;
+  const normalized = normalizeToken(rawTab);
+  const pageMap = TAB_ALIASES[page];
+  if (!pageMap) return null;
+  if (pageMap[normalized]) return pageMap[normalized];
+  if (pageMap[rawTab.trim().toLowerCase()]) return pageMap[rawTab.trim().toLowerCase()];
+  return null;
+}
+
+export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
+  'ai-images.generate',
+  'tts.generate',
+  'bgre.remove',
+  'cinema.toggle-search',
+  'poetry.play-recitation',
+  'call.toggle-camera',
+  'call.end',
+  'call.minimize',
+]);
+
+export function isAllowedClickControlId(id: string | undefined): boolean {
+  if (!id) return false;
+  if (isForbiddenTarget(id)) return false;
+  return CLICK_CONTROL_ALLOWLIST.has(id.trim());
+}

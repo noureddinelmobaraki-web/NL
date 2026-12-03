@@ -638,6 +638,7 @@ export function PoemAudioPlayer({
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <button
             type="button"
+            data-nl-action="poetry.play-recitation"
             disabled={disabled}
             onClick={() => void loadAndPlayPreset(preset)}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-l from-amber-300/90 to-amber-400/90 hover:from-amber-200 hover:to-amber-300 disabled:opacity-45 text-[#141019] text-xs sm:text-[13px] font-bold shadow-[0_6px_22px_rgba(251,191,36,0.22)] cursor-pointer transition"
