@@ -152,6 +152,10 @@ interface AppContextType {
   isVidEditOpen: boolean;
   openVidEdit: () => void;
   closeVidEdit: () => void;
+  // ── استوديو هندسة وتحرير الصوت Audio Edit ──────────────────
+  isAudioEditOpen: boolean;
+  openAudioEdit: () => void;
+  closeAudioEdit: () => void;
   // ── استوديو التصميم والعروض التقديمية Design ──────────────
   isDesignOpen: boolean;
   openDesign: () => void;
@@ -285,6 +289,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isAiImagesOpen = nav.activePage === 'aiImages';
   const isChatOpen = nav.activePage === 'chat';
   const isVidEditOpen = nav.activePage === 'vidEdit';
+  const isAudioEditOpen = nav.activePage === 'audioEdit';
   const isDesignOpen = nav.activePage === 'design';
   const isConverterOpen = nav.activePage === 'converter';
   const isCallOpen = nav.activePage === 'call';
@@ -500,6 +505,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'aiImages') { try { audioManager.releaseBg('aiImages_mode'); audioManager.releaseBg('ai_images_mode'); } catch {} }
     if (prev === 'chat') { try { audioManager.releaseBg('chat_mode'); } catch {} }
     if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
+    if (prev === 'audioEdit') { try { audioManager.releaseBg('audioEdit_mode'); } catch {} }
     if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
     if (prev === 'converter') { try { audioManager.releaseBg('converter_mode'); } catch {} }
     if (prev === 'call') { try { audioManager.releaseBg('call_mode'); audioManager.releaseBg('call_page_open'); } catch {} }
@@ -731,6 +737,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openVidEdit = useCallback(() => navigateWithRoute('vidEdit'), [navigateWithRoute]);
   const closeVidEdit = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openAudioEdit = useCallback(() => navigateWithRoute('audioEdit'), [navigateWithRoute]);
+  const closeAudioEdit = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openDesign = useCallback(() => navigateWithRoute('design'), [navigateWithRoute]);
   const closeDesign = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -874,6 +883,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiImagesOpen, openAiImages, closeAiImages,
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
+      isAudioEditOpen, openAudioEdit, closeAudioEdit,
       isDesignOpen, openDesign, closeDesign,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,
@@ -905,6 +915,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiImagesOpen, openAiImages, closeAiImages,
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
+      isAudioEditOpen, openAudioEdit, closeAudioEdit,
       isDesignOpen, openDesign, closeDesign,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,

@@ -22,6 +22,7 @@ export interface CloudRenderCardProps {
   exportConfig: ExportConfig;
   hasLyrics: boolean;
   isAdminUser: boolean;
+  onPatchExport?: (patch: Partial<ExportConfig>) => void;
   onStartCloudFullRender: () => void;
   onStartCloudTrialRender: () => void;
   onCancelCloudRender: () => void;
@@ -49,6 +50,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
   exportConfig,
   hasLyrics,
   isAdminUser,
+  onPatchExport,
   onStartCloudFullRender,
   onStartCloudTrialRender,
   onCancelCloudRender,
@@ -59,6 +61,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
     exportConfig.preset === 'square_1080x1080' ||
     exportConfig.preset === 'custom';
 
+  const activeCloudCodec = exportConfig.cloudVideoCodec === 'h264' ? 'h264' : 'hevc';
   const disabledButtons = isCloudBusy || isLocalRendering || !hasLyrics;
 
   const framesDisplay =
@@ -75,8 +78,12 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
 
   const slicesDisplay =
     cloudJob.slices !== null && cloudJob.slices > 1
-      ? `${cloudJob.slices} مسارات متوازية`
-      : 'مسار مباشر';
+      ? cloudJob.slices >= 11
+        ? `المعالجة الذكية: ${cloudJob.slices} مساراً متوازياً`
+        : `المعالجة الذكية: ${cloudJob.slices} مسارات متوازية`
+      : cloudJob.slices === 1
+        ? 'مسار مباشر (1)'
+        : 'توزيع ذكي تلقائي...';
 
   return (
     <section className="rounded-2xl border border-white/18 bg-white/[0.04] backdrop-blur-md p-4 space-y-3.5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
@@ -107,30 +114,78 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
         </div>
       )}
 
-      {/* Primary Cloud CTA Buttons */}
+      {/* Cloud Video Codec Selector (H.265 HEVC default vs H.264) */}
       {(cloudJob.state === 'idle' ||
         cloudJob.state === 'failed' ||
         cloudJob.state === 'cancelled') && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={disabledButtons}
-            onClick={onStartCloudFullRender}
-            className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-all disabled:opacity-45 cursor-pointer"
-          >
-            <Cloud className="w-4 h-4" />
-            <span>رندرة سحابية حقيقية (جودة استوديو)</span>
-          </button>
+        <div className="space-y-2.5">
+          {onPatchExport && (
+            <div className="rounded-xl border border-white/12 bg-black/40 p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-1 text-[10px]">
+                <span className="font-semibold text-neutral-300">ترميز النسخة الأصلية (Master Codec)</span>
+                <span className="text-sky-300/90 tabular-nums">توزيع ذكي تلقائي (1–12 مساراً)</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5" role="radiogroup" aria-label="ترميز الفيديو السحابي">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={activeCloudCodec === 'hevc'}
+                  disabled={isCloudBusy || isLocalRendering}
+                  onClick={() => onPatchExport({ cloudVideoCodec: 'hevc' })}
+                  className={`rounded-lg border px-2.5 py-2 text-right transition-all cursor-pointer disabled:opacity-50 ${
+                    activeCloudCodec === 'hevc'
+                      ? 'border-sky-300/55 bg-sky-400/15 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold">H.265 HEVC</div>
+                  <div className="text-[10px] text-neutral-300/90 leading-snug">
+                    ضغط استوديو فائق — حجم أصغر ~50% بنفس الجودة
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={activeCloudCodec === 'h264'}
+                  disabled={isCloudBusy || isLocalRendering}
+                  onClick={() => onPatchExport({ cloudVideoCodec: 'h264' })}
+                  className={`rounded-lg border px-2.5 py-2 text-right transition-all cursor-pointer disabled:opacity-50 ${
+                    activeCloudCodec === 'h264'
+                      ? 'border-sky-300/55 bg-sky-400/15 text-white'
+                      : 'border-white/10 bg-white/[0.03] text-neutral-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <div className="text-[11px] font-bold">H.264</div>
+                  <div className="text-[10px] text-neutral-300/90 leading-snug">
+                    توافق كلاسيكي شامل مع كافة الأجهزة القديمة
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
 
-          <button
-            type="button"
-            disabled={disabledButtons}
-            onClick={onStartCloudTrialRender}
-            className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-white/20 bg-white/[0.06] text-white font-semibold text-xs hover:bg-white/[0.12] transition-all disabled:opacity-45 cursor-pointer"
-          >
-            <Zap className="w-3.5 h-3.5 text-sky-300" />
-            <span>معاينة سحابية سريعة (30 ثانية)</span>
-          </button>
+          {/* Primary Cloud CTA Buttons */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={disabledButtons}
+              onClick={onStartCloudFullRender}
+              className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-all disabled:opacity-45 cursor-pointer"
+            >
+              <Cloud className="w-4 h-4" />
+              <span>رندرة سحابية حقيقية (جودة استوديو)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={disabledButtons}
+              onClick={onStartCloudTrialRender}
+              className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-white/20 bg-white/[0.06] text-white font-semibold text-xs hover:bg-white/[0.12] transition-all disabled:opacity-45 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5 text-sky-300" />
+              <span>معاينة سحابية سريعة (30 ثانية)</span>
+            </button>
+          </div>
         </div>
       )}
 

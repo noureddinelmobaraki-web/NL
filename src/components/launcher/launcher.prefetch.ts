@@ -80,6 +80,9 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openVidEdit':
       void import('../../features/vidEdit/VidEditPage').catch(() => undefined);
       break;
+    case 'openAudioEdit':
+      void import('../../features/audioEdit/AudioEditPage').catch(() => undefined);
+      break;
     case 'openDesign':
       void import('../../features/design/DesignPage').catch(() => undefined);
       break;

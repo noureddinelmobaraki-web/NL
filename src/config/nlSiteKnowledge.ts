@@ -77,11 +77,12 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   ].join('\n'),
 
   creative_tools_media_design: [
-    'Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/design`, `/converter`):',
+    'Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/audio-edit`, `/design`, `/converter`):',
     '- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).',
     '- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.',
     '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor and voice library.',
     '- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.',
+    '- `/audio-edit`: Pro in-browser Audio Edit Studio with high-DPI waveform editor, trim/cut & silence remover, WSOLA speed/time-stretch, pitch & formant voice shifting, modular mastering FX rack (EQ, compressor, reverb, delay, 8D, bass boost, vinyl), live mic recording, and WAV/MP3/M4A export.',
     '- `/design`: Graphic design & presentation canvas studio with templates, fonts, snap guides, AI command dock, presenter mode, and export.',
     '- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats.',
   ].join('\n'),
@@ -188,16 +189,18 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
   },
   {
     id: 'creative_tools_media_design',
-    title: 'Creative Tools: Subtitles/Editorial, BG RE, TTS, VidEdit, Design, Converter',
-    routes: ['/sub', '/bg-re', '/txt-to-audio', '/vid-edit', '/design', '/converter'],
-    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), TTS, Video Editor, Graphic Design, Converter.',
+    title: 'Creative Tools: Subtitles/Editorial, BG RE, TTS, VidEdit, AudioEdit, Design, Converter',
+    routes: ['/sub', '/bg-re', '/txt-to-audio', '/vid-edit', '/audio-edit', '/design', '/converter'],
+    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), TTS, Video Editor, Pro Audio Editor (/audio-edit), Graphic Design, Converter.',
     keywords: [
       'sub', 'subtitle', 'subtitles', 'editorial', 'lyrics studio', 'karaoke', 'lrc', 'srt', 'ass',
       'bg-re', 'bg re', 'background remover', 'remove background', 'cutout',
       'txt-to-audio', 'tts', 'text to speech', 'voiceover',
       'vid-edit', 'video editor', 'timeline', 'captions',
+      'audio-edit', 'audio editor', 'audio studio', 'pitch', 'tempo', 'reverb', '8d', 'slowed',
       'design', 'canva', 'poster', 'canvas', 'converter', 'ffmpeg', 'convert',
       'أدوات', 'ادوات', 'إزالة الخلفية', 'ازالة الخلفية', 'تحويل نص لصوت', 'مونتاج', 'تعديل فيديو',
+      'تعديل الصوت', 'هندسة صوتية', 'تبطيء', 'تسريع', 'صدى', 'تغيير الصوت',
       'تصميم', 'محول', 'تحويل ملفات', 'ترجمة', 'كلمات الأغاني', 'ليريكس', 'استوديو',
     ],
   },
@@ -263,7 +266,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

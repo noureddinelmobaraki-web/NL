@@ -212,6 +212,11 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['vid_edit', 'videdit', 'video_editor', 'مونتاج', 'تعديل_الفيديو'],
   },
   {
+    canonicalId: 'audio_edit',
+    page: 'audioEdit',
+    aliases: ['audio_edit', 'audioedit', 'audio_editor', 'تعديل_الصوت', 'هندسة_صوتية', 'استوديو_الصوت'],
+  },
+  {
     canonicalId: 'design',
     page: 'design',
     aliases: ['design', 'canvas', 'التصميم', 'تصميم'],

@@ -89,6 +89,9 @@ export function useNotchNavigationActions({
     isVidEditOpen,
     openVidEdit,
     closeVidEdit,
+    isAudioEditOpen,
+    openAudioEdit,
+    closeAudioEdit,
     isDesignOpen,
     openDesign,
     closeDesign,
@@ -162,7 +165,9 @@ export function useNotchNavigationActions({
                                       ? "chat"
                                       : isVidEditOpen
                                         ? "vidEdit"
-                                        : isDesignOpen
+                                        : isAudioEditOpen
+                                          ? "audioEdit"
+                                          : isDesignOpen
                                           ? "design"
                                           : isConverterOpen
                                             ? "converter"
@@ -257,6 +262,9 @@ export function useNotchNavigationActions({
     isVidEditOpen,
     openVidEdit,
     closeVidEdit,
+    isAudioEditOpen,
+    openAudioEdit,
+    closeAudioEdit,
     isDesignOpen,
     openDesign,
     closeDesign,

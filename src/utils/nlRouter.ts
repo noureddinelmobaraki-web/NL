@@ -45,6 +45,7 @@ export const VALID_ROUTE_ROOTS = [
   'ai-images',
   'chat',
   'vid-edit',
+  'audio-edit',
   'design',
   'converter',
   'call',
@@ -169,6 +170,10 @@ const LEGACY_VIEW_MAP: Record<
   'vid-edit': { page: 'vidEdit' },
   videdit: { page: 'vidEdit' },
   'video-editor': { page: 'vidEdit' },
+  'audio-edit': { page: 'audioEdit' },
+  audioedit: { page: 'audioEdit' },
+  'audio-editor': { page: 'audioEdit' },
+  'audio-studio': { page: 'audioEdit' },
   design: { page: 'design' },
   canva: { page: 'design' },
   'studio-design': { page: 'design' },
@@ -438,6 +443,14 @@ export function parseNlLocation(
     if (root === 'ai-images') return { page: 'aiImages' };
     if (root === 'chat') return { page: 'chat' };
     if (root === 'vid-edit') return { page: 'vidEdit' };
+    if (
+      root === 'audio-edit' ||
+      root === 'audioedit' ||
+      root === 'audio-editor' ||
+      root === 'audio-studio'
+    ) {
+      return { page: 'audioEdit' };
+    }
     if (root === 'design') return { page: 'design' };
     if (root === 'converter') return { page: 'converter' };
     if (root === 'call') return { page: 'call' };
@@ -561,6 +574,7 @@ export function parseNlLocation(
     ['ai-images', { page: 'aiImages', isLegacyQuery: true }],
     ['chat', { page: 'chat', isLegacyQuery: true }],
     ['vid-edit', { page: 'vidEdit', isLegacyQuery: true }],
+    ['audio-edit', { page: 'audioEdit', isLegacyQuery: true }],
     ['design', { page: 'design', isLegacyQuery: true }],
     ['converter', { page: 'converter', isLegacyQuery: true }],
     ['call', { page: 'call', isLegacyQuery: true }],
@@ -699,6 +713,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     aiImages: 'ai-images',
     chat: 'chat',
     vidEdit: 'vid-edit',
+    audioEdit: 'audio-edit',
     design: 'design',
     converter: 'converter',
     call: 'call',

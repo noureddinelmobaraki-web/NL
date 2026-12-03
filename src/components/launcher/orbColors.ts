@@ -29,10 +29,11 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   'ai-images': '#ff1744',
   chat: '#00e5ff',
   call: '#00e676',
-  // Browser Tools (4 distinct jewel tones)
+  // Browser Tools (5 distinct jewel tones)
   converter: '#ff4081',
   'bg-re': '#00b0ff',
   'vid-edit': '#ff6d00',
+  'audio-edit': '#c6ff00',
   design: '#d500f9',
   // Nostalgia extras
   xp: '#00e676',

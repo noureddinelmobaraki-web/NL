@@ -133,6 +133,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
         exportConfig={exportConfig}
         hasLyrics={hasLyrics}
         isAdminUser={isAdminUser}
+        onPatchExport={onPatchExport}
         onStartCloudFullRender={onStartCloudFullRender}
         onStartCloudTrialRender={onStartCloudTrialRender}
         onCancelCloudRender={onCancelCloudRender}

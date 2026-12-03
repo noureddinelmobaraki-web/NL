@@ -38,6 +38,7 @@ export type OpenHandler =
   | "openAiImages"
   | "openChat"
   | "openVidEdit"
+  | "openAudioEdit"
   | "openDesign"
   | "openConverter"
   | "openCall";
@@ -103,6 +104,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "chat" });
     case "openVidEdit":
       return buildNlUrl({ page: "vidEdit" });
+    case "openAudioEdit":
+      return buildNlUrl({ page: "audioEdit" });
     case "openDesign":
       return buildNlUrl({ page: "design" });
     case "openConverter":
@@ -342,6 +345,12 @@ export const ROOTS: GraphNode[] = [
             label: "Vid Edit",
             icon: "lucide:clapperboard",
             action: { kind: "open", handler: "openVidEdit" },
+          },
+          {
+            id: "audio-edit",
+            label: "Audio Edit",
+            icon: "lucide:sliders-horizontal",
+            action: { kind: "open", handler: "openAudioEdit" },
           },
           {
             id: "design",

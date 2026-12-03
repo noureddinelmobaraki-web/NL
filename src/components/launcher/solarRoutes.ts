@@ -59,6 +59,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'bgRe' });
     case 'openVidEdit':
       return buildNlUrl({ page: 'vidEdit' });
+    case 'openAudioEdit':
+      return buildNlUrl({ page: 'audioEdit' });
     case 'openDesign':
       return buildNlUrl({ page: 'design' });
     case 'openXp':

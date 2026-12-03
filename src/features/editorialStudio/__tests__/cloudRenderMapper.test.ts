@@ -277,4 +277,38 @@ describe('Editorial Studio Cloud Render Mapper & Contract', () => {
     expect(cardSrc.includes('تنزيل النسخة الأصلية (Master MP4')).toBe(true);
     expect(cardSrc.includes('جارٍ إعادة الاتصال تلقائياً...')).toBe(true);
   });
+
+  it('defaults cloud video_codec to hevc, allows h264 override, and wires smart 1-12 auto-scaling', () => {
+    const cfgDefault = createDefaultStudioConfig();
+    expect(cfgDefault.exportConfig.cloudVideoCodec).toBe('hevc');
+    const payloadDefault = buildPythonEditorialPayload(cfgDefault, sampleLines(), {}, {
+      jobId: 'ed_hevc_def',
+      trialMode: false,
+    });
+    expect(payloadDefault.video_codec).toBe('hevc');
+    expect(payloadDefault.editorial_config.cloudVideoCodec).toBe('hevc');
+
+    const cfgH264 = createDefaultStudioConfig();
+    cfgH264.exportConfig.cloudVideoCodec = 'h264';
+    const payloadH264 = buildPythonEditorialPayload(cfgH264, sampleLines(), {}, {
+      jobId: 'ed_h264_ovr',
+      trialMode: false,
+    });
+    expect(payloadH264.video_codec).toBe('h264');
+    expect(payloadH264.editorial_config.cloudVideoCodec).toBe('h264');
+
+    const workerSrc = fs.readFileSync(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+    expect(workerSrc.includes('function computeEditorialAutoSlices')).toBe(true);
+    expect(workerSrc.includes('estimateEditorialPayloadDurationSec')).toBe(true);
+    expect(workerSrc.includes('video_codec: videoCodec')).toBe(true);
+
+    const cardSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/editorialStudio/components/CloudRenderCard.tsx'),
+      'utf8',
+    );
+    expect(cardSrc.includes('H.265 HEVC')).toBe(true);
+    expect(cardSrc.includes('H.264')).toBe(true);
+    expect(cardSrc.includes('cloudVideoCodec')).toBe(true);
+  });
 });
+

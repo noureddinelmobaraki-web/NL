@@ -114,6 +114,7 @@ export function createDefaultStudioConfig(): EditorialStudioConfig {
       audioBitrateKbps: 256,
       trialMode: false,
       trialDurationSec: 30,
+      cloudVideoCodec: 'hevc',
     },
     colorRules: [],
   };

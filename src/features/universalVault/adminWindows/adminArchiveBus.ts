@@ -20,6 +20,7 @@ export type AdminArchiveSlug =
   | 'sub'
   | 'converter'
   | 'vid-edit'
+  | 'audio-edit'
   | 'design'
   | 'search'
   | 'poetry'
@@ -105,6 +106,13 @@ export const ADMIN_ARCHIVE_SCOPES: readonly AdminArchiveScopeMeta[] = [
     subtitleAr: 'سجلات مشاريع الفيديو والتصدير وبيانات الوسائط المرفوعة',
   },
   {
+    slug: 'audio-edit',
+    tool: 'audioEdit',
+    titleAr: 'أرشيف استوديو هندسة الصوت (Audio Edit)',
+    shortLabelAr: 'هندسة الصوت',
+    subtitleAr: 'سجلات التصدير الصوتي ومعالجات السرعة والطبقة والمؤثرات والملفات الصوتية المرفوعة',
+  },
+  {
     slug: 'design',
     tool: 'design',
     titleAr: 'أرشيف استوديو التصميم',
@@ -141,6 +149,7 @@ const TOOL_TO_SLUG: Record<string, AdminArchiveSlug> = {
   sub: 'sub',
   converter: 'converter',
   vidEdit: 'vid-edit',
+  audioEdit: 'audio-edit',
   design: 'design',
   search: 'search',
   poetry: 'poetry',

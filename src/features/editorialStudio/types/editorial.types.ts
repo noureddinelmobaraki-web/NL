@@ -178,6 +178,7 @@ export interface ExportConfig {
   audioBitrateKbps: number;
   trialMode: boolean;
   trialDurationSec: number; // 1..600
+  cloudVideoCodec?: 'hevc' | 'h264';
 }
 
 export interface EditorialStudioConfig {

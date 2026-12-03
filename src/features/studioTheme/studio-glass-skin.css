@@ -97,6 +97,12 @@
   --nl-beam-b: #60a5fa; /* Sky-blue specular refraction */
 }
 
+.nl-studio-dna-root[data-studio-tone="audioEdit"] {
+  --nl-beam-a: #a3e635; /* Electric studio lime */
+  --nl-beam-b: #06b6d4; /* Deep mastering cyan-teal */
+  --nl-rim-tint: rgba(163, 230, 53, 0.36);
+}
+
 /* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
 .nl-studio-backdrop-fixed {
   position: fixed;

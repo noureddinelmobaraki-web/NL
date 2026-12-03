@@ -35,6 +35,7 @@ import { SearchArchiveWindow } from './SearchArchiveWindow';
 import { SubArchiveWindow } from './SubArchiveWindow';
 import { TxtToAudioArchiveWindow } from './TxtToAudioArchiveWindow';
 import { VidEditArchiveWindow } from './VidEditArchiveWindow';
+import { AudioEditArchiveWindow } from './AudioEditArchiveWindow';
 
 const GenericScopedArchiveWindow: React.FC<{ slug: AdminArchiveSlug; onClose: () => void }> = ({
   slug,
@@ -173,6 +174,8 @@ export const AdminArchiveWindowHost: React.FC = () => {
       return <ConverterArchiveWindow onClose={handleClose} />;
     case 'vid-edit':
       return <VidEditArchiveWindow onClose={handleClose} />;
+    case 'audio-edit':
+      return <AudioEditArchiveWindow onClose={handleClose} />;
     case 'design':
       return <DesignArchiveWindow onClose={handleClose} />;
     case 'search':

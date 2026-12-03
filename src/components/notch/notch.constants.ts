@@ -22,6 +22,7 @@ import {
   ImagePlus,
   MessageSquare,
   Clapperboard,
+  SlidersHorizontal,
   LayoutTemplate,
   ArrowLeftRight,
   Phone,
@@ -58,6 +59,7 @@ export type PageKey =
   | "aiImages"
   | "chat"
   | "vidEdit"
+  | "audioEdit"
   | "design"
   | "converter"
   | "call";
@@ -91,6 +93,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   aiImages: { icon: ImagePlus, accent: "#f5f5f5" },
   chat: { icon: MessageSquare, accent: "#ffffff" },
   vidEdit: { icon: Clapperboard, accent: "#ffffff" },
+  audioEdit: { icon: SlidersHorizontal, accent: "#a3e635" },
   design: { icon: LayoutTemplate, accent: "#ffffff" },
   converter: { icon: ArrowLeftRight, accent: "#ffffff" },
   call: { icon: Phone, accent: "#111827" },
@@ -167,6 +170,9 @@ export interface BuildNotchDestinationsArgs {
   isVidEditOpen?: boolean;
   openVidEdit?: () => void;
   closeVidEdit?: () => void;
+  isAudioEditOpen?: boolean;
+  openAudioEdit?: () => void;
+  closeAudioEdit?: () => void;
   isDesignOpen?: boolean;
   openDesign?: () => void;
   closeDesign?: () => void;
@@ -249,6 +255,9 @@ export function buildNotchDestinations({
   isVidEditOpen = false,
   openVidEdit = () => {},
   closeVidEdit = () => {},
+  isAudioEditOpen = false,
+  openAudioEdit = () => {},
+  closeAudioEdit = () => {},
   isDesignOpen = false,
   openDesign = () => {},
   closeDesign = () => {},
@@ -504,6 +513,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Clapperboard, { size: 16 }),
       isActive: isVidEditOpen,
       onClick: goto(isVidEditOpen, openVidEdit, closeVidEdit),
+    },
+    {
+      id: "audio-edit",
+      label: "Audio Edit",
+      title: "Audio Edit — Pro Audio Engineering & Effects Studio",
+      href: buildNlUrl({ page: "audioEdit" }),
+      icon: React.createElement(SlidersHorizontal, { size: 16 }),
+      isActive: isAudioEditOpen,
+      onClick: goto(isAudioEditOpen, openAudioEdit, closeAudioEdit),
     },
     {
       id: "design",

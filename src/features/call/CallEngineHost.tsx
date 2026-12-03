@@ -149,6 +149,7 @@ export function CallEngineHost() {
       if (cur.isAiImagesOpen) return 'aiImages';
       if (cur.isChatOpen) return 'chat';
       if (cur.isVidEditOpen) return 'vidEdit';
+      if (cur.isAudioEditOpen) return 'audioEdit';
       if (cur.isDesignOpen) return 'design';
       if (cur.isConverterOpen) return 'converter';
       if (cur.isCallOpen) return 'call';

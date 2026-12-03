@@ -130,6 +130,13 @@ export const VidEditPage = lazyWithRetry(
     })),
   'VidEditPage',
 );
+export const AudioEditPage = lazyWithRetry(
+  () =>
+    import('../features/audioEdit/AudioEditPage').then((m) => ({
+      default: m.AudioEditPage || m.default,
+    })),
+  'AudioEditPage',
+);
 export const DesignPage = lazyWithRetry(
   () =>
     import('../features/design/DesignPage').then((m) => ({
@@ -336,6 +343,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: VidEditPage,
+  },
+  audioEdit: {
+    id: 'audioEdit',
+    key: 'audio-edit-screen',
+    sectionName: 'audioEdit',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AudioEditPage,
   },
   design: {
     id: 'design',

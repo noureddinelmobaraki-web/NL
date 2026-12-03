@@ -24,6 +24,7 @@ export type UniversalVaultTool =
   | 'sub'
   | 'converter'
   | 'vidEdit'
+  | 'audioEdit'
   | 'design'
   | 'search'
   | 'poetry'
@@ -155,6 +156,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   sub: 'استوديو الترجمة والكلمات',
   converter: 'محول الملفات',
   vidEdit: 'مونتاج الفيديو',
+  audioEdit: 'هندسة الصوت',
   design: 'استوديو التصميم',
   search: 'البحث العام',
   poetry: 'الشعر العربي',

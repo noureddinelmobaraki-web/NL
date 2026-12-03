@@ -25,6 +25,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-images',
   'txt-to-audio',
   'vid-edit',
+  'audio-edit',
   'design',
   'converter',
   'sub',
@@ -98,6 +99,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'vid-edit',
     'مونتاج الفيديو أونلاين مجاناً في المتصفح | Free Browser Video Editor — Vid Edit | NL',
     'استوديو مونتاج وتعديل الفيديو أونلاين مجاناً بدون علامة مائية — قص، دمج، فلاتر وتصدير سريع من المتصفح. Free browser-based video editor with timeline & export.',
+  ),
+  'audio-edit': routeEntry(
+    'audio-edit',
+    'استوديو تعديل وهندسة الصوت أونلاين مجاناً | Free Browser Audio Editor — Audio Edit | NL',
+    'استوديو هندسة وتعديل الصوتيات مجاناً في المتصفح — قص ودمج، تبطيء وتسريع، تغيير الطبقة والصوت، مؤثرات احترافية 8D وصدى، وتصدير WAV/MP3/M4A بجودة استوديو. Free browser audio editor with WSOLA speed, pitch/formant shifting, FX rack & export.',
   ),
   design: routeEntry(
     'design',
@@ -245,6 +251,8 @@ export function resolveActiveSeoKey(params: {
       return 'txt-to-audio';
     case 'vidEdit':
       return 'vid-edit';
+    case 'audioEdit':
+      return 'audio-edit';
     case 'design':
       return 'design';
     case 'converter':

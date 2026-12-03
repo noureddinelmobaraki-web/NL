@@ -288,10 +288,11 @@ export async function ensureFfmpegLoaded(
           detail: 'جاري تنزيل نواة المعالجة الآمنة (~31 MB، تُحفظ مؤقتاً)...',
         });
 
-        const [classWorkerURL, coreURL, wasmURL] = await Promise.all([
+        const directWasmUrl = `${mirror.coreEsmBase}/ffmpeg-core.wasm`;
+        const [classWorkerURL, coreURL, blobWasmUrl] = await Promise.all([
           buildSelfContainedWorkerBlobUrl(mirror),
           fetchTextBlobUrl(`${mirror.coreEsmBase}/ffmpeg-core.js`, 'text/javascript'),
-          fetchBinaryBlobUrl(`${mirror.coreEsmBase}/ffmpeg-core.wasm`, 'application/wasm'),
+          fetchBinaryBlobUrl(directWasmUrl, 'application/wasm').catch(() => null),
         ]);
 
         onProgress?.({
@@ -300,11 +301,37 @@ export async function ensureFfmpegLoaded(
           detail: 'جاري تهيئة بيئة المعالجة المعزولة...',
         });
 
-        await withTimeout(
-          instance.load({ coreURL, wasmURL, classWorkerURL }),
-          FFMPEG_LOAD_TIMEOUT_MS,
-          `انتهت مهلة تشغيل محرك التحويل (${mirror.labelAr}).`,
-        );
+        const wasmCandidates = blobWasmUrl ? [blobWasmUrl, directWasmUrl] : [directWasmUrl];
+        let loadedOk = false;
+        let lastLoadErr: unknown = null;
+
+        for (let wIdx = 0; wIdx < wasmCandidates.length; wIdx++) {
+          if (wIdx > 0) {
+            try {
+              instance?.terminate?.();
+            } catch {
+              // ignore
+            }
+            instance = new FFmpegCtor();
+          }
+          try {
+            await withTimeout(
+              instance.load({ coreURL, wasmURL: wasmCandidates[wIdx], classWorkerURL }),
+              FFMPEG_LOAD_TIMEOUT_MS,
+              `انتهت مهلة تشغيل محرك التحويل (${mirror.labelAr}).`,
+            );
+            loadedOk = true;
+            break;
+          } catch (loadErr) {
+            lastLoadErr = loadErr;
+          }
+        }
+
+        if (!loadedOk) {
+          throw lastLoadErr instanceof Error
+            ? lastLoadErr
+            : new Error(String(lastLoadErr || 'فشل تحميل نواة المعالجة.'));
+        }
 
         // Post-load health probe to confirm the worker thread is responsive
         const probeCode = await withTimeout(

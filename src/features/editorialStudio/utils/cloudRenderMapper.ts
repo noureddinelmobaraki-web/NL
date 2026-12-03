@@ -30,6 +30,7 @@ export interface PythonEditorialPayload {
   job_id: string;
   quality: string;
   fps: 24 | 30 | 60;
+  video_codec: 'hevc' | 'h264';
   preview: boolean;
   preview_sec: number;
   audio: string;
@@ -211,6 +212,9 @@ export function buildPythonEditorialPayload(
     },
   };
 
+  const cloudVideoCodec: 'hevc' | 'h264' =
+    config.exportConfig.cloudVideoCodec === 'h264' ? 'h264' : 'hevc';
+
   const editorialConfig: Record<string, unknown> = {
     lines: bakedLines,
     mode: config.styleId,
@@ -220,6 +224,7 @@ export function buildPythonEditorialPayload(
     qualityTier: config.exportConfig.quality,
     bitrateMbps: config.exportConfig.bitrateMbps,
     audioBitrateKbps: config.exportConfig.audioBitrateKbps,
+    cloudVideoCodec,
 
     // Cover & Background
     coverPath: coverUrl,
@@ -320,6 +325,7 @@ export function buildPythonEditorialPayload(
     job_id: options.jobId,
     quality: config.exportConfig.preset,
     fps: config.exportConfig.fps,
+    video_codec: cloudVideoCodec,
     preview,
     preview_sec: previewSec,
     audio: audioUrl,

@@ -583,6 +583,42 @@ export default {
         }
         return await handleConverterCloudCancel(converterCloudCancelMatch[1], request, env);
       }
+      if (path === "/api/audio-cloud/upload-asset") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleAudioCloudUploadAsset(request, env);
+      }
+      if (path === "/api/audio-cloud/dispatch") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleAudioCloudDispatch(request, env);
+      }
+      const audioCloudStatusMatch =
+        /^\/api\/audio-cloud\/status\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (audioCloudStatusMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleAudioCloudStatus(audioCloudStatusMatch[1], request, env);
+      }
+      const audioCloudDownloadMatch =
+        /^\/api\/audio-cloud\/download\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (audioCloudDownloadMatch) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleAudioCloudDownload(audioCloudDownloadMatch[1], request, reqUrl, env);
+      }
+      const audioCloudCancelMatch =
+        /^\/api\/audio-cloud\/cancel\/([a-zA-Z0-9_-]{4,80})$/.exec(path);
+      if (audioCloudCancelMatch) {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleAudioCloudCancel(audioCloudCancelMatch[1], request, env);
+      }
       if (path === "/api/cloud-runner/warm") {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -21060,6 +21096,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "sub",
   "converter",
   "vidEdit",
+  "audioEdit",
   "design",
   "search",
   "poetry",
@@ -23298,6 +23335,41 @@ async function handleEditorialCloudUploadAsset(request, env) {
   );
 }
 
+function computeEditorialAutoSlices({ durationSec = 0, quality = "1080p", trialMode = false }) {
+  const q = String(quality || "1080p").toLowerCase();
+  const hiRes = q === "1440p" || q === "4k";
+  if (trialMode || durationSec <= 20) return 1;
+  if (durationSec <= 60) return hiRes ? 4 : 2;
+  if (durationSec <= 150) return hiRes ? 8 : 4;
+  if (durationSec <= 300) return hiRes ? 12 : 8;
+  return 12; // Hard cap at 12 so >=8 of 20 account runners remain free for other studios
+}
+
+function estimateEditorialPayloadDurationSec(rawPayload) {
+  if (!rawPayload || typeof rawPayload !== "object") return 0;
+  if (rawPayload.preview) {
+    const previewSec = Number(rawPayload.preview_sec);
+    return Number.isFinite(previewSec) && previewSec > 0 ? Math.min(600, previewSec) : 30;
+  }
+  const cueSources = [
+    rawPayload.editorial_cues,
+    rawPayload.cues,
+    rawPayload.editorial_config?.lines,
+  ];
+  let maxEnd = 0;
+  for (const list of cueSources) {
+    if (!Array.isArray(list)) continue;
+    for (const cue of list) {
+      const endVal = Number(cue?.end);
+      if (Number.isFinite(endVal) && endVal > maxEnd) {
+        maxEnd = endVal;
+      }
+    }
+    if (maxEnd > 0) break;
+  }
+  return Math.max(0, Math.min(7200, maxEnd));
+}
+
 async function handleEditorialCloudDispatch(request, env) {
   const hfToken = getEditorialCloudHfToken(env);
   const githubToken =
@@ -23315,7 +23387,6 @@ async function handleEditorialCloudDispatch(request, env) {
 
   const jobId = String(body?.jobId || "").trim();
   const rawPayload = body?.payload;
-  const slices = Math.max(1, Math.min(8, Math.floor(Number(body?.slices) || 4)));
   const rawWarmId = String(body?.warmId || "").trim();
   const warmId = EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(rawWarmId) ? rawWarmId : "";
 
@@ -23326,17 +23397,44 @@ async function handleEditorialCloudDispatch(request, env) {
     return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
   }
 
+  const rawSlices = body?.slices;
+  const wantAutoSlices =
+    rawSlices === undefined ||
+    rawSlices === null ||
+    rawSlices === "" ||
+    String(rawSlices).trim().toLowerCase() === "auto";
+  const estimatedDurationSec = estimateEditorialPayloadDurationSec(rawPayload);
+  const computedSlices = wantAutoSlices
+    ? computeEditorialAutoSlices({
+        durationSec: estimatedDurationSec,
+        quality: rawPayload.quality || rawPayload.editorial_config?.preset || "1080p",
+        trialMode: Boolean(rawPayload.preview),
+      })
+    : Math.max(1, Math.min(12, Math.floor(Number(rawSlices) || 4)));
+
+  const videoCodec =
+    String(rawPayload.video_codec || rawPayload.editorial_config?.cloudVideoCodec || "hevc")
+      .trim()
+      .toLowerCase() === "h264"
+      ? "h264"
+      : "hevc";
+
   const repo = getEditorialCloudHfRepo(env);
   const ghRepo = getEditorialCloudGithubRepo(env);
   const ghWorkflow = getEditorialCloudWorkflowFile(env);
   const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
   const enc = new TextEncoder();
 
-  const jobPayload = { ...rawPayload, job_id: jobId };
+  const jobPayload = {
+    ...rawPayload,
+    job_id: jobId,
+    video_codec: videoCodec,
+  };
   const initialStatus = {
     job_id: jobId,
     state: "queued",
     progress: 5,
+    slices: computedSlices,
     updated_at: new Date().toISOString(),
   };
 
@@ -23375,13 +23473,17 @@ async function handleEditorialCloudDispatch(request, env) {
         kind: "editorial",
         job_id: jobId,
         job_url: jobUrl,
-        slices,
+        slices: computedSlices,
         assigned_at: new Date().toISOString(),
       },
       env,
     );
     if (handedOff) {
-      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "warm", warmId }, 200, 0);
+      return jsonResponse(
+        { ok: true, jobId, state: "queued", slices: computedSlices, handoff: "warm", warmId },
+        200,
+        0,
+      );
     }
   }
 
@@ -23404,7 +23506,7 @@ async function handleEditorialCloudDispatch(request, env) {
           inputs: {
             job_id: jobId,
             job_url: jobUrl,
-            slices: String(slices),
+            slices: String(computedSlices),
           },
         }),
       },
@@ -23415,7 +23517,11 @@ async function handleEditorialCloudDispatch(request, env) {
       try {
         await ghRes.body?.cancel();
       } catch {}
-      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "cold" }, 200, 0);
+      return jsonResponse(
+        { ok: true, jobId, state: "queued", slices: computedSlices, handoff: "cold" },
+        200,
+        0,
+      );
     }
 
     const errText = await ghRes.text().catch(() => "");
@@ -23831,7 +23937,7 @@ async function handleEditorialCloudDownload(jobId, request, reqUrl, env) {
  * ============================================================================ */
 
 const CONVERTER_CLOUD_DEFAULT_WORKFLOW = "universal-cloud-converter.yml";
-const WARM_STANDBY_DEFAULT_WORKFLOW = "cloud-runner-warm-standby.yml";
+const WARM_STANDBY_DEFAULT_WORKFLOW = "universal-cloud-converter.yml";
 const CONVERTER_CLOUD_MAX_ASSET_BYTES = 250 * 1024 * 1024;
 
 function getConverterCloudWorkflowFile(env) {
@@ -24472,6 +24578,489 @@ async function handleConverterCloudDownload(jobId, request, reqUrl, env) {
   }
 }
 
+/* ============================================================================
+ * NL AUDIO EDIT STUDIO CLOUD DSP ENGINE (/api/audio-cloud/*)
+ * ============================================================================ */
+
+const AUDIO_CLOUD_DEFAULT_WORKFLOW = "audio-cloud-render.yml";
+const AUDIO_CLOUD_MAX_ASSET_BYTES = 95 * 1024 * 1024;
+
+function getAudioCloudWorkflowFile(env) {
+  const raw =
+    env && typeof env.AUDIO_CLOUD_WORKFLOW_FILE === "string"
+      ? env.AUDIO_CLOUD_WORKFLOW_FILE.trim()
+      : "";
+  return EDITORIAL_CLOUD_WORKFLOW_RE.test(raw) ? raw : AUDIO_CLOUD_DEFAULT_WORKFLOW;
+}
+
+function inferAudioCloudMimeType(filename, explicitMime) {
+  const cleanExplicit = String(explicitMime || "").trim();
+  if (cleanExplicit && cleanExplicit !== "application/octet-stream") {
+    return cleanExplicit;
+  }
+  const lower = String(filename || "").toLowerCase();
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".wav")) return "audio/wav";
+  if (lower.endsWith(".flac")) return "audio/flac";
+  if (lower.endsWith(".m4a") || lower.endsWith(".aac")) return "audio/mp4";
+  if (lower.endsWith(".webm")) return "audio/webm";
+  if (lower.endsWith(".ogg") || lower.endsWith(".opus")) return "audio/ogg";
+  return "audio/mpeg";
+}
+
+async function handleAudioCloudUploadAsset(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_form_data" }, 400, 0);
+  }
+
+  const jobId = String(form.get("jobId") || "").trim();
+  const filePart = form.get("file");
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!filePart || typeof filePart !== "object" || typeof filePart.arrayBuffer !== "function") {
+    return jsonResponse({ ok: false, error: "missing_file" }, 400, 0);
+  }
+  if (typeof filePart.size === "number" && filePart.size > AUDIO_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: AUDIO_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const buf = await filePart.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.byteLength === 0) {
+    return jsonResponse({ ok: false, error: "empty_file" }, 400, 0);
+  }
+  if (bytes.byteLength > AUDIO_CLOUD_MAX_ASSET_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", maxBytes: AUDIO_CLOUD_MAX_ASSET_BYTES },
+      413,
+      0,
+    );
+  }
+
+  const safeFilename = sanitizeEditorialCloudFilename(filePart.name, "audio_input.bin");
+  const repo = getEditorialCloudHfRepo(env);
+  const repoPath = `cloud-renders/audio/${jobId}/inputs/${safeFilename}`;
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+
+  const commitRes = await commitFilesToHfArchive(
+    [{ path: repoPath, bytes, isBinary: true }],
+    `Audio cloud input ${jobId}`,
+    writeEnv,
+    repo,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "asset_upload_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      url: `https://huggingface.co/datasets/${repo}/resolve/main/${repoPath}`,
+      filename: safeFilename,
+      sizeBytes: bytes.byteLength,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleAudioCloudDispatch(request, env) {
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_audio_not_configured" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const jobId = String(body?.jobId || "").trim();
+  const rawPayload = body?.payload;
+  const rawWarmId = String(body?.warmId || "").trim();
+  const warmId = EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(rawWarmId) ? rawWarmId : "";
+
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const repo = getEditorialCloudHfRepo(env);
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getAudioCloudWorkflowFile(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+
+  const jobPayload = { ...rawPayload, job_id: jobId };
+  const initialStatus = {
+    job_id: jobId,
+    state: "queued",
+    progress: 5,
+    stage: "في انتظار المعالج الصوتي السحابي...",
+    updated_at: new Date().toISOString(),
+  };
+
+  const commitRes = await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/audio/${jobId}/job.json`,
+        bytes: enc.encode(JSON.stringify(jobPayload)),
+        isBinary: false,
+      },
+      {
+        path: `cloud-renders/audio/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(initialStatus)),
+        isBinary: false,
+      },
+    ],
+    `Audio cloud dispatch ${jobId}`,
+    writeEnv,
+    repo,
+  );
+
+  if (!commitRes || commitRes.ok === false) {
+    return jsonResponse(
+      { ok: false, error: "job_commit_failed", status: commitRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  const jobUrl = `https://huggingface.co/datasets/${repo}/resolve/main/cloud-renders/audio/${jobId}/job.json`;
+
+  if (warmId) {
+    const handedOff = await tryWarmSlotHandoff(
+      warmId,
+      {
+        kind: "audio",
+        job_id: jobId,
+        job_url: jobUrl,
+        assigned_at: new Date().toISOString(),
+      },
+      env,
+    );
+    if (handedOff) {
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "warm", warmId }, 200, 0);
+    }
+  }
+
+  const dispatchEndpoint = `https://api.github.com/repos/${ghRepo}/actions/workflows/${ghWorkflow}/dispatches`;
+  try {
+    const ghRes = await fetchWithTimeout(
+      dispatchEndpoint,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${githubToken}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          "Content-Type": "application/json",
+          "User-Agent": "NL-Studio-Worker",
+        },
+        body: JSON.stringify({
+          ref: "main",
+          inputs: {
+            job_id: jobId,
+            job_url: jobUrl,
+          },
+        }),
+      },
+      12000,
+    );
+
+    if (ghRes.status === 204 || ghRes.ok) {
+      try {
+        await ghRes.body?.cancel();
+      } catch {}
+      return jsonResponse({ ok: true, jobId, state: "queued", handoff: "cold" }, 200, 0);
+    }
+
+    const errText = await ghRes.text().catch(() => "");
+    return jsonResponse(
+      {
+        ok: false,
+        error: "cloud_dispatch_failed",
+        status: ghRes.status,
+        detail: errText.slice(0, 300),
+      },
+      502,
+      0,
+    );
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "cloud_dispatch_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleAudioCloudStatus(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/audio/${jobId}/status.json`, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+
+  const rawState = String(statusDoc.state || "queued").trim().toLowerCase();
+  const state =
+    rawState === "queued"
+      ? "queued"
+      : rawState === "completed"
+        ? "completed"
+        : rawState === "cancelled" || rawState === "canceled"
+          ? "cancelled"
+          : rawState === "failed" || rawState === "error"
+            ? "failed"
+            : "rendering";
+
+  const progress = Math.max(
+    0,
+    Math.min(100, Number(statusDoc.progress ?? (state === "completed" ? 100 : 0)) || 0),
+  );
+  const stage = String(statusDoc.stage || "");
+  const rawRunId = statusDoc.github_run_id ?? statusDoc.githubRunId;
+  const githubRunId =
+    rawRunId !== undefined && rawRunId !== null && String(rawRunId).trim()
+      ? String(rawRunId).trim()
+      : null;
+
+  const fallbackName = `NL_Audio_${jobId}.mp3`;
+  const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+  const mimeType = inferAudioCloudMimeType(
+    filename,
+    statusDoc.mime_type || statusDoc.mimeType || "",
+  );
+  const sizeMb = Number(statusDoc.size_mb ?? statusDoc.sizeMb ?? 0) || 0;
+  const error = String(statusDoc.error || "");
+  const updatedAt = statusDoc.updated_at ? String(statusDoc.updated_at) : null;
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state,
+      progress,
+      stage,
+      githubRunId,
+      updatedAt,
+      downloadUrl: `/api/audio-cloud/download/${jobId}`,
+      filename,
+      mimeType,
+      sizeMb,
+      error,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleAudioCloudCancel(jobId, _request, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  const githubToken =
+    env && typeof env.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (!hfToken || !githubToken) {
+    return jsonResponse({ ok: false, error: "cloud_audio_not_configured" }, 503, 0);
+  }
+
+  const ghRepo = getEditorialCloudGithubRepo(env);
+  const ghWorkflow = getAudioCloudWorkflowFile(env);
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/audio/${jobId}/status.json`, env);
+  const knownRunId = statusDoc?.github_run_id ?? statusDoc?.githubRunId ?? "";
+  const cancelledRunId = await cancelGithubWorkflowRunWithFallback(
+    ghRepo,
+    ghWorkflow,
+    knownRunId,
+    githubToken,
+  );
+
+  const repo = getEditorialCloudHfRepo(env);
+  const writeEnv = { ...env, HF_WRITE_TOKEN: hfToken };
+  const enc = new TextEncoder();
+  const cancelledDoc = {
+    job_id: jobId,
+    state: "cancelled",
+    progress: 0,
+    stage: "تم إلغاء المعالجة الصوتية السحابية بواسطة المستخدم",
+    github_run_id: cancelledRunId || "",
+    updated_at: new Date().toISOString(),
+  };
+
+  await commitFilesToHfArchive(
+    [
+      {
+        path: `cloud-renders/audio/${jobId}/status.json`,
+        bytes: enc.encode(JSON.stringify(cancelledDoc)),
+        isBinary: false,
+      },
+    ],
+    `Audio cloud cancel ${jobId}`,
+    writeEnv,
+    repo,
+  ).catch(() => null);
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      jobId,
+      state: "cancelled",
+      cancelledRunId,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleAudioCloudDownload(jobId, request, reqUrl, env) {
+  if (!EDITORIAL_CLOUD_SAFE_JOB_ID_RE.test(jobId)) {
+    return jsonResponse({ ok: false, error: "invalid_job_id" }, 400, 0);
+  }
+  const hfToken = getEditorialCloudHfToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "hf_token_missing" }, 503, 0);
+  }
+
+  const statusDoc = await readHfDatasetJsonDoc(`cloud-renders/audio/${jobId}/status.json`, env);
+  if (!statusDoc) {
+    return jsonResponse({ ok: false, error: "job_not_found" }, 404, 0);
+  }
+  if (String(statusDoc.state || "").trim().toLowerCase() !== "completed") {
+    return jsonResponse({ ok: false, error: "job_not_completed" }, 409, 0);
+  }
+
+  const rawDownloadUrl = String(statusDoc.download_url || statusDoc.downloadUrl || "").trim();
+  if (!rawDownloadUrl) {
+    return jsonResponse({ ok: false, error: "download_url_missing" }, 404, 0);
+  }
+
+  let targetUrl;
+  try {
+    targetUrl = new URL(rawDownloadUrl);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_download_url" }, 400, 0);
+  }
+  if (
+    targetUrl.protocol !== "https:" ||
+    !EDITORIAL_CLOUD_ALLOWED_HF_HOST_RE.test(targetUrl.hostname)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_download_origin" }, 403, 0);
+  }
+
+  const upstreamHeaders = {
+    Authorization: `Bearer ${hfToken}`,
+    "User-Agent": WIKI_UA,
+  };
+  const rangeHeader = request.headers.get("Range");
+  if (rangeHeader) {
+    upstreamHeaders["Range"] = rangeHeader;
+  }
+
+  try {
+    const upstreamRes = await fetchWithTimeout(
+      targetUrl.toString(),
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers: upstreamHeaders,
+        redirect: "follow",
+      },
+      30000,
+    );
+    if (!upstreamRes.ok && upstreamRes.status !== 206) {
+      try {
+        await upstreamRes.body?.cancel();
+      } catch {}
+      return jsonResponse(
+        { ok: false, error: "upstream_download_failed", status: upstreamRes.status },
+        502,
+        0,
+      );
+    }
+
+    const fallbackName = `NL_Audio_${jobId}.mp3`;
+    const filename = sanitizeEditorialCloudFilename(statusDoc.filename || fallbackName, fallbackName);
+    const isInline = reqUrl.searchParams.get("inline") === "1";
+    const mimeType = inferAudioCloudMimeType(
+      filename,
+      statusDoc.mime_type || statusDoc.mimeType || upstreamRes.headers.get("Content-Type") || "",
+    );
+
+    const headers = {
+      ...CORS,
+      "Content-Type": mimeType,
+      "Content-Disposition": `${isInline ? "inline" : "attachment"}; filename="${filename}"`,
+      "Accept-Ranges": upstreamRes.headers.get("Accept-Ranges") || "bytes",
+      "Cache-Control": "private, max-age=3600",
+      "X-Content-Type-Options": "nosniff",
+    };
+    const contentLen = upstreamRes.headers.get("Content-Length");
+    if (contentLen) headers["Content-Length"] = contentLen;
+    const contentRange = upstreamRes.headers.get("Content-Range");
+    if (contentRange) headers["Content-Range"] = contentRange;
+
+    return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+      status: upstreamRes.status,
+      headers,
+    });
+  } catch (err) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "download_proxy_error",
+        detail: String((err && err.message) || err).slice(0, 200),
+      },
+      502,
+      0,
+    );
+  }
+}
+
 async function handleCloudRunnerWarmStart(request, env) {
   const hfToken = getEditorialCloudHfToken(env);
   const githubToken =
@@ -24550,8 +25139,8 @@ async function handleCloudRunnerWarmStart(request, env) {
         body: JSON.stringify({
           ref: "main",
           inputs: {
+            mode: "standby",
             warm_id: warmId,
-            ttl_seconds: String(ttlSeconds),
           },
         }),
       },

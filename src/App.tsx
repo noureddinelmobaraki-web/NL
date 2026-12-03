@@ -87,6 +87,8 @@ function AppStageRouter() {
     closeChat,
     isVidEditOpen,
     closeVidEdit,
+    isAudioEditOpen,
+    closeAudioEdit,
     isDesignOpen,
     closeDesign,
     isConverterOpen,
@@ -155,7 +157,9 @@ function AppStageRouter() {
                                         ? 'chat'
                                         : isVidEditOpen
                                           ? 'vidEdit'
-                                          : isDesignOpen
+                                          : isAudioEditOpen
+                                            ? 'audioEdit'
+                                            : isDesignOpen
                                             ? 'design'
                                             : isConverterOpen
                                               ? 'converter'
@@ -230,7 +234,9 @@ function AppStageRouter() {
                                       ? { onClose: closeChat }
                                       : activeOverlayId === 'vidEdit'
                                         ? { onClose: closeVidEdit }
-                                        : activeOverlayId === 'design'
+                                        : activeOverlayId === 'audioEdit'
+                                          ? { onClose: closeAudioEdit }
+                                          : activeOverlayId === 'design'
                                           ? { onClose: closeDesign }
                                           : activeOverlayId === 'converter'
                                             ? { onClose: closeConverter }

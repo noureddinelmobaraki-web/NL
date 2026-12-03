@@ -167,6 +167,9 @@ export default function LauncherPage() {
         case 'openVidEdit':
           app.openVidEdit();
           break;
+        case 'openAudioEdit':
+          app.openAudioEdit();
+          break;
         case 'openDesign':
           app.openDesign();
           break;

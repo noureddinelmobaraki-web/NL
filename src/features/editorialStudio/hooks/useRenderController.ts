@@ -503,7 +503,7 @@ export function useRenderController() {
       stageLabel: stored.completed
         ? 'جارٍ استعادة معاينة الفيديو الجاهز...'
         : getCloudStageArabicLabel('queued', 20),
-      slices: stored.trialMode ? 1 : 4,
+      slices: stored.trialMode ? 1 : null,
       elapsedSec,
       trialMode: stored.trialMode,
     });
@@ -539,7 +539,7 @@ export function useRenderController() {
       activeCloudJobIdRef.current = jobId;
       const startedAt = Date.now();
       const trialMode = Boolean(params.trialMode);
-      const plannedSlices = trialMode ? 1 : 4;
+      const plannedSlices = trialMode ? 1 : null;
       const songTitle = params.config.cover.songTitleBelow?.trim() || undefined;
 
       setCloudJob({
@@ -639,9 +639,9 @@ export function useRenderController() {
           trialDurationSec: trialMode ? params.config.exportConfig.trialDurationSec || 30 : 0,
         });
 
-        await dispatchEditorialCloudJob({
+        const dispatchRes = await dispatchEditorialCloudJob({
           jobId,
-          slices: trialMode ? 1 : 4,
+          slices: trialMode ? 1 : 'auto',
           payload,
         });
 
@@ -653,6 +653,7 @@ export function useRenderController() {
           state: 'queued',
           progress: 20,
           stageLabel: 'تجهيز الملفات',
+          slices: dispatchRes.slices ?? prev.slices,
         }));
 
         appendLog('success', 'تم إرسال المشروع إلى محرك المعالجة السحابية بنجاح.');

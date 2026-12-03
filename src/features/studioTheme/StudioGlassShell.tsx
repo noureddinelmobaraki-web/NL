@@ -11,6 +11,7 @@ export type StudioOpticalTone =
   | 'sub'
   | 'converter'
   | 'vidEdit'
+  | 'audioEdit'
   | 'design';
 
 export interface StudioGlassShellProps {

@@ -134,10 +134,16 @@ export async function uploadEditorialCloudAsset(
 
 export async function dispatchEditorialCloudJob(params: {
   jobId: string;
-  slices: number;
+  slices?: number | 'auto';
   payload: PythonEditorialPayload;
   warmId?: string | null;
-}): Promise<{ ok: boolean; jobId: string; state: 'queued'; handoff?: 'warm' | 'cold' }> {
+}): Promise<{
+  ok: boolean;
+  jobId: string;
+  state: 'queued';
+  slices?: number;
+  handoff?: 'warm' | 'cold';
+}> {
   const activeWarmId = params.warmId ?? getReadyWarmId();
   let res: Response;
   try {
@@ -146,7 +152,7 @@ export async function dispatchEditorialCloudJob(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jobId: params.jobId,
-        slices: params.slices,
+        slices: params.slices ?? 'auto',
         payload: params.payload,
         ...(activeWarmId ? { warmId: activeWarmId } : {}),
       }),
@@ -162,6 +168,7 @@ export async function dispatchEditorialCloudJob(params: {
     ok?: boolean;
     jobId?: string;
     state?: 'queued';
+    slices?: number;
     handoff?: 'warm' | 'cold';
     error?: string;
     status?: number;
@@ -172,6 +179,7 @@ export async function dispatchEditorialCloudJob(params: {
       ok?: boolean;
       jobId?: string;
       state?: 'queued';
+      slices?: number;
       handoff?: 'warm' | 'cold';
       error?: string;
       status?: number;
@@ -194,10 +202,18 @@ export async function dispatchEditorialCloudJob(params: {
     clearWarmSession();
   }
 
+  const resolvedSlices =
+    typeof data.slices === 'number' && Number.isFinite(data.slices) && data.slices >= 1
+      ? Math.round(data.slices)
+      : typeof params.slices === 'number' && Number.isFinite(params.slices)
+        ? Math.round(params.slices)
+        : undefined;
+
   return {
     ok: true,
     jobId: data.jobId || params.jobId,
     state: 'queued',
+    slices: resolvedSlices,
     handoff: data.handoff,
   };
 }
