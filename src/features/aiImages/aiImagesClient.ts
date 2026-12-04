@@ -122,18 +122,32 @@ export interface AnalyzeImageToPromptParams {
   signal?: AbortSignal;
 }
 
+export type Studio3dProgressStage =
+  | 'preparing_image'
+  | 'generating_3d'
+  | 'downloading';
+
 export interface GenerateStudio3dParams {
-  prompt: string;
+  prompt?: string;
+  imageBase64?: string;
   seed?: number | null;
   ssCfgScale?: number;
   slCfgScale?: number;
+  quality?: 'fast' | 'balanced' | 'high';
   enhancePrompt?: boolean;
+  onStageChange?: (
+    stage: Studio3dProgressStage,
+    previewImageDataUrl?: string,
+  ) => void;
+  pollIntervalMs?: number;
+  maxPollMs?: number;
   signal?: AbortSignal;
 }
 
 export interface GenerateStudio3dResult {
   glbBlob: Blob;
   seed: number;
+  previewImageDataUrl?: string;
 }
 
 /**
@@ -255,7 +269,12 @@ export async function generateStudioImage(
     });
   }
 
-  const blob = await res.blob();
+  const rawContentType = (res.headers.get('Content-Type') || '').toLowerCase();
+  const rawBlob = await res.blob();
+  const blob =
+    rawContentType.includes('image/svg+xml') && rawBlob.type !== 'image/svg+xml'
+      ? new Blob([rawBlob], { type: 'image/svg+xml' })
+      : rawBlob;
   if (!blob || blob.size < 64) {
     throw new StudioImageError({
       userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
@@ -390,58 +409,162 @@ export async function analyzeImageToPrompt(
   };
 }
 
+async function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /**
- * Calls `POST /studio/3d` to generate a binary `.glb` 3D asset from a text description.
+ * Calls the 2-stage async ZeroGPU 3D pipeline (`POST /studio/3d/start` -> `GET /studio/3d/poll?job=...`)
+ * supporting both Text-to-3D and Image-to-3D with live progress stage callbacks.
  */
 export async function generateStudio3dModel(
   params: GenerateStudio3dParams,
 ): Promise<GenerateStudio3dResult> {
   const cleanPrompt = String(params.prompt || '').trim();
-  if (!cleanPrompt) {
-    throw new Error('يرجى كتابة وصف المجسم ثلاثي الأبعاد أولاً.');
+  const cleanImageBase64 = String(params.imageBase64 || '')
+    .replace(/^data:[^;]+;base64,/, '')
+    .trim();
+
+  if (!cleanPrompt && !cleanImageBase64) {
+    throw new Error('يرجى كتابة وصف المجسم أو رفع صورة مرجعية أولاً.');
   }
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/3d`, {
+  params.onStageChange?.('preparing_image');
+
+  const startRes = await fetch(`${WORKER_STUDIO_BASE}/studio/3d/start`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      prompt: cleanPrompt,
+      ...(cleanPrompt ? { prompt: cleanPrompt } : {}),
+      ...(cleanImageBase64 ? { imageBase64: cleanImageBase64 } : {}),
       ...(typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
         ? { seed: Math.round(params.seed) }
         : {}),
       ss_cfg_scale: typeof params.ssCfgScale === 'number' ? params.ssCfgScale : 7.5,
       sl_cfg_scale: typeof params.slCfgScale === 'number' ? params.slCfgScale : 3.0,
+      quality: params.quality || 'balanced',
       enhancePrompt: params.enhancePrompt !== false,
     }),
     signal: params.signal,
   });
 
-  if (!res.ok) {
-    if (res.status === 429) {
+  if (!startRes.ok) {
+    if (startRes.status === 429) {
       throw new Error('خدمة توليد المجسمات مشغولة حالياً، يرجى المحاولة بعد لحظات.');
     }
-    throw new Error('تعذر توليد المجسم ثلاثي الأبعاد حالياً، يرجى المحاولة بوصف أوضح.');
+    throw new Error('تعذر توليد المجسم ثلاثي الأبعاد حالياً، يرجى المحاولة بوصف أوضح أو صورة أوضح.');
   }
 
-  const glbBlob = await res.blob();
-  if (!glbBlob || glbBlob.size < 64) {
-    throw new Error('تم استلام ملف مجسم 3D غير مكتمل، يرجى إعادة المحاولة.');
+  const startData = (await startRes.json()) as {
+    ok?: boolean;
+    jobToken?: string;
+    seed?: number;
+    previewImageDataUrl?: string;
+  };
+
+  const jobToken = String(startData?.jobToken || '').trim();
+  if (!jobToken) {
+    throw new Error('تعذر بدء مهمة توليد المجسم ثلاثي الأبعاد حالياً.');
   }
 
-  const rawSeedHeader = Number(res.headers.get('X-Image-Seed'));
-  const resolvedSeed =
-    Number.isFinite(rawSeedHeader) && rawSeedHeader >= 0
-      ? Math.round(rawSeedHeader)
+  const previewImageDataUrl =
+    typeof startData?.previewImageDataUrl === 'string' &&
+    startData.previewImageDataUrl.startsWith('data:image/')
+      ? startData.previewImageDataUrl
+      : undefined;
+
+  const startSeed =
+    typeof startData?.seed === 'number' && Number.isFinite(startData.seed) && startData.seed >= 0
+      ? Math.round(startData.seed)
       : typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
         ? Math.round(params.seed)
         : 0;
 
-  return {
-    glbBlob,
-    seed: resolvedSeed,
-  };
+  params.onStageChange?.('generating_3d', previewImageDataUrl);
+
+  const pollIntervalMs =
+    typeof params.pollIntervalMs === 'number' && params.pollIntervalMs >= 0
+      ? params.pollIntervalMs
+      : 2500;
+  const maxPollMs =
+    typeof params.maxPollMs === 'number' && params.maxPollMs > 0
+      ? params.maxPollMs
+      : 120_000;
+  const deadline = Date.now() + maxPollMs;
+
+  while (Date.now() < deadline) {
+    if (params.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const pollRes = await fetch(
+      `${WORKER_STUDIO_BASE}/studio/3d/poll?job=${encodeURIComponent(jobToken)}`,
+      {
+        method: 'GET',
+        signal: params.signal,
+      },
+    );
+
+    if (pollRes.status === 202) {
+      if (Date.now() + pollIntervalMs >= deadline) break;
+      await sleepAbortable(pollIntervalMs, params.signal);
+      continue;
+    }
+
+    if (!pollRes.ok) {
+      if (pollRes.status === 429) {
+        throw new Error('خدمة توليد المجسمات مشغولة حالياً، يرجى المحاولة بعد لحظات.');
+      }
+      throw new Error('تعذر إكمال توليد المجسم ثلاثي الأبعاد حالياً، يرجى المحاولة مرة أخرى.');
+    }
+
+    const ct = (pollRes.headers.get('Content-Type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+      const jsonStatus = (await pollRes.json()) as { status?: string };
+      if (jsonStatus?.status === 'pending') {
+        if (Date.now() + pollIntervalMs >= deadline) break;
+        await sleepAbortable(pollIntervalMs, params.signal);
+        continue;
+      }
+      throw new Error('تعذر إكمال توليد المجسم ثلاثي الأبعاد حالياً، يرجى المحاولة مرة أخرى.');
+    }
+
+    params.onStageChange?.('downloading', previewImageDataUrl);
+
+    const glbBlob = await pollRes.blob();
+    if (!glbBlob || glbBlob.size < 64) {
+      throw new Error('تم استلام ملف مجسم 3D غير مكتمل، يرجى إعادة المحاولة.');
+    }
+
+    const rawSeedHeader = Number(pollRes.headers.get('X-Image-Seed'));
+    const resolvedSeed =
+      Number.isFinite(rawSeedHeader) && rawSeedHeader >= 0
+        ? Math.round(rawSeedHeader)
+        : startSeed;
+
+    return {
+      glbBlob,
+      seed: resolvedSeed,
+      previewImageDataUrl,
+    };
+  }
+
+  throw new Error('استغرق توليد المجسم ثلاثي الأبعاد وقتاً أطول من المعتاد، يرجى المحاولة مرة أخرى.');
 }
 
 /**

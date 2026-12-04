@@ -67,16 +67,20 @@ import {
   formatStudioImageErrorForRole,
   generateStudio3dModel,
   generateStudioImage,
+  type Studio3dProgressStage,
 } from './aiImagesClient';
 import {
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
+  AI_IMAGE_EXTENDED_MODELS,
   AI_IMAGE_MODELS,
+  AI_IMAGE_PRIMARY_MODELS,
   AI_IMAGE_STYLE_CHIPS,
   resolveUnifiedModelSpec,
   type AiImageAspectId,
   type AiImageEditTierId,
   type AiImageModelId,
+  type AiImageModelSpec,
   type AiImageStudioTab,
   type AiImageTierId,
   type Generated3dModelItem,
@@ -188,12 +192,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     null,
   );
 
-  // Tab 4: Text-to-3D `.glb` (`POST /studio/3d`)
+  // Tab 4: Text-to-3D & Image-to-3D `.glb` (`POST /studio/3d/start` -> `GET /studio/3d/poll`)
   const [prompt3d, setPrompt3d] = useState<string>('');
   const [autoEnhance3d, setAutoEnhance3d] = useState<boolean>(true);
   const [seed3dInput, setSeed3dInput] = useState<string>('');
   const [ssCfgScale, setSsCfgScale] = useState<number>(7.5);
   const [slCfgScale, setSlCfgScale] = useState<number>(3.0);
+  const [ref3dFile, setRef3dFile] = useState<File | null>(null);
+  const [ref3dPreviewUrl, setRef3dPreviewUrl] = useState<string | null>(null);
+  const [ref3dBase64, setRef3dBase64] = useState<string | null>(null);
+  const [stage3d, setStage3d] = useState<Studio3dProgressStage | null>(null);
+  const [stage3dPreviewDataUrl, setStage3dPreviewDataUrl] = useState<string | null>(null);
   const [isGenerating3d, setIsGenerating3d] = useState<boolean>(false);
   const [models3d, setModels3d] = useState<Generated3dModelItem[]>([]);
   const [active3dId, setActive3dId] = useState<string | null>(null);
@@ -219,6 +228,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   const refUploadInputRef = useRef<HTMLInputElement | null>(null);
   const visionUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const ref3dUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const model3dAbortRef = useRef<AbortController | null>(null);
   const jobControllersRef = useRef<Map<string, AbortController>>(new Map());
   const cancelledJobIdsRef = useRef<Set<string>>(new Set());
   const errorBoxRef = useRef<HTMLDivElement | null>(null);
@@ -284,6 +295,14 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     return () => {
       controllers.forEach((ctrl) => ctrl.abort());
       controllers.clear();
+      if (model3dAbortRef.current) {
+        try {
+          model3dAbortRef.current.abort();
+        } catch {
+          /* ignore */
+        }
+        model3dAbortRef.current = null;
+      }
       objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
@@ -1106,15 +1125,64 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     showTransientNotice('تم نقل الوصف المستخرج والأبعاد إلى تبويب إنشاء الصورة.');
   };
 
-  // Tab 4: Text-to-3D `.glb` handler
+  // Tab 4: Text-to-3D & Image-to-3D `.glb` handlers
+  const handleSelect3dReferenceFile = async (file: File | null) => {
+    if (!file || !file.type.startsWith('image/')) {
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const base64 = await fileToNormalizedBase64(file, 1024);
+      const previewUrl = URL.createObjectURL(file);
+      objectUrlsRef.current.push(previewUrl);
+      if (ref3dPreviewUrl) {
+        URL.revokeObjectURL(ref3dPreviewUrl);
+      }
+      setRef3dFile(file);
+      setRef3dPreviewUrl(previewUrl);
+      setRef3dBase64(base64);
+    } catch {
+      setErrorMessage('تعذر قراءة الصورة المرجعية للمجسم ثلاثي الأبعاد.');
+    }
+  };
+
+  const handleClear3dReferenceFile = () => {
+    if (ref3dPreviewUrl) {
+      URL.revokeObjectURL(ref3dPreviewUrl);
+    }
+    setRef3dFile(null);
+    setRef3dPreviewUrl(null);
+    setRef3dBase64(null);
+  };
+
+  const get3dStageLabelAr = (stage: Studio3dProgressStage | null): string => {
+    if (stage === 'preparing_image') return 'جاري تجهيز الصورة المرجعية...';
+    if (stage === 'generating_3d') return 'جاري بناء المجسم ثلاثي الأبعاد وخامات PBR...';
+    if (stage === 'downloading') return 'جاري تجهيز العارض...';
+    return 'جاري تجهيز الصورة المرجعية...';
+  };
+
   const handleGenerate3dModel = async () => {
     const cleanPrompt = prompt3d.trim();
-    if (!cleanPrompt) {
-      setErrorMessage('يرجى كتابة وصف المجسم ثلاثي الأبعاد أولاً.');
+    if (!cleanPrompt && !ref3dBase64) {
+      setErrorMessage('يرجى كتابة وصف المجسم أو رفع صورة مرجعية أولاً.');
       return;
     }
     setErrorMessage(null);
     setIsGenerating3d(true);
+    setStage3d('preparing_image');
+    setStage3dPreviewDataUrl(ref3dPreviewUrl);
+
+    if (model3dAbortRef.current) {
+      try {
+        model3dAbortRef.current.abort();
+      } catch {
+        /* ignore */
+      }
+    }
+    const controller = new AbortController();
+    model3dAbortRef.current = controller;
+
     try {
       const parsedSeed =
         seed3dInput.trim() !== '' && Number.isFinite(Number(seed3dInput.trim()))
@@ -1122,11 +1190,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           : null;
 
       const res = await generateStudio3dModel({
-        prompt: cleanPrompt,
+        prompt: cleanPrompt || undefined,
+        imageBase64: ref3dBase64 || undefined,
         seed: parsedSeed,
         ssCfgScale,
         slCfgScale,
         enhancePrompt: autoEnhance3d,
+        signal: controller.signal,
+        onStageChange: (nextStage, previewDataUrl) => {
+          setStage3d(nextStage);
+          if (previewDataUrl) {
+            setStage3dPreviewDataUrl(previewDataUrl);
+          }
+        },
       });
 
       const objectUrl = URL.createObjectURL(res.glbBlob);
@@ -1136,7 +1212,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         id: `glb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         blob: res.glbBlob,
         objectUrl,
-        prompt: cleanPrompt,
+        prompt: cleanPrompt || ref3dFile?.name || 'مجسم ثلاثي الأبعاد من صورة',
         seed: res.seed,
         ssCfgScale,
         slCfgScale,
@@ -1147,13 +1223,21 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       setActive3dId(newModel.id);
       showTransientNotice('تم توليد المجسم ثلاثي الأبعاد (.glb) بنجاح.');
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       setErrorMessage(
         err instanceof Error
           ? err.message
           : 'تعذر توليد المجسم ثلاثي الأبعاد حالياً.',
       );
     } finally {
+      if (model3dAbortRef.current === controller) {
+        model3dAbortRef.current = null;
+      }
       setIsGenerating3d(false);
+      setStage3d(null);
+      setStage3dPreviewDataUrl(null);
     }
   };
 
@@ -1457,80 +1541,128 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Right Column in RTL (Controls & Prompt Studio — 5 cols) */}
             <section className="space-y-5 lg:col-span-5">
-              {/* Model Selector (8 Deduplicated Unified Models for Create, 2 Reference-Capable Models for Edit) */}
+              {/* Model Selector: Golden 13 Primary + Dimmed Extended/Experimental Section at Bottom */}
               <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex items-center justify-between">
+                <div className="mb-3 flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-white">
                     {activeTab === 'edit'
-                      ? 'موديلات تعديل ودمج المراجع (حتى 4 صور)'
-                      : 'اختر الموديل (8 موديلات موحدة بلا تكرار)'}
+                      ? 'موديلات تعديل ودمج المراجع'
+                      : 'اختر الموديل (13 أساسياً + 11 إضافياً)'}
                   </label>
                   <span className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300">
                     سباق مزودين متوازٍ
                   </span>
                 </div>
 
-                <div className="space-y-2">
-                  {(activeTab === 'edit' ? AI_IMAGE_EDIT_TIERS : AI_IMAGE_MODELS).map(
-                    (model) => {
-                      const isSelected =
-                        activeTab === 'edit'
-                          ? selectedEditTier === model.id
-                          : selectedTextTier === model.id;
-                      return (
-                        <button
-                          key={model.id}
-                          type="button"
-                          onClick={() =>
-                            activeTab === 'edit'
-                              ? handleSelectEditTier(model.id as AiImageEditTierId)
-                              : handleSelectTextTier(model.id)
-                          }
-                          className={`w-full rounded-xl border p-3 text-right transition ${
-                            isSelected
-                              ? 'border-white bg-white text-black shadow-[0_14px_30px_rgba(0,0,0,0.9)]'
+                {(() => {
+                  const primaryModels: readonly AiImageModelSpec[] =
+                    activeTab === 'edit'
+                      ? AI_IMAGE_EDIT_TIERS.filter((m) => m.tierGroup === 'primary')
+                      : AI_IMAGE_PRIMARY_MODELS;
+                  const extendedModels: readonly AiImageModelSpec[] =
+                    activeTab === 'edit'
+                      ? AI_IMAGE_EDIT_TIERS.filter((m) => m.tierGroup === 'extended')
+                      : AI_IMAGE_EXTENDED_MODELS;
+
+                  const renderModelButton = (
+                    model: AiImageModelSpec,
+                    isDimmedSecondary: boolean,
+                  ) => {
+                    const isSelected =
+                      activeTab === 'edit'
+                        ? selectedEditTier === model.id
+                        : selectedTextTier === model.id;
+                    return (
+                      <button
+                        key={model.id}
+                        type="button"
+                        onClick={() =>
+                          activeTab === 'edit'
+                            ? handleSelectEditTier(model.id as AiImageEditTierId)
+                            : handleSelectTextTier(model.id)
+                        }
+                        className={`w-full rounded-xl border p-3 text-right transition ${
+                          isSelected
+                            ? 'opacity-100 saturate-100 border-white bg-white text-black shadow-[0_14px_30px_rgba(0,0,0,0.9)]'
+                            : isDimmedSecondary
+                              ? 'opacity-60 hover:opacity-95 saturate-75 border-white/[0.08] bg-white/[0.02] text-zinc-200 hover:border-white/20 hover:bg-white/[0.04]'
                               : 'border-white/10 bg-black/60 text-white hover:border-white/25 hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
+                                isSelected
+                                  ? 'bg-black text-white'
+                                  : isDimmedSecondary
+                                    ? 'border border-white/10 bg-white/[0.03] text-zinc-400'
+                                    : 'border border-white/15 bg-white/[0.06] text-zinc-200'
+                              }`}
+                            >
+                              {model.rank}
+                            </span>
+                            <span className="text-xs font-bold" dir="ltr">
+                              {model.name}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                                isSelected
+                                  ? 'bg-black/15 text-black'
+                                  : isDimmedSecondary
+                                    ? 'border border-white/[0.08] bg-white/[0.03] text-zinc-400'
+                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
+                              }`}
+                            >
+                              {model.badge}
+                            </span>
+                          </div>
+                        </div>
+                        <p
+                          className={`mt-1.5 text-[11px] leading-relaxed ${
+                            isSelected
+                              ? 'text-zinc-800'
+                              : isDimmedSecondary
+                                ? 'text-zinc-500'
+                                : 'text-zinc-400'
                           }`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
+                          {model.descAr}
+                        </p>
+                      </button>
+                    );
+                  };
+
+                  return (
+                    <div className="space-y-2">
+                      {primaryModels.map((model) => renderModelButton(model, false))}
+
+                      {extendedModels.length > 0 && (
+                        <>
+                          <div className="pt-3 pb-1">
                             <div className="flex items-center gap-2">
-                              <span
-                                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
-                                  isSelected
-                                    ? 'bg-black text-white'
-                                    : 'border border-white/15 bg-white/[0.06] text-zinc-200'
-                                }`}
-                              >
-                                {model.rank}
+                              <span className="h-px flex-1 bg-white/10" />
+                              <span className="text-[11px] font-semibold text-zinc-400">
+                                موديلات إضافية وتجريبية
                               </span>
-                              <span className="text-xs font-bold" dir="ltr">
-                                {model.name}
-                              </span>
+                              <span className="h-px flex-1 bg-white/10" />
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                                  isSelected
-                                    ? 'bg-black/15 text-black'
-                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
-                                }`}
-                              >
-                                {model.badge}
-                              </span>
-                            </div>
+                            <p className="mt-1 text-center text-[10px] text-zinc-500">
+                              تعمل بأرصدة مجتمعية أو ZeroGPU
+                            </p>
                           </div>
-                          <p
-                            className={`mt-1.5 text-[11px] leading-relaxed ${
-                              isSelected ? 'text-zinc-800' : 'text-zinc-400'
-                            }`}
-                          >
-                            {model.descAr}
-                          </p>
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
+                          <div className="space-y-2">
+                            {extendedModels.map((model) =>
+                              renderModelButton(model, true),
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Dynamic Multi-Reference Upload Zone: ONLY rendered when activeModel.maxReferenceImages > 0 */}
@@ -2652,7 +2784,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         )}
 
         {/* =====================================================================
-            TAB 4: مجسمات 3D (Text-to-3D `.glb` Studio + Interactive Orbit Viewer)
+            TAB 4: مجسمات 3D (Text-to-3D & Image-to-3D `.glb` Studio + Orbit Viewer)
            ===================================================================== */}
         {activeTab === 'model3d' && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -2660,16 +2792,77 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-xs font-bold text-white">
-                    توليد مجسم ثلاثي الأبعاد (.glb) من النص
+                    توليد مجسم ثلاثي الأبعاد (.glb) من النص أو الصورة
                   </h2>
                   <Box className="h-4 w-4 text-white" />
+                </div>
+
+                {/* Optional Reference Image Upload (Image-to-3D) */}
+                <div className="mb-3 rounded-xl border border-white/10 bg-black/60 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-zinc-200">
+                      صورة مرجعية اختيارية (تحويل صورة إلى 3D)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => ref3dUploadInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-white/30 hover:bg-white/10"
+                    >
+                      <Upload className="h-3 w-3" />
+                      <span>{ref3dPreviewUrl ? 'تغيير الصورة' : 'رفع صورة'}</span>
+                    </button>
+                  </div>
+
+                  <input
+                    ref={ref3dUploadInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const picked = e.target.files?.[0] || null;
+                      if (picked) void handleSelect3dReferenceFile(picked);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  {ref3dPreviewUrl ? (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-black p-2">
+                      <div className="flex items-center gap-2.5 overflow-hidden">
+                        <img
+                          src={ref3dPreviewUrl}
+                          alt="صورة مرجعية للتحويل إلى مجسم 3D"
+                          className="h-12 w-12 shrink-0 rounded-lg border border-white/15 bg-white object-cover"
+                        />
+                        <div className="min-w-0">
+                          <div className="truncate text-[11px] font-semibold text-white">
+                            {ref3dFile?.name || 'صورة مرجعية جاهزة'}
+                          </div>
+                          <div className="text-[10px] text-zinc-400">
+                            سيتم تحويل هذه الصورة مباشرة إلى مجسم GLB بخامات PBR
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleClear3dReferenceFile}
+                        aria-label="إزالة الصورة المرجعية"
+                        className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 text-zinc-300 transition hover:border-white/30 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] leading-relaxed text-zinc-500">
+                      يمكنك رفع صورة عنصر واضح لتحويلها مباشرة إلى مجسم ثلاثي الأبعاد، أو تركها فارغة والاكتفاء بالوصف النصي أدناه.
+                    </p>
+                  )}
                 </div>
 
                 <label
                   htmlFor="ai-3d-prompt-input"
                   className="mb-2 block text-xs font-semibold text-zinc-200"
                 >
-                  وصف المجسم ثلاثي الأبعاد (بالعربية أو الإنجليزية)
+                  وصف المجسم ثلاثي الأبعاد (بالعربية أو الإنجليزية{ref3dBase64 ? ' — اختياري مع الصورة' : ''})
                 </label>
                 <textarea
                   id="ai-3d-prompt-input"
@@ -2769,12 +2962,14 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   {isGenerating3d ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>جاري بناء المجسم ثلاثي الأبعاد (.glb)...</span>
+                      <span>{get3dStageLabelAr(stage3d)}</span>
                     </>
                   ) : (
                     <>
                       <Box className="h-4 w-4" />
-                      <span>توليد مجسم 3D الآن</span>
+                      <span>
+                        {ref3dBase64 ? 'تحويل الصورة إلى مجسم 3D الآن' : 'توليد مجسم 3D الآن'}
+                      </span>
                     </>
                   )}
                 </button>
@@ -2782,16 +2977,67 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             </section>
 
             <section className="space-y-5 lg:col-span-7">
+              {isGenerating3d && (
+                <div className="flex items-center gap-4 rounded-2xl border border-white/15 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
+                  {stage3dPreviewDataUrl ? (
+                    <img
+                      src={stage3dPreviewDataUrl}
+                      alt="معاينة الصورة المرجعية"
+                      className="h-16 w-16 shrink-0 rounded-xl border border-white/15 bg-white object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black">
+                      <Loader2 className="h-6 w-6 animate-spin text-white" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-white">
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                      <span>{get3dStageLabelAr(stage3d)}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span
+                        className={`rounded-md border px-2 py-0.5 ${
+                          stage3d === 'preparing_image'
+                            ? 'border-white bg-white text-black font-semibold'
+                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
+                        }`}
+                      >
+                        1. تجهيز الصورة المرجعية
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 ${
+                          stage3d === 'generating_3d'
+                            ? 'border-white bg-white text-black font-semibold'
+                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
+                        }`}
+                      >
+                        2. بناء المجسم وخامات PBR
+                      </span>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 ${
+                          stage3d === 'downloading'
+                            ? 'border-white bg-white text-black font-semibold'
+                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
+                        }`}
+                      >
+                        3. تجهيز العارض
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {!active3dModel ? (
                 <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
                   <Box className="mb-3 h-10 w-10 text-zinc-400" />
                   <h3 className="text-sm font-bold text-white">
                     {isGenerating3d
-                      ? 'جاري تشكيل المجسم ثلاثي الأبعاد وبناء الشبكة الهندسية...'
+                      ? get3dStageLabelAr(stage3d)
                       : 'مسرح معاينة المجسمات ثلاثية الأبعاد (.glb)'}
                   </h3>
                   <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                    اكتب وصفاً لأي عنصر أو مجسم واضغط "توليد مجسم 3D الآن" لمعاينته وتدويره بزاوية 360° وتحميله بصيغة GLB القياسية.
+                    اكتب وصفاً لأي عنصر أو ارفع صورة مرجعية واضغط "توليد مجسم 3D الآن" لمعاينته وتدويره بزاوية 360° وتحميله بصيغة GLB القياسية.
                   </p>
                 </div>
               ) : (

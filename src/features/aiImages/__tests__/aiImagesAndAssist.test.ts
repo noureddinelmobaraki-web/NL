@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
+  AI_IMAGE_EXTENDED_MODELS,
   AI_IMAGE_MODELS,
+  AI_IMAGE_PRIMARY_MODELS,
   AI_IMAGE_STYLE_CHIPS,
   AI_IMAGE_TIERS,
   normalizeUnifiedModelId,
@@ -111,10 +113,16 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(aiDest?.isActive).toBe(true);
   });
 
-  it('exposes 8 deduplicated unified models with exact capability matrix, 2 reference-capable edit models, legacy alias normalization, 5 aspect presets (16px multiples <= 1,062,400px), and 7 style chips', () => {
-    expect(AI_IMAGE_MODELS).toHaveLength(8);
-    expect(AI_IMAGE_TIERS).toHaveLength(8);
-    expect(AI_IMAGE_MODELS.map((m) => m.id)).toEqual([
+  it('exposes 13 Golden Primary + 11 Extended Secondary unified models (24 total) with exact capability matrix, expanded edit tiers, legacy alias normalization, 5 aspect presets, and 7 style chips', () => {
+    expect(AI_IMAGE_PRIMARY_MODELS).toHaveLength(13);
+    expect(AI_IMAGE_EXTENDED_MODELS).toHaveLength(11);
+    expect(AI_IMAGE_MODELS).toHaveLength(24);
+    expect(AI_IMAGE_TIERS).toHaveLength(24);
+
+    const uniqueIds = new Set(AI_IMAGE_MODELS.map((m) => m.id));
+    expect(uniqueIds.size).toBe(24);
+
+    expect(AI_IMAGE_PRIMARY_MODELS.map((m) => m.id)).toEqual([
       'flux_1_schnell',
       'flux_2_klein',
       'flux_2_dev',
@@ -123,7 +131,32 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
       'leonardo_lucid',
       'leonardo_phoenix',
       'sdxl_horde',
+      'flux_2_klein_9b',
+      'flux_3_klein',
+      'z_image_turbo',
+      'qwen_image_2_1',
+      'flux_kontext_edit',
     ]);
+    for (const primary of AI_IMAGE_PRIMARY_MODELS) {
+      expect(primary.tierGroup).toBe('primary');
+    }
+
+    expect(AI_IMAGE_EXTENDED_MODELS.map((m) => m.id)).toEqual([
+      'ming_image_02',
+      'minimax_h3_image',
+      'seedream_5_5',
+      'recraft_v4_vector',
+      'gpt_image_2_5',
+      'grok_imagine',
+      'ernie_image_turbo',
+      'hidream_o1',
+      'juggernaut_xl_horde',
+      'prefect_pony_horde',
+      'cogview_3_flash',
+    ]);
+    for (const ext of AI_IMAGE_EXTENDED_MODELS) {
+      expect(ext.tierGroup).toBe('extended');
+    }
 
     const byId = Object.fromEntries(AI_IMAGE_MODELS.map((m) => [m.id, m]));
 
@@ -168,6 +201,11 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(byId.sdxl_horde.supportsGuidance).toBe(true);
     expect(byId.sdxl_horde.steps).toEqual({ min: 12, default: 20, max: 35 });
 
+    expect(byId.flux_2_klein_9b.maxReferenceImages).toBe(4);
+    expect(byId.flux_2_klein_9b.steps).toEqual({ min: 4, default: 4, max: 4 });
+    expect(byId.flux_kontext_edit.maxReferenceImages).toBe(4);
+    expect(byId.qwen_image_2_1.maxReferenceImages).toBeGreaterThan(0);
+
     for (const model of AI_IMAGE_MODELS) {
       expect(model.name.length).toBeGreaterThan(3);
       expect(model.labelAr.length).toBeGreaterThan(3);
@@ -175,15 +213,20 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
       expect(model.badgeAr.length).toBeGreaterThan(1);
       expect(model.descAr.length).toBeGreaterThan(5);
       expect(model.etaLabelAr.length).toBeGreaterThan(2);
+      expect(model.steps.min).toBeGreaterThanOrEqual(1);
+      expect(model.steps.default).toBeGreaterThanOrEqual(model.steps.min);
+      expect(model.steps.default).toBeLessThanOrEqual(model.steps.max);
     }
 
-    expect(AI_IMAGE_EDIT_TIERS).toHaveLength(2);
-    expect(AI_IMAGE_EDIT_TIERS.map((t) => t.id)).toEqual([
-      'flux_2_dev',
-      'flux_2_klein',
-    ]);
+    const editTierIds = AI_IMAGE_EDIT_TIERS.map((t) => t.id);
+    expect(editTierIds).toContain('flux_2_klein_9b');
+    expect(editTierIds).toContain('flux_2_dev');
+    expect(editTierIds).toContain('flux_2_klein');
+    expect(editTierIds).toContain('flux_kontext_edit');
+    expect(editTierIds).toContain('qwen_image_2_1');
+    expect(editTierIds).toContain('minimax_h3_image');
     for (const editTier of AI_IMAGE_EDIT_TIERS) {
-      expect(editTier.maxReferenceImages).toBe(4);
+      expect(editTier.maxReferenceImages).toBeGreaterThanOrEqual(2);
     }
 
     expect(normalizeUnifiedModelId('flux_1_schnell_cf')).toBe('flux_1_schnell');
@@ -223,12 +266,15 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(consumePendingEditorialCoverHandoff()).toBeNull();
   });
 
-  it('calls POST /studio/image, /studio/vision, /studio/3d, /studio/ocr, and /studio/text-assist statelessly', async () => {
+  it('calls POST /studio/image, /studio/vision, async /studio/3d/start -> /studio/3d/poll (202 -> 200), /studio/ocr, and /studio/text-assist statelessly', async () => {
     const fakePngBytes = new Uint8Array(256);
     fakePngBytes[0] = 0x89;
     fakePngBytes[1] = 0x50;
     fakePngBytes[2] = 0x4e;
     fakePngBytes[3] = 0x47;
+
+    const fakeSvgPayload =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="#000"/><circle cx="256" cy="256" r="120" fill="#fff"/></svg>';
 
     const fakeGlbBytes = new Uint8Array(256);
     // glTF magic 0x46546C67 ('glTF')
@@ -237,9 +283,25 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     fakeGlbBytes[2] = 0x54;
     fakeGlbBytes[3] = 0x46;
 
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    let pollCount = 0;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/studio/image')) {
+        const bodyText = typeof init?.body === 'string' ? init.body : '';
+        if (bodyText.includes('recraft_v4_vector')) {
+          return new Response(fakeSvgPayload, {
+            status: 200,
+            headers: {
+              'Content-Type': 'image/svg+xml',
+              'Cache-Control': 'no-store',
+              'X-Studio-Image-Tier': 'recraft_v4_vector',
+              'X-Studio-Image-Model': 'Recraft V4.1 Vector SVG',
+              'X-Studio-Image-Provider': 'Pollinations.ai',
+              'X-Image-Seed': '888',
+            },
+          });
+        }
         return new Response(fakePngBytes, {
           status: 200,
           headers: {
@@ -271,7 +333,35 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
           },
         );
       }
-      if (url.endsWith('/studio/3d')) {
+      if (url.endsWith('/studio/3d/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            jobToken: 'signed_job_token_123.sig',
+            stage: 'generating_3d',
+            seed: 777,
+            previewImageDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            },
+          },
+        );
+      }
+      if (url.includes('/studio/3d/poll?job=')) {
+        pollCount += 1;
+        if (pollCount === 1) {
+          return new Response(JSON.stringify({ ok: true, status: 'pending' }), {
+            status: 202,
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
         return new Response(fakeGlbBytes, {
           status: 200,
           headers: {
@@ -333,6 +423,16 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(imgRes.seed).toBe(424242);
     expect(imgRes.blob.size).toBe(256);
 
+    const svgRes = await generateStudioImage({
+      prompt: 'minimalist geometric emblem logo',
+      tier: 'recraft_v4_vector',
+      width: 1024,
+      height: 1024,
+    });
+    expect(svgRes.usedTier).toBe('recraft_v4_vector');
+    expect(svgRes.blob.type).toBe('image/svg+xml');
+    expect(svgRes.blob.size).toBeGreaterThan(64);
+
     const visionRes = await analyzeImageToPrompt({
       imageBase64: 'ZmFrZV9pbWFnZQ==',
       detailLevel: 'cinema_pro',
@@ -341,13 +441,21 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(visionRes.suggestedAspect).toBe('16:9');
     expect(visionRes.englishPrompt).toContain('cinematic noir portrait');
 
+    const observedStages: string[] = [];
     const model3dRes = await generateStudio3dModel({
       prompt: 'فانوس نحاسي تقليدي',
       ssCfgScale: 7.5,
       slCfgScale: 3.0,
+      pollIntervalMs: 1,
+      onStageChange: (stage) => {
+        observedStages.push(stage);
+      },
     });
+    expect(pollCount).toBe(2);
+    expect(observedStages).toEqual(['preparing_image', 'generating_3d', 'downloading']);
     expect(model3dRes.glbBlob.size).toBe(256);
     expect(model3dRes.seed).toBe(777);
+    expect(model3dRes.previewImageDataUrl).toBe('data:image/png;base64,iVBORw0KGgo=');
 
     const parsedMesh = parseGlbBinaryMesh(fakeGlbBytes.buffer);
     expect(parsedMesh.vertexCount).toBeGreaterThan(0);
@@ -571,6 +679,16 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('callSiliconflowImage');
     expect(workerSrc).toContain('callWavespeedImage');
     expect(workerSrc).toContain('callAiHordeImage');
+    expect(workerSrc).toContain('callZhipuImageProvider');
+    expect(workerSrc).toContain('discoverGradioSpaceEndpoint');
+    expect(workerSrc).toContain('uploadBlobToGradioSpace');
+    expect(workerSrc).toContain('submitGradioCall');
+    expect(workerSrc).toContain('pollGradioCallOnce');
+    expect(workerSrc).toContain('@cf/black-forest-labs/flux-2-klein-9b');
+    expect(workerSrc).toContain('https://nordinegb-ming-image-0-2-design.hf.space');
+    expect(workerSrc).toContain('/studio/3d/start');
+    expect(workerSrc).toContain('/studio/3d/poll');
+    expect(workerSrc).not.toContain('ai.api.nvidia.com/v1/genai/microsoft/trellis');
     expect(workerSrc).toContain('all_providers_failed');
     expect(workerSrc.toLowerCase()).not.toContain('genspark');
     expect(workerSrc).not.toContain('flux.3-image-klein');

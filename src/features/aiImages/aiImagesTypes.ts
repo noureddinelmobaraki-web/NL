@@ -23,8 +23,9 @@ export type GenerationProgressStage =
   | 'finalizing';
 
 /**
- * 8 deduplicated unified models backed by multi-provider parallel wave racing
- * (Cloudflare Workers AI, NVIDIA NIM, Pollinations.ai, deAPI, SiliconFlow, WaveSpeedAI, AI Horde).
+ * 24 unified models (13 Golden Primary + 11 Extended / Experimental) backed by multi-provider
+ * parallel wave racing (Cloudflare Workers AI, NVIDIA NIM, Pollinations.ai, deAPI, SiliconFlow,
+ * WaveSpeedAI, Hugging Face ZeroGPU, AI Horde, and optional Zhipu BigModel).
  */
 export type AiImageModelId =
   | 'flux_1_schnell'
@@ -34,7 +35,25 @@ export type AiImageModelId =
   | 'sd35_large'
   | 'leonardo_lucid'
   | 'leonardo_phoenix'
-  | 'sdxl_horde';
+  | 'sdxl_horde'
+  | 'flux_2_klein_9b'
+  | 'flux_3_klein'
+  | 'z_image_turbo'
+  | 'qwen_image_2_1'
+  | 'flux_kontext_edit'
+  | 'ming_image_02'
+  | 'minimax_h3_image'
+  | 'seedream_5_5'
+  | 'recraft_v4_vector'
+  | 'gpt_image_2_5'
+  | 'grok_imagine'
+  | 'ernie_image_turbo'
+  | 'hidream_o1'
+  | 'juggernaut_xl_horde'
+  | 'prefect_pony_horde'
+  | 'cogview_3_flash';
+
+export type AiImageTierGroup = 'primary' | 'extended';
 
 /** Legacy tier IDs preserved for backward compatibility across callers and saved metadata. */
 export type AiImageLegacyTierId =
@@ -62,7 +81,13 @@ export type AiImageLegacyTierId =
   | 'fast_edit';
 
 export type AiImageTextTierId = AiImageModelId;
-export type AiImageEditTierId = 'flux_2_dev' | 'flux_2_klein';
+export type AiImageEditTierId =
+  | 'flux_2_klein_9b'
+  | 'flux_2_dev'
+  | 'flux_2_klein'
+  | 'flux_kontext_edit'
+  | 'qwen_image_2_1'
+  | 'minimax_h3_image';
 export type AiImageTierId = AiImageModelId | AiImageLegacyTierId;
 
 export interface AiImageModelStepsSpec {
@@ -74,6 +99,7 @@ export interface AiImageModelStepsSpec {
 export interface AiImageModelSpec {
   id: AiImageModelId;
   rank: number;
+  tierGroup: AiImageTierGroup;
   name: string;
   labelAr: string;
   badge: string;
@@ -99,9 +125,11 @@ export interface AiImageModelSpec {
 export type AiImageTierOption = AiImageModelSpec;
 
 export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
+  // ---- Golden 13 Primary Models (Ranks 1–13) ----
   {
     id: 'flux_1_schnell',
     rank: 1,
+    tierGroup: 'primary',
     name: 'FLUX.1 Schnell',
     labelAr: 'FLUX.1 Schnell',
     badge: 'فائق السرعة',
@@ -125,6 +153,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'flux_2_klein',
     rank: 2,
+    tierGroup: 'primary',
     name: 'FLUX.2 Klein 4B',
     labelAr: 'FLUX.2 Klein 4B',
     badge: 'تعديل حتى 4 صور',
@@ -149,6 +178,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'flux_2_dev',
     rank: 3,
+    tierGroup: 'primary',
     name: 'FLUX.2 Dev',
     labelAr: 'FLUX.2 Dev',
     badge: 'جودة استوديو • حتى 4 صور',
@@ -173,6 +203,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'flux_1_dev',
     rank: 4,
+    tierGroup: 'primary',
     name: 'FLUX.1 Dev',
     labelAr: 'FLUX.1 Dev',
     badge: 'سينمائي احترافي',
@@ -196,6 +227,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'sd35_large',
     rank: 5,
+    tierGroup: 'primary',
     name: 'Stable Diffusion 3.5 Large',
     labelAr: 'Stable Diffusion 3.5 Large',
     badge: 'تفاصيل ونصوص دقيقة',
@@ -220,6 +252,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'leonardo_lucid',
     rank: 6,
+    tierGroup: 'primary',
     name: 'Leonardo Lucid Origin',
     labelAr: 'Leonardo Lucid Origin',
     badge: 'تصميم وأغلفة',
@@ -244,6 +277,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'leonardo_phoenix',
     rank: 7,
+    tierGroup: 'primary',
     name: 'Leonardo Phoenix 1.0',
     labelAr: 'Leonardo Phoenix 1.0',
     badge: 'فني وإبداعي',
@@ -268,6 +302,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   {
     id: 'sdxl_horde',
     rank: 8,
+    tierGroup: 'primary',
     name: 'SDXL Community',
     labelAr: 'SDXL Community',
     badge: 'مجاني دائماً',
@@ -289,14 +324,426 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     supportsReferences: false,
     supportsTransparentBg: true,
   },
+  {
+    id: 'flux_2_klein_9b',
+    rank: 9,
+    tierGroup: 'primary',
+    name: 'FLUX.2 Klein 9B',
+    labelAr: 'FLUX.2 Klein 9B',
+    badge: 'مقطّر 4 خطوات • حتى 4 صور',
+    badgeAr: 'مقطّر 4 خطوات • حتى 4 صور',
+    providerBadge: 'Cloudflare Workers AI',
+    providerCountLabel: 'مزود مباشر • يدعم 4 مراجع',
+    descAr:
+      'نسخة 9B عالية الدقة بمسار مقطّر ثابت (4 خطوات) لتوليد سريع جداً وتعديل ودمج حتى 4 صور مرجعية.',
+    etaLabelAr: '3–7 ثوانٍ',
+    etaMinSec: 3,
+    etaMaxSec: 7,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: false,
+    steps: { min: 4, default: 4, max: 4 },
+    defaultSteps: 4,
+    maxSteps: 4,
+    defaultGuidance: 3.5,
+    supportsReferences: true,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'flux_3_klein',
+    rank: 10,
+    tierGroup: 'primary',
+    name: 'FLUX 3 Image Klein',
+    labelAr: 'FLUX 3 Image Klein',
+    badge: 'الجيل الثالث الجديد',
+    badgeAr: 'الجيل الثالث الجديد',
+    providerBadge: 'Pollinations + Workers AI',
+    providerCountLabel: 'مزودان (تبديل تلقائي)',
+    descAr:
+      'أحدث أجيال FLUX Klein بتناسق بصري متقدم وإضاءة نظيفة مع تبديل تلقائي فوري لـ FLUX.2 Klein 9B.',
+    etaLabelAr: '4–10 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 10,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 4, default: 8, max: 20 },
+    defaultSteps: 8,
+    maxSteps: 20,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'z_image_turbo',
+    rank: 11,
+    tierGroup: 'primary',
+    name: 'Z-Image Turbo',
+    labelAr: 'Z-Image Turbo',
+    badge: 'تيربو متوازٍ',
+    badgeAr: 'تيربو متوازٍ',
+    providerBadge: 'Pollinations + deAPI + SiliconFlow',
+    providerCountLabel: '3 مزودين (موجتان)',
+    descAr:
+      'محرك Tongyi Z-Image Turbo الفائق للصور الواقعية والخطوط الواضحة مع سباق متوازٍ عبر 3 مزودين.',
+    etaLabelAr: '2–6 ثوانٍ',
+    etaMinSec: 2,
+    etaMaxSec: 6,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 16 },
+    defaultSteps: 8,
+    maxSteps: 16,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'qwen_image_2_1',
+    rank: 12,
+    tierGroup: 'primary',
+    name: 'Qwen-Image 2.1',
+    labelAr: 'Qwen-Image 2.1',
+    badge: 'كتابة ونصوص متقنة',
+    badgeAr: 'كتابة ونصوص متقنة',
+    providerBadge: 'Pollinations + SiliconFlow + ZeroGPU',
+    providerCountLabel: '3 مزودين (موجتان)',
+    descAr:
+      'متميز في فهم الأوصاف المعقدة ودمج النصوص والتصاميم البصرية النظيفة بدقة عالية.',
+    etaLabelAr: '5–14 ثانية',
+    etaMinSec: 5,
+    etaMaxSec: 14,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 2,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    defaultSteps: 20,
+    maxSteps: 40,
+    defaultGuidance: 4.0,
+    supportsReferences: true,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'flux_kontext_edit',
+    rank: 13,
+    tierGroup: 'primary',
+    name: 'FLUX.1 Kontext / Qwen-Edit',
+    labelAr: 'FLUX.1 Kontext / Qwen-Edit',
+    badge: 'تحرير سياقي ذكي',
+    badgeAr: 'تحرير سياقي ذكي',
+    providerBadge: 'Pollinations + WaveSpeed + SiliconFlow',
+    providerCountLabel: '5 مزودين (موجتان)',
+    descAr:
+      'محرك تعديل سياقي يحافظ على ملامح وهوية الصورة المرجعية مع تنفيذ التعديلات النصية بدقة مذهلة.',
+    etaLabelAr: '5–13 ثانية',
+    etaMinSec: 5,
+    etaMaxSec: 13,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 35 },
+    defaultSteps: 20,
+    maxSteps: 35,
+    defaultGuidance: 3.5,
+    supportsReferences: true,
+    supportsTransparentBg: true,
+  },
+
+  // ---- Extended / Experimental Secondary Models (Ranks 14–24) ----
+  {
+    id: 'ming_image_02',
+    rank: 14,
+    tierGroup: 'extended',
+    name: 'Ming-Image-0.2-Design',
+    labelAr: 'Ming-Image-0.2-Design',
+    badge: 'مساحة خاصة ZeroGPU',
+    badgeAr: 'مساحة خاصة ZeroGPU',
+    providerBadge: 'HF ZeroGPU (Private Space)',
+    providerCountLabel: 'مساحتان ZeroGPU',
+    descAr:
+      'محرك تصميم بصري وإعلاني متقدم يعمل عبر مساحتك المباشرة على Hugging Face ZeroGPU مع تبديل احتياطي.',
+    etaLabelAr: '8–22 ثانية',
+    etaMinSec: 8,
+    etaMaxSec: 22,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    defaultSteps: 20,
+    maxSteps: 40,
+    defaultGuidance: 4.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'minimax_h3_image',
+    rank: 15,
+    tierGroup: 'extended',
+    name: 'MiniMax H3-Image 4K',
+    labelAr: 'MiniMax H3-Image 4K',
+    badge: 'تفاصيل فائقة 4K',
+    badgeAr: 'تفاصيل فائقة 4K',
+    providerBadge: 'Pollinations + WaveSpeed + ZeroGPU',
+    providerCountLabel: '3 مزودين (موجتان)',
+    descAr:
+      'توليد بصري فائق الوضوح بتفاصيل إضاءة وخامات دقيقة يدعم التوليد والتعديل المرجعي.',
+    etaLabelAr: '6–16 ثانية',
+    etaMinSec: 6,
+    etaMaxSec: 16,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 2,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    defaultSteps: 20,
+    maxSteps: 40,
+    defaultGuidance: 4.0,
+    supportsReferences: true,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'seedream_5_5',
+    rank: 16,
+    tierGroup: 'extended',
+    name: 'Seedream 5.5',
+    labelAr: 'Seedream 5.5',
+    badge: 'جمالي وواقعي',
+    badgeAr: 'جمالي وواقعي',
+    providerBadge: 'Pollinations + WaveSpeedAI',
+    providerCountLabel: 'مزودان (موجتان)',
+    descAr:
+      'محرك ByteDance Seedream لتوليد بورتريهات ومشاهد جمالية غنية بالتفاصيل والألوان المتوازنة.',
+    etaLabelAr: '5–14 ثانية',
+    etaMinSec: 5,
+    etaMaxSec: 14,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 35 },
+    defaultSteps: 20,
+    maxSteps: 35,
+    defaultGuidance: 4.0,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'recraft_v4_vector',
+    rank: 17,
+    tierGroup: 'extended',
+    name: 'Recraft V4.1 Vector SVG',
+    labelAr: 'Recraft V4.1 Vector SVG',
+    badge: 'فيكتور SVG نقي',
+    badgeAr: 'فيكتور SVG نقي',
+    providerBadge: 'Pollinations.ai',
+    providerCountLabel: 'مزود مباشر • مخرجات SVG',
+    descAr:
+      'متخصص في الشعارات والأيقونات والرسوم المتجهية القابلة للتكبير اللانهائي بصيغة SVG الأصلية.',
+    etaLabelAr: '4–11 ثانية',
+    etaMinSec: 4,
+    etaMaxSec: 11,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 20 },
+    defaultSteps: 8,
+    maxSteps: 20,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'gpt_image_2_5',
+    rank: 18,
+    tierGroup: 'extended',
+    name: 'GPT Image 2.5',
+    labelAr: 'GPT Image 2.5',
+    badge: 'فهم نصي عميق',
+    badgeAr: 'فهم نصي عميق',
+    providerBadge: 'Pollinations.ai',
+    providerCountLabel: 'مزود مباشر',
+    descAr:
+      'التزام عالٍ جداً بالتفاصيل الدقيقة والتركيبات الإعلانية متعددة العناصر والنصوص المدمجة.',
+    etaLabelAr: '6–16 ثانية',
+    etaMinSec: 6,
+    etaMaxSec: 16,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 25 },
+    defaultSteps: 12,
+    maxSteps: 25,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'grok_imagine',
+    rank: 19,
+    tierGroup: 'extended',
+    name: 'Grok Imagine',
+    labelAr: 'Grok Imagine',
+    badge: 'جريء وسريع',
+    badgeAr: 'جريء وسريع',
+    providerBadge: 'Pollinations.ai',
+    providerCountLabel: 'مزود مباشر',
+    descAr:
+      'توليد فوتوغرافي وفني بتباين عالٍ وتكوينات سينمائية جريئة واستجابة سريعة.',
+    etaLabelAr: '5–13 ثانية',
+    etaMinSec: 5,
+    etaMaxSec: 13,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 25 },
+    defaultSteps: 12,
+    maxSteps: 25,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'ernie_image_turbo',
+    rank: 20,
+    tierGroup: 'extended',
+    name: 'ERNIE-Image-Turbo',
+    labelAr: 'ERNIE-Image-Turbo',
+    badge: 'سريع ZeroGPU',
+    badgeAr: 'سريع ZeroGPU',
+    providerBadge: 'HF ZeroGPU',
+    providerCountLabel: 'مساحة مجتمعية ZeroGPU',
+    descAr:
+      'نموذج ERNIE-Image-Turbo السريع عبر Hugging Face ZeroGPU بتكوين متوازن وألوان دافئة.',
+    etaLabelAr: '8–22 ثانية',
+    etaMinSec: 8,
+    etaMaxSec: 22,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 4, default: 8, max: 20 },
+    defaultSteps: 8,
+    maxSteps: 20,
+    defaultGuidance: 4.0,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'hidream_o1',
+    rank: 21,
+    tierGroup: 'extended',
+    name: 'HiDream-O1-Image',
+    labelAr: 'HiDream-O1-Image',
+    badge: 'فني ZeroGPU',
+    badgeAr: 'فني ZeroGPU',
+    providerBadge: 'HF ZeroGPU',
+    providerCountLabel: 'مساحة مجتمعية ZeroGPU',
+    descAr:
+      'نموذج HiDream مفتوح المصدر للتفاصيل الفنية واللوحات الخيالية عالية الإتقان عبر ZeroGPU.',
+    etaLabelAr: '10–25 ثانية',
+    etaMinSec: 10,
+    etaMaxSec: 25,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 40 },
+    defaultSteps: 20,
+    maxSteps: 40,
+    defaultGuidance: 5.0,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'juggernaut_xl_horde',
+    rank: 22,
+    tierGroup: 'extended',
+    name: 'Juggernaut XL Cinematic',
+    labelAr: 'Juggernaut XL Cinematic',
+    badge: 'واقعي مجتمعي',
+    badgeAr: 'واقعي مجتمعي',
+    providerBadge: 'AI Horde',
+    providerCountLabel: 'شبكة مجتمعية مفتوحة',
+    descAr:
+      'أشهر إصدارات SDXL السينمائية للواقعية والإضاءة الدرامية عبر شبكة AI Horde المجتمعية.',
+    etaLabelAr: '12–26 ثانية',
+    etaMinSec: 12,
+    etaMaxSec: 26,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 24, max: 35 },
+    defaultSteps: 24,
+    maxSteps: 35,
+    defaultGuidance: 7.0,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'prefect_pony_horde',
+    rank: 23,
+    tierGroup: 'extended',
+    name: 'Prefect Pony Anime',
+    labelAr: 'Prefect Pony Anime',
+    badge: 'أنمي ورسوم',
+    badgeAr: 'أنمي ورسوم',
+    providerBadge: 'AI Horde',
+    providerCountLabel: 'شبكة مجتمعية مفتوحة',
+    descAr:
+      'مخصص لأسلوب الأنمي والرسوم التوضيحية الملونة بدقة خطوط عالية عبر شبكة AI Horde.',
+    etaLabelAr: '12–26 ثانية',
+    etaMinSec: 12,
+    etaMaxSec: 26,
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 24, max: 35 },
+    defaultSteps: 24,
+    maxSteps: 35,
+    defaultGuidance: 7.0,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'cogview_3_flash',
+    rank: 24,
+    tierGroup: 'extended',
+    name: 'CogView-3-Flash',
+    labelAr: 'CogView-3-Flash',
+    badge: 'اختياري BigModel',
+    badgeAr: 'اختياري BigModel',
+    providerBadge: 'Zhipu BigModel',
+    providerCountLabel: 'مزود اختياري (مفتاح Zhipu)',
+    descAr:
+      'نموذج CogView-3-Flash السريع من Zhipu BigModel (يتفعل تلقائياً عند توفر مفتاح ZHIPU_API_KEY).',
+    etaLabelAr: '4–10 ثوانٍ',
+    etaMinSec: 4,
+    etaMaxSec: 10,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 20 },
+    defaultSteps: 8,
+    maxSteps: 20,
+    defaultGuidance: 3.5,
+    supportsReferences: false,
+    supportsTransparentBg: true,
+  },
 ] as const;
+
+export const AI_IMAGE_PRIMARY_MODELS: readonly AiImageModelSpec[] =
+  AI_IMAGE_MODELS.filter((m) => m.tierGroup === 'primary');
+
+export const AI_IMAGE_EXTENDED_MODELS: readonly AiImageModelSpec[] =
+  AI_IMAGE_MODELS.filter((m) => m.tierGroup === 'extended');
 
 export const AI_IMAGE_TIERS: readonly AiImageModelSpec[] = AI_IMAGE_MODELS;
 
-/** Models that support multi-reference image editing (up to 4 reference images). */
+/** Models that support reference-guided image editing (Primary + Extended edit models). */
 export const AI_IMAGE_EDIT_TIERS: readonly AiImageModelSpec[] = [
+  AI_IMAGE_MODELS.find((m) => m.id === 'flux_2_klein_9b')!,
   AI_IMAGE_MODELS.find((m) => m.id === 'flux_2_dev')!,
   AI_IMAGE_MODELS.find((m) => m.id === 'flux_2_klein')!,
+  AI_IMAGE_MODELS.find((m) => m.id === 'flux_kontext_edit')!,
+  AI_IMAGE_MODELS.find((m) => m.id === 'qwen_image_2_1')!,
+  AI_IMAGE_MODELS.find((m) => m.id === 'minimax_h3_image')!,
 ];
 
 export const LEGACY_TO_UNIFIED_MODEL_MAP: Readonly<Record<string, AiImageModelId>> = {

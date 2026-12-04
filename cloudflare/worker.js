@@ -376,6 +376,18 @@ export default {
         }
         return await handleStudioVisionPrompt(request, env);
       }
+      if (path === "/studio/3d/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudio3dStart(request, env);
+      }
+      if (path === "/studio/3d/poll") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudio3dPoll(request, reqUrl, env);
+      }
       if (path === "/studio/3d") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -13670,21 +13682,1028 @@ async function handleStudioOcrExtract(request, env) {
   }
 }
 
-/* ---------------- Stateless Text-to-3D GLB Studio Proxy (POST /studio/3d) ---------------- */
+/* ---------------- Universal Hugging Face ZeroGPU Gradio 5 Client Helpers ---------------- */
 
-async function handleStudio3dGenerate(request, env) {
-  const nvidiaKeys = getNvidiaApiKeys(env);
-  if (nvidiaKeys.length === 0) {
-    return jsonResponse(
-      {
-        error: "3d_engine_unavailable",
-        detail: "3D generation service is not configured.",
-      },
-      503,
-      0,
-    );
+const GRADIO_SAFE_API_NAME_RE = /^\/?[a-zA-Z0-9_/-]{1,80}$/;
+const GRADIO_SAFE_EVENT_ID_RE = /^[a-zA-Z0-9_-]{4,128}$/;
+
+function normalizeSpaceBaseUrl(rawUrl) {
+  return String(rawUrl || "").trim().replace(/\/+$/, "");
+}
+
+function isAllowedHfSpaceUrl(rawUrl, env) {
+  const normalized = normalizeSpaceBaseUrl(rawUrl);
+  if (!isSafePublicHttpsUrl(normalized)) return false;
+  try {
+    const u = new URL(normalized);
+    const host = u.hostname.toLowerCase();
+    if (host.endsWith(".hf.space") || host === "huggingface.co" || host.endsWith(".huggingface.co")) {
+      return true;
+    }
+    const configuredExtras = [
+      env && typeof env.HF_TRELLIS_SPACE_URL === "string" ? env.HF_TRELLIS_SPACE_URL : "",
+      env && typeof env.HF_MING_SPACE_URL === "string" ? env.HF_MING_SPACE_URL : "",
+    ];
+    for (const extra of configuredExtras) {
+      const cleanExtra = normalizeSpaceBaseUrl(extra);
+      if (cleanExtra && isSafePublicHttpsUrl(cleanExtra)) {
+        try {
+          if (new URL(cleanExtra).origin === u.origin) return true;
+        } catch {}
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function buildHfSpaceHeaders(spaceBaseUrl, env, extraHeaders = {}) {
+  const headers = {
+    "User-Agent": UA,
+    ...extraHeaders,
+  };
+  const hfToken = getHfReadToken(env);
+  if (hfToken && isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+    headers.Authorization = `Bearer ${hfToken}`;
+  }
+  return headers;
+}
+
+function buildHfTokenHeaderIfSafe(targetUrl, hfToken, spaceBaseUrl) {
+  if (!hfToken) return {};
+  try {
+    const t = new URL(targetUrl);
+    const s = new URL(spaceBaseUrl);
+    if (
+      t.protocol === "https:" &&
+      (t.origin === s.origin ||
+        t.hostname.toLowerCase().endsWith(".hf.space") ||
+        t.hostname.toLowerCase().endsWith(".huggingface.co"))
+    ) {
+      return { Authorization: `Bearer ${hfToken}` };
+    }
+  } catch {}
+  return {};
+}
+
+/**
+ * Discovers the best named Gradio 5 endpoint via `GET ${spaceBaseUrl}/gradio_api/info`
+ * with 6-hour KV caching in `env.NL_CACHE`.
+ */
+async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = []) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
+  if (!isAllowedHfSpaceUrl(baseUrl, env)) {
+    throw createProviderError("Disallowed Hugging Face Space URL", 400);
   }
 
+  const cacheKey = `gradio_info:${baseUrl}`;
+  let info = null;
+
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
+    try {
+      const cached = await env.NL_CACHE.get(cacheKey, "json");
+      if (cached && typeof cached === "object" && (cached.named_endpoints || cached.unnamed_endpoints)) {
+        info = cached;
+      }
+    } catch {
+      // KV cache miss/error is non-fatal
+    }
+  }
+
+  if (!info) {
+    const res = await fetchWithSignalTimeout(
+      `${baseUrl}/gradio_api/info`,
+      {
+        method: "GET",
+        headers: buildHfSpaceHeaders(baseUrl, env, { Accept: "application/json" }),
+      },
+      10000,
+    );
+    if (!res.ok) {
+      throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU info"), res.status);
+    }
+    info = await res.json();
+    if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function" && info && typeof info === "object") {
+      try {
+        await env.NL_CACHE.put(cacheKey, JSON.stringify(info), { expirationTtl: 21600 });
+      } catch {
+        // Non-fatal KV write error
+      }
+    }
+  }
+
+  const namedEndpoints =
+    info && info.named_endpoints && typeof info.named_endpoints === "object"
+      ? info.named_endpoints
+      : {};
+  const namedKeys = Object.keys(namedEndpoints);
+  const candidates = [
+    ...(Array.isArray(preferredNames) ? preferredNames : []),
+    "/infer",
+    "/generate",
+    "/predict",
+    "/image_to_3d",
+    "/extract_glb",
+    "/run",
+  ];
+
+  let matchedName = "";
+  for (const pref of candidates) {
+    const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
+    if (!normPref) continue;
+    const exact = namedKeys.find((k) => k.toLowerCase().replace(/^\/+/, "") === normPref);
+    if (exact) {
+      matchedName = exact;
+      break;
+    }
+  }
+  if (!matchedName) {
+    for (const pref of candidates) {
+      const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
+      if (!normPref) continue;
+      const partial = namedKeys.find((k) => k.toLowerCase().includes(normPref));
+      if (partial) {
+        matchedName = partial;
+        break;
+      }
+    }
+  }
+  if (!matchedName && namedKeys.length > 0) {
+    matchedName = namedKeys[0];
+  }
+
+  if (!matchedName) {
+    throw createProviderError("Gradio Space exposes no callable endpoints", 502);
+  }
+
+  const spec = namedEndpoints[matchedName] || {};
+  return {
+    apiName: matchedName,
+    parameters: Array.isArray(spec.parameters) ? spec.parameters : [],
+    returns: Array.isArray(spec.returns) ? spec.returns : [],
+    info,
+  };
+}
+
+/**
+ * Uploads binary image bytes to a Gradio 5 Space and returns a `gradio.FileData` descriptor.
+ */
+async function uploadBlobToGradioSpace(spaceBaseUrl, bytes, filename, mimeType, hfToken, signal) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
+  const safeName = String(filename || "input.png").replace(/[^a-zA-Z0-9._-]/g, "_");
+  const safeMime = String(mimeType || "image/png");
+  const form = new FormData();
+  form.append("files", new Blob([bytes], { type: safeMime }), safeName);
+
+  const headers = {
+    "User-Agent": UA,
+    ...buildHfTokenHeaderIfSafe(`${baseUrl}/gradio_api/upload`, hfToken, baseUrl),
+  };
+
+  const res = await fetchWithSignalTimeout(
+    `${baseUrl}/gradio_api/upload`,
+    {
+      method: "POST",
+      headers,
+      body: form,
+    },
+    15000,
+    signal,
+  );
+  if (!res.ok) {
+    throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU upload"), res.status);
+  }
+  const uploaded = await res.json();
+  const uploadedPath = Array.isArray(uploaded) ? String(uploaded[0] || "").trim() : "";
+  if (!uploadedPath) {
+    throw createProviderError("HF ZeroGPU upload returned empty path", 502);
+  }
+  return {
+    path: uploadedPath,
+    meta: { _type: "gradio.FileData" },
+    orig_name: safeName,
+    mime_type: safeMime,
+  };
+}
+
+/**
+ * Submits an async Gradio 5 call (`POST /gradio_api/call/${cleanApiName}`) and returns `{ eventId }`.
+ */
+async function submitGradioCall(spaceBaseUrl, apiName, dataArray, hfToken, signal) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
+  const cleanApiName = String(apiName || "").trim().replace(/^\/+/, "");
+  if (!cleanApiName || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
+    throw createProviderError("Invalid Gradio endpoint name", 400);
+  }
+
+  const targetUrl = `${baseUrl}/gradio_api/call/${cleanApiName}`;
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "User-Agent": UA,
+    ...buildHfTokenHeaderIfSafe(targetUrl, hfToken, baseUrl),
+  };
+
+  const res = await fetchWithSignalTimeout(
+    targetUrl,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ data: Array.isArray(dataArray) ? dataArray : [] }),
+    },
+    14000,
+    signal,
+  );
+  if (!res.ok) {
+    throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU submit"), res.status);
+  }
+  const json = await res.json();
+  const eventId = String(json?.event_id || "").trim();
+  if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(eventId)) {
+    throw createProviderError("HF ZeroGPU did not return a valid event_id", 502);
+  }
+  return { eventId };
+}
+
+function resolveGradioFileUrl(spaceBaseUrl, rawPathOrUrl) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
+  const raw = String(rawPathOrUrl || "").trim();
+  if (!raw) return "";
+  if (/^https:\/\//i.test(raw)) {
+    return isSafePublicHttpsUrl(raw) ? raw : "";
+  }
+  if (raw.startsWith("/gradio_api/file=") || raw.startsWith("/file=")) {
+    return `${baseUrl}${raw}`;
+  }
+  if (raw.startsWith("gradio_api/file=")) {
+    return `${baseUrl}/${raw}`;
+  }
+  if (raw.startsWith("/")) {
+    return `${baseUrl}/gradio_api/file=${raw}`;
+  }
+  return `${baseUrl}/gradio_api/file=${encodeURIComponent(raw)}`;
+}
+
+function extractGradioMediaUrls(payload, spaceBaseUrl) {
+  const urls = [];
+  const seen = new Set();
+
+  const pushUrl = (candidate) => {
+    const resolved = resolveGradioFileUrl(spaceBaseUrl, candidate);
+    if (resolved && !seen.has(resolved)) {
+      seen.add(resolved);
+      urls.push(resolved);
+    }
+  };
+
+  const walk = (node, depth = 0) => {
+    if (depth > 8 || node === null || node === undefined) return;
+    if (typeof node === "string") {
+      const s = node.trim();
+      if (
+        /^https?:\/\//i.test(s) ||
+        s.startsWith("/gradio_api/file=") ||
+        s.startsWith("/tmp/") ||
+        /\.(?:glb|gltf|png|jpe?g|webp|svg)(?:\?|$)/i.test(s)
+      ) {
+        pushUrl(s);
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, depth + 1);
+      return;
+    }
+    if (typeof node === "object") {
+      if (typeof node.url === "string" && node.url.trim()) {
+        pushUrl(node.url);
+      }
+      if (typeof node.path === "string" && node.path.trim()) {
+        pushUrl(node.path);
+      }
+      if (node.image) walk(node.image, depth + 1);
+      if (node.value) walk(node.value, depth + 1);
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "url" || k === "path" || k === "image" || k === "value") continue;
+        walk(v, depth + 1);
+      }
+    }
+  };
+
+  walk(payload, 0);
+  return urls;
+}
+
+/**
+ * Reads a Gradio 5 SSE event stream with an explicit bounded timeout (`maxWaitMs`)
+ * so Cloudflare Workers never hit execution limits.
+ */
+async function pollGradioCallOnce(
+  spaceBaseUrl,
+  apiName,
+  eventId,
+  hfToken,
+  maxWaitMs = 18000,
+  externalSignal,
+) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
+  const cleanApiName = String(apiName || "").trim().replace(/^\/+/, "");
+  if (!cleanApiName || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
+    throw createProviderError("Invalid Gradio endpoint name", 400);
+  }
+  if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(String(eventId))) {
+    throw createProviderError("Invalid Gradio event_id", 400);
+  }
+
+  const sseUrl = `${baseUrl}/gradio_api/call/${cleanApiName}/${encodeURIComponent(eventId)}`;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      throw createProviderError("Aborted", 499);
+    }
+    externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller.abort();
+    } catch {}
+  }, maxWaitMs);
+
+  let reader = null;
+  try {
+    const res = await fetch(sseUrl, {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        "User-Agent": UA,
+        ...buildHfTokenHeaderIfSafe(sseUrl, hfToken, baseUrl),
+      },
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      const reason = await readShortErrorReason(res, "HF ZeroGPU poll");
+      return { status: "error", detail: reason, httpStatus: res.status };
+    }
+    if (!res.body || typeof res.body.getReader !== "function") {
+      return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+    }
+
+    reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let currentEvent = "";
+    let dataLines = [];
+
+    const flushEvent = () => {
+      const ev = currentEvent.trim().toLowerCase();
+      const rawData = dataLines.join("\n").trim();
+      currentEvent = "";
+      dataLines = [];
+      if (!ev && !rawData) return null;
+
+      if (ev === "error") {
+        let detail = rawData || "Gradio space returned an error event";
+        try {
+          const parsedErr = JSON.parse(rawData);
+          detail =
+            parsedErr?.message ||
+            parsedErr?.error ||
+            parsedErr?.detail ||
+            (typeof parsedErr === "string" ? parsedErr : detail);
+        } catch {}
+        return {
+          status: "error",
+          detail: sanitizeErrorSnippet(String(detail).slice(0, 260)),
+        };
+      }
+
+      if (ev === "complete") {
+        let parsedData = null;
+        try {
+          parsedData = rawData ? JSON.parse(rawData) : [];
+        } catch {
+          parsedData = rawData;
+        }
+        const mediaUrls = extractGradioMediaUrls(parsedData, baseUrl);
+        return {
+          status: "complete",
+          fileUrl: mediaUrls[0] || "",
+          mediaUrls,
+          data: parsedData,
+          spaceBaseUrl: baseUrl,
+          apiName: cleanApiName,
+          eventId,
+        };
+      }
+      return null;
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        if (buffer.trim()) {
+          const trailingLines = buffer.split(/\r?\n/);
+          for (const line of trailingLines) {
+            if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+          }
+          const finalResult = flushEvent();
+          if (finalResult) return finalResult;
+        }
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (line === "") {
+          const result = flushEvent();
+          if (result) {
+            try {
+              await reader.cancel();
+            } catch {}
+            return result;
+          }
+          continue;
+        }
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+    }
+
+    return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+  } catch (err) {
+    if (externalSignal && externalSignal.aborted) {
+      throw createProviderError("Aborted", 499);
+    }
+    if (timedOut) {
+      return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+    }
+    return {
+      status: "error",
+      detail: sanitizeErrorSnippet(String((err && err.message) || err)) || "Gradio stream failed",
+    };
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+    if (reader) {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
+  }
+}
+
+/**
+ * Dynamically maps prompt / image / numeric generation parameters onto a discovered Gradio 5 endpoint's
+ * parameter list while keeping every unmatched parameter at its schema default.
+ */
+function buildGradioDataArrayFromSchema(parameters, values = {}) {
+  if (!Array.isArray(parameters) || parameters.length === 0) {
+    if (values.imageFileData) {
+      return values.prompt ? [values.imageFileData, values.prompt] : [values.imageFileData];
+    }
+    return values.prompt ? [values.prompt] : [];
+  }
+
+  let promptAssigned = false;
+  let imageAssigned = false;
+
+  return parameters.map((param) => {
+    const pName = String(param?.parameter_name || "").toLowerCase();
+    const pLabel = String(param?.label || "").toLowerCase();
+    const pComp = String(param?.component || "").toLowerCase();
+    const combined = `${pName} ${pLabel}`;
+    const hasDefault = param && Object.prototype.hasOwnProperty.call(param, "parameter_default");
+    const defaultVal = hasDefault ? param.parameter_default : null;
+
+    if (
+      values.imageFileData &&
+      !imageAssigned &&
+      (pComp.includes("image") ||
+        pComp.includes("file") ||
+        /\bimage\b|input_image|ref_image|source_image/.test(combined))
+    ) {
+      imageAssigned = true;
+      return values.imageFileData;
+    }
+
+    if (
+      values.negativePrompt !== undefined &&
+      /negative/.test(combined) &&
+      (pComp.includes("textbox") || pComp.includes("text") || typeof defaultVal === "string" || defaultVal === null)
+    ) {
+      return String(values.negativePrompt || "");
+    }
+
+    if (
+      values.prompt !== undefined &&
+      !promptAssigned &&
+      (/prompt|caption|instruction|description|text/.test(combined) ||
+        pComp === "textbox") &&
+      !/negative|style|aspect|ratio|resolution|size|preset|model/.test(combined)
+    ) {
+      promptAssigned = true;
+      return String(values.prompt || "");
+    }
+
+    if (values.width && /\bwidth\b/.test(combined)) {
+      return Number(values.width);
+    }
+    if (values.height && /\bheight\b/.test(combined)) {
+      return Number(values.height);
+    }
+    if (values.seed !== undefined && /\bseed\b/.test(combined) && !/random/.test(combined)) {
+      return Number(values.seed);
+    }
+    if (values.seed !== undefined && /randomize_seed|random_seed/.test(combined)) {
+      return !(Number.isFinite(Number(values.seed)) && Number(values.seed) > 0);
+    }
+    if (values.steps && /step/.test(combined) && !/ss_|slat_/.test(combined)) {
+      return Number(values.steps);
+    }
+    if (values.guidance && /guidance|cfg/.test(combined) && !/ss_|slat_/.test(combined)) {
+      return Number(values.guidance);
+    }
+    if (values.ssCfgScale && /ss_guidance|ss_cfg|sparse_structure.*guidance/.test(combined)) {
+      return Number(values.ssCfgScale);
+    }
+    if (values.slCfgScale && /slat_guidance|slat_cfg|structured_latent.*guidance/.test(combined)) {
+      return Number(values.slCfgScale);
+    }
+    if (values.aspectRatio && /aspect_ratio|aspect/.test(combined) && typeof defaultVal === "string") {
+      return String(values.aspectRatio);
+    }
+
+    return defaultVal;
+  });
+}
+
+async function callHfSpaceImage(
+  env,
+  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, signal },
+) {
+  const baseUrl = normalizeSpaceBaseUrl(spaceUrl);
+  if (!isAllowedHfSpaceUrl(baseUrl, env)) {
+    throw createProviderError("Invalid HF Space URL", 400);
+  }
+  const hfToken = getHfReadToken(env);
+  const { apiName, parameters } = await discoverGradioSpaceEndpoint(baseUrl, env, [
+    "/infer",
+    "/generate",
+    "/generate_image",
+    "/predict",
+    "/run",
+  ]);
+
+  let imageFileData = null;
+  if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
+    const rawB64 = String(referenceBase64List[0] || "").replace(/^data:[^;]+;base64,/, "").trim();
+    if (rawB64.length > 64) {
+      const refBytes = decodeBase64ToBytes(rawB64);
+      if (refBytes && refBytes.byteLength > 64) {
+        const mime = detectImageMimeFromBytes(refBytes);
+        const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+        imageFileData = await uploadBlobToGradioSpace(
+          baseUrl,
+          refBytes,
+          `ref.${ext}`,
+          mime,
+          hfToken,
+          signal,
+        );
+      }
+    }
+  }
+
+  const dataArray = buildGradioDataArrayFromSchema(parameters, {
+    prompt: String(prompt || "").slice(0, 1800),
+    negativePrompt: negativePrompt ? String(negativePrompt).slice(0, 500) : "",
+    width,
+    height,
+    steps,
+    guidance,
+    seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+    aspectRatio: mapDimensionsToNvidiaAspectRatio(width, height),
+    imageFileData,
+  });
+
+  const { eventId } = await submitGradioCall(baseUrl, apiName, dataArray, hfToken, signal);
+  const pollRes = await pollGradioCallOnce(baseUrl, apiName, eventId, hfToken, 22000, signal);
+
+  if (pollRes.status === "error") {
+    throw createProviderError(pollRes.detail || "HF ZeroGPU space returned an error", pollRes.httpStatus || 502);
+  }
+  if (pollRes.status !== "complete") {
+    throw createProviderError("HF ZeroGPU space queued beyond 22s", 504);
+  }
+
+  const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+  const imageUrl =
+    candidateUrls.find((u) => /\.(?:png|jpe?g|webp|svg)(?:\?|$)/i.test(u)) ||
+    pollRes.fileUrl ||
+    "";
+
+  if (!imageUrl || !isSafePublicHttpsUrl(imageUrl)) {
+    throw createProviderError("HF ZeroGPU space returned no downloadable image URL", 502);
+  }
+
+  const imgRes = await fetchWithSignalTimeout(
+    imageUrl,
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": UA,
+        ...buildHfTokenHeaderIfSafe(imageUrl, hfToken, baseUrl),
+      },
+    },
+    12000,
+    signal,
+  );
+  if (!imgRes.ok) {
+    throw createProviderError(`HF ZeroGPU image download HTTP ${imgRes.status}`, imgRes.status);
+  }
+  const ct = (imgRes.headers.get("Content-Type") || "").toLowerCase();
+  const bytes = new Uint8Array(await imgRes.arrayBuffer());
+  const minBytes = ct.includes("svg") ? 128 : 512;
+  if (bytes.byteLength <= minBytes) {
+    throw createProviderError("HF ZeroGPU returned empty image", 502);
+  }
+  return {
+    bytes,
+    contentType: ct.includes("svg") ? "image/svg+xml" : undefined,
+    seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+  };
+}
+
+/* ---------------- Stateless Async 3D GLB Studio Pipeline (/studio/3d/start, /studio/3d/poll, /studio/3d) ---------------- */
+
+function bytesToBase64Url(bytes) {
+  return uint8ArrayToBase64Chunked(bytes)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function base64UrlToBytes(str) {
+  const padded = String(str || "")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(Math.ceil(String(str || "").length / 4) * 4, "=");
+  return decodeBase64ToBytes(padded);
+}
+
+async function getStudio3dHmacKey(env) {
+  const secretMaterial =
+    (env && typeof env.STUDIO_3D_JOB_SECRET === "string" && env.STUDIO_3D_JOB_SECRET.trim()) ||
+    getHfReadToken(env) ||
+    BT_FALLBACK_HMAC_KEY_MATERIAL;
+  const enc = new TextEncoder();
+  return crypto.subtle.importKey(
+    "raw",
+    enc.encode(`nl-studio-3d-job-v1::${secretMaterial}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+async function signStudio3dJobToken(payloadObj, env) {
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
+  const payloadB64 = bytesToBase64Url(payloadBytes);
+  const key = await getStudio3dHmacKey(env);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  const sigB64 = bytesToBase64Url(new Uint8Array(sigBuf));
+  return `${payloadB64}.${sigB64}`;
+}
+
+async function verifyStudio3dJobToken(token, env) {
+  const raw = String(token || "").trim();
+  const dotIdx = raw.indexOf(".");
+  if (dotIdx <= 0 || dotIdx === raw.length - 1) return null;
+  const payloadB64 = raw.slice(0, dotIdx);
+  const sigB64 = raw.slice(dotIdx + 1);
+  if (payloadB64.length > 4096 || sigB64.length > 128) return null;
+  try {
+    const key = await getStudio3dHmacKey(env);
+    const sigBytes = base64UrlToBytes(sigB64);
+    const ok = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes,
+      new TextEncoder().encode(payloadB64),
+    );
+    if (!ok) return null;
+    const payloadBytes = base64UrlToBytes(payloadB64);
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes));
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.exp === "number" && Date.now() > parsed.exp) return null;
+    if (!isAllowedHfSpaceUrl(parsed.spaceBaseUrl, env)) return null;
+    if (!GRADIO_SAFE_API_NAME_RE.test(String(parsed.apiName || ""))) return null;
+    if (!GRADIO_SAFE_EVENT_ID_RE.test(String(parsed.eventId || ""))) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function getStudio3dSpaceCandidates(env) {
+  const rawList = [
+    (env && typeof env.HF_TRELLIS_SPACE_URL === "string" && env.HF_TRELLIS_SPACE_URL.trim()) ||
+      "https://nordinegb-trellis-2.hf.space",
+    "https://microsoft-trellis-2.hf.space",
+    "https://tencent-hunyuan3d-2-1.hf.space",
+    "https://stabilityai-stable-fast-3d.hf.space",
+  ];
+  const out = [];
+  const seen = new Set();
+  for (const raw of rawList) {
+    const clean = normalizeSpaceBaseUrl(raw);
+    if (clean && !seen.has(clean) && isAllowedHfSpaceUrl(clean, env)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+async function startStudio3dJob(body, env) {
+  const rawPrompt = String(body?.prompt || "").trim();
+  const rawImageBase64 = String(body?.imageBase64 || "")
+    .replace(/^data:[^;]+;base64,/, "")
+    .trim();
+
+  if (!rawPrompt && !rawImageBase64) {
+    return {
+      ok: false,
+      status: 400,
+      error: "empty_prompt",
+      detail: "Provide a text prompt or reference image.",
+    };
+  }
+  if (rawPrompt.length > 2000) {
+    return {
+      ok: false,
+      status: 413,
+      error: "prompt_too_long",
+      detail: "Prompt exceeds 2000 characters.",
+    };
+  }
+
+  const safeSeed =
+    body?.seed !== undefined && body?.seed !== null && body?.seed !== "" && Number.isFinite(Number(body.seed))
+      ? Math.max(0, Math.floor(Number(body.seed)))
+      : Math.floor(Math.random() * 2147483647) + 1;
+  const slCfg = Number(body?.sl_cfg_scale);
+  const ssCfg = Number(body?.ss_cfg_scale);
+  const quality = String(body?.quality || "balanced").toLowerCase();
+
+  // Stage 1: Reference Image Prep (Image-to-3D direct decode OR Text-to-3D fast Flux Schnell render)
+  let refBytes = null;
+  let refMime = "image/png";
+  let previewImageDataUrl = "";
+
+  if (rawImageBase64) {
+    if (rawImageBase64.length > 14 * 1024 * 1024) {
+      return {
+        ok: false,
+        status: 413,
+        error: "image_too_large",
+        detail: "Reference image exceeds maximum size.",
+      };
+    }
+    const decoded = decodeBase64ToBytes(rawImageBase64);
+    if (!decoded || decoded.byteLength < 64) {
+      return {
+        ok: false,
+        status: 400,
+        error: "invalid_image",
+        detail: "Invalid base64 reference image.",
+      };
+    }
+    refBytes = decoded;
+    refMime = detectImageMimeFromBytes(decoded);
+    previewImageDataUrl = `data:${refMime};base64,${uint8ArrayToBase64Chunked(refBytes)}`;
+  } else {
+    let effectivePrompt = rawPrompt;
+    const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
+    if (hasArabicChars || body?.enhancePrompt !== false) {
+      try {
+        const enhanced = await runDualProviderTextAssist(
+          env,
+          "You are a 3D asset technical director. Translate and expand the user's description into a clear, concise English 3D object prompt specifying geometry, materials, and clean isolated object framing suitable for 3D mesh generation. Return ONLY the English prompt.",
+          rawPrompt,
+          false,
+          "fast",
+        );
+        if (enhanced && enhanced.content && enhanced.content.length > 4) {
+          effectivePrompt = enhanced.content.slice(0, 700);
+        }
+      } catch {
+        // Proceed with original prompt
+      }
+    }
+
+    const refPrompt = `${effectivePrompt}, isolated single 3D object centered on a pure solid white background, studio product photography, sharp edges, full object visible, no text, no shadows`;
+    const refSize = quality === "high" ? 1024 : 768;
+
+    try {
+      const cfImg = await callWorkersAiImageModel(env, "@cf/black-forest-labs/flux-1-schnell", {
+        prompt: refPrompt,
+        width: refSize,
+        height: refSize,
+        steps: 4,
+        seed: safeSeed,
+      });
+      if (cfImg && cfImg.bytes && cfImg.bytes.byteLength > 512) {
+        refBytes = cfImg.bytes;
+      }
+    } catch {
+      // Fallback to Pollinations Flux Schnell if Workers AI is unavailable
+    }
+
+    if (!refBytes && getPollinationsApiKeys(env).length > 0) {
+      try {
+        const polImg = await callPollinationsImage(env, {
+          prompt: refPrompt,
+          width: refSize,
+          height: refSize,
+          seed: safeSeed,
+          model: "black-forest-labs/flux.1-schnell",
+        });
+        if (polImg && polImg.bytes && polImg.bytes.byteLength > 512) {
+          refBytes = polImg.bytes;
+        }
+      } catch {
+        // Handled below
+      }
+    }
+
+    if (!refBytes) {
+      return {
+        ok: false,
+        status: 502,
+        error: "3d_reference_image_failed",
+        detail: "Failed to prepare Stage 1 reference image for 3D generation.",
+      };
+    }
+
+    refMime = detectImageMimeFromBytes(refBytes);
+    previewImageDataUrl = `data:${refMime};base64,${uint8ArrayToBase64Chunked(refBytes)}`;
+  }
+
+  // Stage 2: Submit to ordered 3D ZeroGPU Space cascade with instant automatic failover
+  const hfToken = getHfReadToken(env);
+  const candidates = getStudio3dSpaceCandidates(env);
+  const ext = refMime === "image/jpeg" ? "jpg" : refMime === "image/webp" ? "webp" : "png";
+  const attempts = [];
+
+  for (const spaceBaseUrl of candidates) {
+    try {
+      const { apiName, parameters } = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, [
+        "/image_to_3d",
+        "/extract_glb",
+        "/shape_generation",
+        "/generate_3d",
+        "/generate",
+        "/run",
+        "/infer",
+        "/predict",
+      ]);
+
+      const imageFileData = await uploadBlobToGradioSpace(
+        spaceBaseUrl,
+        refBytes,
+        `ref_3d.${ext}`,
+        refMime,
+        hfToken,
+      );
+
+      const dataArray = buildGradioDataArrayFromSchema(parameters, {
+        imageFileData,
+        prompt: rawPrompt || undefined,
+        seed: safeSeed,
+        ssCfgScale: Number.isFinite(ssCfg) && ssCfg > 0 ? Math.max(1, Math.min(15, ssCfg)) : 7.5,
+        slCfgScale: Number.isFinite(slCfg) && slCfg > 0 ? Math.max(1, Math.min(15, slCfg)) : 3.0,
+      });
+
+      const { eventId } = await submitGradioCall(spaceBaseUrl, apiName, dataArray, hfToken);
+      const jobPayload = {
+        spaceBaseUrl,
+        apiName,
+        eventId,
+        seed: safeSeed,
+        exp: Date.now() + 15 * 60 * 1000,
+      };
+      const jobToken = await signStudio3dJobToken(jobPayload, env);
+
+      return {
+        ok: true,
+        status: 200,
+        jobToken,
+        stage: "generating_3d",
+        seed: safeSeed,
+        previewImageDataUrl,
+        spaceBaseUrl,
+        apiName,
+        eventId,
+      };
+    } catch (err) {
+      attempts.push({
+        space: spaceBaseUrl,
+        reason: sanitizeErrorSnippet(String((err && err.message) || err)) || "Space unavailable",
+      });
+      continue;
+    }
+  }
+
+  return {
+    ok: false,
+    status: 502,
+    error: "3d_generation_failed",
+    detail:
+      attempts.length > 0
+        ? attempts.map((a) => `${a.space}: ${a.reason}`).join(" | ").slice(0, 400)
+        : "All 3D ZeroGPU spaces are currently unavailable.",
+  };
+}
+
+async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
+  const hfToken = getHfReadToken(env);
+  const { spaceBaseUrl, apiName, eventId, seed } = jobPayload;
+  const pollRes = await pollGradioCallOnce(spaceBaseUrl, apiName, eventId, hfToken, maxWaitMs);
+
+  if (pollRes.status === "pending") {
+    return { status: "pending" };
+  }
+  if (pollRes.status === "error") {
+    return {
+      status: "error",
+      detail: pollRes.detail || "3D space failed to generate mesh.",
+    };
+  }
+
+  const urls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+  const glbUrl =
+    urls.find((u) => /\.glb(?:\?|$)/i.test(u)) ||
+    urls.find((u) => /\.gltf(?:\?|$)/i.test(u)) ||
+    pollRes.fileUrl ||
+    "";
+
+  if (!glbUrl || !isSafePublicHttpsUrl(glbUrl)) {
+    return {
+      status: "error",
+      detail: "3D space completed without returning a downloadable .glb file.",
+    };
+  }
+
+  const glbRes = await fetchWithSignalTimeout(
+    glbUrl,
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": UA,
+        ...buildHfTokenHeaderIfSafe(glbUrl, hfToken, spaceBaseUrl),
+      },
+    },
+    18000,
+  );
+  if (!glbRes.ok) {
+    return {
+      status: "error",
+      detail: `Failed to download generated .glb (HTTP ${glbRes.status}).`,
+    };
+  }
+
+  const glbBytes = new Uint8Array(await glbRes.arrayBuffer());
+  if (glbBytes.byteLength <= 64) {
+    return {
+      status: "error",
+      detail: "Generated .glb file was empty or incomplete.",
+    };
+  }
+
+  return {
+    status: "complete",
+    glbBytes,
+    seed: Number(seed) || 0,
+  };
+}
+
+async function handleStudio3dStart(request, env) {
   let body;
   try {
     body = await request.json();
@@ -13692,122 +14711,134 @@ async function handleStudio3dGenerate(request, env) {
     return jsonResponse({ error: "invalid_json" }, 400, 0);
   }
 
-  const rawPrompt = String(body?.prompt || "").trim();
-  if (!rawPrompt) {
-    return jsonResponse({ error: "empty_prompt" }, 400, 0);
-  }
-  if (rawPrompt.length > 2000) {
-    return jsonResponse({ error: "prompt_too_long", maxChars: 2000 }, 413, 0);
-  }
-
-  let effectivePrompt = rawPrompt;
-  const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
-  if (hasArabicChars || body?.enhancePrompt) {
-    try {
-      const enhanced = await runDualProviderTextAssist(
-        env,
-        "You are a 3D asset technical director. Translate and expand the user's description into a clear, concise English 3D object prompt specifying geometry, materials, and clean isolated object framing suitable for 3D mesh generation. Return ONLY the English prompt.",
-        rawPrompt,
-        false,
-        "fast",
-      );
-      if (enhanced && enhanced.content && enhanced.content.length > 4) {
-        effectivePrompt = enhanced.content.slice(0, 900);
-      }
-    } catch {
-      // Proceed with original prompt
-    }
+  const started = await startStudio3dJob(body, env);
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error || "3d_generation_failed",
+        detail: started.detail || "Failed to start 3D generation.",
+      },
+      started.status || 502,
+      0,
+    );
   }
 
-  const safeSeed =
-    body?.seed !== undefined && body?.seed !== null && body?.seed !== "" && Number.isFinite(Number(body.seed))
-      ? Math.max(0, Math.floor(Number(body.seed)))
-      : 0;
-  const slCfg = Number(body?.sl_cfg_scale);
-  const ssCfg = Number(body?.ss_cfg_scale);
+  return jsonResponse(
+    {
+      ok: true,
+      jobToken: started.jobToken,
+      stage: started.stage,
+      seed: started.seed,
+      previewImageDataUrl: started.previewImageDataUrl,
+    },
+    200,
+    0,
+  );
+}
 
-  const payload = {
-    prompt: effectivePrompt,
-    seed: safeSeed,
-    ...(Number.isFinite(slCfg) && slCfg > 0
-      ? { slat_cfg_scale: Math.max(1, Math.min(15, slCfg)) }
-      : {}),
-    ...(Number.isFinite(ssCfg) && ssCfg > 0
-      ? { ss_cfg_scale: Math.max(1, Math.min(15, ssCfg)) }
-      : {}),
-  };
+async function handleStudio3dPoll(request, reqUrl, env) {
+  const jobToken = reqUrl.searchParams.get("job") || "";
+  if (!jobToken) {
+    return jsonResponse({ error: "missing_job_token" }, 400, 0);
+  }
 
-  const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
-  studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+  const jobPayload = await verifyStudio3dJobToken(jobToken, env);
+  if (!jobPayload) {
+    return jsonResponse({ error: "invalid_or_expired_job_token" }, 400, 0);
+  }
 
-  let lastError = null;
-  for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
-    const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
-    try {
-      const res = await fetch("https://ai.api.nvidia.com/v1/genai/microsoft/trellis", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const ct = (res.headers.get("Content-Type") || "").toLowerCase();
-        let glbBytes = null;
-        if (ct.includes("application/json")) {
-          const data = await res.json();
-          const b64 =
-            data?.artifacts?.[0]?.base64 ||
-            data?.model ||
-            data?.glb ||
-            data?.data?.[0]?.b64_json ||
-            "";
-          if (typeof b64 === "string" && b64.length > 64) {
-            glbBytes = decodeBase64ToBytes(b64);
-          }
-        } else {
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength > 64) {
-            glbBytes = new Uint8Array(buf);
-          }
-        }
-
-        if (glbBytes && glbBytes.byteLength > 64) {
-          return new Response(glbBytes, {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "model/gltf-binary",
-              "Content-Disposition": 'attachment; filename="nl-3d-model.glb"',
-              "Content-Length": String(glbBytes.byteLength),
-              "Cache-Control": "no-store",
-              "X-Image-Seed": String(safeSeed),
-            },
-          });
-        }
-      }
-
-      const status = res.status;
-      lastError = `HTTP ${status}`;
-      try {
-        await res.body?.cancel();
-      } catch {}
-      if (status === 429 || status >= 500) {
-        continue;
-      }
-      break;
-    } catch (err) {
-      lastError = String((err && err.message) || err);
-    }
+  const result = await resolveStudio3dPollResult(jobPayload, env, 18000);
+  if (result.status === "pending") {
+    return jsonResponse({ ok: true, status: "pending" }, 202, 0);
+  }
+  if (result.status === "complete" && result.glbBytes) {
+    return new Response(result.glbBytes, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "model/gltf-binary",
+        "Content-Disposition": 'attachment; filename="nl-3d-model.glb"',
+        "Content-Length": String(result.glbBytes.byteLength),
+        "Cache-Control": "no-store",
+        "X-Image-Seed": String(result.seed || 0),
+      },
+    });
   }
 
   return jsonResponse(
     {
       error: "3d_generation_failed",
-      detail: sanitizeErrorSnippet(lastError) || "Failed to generate 3D model.",
+      detail: sanitizeErrorSnippet(result.detail) || "Failed to generate 3D model.",
+    },
+    502,
+    0,
+  );
+}
+
+async function handleStudio3dGenerate(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const started = await startStudio3dJob(body, env);
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error || "3d_generation_failed",
+        detail: started.detail || "Failed to start 3D generation.",
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  const pollResult = await resolveStudio3dPollResult(
+    {
+      spaceBaseUrl: started.spaceBaseUrl,
+      apiName: started.apiName,
+      eventId: started.eventId,
+      seed: started.seed,
+    },
+    env,
+    18000,
+  );
+
+  if (pollResult.status === "complete" && pollResult.glbBytes) {
+    return new Response(pollResult.glbBytes, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "model/gltf-binary",
+        "Content-Disposition": 'attachment; filename="nl-3d-model.glb"',
+        "Content-Length": String(pollResult.glbBytes.byteLength),
+        "Cache-Control": "no-store",
+        "X-Image-Seed": String(pollResult.seed || started.seed || 0),
+      },
+    });
+  }
+
+  if (pollResult.status === "pending") {
+    return jsonResponse(
+      {
+        ok: true,
+        status: "pending",
+        jobToken: started.jobToken,
+        stage: "generating_3d",
+        seed: started.seed,
+        previewImageDataUrl: started.previewImageDataUrl,
+      },
+      202,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      error: "3d_generation_failed",
+      detail: sanitizeErrorSnippet(pollResult.detail) || "Failed to generate 3D model.",
     },
     502,
     0,
@@ -13838,6 +14869,10 @@ function getWavespeedApiKeys(env) {
 function getAiHordeApiKeys(env) {
   const keys = parseSecretKeys(env && env.AI_HORDE_API_KEY);
   return keys.length > 0 ? keys : ["0000000000"];
+}
+
+function getZhipuApiKeys(env) {
+  return parseSecretKeys(env && env.ZHIPU_API_KEY);
 }
 
 function getRotatedProviderKeys(providerId, keys) {
@@ -14059,6 +15094,227 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       },
     ],
   },
+  // ---- Golden Primary Additions (Ranks 9-13) ----
+  flux_2_klein_9b: {
+    id: "flux_2_klein_9b",
+    name: "FLUX.2 Klein 9B",
+    tierGroup: "primary",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: false,
+    steps: { min: 4, default: 4, max: 4 },
+    providers: [
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 1 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev", wave: 2 },
+    ],
+  },
+  flux_3_klein: {
+    id: "flux_3_klein",
+    name: "FLUX 3 Image Klein",
+    tierGroup: "primary",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 4, default: 8, max: 20 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux-3-image-klein", wave: 1 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 2 },
+    ],
+  },
+  z_image_turbo: {
+    id: "z_image_turbo",
+    name: "Z-Image Turbo",
+    tierGroup: "primary",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 16 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "zimage", wave: 1 },
+      { kind: "deapi", providerLabel: "deAPI", model: "ZImageTurbo_INT8", wave: 1 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Tongyi-MAI/Z-Image-Turbo", wave: 2 },
+    ],
+  },
+  qwen_image_2_1: {
+    id: "qwen_image_2_1",
+    name: "Qwen-Image 2.1",
+    tierGroup: "primary",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 2,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "qwen-image", wave: 1 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image", wave: 1 },
+      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "Qwen/Qwen-Image-2.1", spaceUrl: "https://qwen-qwen-image-2-1.hf.space", wave: 2 },
+    ],
+  },
+  flux_kontext_edit: {
+    id: "flux_kontext_edit",
+    name: "FLUX.1 Kontext / Qwen-Edit",
+    tierGroup: "primary",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 35 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "kontext", wave: 1 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/flux-kontext-dev-ultra-fast", wave: 1 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/qwen-image/edit-plus", wave: 2 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image-Edit", wave: 2 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 2 },
+    ],
+  },
+  // ---- Extended Secondary Models (Ranks 14-24) ----
+  ming_image_02: {
+    id: "ming_image_02",
+    name: "Ming-Image-0.2-Design",
+    tierGroup: "extended",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    providers: [
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU (Private Space)",
+        model: "Nordinegb/Ming-Image-0.2-Design",
+        spaceUrlEnvKey: "HF_MING_SPACE_URL",
+        spaceUrl: "https://nordinegb-ming-image-0-2-design.hf.space",
+        wave: 1,
+      },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "inclusionAI/Ming-Image-0.2-Design",
+        spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space",
+        wave: 2,
+      },
+    ],
+  },
+  minimax_h3_image: {
+    id: "minimax_h3_image",
+    name: "MiniMax H3-Image 4K",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 2,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 40 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "minimax-h3-image", wave: 1 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "minimax/h3-image/text-to-image", wave: 1 },
+      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "MiniMaxAI/MiniMax-H3-Image", spaceUrl: "https://minimaxai-minimax-h3-image.hf.space", wave: 2 },
+    ],
+  },
+  seedream_5_5: {
+    id: "seedream_5_5",
+    name: "Seedream 5.5",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 8, default: 20, max: 35 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "seedream", wave: 1 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "bytedance/seedream-v5.5", wave: 2 },
+    ],
+  },
+  recraft_v4_vector: {
+    id: "recraft_v4_vector",
+    name: "Recraft V4.1 Vector SVG",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 20 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "recraft/recraft-v4.1-pro-vector", wave: 1 },
+    ],
+  },
+  gpt_image_2_5: {
+    id: "gpt_image_2_5",
+    name: "GPT Image 2.5",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 25 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "gptimage", wave: 1 },
+    ],
+  },
+  grok_imagine: {
+    id: "grok_imagine",
+    name: "Grok Imagine",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 25 },
+    providers: [
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "grok-imagine", wave: 1 },
+    ],
+  },
+  ernie_image_turbo: {
+    id: "ernie_image_turbo",
+    name: "ERNIE-Image-Turbo",
+    tierGroup: "extended",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 4, default: 8, max: 20 },
+    providers: [
+      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "ERNIE-Image-Turbo", spaceUrl: "https://akhaliq-ernie-image-turbo.hf.space", wave: 1 },
+    ],
+  },
+  hidream_o1: {
+    id: "hidream_o1",
+    name: "HiDream-O1-Image",
+    tierGroup: "extended",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 10, default: 20, max: 40 },
+    providers: [
+      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "HiDream-O1-Image", spaceUrl: "https://hidream-ai-hidream-o1-image.hf.space", wave: 1 },
+    ],
+  },
+  juggernaut_xl_horde: {
+    id: "juggernaut_xl_horde",
+    name: "Juggernaut XL Cinematic",
+    tierGroup: "extended",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 24, max: 35 },
+    providers: [
+      { kind: "ai_horde", providerLabel: "AI Horde", model: "Juggernaut XL", hordeModels: ["Juggernaut XL", "AlbedoBase XL 3.1"], wave: 1 },
+    ],
+  },
+  prefect_pony_horde: {
+    id: "prefect_pony_horde",
+    name: "Prefect Pony Anime",
+    tierGroup: "extended",
+    supportsNegativePrompt: true,
+    maxReferenceImages: 0,
+    supportsGuidance: true,
+    steps: { min: 12, default: 24, max: 35 },
+    providers: [
+      { kind: "ai_horde", providerLabel: "AI Horde", model: "Prefect Pony", hordeModels: ["Prefect Pony", "Cheyenne"], wave: 1 },
+    ],
+  },
+  cogview_3_flash: {
+    id: "cogview_3_flash",
+    name: "CogView-3-Flash",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 0,
+    supportsGuidance: false,
+    steps: { min: 4, default: 8, max: 20 },
+    providers: [
+      { kind: "zhipu", providerLabel: "Zhipu BigModel", model: "cogview-3-flash", wave: 1 },
+    ],
+  },
 };
 
 const LEGACY_TIER_ALIAS_MAP = {
@@ -14172,7 +15428,9 @@ async function normalizeWorkersAiImageOutput(aiResult) {
   return null;
 }
 
-function detectImageMimeFromBytes(bytes) {
+function detectImageMimeFromBytes(bytes, preferredContentType = "") {
+  const pref = String(preferredContentType || "").toLowerCase();
+  if (pref.includes("image/svg+xml")) return "image/svg+xml";
   if (!bytes || bytes.byteLength < 4) return "image/png";
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
@@ -14185,6 +15443,12 @@ function detectImageMimeFromBytes(bytes) {
   ) {
     return "image/webp";
   }
+  try {
+    const head = new TextDecoder().decode(bytes.subarray(0, Math.min(256, bytes.byteLength))).trimStart().toLowerCase();
+    if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) {
+      return "image/svg+xml";
+    }
+  } catch {}
   return "image/png";
 }
 
@@ -14242,31 +15506,59 @@ async function callWorkersAiImageModel(
       prompt: cleanPrompt,
       num_steps: schnellSteps,
     }));
-  } else if (modelName === "@cf/black-forest-labs/flux-2-klein-4b" || modelName === "@cf/black-forest-labs/flux-2-dev") {
+  } else if (
+    modelName === "@cf/black-forest-labs/flux-2-klein-9b" ||
+    modelName === "@cf/black-forest-labs/flux-2-klein-4b" ||
+    modelName === "@cf/black-forest-labs/flux-2-dev"
+  ) {
     // STRICT: Workers AI FLUX.2 models require multipart/form-data
-    const maxAllowedSteps = modelName.includes("klein") ? 20 : 40;
-    const flux2Steps = Math.max(4, Math.min(maxAllowedSteps, Math.round(Number(steps) || (modelName.includes("klein") ? 8 : 20))));
-    tryPayloadFactories.push(() =>
-      buildWorkersAiMultipartPayload(
-        {
-          prompt: cleanPrompt,
-          width: cfW,
-          height: cfH,
-          steps: flux2Steps,
-          ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
-        },
-        refs,
-      ),
-    );
-    tryPayloadFactories.push(() =>
-      buildWorkersAiMultipartPayload(
-        {
-          prompt: cleanPrompt,
-          steps: Math.min(20, flux2Steps),
-        },
-        refs.slice(0, 1),
-      ),
-    );
+    const isKlein9b = modelName === "@cf/black-forest-labs/flux-2-klein-9b";
+    if (isKlein9b) {
+      // FLUX.2 Klein 9B uses a fixed 4-step distilled inference process — omit `steps` override
+      tryPayloadFactories.push(() =>
+        buildWorkersAiMultipartPayload(
+          {
+            prompt: cleanPrompt,
+            width: cfW,
+            height: cfH,
+            ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+          },
+          refs,
+        ),
+      );
+      tryPayloadFactories.push(() =>
+        buildWorkersAiMultipartPayload(
+          {
+            prompt: cleanPrompt,
+          },
+          refs.slice(0, 1),
+        ),
+      );
+    } else {
+      const maxAllowedSteps = modelName.includes("klein") ? 20 : 40;
+      const flux2Steps = Math.max(4, Math.min(maxAllowedSteps, Math.round(Number(steps) || (modelName.includes("klein") ? 8 : 20))));
+      tryPayloadFactories.push(() =>
+        buildWorkersAiMultipartPayload(
+          {
+            prompt: cleanPrompt,
+            width: cfW,
+            height: cfH,
+            steps: flux2Steps,
+            ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+          },
+          refs,
+        ),
+      );
+      tryPayloadFactories.push(() =>
+        buildWorkersAiMultipartPayload(
+          {
+            prompt: cleanPrompt,
+            steps: Math.min(20, flux2Steps),
+          },
+          refs.slice(0, 1),
+        ),
+      );
+    }
   } else if (modelName === "@cf/leonardo/lucid-origin") {
     // Lucid Origin uses `steps` (NOT `num_steps`)
     const leoSteps = Math.max(10, Math.min(40, Math.round(Number(steps) || 20)));
@@ -14526,7 +15818,7 @@ async function callPollinationsImage(
           method: "GET",
           headers: {
             Authorization: `Bearer ${apiKey}`,
-            Accept: "image/*",
+            Accept: "image/*, image/svg+xml",
             "User-Agent": UA,
           },
         },
@@ -14540,6 +15832,7 @@ async function callPollinationsImage(
         break;
       }
       const ct = (res.headers.get("Content-Type") || "").toLowerCase();
+      const isSvg = ct.includes("image/svg+xml");
       if (!ct.startsWith("image/")) {
         lastStatus = 502;
         lastReason = `Pollinations returned non-image (${ct || "unknown"})`;
@@ -14547,12 +15840,17 @@ async function callPollinationsImage(
       }
       const buf = await res.arrayBuffer();
       const bytes = new Uint8Array(buf);
-      if (bytes.byteLength <= 512) {
+      const minBytes = isSvg ? 128 : 512;
+      if (bytes.byteLength <= minBytes) {
         lastStatus = 502;
         lastReason = "Pollinations returned empty image";
         continue;
       }
-      return { bytes, seed: resolvedSeed };
+      return {
+        bytes,
+        seed: resolvedSeed,
+        contentType: isSvg ? "image/svg+xml" : undefined,
+      };
     } catch (err) {
       if (signal && signal.aborted) throw createProviderError("Aborted", 499);
       lastReason = String((err && err.message) || err);
@@ -14636,7 +15934,10 @@ async function callDeapiImage(env, { prompt, width, height, seed, model, signal 
   throw createProviderError(lastReason, lastStatus);
 }
 
-async function callSiliconflowImage(env, { prompt, width, height, steps, seed, model, signal }) {
+async function callSiliconflowImage(
+  env,
+  { prompt, width, height, steps, seed, model, referenceBase64List, signal },
+) {
   const keys = getRotatedProviderKeys("siliconflow", getSiliconflowApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("SILICONFLOW_API_KEY not configured", 503);
@@ -14646,13 +15947,24 @@ async function callSiliconflowImage(env, { prompt, width, height, steps, seed, m
   const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
   const cleanPrompt = String(prompt || "").slice(0, 1500);
   const safeSteps = Math.max(1, Math.min(20, Math.round(Number(steps) || 8)));
+  const targetModel = String(model || "black-forest-labs/FLUX.1-schnell");
   const payload = {
-    model: String(model || "black-forest-labs/FLUX.1-schnell"),
+    model: targetModel,
     prompt: cleanPrompt,
     image_size: `${w}x${h}`,
     num_inference_steps: safeSteps,
     ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
   };
+  if (
+    Array.isArray(referenceBase64List) &&
+    referenceBase64List.length > 0 &&
+    /edit/i.test(targetModel)
+  ) {
+    const cleanRef = String(referenceBase64List[0] || "").replace(/^data:[^;]+;base64,/, "").trim();
+    if (cleanRef.length > 64) {
+      payload.image = `data:image/jpeg;base64,${cleanRef}`;
+    }
+  }
 
   let lastReason = "SiliconFlow request failed";
   let lastStatus = 502;
@@ -14710,7 +16022,10 @@ async function callSiliconflowImage(env, { prompt, width, height, steps, seed, m
   throw createProviderError(lastReason, lastStatus);
 }
 
-async function callWavespeedImage(env, { prompt, width, height, steps, seed, signal }) {
+async function callWavespeedImage(
+  env,
+  { prompt, width, height, steps, seed, model, endpointPath, referenceBase64List, signal },
+) {
   const keys = getRotatedProviderKeys("wavespeed", getWavespeedApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("WAVESPEED_API_KEY not configured", 503);
@@ -14719,14 +16034,45 @@ async function callWavespeedImage(env, { prompt, width, height, steps, seed, sig
   const w = Math.max(512, Math.min(1280, Math.round(width / 16) * 16));
   const h = Math.max(512, Math.min(1280, Math.round(height / 16) * 16));
   const cleanPrompt = String(prompt || "").slice(0, 1500);
-  const safeSteps = Math.max(1, Math.min(8, Math.round(Number(steps) || 4)));
+  const rawSlug = String(endpointPath || model || "wavespeed-ai/flux-schnell").trim().replace(/^\/+/, "");
+  const resolvedPath = rawSlug.includes("/") ? rawSlug : `wavespeed-ai/${rawSlug}`;
+  const isSchnell = resolvedPath.endsWith("/flux-schnell");
+  const safeSteps = Math.max(
+    1,
+    Math.min(isSchnell ? 8 : 35, Math.round(Number(steps) || (isSchnell ? 4 : 20))),
+  );
+
+  const bodyPayload = {
+    prompt: cleanPrompt,
+    size: `${w}*${h}`,
+    num_inference_steps: safeSteps,
+    ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+  };
+  if (
+    Array.isArray(referenceBase64List) &&
+    referenceBase64List.length > 0 &&
+    /kontext|edit/i.test(resolvedPath)
+  ) {
+    const cleanRefs = referenceBase64List
+      .slice(0, 4)
+      .map((r) => String(r || "").replace(/^data:[^;]+;base64,/, "").trim())
+      .filter((r) => r.length > 64)
+      .map((r) => `data:image/jpeg;base64,${r}`);
+    if (cleanRefs.length > 0) {
+      if (resolvedPath.includes("edit-plus")) {
+        bodyPayload.images = cleanRefs;
+      } else {
+        bodyPayload.image = cleanRefs[0];
+      }
+    }
+  }
 
   let lastReason = "WaveSpeedAI request failed";
   let lastStatus = 502;
   for (const apiKey of keys) {
     try {
       const submitRes = await fetchWithSignalTimeout(
-        "https://api.wavespeed.ai/api/v3/wavespeed-ai/flux-schnell",
+        `https://api.wavespeed.ai/api/v3/${resolvedPath}`,
         {
           method: "POST",
           headers: {
@@ -14734,12 +16080,7 @@ async function callWavespeedImage(env, { prompt, width, height, steps, seed, sig
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify({
-            prompt: cleanPrompt,
-            size: `${w}*${h}`,
-            num_inference_steps: safeSteps,
-            ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
-          }),
+          body: JSON.stringify(bodyPayload),
         },
         12000,
         signal,
@@ -14813,6 +16154,81 @@ async function callWavespeedImage(env, { prompt, width, height, steps, seed, sig
         continue;
       }
       return { bytes, seed: seed || 0 };
+    } catch (err) {
+      if (signal && signal.aborted) throw createProviderError("Aborted", 499);
+      lastReason = String((err && err.message) || err);
+      lastStatus = err?.status || 502;
+      continue;
+    }
+  }
+
+  throw createProviderError(lastReason, lastStatus);
+}
+
+async function callZhipuImageProvider({ prompt, width, height, signal }, env) {
+  const keys = getRotatedProviderKeys("zhipu", getZhipuApiKeys(env));
+  if (keys.length === 0) {
+    throw createProviderError("ZHIPU_API_KEY not configured", 503);
+  }
+
+  const w = Math.max(512, Math.min(1440, Math.round((Number(width) || 1024) / 16) * 16));
+  const h = Math.max(512, Math.min(1440, Math.round((Number(height) || 1024) / 16) * 16));
+  const cleanPrompt = String(prompt || "").slice(0, 1500);
+
+  let lastReason = "Zhipu BigModel request failed";
+  let lastStatus = 502;
+  for (const apiKey of keys) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        "https://open.bigmodel.cn/api/paas/v4/images/generations",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({
+            model: "cogview-3-flash",
+            prompt: cleanPrompt,
+            size: `${w}x${h}`,
+          }),
+        },
+        22000,
+        signal,
+      );
+      if (!res.ok) {
+        lastStatus = res.status;
+        lastReason = await readShortErrorReason(res, "Zhipu BigModel");
+        if (isKeyRotationRetryStatus(lastStatus)) continue;
+        break;
+      }
+      const data = await res.json();
+      const imgUrl = typeof data?.data?.[0]?.url === "string" ? data.data[0].url.trim() : "";
+      if (!imgUrl || !isSafePublicHttpsUrl(imgUrl)) {
+        lastStatus = 502;
+        lastReason = "Zhipu BigModel returned no valid image URL";
+        continue;
+      }
+      const imgRes = await fetchWithSignalTimeout(imgUrl, { method: "GET" }, 15000, signal);
+      if (!imgRes.ok) {
+        lastStatus = imgRes.status;
+        lastReason = `Zhipu BigModel image download HTTP ${imgRes.status}`;
+        continue;
+      }
+      const bytes = new Uint8Array(await imgRes.arrayBuffer());
+      if (bytes.byteLength <= 512) {
+        lastStatus = 502;
+        lastReason = "Zhipu BigModel returned empty image";
+        continue;
+      }
+      const contentType = imgRes.headers.get("Content-Type") || detectImageMimeFromBytes(bytes);
+      return {
+        bytes,
+        contentType,
+        providerLabel: "Zhipu BigModel",
+        seed: 0,
+      };
     } catch (err) {
       if (signal && signal.aborted) throw createProviderError("Aborted", 499);
       lastReason = String((err && err.message) || err);
@@ -15002,12 +16418,15 @@ async function raceProviderWave(tasks, timeoutMs = 26000) {
         .then((res) => {
           clearTimeout(timers[idx]);
           if (resolved) return;
-          if (res && res.bytes && res.bytes.byteLength > 512) {
+          const isSvgPayload = String(res?.contentType || "").toLowerCase().includes("svg");
+          const minPayloadBytes = isSvgPayload ? 128 : 512;
+          if (res && res.bytes && res.bytes.byteLength > minPayloadBytes) {
             resolved = true;
             abortSiblings(idx);
             resolve({
               winner: {
                 bytes: res.bytes,
+                contentType: res.contentType,
                 seed: res.seed,
                 provider: task.provider,
                 model: res.modelName || task.model,
@@ -15115,9 +16534,9 @@ async function enhanceImagePromptFastGroq(env, rawPrompt) {
 
 function buildStudioImageSuccessResponse(
   bytes,
-  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt, adminDebugAttempts },
+  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt, adminDebugAttempts, contentType },
 ) {
-  const mimeType = detectImageMimeFromBytes(bytes);
+  const mimeType = detectImageMimeFromBytes(bytes, contentType);
   const elapsedMs = Math.max(1, Date.now() - startedAt);
   const headers = {
     ...CORS,
@@ -15159,6 +16578,10 @@ function isImageProviderConfigured(env, providerSpec) {
       return getWavespeedApiKeys(env).length > 0;
     case "ai_horde":
       return true;
+    case "hf_space":
+      return true;
+    case "zhipu":
+      return getZhipuApiKeys(env).length > 0;
     default:
       return false;
   }
@@ -15340,14 +16763,40 @@ async function handleStudioImageGenerate(request, env) {
     );
   }
 
-  // Split configured providers into waves of up to 3 for parallel first-success racing
+  // Group configured providers into waves (respecting explicit `wave` numbers on new models,
+  // while preserving exact original WAVE_SIZE=3 batching for the 8 legacy models).
   const WAVE_SIZE = 3;
-  for (let waveStart = 0; waveStart < configuredProviders.length; waveStart += WAVE_SIZE) {
-    const waveSpecs = configuredProviders.slice(waveStart, waveStart + WAVE_SIZE);
+  const hasExplicitWaves = configuredProviders.some((p) => Number.isFinite(Number(p.wave)));
+  const providerWaves = [];
+  if (hasExplicitWaves) {
+    const waveMap = new Map();
+    for (const prov of configuredProviders) {
+      const wNum = Number.isFinite(Number(prov.wave)) ? Number(prov.wave) : 99;
+      if (!waveMap.has(wNum)) waveMap.set(wNum, []);
+      waveMap.get(wNum).push(prov);
+    }
+    const sortedWaveNums = Array.from(waveMap.keys()).sort((a, b) => a - b);
+    for (const wNum of sortedWaveNums) {
+      const group = waveMap.get(wNum) || [];
+      for (let i = 0; i < group.length; i += WAVE_SIZE) {
+        providerWaves.push(group.slice(i, i + WAVE_SIZE));
+      }
+    }
+  } else {
+    for (let waveStart = 0; waveStart < configuredProviders.length; waveStart += WAVE_SIZE) {
+      providerWaves.push(configuredProviders.slice(waveStart, waveStart + WAVE_SIZE));
+    }
+  }
+
+  for (const waveSpecs of providerWaves) {
     const waveTasks = waveSpecs.map((provSpec) => ({
       provider: provSpec.providerLabel,
       model: provSpec.model,
       run: async (signal) => {
+        const activeRefs =
+          modelSpec.maxReferenceImages > 0
+            ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
+            : [];
         switch (provSpec.kind) {
           case "workers_ai":
             return callWorkersAiImageModel(env, provSpec.model, {
@@ -15358,10 +16807,7 @@ async function handleStudioImageGenerate(request, env) {
               steps: safeSteps,
               guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
               seed: resolvedSeed,
-              referenceBase64List:
-                modelSpec.maxReferenceImages > 0
-                  ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
-                  : [],
+              referenceBase64List: activeRefs,
             });
           case "nvidia":
             return callNvidiaImageEndpoint(env, provSpec.endpoint, {
@@ -15403,6 +16849,7 @@ async function handleStudioImageGenerate(request, env) {
               steps: safeSteps,
               seed: resolvedSeed,
               model: provSpec.model,
+              referenceBase64List: activeRefs,
               signal,
             });
           case "wavespeed":
@@ -15412,6 +16859,9 @@ async function handleStudioImageGenerate(request, env) {
               height,
               steps: safeSteps,
               seed: resolvedSeed,
+              model: provSpec.model,
+              endpointPath: provSpec.endpointPath,
+              referenceBase64List: activeRefs,
               signal,
             });
           case "ai_horde":
@@ -15426,13 +16876,46 @@ async function handleStudioImageGenerate(request, env) {
               hordeModels: provSpec.hordeModels,
               signal,
             });
+          case "hf_space": {
+            const envOverrideUrl =
+              provSpec.spaceUrlEnvKey &&
+              env &&
+              typeof env[provSpec.spaceUrlEnvKey] === "string" &&
+              env[provSpec.spaceUrlEnvKey].trim()
+                ? env[provSpec.spaceUrlEnvKey].trim()
+                : "";
+            return callHfSpaceImage(env, {
+              spaceUrl: envOverrideUrl || provSpec.spaceUrl,
+              prompt: effectivePrompt,
+              negativePrompt: effectiveNegativePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+              seed: resolvedSeed,
+              referenceBase64List: activeRefs,
+              signal,
+            });
+          }
+          case "zhipu":
+            return callZhipuImageProvider(
+              {
+                prompt: effectivePrompt,
+                width,
+                height,
+                signal,
+              },
+              env,
+            );
           default:
             throw createProviderError(`Unsupported provider kind: ${provSpec.kind}`, 500);
         }
       },
     }));
 
-    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde") ? 26000 : 25000;
+    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde" || p.kind === "hf_space")
+      ? 26000
+      : 25000;
     const { winner, attempts } = await raceProviderWave(waveTasks, waveTimeoutMs);
     if (attempts.length > 0) {
       allAttempts.push(...attempts);
@@ -15447,6 +16930,7 @@ async function handleStudioImageGenerate(request, env) {
         startedAt,
         enhancedPrompt: enhancedPromptHeader,
         adminDebugAttempts: isAdminCaller ? allAttempts : undefined,
+        contentType: winner.contentType,
       });
     }
   }
