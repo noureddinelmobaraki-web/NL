@@ -1,3 +1,6 @@
+@import './profile-crystal-theme.css';
+@import './profile-artifacts.css';
+
 :root{
   --nl-orange:#ff7a1a; --nl-orange-soft:#ffb070;
   --nl-green:#3cdc82;  --nl-green-soft:#7dffb0;
@@ -10,7 +13,7 @@
   -ms-overflow-style:none;scrollbar-width:none;
   -webkit-overflow-scrolling:touch;}
 .profile-overlay::-webkit-scrollbar{display:none;}
-.profile-shell{position:relative;width:min(760px,100%);background:var(--nl-glass);
+.profile-shell{position:relative;width:100%;background:var(--nl-glass);
   border:1px solid var(--nl-glass-border);border-radius:22px;padding:max(28px,env(safe-area-inset-top)) 28px 28px;margin:auto;
   box-shadow:0 24px 80px rgba(0,0,0,.5);backdrop-filter:blur(20px) saturate(140%);
   max-height:calc(100dvh - 32px);overflow-y:auto;
@@ -73,19 +76,9 @@
 .spin{animation:nl-spin 1s linear infinite}@keyframes nl-spin{to{transform:rotate(360deg)}}
 @media(max-width:520px){.profile-shell{padding:18px}.fav-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}
 
-@keyframes nl-frame-spin{to{transform:rotate(360deg)}}
 @keyframes nl-frame-glow{0%,100%{box-shadow:0 0 6px 0 var(--fg,#3cdc82)}50%{box-shadow:0 0 16px 2px var(--fg,#3cdc82)}}
 
-.avatar-frame{position:relative;border-radius:50%;display:grid;place-items:center;padding:3px;background:transparent;isolation:isolate}
-.avatar-frame-inner{position:relative;z-index:1;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#0c0d11}
 .avatar-frame-inner img{width:100%;height:100%;object-fit:cover;display:block}
-/* animated conic ring shared by all gradient/metallic frames */
-.avatar-frame::before{content:'';position:absolute;inset:0;border-radius:50%;padding:3px;
-  background:conic-gradient(from 0deg,var(--c1,#888),var(--c2,#fff),var(--c3,#555),var(--c1,#888));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;mask-composite:exclude;
-  animation:nl-frame-spin 6s linear infinite}
-.frame-none::before{display:none}
 .frame-none{box-shadow:0 0 0 2px var(--nl-glass-border)}
 .frame-wood{--c1:#7a5230;--c2:#caa06a;--c3:#5b3a1e}
 .frame-copper{--c1:#b87333;--c2:#ffd9a0;--c3:#8a4f23}
@@ -95,10 +88,8 @@
 .frame-emerald{--c1:#1f9d57;--c2:#7dffb0;--c3:#0c6b39}
 .frame-orange{--c1:#ff7a1a;--c2:#ffd0a0;--c3:#c85a00}
 .frame-rainbow{--c1:#ff7a1a;--c2:#37b6ff;--c3:#a06bff}
-.frame-rainbow::before{background:conic-gradient(from 0deg,#ff7a1a,#ffd34d,#3cdc82,#37b6ff,#a06bff,#ff7a1a);animation:nl-frame-spin 4s linear infinite}
 .frame-neon{--fg:#3cdc82;animation:nl-frame-glow 1.8s ease-in-out infinite}
-.frame-neon::before{background:conic-gradient(from 0deg,#3cdc82,#7dffb0,#37ffd1,#3cdc82);animation:nl-frame-spin 3s linear infinite}
-@media (prefers-reduced-motion:reduce){ .avatar-frame::before,.frame-gold,.frame-neon{animation:none} }
+@media (prefers-reduced-motion:reduce){ .frame-gold,.frame-neon{animation:none} }
 
 /* ---- harden favorites posters (no overflow) ---- */
 .profile-section .fav-grid{width:100%}

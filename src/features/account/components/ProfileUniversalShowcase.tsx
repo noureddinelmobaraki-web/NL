@@ -3,44 +3,33 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * ProfileUniversalShowcase
- * - Clean categorized shelves inside the default "Overview" tab:
- *   Pinned Top 4 -> Taste Stats -> Favorite Movies & Series (favorites only) -> Anime & Cartoon
- *   -> Art & Paintings (4:3) -> Poetry (RTL manuscript cards) -> Books & Reading (2:3)
- *   -> Music & Sharat -> Games & TV, each with a "View all" tab switcher.
- * - Sub-filter pills (Favorites | Watchlist | Watched) inside Movies & Series and Anime & Cartoon.
- * - Full Letterboxd-grade Diary, Custom Lists (with clean shareable URLs), and Taste Stats.
- * - Owner controls AND Admin governance (delete any library/pinned item, review, diary, or list).
- * - Strictly ZERO Unicode emojis — crisp lucide-react icons only.
+ * Slim orchestrator composing memoized filtering hooks, PinnedTopFourGrid,
+ * TasteStatsCard, bespoke per-section physical ArtifactCards, PoetryManuscriptCards,
+ * Letterboxd Diary/Lists/Reviews, and lazy-loaded ArtifactInspectorModal.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Bookmark,
   BookOpen,
   Calendar,
   Check,
   ChevronRight,
   Clock,
-  Disc,
   ExternalLink,
   Eye,
   EyeOff,
   Feather,
   Film,
   Gamepad2,
-  Headphones,
   Heart,
   Layers,
   List as ListIcon,
   Loader2,
   Music2,
-  Newspaper,
   Palette,
-  Pin,
   Sparkles,
   Star,
   Trash2,
-  Tv,
 } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
 import {
@@ -58,12 +47,14 @@ import {
   type ShowcaseReviewItem,
 } from '../useProfileShowcase';
 import { useLetterboxdProfile } from '../useLetterboxdProfile';
-import {
-  ProfileDiaryTab,
-  ProfileListsTab,
-  TasteStatsStrip,
-} from './ProfileLetterboxdViews';
-import type { LibraryCategory } from '../useUserLibrary';
+import { useShowcaseFiltering, type ShowcaseCardModel } from '../hooks/useShowcaseFiltering';
+import { ProfileDiaryTab, ProfileListsTab } from './ProfileLetterboxdViews';
+import { PinnedTopFourGrid } from './showcase/PinnedTopFourGrid';
+import { TasteStatsCard } from './showcase/TasteStatsCard';
+import { ArtifactCard } from './artifacts/ArtifactCard';
+import { PoetryManuscriptCard } from './artifacts/PoetryManuscriptCard';
+
+const ArtifactInspectorModal = lazy(() => import('./artifacts/ArtifactInspectorModal'));
 
 export interface ProfileUniversalShowcaseProps {
   userId: string;
@@ -91,22 +82,6 @@ type ShowcaseTabId =
 
 type MediaListFilter = 'favorite' | 'watchlist' | 'watched';
 
-interface NormalizedShowcaseCard {
-  key: string;
-  tabGroup: Exclude<ShowcaseTabId, 'overview' | 'diary' | 'lists' | 'reviews'>;
-  category: ProfileDeepLinkCategory;
-  libraryCategory?: LibraryCategory;
-  itemId: string;
-  title: string;
-  subtitle?: string;
-  coverUrl?: string;
-  badgeLabel: string;
-  listType?: MediaListFilter;
-  isFeatured?: boolean;
-  metadata?: Record<string, unknown>;
-  extraRemove?: { mediaType?: 'movie' | 'tv'; hub?: string; listType?: string };
-}
-
 function resolveCoverUrl(raw?: string): string | undefined {
   if (!raw) return undefined;
   if (raw.startsWith('/')) {
@@ -115,100 +90,26 @@ function resolveCoverUrl(raw?: string): string | undefined {
   return raw;
 }
 
-function CategoryGlyph({
-  category,
-  size = 13,
-}: {
-  category: ProfileDeepLinkCategory;
-  size?: number;
-}) {
-  switch (category) {
-    case 'movies':
-    case 'series':
-    case 'noir':
-      return <Film size={size} />;
-    case 'anime':
-    case 'cartoon':
-      return <Sparkles size={size} />;
-    case 'art':
-      return <Palette size={size} />;
-    case 'books':
-      return <BookOpen size={size} />;
-    case 'audiobooks':
-      return <Headphones size={size} />;
-    case 'magazines':
-      return <Newspaper size={size} />;
-    case 'poetry':
-      return <Feather size={size} />;
-    case 'albums':
-      return <Disc size={size} />;
-    case 'sharat':
-    case 'songs':
-      return <Music2 size={size} />;
-    case 'games':
-      return <Gamepad2 size={size} />;
-    case 'tv':
-    case 'commercials':
-      return <Tv size={size} />;
-    default:
-      return <Bookmark size={size} />;
-  }
-}
-
 function categoryBadgeText(category: ProfileDeepLinkCategory): string {
   switch (category) {
-    case 'movies':
-      return 'Movie';
-    case 'series':
-      return 'Series';
-    case 'anime':
-      return 'Anime';
-    case 'cartoon':
-      return 'Cartoon';
-    case 'noir':
-      return 'Noir';
-    case 'art':
-      return 'Art';
-    case 'books':
-      return 'Book';
-    case 'audiobooks':
-      return 'Audio';
-    case 'magazines':
-      return 'Magazine';
-    case 'poetry':
-      return 'قصيدة';
-    case 'albums':
-      return 'Album';
-    case 'sharat':
-      return 'Shara';
-    case 'songs':
-      return 'Song';
-    case 'games':
-      return 'Game';
-    case 'tv':
-      return 'Live TV';
-    case 'commercials':
-      return 'Retro Ad';
-    default:
-      return 'Saved';
+    case 'movies': return 'Movie';
+    case 'series': return 'Series';
+    case 'anime': return 'Anime';
+    case 'cartoon': return 'Cartoon';
+    case 'noir': return 'Noir';
+    case 'art': return 'Art';
+    case 'books': return 'Book';
+    case 'audiobooks': return 'Audio';
+    case 'magazines': return 'Magazine';
+    case 'poetry': return 'قصيدة';
+    case 'albums': return 'Album';
+    case 'sharat': return 'Shara';
+    case 'songs': return 'Song';
+    case 'games': return 'Game';
+    case 'tv': return 'Live TV';
+    case 'commercials': return 'Retro Ad';
+    default: return 'Saved';
   }
-}
-
-function cardAspectClass(category: ProfileDeepLinkCategory): string {
-  if (category === 'art') return 'aspect-[4/3]';
-  if (
-    category === 'books' ||
-    category === 'audiobooks' ||
-    category === 'magazines' ||
-    category === 'movies' ||
-    category === 'series' ||
-    category === 'anime' ||
-    category === 'cartoon' ||
-    category === 'noir'
-  ) {
-    return 'aspect-[2/3]';
-  }
-  return 'aspect-square';
 }
 
 function reviewToDeepLinkCategory(review: ShowcaseReviewItem): ProfileDeepLinkCategory {
@@ -216,6 +117,13 @@ function reviewToDeepLinkCategory(review: ShowcaseReviewItem): ProfileDeepLinkCa
   if (review.hub === 'cartoon') return 'cartoon';
   if (review.hub === 'noir') return 'noir';
   return review.media_type === 'tv' ? 'series' : 'movies';
+}
+
+function gridClassForGroup(tabGroup: string, isOverviewShelf: boolean): string {
+  if (tabGroup === 'art') return 'nl-art-grid';
+  if (tabGroup === 'audio' || tabGroup === 'arcade') return 'nl-jewel-grid';
+  if (tabGroup === 'poetry') return 'nl-poetry-grid';
+  return isOverviewShelf ? 'nl-shelf-row' : 'nl-poster-grid';
 }
 
 export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> = ({
@@ -226,7 +134,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
   initialListSlug,
   onListSlugChange,
   onCloseParent,
-  compact = false,
 }) => {
   const {
     data,
@@ -258,6 +165,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
   const [showAllOwner, setShowAllOwner] = useState(false);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
+  const [inspectedItem, setInspectedItem] = useState<ShowcaseCardModel | null>(null);
 
   useEffect(() => {
     if (initialListSlug) {
@@ -266,10 +174,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
   }, [initialListSlug]);
 
   const config = data?.showcase_config ?? DEFAULT_SHOWCASE_CONFIG;
-  const hiddenSet = useMemo(
-    () => new Set(config.hiddenCategories),
-    [config.hiddenCategories],
-  );
 
   const trackMap = useMemo(() => {
     const map = new Map<string, { title: string; artist?: string; coverUrl?: string }>();
@@ -287,19 +191,15 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     () => data?.pinned_favorites ?? [],
     [data?.pinned_favorites],
   );
-  const pinnedKeys = useMemo(
-    () => new Set(pinnedList.map((p) => `${p.category}::${p.item_id}`)),
-    [pinnedList],
-  );
 
-  const rawCards = useMemo<NormalizedShowcaseCard[]>(() => {
+  const rawCards = useMemo<ShowcaseCardModel[]>(() => {
     if (!data) return [];
-    const out: NormalizedShowcaseCard[] = [];
+    const out: ShowcaseCardModel[] = [];
     const seen = new Set<string>();
 
     for (const m of data.movie_items) {
       let category: ProfileDeepLinkCategory;
-      let tabGroup: NormalizedShowcaseCard['tabGroup'];
+      let tabGroup: string;
       if (m.hub === 'anime') {
         category = 'anime';
         tabGroup = 'animation';
@@ -347,7 +247,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       if (seen.has(key)) continue;
       seen.add(key);
 
-      let tabGroup: NormalizedShowcaseCard['tabGroup'] = 'art';
+      let tabGroup = 'art';
       if (item.category === 'art') tabGroup = 'art';
       else if (item.category === 'poetry') tabGroup = 'poetry';
       else if (
@@ -383,7 +283,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         badgeLabel: rawPlatformBadge || categoryBadgeText(item.category),
         listType: item.category === 'noir' ? 'favorite' : undefined,
         isFeatured: Boolean(item.is_featured_on_profile),
-        metadata: item.metadata,
+        metadata: item.metadata as ShowcaseCardModel['metadata'],
       });
     }
 
@@ -407,58 +307,38 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     return out;
   }, [data, trackMap]);
 
-  const filteredCards = useMemo(() => {
-    let list = rawCards;
-    if (!isOwner && !isAdminViewer) {
-      list = list.filter((c) => !hiddenSet.has(c.tabGroup));
-      if (config.useCuratedOnly) {
-        list = list.filter(
-          (c) => c.isFeatured || pinnedKeys.has(`${c.category}::${c.itemId}`),
-        );
-      }
-    }
-    return list;
-  }, [rawCards, isOwner, isAdminViewer, hiddenSet, config.useCuratedOnly, pinnedKeys]);
-
   const diaryCount = letterboxd?.diary.length ?? 0;
   const visibleListsCount = useMemo(() => {
     const allLists = letterboxd?.lists ?? [];
     return canModerate ? allLists.length : allLists.filter((l) => l.is_public).length;
   }, [letterboxd?.lists, canModerate]);
 
-  const counts = useMemo(() => {
-    const c = {
-      overview: filteredCards.length,
-      diary: diaryCount,
-      lists: visibleListsCount,
-      cinema: 0,
-      animation: 0,
-      art: 0,
-      reading: 0,
-      poetry: 0,
-      audio: 0,
-      arcade: 0,
-      reviews: !canModerate && hiddenSet.has('reviews') ? 0 : data?.reviews.length ?? 0,
-    };
-    for (const card of filteredCards) {
-      c[card.tabGroup] += 1;
-    }
-    return c;
-  }, [filteredCards, diaryCount, visibleListsCount, canModerate, hiddenSet, data?.reviews.length]);
+  const watchedMoviesCount = useMemo(
+    () => (data?.movie_items ?? []).filter((m) => m.list_type === 'watched').length,
+    [data?.movie_items],
+  );
 
-  const subFilterCounts = useMemo(() => {
-    if (activeTab !== 'cinema' && activeTab !== 'animation') {
-      return { favorite: 0, watchlist: 0, watched: 0 };
-    }
-    const group = filteredCards.filter((c) => c.tabGroup === activeTab);
-    return {
-      favorite: group.filter((c) => !c.listType || c.listType === 'favorite').length,
-      watchlist: group.filter((c) => c.listType === 'watchlist').length,
-      watched: group.filter((c) => c.listType === 'watched').length,
-    };
-  }, [activeTab, filteredCards]);
+  const {
+    hiddenSet,
+    pinnedKeys,
+    filteredCards,
+    counts,
+    subFilterCounts,
+    activeGroupCards,
+  } = useShowcaseFiltering({
+    items: rawCards,
+    pinned: pinnedList,
+    hiddenCategories: config.hiddenCategories,
+    useCuratedOnly: config.useCuratedOnly,
+    isOwner,
+    isAdminViewer,
+    activeTab,
+    mediaSub: mediaSubFilter,
+    diaryCount,
+    visibleListsCount,
+    reviewsCount: data?.reviews.length ?? 0,
+  });
 
-  // Auto-select a non-empty sub-filter if Favorites is empty when entering cinema/animation tab
   useEffect(() => {
     if (activeTab !== 'cinema' && activeTab !== 'animation') return;
     if (subFilterCounts[mediaSubFilter] === 0) {
@@ -546,7 +426,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     );
   }, [counts, isOwner, hiddenSet, initialListSlug]);
 
-  // Overview categorized shelves (clean, never mixed!)
   const overviewShelves = useMemo(() => {
     const limit = config.maxPerCategory;
     const cinemaFavs = filteredCards.filter(
@@ -564,7 +443,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       id: Exclude<ShowcaseTabId, 'overview' | 'diary' | 'lists' | 'reviews'>;
       title: string;
       icon: React.ReactNode;
-      items: NormalizedShowcaseCard[];
+      items: ShowcaseCardModel[];
       totalCount: number;
       isPoetry?: boolean;
     }> = [
@@ -633,50 +512,92 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       return { visibleCards: [], isCapped: false, totalTabCount: 0 };
     }
     const limit = config.maxPerCategory;
-    let groupList = filteredCards.filter((c) => c.tabGroup === activeTab);
-
-    if (activeTab === 'cinema' || activeTab === 'animation') {
-      groupList = groupList.filter((c) =>
-        mediaSubFilter === 'favorite'
-          ? !c.listType || c.listType === 'favorite'
-          : c.listType === mediaSubFilter,
-      );
-    }
-
     if (isOwner && showAllOwner) {
-      return { visibleCards: groupList, isCapped: false, totalTabCount: groupList.length };
+      return {
+        visibleCards: activeGroupCards,
+        isCapped: false,
+        totalTabCount: activeGroupCards.length,
+      };
     }
-    const sliced = groupList.slice(0, limit);
+    const sliced = activeGroupCards.slice(0, limit);
     return {
       visibleCards: sliced,
-      isCapped: sliced.length < groupList.length,
-      totalTabCount: groupList.length,
+      isCapped: sliced.length < activeGroupCards.length,
+      totalTabCount: activeGroupCards.length,
     };
-  }, [activeTab, filteredCards, mediaSubFilter, config.maxPerCategory, isOwner, showAllOwner]);
+  }, [activeTab, activeGroupCards, config.maxPerCategory, isOwner, showAllOwner]);
 
-  const handleNavigateCard = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    target: PendingDeepLinkTarget,
-  ) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    e.preventDefault();
-    onCloseParent?.();
-    openProfileItem(target);
-  };
+  const handleOpenDeepLink = useCallback(
+    (item: ShowcaseCardModel) => {
+      setInspectedItem(null);
+      onCloseParent?.();
+      openProfileItem({
+        category: item.category,
+        itemId: item.itemId,
+        title: item.title,
+        coverUrl: item.coverUrl,
+        metadata: item.metadata,
+      });
+    },
+    [onCloseParent],
+  );
 
-  const handleTogglePin = (e: React.MouseEvent, entry: PinnedFavoriteEntry) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const key = `${entry.category}::${entry.item_id}`;
-    if (pinnedKeys.has(key)) {
+  const handleNavigateReview = useCallback(
+    (e: React.MouseEvent<HTMLAnchorElement>, target: PendingDeepLinkTarget) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      onCloseParent?.();
+      openProfileItem(target);
+    },
+    [onCloseParent],
+  );
+
+  const handleTogglePinCard = useCallback(
+    (card: ShowcaseCardModel) => {
+      const key = `${card.category}::${card.itemId}`;
+      if (pinnedKeys.has(key)) {
+        void updatePinnedFavorites(
+          pinnedList.filter((p) => `${p.category}::${p.item_id}` !== key),
+        );
+        return;
+      }
+      const entry: PinnedFavoriteEntry = {
+        category: card.category,
+        item_id: card.itemId,
+        title: card.title,
+        subtitle: card.subtitle,
+        cover_url: card.coverUrl,
+        metadata: card.metadata,
+      };
+      void updatePinnedFavorites([...pinnedList, entry].slice(-4));
+    },
+    [pinnedKeys, pinnedList, updatePinnedFavorites],
+  );
+
+  const handleUnpinEntry = useCallback(
+    (entry: PinnedFavoriteEntry) => {
+      const key = `${entry.category}::${entry.item_id}`;
       void updatePinnedFavorites(
         pinnedList.filter((p) => `${p.category}::${p.item_id}` !== key),
       );
-      return;
-    }
-    const next = [...pinnedList, entry].slice(-4);
-    void updatePinnedFavorites(next);
-  };
+    },
+    [pinnedList, updatePinnedFavorites],
+  );
+
+  const handleToggleFeatureCard = useCallback(
+    (card: ShowcaseCardModel) => {
+      if (!card.libraryCategory) return;
+      void toggleFeaturedShowcaseItem(card.libraryCategory, card.itemId, !card.isFeatured);
+    },
+    [toggleFeaturedShowcaseItem],
+  );
+
+  const handleRemoveCard = useCallback(
+    (card: ShowcaseCardModel) => {
+      void removeShowcaseItem(card.category, card.itemId, card.extraRemove);
+    },
+    [removeShowcaseItem],
+  );
 
   const handleDeleteReview = async (reviewId: string) => {
     if (deletingReviewId) return;
@@ -691,302 +612,57 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     }
   };
 
-  const renderPoetryGrid = (cards: NormalizedShowcaseCard[]) => (
-    <div
-      dir="rtl"
-      lang="ar"
-      className={`grid gap-3.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}`}
-    >
-      {cards.map((card) => {
-        const target: PendingDeepLinkTarget = {
-          category: card.category,
-          itemId: card.itemId,
-          title: card.title,
-          coverUrl: card.coverUrl,
-          metadata: card.metadata,
-        };
-        const href = buildProfileItemUrl(target);
-        const isPinned = pinnedKeys.has(`${card.category}::${card.itemId}`);
-        const excerpt = typeof card.metadata?.excerpt === 'string' ? card.metadata.excerpt : '';
-        const poetName =
-          (typeof card.metadata?.poetName === 'string' && card.metadata.poetName) ||
-          card.subtitle ||
-          'شاعر عربي';
-        const era =
-          (typeof card.metadata?.eraName === 'string' && card.metadata.eraName) ||
-          (typeof card.metadata?.era === 'string' && card.metadata.era) ||
-          '';
-        const meter =
-          (typeof card.metadata?.meterName === 'string' && card.metadata.meterName) ||
-          (typeof card.metadata?.meter === 'string' && card.metadata.meter) ||
-          '';
+  const renderCardCollection = (
+    cards: ShowcaseCardModel[],
+    tabGroup: string,
+    isOverviewShelf: boolean,
+  ) => {
+    if (tabGroup === 'poetry') {
+      return (
+        <div dir="rtl" lang="ar" className="nl-poetry-grid">
+          {cards.map((card) => (
+            <PoetryManuscriptCard
+              key={card.key}
+              card={card}
+              isPinned={pinnedKeys.has(`${card.category}::${card.itemId}`)}
+              isOwner={isOwner}
+              canModerate={canModerate}
+              editingPinned={editingPinned}
+              onInspect={setInspectedItem}
+              onToggleFeature={handleToggleFeatureCard}
+              onTogglePin={handleTogglePinCard}
+              onRemove={handleRemoveCard}
+            />
+          ))}
+        </div>
+      );
+    }
 
-        return (
-          <a
+    return (
+      <div className={gridClassForGroup(tabGroup, isOverviewShelf)}>
+        {cards.map((card) => (
+          <ArtifactCard
             key={card.key}
-            href={href}
-            onClick={(e) => handleNavigateCard(e, target)}
-            className="group relative flex flex-col justify-between gap-3 rounded-2xl p-4 sm:p-5 text-right bg-gradient-to-br from-[#1f170f]/95 via-[#14100b]/95 to-[#0c0a08]/95 border border-amber-300/20 hover:border-amber-300/50 transition-all duration-200 hover:-translate-y-0.5 shadow-md overflow-hidden"
-            style={{
-              fontFamily:
-                "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif",
-            }}
-          >
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-l from-transparent via-amber-300/45 to-transparent" />
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="inline-flex items-center gap-1.5 text-[11px] text-amber-300/85">
-                  <Feather size={12} />
-                  <span className="truncate">{poetName}</span>
-                </div>
-                <h4 className="text-base sm:text-lg font-bold text-amber-50 group-hover:text-amber-200 transition-colors leading-snug line-clamp-2">
-                  {card.title}
-                </h4>
-              </div>
-
-              {canModerate && (
-                <div
-                  dir="ltr"
-                  className={`shrink-0 flex items-center gap-1 z-20 transition-opacity ${
-                    editingPinned || isPinned || card.isFeatured || isAdminViewer
-                      ? 'opacity-100'
-                      : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-                  }`}
-                >
-                  {isOwner && card.libraryCategory && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void toggleFeaturedShowcaseItem(
-                          card.libraryCategory!,
-                          card.itemId,
-                          !card.isFeatured,
-                        );
-                      }}
-                      aria-label={
-                        card.isFeatured
-                          ? `Unfeature ${card.title}`
-                          : `Feature ${card.title} on profile`
-                      }
-                      className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
-                        card.isFeatured
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
-                      }`}
-                    >
-                      <Star size={11} fill={card.isFeatured ? 'currentColor' : 'none'} />
-                    </button>
-                  )}
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={(e) =>
-                        handleTogglePin(e, {
-                          category: card.category,
-                          item_id: card.itemId,
-                          title: card.title,
-                          subtitle: card.subtitle,
-                          cover_url: card.coverUrl,
-                          metadata: card.metadata,
-                        })
-                      }
-                      aria-label={isPinned ? `Unpin ${card.title}` : `Pin ${card.title} to Top 4`}
-                      className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
-                        isPinned
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
-                      }`}
-                    >
-                      <Pin size={11} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      void removeShowcaseItem(card.category, card.itemId, card.extraRemove);
-                    }}
-                    aria-label={`Remove ${card.title}`}
-                    title={isAdminViewer && !isOwner ? 'Admin remove item' : 'Remove from Library'}
-                    className="h-6 w-6 rounded-full bg-black/75 hover:bg-rose-600 border border-white/20 text-white flex items-center justify-center cursor-pointer transition"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {excerpt && (
-              <p className="text-sm text-amber-100/80 leading-[1.95] line-clamp-2 border-r-2 border-amber-300/30 pr-3">
-                « {excerpt} »
-              </p>
-            )}
-
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08] text-[11px] text-amber-200/65">
-              <div className="flex items-center gap-2 truncate">
-                {era && <span className="truncate">{era}</span>}
-                {era && meter && <span aria-hidden="true">·</span>}
-                {meter && <span className="truncate">بحر {meter}</span>}
-              </div>
-              <span className="shrink-0 inline-flex items-center gap-1 text-amber-300/90 font-semibold">
-                <span>اقرأ القصيدة</span>
-                <ExternalLink size={11} />
-              </span>
-            </div>
-          </a>
-        );
-      })}
-    </div>
-  );
-
-  const renderPosterGrid = (cards: NormalizedShowcaseCard[]) => (
-    <div
-      className={`grid gap-3.5 ${
-        compact ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5'
-      }`}
-    >
-      {cards.map((card) => {
-        const target: PendingDeepLinkTarget = {
-          category: card.category,
-          itemId: card.itemId,
-          title: card.title,
-          coverUrl: card.coverUrl,
-          metadata: card.metadata,
-        };
-        const href = buildProfileItemUrl(target);
-        const isPinned = pinnedKeys.has(`${card.category}::${card.itemId}`);
-        const isArt = card.category === 'art';
-        const aspectCls = cardAspectClass(card.category);
-
-        return (
-          <a
-            key={card.key}
-            href={href}
-            onClick={(e) => handleNavigateCard(e, target)}
-            className="group flex flex-col gap-1.5 transition-transform duration-200 hover:-translate-y-0.5"
-          >
-            <div
-              className={`relative w-full ${aspectCls} rounded-xl overflow-hidden border transition-all shadow-md ${
-                isArt
-                  ? 'bg-black/45 border-white/18 group-hover:border-white/40 p-1'
-                  : 'bg-white/[0.05] border-white/12 group-hover:border-white/35'
-              }`}
-            >
-              {card.coverUrl ? (
-                <img
-                  src={card.coverUrl}
-                  alt={card.title}
-                  loading="lazy"
-                  decoding="async"
-                  className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${
-                    isArt ? 'rounded-lg' : ''
-                  }`}
-                />
-              ) : (
-                <div
-                  className={`w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800/90 to-slate-950 text-white/55 ${
-                    isArt ? 'rounded-lg' : ''
-                  }`}
-                >
-                  <CategoryGlyph category={card.category} size={22} />
-                </div>
-              )}
-
-              <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[9.5px] font-bold text-white/90">
-                <CategoryGlyph category={card.category} size={9} />
-                <span>{card.badgeLabel}</span>
-              </span>
-
-              {canModerate && (
-                <div
-                  className={`absolute top-1.5 right-1.5 flex items-center gap-1 z-20 transition-opacity ${
-                    editingPinned || isPinned || card.isFeatured || isAdminViewer
-                      ? 'opacity-100'
-                      : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-                  }`}
-                >
-                  {isOwner && card.libraryCategory && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        void toggleFeaturedShowcaseItem(
-                          card.libraryCategory!,
-                          card.itemId,
-                          !card.isFeatured,
-                        );
-                      }}
-                      aria-label={card.isFeatured ? `Unfeature ${card.title}` : `Feature ${card.title}`}
-                      className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
-                        card.isFeatured
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
-                      }`}
-                    >
-                      <Star size={11} fill={card.isFeatured ? 'currentColor' : 'none'} />
-                    </button>
-                  )}
-                  {isOwner && (
-                    <button
-                      type="button"
-                      onClick={(e) =>
-                        handleTogglePin(e, {
-                          category: card.category,
-                          item_id: card.itemId,
-                          title: card.title,
-                          subtitle: card.subtitle,
-                          cover_url: card.coverUrl,
-                          metadata: card.metadata,
-                        })
-                      }
-                      aria-label={isPinned ? `Unpin ${card.title}` : `Pin ${card.title} to Top 4`}
-                      className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer transition ${
-                        isPinned
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-black/75 hover:bg-amber-400/90 hover:text-slate-950 border-white/20 text-white'
-                      }`}
-                    >
-                      <Pin size={11} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      void removeShowcaseItem(card.category, card.itemId, card.extraRemove);
-                    }}
-                    aria-label={`Remove ${card.title}`}
-                    title={isAdminViewer && !isOwner ? 'Admin remove item' : 'Remove from Library'}
-                    className="h-6 w-6 rounded-full bg-black/75 hover:bg-rose-600 border border-white/20 text-white flex items-center justify-center cursor-pointer transition"
-                  >
-                    <Trash2 size={11} />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="px-0.5 min-w-0">
-              <p className="text-xs font-semibold text-white truncate m-0">{card.title}</p>
-              {card.subtitle && (
-                <p className="text-[10.5px] text-zinc-400 truncate m-0">{card.subtitle}</p>
-              )}
-            </div>
-          </a>
-        );
-      })}
-    </div>
-  );
+            card={card}
+            isPinned={pinnedKeys.has(`${card.category}::${card.itemId}`)}
+            isOwner={isOwner}
+            canModerate={canModerate}
+            editingPinned={editingPinned}
+            onInspect={setInspectedItem}
+            onToggleFeature={handleToggleFeatureCard}
+            onTogglePin={handleTogglePinCard}
+            onRemove={handleRemoveCard}
+          />
+        ))}
+      </div>
+    );
+  };
 
   if (loading && !data) {
     return (
       <div
         dir="ltr"
-        className="w-full py-8 flex items-center justify-center gap-2 text-xs text-zinc-400"
+        className="w-full py-10 flex items-center justify-center gap-2 text-xs text-zinc-200/80"
       >
         <Loader2 size={15} className="animate-spin" />
         <span>Loading library showcase...</span>
@@ -1002,147 +678,42 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     visibleListsCount > 0 ||
     Boolean(initialListSlug);
 
+  const showPinned = pinnedList.length > 0 || isOwner;
+  const stats = letterboxd?.stats;
+  const hasStats = Boolean(
+    stats &&
+      (stats.total_diary > 0 ||
+        stats.total_lists > 0 ||
+        Math.max(stats.total_reviews, data?.reviews.length ?? 0) > 0 ||
+        Object.keys(stats.histogram).length > 0 ||
+        watchedMoviesCount > 0),
+  );
+
   return (
     <div dir="ltr" className="w-full space-y-5 text-left">
-      {/* Pinned Top 4 Strip */}
-      {(pinnedList.length > 0 || isOwner) && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300/95">
-              <Pin size={13} />
-              <span>Pinned Top 4</span>
-              <span className="text-[11px] font-bold text-white/45 tabular-nums">
-                {pinnedList.length}/4
-              </span>
-            </div>
-            {isOwner && filteredCards.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setEditingPinned((v) => !v)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer inline-flex items-center gap-1 ${
-                  editingPinned
-                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                    : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-white/80'
-                }`}
-              >
-                {editingPinned ? <Check size={12} /> : <Pin size={12} />}
-                <span>{editingPinned ? 'Done' : 'Edit Top 4'}</span>
-              </button>
-            )}
-          </div>
-
-          {pinnedList.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {pinnedList.map((pin) => {
-                const target: PendingDeepLinkTarget = {
-                  category: pin.category,
-                  itemId: pin.item_id,
-                  title: pin.title,
-                  coverUrl: resolveCoverUrl(pin.cover_url),
-                  metadata: pin.metadata,
-                };
-                const href = buildProfileItemUrl(target);
-                const cover = resolveCoverUrl(pin.cover_url);
-                const isPoetryPin = pin.category === 'poetry';
-                const pinExcerpt =
-                  typeof pin.metadata?.excerpt === 'string' ? pin.metadata.excerpt : '';
-                const pinPoet =
-                  (typeof pin.metadata?.poetName === 'string' && pin.metadata.poetName) ||
-                  pin.subtitle ||
-                  '';
-                return (
-                  <a
-                    key={`pin-${pin.category}-${pin.item_id}`}
-                    href={href}
-                    onClick={(e) => handleNavigateCard(e, target)}
-                    className="group flex flex-col gap-1.5 transition-transform hover:-translate-y-0.5"
-                  >
-                    <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-black/40 border border-amber-300/35 group-hover:border-amber-300/75 transition shadow-md">
-                      {isPoetryPin ? (
-                        <div
-                          dir="rtl"
-                          lang="ar"
-                          className="w-full h-full flex flex-col justify-between p-3.5 text-right bg-gradient-to-br from-[#23190f] via-[#15110c] to-[#0b0907]"
-                          style={{
-                            fontFamily:
-                              "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif",
-                          }}
-                        >
-                          <div className="flex items-center justify-between text-amber-300/80 border-b border-amber-200/15 pb-1.5">
-                            <Feather size={13} />
-                            <span className="text-[10px] tracking-wide text-amber-200/75 truncate">
-                              {pinPoet || 'قصيدة'}
-                            </span>
-                          </div>
-                          <div className="my-auto space-y-1.5 py-2">
-                            <p className="text-sm font-bold text-amber-50 line-clamp-2 leading-relaxed">
-                              {pin.title}
-                            </p>
-                            {pinExcerpt && (
-                              <p className="text-[11px] text-amber-100/70 line-clamp-3 leading-relaxed">
-                                « {pinExcerpt} »
-                              </p>
-                            )}
-                          </div>
-                          <div className="h-4" />
-                        </div>
-                      ) : cover ? (
-                        <img
-                          src={cover}
-                          alt={pin.title}
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-amber-300/70">
-                          <CategoryGlyph category={pin.category} size={24} />
-                        </div>
-                      )}
-                      <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/15 text-[9.5px] font-bold text-amber-200">
-                        <CategoryGlyph category={pin.category} size={9} />
-                        <span>{categoryBadgeText(pin.category)}</span>
-                      </span>
-                      {((isOwner && editingPinned) || (isAdminViewer && !isOwner)) && (
-                        <button
-                          type="button"
-                          onClick={(e) => handleTogglePin(e, pin)}
-                          aria-label={`Unpin ${pin.title}`}
-                          title={isAdminViewer && !isOwner ? 'Admin remove pin' : 'Unpin from Top 4'}
-                          className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/80 hover:bg-rose-600 border border-white/25 text-white flex items-center justify-center cursor-pointer transition z-20"
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      )}
-                    </div>
-                    <p
-                      dir={isPoetryPin ? 'rtl' : undefined}
-                      className="text-xs font-semibold text-white truncate px-0.5 m-0"
-                    >
-                      {pin.title}
-                    </p>
-                  </a>
-                );
-              })}
-            </div>
-          ) : (
-            isOwner && (
-              <p className="text-xs text-zinc-400 bg-white/[0.03] border border-dashed border-white/15 rounded-xl px-3.5 py-2.5 m-0">
-                {filteredCards.length > 0
-                  ? 'Pin up to 4 favorite items from your library below to showcase them at the top of your profile.'
-                  : 'Save movies, art, books, albums, games, or live channels anywhere across NL to build your personal showcase.'}
-              </p>
-            )
+      {/* Side-by-Side Pinned Top 4 & Taste Stats */}
+      {(showPinned || hasStats) && (
+        <div className={showPinned && hasStats ? 'nl-pub-top-row' : 'space-y-4'}>
+          {showPinned && (
+            <PinnedTopFourGrid
+              pinned={pinnedList}
+              isOwner={isOwner}
+              isAdminViewer={isAdminViewer}
+              hasLibraryItems={filteredCards.length > 0}
+              editingPinned={editingPinned}
+              onToggleEditPinned={() => setEditingPinned((v) => !v)}
+              onInspect={setInspectedItem}
+              onUnpin={handleUnpinEntry}
+            />
+          )}
+          {hasStats && stats && (
+            <TasteStatsCard
+              stats={stats}
+              reviewCountFallback={data?.reviews.length ?? 0}
+              watchedCount={watchedMoviesCount}
+            />
           )}
         </div>
-      )}
-
-      {/* Taste Stats Strip */}
-      {letterboxd?.stats && (
-        <TasteStatsStrip
-          stats={letterboxd.stats}
-          reviewCountFallback={data?.reviews.length ?? 0}
-        />
       )}
 
       {/* Scrollable Category Tabs */}
@@ -1162,15 +733,15 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                   active
                     ? 'bg-white text-slate-950 border-white shadow-sm'
                     : tab.hidden
-                      ? 'bg-white/[0.03] border-white/10 text-zinc-500 hover:text-zinc-300'
-                      : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/12 text-white/80'
+                      ? 'bg-black/25 border-white/10 text-zinc-400 hover:text-zinc-200'
+                      : 'bg-black/35 hover:bg-black/50 border-white/18 text-white/90'
                 }`}
               >
                 {tab.icon}
                 <span>{tab.label}</span>
                 <span
                   className={`text-[10px] tabular-nums px-1.5 rounded-full ${
-                    active ? 'bg-slate-900/15 text-slate-900' : 'bg-white/10 text-white/70'
+                    active ? 'bg-slate-900/15 text-slate-900' : 'bg-white/12 text-white/80'
                   }`}
                 >
                   {tab.count}
@@ -1182,7 +753,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         </div>
       )}
 
-      {/* Sub-filter pills for Movies & Series and Anime & Cartoon */}
+      {/* Sub-filter buttons for Movies & Series and Anime & Cartoon */}
       {(activeTab === 'cinema' || activeTab === 'animation') && (
         <div className="flex items-center gap-1.5 flex-wrap">
           {(
@@ -1202,29 +773,29 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                   setMediaSubFilter(pill.id);
                   setShowAllOwner(false);
                 }}
-                className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                className={`px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 border transition cursor-pointer whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
-                    : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-zinc-300'
+                    ? 'bg-[#85ced1]/20 border-[#85ced1]/65 text-[#d7f7f8]'
+                    : 'bg-black/30 hover:bg-black/45 border-white/15 text-zinc-200'
                 }`}
               >
                 <Icon size={11} />
                 <span>{pill.label}</span>
-                <span className="tabular-nums opacity-75">{pill.count}</span>
+                <span className="tabular-nums opacity-80">{pill.count}</span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Count summary pill when capped in a single-category tab */}
+      {/* Count summary when capped */}
       {activeTab !== 'overview' &&
         activeTab !== 'diary' &&
         activeTab !== 'lists' &&
         activeTab !== 'reviews' &&
         visibleCards.length > 0 &&
         (isCapped || showAllOwner) && (
-          <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-200/80">
             <span className="tabular-nums">
               Showing {visibleCards.length} of {totalTabCount} saved
             </span>
@@ -1232,7 +803,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               <button
                 type="button"
                 onClick={() => setShowAllOwner((v) => !v)}
-                className="text-amber-300 hover:text-amber-200 font-bold cursor-pointer"
+                className="text-[#85ced1] hover:text-white font-bold cursor-pointer"
               >
                 {showAllOwner ? `Show top ${config.maxPerCategory}` : 'Show all'}
               </button>
@@ -1243,7 +814,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       {/* Tab Body */}
       {activeTab === 'overview' ? (
         overviewShelves.length === 0 ? (
-          <div className="py-8 text-center text-xs text-zinc-400 bg-white/[0.03] border border-white/10 rounded-2xl">
+          <div className="nl-glass-pane py-10 px-4 text-center text-xs text-zinc-200/80">
             {isOwner
               ? 'Save favorites across Movies, Anime, Art, Poetry, Books, Music, or Games to populate your categorized shelves.'
               : 'No public items in this showcase yet.'}
@@ -1251,12 +822,12 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         ) : (
           <div className="space-y-6">
             {overviewShelves.map((shelf) => (
-              <div key={shelf.id} className="space-y-2.5">
+              <section key={shelf.id} className="nl-glass-pane p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/90">
+                  <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/95">
                     {shelf.icon}
                     <span>{shelf.title}</span>
-                    <span className="text-[11px] font-bold text-zinc-500 tabular-nums">
+                    <span className="text-[11px] font-bold text-zinc-300/70 tabular-nums">
                       ({shelf.totalCount})
                     </span>
                   </div>
@@ -1266,16 +837,14 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                       setActiveTab(shelf.id);
                       setShowAllOwner(false);
                     }}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer transition"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#85ced1] hover:text-white cursor-pointer transition whitespace-nowrap shrink-0"
                   >
                     <span>View all</span>
                     <ChevronRight size={13} />
                   </button>
                 </div>
-                {shelf.isPoetry
-                  ? renderPoetryGrid(shelf.items)
-                  : renderPosterGrid(shelf.items)}
-              </div>
+                {renderCardCollection(shelf.items, shelf.id, true)}
+              </section>
             ))}
           </div>
         )
@@ -1302,7 +871,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       ) : activeTab === 'reviews' ? (
         <div className="space-y-3">
           {(data?.reviews ?? []).length === 0 ? (
-            <div className="py-8 text-center text-xs text-zinc-400 bg-white/[0.03] border border-white/10 rounded-2xl">
+            <div className="nl-glass-pane py-8 text-center text-xs text-zinc-300/80">
               No reviews written yet.
             </div>
           ) : (
@@ -1320,20 +889,21 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               const isBlurred = rev.is_spoiler && !revealedSpoilers[rev.id];
 
               return (
-                <div
+                <article
                   key={rev.id}
-                  className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/12 flex gap-3 items-start"
+                  className="nl-glass-pane p-4 flex gap-3.5 items-start"
                 >
                   <a
                     href={href}
-                    onClick={(e) => handleNavigateCard(e, target)}
-                    className="w-12 h-16 rounded-lg overflow-hidden bg-white/5 border border-white/10 shrink-0 block"
+                    onClick={(e) => handleNavigateReview(e, target)}
+                    className="nl-art-cinema w-12 h-16 shrink-0 block"
                   >
                     {poster ? (
                       <img
                         src={poster}
                         alt={rev.media_title || ''}
                         loading="lazy"
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -1346,8 +916,8 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                     <div className="flex items-center justify-between gap-2">
                       <a
                         href={href}
-                        onClick={(e) => handleNavigateCard(e, target)}
-                        className="text-xs sm:text-sm font-bold text-white hover:text-amber-300 truncate inline-flex items-center gap-1.5 transition"
+                        onClick={(e) => handleNavigateReview(e, target)}
+                        className="text-xs sm:text-sm font-bold text-white hover:text-[#85ced1] truncate inline-flex items-center gap-1.5 transition"
                       >
                         <span className="truncate">
                           {rev.media_title || `Title #${rev.media_id}`}
@@ -1356,7 +926,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                       </a>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {rev.rating > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-300 text-[11px] font-bold tabular-nums">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-300/35 text-amber-300 text-[11px] font-bold tabular-nums">
                             <Star size={11} fill="currentColor" />
                             <span>{rev.rating}/5</span>
                           </span>
@@ -1368,7 +938,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                             disabled={deletingReviewId === rev.id}
                             title={isAdminViewer && !isOwner ? 'Admin delete review' : 'Delete review'}
                             aria-label="Delete review"
-                            className="h-6 w-6 rounded-lg bg-white/[0.05] hover:bg-rose-600/85 border border-white/12 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition"
+                            className="h-6 w-6 rounded-lg bg-white/[0.06] hover:bg-rose-600/85 border border-white/15 text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition"
                           >
                             {deletingReviewId === rev.id ? (
                               <Loader2 size={11} className="animate-spin" />
@@ -1381,7 +951,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                     </div>
 
                     {isBlurred ? (
-                      <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2">
+                      <div className="flex items-center justify-between gap-2 rounded-xl bg-black/30 border border-white/12 px-3 py-2">
                         <span className="text-[11px] text-amber-200/90 font-semibold inline-flex items-center gap-1.5">
                           <EyeOff size={12} />
                           <span>Spoiler hidden</span>
@@ -1391,7 +961,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                           onClick={() =>
                             setRevealedSpoilers((prev) => ({ ...prev, [rev.id]: true }))
                           }
-                          className="text-[11px] font-bold text-white/85 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-bold text-white/90 hover:text-white inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Eye size={12} />
                           <span>Reveal</span>
@@ -1399,28 +969,39 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
                       </div>
                     ) : (
                       rev.body && (
-                        <p className="text-xs text-zinc-300 leading-relaxed whitespace-pre-line m-0">
+                        <p className="text-xs text-zinc-200/90 leading-relaxed whitespace-pre-line m-0">
                           {rev.body}
                         </p>
                       )
                     )}
                   </div>
-                </div>
+                </article>
               );
             })
           )}
         </div>
       ) : visibleCards.length === 0 ? (
-        <div className="py-8 text-center text-xs text-zinc-400 bg-white/[0.03] border border-white/10 rounded-2xl">
+        <div className="nl-glass-pane py-8 text-center text-xs text-zinc-300/80">
           {isOwner
             ? 'Nothing saved in this category yet.'
             : 'No public items in this showcase yet.'}
         </div>
-      ) : activeTab === 'poetry' ? (
-        renderPoetryGrid(visibleCards)
       ) : (
-        renderPosterGrid(visibleCards)
+        <section className="nl-glass-pane p-4">
+          {renderCardCollection(visibleCards, activeTab, false)}
+        </section>
       )}
+
+      {/* Lazy-Loaded Close-Up Artifact Lightbox */}
+      <Suspense fallback={null}>
+        {inspectedItem && (
+          <ArtifactInspectorModal
+            item={inspectedItem}
+            onClose={() => setInspectedItem(null)}
+            onOpenDeepLink={handleOpenDeepLink}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };

@@ -56,39 +56,43 @@ export function ProfileActivityReport({ listeningReport }: ProfileActivityReport
   if (!listeningReport) return null;
 
   return (
-    <section className="profile-section">
-      <h3 className="flex items-center gap-2">
-        <Clock size={16} /> Activity Stats
+    <section className="nl-glass-pane p-4 space-y-3">
+      <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/95 m-0">
+        <Clock size={14} className="text-[#85ced1]" />
+        <span>Activity Stats</span>
       </h3>
-      <div className="grid grid-cols-3 gap-3 my-3">
-        <div className="bg-white/5 border border-white/10 rounded-xl p-3 text-center">
-          <span className="block text-md font-bold text-sky-400">
+      <div className="grid grid-cols-3 gap-2">
+        <div className="bg-white/[0.05] border border-white/10 rounded-xl p-2.5 text-center">
+          <span className="block text-sm font-extrabold text-sky-300 tabular-nums">
             {listeningReport.song_plays ?? listeningReport.songs_played ?? listeningReport.songs_count ?? 0}
           </span>
-          <span className="text-[10px] text-zinc-400">Songs listened</span>
+          <span className="text-[10px] text-zinc-300/80">Songs listened</span>
         </div>
-        <div className="bg-white/5 border border-white/10 rounded-xl p-3 text-center border-x border-white/10">
-          <span className="block text-md font-bold text-red-400">
+        <div className="bg-white/[0.05] border border-white/10 rounded-xl p-2.5 text-center">
+          <span className="block text-sm font-extrabold text-rose-300 tabular-nums">
             {listeningReport.movie_plays ?? listeningReport.movies_played ?? listeningReport.movies_count ?? 0}
           </span>
-          <span className="text-[10px] text-zinc-400">Movies watched</span>
+          <span className="text-[10px] text-zinc-300/80">Movies watched</span>
         </div>
-        <div className="bg-white/5 border border-white/10 rounded-xl p-3 text-center">
-          <span className="block text-md font-bold text-purple-400">
+        <div className="bg-white/[0.05] border border-white/10 rounded-xl p-2.5 text-center">
+          <span className="block text-sm font-extrabold text-purple-300 tabular-nums">
             {listeningReport.series_plays ?? listeningReport.series_played ?? listeningReport.series_count ?? 0}
           </span>
-          <span className="text-[10px] text-zinc-400">Series watched</span>
+          <span className="text-[10px] text-zinc-300/80">Series watched</span>
         </div>
       </div>
 
       {Array.isArray(listeningReport.recent_plays) && listeningReport.recent_plays.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <h4 className="text-xs font-bold text-zinc-300">Recent Activity</h4>
-          <div className="max-h-40 overflow-y-auto space-y-1.5 scrollbar-thin pr-1">
+        <div className="space-y-2 pt-1">
+          <h4 className="text-[11px] font-bold text-zinc-300 m-0">Recent Activity</h4>
+          <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
             {listeningReport.recent_plays.map((p: RecentPlayEntry, idx: number) => (
-              <div key={idx} className="flex items-center justify-between p-2 rounded bg-white/5 border border-white/5 text-[11px]">
-                <span className="text-zinc-200 font-medium truncate max-w-[180px]">{p.title}</span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] bg-zinc-800 text-zinc-400 uppercase">
+              <div
+                key={idx}
+                className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white/[0.05] border border-white/10 text-[11px]"
+              >
+                <span className="text-zinc-100 font-medium truncate">{p.title}</span>
+                <span className="text-[10px] text-zinc-300/80 shrink-0">
                   {resolveActivityBadge(p)}
                 </span>
               </div>

@@ -3,27 +3,68 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, Camera, Save, Loader2, Star, Clock, ShieldCheck, Trash2, LogOut, Music2, Bell, Bookmark,
+  X,
+  Camera,
+  Save,
+  Loader2,
+  Star,
+  Clock,
+  ShieldCheck,
+  Trash2,
+  LogOut,
+  Music2,
+  Bell,
+  Bookmark,
+  Film,
+  ListMusic,
+  Eye,
+  Sparkles,
 } from 'lucide-react';
 import { AvatarFrame } from './components/AvatarFrame';
-import { ProfileUniversalShowcase } from './components/ProfileUniversalShowcase';
-import { FeaturedPicker } from './components/FeaturedPicker';
-import { DeleteAccountModal } from './DeleteAccountModal';
+import { ProfileBackdrop } from './components/ProfileBackdrop';
 import { RoleBadgeChips } from './roleBadge';
 import { ThemeSongBar } from './components/ThemeSongBar';
-import { ThemeSongPicker } from './components/ThemeSongPicker';
-import { InboxPanel } from './components/InboxPanel';
 import { AvatarCropModal } from './components/AvatarCropModal';
-import { AvatarPickerModal } from './components/AvatarPickerModal';
 import { ProfileActivityReport } from './components/ProfileActivityReport';
+import { useProfileViewport } from './hooks/useProfileViewport';
 import { useProfilePageState, BIO_MAX, AVATAR_TYPES } from './useProfilePageState';
 import '../../styles/components/profile-page.css';
 
+const ProfileUniversalShowcase = lazy(() =>
+  import('./components/ProfileUniversalShowcase').then((m) => ({
+    default: m.ProfileUniversalShowcase,
+  })),
+);
+
+const FeaturedPicker = lazy(() =>
+  import('./components/FeaturedPicker').then((m) => ({ default: m.FeaturedPicker })),
+);
+
+const DeleteAccountModal = lazy(() =>
+  import('./DeleteAccountModal').then((m) => ({ default: m.DeleteAccountModal })),
+);
+
+const ThemeSongPicker = lazy(() =>
+  import('./components/ThemeSongPicker').then((m) => ({ default: m.ThemeSongPicker })),
+);
+
+const InboxPanel = lazy(() =>
+  import('./components/InboxPanel').then((m) => ({ default: m.InboxPanel })),
+);
+
+const AvatarPickerModal = lazy(() =>
+  import('./components/AvatarPickerModal').then((m) => ({ default: m.AvatarPickerModal })),
+);
+
 const AdminDashboard = lazy(() =>
   import('../admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
+);
+
+const PublicProfilePanel = lazy(() =>
+  import('../accounts/PublicProfilePanel').then((m) => ({ default: m.PublicProfilePanel })),
 );
 
 export default function ProfilePage() {
@@ -82,6 +123,9 @@ export default function ProfilePage() {
     applyDefaultAvatar,
   } = useProfilePageState();
 
+  const { isMobile } = useProfileViewport();
+  const [publicViewOpen, setPublicViewOpen] = useState(false);
+
   useEffect(() => {
     if (!user) return undefined;
     document.documentElement.classList.add('nl-modal-open');
@@ -93,165 +137,357 @@ export default function ProfilePage() {
   if (!user) return null;
 
   return createPortal(
-    <div className="profile-overlay" role="dialog" aria-modal="true">
-      <div className="profile-shell">
-        <button className="icon-btn profile-close" onClick={closeProfile} aria-label="Close"><X size={20} /></button>
-        <button 
-          type="button"
-          className="icon-btn absolute top-[16px] start-[16px]" 
-          onClick={() => setInboxOpen(true)}
-          aria-label="Suggestion Box"
-        >
-          <Bell size={20} />
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 animate-pulse shadow-lg shadow-red-500/30">
-              {unreadCount}
-            </span>
-          )}
-        </button>
-        <span className="sr-only">{user.email}</span>
+    <div className="nl-profile-overlay" onMouseDown={closeProfile}>
+      <ProfileBackdrop />
 
-        {loading ? (
-          <p className="profile-loading"><Loader2 className="spin" size={20} /> Loading...…</p>
-        ) : (
-          <>
-            <form className="profile-card" onSubmit={handleSave}>
-              {themeSong || themeSongMeta?.url ? (
-                <ThemeSongBar
-                  songId={themeSong}
-                  themeSongMeta={themeSongMeta}
-                  start={themeSongStart}
-                  end={themeSongEnd}
-                  canRemove={true}
-                  onRemove={handleRemoveThemeSong}
-                />
-              ) : null}
-              <button type="button" className="profile-theme-edit" onClick={() => setSongPickerOpen(true)}>
-                <Music2 size={14} /> {themeSong || themeSongMeta?.url ? 'Change profile song' : 'Choose a song for your profile'}
-              </button>
-              {songPickerOpen && (
-                <ThemeSongPicker
-                  open={songPickerOpen}
-                  onClose={() => setSongPickerOpen(false)}
-                  onSaved={fetchProfile}
-                />
+      <section
+        className="nl-crystal-shell text-white"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit Profile"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="nl-sheet-grabber" aria-hidden="true" />
+
+        {/* Sticky Full-Width Top Bar */}
+        <header className="nl-win-topbar">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              className="icon-btn relative shrink-0"
+              onClick={() => setInboxOpen(true)}
+              aria-label="Suggestion Box"
+            >
+              <Bell size={18} />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1 shadow-lg">
+                  {unreadCount}
+                </span>
               )}
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold tracking-tight text-white m-0 truncate">
+                My Profile
+              </h1>
+              <p className="text-[11px] text-white/75 m-0 truncate">{user.email}</p>
+            </div>
+          </div>
 
-              {adminNote && (
-                <div className="profile-admin-msg">
-                  <ShieldCheck size={15} className="shrink-0 mt-0.5" />
-                  <div>
-                    <strong>Message from Admin</strong>
-                    <p>{adminNote}</p>
-                    {adminNoteAt && <time>{new Date(adminNoteAt).toLocaleDateString()}</time>}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Sparkles size={13} />
+              <span>Showcase</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPublicViewOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Eye size={13} />
+              <span className={isMobile ? 'sr-only' : ''}>Public View</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn shrink-0"
+              onClick={closeProfile}
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </header>
+
+        <div className="nl-win-body">
+          {loading ? (
+            <p className="profile-loading">
+              <Loader2 className="spin" size={20} /> Loading...…
+            </p>
+          ) : (
+            <div className="nl-owner-grid">
+              {/* Sticky Editorial Rail */}
+              <aside className="nl-owner-rail">
+                {/* Identity & Theme Song Card */}
+                <div className="nl-glass-pane p-5 flex flex-col items-center text-center gap-3">
+                  <div className="profile-avatar-wrap">
+                    <AvatarFrame frame={frame} size={104} withMist>
+                      {avatarUrl ? (
+                        <img src={avatarUrl} alt="" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="profile-noavatar">
+                          {(displayName || 'NL').slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </AvatarFrame>
+                    <button
+                      type="button"
+                      className="profile-cam"
+                      onClick={() => setAvatarPickerOpen(true)}
+                      disabled={uploading}
+                      aria-label="Change picture"
+                    >
+                      {uploading ? <Loader2 className="spin" size={16} /> : <Camera size={16} />}
+                    </button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      accept={AVATAR_TYPES.join(',')}
+                      className="profile-avatar__input"
+                      hidden
+                      onChange={handleAvatarChange}
+                    />
+                  </div>
+
+                  <div className="space-y-1 min-w-0 w-full">
+                    <h2 className="text-lg font-extrabold text-white m-0 truncate">
+                      {displayName || 'NL Member'}
+                    </h2>
+                    <RoleBadgeChips role={role} badge={badge} />
+                    <p className="profile-email text-xs text-zinc-300/80 m-0 truncate">
+                      {user.email}
+                    </p>
+                  </div>
+
+                  {(themeSong || themeSongMeta?.url) && (
+                    <div className="w-full pt-1">
+                      <ThemeSongBar
+                        songId={themeSong}
+                        themeSongMeta={themeSongMeta}
+                        start={themeSongStart}
+                        end={themeSongEnd}
+                        canRemove={true}
+                        onRemove={handleRemoveThemeSong}
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className="profile-theme-edit !m-0"
+                    onClick={() => setSongPickerOpen(true)}
+                  >
+                    <Music2 size={14} />
+                    <span>
+                      {themeSong || themeSongMeta?.url
+                        ? 'Change profile song'
+                        : 'Choose a song for your profile'}
+                    </span>
+                  </button>
+
+                  {adminNote && (
+                    <div className="profile-admin-msg w-full text-left">
+                      <ShieldCheck size={15} className="shrink-0 mt-0.5" />
+                      <div>
+                        <strong>Message from Admin</strong>
+                        <p>{adminNote}</p>
+                        {adminNoteAt && (
+                          <time>{new Date(adminNoteAt).toLocaleDateString()}</time>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3-Stat Soft-Glow Ribbon */}
+                <div className="nl-glass-pane p-3.5 grid grid-cols-3 gap-2 text-center">
+                  <div className="flex flex-col items-center">
+                    <div
+                      className="nl-soft-orb"
+                      style={{ '--glow': '#85ced1' } as CSSProperties}
+                    >
+                      <Music2 size={15} className="text-[#85ced1]" />
+                    </div>
+                    <span className="block text-lg font-extrabold text-white tabular-nums leading-tight">
+                      {musicStoreFavoritesCount}
+                    </span>
+                    <span className="text-[11px] text-zinc-300/80">Favorite Song</span>
+                  </div>
+                  <div className="flex flex-col items-center border-x border-white/12 px-1">
+                    <div
+                      className="nl-soft-orb"
+                      style={{ '--glow': '#bb2649' } as CSSProperties}
+                    >
+                      <ListMusic size={15} className="text-rose-300" />
+                    </div>
+                    <span className="block text-lg font-extrabold text-white tabular-nums leading-tight">
+                      {musicStorePlaylistsCount}
+                    </span>
+                    <span className="text-[11px] text-zinc-300/80">Playlist</span>
+                  </div>
+                  <div className="flex flex-col items-center">
+                    <div
+                      className="nl-soft-orb"
+                      style={{ '--glow': '#fbbf24' } as CSSProperties}
+                    >
+                      <Film size={15} className="text-amber-300" />
+                    </div>
+                    <span className="block text-lg font-extrabold text-white tabular-nums leading-tight">
+                      {movieFavoritesCount}
+                    </span>
+                    <span className="text-[11px] text-zinc-300/80">Favorite Movie</span>
                   </div>
                 </div>
-              )}
 
-              <div className="profile-avatar-wrap">
-                <AvatarFrame frame={frame} size={132}>
-                  {avatarUrl
-                    ? <img src={avatarUrl} alt="" />
-                    : <span className="profile-noavatar">{(displayName || 'NL').slice(0, 2).toUpperCase()}</span>}
-                </AvatarFrame>
-                <button type="button" className="profile-cam" onClick={() => setAvatarPickerOpen(true)} disabled={uploading} aria-label="Change picture">
-                  {uploading ? <Loader2 className="spin" size={16} /> : <Camera size={16} />}
-                </button>
-                <input ref={fileRef} type="file" accept={AVATAR_TYPES.join(',')} className="profile-avatar__input" hidden onChange={handleAvatarChange} />
-              </div>
+                {/* Edit Profile Form */}
+                <form className="nl-glass-pane p-4 flex flex-col gap-3" onSubmit={handleSave}>
+                  <label className="profile-field !w-full" htmlFor="nl-profile-display-name">
+                    Display Name
+                    <input
+                      id="nl-profile-display-name"
+                      aria-label="Display Name"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      maxLength={40}
+                      disabled={locked}
+                      placeholder="Your display name"
+                    />
+                  </label>
+                  {locked && (
+                    <p className="profile-name-lock m-0">
+                      <Clock size={13} /> You can change name after {daysLeft} day.
+                    </p>
+                  )}
 
-              <RoleBadgeChips role={role} badge={badge} />
+                  <label className="profile-field !w-full" htmlFor="nl-profile-bio">
+                    About
+                    <textarea
+                      id="nl-profile-bio"
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      maxLength={BIO_MAX}
+                      rows={3}
+                      placeholder="Introduce yourself…"
+                    />
+                    <span className="profile-counter tabular-nums">
+                      {bio.length}/{BIO_MAX}
+                    </span>
+                  </label>
 
-              <p className="profile-email text-xs text-zinc-400 -mt-1">{user.email}</p>
+                  {error && <p className="profile-section-error m-0">{error}</p>}
+                  {notice && <p className="profile-notice m-0">{notice}</p>}
 
-              <label className="profile-field">Display Name
-                <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} disabled={locked} placeholder="Your display name" />
-              </label>
-              {locked && (
-                <p className="profile-name-lock"><Clock size={13} /> You can change name after {daysLeft} day.</p>
-              )}
+                  <div className="profile-actions !mt-1">
+                    <button
+                      type="submit"
+                      className="btn-accent flex-1 justify-center"
+                      disabled={saving}
+                    >
+                      {saving ? <Loader2 className="spin" size={16} /> : <Save size={16} />} Save
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost flex-1 justify-center"
+                      onClick={() => setPickerOpen(true)}
+                    >
+                      <Star size={16} /> Featured
+                    </button>
+                  </div>
+                </form>
 
-              <label className="profile-field">About
-                <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={BIO_MAX} rows={3} placeholder="Introduce yourself…" />
-                <span className="profile-counter">{bio.length}/{BIO_MAX}</span>
-              </label>
+                {/* Activity Report */}
+                <ProfileActivityReport listeningReport={listeningReport} />
 
-              <div className="flex gap-6 justify-center w-full max-w-[420px] my-2 bg-white/5 border border-white/10 rounded-xl p-3">
-                <div className="flex-1 text-center">
-                  <span className="block text-lg font-bold text-white">{musicStoreFavoritesCount}</span>
-                  <span className="text-[11px] text-zinc-400">Favorite Song</span>
+                {/* Compact Account Controls */}
+                <div className="nl-glass-pane p-4 space-y-2.5">
+                  {admin && (
+                    <button
+                      type="button"
+                      className="btn-accent w-full justify-center"
+                      onClick={() => setAdminOpen(true)}
+                    >
+                      <ShieldCheck size={16} /> Admin Panel
+                    </button>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className="btn-ghost justify-center text-xs"
+                      onClick={() => {
+                        void signOut();
+                        closeProfile();
+                      }}
+                    >
+                      <LogOut size={15} /> Log Out
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger justify-center text-xs"
+                      onClick={() => setDeleteModalOpen(true)}
+                    >
+                      <Trash2 size={15} /> Delete Account
+                    </button>
+                  </div>
                 </div>
-                <div className="flex-1 text-center border-x border-white/10">
-                  <span className="block text-lg font-bold text-white">{musicStorePlaylistsCount}</span>
-                  <span className="text-[11px] text-zinc-400">Playlist</span>
+              </aside>
+
+              {/* Wide Main Stage */}
+              <div className="nl-owner-main">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <h2 className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-white m-0">
+                    <Bookmark size={16} className="text-[#85ced1]" />
+                    <span>My Library &amp; Showcase</span>
+                  </h2>
                 </div>
-                <div className="flex-1 text-center">
-                  <span className="block text-lg font-bold text-white">{movieFavoritesCount}</span>
-                  <span className="text-[11px] text-zinc-400">Favorite Movie</span>
-                </div>
+                <Suspense fallback={null}>
+                  <ProfileUniversalShowcase
+                    userId={user.id}
+                    isOwner={true}
+                    onCloseParent={closeProfile}
+                  />
+                </Suspense>
               </div>
+            </div>
+          )}
+        </div>
 
-              {error && <p className="profile-section-error">{error}</p>}
-              {notice && <p className="profile-notice">{notice}</p>}
-
-              <div className="profile-actions">
-                <button type="submit" className="btn-accent" disabled={saving}>
-                  {saving ? <Loader2 className="spin" size={16} /> : <Save size={16} />} Save
-                </button>
-                <button type="button" className="btn-ghost" onClick={() => setPickerOpen(true)}>
-                  <Star size={16} /> Featured
-                </button>
-              </div>
-            </form>
-
-            <section className="profile-section">
-              <h3><Bookmark size={16} /> My Library &amp; Showcase</h3>
-              <ProfileUniversalShowcase
-                userId={user.id}
-                isOwner={true}
-                onCloseParent={closeProfile}
-              />
-            </section>
-
-            <ProfileActivityReport listeningReport={listeningReport} />
-
-            {admin && (
-              <section className="profile-section">
-                <button className="btn-accent profile-admin-btn" onClick={() => setAdminOpen(true)}>
-                  <ShieldCheck size={16} /> Admin Panel
-                </button>
-              </section>
-            )}
-
-            <section className="profile-section profile-danger">
-              <h3><Trash2 size={16} /> Danger Zone</h3>
-              <div className="profile-danger-row">
-                <button className="btn-ghost" onClick={() => { signOut(); closeProfile(); }}><LogOut size={16} /> Log Out</button>
-                <button className="btn-danger" onClick={() => setDeleteModalOpen(true)}><Trash2 size={16} /> Delete Account</button>
-              </div>
-            </section>
-          </>
+        {songPickerOpen && (
+          <Suspense fallback={null}>
+            <ThemeSongPicker
+              open={songPickerOpen}
+              onClose={() => setSongPickerOpen(false)}
+              onSaved={fetchProfile}
+            />
+          </Suspense>
         )}
 
         {inboxOpen && (
-          <InboxPanel 
-            onClose={() => setInboxOpen(false)} 
-            onRefreshCount={fetchUnreadCount} 
-          />
+          <Suspense fallback={null}>
+            <InboxPanel
+              onClose={() => setInboxOpen(false)}
+              onRefreshCount={fetchUnreadCount}
+            />
+          </Suspense>
         )}
-      </div>
+      </section>
 
-      {pickerOpen && <FeaturedPicker userId={user.id} onClose={() => setPickerOpen(false)} />}
+      {pickerOpen && (
+        <Suspense fallback={null}>
+          <FeaturedPicker userId={user.id} onClose={() => setPickerOpen(false)} />
+        </Suspense>
+      )}
       {adminOpen && (
         <Suspense fallback={null}>
           <AdminDashboard onClose={() => setAdminOpen(false)} />
         </Suspense>
       )}
+      {publicViewOpen && (
+        <Suspense fallback={null}>
+          <PublicProfilePanel id={user.id} onClose={() => setPublicViewOpen(false)} />
+        </Suspense>
+      )}
       {deleteModalOpen && (
-        <DeleteAccountModal
-          onClose={() => setDeleteModalOpen(false)}
-          onDeleted={() => { setDeleteModalOpen(false); closeProfile(); } }
-        />
+        <Suspense fallback={null}>
+          <DeleteAccountModal
+            onClose={() => setDeleteModalOpen(false)}
+            onDeleted={() => {
+              setDeleteModalOpen(false);
+              closeProfile();
+            }}
+          />
+        </Suspense>
       )}
 
       {cropFile && (
@@ -263,11 +499,16 @@ export default function ProfilePage() {
       )}
 
       {avatarPickerOpen && (
-        <AvatarPickerModal
-          onClose={() => setAvatarPickerOpen(false)}
-          onPickDefault={applyDefaultAvatar}
-          onUploadClick={() => { setAvatarPickerOpen(false); fileRef.current?.click(); }}
-        />
+        <Suspense fallback={null}>
+          <AvatarPickerModal
+            onClose={() => setAvatarPickerOpen(false)}
+            onPickDefault={applyDefaultAvatar}
+            onUploadClick={() => {
+              setAvatarPickerOpen(false);
+              fileRef.current?.click();
+            }}
+          />
+        </Suspense>
       )}
     </div>,
     document.body,

@@ -1,16 +1,19 @@
 import { useEffect, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Star, Loader2, ShieldCheck, Pencil } from 'lucide-react';
+import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check } from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
+import { buildNlUrl } from '../../utils/nlRouter';
 import { AvatarFrame } from '../account/components/AvatarFrame';
+import { ProfileBackdrop } from '../account/components/ProfileBackdrop';
 import { RoleBadgeChips } from '../account/roleBadge';
 import { useProfileRating } from './useProfileRating';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
+import '../../styles/components/profile-page.css';
 
 interface PubProfile {
   id: string;
@@ -60,6 +63,9 @@ export function PublicProfilePanel({
   const [mine, setMine] = useState(false);
   const [busy, setBusy] = useState(false);
   const [bonus, setBonus] = useState('');
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [confirmClearAvatar, setConfirmClearAvatar] = useState(false);
+  const [clearingAvatar, setClearingAvatar] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
@@ -124,6 +130,24 @@ export function PublicProfilePanel({
     await fetchProfile(true);
   };
 
+  const handleAdminClearAvatar = async () => {
+    if (clearingAvatar) return;
+    setClearingAvatar(true);
+    try {
+      const { error } = await supabase.rpc('admin_clear_avatar', { target: id });
+      if (error) {
+        console.error('[admin_clear_avatar] failed', error);
+        return;
+      }
+      setConfirmClearAvatar(false);
+      invalidateProfile(id);
+      await fetchProfile(true);
+      onChanged?.();
+    } finally {
+      setClearingAvatar(false);
+    }
+  };
+
   const handleClose = () => {
     onClose();
   };
@@ -136,119 +160,241 @@ export function PublicProfilePanel({
   const p = data?.profile;
   const isOwner = Boolean(user && p && p.id === user.id);
 
+  const handleShareProfile = () => {
+    if (!p) return;
+    const slugOrId = p.username_slug?.trim() || p.id;
+    const path = buildNlUrl({ page: 'accounts', itemId: slugOrId });
+    const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(fullUrl);
+    }
+    setCopiedShare(true);
+    window.setTimeout(() => setCopiedShare(false), 1800);
+  };
+
   return createPortal(
-    <div className="nl-pub-overlay" onMouseDown={handleClose}>
-      <div className="nl-pub nl-public-card" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
-        <button type="button" className="nl-pub__close" onClick={handleClose} aria-label="Close">
-          <X size={20} />
-        </button>
-        {!p ? (
-          <p className="nl-pub__loading">
-            <Loader2 className="spin" size={18} /> ...Loading...
-          </p>
-        ) : (
-          <>
-            <div className="nl-pub-header">
-              <AvatarFrame frame={p.frame} size={110}>
-                {p.avatar_url ? (
-                  <img src={p.avatar_url} alt="" decoding="async" />
-                ) : (
-                  <span className="nl-pub__ph">
-                    {(p.display_name || 'NL').slice(0, 2).toUpperCase()}
-                  </span>
-                )}
-              </AvatarFrame>
-              <h2 className="nl-pub__name">{p.display_name || 'User'}</h2>
-              <RoleBadgeChips role={p.role} badge={p.badge} />
-            </div>
+    <div className="nl-profile-overlay" onMouseDown={handleClose}>
+      <ProfileBackdrop />
 
-            {p.bio && (
-              <div className="nl-pub__bio-box">
-                <span className="nl-pub__quote-open">“</span>
-                <p className="nl-pub__bio">{p.bio}</p>
-                <span className="nl-pub__quote-close">”</span>
-              </div>
-            )}
+      <section
+        className="nl-crystal-shell text-white"
+        dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Public Profile"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="nl-sheet-grabber" aria-hidden="true" />
 
-            {(p.theme_song_id || p.theme_song_meta?.url) && (
-              <ThemeSongBar
-                songId={p.theme_song_id}
-                themeSongMeta={p.theme_song_meta}
-                start={p.theme_song_start}
-                end={p.theme_song_end}
-                canRemove={admin}
-                onRemove={admin ? handleAdminClearThemeSong : undefined}
-              />
-            )}
+        {/* Sticky Top Bar */}
+        <header className="nl-win-topbar" dir="ltr">
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="text-xs sm:text-sm font-extrabold text-white/95 truncate">
+              {p?.username_slug ? `@${p.username_slug}` : p?.display_name || 'Public Profile'}
+            </span>
+          </div>
 
-            <div className="nl-pub__actions-row">
+          <div className="flex items-center gap-2 shrink-0">
+            {isOwner && (
               <button
                 type="button"
-                className={`nl-pub__star${mine ? ' is-on' : ''}`}
-                onClick={onStar}
-                disabled={busy}
+                onClick={handleEditOwnProfile}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/12 hover:bg-white/22 border border-white/22 text-white transition cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Star size={20} fill={mine ? 'currentColor' : 'none'} />
-                <span>{count}</span>
+                <Pencil size={13} />
+                <span>Edit Profile</span>
               </button>
-              {isOwner && (
-                <button
-                  type="button"
-                  className="nl-pub__edit-btn"
-                  onClick={handleEditOwnProfile}
-                >
-                  <Pencil size={15} />
-                  <span>Edit Profile</span>
-                </button>
-              )}
-            </div>
-
-            {admin && (
-              <div className="nl-pub__admin">
-                <ShieldCheck size={14} /> <span>Manage Stars (Admin)</span>
-                <input
-                  type="number"
-                  value={bonus}
-                  onChange={(e) => setBonus(e.target.value)}
-                  placeholder="0"
-                />
-                <button type="button" onClick={onAdminSet}>
-                  Apply
-                </button>
-                <button
-                  type="button"
-                  className="nl-pub__admin-clear"
-                  onClick={async () => {
-                    if (!window.confirm("Clear this user's picture?")) return;
-                    const { error } = await supabase.rpc('admin_clear_avatar', { target: id });
-                    if (error) {
-                      console.error('[admin_clear_avatar] failed', error);
-                      return;
-                    }
-                    invalidateProfile(id);
-                    await fetchProfile(true);
-                    onChanged?.();
-                  }}
-                >
-                  Remove Picture (Censorship)
-                </button>
-              </div>
             )}
+            <button
+              type="button"
+              onClick={handleShareProfile}
+              disabled={!p}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              {copiedShare ? (
+                <>
+                  <Check size={13} className="text-emerald-300" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 size={13} />
+                  <span>Share</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="icon-btn shrink-0"
+              onClick={handleClose}
+              aria-label="Close"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </header>
 
-            <div className="nl-pub__sec">
-              <ProfileUniversalShowcase
-                userId={p.id}
-                isOwner={isOwner}
-                isAdminViewer={admin}
-                profileSlug={p.username_slug ?? p.id}
-                initialListSlug={initialListSlug}
-                onListSlugChange={onListSlugChange}
-                onCloseParent={handleClose}
-              />
-            </div>
-          </>
-        )}
-      </div>
+        <div className="nl-win-body space-y-5">
+          {!p ? (
+            <p className="profile-loading">
+              <Loader2 className="spin" size={18} /> Loading...
+            </p>
+          ) : (
+            <>
+              {/* Wide Cinematic Horizontal Hero */}
+              <div className="nl-glass-pane p-5 sm:p-6">
+                <div className="nl-pub-hero-grid">
+                  {/* Identity + Serif Bio Quote */}
+                  <div className="nl-pub-identity-row flex items-center gap-5 min-w-0">
+                    <AvatarFrame frame={p.frame} size={112} withMist>
+                      {p.avatar_url ? (
+                        <img
+                          src={p.avatar_url}
+                          alt=""
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <span className="nl-pub__ph">
+                          {(p.display_name || 'NL').slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                    </AvatarFrame>
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <h2 className="text-xl sm:text-2xl font-extrabold text-white m-0 truncate">
+                        {p.display_name || 'User'}
+                      </h2>
+                      <div>
+                        <RoleBadgeChips role={p.role} badge={p.badge} />
+                      </div>
+                      {p.bio && (
+                        <blockquote
+                          className="m-0 pt-1 text-sm sm:text-[15px] leading-relaxed text-white/90"
+                          style={{ fontFamily: 'var(--nl-serif)' }}
+                        >
+                          &ldquo;{p.bio}&rdquo;
+                        </blockquote>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Theme Song + Star / Share / Admin Actions */}
+                  <div className="flex flex-col gap-3 min-w-0" dir="ltr">
+                    {(p.theme_song_id || p.theme_song_meta?.url) && (
+                      <ThemeSongBar
+                        songId={p.theme_song_id}
+                        themeSongMeta={p.theme_song_meta}
+                        start={p.theme_song_start}
+                        end={p.theme_song_end}
+                        canRemove={admin}
+                        onRemove={admin ? handleAdminClearThemeSong : undefined}
+                      />
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5">
+                      <button
+                        type="button"
+                        onClick={onStar}
+                        disabled={busy}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-extrabold border transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                          mine
+                            ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
+                            : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
+                        }`}
+                      >
+                        <Star size={17} fill={mine ? 'currentColor' : 'none'} />
+                        <span>{count}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleShareProfile}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/18 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {copiedShare ? (
+                          <>
+                            <Check size={14} className="text-emerald-300" />
+                            <span>Link Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Share2 size={14} />
+                            <span>Share Profile</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {admin && (
+                      <div className="rounded-2xl bg-rose-500/12 border border-rose-400/30 p-3 flex flex-wrap items-center gap-2 text-xs text-rose-200">
+                        <span className="inline-flex items-center gap-1.5 font-bold">
+                          <ShieldCheck size={14} />
+                          <span>Manage Stars</span>
+                        </span>
+                        <input
+                          type="number"
+                          value={bonus}
+                          onChange={(e) => setBonus(e.target.value)}
+                          placeholder="0"
+                          className="w-16 rounded-lg bg-black/40 border border-white/20 px-2 py-1 text-white text-center outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={onAdminSet}
+                          className="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-bold cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                        {confirmClearAvatar ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={clearingAvatar}
+                              onClick={() => void handleAdminClearAvatar()}
+                              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+                            >
+                              {clearingAvatar ? 'Clearing...' : 'Confirm Clear'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearAvatar(false)}
+                              className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearAvatar(true)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-100 font-semibold cursor-pointer"
+                          >
+                            Remove Picture (Censorship)
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Full-Width Universal Showcase */}
+              <div className="w-full">
+                <ProfileUniversalShowcase
+                  userId={p.id}
+                  isOwner={isOwner}
+                  isAdminViewer={admin}
+                  profileSlug={p.username_slug ?? p.id}
+                  initialListSlug={initialListSlug}
+                  onListSlugChange={onListSlugChange}
+                  onCloseParent={handleClose}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </section>
     </div>,
     document.body,
   );

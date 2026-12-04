@@ -266,14 +266,14 @@ export const ProfileDiaryTab: React.FC<{
               return (
                 <div
                   key={entry.id}
-                  className="p-3 rounded-2xl bg-white/[0.04] border border-white/12 flex items-start gap-3"
+                  className="nl-art-ticket p-3.5 flex items-start gap-3"
                 >
-                  {/* Day badge */}
-                  <div className="w-10 shrink-0 flex flex-col items-center justify-center py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-center">
-                    <span className="text-sm font-black text-white tabular-nums leading-none">
+                  {/* Screening Ticket Day Stub */}
+                  <div className="nl-ticket-stub w-14 shrink-0 flex flex-col items-center justify-center py-1 text-center">
+                    <span className="text-base font-black text-white tabular-nums leading-none">
                       {getDayNumber(entry.watched_date)}
                     </span>
-                    <span className="text-[9px] uppercase text-zinc-400 mt-0.5">
+                    <span className="text-[9.5px] uppercase tracking-wider text-[#85ced1] mt-1 font-bold">
                       {monthLabel.slice(0, 3)}
                     </span>
                   </div>
@@ -287,13 +287,14 @@ export const ProfileDiaryTab: React.FC<{
                       onCloseParent?.();
                       openProfileItem(target);
                     }}
-                    className="w-11 h-16 rounded-lg overflow-hidden bg-white/5 border border-white/10 shrink-0 block"
+                    className="nl-art-cinema w-11 h-16 shrink-0 block"
                   >
                     {poster ? (
                       <img
                         src={poster}
                         alt={entry.title}
                         loading="lazy"
+                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -596,10 +597,10 @@ export const ProfileListsTab: React.FC<{
                     openList(list);
                   }
                 }}
-                className="group rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/12 hover:border-white/25 p-3 transition cursor-pointer flex gap-3 items-stretch text-left"
+                className="nl-glass-pane group hover:border-white/35 p-3.5 transition cursor-pointer flex gap-3.5 items-stretch text-left"
               >
-                {/* 4-poster collage */}
-                <div className="w-24 h-24 rounded-xl overflow-hidden bg-black/50 border border-white/10 grid grid-cols-2 grid-rows-2 gap-[1px] shrink-0">
+                {/* 4-poster collector folder mosaic */}
+                <div className="w-24 h-24 rounded-xl overflow-hidden bg-black/55 border border-white/18 grid grid-cols-2 grid-rows-2 gap-[1px] shrink-0 shadow-md">
                   {[0, 1, 2, 3].map((slot) => {
                     const raw = posters[slot];
                     const src = resolveCover(raw);
