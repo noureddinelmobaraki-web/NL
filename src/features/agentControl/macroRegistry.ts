@@ -41,6 +41,7 @@ export const BUILTIN_AGENT_MACROS: readonly AgentMacroDefinition[] = [
         target: 'cinema-search',
         query: '{{query}}',
         submit: true,
+        waitMs: 140,
         waitForSelector: 'input[data-nl-input="cinema-search"]',
       },
       {
@@ -54,7 +55,8 @@ export const BUILTIN_AGENT_MACROS: readonly AgentMacroDefinition[] = [
   },
   {
     id: 'search_movies',
-    description: 'Open Cinema / Movies, reveal the search bar, and search for a title.',
+    description:
+      'Open Cinema / Movies, close any open movie modal, reveal the search bar, and show search results without auto-playing.',
     steps: [
       { action: 'navigate', target: 'movies', waitMs: 60 },
       {
@@ -67,6 +69,7 @@ export const BUILTIN_AGENT_MACROS: readonly AgentMacroDefinition[] = [
         target: 'cinema-search',
         query: '{{query}}',
         submit: true,
+        waitMs: 140,
         waitForSelector: 'input[data-nl-input="cinema-search"]',
       },
     ],

@@ -293,7 +293,9 @@ export function CallEngineHost() {
     };
 
     const handlePlaySfx = async (rawArgs: Record<string, unknown>) => {
-      const res = await playCallSfx(rawArgs.id);
+      const res = await playCallSfx(rawArgs.id, {
+        explicitRequest: rawArgs.explicitRequest === true,
+      });
       return {
         ok: res.ok,
         ...(res.id ? { played: res.id, id: res.id } : {}),

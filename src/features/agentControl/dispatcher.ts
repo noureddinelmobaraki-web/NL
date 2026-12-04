@@ -78,6 +78,21 @@ function dispatchCinemaCommand(detail: CinemaAgentCommandDetail): void {
   );
 }
 
+async function closeCinemaDetailIfOpen(): Promise<boolean> {
+  if (typeof document === 'undefined') return false;
+  const openModal = document.querySelector<HTMLElement>('.nl-detail-wrap, .nl-detail-card');
+  if (!openModal) return false;
+  const backBtn = findVisibleElement<HTMLButtonElement>('[data-nl-action="cinema.back"]');
+  if (backBtn) {
+    backBtn.click();
+  } else {
+    dispatchCinemaCommand({ command: 'close_detail' });
+  }
+  // Wait for Framer Motion's 0.28s modal exit animation so the user clearly sees it close
+  await new Promise((r) => window.setTimeout(r, 320));
+  return true;
+}
+
 function resolveCinemaCommand(rawTarget?: string): CinemaAgentCommandType {
   const norm = (rawTarget || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (norm === 'open_movie' || norm === 'open' || norm === 'select_movie') return 'open_movie';
@@ -281,6 +296,10 @@ export class AgentActionDispatcher {
                 'movies')
             : undefined;
 
+        if (entry.page === 'cinema' && this.runtime.getCurrentPage() === 'cinema') {
+          await closeCinemaDetailIfOpen();
+        }
+
         this.runtime.navigateTo(entry.page, cinemaTab as 'movies' | 'series' | undefined);
 
         if (rawArgs.tab && entry.page !== 'cinema') {
@@ -380,8 +399,9 @@ export class AgentActionDispatcher {
         const text = typeof rawArgs.query === 'string' ? rawArgs.query : '';
         const hint = rawArgs.target;
 
-        // If cinema search input is still collapsed (width 0), reveal it first
-        if (hint === 'cinema-search') {
+        // On Cinema, close any open detail modal first, then reveal the search bar visibly
+        if (hint === 'cinema-search' || this.runtime.getCurrentPage() === 'cinema') {
+          await closeCinemaDetailIfOpen();
           const cinemaSearchInput = findVisibleElement<HTMLInputElement>(
             'input[data-nl-input="cinema-search"]',
           );
@@ -390,7 +410,7 @@ export class AgentActionDispatcher {
               '[data-nl-action="cinema.toggle-search"]',
             );
             toggleBtn?.click();
-            await new Promise((r) => window.setTimeout(r, 80));
+            await new Promise((r) => window.setTimeout(r, 160));
           }
         }
 
@@ -402,6 +422,22 @@ export class AgentActionDispatcher {
             message: `No active input found for "${hint || 'default'}".`,
             errorCode: 'INPUT_NOT_FOUND',
           };
+        }
+
+        try {
+          inputEl.focus();
+          if (typeof inputEl.scrollIntoView === 'function') {
+            inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+          const prevBoxShadow = inputEl.style.boxShadow;
+          inputEl.style.boxShadow = '0 0 0 2px rgba(56, 189, 248, 0.85), 0 0 18px rgba(56, 189, 248, 0.45)';
+          if (typeof window !== 'undefined') {
+            window.setTimeout(() => {
+              inputEl.style.boxShadow = prevBoxShadow;
+            }, 550);
+          }
+        } catch {
+          /* ignore visual highlight errors in non-DOM environments */
         }
 
         setReactControlledInputValue(inputEl, text, rawArgs.submit !== false);
@@ -437,6 +473,9 @@ export class AgentActionDispatcher {
             message: `Control "${controlId}" is not in the interactive allowlist.`,
             errorCode: 'FORBIDDEN_TARGET',
           };
+        }
+        if (controlId === 'cinema.toggle-search') {
+          await closeCinemaDetailIfOpen();
         }
         let el: HTMLElement | null = null;
         await waitForCondition(() => {

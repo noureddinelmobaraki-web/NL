@@ -24,8 +24,8 @@ export const CALL_SFX_GAIN = 0.52;
 export const CALL_SFX_FADE_OUT_SEC = 0.35;
 export const CALL_SFX_SAFETY_BUFFER_MS = 1_500;
 export const CALL_SFX_FETCH_TIMEOUT_MS = 4_000;
-export const CALL_SFX_LIGHT_COOLDOWN_MS = 8_000;
-export const CALL_SFX_STANDARD_COOLDOWN_MS = 22_000;
+export const CALL_SFX_LIGHT_COOLDOWN_MS = 4_000;
+export const CALL_SFX_STANDARD_COOLDOWN_MS = 12_000;
 
 export type CallSfxSkipReason =
   | 'unknown_id'
@@ -45,6 +45,8 @@ export interface PlayCallSfxResult {
 
 export interface PlayCallSfxOptions {
   now?: number;
+  /** Set true when the caller explicitly asked to hear/replay an SFX; bypasses cooldown & consecutive-repeat guards. */
+  explicitRequest?: boolean;
   /** Internal test hook to skip actual audio decoding/playback when verifying guard logic. */
   dryRun?: boolean;
 }
@@ -210,6 +212,7 @@ export function resetCallSfxSession(): void {
 export function evaluateCallSfxGuard(
   rawId: unknown,
   now = Date.now(),
+  explicitRequest = false,
 ): { allowed: true; entry: CallSfxEntry } | { allowed: false; reason: CallSfxSkipReason } {
   if (!isCallSfxId(rawId)) {
     return { allowed: false, reason: 'unknown_id' };
@@ -222,19 +225,21 @@ export function evaluateCallSfxGuard(
 
   const entry = CALL_SFX_BY_ID[rawId];
 
-  if (lastPlayedId === entry.id) {
-    return { allowed: false, reason: 'duplicate_consecutive' };
-  }
+  if (!explicitRequest) {
+    if (lastPlayedId === entry.id) {
+      return { allowed: false, reason: 'duplicate_consecutive' };
+    }
 
-  // Opening greeting is exempt from cooldown on turn 1 (first SFX of the call)
-  const isTurnOneGreeting = entry.cooldownCategory === 'greeting' && !hasPlayedAnyInSession;
-  if (!isTurnOneGreeting && hasPlayedAnyInSession) {
-    const requiredCooldown =
-      entry.cooldownCategory === 'light'
-        ? CALL_SFX_LIGHT_COOLDOWN_MS
-        : CALL_SFX_STANDARD_COOLDOWN_MS;
-    if (now - lastPlayedAtMs < requiredCooldown) {
-      return { allowed: false, reason: 'cooldown_active' };
+    // Opening greeting is exempt from cooldown on turn 1 (first SFX of the call)
+    const isTurnOneGreeting = entry.cooldownCategory === 'greeting' && !hasPlayedAnyInSession;
+    if (!isTurnOneGreeting && hasPlayedAnyInSession) {
+      const requiredCooldown =
+        entry.cooldownCategory === 'light'
+          ? CALL_SFX_LIGHT_COOLDOWN_MS
+          : CALL_SFX_STANDARD_COOLDOWN_MS;
+      if (now - lastPlayedAtMs < requiredCooldown) {
+        return { allowed: false, reason: 'cooldown_active' };
+      }
     }
   }
 
@@ -491,7 +496,7 @@ export async function playCallSfx(
   options?: PlayCallSfxOptions,
 ): Promise<PlayCallSfxResult> {
   const now = options?.now ?? Date.now();
-  const check = evaluateCallSfxGuard(rawId, now);
+  const check = evaluateCallSfxGuard(rawId, now, options?.explicitRequest === true);
   if (!check.allowed) {
     return {
       ok: false,

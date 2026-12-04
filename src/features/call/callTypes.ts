@@ -262,7 +262,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'play_sound_effect',
           description:
-            'Synchronous (blocking) contextual sound effect player for the 22 short effects. Your voice pauses cleanly in silence while the client plays the sound effect from start to finish, then returns what the effect already expressed so you resume naturally without repeating it. Use ONLY when the exact conversational condition in your persona rules is genuinely met. Never spam or repeat.',
+            'Synchronous (blocking) expressive soundboard with 22 short Moroccan/meme reaction clips that bring your personality to life. Your voice pauses cleanly in silence while the clip plays, then returns what it already expressed so you continue naturally without repeating it. Trigger naturally whenever a moment in the conversation matches one of the 22 scenarios in your persona guide — AND whenever the caller explicitly asks you to play, demonstrate, or repeat a sound effect, ALWAYS call this tool immediately with explicitRequest: true.',
           parameters: {
             type: 'OBJECT',
             properties: {
@@ -270,6 +270,11 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                 type: 'STRING',
                 enum: [...CALL_SFX_IDS],
                 description: 'Exact contextual sound effect ID from the 22-effect catalog.',
+              },
+              explicitRequest: {
+                type: 'BOOLEAN',
+                description:
+                  'Set true ONLY when the caller explicitly asks you to play, test, or repeat a sound effect (bypasses cooldown and consecutive-repeat guards).',
               },
             },
             required: ['id'],

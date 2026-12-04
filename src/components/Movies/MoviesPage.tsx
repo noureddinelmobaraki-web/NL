@@ -890,6 +890,11 @@ export function MoviesPage({
           }
         } else if (query) {
           pendingAgentSearchCmdRef.current = { command: "play_trailer", query };
+          persistCurrentProgress();
+          setIsWatchingInGallery(false);
+          setShowHeroTrailer(false);
+          setTrailerFallbackToYoutube(false);
+          setSelectedItemId(null);
           setShowWatchlist(false);
           setSearchOpen(true);
           setSearchQuery(query);
@@ -908,6 +913,11 @@ export function MoviesPage({
           }
         } else if (query) {
           pendingAgentSearchCmdRef.current = { command: "open_movie", query };
+          persistCurrentProgress();
+          setIsWatchingInGallery(false);
+          setShowHeroTrailer(false);
+          setTrailerFallbackToYoutube(false);
+          setSelectedItemId(null);
           setShowWatchlist(false);
           setSearchOpen(true);
           setSearchQuery(query);
@@ -958,6 +968,11 @@ export function MoviesPage({
             query,
             serverNumber: requestedServer,
           };
+          persistCurrentProgress();
+          setIsWatchingInGallery(false);
+          setShowHeroTrailer(false);
+          setTrailerFallbackToYoutube(false);
+          setSelectedItemId(null);
           setShowWatchlist(false);
           setSearchOpen(true);
           setSearchQuery(query);
@@ -999,12 +1014,16 @@ export function MoviesPage({
     if (!pending || searchResults.length === 0) return;
     const matched = findCinemaItemByQuery(pending.query);
     if (!matched) return;
-    pendingAgentSearchCmdRef.current = null;
-    executeCinemaAgentCommand({
-      command: pending.command,
-      query: matched.title,
-      serverNumber: pending.serverNumber,
-    });
+    const timer = window.setTimeout(() => {
+      if (pendingAgentSearchCmdRef.current !== pending) return;
+      pendingAgentSearchCmdRef.current = null;
+      executeCinemaAgentCommand({
+        command: pending.command,
+        query: matched.title,
+        serverNumber: pending.serverNumber,
+      });
+    }, 360);
+    return () => window.clearTimeout(timer);
   }, [searchResults, findCinemaItemByQuery, executeCinemaAgentCommand]);
 
   useEffect(() => {
