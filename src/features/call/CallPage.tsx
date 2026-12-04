@@ -33,6 +33,7 @@ import { introAudioController } from '../../audio/introAudioController';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { LiquidGlassOrb } from './LiquidGlassOrb';
+import { getCallBgUrls } from './orb/callBackgroundResolver';
 import {
   CALL_SETTINGS_STORAGE_KEY,
   loadSavedCallSettings,
@@ -74,6 +75,7 @@ export function CallPage({ onClose }: CallPageProps) {
   const assistantTranscript = useCallSessionStore((s) => s.assistantTranscript);
   const groundingLinks = useCallSessionStore((s) => s.groundingLinks);
   const silenceWarningSecondsLeft = useCallSessionStore((s) => s.silenceWarningSecondsLeft);
+  const activeMedia = useCallSessionStore((s) => s.activeMedia);
 
   const startCall = useCallSessionStore((s) => s.startCall);
   const endCall = useCallSessionStore((s) => s.endCall);
@@ -86,6 +88,9 @@ export function CallPage({ onClose }: CallPageProps) {
   const flushOutputAudio = useCallSessionStore((s) => s.flushOutputAudio);
   const applySettingChange = useCallSessionStore((s) => s.applySettingChange);
   const keepActive = useCallSessionStore((s) => s.keepActive);
+  const clearActiveMedia = useCallSessionStore((s) => s.clearActiveMedia);
+
+  const bgUrls = getCallBgUrls();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -203,15 +208,27 @@ export function CallPage({ onClose }: CallPageProps) {
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 w-full h-dvh bg-white text-neutral-900 overflow-hidden select-none flex flex-col items-center justify-center"
+      className="fixed inset-0 w-full h-dvh bg-[#2c281b] text-[#f4f1e8] overflow-hidden select-none flex flex-col items-center justify-center"
     >
+      <picture aria-hidden="true" className="fixed inset-0 w-full h-full z-0 pointer-events-none select-none">
+        <source srcSet={bgUrls.avif} type="image/avif" />
+        <source srcSet={bgUrls.webp} type="image/webp" />
+        <img
+          src={bgUrls.jpg}
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          className="w-full h-full object-cover object-center"
+        />
+      </picture>
+
       {/* Top-right Back + Optional Minimize-to-Floating controls */}
       <div className="fixed top-5 right-5 z-20 flex items-center gap-2">
         <button
           type="button"
           onClick={handleCloseOrMinimize}
           aria-label="العودة"
-          className="w-11 h-11 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer"
+          className="w-11 h-11 rounded-full flex items-center justify-center bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 text-amber-50/85 hover:text-white hover:bg-neutral-900/75 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
         >
           <ArrowRight className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -223,7 +240,7 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={handleCloseOrMinimize}
             aria-label="تصغير المكالمة إلى فقاعة عائمة"
             title="تصغير إلى فقاعة عائمة"
-            className="h-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold text-neutral-600 bg-neutral-100/90 hover:bg-neutral-200/80 hover:text-neutral-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer"
+            className="h-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-50 bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 hover:bg-neutral-900/75 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
           >
             <Minimize2 className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">تصغير</span>
@@ -231,31 +248,41 @@ export function CallPage({ onClose }: CallPageProps) {
         )}
       </div>
 
-      {/* Center Stage: Pure White + Single Audio-Reactive 3D Liquid-Glass Orb */}
-      <main className="relative z-10 flex flex-col items-center justify-center -mt-6 px-6">
+      {/* Center Stage: Unified Morphing Liquid-Glass Entity */}
+      <main className="relative z-10 w-full h-full pointer-events-none">
         <LiquidGlassOrb
           phase={phase}
           getMeterSnapshot={getMeterSnapshot}
           onActivate={handleOrbActivate}
           ariaLabel={isCallActive ? 'مقاطعة أو متابعة المحادثة' : 'بدء المكالمة'}
+          activeMedia={activeMedia}
+          onCloseMedia={clearActiveMedia}
+          onEndCallForFullListen={() => {
+            if (isCallActive) void endCall('user', { preserveAudioMedia: true });
+          }}
         />
+      </main>
 
-        <p
-          aria-live="polite"
-          className={`mt-2 max-w-sm text-xs tracking-wide transition-colors duration-300 text-center ${
-            phase === 'error' ? 'text-red-600' : 'text-neutral-400'
-          }`}
-        >
-          {statusWhisper}
-        </p>
+      {/* Live Status Whisper, Silence Warning, Admin Diagnostics & Captions */}
+      <div className="fixed bottom-[104px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 px-6 max-w-md w-full pointer-events-none">
+        {activeMedia === null && (
+          <p
+            aria-live="polite"
+            className={`max-w-sm text-xs tracking-wide transition-colors duration-300 text-center drop-shadow-[0_2px_10px_rgba(0,0,0,0.75)] ${
+              phase === 'error' ? 'text-red-300' : 'text-amber-50/80'
+            }`}
+          >
+            {statusWhisper}
+          </p>
+        )}
 
         {isCallActive && silenceWarningSecondsLeft !== null && (
-          <div className="mt-3 flex items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] text-neutral-700 shadow-sm">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-100/20 bg-neutral-950/70 backdrop-blur-xl px-3.5 py-1.5 text-[11px] text-amber-50 shadow-lg">
             <span>{`صمت مطوّل — ستُغلق المكالمة خلال ${silenceWarningSecondsLeft} ث`}</span>
             <button
               type="button"
               onClick={keepActive}
-              className="rounded-full bg-neutral-900 text-white px-2.5 py-0.5 text-[10.5px] font-bold hover:bg-neutral-700 transition-colors cursor-pointer"
+              className="rounded-full bg-amber-50 text-neutral-950 px-2.5 py-0.5 text-[10.5px] font-bold hover:bg-white transition-colors cursor-pointer"
             >
               إبقاء المكالمة
             </button>
@@ -265,7 +292,7 @@ export function CallPage({ onClose }: CallPageProps) {
         {phase === 'error' && isAdminUser && diagnostic && (
           <p
             dir="ltr"
-            className="mt-1 max-w-md break-words font-mono text-[10px] leading-relaxed text-neutral-400 text-center select-text"
+            className="pointer-events-auto max-w-md break-words font-mono text-[10px] leading-relaxed text-amber-100/70 bg-neutral-950/60 backdrop-blur-md border border-amber-100/10 rounded-lg px-2.5 py-1 text-center select-text"
           >
             {`[${diagnostic.stage}] code=${diagnostic.code ?? 'n/a'}${diagnostic.reason ? ` · ${diagnostic.reason}` : ''}`}
           </p>
@@ -273,14 +300,14 @@ export function CallPage({ onClose }: CallPageProps) {
 
         {/* Optional Live Captions & Search Links (hidden by default) */}
         {settings.showCaptions && (activeCaptionText || groundingLinks.length > 0) && (
-          <div className="mt-5 max-w-md w-full text-center space-y-2 px-4">
+          <div className="pointer-events-auto max-w-md w-full text-center space-y-2 px-4 py-2.5 rounded-2xl bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 shadow-lg">
             {activeCaptionText && (
-              <p className="text-sm leading-relaxed text-neutral-600 line-clamp-3">
+              <p className="text-sm leading-relaxed text-amber-50/95 line-clamp-3">
                 {activeCaptionText}
               </p>
             )}
             {groundingLinks.length > 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-neutral-400">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-amber-100/70">
                 {groundingLinks.map((link, idx) => (
                   <span key={link.uri} className="inline-flex items-center gap-1.5">
                     {idx > 0 && <span aria-hidden="true">·</span>}
@@ -288,7 +315,7 @@ export function CallPage({ onClose }: CallPageProps) {
                       href={link.uri}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 hover:text-neutral-800 underline underline-offset-4 decoration-neutral-300"
+                      className="inline-flex items-center gap-1 hover:text-white underline underline-offset-4 decoration-amber-100/35"
                     >
                       <span className="max-w-[160px] truncate">{link.title}</span>
                       <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -299,11 +326,11 @@ export function CallPage({ onClose }: CallPageProps) {
             )}
           </div>
         )}
-      </main>
+      </div>
 
       {/* Subtle Floating 120x160 Self-View Camera / Screen Preview */}
       {videoMode !== 'none' && (
-        <div className="fixed bottom-24 right-5 z-20 w-[120px] h-[160px] rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.12)] border border-neutral-200/80 bg-neutral-100">
+        <div className="fixed bottom-24 right-5 z-20 w-[120px] h-[160px] rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.42)] border border-amber-100/20 bg-neutral-950/75 backdrop-blur-md">
           <video
             ref={previewVideoRef}
             data-nl-call-media="true"
@@ -319,7 +346,7 @@ export function CallPage({ onClose }: CallPageProps) {
               type="button"
               onClick={() => void flipCamera()}
               aria-label="تبديل الكاميرا"
-              className="absolute top-2 left-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-md text-neutral-800 flex items-center justify-center shadow-sm hover:bg-white transition-colors"
+              className="absolute top-2 left-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -328,14 +355,14 @@ export function CallPage({ onClose }: CallPageProps) {
             type="button"
             onClick={stopVideoTracks}
             aria-label="إغلاق المعاينة المرئية"
-            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/85 backdrop-blur-md text-neutral-800 flex items-center justify-center shadow-sm hover:bg-white transition-colors"
+            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Tiny Floating Frosted Bottom Dock & Compact Settings Popover */}
+      {/* Tiny Floating Frosted Dark-Glass Bottom Dock & Compact Settings Popover */}
       <div
         ref={dockRef}
         className="fixed bottom-7 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center"
@@ -344,12 +371,12 @@ export function CallPage({ onClose }: CallPageProps) {
           <div
             role="dialog"
             aria-label="إعدادات المكالمة"
-            className="mb-3 w-[304px] sm:w-[328px] bg-white/95 backdrop-blur-xl border border-neutral-200/90 shadow-[0_18px_48px_rgba(0,0,0,0.10)] rounded-3xl p-4 space-y-4 text-right"
+            className="mb-3 w-[304px] sm:w-[328px] bg-neutral-950/80 backdrop-blur-2xl border border-amber-100/15 shadow-[0_18px_48px_rgba(0,0,0,0.45)] rounded-3xl p-4 space-y-4 text-right text-amber-50"
           >
             {/* Mode Selector */}
             <div className="space-y-1.5">
-              <span className="text-[11px] font-medium text-neutral-400 block">نمط الاستجابة</span>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-neutral-100 rounded-2xl">
+              <span className="text-[11px] font-medium text-amber-100/60 block">نمط الاستجابة</span>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/10 rounded-2xl">
                 <button
                   type="button"
                   onClick={() =>
@@ -358,10 +385,10 @@ export function CallPage({ onClose }: CallPageProps) {
                       true,
                     )
                   }
-                  className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
+                  className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     settings.model === 'gemini-3.8-live'
-                      ? 'bg-white text-neutral-900 shadow-sm'
-                      : 'text-neutral-500 hover:text-neutral-800'
+                      ? 'bg-amber-50 text-neutral-950 shadow-sm'
+                      : 'text-amber-50/70 hover:text-white'
                   }`}
                 >
                   <Zap className="w-3.5 h-3.5" aria-hidden="true" />
@@ -375,10 +402,10 @@ export function CallPage({ onClose }: CallPageProps) {
                       true,
                     )
                   }
-                  className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all ${
+                  className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                     settings.model === 'gemini-3.8-live-extended-thinking'
-                      ? 'bg-white text-neutral-900 shadow-sm'
-                      : 'text-neutral-500 hover:text-neutral-800'
+                      ? 'bg-amber-50 text-neutral-950 shadow-sm'
+                      : 'text-amber-50/70 hover:text-white'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -390,8 +417,8 @@ export function CallPage({ onClose }: CallPageProps) {
             {/* Thinking Depth (only when Deep Thinking active) */}
             {settings.model === 'gemini-3.8-live-extended-thinking' && (
               <div className="space-y-1.5">
-                <span className="text-[11px] font-medium text-neutral-400 block">عمق التفكير</span>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-neutral-100 rounded-xl">
+                <span className="text-[11px] font-medium text-amber-100/60 block">عمق التفكير</span>
+                <div className="grid grid-cols-3 gap-1 p-1 bg-white/10 rounded-xl">
                   {THINKING_LEVELS.map((lvl) => (
                     <button
                       key={lvl.id}
@@ -402,10 +429,10 @@ export function CallPage({ onClose }: CallPageProps) {
                           true,
                         )
                       }
-                      className={`h-8 rounded-lg text-[11px] font-medium transition-all ${
+                      className={`h-8 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
                         settings.thinkingLevel === lvl.id
-                          ? 'bg-white text-neutral-900 shadow-sm'
-                          : 'text-neutral-500 hover:text-neutral-800'
+                          ? 'bg-amber-50 text-neutral-950 shadow-sm'
+                          : 'text-amber-50/70 hover:text-white'
                       }`}
                     >
                       {lvl.label}
@@ -427,18 +454,22 @@ export function CallPage({ onClose }: CallPageProps) {
                     true,
                   )
                 }
-                className="w-full flex items-center justify-between py-1.5 text-xs text-neutral-800"
+                className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+                  <Globe className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
                   <span>بحث الويب المباشر</span>
                 </span>
                 <span
                   className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                    settings.googleSearch ? 'bg-neutral-900 justify-start' : 'bg-neutral-200 justify-end'
+                    settings.googleSearch ? 'bg-amber-100 justify-start' : 'bg-white/20 justify-end'
                   }`}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  <span
+                    className={`w-5 h-5 rounded-full shadow-sm block ${
+                      settings.googleSearch ? 'bg-neutral-950' : 'bg-amber-50'
+                    }`}
+                  />
                 </span>
               </button>
 
@@ -452,18 +483,22 @@ export function CallPage({ onClose }: CallPageProps) {
                     false,
                   )
                 }
-                className="w-full flex items-center justify-between py-1.5 text-xs text-neutral-800"
+                className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <Captions className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+                  <Captions className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
                   <span>إظهار النص الحي</span>
                 </span>
                 <span
                   className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                    settings.showCaptions ? 'bg-neutral-900 justify-start' : 'bg-neutral-200 justify-end'
+                    settings.showCaptions ? 'bg-amber-100 justify-start' : 'bg-white/20 justify-end'
                   }`}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  <span
+                    className={`w-5 h-5 rounded-full shadow-sm block ${
+                      settings.showCaptions ? 'bg-neutral-950' : 'bg-amber-50'
+                    }`}
+                  />
                 </span>
               </button>
 
@@ -478,20 +513,24 @@ export function CallPage({ onClose }: CallPageProps) {
                       true,
                     )
                   }
-                  className="w-full flex items-center justify-between py-1.5 text-xs text-neutral-800"
+                  className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+                    <UserCheck className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
                     <span>شخصية مساعد NL</span>
                   </span>
                   <span
                     className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
                       settings.personaMode !== false
-                        ? 'bg-neutral-900 justify-start'
-                        : 'bg-neutral-200 justify-end'
+                        ? 'bg-amber-100 justify-start'
+                        : 'bg-white/20 justify-end'
                     }`}
                   >
-                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                    <span
+                      className={`w-5 h-5 rounded-full shadow-sm block ${
+                        settings.personaMode !== false ? 'bg-neutral-950' : 'bg-amber-50'
+                      }`}
+                    />
                   </span>
                 </button>
               )}
@@ -503,15 +542,15 @@ export function CallPage({ onClose }: CallPageProps) {
                     setSettingsOpen(false);
                     void toggleScreenShare();
                   }}
-                  className={`w-full flex items-center justify-between py-1.5 text-xs transition-colors ${
-                    videoMode === 'screen' ? 'text-neutral-950 font-medium' : 'text-neutral-700'
+                  className={`w-full flex items-center justify-between py-1.5 text-xs transition-colors cursor-pointer ${
+                    videoMode === 'screen' ? 'text-white font-medium' : 'text-amber-50/85 hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-2">
-                    <MonitorUp className="w-4 h-4 text-neutral-500" aria-hidden="true" />
+                    <MonitorUp className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
                     <span>{videoMode === 'screen' ? 'إيقاف مشاركة الشاشة' : 'مشاركة الشاشة'}</span>
                   </span>
-                  <span className="text-[11px] text-neutral-400">
+                  <span className="text-[11px] text-amber-100/60">
                     {videoMode === 'screen' ? 'نشط' : 'تشغيل'}
                   </span>
                 </button>
@@ -519,8 +558,8 @@ export function CallPage({ onClose }: CallPageProps) {
             </div>
 
             {/* Voice Selector (10 Voices) */}
-            <div className="space-y-1.5 pt-1 border-t border-neutral-100">
-              <span className="text-[11px] font-medium text-neutral-400 block">الصوت</span>
+            <div className="space-y-1.5 pt-2 border-t border-amber-100/10">
+              <span className="text-[11px] font-medium text-amber-100/60 block">الصوت</span>
               <div className="grid grid-cols-5 gap-1">
                 {CALL_VOICE_OPTIONS.map((v) => (
                   <button
@@ -532,10 +571,10 @@ export function CallPage({ onClose }: CallPageProps) {
                         true,
                       )
                     }
-                    className={`h-8 rounded-lg text-[11px] font-medium transition-all ${
+                    className={`h-8 rounded-lg text-[11px] font-medium transition-all cursor-pointer ${
                       settings.voiceName === v.id
-                        ? 'bg-neutral-900 text-white'
-                        : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200/80'
+                        ? 'bg-amber-50 text-neutral-950'
+                        : 'bg-white/10 text-amber-50/80 hover:bg-white/20 hover:text-white'
                     }`}
                   >
                     {v.label}
@@ -546,10 +585,10 @@ export function CallPage({ onClose }: CallPageProps) {
           </div>
         )}
 
-        {/* Tiny Floating Dock */}
+        {/* Tiny Floating Dark-Glass Dock */}
         <div
           dir="ltr"
-          className="bg-white/85 backdrop-blur-xl border border-neutral-200/80 shadow-[0_10px_35px_rgba(0,0,0,0.08)] rounded-full px-3 py-2 flex items-center gap-2.5"
+          className="bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 shadow-[0_10px_35px_rgba(0,0,0,0.35)] rounded-full px-3 py-2 flex items-center gap-2.5"
         >
           {/* Video Call Toggle */}
           <button
@@ -558,10 +597,10 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={() => void toggleVideo()}
             aria-label={videoMode === 'camera' ? 'إيقاف الفيديو' : 'تشغيل مكالمة فيديو'}
             aria-pressed={videoMode === 'camera'}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer ${
               videoMode === 'camera'
-                ? 'bg-neutral-900 text-white'
-                : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'
+                ? 'bg-amber-50 text-neutral-950'
+                : 'bg-white/10 text-amber-50 hover:bg-white/20'
             }`}
           >
             {videoMode === 'camera' ? (
@@ -577,10 +616,10 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={toggleMute}
             aria-label={muted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}
             aria-pressed={muted}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer ${
               muted
-                ? 'bg-neutral-900 text-white'
-                : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'
+                ? 'bg-amber-50 text-neutral-950'
+                : 'bg-white/10 text-amber-50 hover:bg-white/20'
             }`}
           >
             {muted ? (
@@ -596,10 +635,10 @@ export function CallPage({ onClose }: CallPageProps) {
             data-nl-action={isCallActive ? 'call.end' : undefined}
             onClick={handleMainCallButton}
             aria-label={isCallActive ? 'إنهاء المكالمة' : 'بدء المكالمة'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center text-white shadow-sm transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 cursor-pointer ${
+            className={`w-12 h-12 rounded-full flex items-center justify-center text-white shadow-md transition-transform active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/50 cursor-pointer ${
               isCallActive
                 ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
-                : 'bg-[#111111] hover:bg-neutral-800'
+                : 'bg-white/15 border border-amber-100/25 hover:bg-white/25'
             }`}
           >
             {isCallActive ? (
@@ -615,10 +654,10 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-label="إعدادات المكالمة"
             aria-expanded={settingsOpen}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-300 cursor-pointer ${
+            className={`w-11 h-11 rounded-full flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer ${
               settingsOpen
-                ? 'bg-neutral-900 text-white'
-                : 'bg-neutral-100/90 text-neutral-700 hover:bg-neutral-200/80'
+                ? 'bg-amber-50 text-neutral-950'
+                : 'bg-white/10 text-amber-50 hover:bg-white/20'
             }`}
           >
             <SlidersHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />

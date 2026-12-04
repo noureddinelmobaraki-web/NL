@@ -300,3 +300,43 @@ export function uint8ToBase64(bytes: Uint8Array): string {
   }
   return btoa(binary);
 }
+
+export type CallOrbEntityMode = 'orb' | 'video' | 'audio' | 'poetry' | 'art';
+
+export interface CallOrbVideoPayload {
+  kind: 'video';
+  url: string;
+  streamType?: 'hls' | 'mp4';
+  title?: string;
+  aspectRatio?: number; // Optional override; auto-detected from videoWidth / videoHeight
+}
+
+export interface CallOrbAudioPayload {
+  kind: 'audio';
+  url: string;
+  title: string;
+  artist?: string;
+  autoplay?: boolean;
+}
+
+export interface CallOrbPoetryPayload {
+  kind: 'poetry';
+  verses: string;
+  poet: string;
+  title?: string;
+}
+
+export interface CallOrbArtPayload {
+  kind: 'art';
+  url: string;
+  title: string;
+  artist?: string;
+  aspectRatio?: number; // Optional override; auto-detected from naturalWidth / naturalHeight
+}
+
+export type CallOrbMediaPayload =
+  | CallOrbVideoPayload
+  | CallOrbAudioPayload
+  | CallOrbPoetryPayload
+  | CallOrbArtPayload;
+

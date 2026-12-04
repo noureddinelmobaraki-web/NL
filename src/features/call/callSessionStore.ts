@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 import {
   type AudioMeterSnapshot,
+  type CallOrbMediaPayload,
   type CallPhase,
   type CallSettings,
   type GroundingLink,
@@ -52,15 +53,18 @@ export interface CallSessionState {
   lastActivityAt: number;
   silenceWarningSecondsLeft: number | null;
   autoEndNotice: AutoEndNotice | null;
+  activeMedia: CallOrbMediaPayload | null;
 
   setAdminUser: (isAdmin: boolean) => void;
   setViewMode: (mode: CallViewMode) => void;
   setSilenceWarningSecondsLeft: (seconds: number | null) => void;
   dismissAutoEndNotice: () => void;
+  setActiveMedia: (media: CallOrbMediaPayload | null) => void;
+  clearActiveMedia: () => void;
   touchActivity: () => void;
   keepActive: () => void;
   startCall: (options?: StartCallOptions) => Promise<void>;
-  endCall: (reason?: CallEndReason) => Promise<void>;
+  endCall: (reason?: CallEndReason, options?: { preserveAudioMedia?: boolean }) => Promise<void>;
   toggleMute: () => void;
   startCameraStream: (mode: 'user' | 'environment') => Promise<boolean>;
   toggleVideo: () => Promise<void>;
@@ -233,6 +237,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   lastActivityAt: Date.now(),
   silenceWarningSecondsLeft: null,
   autoEndNotice: null,
+  activeMedia: null,
 
   setAdminUser: (isAdmin) => set({ isAdminUser: isAdmin }),
 
@@ -253,6 +258,10 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   },
 
   dismissAutoEndNotice: () => set({ autoEndNotice: null }),
+
+  setActiveMedia: (media) => set({ activeMedia: media }),
+
+  clearActiveMedia: () => set({ activeMedia: null }),
 
   touchActivity: () => {
     const now = Date.now();
@@ -330,7 +339,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     }
   },
 
-  endCall: async (reason: CallEndReason = 'user') => {
+  endCall: async (reason: CallEndReason = 'user', options?: { preserveAudioMedia?: boolean }) => {
     activeClient?.flushArchiveTurns();
     ++sessionEpoch;
     stopAndClearVideoStream();
@@ -349,6 +358,10 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
             }
           : null;
 
+    const currentMedia = get().activeMedia;
+    const nextMedia =
+      options?.preserveAudioMedia && currentMedia?.kind === 'audio' ? currentMedia : null;
+
     set({
       videoMode: 'none',
       userTranscript: '',
@@ -360,6 +373,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       autoEndNotice: notice,
       phase: 'idle',
       viewMode: 'full',
+      activeMedia: nextMedia,
     });
 
     if (activeClient) {
