@@ -22,6 +22,14 @@ import {
 import { performAgentScroll } from './scrollEngine';
 import { runAgentMacro } from './macroRegistry';
 import {
+  findAndClickElement,
+  findInputElementForAgent,
+  highlightAndClickElement,
+  isLikelyPlaybackTrigger,
+  readCompactScreenPreview,
+  readVisibleWorkspaceSnapshot,
+} from './domObserver';
+import {
   AGENT_SWITCH_TAB_EVENT,
   type AgentExecutionResult,
   type AgentRuntimeContext,
@@ -39,7 +47,19 @@ const VALID_ACTIONS = new Set<string>([
   'click_control',
   'minimize_call',
   'run_macro',
+  'inspect_screen',
+  'click_element',
+  'fill_input',
 ]);
+
+const SCREEN_PREVIEW_SETTLE_MS = 180;
+
+async function captureSettledScreenPreview() {
+  if (typeof window !== 'undefined') {
+    await new Promise((r) => window.setTimeout(r, SCREEN_PREVIEW_SETTLE_MS));
+  }
+  return readCompactScreenPreview(18);
+}
 
 function dispatchTabEvent(detail: DispatchAgentEventDetail): void {
   if (typeof window === 'undefined') return;
@@ -137,11 +157,13 @@ export class AgentActionDispatcher {
           this.ensureCallFloatsBeforeLeavingCallPage('welcome');
           this.runtime.closeGlobalSearch();
           this.runtime.returnToWelcome();
+          const screenPreview = await captureSettledScreenPreview();
           return {
             ok: true,
             action,
             resolvedTarget: 'welcome',
             message: 'Navigated to Welcome screen.',
+            screenPreview,
           };
         }
 
@@ -149,11 +171,13 @@ export class AgentActionDispatcher {
           this.ensureCallFloatsBeforeLeavingCallPage('profile');
           this.runtime.closeGlobalSearch();
           this.runtime.openProfile();
+          const screenPreview = await captureSettledScreenPreview();
           return {
             ok: true,
             action,
             resolvedTarget: 'profile',
             message: 'Opened user profile.',
+            screenPreview,
           };
         }
 
@@ -169,12 +193,14 @@ export class AgentActionDispatcher {
             resolvedSub as 'orbs' | 'books' | 'audiobooks' | 'sun' | 'video',
           );
           dispatchTabEvent({ page: 'liquidGlass', tab: resolvedSub });
+          const screenPreview = await captureSettledScreenPreview();
           return {
             ok: true,
             action,
             resolvedTarget: entry.canonicalId,
             resolvedTab: resolvedSub,
             message: `Opened Liquid Glass (${resolvedSub}).`,
+            screenPreview,
           };
         }
 
@@ -184,12 +210,14 @@ export class AgentActionDispatcher {
             entry.artTab ||
             'photos';
           this.runtime.openArt(resolvedSub as 'photos' | 'drawings' | 'avatars');
+          const screenPreview = await captureSettledScreenPreview();
           return {
             ok: true,
             action,
             resolvedTarget: 'art',
             resolvedTab: resolvedSub,
             message: `Opened Art Museum (${resolvedSub}).`,
+            screenPreview,
           };
         }
 
@@ -209,12 +237,14 @@ export class AgentActionDispatcher {
           }
         }
 
+        const screenPreview = await captureSettledScreenPreview();
         return {
           ok: true,
           action,
           resolvedTarget: entry.canonicalId,
           resolvedTab: cinemaTab,
           message: `Navigated to ${entry.canonicalId}.`,
+          screenPreview,
         };
       }
 
@@ -259,12 +289,14 @@ export class AgentActionDispatcher {
           dispatchTabEvent({ page: targetPage, tab: resolvedTab });
         }
 
+        const screenPreview = await captureSettledScreenPreview();
         return {
           ok: true,
           action,
           resolvedTarget: targetPage,
           resolvedTab,
           message: `Switched tab to ${resolvedTab} on ${targetPage}.`,
+          screenPreview,
         };
       }
 
@@ -320,22 +352,26 @@ export class AgentActionDispatcher {
         }
 
         setReactControlledInputValue(inputEl, text, rawArgs.submit !== false);
+        const screenPreview = await captureSettledScreenPreview();
         return {
           ok: true,
           action,
           resolvedTarget: hint || inputEl.getAttribute('data-nl-input') || 'input',
           message: `Updated input with "${text}".`,
+          screenPreview,
         };
       }
 
       case 'scroll': {
         const dir = rawArgs.direction ?? 'down';
         const res = performAgentScroll(dir, rawArgs.amountPx);
+        const screenPreview = await captureSettledScreenPreview();
         return {
           ok: res.ok,
           action,
           resolvedTarget: res.targetKind,
           message: `Scrolled ${dir}.`,
+          screenPreview,
         };
       }
 
@@ -381,12 +417,126 @@ export class AgentActionDispatcher {
           }
         }
 
-        (el as HTMLElement).click();
+        if (isLikelyPlaybackTrigger(el, undefined, controlId)) {
+          this.runtime.onAgentInitiatedPlayback?.();
+        }
+
+        highlightAndClickElement(el as HTMLElement);
         return {
           ok: true,
           action,
           resolvedTarget: controlId,
           message: `Activated control "${controlId}".`,
+        };
+      }
+
+      case 'inspect_screen': {
+        const snapshot = readVisibleWorkspaceSnapshot();
+        return {
+          ok: true,
+          action,
+          resolvedTarget: this.runtime.getCurrentPage(),
+          message: `Observed ${snapshot.items.length} visible interactive items on "${snapshot.pageTitle}".`,
+          snapshot,
+        };
+      }
+
+      case 'click_element': {
+        const result = findAndClickElement({
+          elementId: rawArgs.elementId,
+          text: rawArgs.text ?? rawArgs.query ?? rawArgs.target,
+          index: rawArgs.index,
+        });
+
+        if (result.blocked) {
+          return {
+            ok: false,
+            action,
+            message: result.reason || 'Requested element is protected by safety policy.',
+            errorCode: 'FORBIDDEN_TARGET',
+          };
+        }
+
+        if (!result.ok) {
+          return {
+            ok: false,
+            action,
+            message: result.reason || 'Matching element was not found on screen.',
+            errorCode: 'ELEMENT_NOT_FOUND',
+          };
+        }
+
+        if (result.likelyPlayback) {
+          this.runtime.onAgentInitiatedPlayback?.();
+        }
+
+        const screenPreview = await captureSettledScreenPreview();
+        return {
+          ok: true,
+          action,
+          resolvedTarget: result.matchedId || result.matchedLabel || 'element',
+          message: result.matchedLabel
+            ? `Clicked "${result.matchedLabel}".`
+            : 'Clicked target element.',
+          screenPreview,
+        };
+      }
+
+      case 'fill_input': {
+        const value =
+          typeof rawArgs.text === 'string'
+            ? rawArgs.text
+            : typeof rawArgs.query === 'string'
+              ? rawArgs.query
+              : '';
+
+        const found = findInputElementForAgent({
+          elementId: rawArgs.elementId,
+          target: rawArgs.target,
+        });
+
+        if (found.blocked) {
+          return {
+            ok: false,
+            action,
+            message: found.reason || 'Input is protected by safety policy.',
+            errorCode: 'FORBIDDEN_TARGET',
+          };
+        }
+
+        const inputEl = found.el ?? (await waitAndFindInputTarget(rawArgs.target, 500));
+        if (!inputEl) {
+          return {
+            ok: false,
+            action,
+            message: found.reason || 'No visible editable input found on screen.',
+            errorCode: 'INPUT_NOT_FOUND',
+          };
+        }
+
+        if (
+          inputEl instanceof HTMLInputElement &&
+          (inputEl.type.toLowerCase() === 'password' || inputEl.type.toLowerCase() === 'hidden')
+        ) {
+          return {
+            ok: false,
+            action,
+            message: 'Password and hidden inputs cannot be edited by the voice agent.',
+            errorCode: 'FORBIDDEN_TARGET',
+          };
+        }
+
+        setReactControlledInputValue(inputEl, value, rawArgs.submit === true);
+        return {
+          ok: true,
+          action,
+          resolvedTarget:
+            rawArgs.elementId ||
+            rawArgs.target ||
+            inputEl.getAttribute('data-nl-input') ||
+            inputEl.getAttribute('data-nl-agent-idx') ||
+            'input',
+          message: `Filled input with "${value}".`,
         };
       }
 

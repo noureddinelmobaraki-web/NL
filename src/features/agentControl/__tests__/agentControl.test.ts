@@ -4,14 +4,26 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   AgentActionDispatcher,
+  CLICK_CONTROL_ALLOWLIST,
   findPreferredInputTarget,
   findVisibleElement,
+  isAllowedClickControlId,
+  normalizeSearchText,
+  readVisibleWorkspaceSnapshot,
   registerAgentMacro,
   resolveCanonicalPageTarget,
   resolveTabForPage,
   isForbiddenTarget,
   type AgentRuntimeContext,
 } from '../index';
+import { buildLiveSetupPayload } from '../../call/callTypes';
+import {
+  AGENT_PLAYBACK_GRACE_MS,
+  getAgentPlaybackGraceRemainingMs,
+  markAgentInitiatedPlayback,
+  resetAgentPlaybackGrace,
+  scheduleGracefulMediaPlaybackEnd,
+} from '../../call/callQuotaGuard';
 
 function createMockRuntime(overrides: Partial<AgentRuntimeContext> = {}): AgentRuntimeContext {
   return {
@@ -27,6 +39,7 @@ function createMockRuntime(overrides: Partial<AgentRuntimeContext> = {}): AgentR
     returnToWelcome: vi.fn(),
     openGlobalSearch: vi.fn(),
     closeGlobalSearch: vi.fn(),
+    onAgentInitiatedPlayback: vi.fn(),
     ...overrides,
   };
 }
@@ -34,6 +47,7 @@ function createMockRuntime(overrides: Partial<AgentRuntimeContext> = {}): AgentR
 describe('NL Agent Control Engine', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    resetAgentPlaybackGrace();
   });
 
   it('resolves all canonical NL pages and rejects forbidden/theme targets', () => {
@@ -65,6 +79,7 @@ describe('NL Agent Control Engine', () => {
     expect(res.ok).toBe(true);
     expect(runtime.minimizeCallToFloating).toHaveBeenCalledTimes(1);
     expect(runtime.navigateTo).toHaveBeenCalledWith('anime', undefined);
+    expect(res.screenPreview).toBeDefined();
   });
 
   it('blocks theme changes and non-allowlisted click controls', async () => {
@@ -195,5 +210,234 @@ describe('NL Agent Control Engine', () => {
     expect(clickRes.ok).toBe(true);
     expect(hiddenBtnClick).not.toHaveBeenCalled();
     expect(visibleBtnClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads compact visible workspace snapshots while excluding FloatingCallBubble, hidden nodes, and password inputs', () => {
+    const main = document.createElement('main');
+    main.innerHTML = `
+      <h1>سينما NL</h1>
+      <input type="text" placeholder="ابحث عن فيلم..." data-nl-input="cinema-search" />
+      <input type="password" placeholder="كلمة المرور" />
+      <article data-nl-card="true">Interstellar (2014)</article>
+      <button type="button" data-nl-action="cinema.play-primary">مشاهدة الآن</button>
+      <button type="button" style="display:none">زر مخفي</button>
+      <button type="button" aria-hidden="true">مخفي للقارئ</button>
+      <button type="button">تسجيل الخروج</button>
+      <button type="button">حذف الحساب</button>
+    `;
+
+    const bubble = document.createElement('div');
+    bubble.setAttribute('data-floating-call-bubble', 'true');
+    bubble.innerHTML = `<button type="button">إنهاء المكالمة</button>`;
+
+    document.body.append(main, bubble);
+
+    const snap = readVisibleWorkspaceSnapshot();
+    expect(snap.pageTitle).toContain('سينما NL');
+    expect(snap.headings).toContain('سينما NL');
+    expect(snap.inputs.length).toBe(1);
+    expect(snap.inputs[0]?.inputHint).toBe('cinema-search');
+
+    const labels = snap.items.map((it) => it.label);
+    expect(labels).toContain('Interstellar (2014)');
+    expect(labels).toContain('مشاهدة الآن');
+    expect(labels).not.toContain('زر مخفي');
+    expect(labels).not.toContain('مخفي للقارئ');
+    expect(labels).not.toContain('إنهاء المكالمة');
+    expect(labels).not.toContain('تسجيل الخروج');
+    expect(labels).not.toContain('حذف الحساب');
+    expect(labels).not.toContain('كلمة المرور');
+    expect(JSON.stringify(snap).length).toBeLessThan(3500);
+  });
+
+  it('clicks elements by elementId, normalized Arabic/Latin text, and 1-based index while blocking destructive controls', async () => {
+    expect(normalizeSearchText('أهلاً بِكُم فِي المَكْتَبَة')).toBe('اهلا بكم في المكتبه');
+
+    const main = document.createElement('main');
+    const card1 = document.createElement('article');
+    card1.setAttribute('data-nl-card', 'true');
+    card1.textContent = 'Interstellar';
+    const onCard1 = vi.fn();
+    card1.addEventListener('click', onCard1);
+
+    const card2 = document.createElement('article');
+    card2.setAttribute('data-nl-card', 'true');
+    card2.textContent = 'قصيدة أراك عصي الدمع';
+    const onCard2 = vi.fn();
+    card2.addEventListener('click', onCard2);
+
+    const playBtn = document.createElement('button');
+    playBtn.textContent = 'مشاهدة الآن';
+    playBtn.setAttribute('data-nl-action', 'cinema.play-primary');
+    const onPlay = vi.fn();
+    playBtn.addEventListener('click', onPlay);
+
+    const logoutBtn = document.createElement('button');
+    logoutBtn.textContent = 'تسجيل الخروج';
+    const onLogout = vi.fn();
+    logoutBtn.addEventListener('click', onLogout);
+
+    main.append(card1, card2, playBtn, logoutBtn);
+    document.body.appendChild(main);
+
+    const runtime = createMockRuntime({ getCurrentPage: () => 'cinema', getIsCallOpen: () => false });
+    const dispatcher = new AgentActionDispatcher(runtime);
+
+    // 1. Inspect screen
+    const inspectRes = await dispatcher.dispatch({ action: 'inspect_screen' });
+    expect(inspectRes.ok).toBe(true);
+    expect(inspectRes.snapshot?.items.length).toBeGreaterThanOrEqual(3);
+
+    const interstellarItem = inspectRes.snapshot?.items.find((it) => it.label === 'Interstellar');
+    expect(interstellarItem).toBeDefined();
+
+    // 2. Click by exact elementId
+    const idClick = await dispatcher.dispatch({
+      action: 'click_element',
+      elementId: interstellarItem!.id,
+    });
+    expect(idClick.ok).toBe(true);
+    expect(onCard1).toHaveBeenCalledTimes(1);
+    expect(idClick.screenPreview).toBeDefined();
+
+    // 3. Click by Arabic fuzzy text (Alef/Teh Marbuta normalized)
+    const arClick = await dispatcher.dispatch({
+      action: 'click_element',
+      text: 'قصيده اراك عصي الدمع',
+    });
+    expect(arClick.ok).toBe(true);
+    expect(onCard2).toHaveBeenCalledTimes(1);
+
+    // 4. Click by 1-based card index
+    const idxClick = await dispatcher.dispatch({
+      action: 'click_element',
+      index: 1,
+    });
+    expect(idxClick.ok).toBe(true);
+    expect(onCard1).toHaveBeenCalledTimes(2);
+
+    // 5. Click playback button notifies onAgentInitiatedPlayback
+    const playClick = await dispatcher.dispatch({
+      action: 'click_element',
+      text: 'مشاهده الان',
+    });
+    expect(playClick.ok).toBe(true);
+    expect(onPlay).toHaveBeenCalledTimes(1);
+    expect(runtime.onAgentInitiatedPlayback).toHaveBeenCalledTimes(1);
+
+    // 6. Safety blocklist refuses destructive/logout click
+    const blockedClick = await dispatcher.dispatch({
+      action: 'click_element',
+      text: 'تسجيل الخروج',
+    });
+    expect(blockedClick.ok).toBe(false);
+    expect(blockedClick.errorCode).toBe('FORBIDDEN_TARGET');
+    expect(onLogout).not.toHaveBeenCalled();
+  });
+
+  it('fills visible text inputs via fill_input and strictly refuses password inputs', async () => {
+    const main = document.createElement('main');
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.placeholder = 'ابحث عن قصيدة';
+    const onInput = vi.fn();
+    searchInput.addEventListener('input', onInput);
+
+    const pwdInput = document.createElement('input');
+    pwdInput.type = 'password';
+    pwdInput.placeholder = 'كلمة المرور';
+
+    main.append(searchInput, pwdInput);
+    document.body.appendChild(main);
+
+    const runtime = createMockRuntime({ getCurrentPage: () => 'poetry', getIsCallOpen: () => false });
+    const dispatcher = new AgentActionDispatcher(runtime);
+
+    const fillRes = await dispatcher.dispatch({
+      action: 'fill_input',
+      target: 'ابحث عن قصيدة',
+      text: 'المتنبي',
+    });
+    expect(fillRes.ok).toBe(true);
+    expect(searchInput.value).toBe('المتنبي');
+    expect(onInput).toHaveBeenCalledTimes(1);
+
+    const pwdRes = await dispatcher.dispatch({
+      action: 'fill_input',
+      target: 'password',
+      text: 'secret123',
+    });
+    expect(pwdRes.ok).toBe(false);
+    expect(pwdRes.errorCode).toBe('FORBIDDEN_TARGET');
+    expect(pwdInput.value).toBe('');
+  });
+
+  it('exposes expanded hands-free control_nl_site schema and all 7 new data-nl-action hooks', () => {
+    const { setup } = buildLiveSetupPayload({
+      model: 'gemini-3.8-live',
+      thinkingLevel: 'MEDIUM',
+      googleSearch: false,
+      voiceName: 'Zephyr',
+      personaMode: true,
+      enableSiteTool: true,
+    });
+
+    const tools = setup.tools as Array<{ functionDeclarations?: Array<Record<string, unknown>> }>;
+    const fnDecl = tools[0]?.functionDeclarations?.find((f) => f.name === 'control_nl_site');
+    expect(fnDecl).toBeDefined();
+
+    const params = fnDecl?.parameters as {
+      properties: Record<string, { enum?: string[] }>;
+    };
+    const actions = params.properties.action.enum ?? [];
+    expect(actions).toContain('inspect_screen');
+    expect(actions).toContain('click_element');
+    expect(actions).toContain('fill_input');
+    expect(params.properties.elementId).toBeDefined();
+    expect(params.properties.text).toBeDefined();
+    expect(params.properties.index).toBeDefined();
+
+    const expectedNewControls = [
+      'cinema.play-primary',
+      'anime.play-primary',
+      'music.play-first',
+      'sub.start-cloud-render',
+      'sub.start-trial-render',
+      'converter.start',
+      'videdit.open-export',
+    ];
+    for (const ctrl of expectedNewControls) {
+      expect(CLICK_CONTROL_ALLOWLIST.has(ctrl)).toBe(true);
+      expect(isAllowedClickControlId(ctrl)).toBe(true);
+    }
+  });
+
+  it('grants a 2.5s farewell grace window when the agent initiates playback', () => {
+    vi.useFakeTimers();
+    try {
+      const now = 1_000_000;
+      const endFn = vi.fn();
+
+      // Without agent playback mark -> ends immediately
+      scheduleGracefulMediaPlaybackEnd(endFn, now);
+      expect(endFn).toHaveBeenCalledTimes(1);
+
+      // With agent playback mark -> delays 2.5s so AI finishes farewell
+      endFn.mockClear();
+      markAgentInitiatedPlayback(now);
+      expect(getAgentPlaybackGraceRemainingMs(now)).toBe(AGENT_PLAYBACK_GRACE_MS);
+
+      scheduleGracefulMediaPlaybackEnd(endFn, now);
+      expect(endFn).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(AGENT_PLAYBACK_GRACE_MS - 100);
+      expect(endFn).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(150);
+      expect(endFn).toHaveBeenCalledTimes(1);
+    } finally {
+      resetAgentPlaybackGrace();
+      vi.useRealTimers();
+    }
   });
 });

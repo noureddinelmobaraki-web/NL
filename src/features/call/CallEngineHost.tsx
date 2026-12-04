@@ -25,7 +25,11 @@ import {
   appendCallArchivePageVisit,
   setCallRecorderUser,
 } from './callArchiveRecorder';
-import { startCallQuotaGuard } from './callQuotaGuard';
+import {
+  markAgentInitiatedPlayback,
+  scheduleGracefulMediaPlaybackEnd,
+  startCallQuotaGuard,
+} from './callQuotaGuard';
 import {
   isCallPhaseActive,
   registerCallSiteControlBridge,
@@ -118,8 +122,14 @@ export function CallEngineHost() {
 
   useEffect(() => {
     if (anyIframeMediaActive && viewMode === 'floating' && isCallActive) {
-      void endCall('media_playback');
+      return scheduleGracefulMediaPlaybackEnd(() => {
+        const store = useCallSessionStore.getState();
+        if (store.viewMode === 'floating' && isCallPhaseActive(store.phase)) {
+          void endCall('media_playback');
+        }
+      });
     }
+    return undefined;
   }, [anyIframeMediaActive, endCall, isCallActive, viewMode]);
 
   // Register unified NON_BLOCKING control_nl_site dispatcher + bubble restore handler
@@ -187,6 +197,7 @@ export function CallEngineHost() {
         openGlobalSearch(query);
       },
       closeGlobalSearch: () => closeGlobalSearch(),
+      onAgentInitiatedPlayback: () => markAgentInitiatedPlayback(),
     });
 
     registerCallSiteControlBridge(

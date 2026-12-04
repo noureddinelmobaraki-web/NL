@@ -6,6 +6,7 @@
  */
 
 import type { PageId } from '../../context/navigationController';
+import type { AgentWorkspaceSnapshot, CompactScreenPreview } from './domObserver';
 
 export type NlAgentActionType =
   | 'navigate'
@@ -16,7 +17,10 @@ export type NlAgentActionType =
   | 'scroll'
   | 'click_control'
   | 'minimize_call'
-  | 'run_macro';
+  | 'run_macro'
+  | 'inspect_screen'
+  | 'click_element'
+  | 'fill_input';
 
 export type AgentScrollDirection = 'up' | 'down' | 'top' | 'bottom';
 
@@ -29,6 +33,9 @@ export interface ControlNlSiteArgs {
   amountPx?: number;
   submit?: boolean;
   macro?: string;
+  elementId?: string;
+  text?: string;
+  index?: number;
 }
 
 export interface AgentExecutionResult {
@@ -37,12 +44,15 @@ export interface AgentExecutionResult {
   resolvedTarget?: string;
   resolvedTab?: string;
   message: string;
+  snapshot?: AgentWorkspaceSnapshot;
+  screenPreview?: CompactScreenPreview;
   errorCode?:
     | 'INVALID_ACTION'
     | 'FORBIDDEN_TARGET'
     | 'UNKNOWN_TARGET'
     | 'INVALID_TAB'
     | 'CONTROL_NOT_FOUND'
+    | 'ELEMENT_NOT_FOUND'
     | 'INPUT_NOT_FOUND'
     | 'MACRO_NOT_FOUND'
     | 'EXECUTION_FAILED';
@@ -61,6 +71,7 @@ export interface AgentRuntimeContext {
   returnToWelcome: () => void;
   openGlobalSearch: (query?: string) => void;
   closeGlobalSearch: () => void;
+  onAgentInitiatedPlayback?: () => void;
 }
 
 export interface AgentMacroStep {
@@ -71,6 +82,9 @@ export interface AgentMacroStep {
   direction?: AgentScrollDirection;
   amountPx?: number;
   submit?: boolean;
+  elementId?: string;
+  text?: string;
+  index?: number;
   waitForSelector?: string;
   waitMs?: number;
 }

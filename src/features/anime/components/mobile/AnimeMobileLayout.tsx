@@ -105,6 +105,7 @@ export const AnimeMobileLayout: React.FC<AnimeMobileLayoutProps> = ({
               </h2>
               <button
                 type="button"
+                data-nl-action="anime.play-primary"
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectAnime(heroItem, 1);

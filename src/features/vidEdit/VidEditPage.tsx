@@ -507,6 +507,7 @@ export function VidEditPage({ onClose }: VidEditPageProps) {
 
           <button
             type="button"
+            data-nl-action="videdit.open-export"
             onClick={() => {
               setIsPlaying(false);
               setIsExportOpen(true);

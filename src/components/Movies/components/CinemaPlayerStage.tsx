@@ -465,6 +465,7 @@ export function CinemaPlayerStage({
               {activeGallerySource && (
                 <button
                   type="button"
+                  data-nl-action="cinema.play-primary"
                   onClick={() => {
                     setDetailServersOpen(true);
                     startGalleryWatchSession();
@@ -1433,6 +1434,7 @@ export function CinemaPlayerStage({
 
             <button
               type="button"
+              data-nl-action="cinema.play-primary"
               onClick={() => {
                 setDetailServersOpen(true);
                 startGalleryWatchSession();

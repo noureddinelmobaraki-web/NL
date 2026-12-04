@@ -150,7 +150,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'control_nl_site',
           description:
-            'Navigate NL pages, switch tabs, search inside global search or active page, scroll, minimize call, or run a multi-step macro.',
+            'Full hands-free NL workspace controller: navigate pages, switch tabs, inspect visible elements on the active screen (`inspect_screen`), click any visible card/button/tab (`click_element`), fill any text input (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), minimize call, or run a macro.',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -167,13 +167,16 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                   'click_control',
                   'minimize_call',
                   'run_macro',
+                  'inspect_screen',
+                  'click_element',
+                  'fill_input',
                 ],
                 description: 'Site UI action to perform immediately without disconnecting the voice call.',
               },
               target: {
                 type: 'STRING',
                 description:
-                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), or allowlisted control ID.',
+                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), or allowlisted control ID (cinema.play-primary, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove).',
               },
               tab: {
                 type: 'STRING',
@@ -181,7 +184,19 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               },
               query: {
                 type: 'STRING',
-                description: 'Text or search query for open_search, type_and_search, or run_macro.',
+                description: 'Text or search query for open_search, type_and_search, fill_input, or run_macro.',
+              },
+              elementId: {
+                type: 'STRING',
+                description: 'Exact visible element ID returned by inspect_screen or screenPreview (e.g. "el_1", "el_4") for click_element or fill_input.',
+              },
+              text: {
+                type: 'STRING',
+                description: 'Visible Arabic or English button/card label to match for click_element, or text value to enter for fill_input.',
+              },
+              index: {
+                type: 'NUMBER',
+                description: '1-based item/card index on screen (e.g. 1 for first movie/anime/song card) for click_element.',
               },
               direction: {
                 type: 'STRING',

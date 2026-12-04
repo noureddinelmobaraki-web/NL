@@ -248,6 +248,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
                       song={song}
                       isSelected={song.id === currentId}
                       isFav={favSet.has(song.id)}
+                      isFirst={vi.index === 0}
                       rowHeight={ROW_HEIGHT}
                       offsetTop={vi.offsetTop}
                       onPlay={() => handleRow(vi.index)}

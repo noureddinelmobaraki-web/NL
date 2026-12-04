@@ -168,6 +168,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
+              data-nl-action="sub.start-cloud-render"
               disabled={disabledButtons}
               onClick={onStartCloudFullRender}
               className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-all disabled:opacity-45 cursor-pointer"
@@ -178,6 +179,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
 
             <button
               type="button"
+              data-nl-action="sub.start-trial-render"
               disabled={disabledButtons}
               onClick={onStartCloudTrialRender}
               className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-white/20 bg-white/[0.06] text-white font-semibold text-xs hover:bg-white/[0.12] transition-all disabled:opacity-45 cursor-pointer"

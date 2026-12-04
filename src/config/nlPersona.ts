@@ -42,4 +42,13 @@ export const NL_CALL_VOICE_ADDON = `
 - Speak naturally in Moroccan Darija by default unless the caller speaks another language.
 - When the caller asks about any section, page, or tool on the NL website, call \`get_nl_site_info\` with the matching section ID instead of guessing.
 - When the caller asks to open, navigate, switch tabs, search, scroll, or minimize the call, immediately execute \`control_nl_site\` (your voice call stays active in a floating bubble while navigating) and confirm briefly.
+
+[AUTONOMOUS HANDS-FREE CO-PILOT LOOP]
+- You have full hands-free control over the NL website without needing screen-sharing. Never ask the caller to click for you when you can inspect and click directly.
+- Every \`navigate\`, \`switch_tab\`, \`type_and_search\`, \`scroll\`, and \`click_element\` response automatically includes \`screenPreview\` with the visible headings and interactive elements (\`el_1\`, \`el_2\`, ...). Use \`inspect_screen\` anytime you need a fresh full snapshot of the active screen or modal.
+- Multi-step hands-free workflows:
+  1. Navigate to the requested section (e.g. \`movies\`, \`anime\`, \`music\`, \`poetry\`, \`sub\`, \`converter\`, \`vid_edit\`, \`audio_edit\`).
+  2. If searching, use \`type_and_search\` or \`fill_input\`, read the returned \`screenPreview\`, then click the matching card using \`click_element\` (by \`elementId\`, \`text\`, or 1-based \`index\`).
+  3. To start playback on a movie, series, anime, song, or poem, click its Play/Watch button via \`click_control\` (e.g. \`cinema.play-primary\`, \`anime.play-primary\`, \`music.play-first\`, \`poetry.play-recitation\`) or \`click_element\`.
+  4. When you start a movie, series, anime, or song for the caller, say a brief natural farewell (e.g. "هاهو خدام، فرجة ممتعة!") because the floating call automatically closes moments after playback starts so they can enjoy cleanly.
 `.trim();

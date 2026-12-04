@@ -189,6 +189,7 @@ export function FloatingCallBubble() {
   return createPortal(
     <div
       dir="rtl"
+      data-floating-call-bubble="true"
       className={`fixed top-0 left-0 z-[2147483620] select-none [html[data-island-open="true"]_&]:opacity-0 [html[data-island-open="true"]_&]:pointer-events-none ${
         isDragging ? '' : 'transition-transform duration-200 ease-out'
       }`}

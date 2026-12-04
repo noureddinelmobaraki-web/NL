@@ -86,6 +86,7 @@ export const AnimeHeroShowcase: React.FC<AnimeHeroShowcaseProps> = ({
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
+            data-nl-action="anime.play-primary"
             onClick={() => onWatchAnime(current)}
             className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm flex items-center gap-2 transition-all cursor-pointer shadow-lg whitespace-nowrap shrink-0"
           >

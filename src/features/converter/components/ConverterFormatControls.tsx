@@ -208,6 +208,7 @@ export function ConverterFormatControls({
 
           <button
             type="button"
+            data-nl-action="converter.start"
             disabled={isConverting || categoryCounts[activeCategory] === 0}
             onClick={onStartBatchConvert}
             className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"

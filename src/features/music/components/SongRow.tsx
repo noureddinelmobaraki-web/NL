@@ -19,13 +19,14 @@ interface SongRowProps {
   formatTime: (sec?: number) => string;
   selectable?: boolean;
   selected?: boolean;
+  isFirst?: boolean;
   onToggleSelect?: (id: string) => void;
 }
 
 export function SongRow({ 
   song, isSelected, isFav, rowHeight, offsetTop, 
   onPlay, onToggleFav, formatTime,
-  selectable = false, selected = false, onToggleSelect,
+  selectable = false, selected = false, isFirst = false, onToggleSelect,
 }: SongRowProps) {
   const [dl, setDl] = useState<'idle' | 'start' | 'done' | 'error'>('idle');
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'shared' | 'error'>('idle');
@@ -77,6 +78,7 @@ export function SongRow({
         <SmartLink
           href={buildNlUrl({ page: 'music', itemId: song.id })}
           aria-label={`Play ${song.title} by ${song.artist}`}
+          data-nl-action={isFirst ? 'music.play-first' : undefined}
           onNavigate={handleActivate}
           onFocus={() => prefetchAudio(song.src)}
           className="flex-grow overflow-hidden px-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#FF7A1A] rounded-lg block no-underline"

@@ -10,4 +10,5 @@ export * from './globalSearchBus';
 export * from './inputEngine';
 export * from './macroRegistry';
 export * from './dispatcher';
+export * from './domObserver';
 export * from './useAgentTabListener';

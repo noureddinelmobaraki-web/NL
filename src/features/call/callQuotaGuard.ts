@@ -19,6 +19,67 @@ import {
 
 export const SILENCE_WARNING_AFTER_MS = 100_000;
 export const SILENCE_TIMEOUT_MS = 120_000;
+export const AGENT_PLAYBACK_GRACE_MS = 2_500;
+
+let agentPlaybackGraceUntilMs = 0;
+let pendingGraceTimerId: number | null = null;
+
+/**
+ * Records that the hands-free voice agent just clicked a Play/Watch control,
+ * granting a 2.5s grace window so the agent can finish its brief farewell
+ * before the floating call auto-closes on media playback.
+ */
+export function markAgentInitiatedPlayback(now = Date.now()): void {
+  agentPlaybackGraceUntilMs = Math.max(agentPlaybackGraceUntilMs, now + AGENT_PLAYBACK_GRACE_MS);
+}
+
+export function getAgentPlaybackGraceRemainingMs(now = Date.now()): number {
+  return Math.max(0, agentPlaybackGraceUntilMs - now);
+}
+
+export function resetAgentPlaybackGrace(): void {
+  agentPlaybackGraceUntilMs = 0;
+  if (pendingGraceTimerId !== null && typeof window !== 'undefined') {
+    window.clearTimeout(pendingGraceTimerId);
+    pendingGraceTimerId = null;
+  }
+}
+
+export function scheduleGracefulMediaPlaybackEnd(
+  endFn: () => void | Promise<void>,
+  now = Date.now(),
+): () => void {
+  const remaining = getAgentPlaybackGraceRemainingMs(now);
+  if (remaining <= 0) {
+    void endFn();
+    return () => {};
+  }
+
+  if (typeof window === 'undefined') {
+    void endFn();
+    return () => {};
+  }
+
+  if (pendingGraceTimerId !== null) {
+    window.clearTimeout(pendingGraceTimerId);
+  }
+
+  const timerId = window.setTimeout(() => {
+    if (pendingGraceTimerId === timerId) {
+      pendingGraceTimerId = null;
+    }
+    agentPlaybackGraceUntilMs = 0;
+    void endFn();
+  }, remaining);
+  pendingGraceTimerId = timerId;
+
+  return () => {
+    if (pendingGraceTimerId === timerId) {
+      window.clearTimeout(timerId);
+      pendingGraceTimerId = null;
+    }
+  };
+}
 
 export function evaluateSilenceTimeout(
   lastActivityAt: number,
@@ -46,6 +107,15 @@ export function shouldTerminateOnAudioSource(
 }
 
 export function startCallQuotaGuard(): () => void {
+  const triggerGracefulMediaEnd = () => {
+    scheduleGracefulMediaPlaybackEnd(() => {
+      const store = useCallSessionStore.getState();
+      if (store.viewMode === 'floating' && isCallPhaseActive(store.phase)) {
+        void store.endCall('media_playback');
+      }
+    });
+  };
+
   const checkSilence = () => {
     const store = useCallSessionStore.getState();
     if (!isCallPhaseActive(store.phase)) {
@@ -82,7 +152,7 @@ export function startCallQuotaGuard(): () => void {
     const source = audioManager.getCurrentActive();
     const store = useCallSessionStore.getState();
     if (shouldTerminateOnAudioSource(source, store.viewMode, isCallPhaseActive(store.phase))) {
-      void store.endCall('media_playback');
+      triggerGracefulMediaEnd();
     }
   });
 
@@ -93,7 +163,7 @@ export function startCallQuotaGuard(): () => void {
     if (!started) return;
     const store = useCallSessionStore.getState();
     if (store.viewMode === 'floating' && isCallPhaseActive(store.phase)) {
-      void store.endCall('media_playback');
+      triggerGracefulMediaEnd();
     }
   });
 
@@ -103,7 +173,7 @@ export function startCallQuotaGuard(): () => void {
     if (target.closest('[data-nl-call-media="true"]')) return;
     const store = useCallSessionStore.getState();
     if (store.viewMode === 'floating' && isCallPhaseActive(store.phase)) {
-      void store.endCall('media_playback');
+      triggerGracefulMediaEnd();
     }
   };
   document.addEventListener('play', onMediaPlayCapture, true);
@@ -114,5 +184,6 @@ export function startCallQuotaGuard(): () => void {
     unsubAudio();
     unsubMusic();
     document.removeEventListener('play', onMediaPlayCapture, true);
+    resetAgentPlaybackGrace();
   };
 }
