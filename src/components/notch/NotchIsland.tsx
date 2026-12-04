@@ -822,10 +822,11 @@ function NotchIslandInner() {
                       const vm = getNotchVisualMeta(dest.id);
                       const isActive = dest.isActive || dest.id === pageKey;
                       return (
-                        <button
+                        <a
                           key={dest.id}
-                          type="button"
+                          href={dest.href ?? '#'}
                           role="menuitem"
+                          aria-label={dest.ariaLabel ?? dest.label}
                           className={`di-tile${isActive ? ' is-active' : ''}`}
                           style={
                             {
@@ -834,8 +835,10 @@ function NotchIslandInner() {
                               '--tile-g2': vm.g2,
                             } as CSSProperties
                           }
-                          title={dest.title}
+                          title={dest.title ?? dest.label}
                           onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                            e.preventDefault();
                             e.stopPropagation();
                             dest.onClick();
                           }}
@@ -844,7 +847,7 @@ function NotchIslandInner() {
                             <AnimatedIcon name={vm.animatedIcon} size={22} variant="hud" />
                           </span>
                           <span className="di-tile__lbl">{dest.label}</span>
-                        </button>
+                        </a>
                       );
                     })}
                   </div>
