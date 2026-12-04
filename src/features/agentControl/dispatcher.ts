@@ -26,13 +26,17 @@ import {
   findInputElementForAgent,
   highlightAndClickElement,
   isLikelyPlaybackTrigger,
+  normalizeSearchText,
   readCompactScreenPreview,
   readVisibleWorkspaceSnapshot,
 } from './domObserver';
 import {
   AGENT_SWITCH_TAB_EVENT,
+  CINEMA_AGENT_COMMAND_EVENT,
   type AgentExecutionResult,
   type AgentRuntimeContext,
+  type CinemaAgentCommandDetail,
+  type CinemaAgentCommandType,
   type ControlNlSiteArgs,
   type DispatchAgentEventDetail,
 } from './types';
@@ -50,6 +54,7 @@ const VALID_ACTIONS = new Set<string>([
   'inspect_screen',
   'click_element',
   'fill_input',
+  'cinema_play',
 ]);
 
 const SCREEN_PREVIEW_SETTLE_MS = 180;
@@ -64,6 +69,54 @@ async function captureSettledScreenPreview() {
 function dispatchTabEvent(detail: DispatchAgentEventDetail): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent<DispatchAgentEventDetail>(AGENT_SWITCH_TAB_EVENT, { detail }));
+}
+
+function dispatchCinemaCommand(detail: CinemaAgentCommandDetail): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<CinemaAgentCommandDetail>(CINEMA_AGENT_COMMAND_EVENT, { detail }),
+  );
+}
+
+function resolveCinemaCommand(rawTarget?: string): CinemaAgentCommandType {
+  const norm = (rawTarget || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (norm === 'open_movie' || norm === 'open' || norm === 'select_movie') return 'open_movie';
+  if (norm === 'play_trailer' || norm === 'trailer' || norm === 'watch_trailer') return 'play_trailer';
+  if (norm === 'select_server' || norm === 'server' || norm === 'switch_server') return 'select_server';
+  if (norm === 'close_detail' || norm === 'close' || norm === 'back') return 'close_detail';
+  return 'play_movie';
+}
+
+function clickMatchingMovieCardInDom(query: string): string | null {
+  if (typeof document === 'undefined' || !query.trim()) return null;
+  const queryNorm = normalizeSearchText(query);
+  if (!queryNorm) return null;
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-nl-card="movie"]'));
+  let bestCard: HTMLElement | null = null;
+  let bestTitle = '';
+  let bestScore = -1;
+
+  for (const card of cards) {
+    const title = (card.getAttribute('data-nl-title') || card.textContent || '').trim();
+    const titleNorm = normalizeSearchText(title);
+    if (!titleNorm) continue;
+    let score = 0;
+    if (titleNorm === queryNorm) score = 300;
+    else if (titleNorm.startsWith(queryNorm)) score = 200;
+    else if (titleNorm.includes(queryNorm)) score = 120;
+    else if (queryNorm.includes(titleNorm) && titleNorm.length >= 3) score = 80;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCard = card;
+      bestTitle = title;
+    }
+  }
+
+  if (bestCard) {
+    highlightAndClickElement(bestCard);
+    return bestTitle || query;
+  }
+  return null;
 }
 
 function escapeAttrValue(val: string): string {
@@ -442,9 +495,10 @@ export class AgentActionDispatcher {
       }
 
       case 'click_element': {
+        const textQuery = rawArgs.text ?? rawArgs.query ?? rawArgs.target;
         const result = findAndClickElement({
           elementId: rawArgs.elementId,
-          text: rawArgs.text ?? rawArgs.query ?? rawArgs.target,
+          text: textQuery,
           index: rawArgs.index,
         });
 
@@ -458,12 +512,34 @@ export class AgentActionDispatcher {
         }
 
         if (!result.ok) {
+          if (this.runtime.getCurrentPage() === 'cinema' && textQuery && textQuery.trim()) {
+            dispatchCinemaCommand({ command: 'open_movie', query: textQuery.trim() });
+            const screenPreview = await captureSettledScreenPreview();
+            return {
+              ok: true,
+              action,
+              resolvedTarget: textQuery.trim(),
+              message: `Dispatched Cinema open_movie for "${textQuery.trim()}".`,
+              screenPreview,
+            };
+          }
           return {
             ok: false,
             action,
             message: result.reason || 'Matching element was not found on screen.',
             errorCode: 'ELEMENT_NOT_FOUND',
           };
+        }
+
+        if (
+          this.runtime.getCurrentPage() === 'cinema' &&
+          result.element?.getAttribute('data-nl-card') === 'movie'
+        ) {
+          const cardTitle =
+            result.element.getAttribute('data-nl-title') || result.matchedLabel || textQuery;
+          if (cardTitle && cardTitle.trim()) {
+            dispatchCinemaCommand({ command: 'open_movie', query: cardTitle.trim() });
+          }
         }
 
         if (result.likelyPlayback) {
@@ -478,6 +554,59 @@ export class AgentActionDispatcher {
           message: result.matchedLabel
             ? `Clicked "${result.matchedLabel}".`
             : 'Clicked target element.',
+          screenPreview,
+        };
+      }
+
+      case 'cinema_play': {
+        const command = resolveCinemaCommand(rawArgs.target);
+        const query = (rawArgs.query ?? rawArgs.text ?? '').trim() || undefined;
+        const serverNumber =
+          typeof rawArgs.serverNumber === 'number' && Number.isFinite(rawArgs.serverNumber)
+            ? Math.max(1, Math.round(rawArgs.serverNumber))
+            : command === 'play_movie'
+              ? 7
+              : undefined;
+
+        if (command !== 'close_detail' && this.runtime.getCurrentPage() !== 'cinema') {
+          this.ensureCallFloatsBeforeLeavingCallPage('cinema');
+          this.runtime.navigateTo('cinema', 'movies');
+          if (typeof window !== 'undefined') {
+            await new Promise((r) => window.setTimeout(r, 120));
+          }
+        }
+
+        let clickedCardTitle: string | null = null;
+        if ((command === 'open_movie' || command === 'play_movie' || command === 'play_trailer') && query) {
+          clickedCardTitle = clickMatchingMovieCardInDom(query);
+        }
+
+        dispatchCinemaCommand({
+          command,
+          ...(query ? { query } : {}),
+          ...(serverNumber !== undefined ? { serverNumber } : {}),
+        });
+
+        // Stay on call for trailers, detail modals, and navigation; only auto-end for full movie playback
+        if (command === 'play_movie') {
+          this.runtime.onAgentInitiatedPlayback?.();
+        }
+
+        const screenPreview = await captureSettledScreenPreview();
+        return {
+          ok: true,
+          action,
+          resolvedTarget: clickedCardTitle || query || command,
+          message:
+            command === 'play_movie'
+              ? `Started Cinema playback${query ? ` for "${query}"` : ''} on Server #${serverNumber ?? 7}.`
+              : command === 'play_trailer'
+                ? `Opened Official Trailer${query ? ` for "${query}"` : ''}.`
+                : command === 'select_server'
+                  ? `Switched Cinema server to #${serverNumber ?? 7}.`
+                  : command === 'close_detail'
+                    ? 'Closed Cinema detail modal.'
+                    : `Opened Cinema title${query ? ` "${query}"` : ''}.`,
           screenPreview,
         };
       }

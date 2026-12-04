@@ -208,9 +208,19 @@ export function CallPage({ onClose }: CallPageProps) {
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 w-full h-dvh bg-[#2c281b] text-[#f4f1e8] overflow-hidden select-none flex flex-col items-center justify-center"
+      className="fixed inset-0 isolate w-full h-dvh bg-[#2c281b] text-[#f4f1e8] overflow-hidden select-none flex flex-col items-center justify-center"
+      style={{
+        backgroundImage: `url("${bgUrls.webp}"), url("${bgUrls.jpg}")`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
     >
-      <picture aria-hidden="true" className="fixed inset-0 w-full h-full z-0 pointer-events-none select-none">
+      <picture
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full z-0 pointer-events-none select-none"
+        style={{ transform: 'translate3d(0, 0, 0)' }}
+      >
         <source srcSet={bgUrls.avif} type="image/avif" />
         <source srcSet={bgUrls.webp} type="image/webp" />
         <img

@@ -115,9 +115,12 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
     expect(tools).toContainEqual({ googleSearch: {} });
     const fnTool = tools.find((t) => 'functionDeclarations' in t);
     expect(fnTool).toBeDefined();
-    const fnDecl = (fnTool!.functionDeclarations as Array<Record<string, unknown>>)[0];
-    expect(fnDecl.name).toBe('get_nl_site_info');
-    expect(fnDecl.behavior).toBe('NON_BLOCKING');
+    const fnDecls = fnTool!.functionDeclarations as Array<Record<string, unknown>>;
+    const byName = Object.fromEntries(fnDecls.map((d) => [String(d.name), d]));
+    expect(byName.get_nl_site_info?.behavior).toBe('NON_BLOCKING');
+    expect(byName.control_nl_site?.behavior).toBe('NON_BLOCKING');
+    expect(byName.present_nl_content?.behavior).toBe('NON_BLOCKING');
+    expect(byName.play_sound_effect?.behavior).toBeUndefined();
     expect(setup.sessionResumption).toEqual({});
     expect(setup.inputAudioTranscription).toEqual({});
     expect(setup.outputAudioTranscription).toEqual({});
@@ -170,7 +173,9 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
   });
 
   it('migrates legacy v1 Call settings to v2 while preserving voice/captions and forcing googleSearch OFF', async () => {
-    const { CALL_SETTINGS_STORAGE_KEY, loadSavedCallSettings } = await import('../CallPage');
+    const { CALL_SETTINGS_STORAGE_KEY, loadSavedCallSettings } = await import(
+      '../callSettingsStorage'
+    );
     expect(CALL_SETTINGS_STORAGE_KEY).toBe('nl_call_studio_settings_v2');
 
     window.localStorage.clear();
@@ -579,6 +584,11 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     expect(NL_PERSONA_CORE).toContain('report their account and behavior to the Admin');
     // Must not hardcode specific city names in location rule
     expect(NL_PERSONA_CORE).not.toMatch(/\b(Casablanca|Rabat|Marrakech|Fes|Tangier|Agadir)\b/i);
+
+    const { NL_CALL_VOICE_ADDON } = await import('../../../config/nlPersona');
+    expect(NL_CALL_VOICE_ADDON).toContain('لا تذكر أبدًا كلمة «الفقاعة»');
+    expect(NL_CALL_VOICE_ADDON).not.toContain('الفقاعة المتحوّلة');
+    expect(NL_CALL_VOICE_ADDON).not.toContain('وسط الفقاعة');
   });
 
   it('routes site queries in < 1 ms while injecting 0 tokens on casual greetings', async () => {

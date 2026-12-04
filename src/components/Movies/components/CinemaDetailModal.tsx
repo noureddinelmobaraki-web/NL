@@ -282,6 +282,7 @@ export function CinemaDetailModal({
                         {(activeImdbId || detailedItem.trailerKey) && !detailServersOpen && (
                           <button
                             type="button"
+                            data-nl-action="cinema.watch-trailer"
                             onClick={() => {
                               if (showHeroTrailer) {
                                 setShowHeroTrailer(false);
@@ -688,6 +689,8 @@ export function CinemaDetailModal({
                           <button
                             key={sim.id}
                             type="button"
+                            data-nl-card="movie"
+                            data-nl-title={sim.title}
                             onClick={() => {
                               setShowHeroTrailer(false);
                               setSelectedItemId(sim.id, sim.mediaType);

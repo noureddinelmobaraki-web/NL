@@ -698,7 +698,7 @@ export async function resolveCallMediaContent(
         ok: true,
         mediaType: 'close',
         payload: null,
-        message: 'تم إغلاق العرض والعودة للكرة الصوتية.',
+        message: 'تم إغلاق العرض والعودة إلى واجهة المكالمة.',
       };
     case 'my_song':
       return resolvePersonalSong(args.query, args.random, args.fullListenAndEndCall);

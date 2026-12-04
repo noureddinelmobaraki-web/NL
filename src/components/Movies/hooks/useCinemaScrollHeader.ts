@@ -98,7 +98,7 @@ export function useCinemaScrollHeader({
   }, []);
 
   useEffect(() => {
-    setMovieActive(Boolean(detailedItem));
+    setMovieActive(Boolean(detailedItem && isWatchingInGallery));
     registerMovieBack(() => {
       persistCurrentProgress();
       setDetailedItem(null);
@@ -106,6 +106,7 @@ export function useCinemaScrollHeader({
     });
   }, [
     detailedItem,
+    isWatchingInGallery,
     setMovieActive,
     registerMovieBack,
     persistCurrentProgress,

@@ -45,7 +45,7 @@ export function LiquidGlassOrb({
   phase,
   getMeterSnapshot,
   onActivate,
-  ariaLabel = 'التفاعل مع الفقاعة الصوتية',
+  ariaLabel = 'التفاعل مع المساعد الصوتي',
   activeMedia = null,
   onCloseMedia,
   onEndCallForFullListen,

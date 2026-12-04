@@ -20,15 +20,32 @@ export type NlAgentActionType =
   | 'run_macro'
   | 'inspect_screen'
   | 'click_element'
-  | 'fill_input';
+  | 'fill_input'
+  | 'cinema_play';
 
 export type AgentScrollDirection = 'up' | 'down' | 'top' | 'bottom';
+
+export type CinemaAgentCommandType =
+  | 'open_movie'
+  | 'play_movie'
+  | 'play_trailer'
+  | 'select_server'
+  | 'close_detail';
+
+export interface CinemaAgentCommandDetail {
+  command: CinemaAgentCommandType;
+  query?: string;
+  serverNumber?: number;
+}
+
+export const CINEMA_AGENT_COMMAND_EVENT = 'nl:cinema-agent-command';
 
 export interface ControlNlSiteArgs {
   action: NlAgentActionType;
   target?: string;
   tab?: string;
   query?: string;
+  serverNumber?: number;
   direction?: AgentScrollDirection;
   amountPx?: number;
   submit?: boolean;
@@ -79,6 +96,7 @@ export interface AgentMacroStep {
   target?: string;
   tab?: string;
   query?: string;
+  serverNumber?: number;
   direction?: AgentScrollDirection;
   amountPx?: number;
   submit?: boolean;

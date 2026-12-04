@@ -24,6 +24,7 @@ import {
   CALL_SFX_STANDARD_COOLDOWN_MS,
   playCallSfx,
   resetCallSfxSession,
+  stopActiveSfx,
 } from '../sfxPlayer';
 
 describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', () => {
@@ -62,6 +63,8 @@ describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', 
       expect(fs.existsSync(path.resolve(publicDir, rel))).toBe(true);
       expect(entry.maxPlaySec).toBeGreaterThan(0);
       expect(entry.maxPlaySec).toBeLessThanOrEqual(entry.durationSec);
+      expect(typeof entry.alreadyExpressed).toBe('string');
+      expect(entry.alreadyExpressed.trim().length).toBeGreaterThan(10);
     }
   });
 
@@ -72,9 +75,14 @@ describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', 
     const bad = await playCallSfx('nonexistent_sfx', { now: t0, dryRun: true });
     expect(bad).toEqual({ ok: false, id: undefined, skippedReason: 'unknown_id' });
 
-    // Turn 1 opening_greeting allowed immediately
+    // Turn 1 opening_greeting allowed immediately and returns alreadyExpressed + durationSec
     const greet = await playCallSfx('opening_greeting', { now: t0, dryRun: true });
-    expect(greet).toEqual({ ok: true, id: 'opening_greeting' });
+    expect(greet).toMatchObject({
+      ok: true,
+      id: 'opening_greeting',
+      durationSec: 3.0,
+    });
+    expect(greet.alreadyExpressed).toContain('Salam Alaykum');
 
     // Consecutive duplicate strictly blocked even well after cooldown
     const dup = await playCallSfx('opening_greeting', { now: t0 + 60_000, dryRun: true });
@@ -99,7 +107,8 @@ describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', 
       now: t0 + CALL_SFX_LIGHT_COOLDOWN_MS,
       dryRun: true,
     });
-    expect(okLight).toEqual({ ok: true, id: 'anime_ahh' });
+    expect(okLight).toMatchObject({ ok: true, id: 'anime_ahh', durationSec: 0.9 });
+    expect(okLight.alreadyExpressed).toBeTruthy();
 
     // Standard SFX blocked before 22s, allowed at >= 22s
     const t1 = t0 + CALL_SFX_LIGHT_COOLDOWN_MS;
@@ -117,9 +126,10 @@ describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', 
       now: t1 + CALL_SFX_STANDARD_COOLDOWN_MS,
       dryRun: true,
     });
-    expect(okStd).toEqual({ ok: true, id: 'liar_catch' });
+    expect(okStd).toMatchObject({ ok: true, id: 'liar_catch', durationSec: 6.1 });
+    expect(okStd.alreadyExpressed).toBeTruthy();
 
-    // Active audio or video orb media blocks SFX cleanly
+    // Active audio or video media blocks SFX cleanly
     const t2 = t1 + CALL_SFX_STANDARD_COOLDOWN_MS + 30_000;
     useCallSessionStore.setState({
       activeMedia: {
@@ -158,12 +168,115 @@ describe('22 Contextual Sound Effects: Relocation, Catalog & Anti-Spam Guards', 
       },
     });
     const allowedOverPoetry = await playCallSfx('cat_meow', { now: t2, dryRun: true });
-    expect(allowedOverPoetry).toEqual({ ok: true, id: 'cat_meow' });
+    expect(allowedOverPoetry).toMatchObject({ ok: true, id: 'cat_meow', durationSec: 1.9 });
+    expect(allowedOverPoetry.alreadyExpressed).toBeTruthy();
+  });
+
+  it('awaits playback completion and resolves immediately if interrupted by stopActiveSfx()', async () => {
+    const origAudioCtx = globalThis.AudioContext;
+    const origAudio = globalThis.Audio;
+
+    let audioInstance: {
+      onended: (() => void) | null;
+      onerror: (() => void) | null;
+      volume: number;
+      currentTime: number;
+      preload: string;
+      setAttribute: () => void;
+      removeAttribute: () => void;
+      pause: () => void;
+      play: () => Promise<void>;
+    } | null = null;
+
+    class MockHtmlAudio {
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      volume = 1;
+      currentTime = 0;
+      preload = 'auto';
+      setAttribute() {}
+      removeAttribute() {}
+      pause() {}
+      play() {
+        return Promise.resolve();
+      }
+      constructor() {
+        audioInstance = this;
+      }
+    }
+
+    try {
+      // Force HTMLAudio fallback path cleanly in jsdom
+      (globalThis as unknown as { AudioContext?: unknown }).AudioContext = undefined;
+      globalThis.Audio = MockHtmlAudio as unknown as typeof Audio;
+
+      let resolved = false;
+      const playPromise = playCallSfx('opening_greeting', { now: 2_000_000 }).then((r) => {
+        resolved = true;
+        return r;
+      });
+
+      await new Promise((r) => setTimeout(r, 15));
+      expect(audioInstance).not.toBeNull();
+      // Must NOT resolve before audio finishes or is interrupted
+      expect(resolved).toBe(false);
+
+      // Interrupt via stopActiveSfx() -> resolves immediately without hanging
+      stopActiveSfx();
+      const res = await playPromise;
+      expect(resolved).toBe(true);
+      expect(res.ok).toBe(true);
+      expect(res.id).toBe('opening_greeting');
+      expect(res.alreadyExpressed).toContain('Salam Alaykum');
+    } finally {
+      globalThis.AudioContext = origAudioCtx;
+      globalThis.Audio = origAudio;
+    }
+  });
+
+  it('resolves via safety timeout if HTMLAudio.play() stalls indefinitely so Live never hangs', async () => {
+    const origAudioCtx = globalThis.AudioContext;
+    const origAudio = globalThis.Audio;
+
+    class HangingMockHtmlAudio {
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      volume = 1;
+      currentTime = 0;
+      preload = 'auto';
+      setAttribute() {}
+      removeAttribute() {}
+      pause() {}
+      play() {
+        return new Promise<void>(() => {
+          // Intentionally never resolves (simulates stalled mobile autoplay/buffering)
+        });
+      }
+    }
+
+    vi.useFakeTimers();
+    try {
+      (globalThis as unknown as { AudioContext?: unknown }).AudioContext = undefined;
+      globalThis.Audio = HangingMockHtmlAudio as unknown as typeof Audio;
+
+      const playPromise = playCallSfx('anime_ahh', { now: 3_000_000 });
+      // anime_ahh maxPlaySec is 0.9s + 1.5s safety buffer = 2.4s
+      await vi.advanceTimersByTimeAsync(2_500);
+
+      const res = await playPromise;
+      expect(res.ok).toBe(false);
+      expect(res.id).toBe('anime_ahh');
+      expect(res.skippedReason).toBe('playback_failed');
+    } finally {
+      vi.useRealTimers();
+      globalThis.AudioContext = origAudioCtx;
+      globalThis.Audio = origAudio;
+    }
   });
 });
 
-describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory Sync', () => {
-  it('declares control_nl_site, present_nl_content, and play_sound_effect as NON_BLOCKING with exact schemas', () => {
+describe('Gemini Live Tool Declarations, Blocking Synchronous SFX & Pro Persona Sync', () => {
+  it('declares control_nl_site and present_nl_content as NON_BLOCKING while play_sound_effect is synchronous (blocking)', () => {
     const { setup } = buildLiveSetupPayload({
       model: 'gemini-3.8-live',
       thinkingLevel: 'MEDIUM',
@@ -179,7 +292,8 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
     expect(byName.get_nl_site_info?.behavior).toBe('NON_BLOCKING');
     expect(byName.control_nl_site?.behavior).toBe('NON_BLOCKING');
     expect(byName.present_nl_content?.behavior).toBe('NON_BLOCKING');
-    expect(byName.play_sound_effect?.behavior).toBe('NON_BLOCKING');
+    // play_sound_effect MUST be blocking (no NON_BLOCKING) for zero-overlap synchronous audio
+    expect(byName.play_sound_effect?.behavior).toBeUndefined();
 
     const mediaParams = byName.present_nl_content?.parameters as {
       properties: { mediaType: { enum: string[] } };
@@ -204,16 +318,20 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
     expect(sfxParams.required).toEqual(['id']);
   });
 
-  it('documents Morphing Orb Media Rules (excluding movies) and all 22 SFX IDs in NL_CALL_VOICE_ADDON', () => {
+  it('documents Pro Presentation Rules (strict ban on bubble mentions), Cinema Server 7 workflow, and all 22 SFX IDs in NL_CALL_VOICE_ADDON', () => {
     expect(NL_CALL_VOICE_ADDON).toContain('present_nl_content');
     expect(NL_CALL_VOICE_ADDON).toContain('play_sound_effect');
     expect(NL_CALL_VOICE_ADDON).toContain('cinema');
+    expect(NL_CALL_VOICE_ADDON).toContain('أسلوب التقديم الاحترافي');
+    expect(NL_CALL_VOICE_ADDON).toContain('لا تذكر أبدًا كلمة «الفقاعة»');
+    expect(NL_CALL_VOICE_ADDON).not.toContain('الفقاعة المتحوّلة');
+    expect(NL_CALL_VOICE_ADDON).not.toContain('وسط الفقاعة');
     for (const id of CALL_SFX_IDS) {
       expect(NL_CALL_VOICE_ADDON).toContain(id);
     }
   });
 
-  it('dispatches play_sound_effect with SILENT scheduling and present_nl_content with WHEN_IDLE scheduling', async () => {
+  it('dispatches play_sound_effect as a blocking toolResponse (no SILENT scheduling) and present_nl_content with WHEN_IDLE', async () => {
     const sentFrames: Array<Record<string, unknown>> = [];
 
     class MockLiveWs {
@@ -318,7 +436,13 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
           showCaptions: false,
         },
         {
-          onPlaySfxCall: async (args) => ({ ok: true, id: args.id }),
+          onPlaySfxCall: async (args) => ({
+            ok: true,
+            id: args.id,
+            played: args.id,
+            durationSec: 0.9,
+            alreadyExpressed: 'Already voiced the "Ahhh!" realization.',
+          }),
           onPresentMediaCall: async () => ({
             ok: true,
             presented: 'poem',
@@ -328,7 +452,7 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
       );
 
       await client.start();
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 25));
 
       const toolRespFrame = sentFrames.find((f) => 'toolResponse' in f);
       expect(toolRespFrame).toBeDefined();
@@ -337,7 +461,7 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
           functionResponses: Array<{
             id: string;
             name: string;
-            response: { scheduling: string; result: Record<string, unknown> };
+            response: { scheduling?: string; result: Record<string, unknown> };
           }>;
         }
       ).functionResponses;
@@ -345,8 +469,11 @@ describe('Gemini Live Tool Declarations, SILENT SFX Scheduling & Persona Memory 
       const sfxResp = responses.find((r) => r.id === 'fc_sfx');
       const mediaResp = responses.find((r) => r.id === 'fc_media');
 
-      expect(sfxResp?.response.scheduling).toBe('SILENT');
+      expect(sfxResp?.response.scheduling).toBeUndefined();
       expect(sfxResp?.response.result.ok).toBe(true);
+      expect(sfxResp?.response.result.played).toBe('anime_ahh');
+      expect(sfxResp?.response.result.alreadyExpressed).toContain('Ahhh!');
+      expect(String(sfxResp?.response.result.instruction || '')).toContain('NEVER repeat');
       expect(mediaResp?.response.scheduling).toBe('WHEN_IDLE');
       expect(mediaResp?.response.result.presented).toBe('poem');
 

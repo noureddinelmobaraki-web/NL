@@ -1083,20 +1083,53 @@ export class GeminiLiveCallClient {
         }
         if (fc?.name === 'play_sound_effect') {
           try {
-            const result = this.callbacks.onPlaySfxCall
+            // Wait 120ms for any in-flight syllable to settle, then flush residual buffered audio for clean zero-overlap SFX
+            if (this.activeOutputSources.size > 0 && typeof window !== 'undefined') {
+              await new Promise((resolve) => window.setTimeout(resolve, 120));
+            }
+            if (this.intentionalClose) return null;
+            this.flushOutputAudio();
+
+            const rawResult = this.callbacks.onPlaySfxCall
               ? await this.callbacks.onPlaySfxCall(fc.args ?? {})
               : { ok: false, skippedReason: 'sfx_bridge_unavailable' };
-            const summary =
-              result && typeof result === 'object'
-                ? JSON.stringify(result)
-                : String(result ?? '');
-            this.callbacks.onToolLogged?.('play_sound_effect', fc.args ?? {}, summary);
+            if (this.intentionalClose) return null;
+
+            const rec =
+              rawResult && typeof rawResult === 'object'
+                ? (rawResult as Record<string, unknown>)
+                : {};
+            const ok = rec.ok === true;
+            const resultPayload = ok
+              ? {
+                  ok: true,
+                  played: rec.played ?? rec.id ?? fc.args?.id ?? null,
+                  ...(typeof rec.durationSec === 'number' ? { durationSec: rec.durationSec } : {}),
+                  ...(typeof rec.alreadyExpressed === 'string'
+                    ? { alreadyExpressed: rec.alreadyExpressed }
+                    : {}),
+                  instruction:
+                    'The sound effect has finished playing cleanly while you were silent. Continue speaking naturally now and NEVER repeat what the sound effect already said.',
+                }
+              : {
+                  ok: false,
+                  played: null,
+                  skippedReason: rec.skippedReason ?? 'skipped',
+                  instruction:
+                    'The sound effect was skipped. Continue speaking naturally without mentioning any sound effect.',
+                };
+
+            this.callbacks.onToolLogged?.(
+              'play_sound_effect',
+              fc.args ?? {},
+              JSON.stringify(resultPayload),
+            );
+            // Synchronous blocking toolResponse (NO scheduling: 'SILENT') so Gemini Live resumes cleanly right after SFX ends
             return {
               id: fc.id,
               name: fc.name,
               response: {
-                result,
-                scheduling: 'SILENT' as const,
+                result: resultPayload,
               },
             };
           } catch (err) {
@@ -1106,9 +1139,11 @@ export class GeminiLiveCallClient {
               response: {
                 result: {
                   ok: false,
+                  played: null,
                   skippedReason: err instanceof Error ? err.message : 'sfx_failed',
+                  instruction:
+                    'The sound effect failed to play. Continue speaking naturally without mentioning it.',
                 },
-                scheduling: 'SILENT' as const,
               },
             };
           }
@@ -1275,6 +1310,7 @@ export class GeminiLiveCallClient {
 
     this.stopVideoCaptureLoop();
     this.flushOutputAudio();
+    stopActiveSfx();
 
     if (this.ws) {
       try {

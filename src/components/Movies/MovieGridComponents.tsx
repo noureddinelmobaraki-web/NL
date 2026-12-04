@@ -135,6 +135,9 @@ export const MoviePosterCard = React.memo(
     return (
       <div
         ref={cardRef}
+        data-nl-card="movie"
+        data-nl-title={item.title}
+        onClick={() => setSelectedItemId(item.id, item.mediaType)}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         className={`group nl-poster relative w-[116px] sm:w-[154px] md:w-[176px] aspect-[2/3] overflow-hidden cursor-pointer select-none flex-shrink-0 snap-start ${
@@ -144,6 +147,7 @@ export const MoviePosterCard = React.memo(
         <SmartLink
           href={detailHref}
           aria-label={item.title}
+          onClick={(e) => e.stopPropagation()}
           onNavigate={() => setSelectedItemId(item.id, item.mediaType)}
           className="absolute inset-0 z-[15] rounded-[inherit]"
         />

@@ -33,6 +33,7 @@ export const ORB_FRAGMENT_SHADER = `
   uniform float uSpeaking;
   uniform float uConnecting;
   uniform float uReducedMotion;
+  uniform float uTransient;   // Smoothed asymmetric audio onset envelope (0..1)
   uniform float uMorph;       // 0 = NL mercury, 1 = active reactive mercury orb
   uniform float uBirth;       // 0..1 opening birth expansion
 
@@ -143,18 +144,314 @@ export const ORB_FRAGMENT_SHADER = `
     return mix(dBox, dNote, easeN);
   }
 
-  vec2 screenToBgCoverUv(vec2 screenUv) {
+  // =========================================================================
+  // EXACT OBJECT-FIT: COVER UV MAPPING & IMAGE-SPACE ANCHORING
+  // Guarantees 100% pixel-locked architectural masks & kernels across Desktop & Mobile
+  // =========================================================================
+  vec2 coverVisibleScale() {
     float vpAspect = uResolution.x / max(1.0, uResolution.y);
     float bgAspect = uBgSize.x / max(1.0, uBgSize.y);
-    vec2 uv = screenUv;
-    if (vpAspect > bgAspect) {
-      float scale = bgAspect / vpAspect;
-      uv.y = (uv.y - 0.5) * scale + 0.5;
-    } else {
-      float scale = vpAspect / bgAspect;
-      uv.x = (uv.x - 0.5) * scale + 0.5;
-    }
+    return vec2(
+      min(vpAspect / bgAspect, 1.0),
+      min(bgAspect / vpAspect, 1.0)
+    );
+  }
+
+  vec2 screenToBgCoverUv(vec2 screenUv) {
+    vec2 visibleScale = coverVisibleScale();
+    vec2 uv = (screenUv - 0.5) * visibleScale + 0.5;
     return vec2(clamp(uv.x, 0.002, 0.998), clamp(1.0 - uv.y, 0.002, 0.998));
+  }
+
+  // Exact imgUv delta corresponding to 1 CSS pixel (DPR-independent & cover-aware)
+  vec2 imgUvPerCssPixel() {
+    return coverVisibleScale() / max(uResolution, vec2(1.0));
+  }
+
+  // =========================================================================
+  // CINEMA-GRADE PROCEDURAL NOISE & SPECTRAL OPTICS
+  // (2D Simplex Curl Noise, Golden-Angle Bokeh, Soft-Knee Bloom, 5-Tap Spectral CA)
+  // =========================================================================
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 mod289_3(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec2 mod289_2(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+  vec3 permute3(vec3 x) { return mod289_3(((x * 34.0) + 1.0) * x); }
+
+  float snoise2D(vec2 v) {
+    const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+    vec2 i  = floor(v + dot(v, C.yy));
+    vec2 x0 = v - i + dot(i, C.xx);
+    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec4 x12 = x0.xyxy + C.xxzz;
+    x12.xy -= i1;
+    i = mod289_2(i);
+    vec3 p = permute3(permute3(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+    m = m * m;
+    m = m * m;
+    vec3 x = 2.0 * fract(p * C.www) - 1.0;
+    vec3 h = abs(x) - 0.5;
+    vec3 ox = floor(x + 0.5);
+    vec3 a0 = x - ox;
+    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+    vec3 g;
+    g.x  = a0.x  * x0.x  + h.x  * x0.y;
+    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+    return 130.0 * dot(m, g);
+  }
+
+  // Divergence-free 2D Curl Noise — silky organic air currents without pinching straight lines
+  vec2 curlNoise2D(vec2 p, float t) {
+    const float eps = 0.015;
+    vec2 q = p + vec2(t * 0.018, -t * 0.032);
+    float n1 = snoise2D(q + vec2(0.0,  eps));
+    float n2 = snoise2D(q - vec2(0.0,  eps));
+    float n3 = snoise2D(q + vec2( eps, 0.0));
+    float n4 = snoise2D(q - vec2( eps, 0.0));
+    return vec2((n1 - n2) / (2.0 * eps), -(n3 - n4) / (2.0 * eps));
+  }
+
+  // 2-octave FBM for subtle drifting atmospheric corridor mist
+  float fbm2(vec2 p) {
+    float v = 0.0;
+    float a = 0.62;
+    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+    for (int i = 0; i < 2; i++) {
+      v += a * (snoise2D(p) * 0.5 + 0.5);
+      p = rot * p * 2.04 + vec2(17.1, 31.7);
+      a *= 0.48;
+    }
+    return v;
+  }
+
+  // Smooth spectral prism weight for multi-tap optical chromatic dispersion
+  vec3 spectrumWeight(float t) {
+    float lo = step(t, 0.5);
+    float hi = 1.0 - lo;
+    float w  = 1.0 - abs(2.0 * t - 1.0);
+    vec3 c   = vec3(lo, 1.0, hi) * vec3(1.0 - w, w, 1.0 - w);
+    return pow(max(c, 0.0), vec3(0.4545));
+  }
+
+  // Soft analog tracking ribbon (no harsh digital block edges)
+  float trackingBand(float y, float center, float halfWidth) {
+    return smoothstep(center - halfWidth, center, y) - smoothstep(center, center + halfWidth, y);
+  }
+
+  // Quadratic soft-knee luminance extraction for subtle fluorescent ceiling halation
+  vec3 softKneeExtract(vec3 color, float threshold, float knee) {
+    float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float soft = clamp(lum - threshold + knee, 0.0, 2.0 * knee);
+    soft = (soft * soft) / (4.0 * knee + 1e-5);
+    float contrib = max(soft, lum - threshold) / max(lum, 1e-5);
+    return color * max(contrib, 0.0);
+  }
+
+  // =========================================================================
+  // ARCHITECTURAL ROOM-AWARE BACKROOMS MAP (AICALLBG — 100% imgUv locked)
+  // Returns vec4(wallMask, ceilingMask, floorMask, lightMask)
+  // =========================================================================
+  vec4 classifyBackroomsArchitecture(vec2 imgUv, vec3 texCol) {
+    float x = imgUv.x;
+    float y = imgUv.y;
+
+    // Perspective ceiling-to-wall horizon line across the photograph
+    float ceilLine = 0.285;
+    if (x < 0.155) {
+      ceilLine = mix(0.115, 0.275, x / 0.155);
+    } else if (x < 0.365) {
+      ceilLine = mix(0.275, 0.345, (x - 0.155) / 0.210);
+    } else if (x < 0.615) {
+      ceilLine = mix(0.282, 0.272, (x - 0.365) / 0.250);
+    } else if (x < 0.822) {
+      ceilLine = mix(0.320, 0.285, (x - 0.615) / 0.207);
+    } else {
+      ceilLine = mix(0.145, 0.035, (x - 0.822) / 0.178);
+    }
+
+    // Perspective wall-to-carpet baseboard line across the photograph
+    float floorLine = 0.605;
+    if (x < 0.155) {
+      floorLine = mix(0.755, 0.615, x / 0.155);
+    } else if (x < 0.365) {
+      floorLine = mix(0.600, 0.545, (x - 0.155) / 0.210);
+    } else if (x < 0.615) {
+      floorLine = mix(0.605, 0.625, (x - 0.365) / 0.250);
+    } else if (x < 0.822) {
+      floorLine = mix(0.575, 0.595, (x - 0.615) / 0.207);
+    } else {
+      floorLine = mix(0.705, 0.795, (x - 0.822) / 0.178);
+    }
+
+    float ceilingMask = 1.0 - smoothstep(ceilLine - 0.022, ceilLine + 0.022, y);
+    float floorMask = smoothstep(floorLine - 0.026, floorLine + 0.026, y);
+    float geoWall = clamp(1.0 - ceilingMask - floorMask, 0.0, 1.0);
+
+    // Spectral wallpaper discrimination: yellow-olive patterned walls vs deep shadow doorways
+    float luma = dot(texCol, vec3(0.299, 0.587, 0.114));
+    float yellowChroma = smoothstep(0.03, 0.14, (texCol.r + texCol.g) * 0.5 - texCol.b);
+    float wallMask = clamp(geoWall * (0.74 + 0.26 * yellowChroma) * smoothstep(0.04, 0.16, luma), 0.0, 1.0);
+
+    // Fluorescent ceiling panels
+    float lightMask = ceilingMask * smoothstep(0.70, 0.90, luma);
+
+    return vec4(wallMask, ceilingMask, floorMask, lightMask);
+  }
+
+  // =========================================================================
+  // CINEMA-GRADE RESTRAINED BACKROOMS ENVIRONMENT SHADER
+  // Calm in idle; during speech: silky curl-noise air refraction, subtle radial
+  // pressure ring, 8-tap golden-angle wall soft-focus, 5-tap spectral lens edge
+  // dispersion, soft analog tracking micro-drift, and drifting FBM corridor mist.
+  // =========================================================================
+  vec3 renderReactiveBackroomsBg(vec2 screenUv, vec2 pxPos, vec2 orbCenterPx, float t, vec3 royalGlow) {
+    vec2 imgUv = screenToBgCoverUv(screenUv);
+    vec3 rawCol = texture2D(uBgTex, imgUv).rgb;
+
+    float roomFx = mix(1.0, 0.0, uReducedMotion);
+    if (roomFx < 0.005) {
+      return rawCol;
+    }
+
+    vec4 arch = classifyBackroomsArchitecture(imgUv, rawCol);
+    float wallMask    = arch.x;
+    float ceilingMask = arch.y;
+    float floorMask   = arch.z;
+    float lightMask   = arch.w;
+
+    // Smooth, restrained speech envelope (calm & still in idle, organic during speech/music)
+    float voiceAct  = clamp((uInput * 0.85 + uOutput * 0.85 + uBass * 0.55 + uMid * 0.45 + (uThinking + uConnecting * 0.6) * 0.25) * roomFx, 0.0, 1.0);
+    float activeMix = smoothstep(0.06, 0.42, voiceAct);
+    float transient = clamp(uTransient * roomFx, 0.0, 1.0);
+
+    // Image-space metric coordinates (100% locked to the room photo across desktop & portrait mobile)
+    float bgAspect = uBgSize.x / max(1.0, uBgSize.y);
+    vec2 orbScreenUv = vec2(orbCenterPx.x / max(1.0, uResolution.x), 1.0 - orbCenterPx.y / max(1.0, uResolution.y));
+    vec2 orbImgUv = screenToBgCoverUv(orbScreenUv);
+
+    vec2 imgDelta = imgUv - orbImgUv;
+    vec2 metricDelta = vec2(imgDelta.x * bgAspect, imgDelta.y);
+    float imgDist = length(metricDelta);
+    vec2 imgDirMetric = metricDelta / max(imgDist, 1e-4);
+
+    // Estimated architectural depth (0 = near side walls, 1 = deep center corridor)
+    float corridorDepth = clamp(1.0 - abs(imgUv.x - 0.49) * 1.45, 0.0, 1.0);
+    float depthWeight = mix(0.65, 1.15, corridorDepth);
+
+    // 1. Divergence-free 2D Curl Noise convection (silky organic air shimmer, zero cheap sine wobble)
+    vec2 curlCoord = vec2(imgUv.x * bgAspect, imgUv.y) * 2.25;
+    vec2 curlVel = curlNoise2D(curlCoord, t * 0.85);
+    float curlAmp = (0.00055 + 0.00095 * activeMix + 0.00045 * uBass) * activeMix * depthWeight;
+    vec2 curlOffset = vec2(curlVel.x / bgAspect, curlVel.y) * curlAmp;
+
+    // 2. Single smooth Gaussian-enveloped acoustic pressure wavefront (restrained, non-cartoon)
+    float waveCycle = fract(t * 0.24);
+    float waveRadius = waveCycle * 0.92;
+    float waveWidth = 0.095;
+    float ringDelta = (imgDist - waveRadius) / waveWidth;
+    float ringEnv = exp(-(ringDelta * ringDelta));
+    float ringWave = sin((imgDist - waveRadius) * 3.14159 / waveWidth) * ringEnv * exp(-waveRadius * 2.1);
+    float ringAmp = (0.0010 + 0.0018 * uBass + 0.0012 * transient) * activeMix;
+    vec2 ringOffset = vec2(imgDirMetric.x / bgAspect, imgDirMetric.y) * ringWave * ringAmp;
+
+    // 3. Restrained analog liminal micro-drift (soft tracking ribbon + sparse 18fps micro-slip on peaks)
+    vec2 cssStep = imgUvPerCssPixel();
+    float bandPos = fract(t * 0.055);
+    float bandMask = trackingBand(imgUv.y, bandPos, 0.048);
+    float bandDriftPx = sin(t * 9.5 + imgUv.y * 42.0) * bandMask * (0.35 + 1.45 * transient) * activeMix;
+
+    float burst = smoothstep(0.28, 0.88, transient) * activeMix;
+    float tapeRow = floor(imgUv.y * 150.0);
+    float filmStep = floor(t * 18.0); // 18fps filmic analog cadence
+    float sparseGate = step(0.90, hash12(vec2(tapeRow * 0.37, filmStep + 7.1)));
+    float microSlipPx = (hash12(vec2(tapeRow, filmStep)) - 0.5) * 3.6 * sparseGate * burst;
+
+    vec2 analogOffset = vec2((bandDriftPx + microSlipPx) * cssStep.x, 0.0);
+
+    // Architectural weighting: walls carry primary optical warp, ceiling minimal, floor rock-solid
+    float warpWeight = wallMask * 1.0 + ceilingMask * 0.18 + floorMask * 0.03;
+    vec2 warpedUv = clamp(
+      imgUv + (curlOffset + ringOffset + analogOffset) * warpWeight,
+      vec2(0.002),
+      vec2(0.998)
+    );
+
+    // 4. 5-Tap Spectral Lens Dispersion (smooth optical prism fringing, center dead-zone around orb)
+    vec2 lensCentered = screenUv - orbScreenUv;
+    float vpAspect = uResolution.x / max(1.0, uResolution.y);
+    vec2 lensMetric = vec2(lensCentered.x * vpAspect, lensCentered.y);
+    float lensR = length(lensMetric);
+    float lensEdgeMask = smoothstep(0.22, 0.85, lensR);
+    float caStrengthPx = (0.65 + 1.45 * activeMix + 1.65 * transient) * (wallMask * 1.0 + ceilingMask * 0.28) * activeMix;
+    vec2 caDirUv = (lensMetric / max(lensR, 1e-4)) * (lensEdgeMask * caStrengthPx) * cssStep;
+
+    vec3 spectralCol = vec3(0.0);
+    vec3 spectralSum = vec3(0.0);
+    for (int i = 0; i < 5; i++) {
+      float ft = float(i) * 0.25;
+      float shift = (ft - 0.5) * 2.0;
+      vec3 w = spectrumWeight(ft);
+      vec2 tapUv = clamp(warpedUv - caDirUv * shift, vec2(0.002), vec2(0.998));
+      spectralCol += texture2D(uBgTex, tapUv).rgb * w;
+      spectralSum += w;
+    }
+    vec3 sharpWallCol = spectralCol / max(spectralSum, vec3(1e-4));
+
+    // 5. 8-Tap Golden-Angle Spiral Soft Focus (cinematic 35mm optical softness on active walls)
+    float blurPx = (1.1 + 2.3 * activeMix + 0.8 * uMid) * (wallMask * 0.92 + ceilingMask * 0.28) * activeMix;
+    vec3 softCol = sharpWallCol;
+    if (blurPx > 0.18) {
+      const mat2 GOLDEN_ROT = mat2(-0.7373688, 0.6754903, -0.6754903, -0.7373688);
+      vec2 tapDir = vec2(0.0, 1.0);
+      vec3 bAcc = sharpWallCol;
+      for (int i = 1; i <= 8; i++) {
+        tapDir = GOLDEN_ROT * tapDir;
+        float rTap = sqrt(float(i) / 8.0) * blurPx;
+        vec2 bUv = clamp(warpedUv + tapDir * rTap * cssStep, vec2(0.002), vec2(0.998));
+        bAcc += texture2D(uBgTex, bUv).rgb;
+      }
+      softCol = bAcc / 9.0;
+    }
+    vec3 roomCol = mix(sharpWallCol, softCol, clamp(activeMix * (0.24 + wallMask * 0.30), 0.0, 0.54));
+
+    // 6. Subtle Royal Luminescence Ambient Wash on Walls (harmonized with the Glass Orb)
+    float wallAmbient = (0.04 + 0.12 * activeMix + 0.06 * uBass) * wallMask * exp(-imgDist * 1.15);
+    roomCol = mix(roomCol, roomCol * (vec3(0.84) + royalGlow * 0.42) + royalGlow * 0.065, clamp(wallAmbient, 0.0, 0.24));
+
+    // Subtle royal-tinted edge shimmer strictly inside active tracking band / micro-slip
+    float glitchPresence = clamp(bandMask * 0.45 + sparseGate * burst, 0.0, 1.0) * wallMask * activeMix;
+    roomCol = mix(roomCol, roomCol * 0.86 + royalGlow * 0.22, glitchPresence * 0.26);
+
+    // 7. Depth-Layered 2-Octave FBM Liminal Mist (Beer-Lambert corridor depth, capped <= 14%)
+    vec2 fogCoord = vec2(imgUv.x * bgAspect, imgUv.y);
+    float mistA = fbm2(fogCoord * 1.85 + vec2(t * 0.012, -t * 0.007));
+    float mistB = fbm2(fogCoord * 3.10 - vec2(t * 0.009,  t * 0.005));
+    float wisp = smoothstep(0.28, 0.84, mistA * 0.65 + mistB * 0.35);
+    float corridorBand = smoothstep(0.14, 0.42, imgUv.y) * (1.0 - smoothstep(0.56, 0.86, imgUv.y));
+    float depthOptical = 1.0 - exp(-pow(max(corridorDepth * 1.15, 0.0001), 1.5));
+    float fogFactor = clamp(depthOptical * corridorBand * (0.50 + 0.50 * wisp) * (0.035 + 0.095 * activeMix) * roomFx, 0.0, 0.14);
+    vec3 fogTint = mix(vec3(0.36, 0.34, 0.26), mix(vec3(0.32, 0.24, 0.36), royalGlow * 0.52, 0.48), activeMix * 0.60);
+    roomCol = mix(roomCol, fogTint, fogFactor);
+
+    // 8. Soft-Knee Fluorescent Ceiling Panel Halation + Gentle Micro-Hum (screen-blended)
+    vec3 bloomSrc = softKneeExtract(rawCol, 0.82, 0.18) * lightMask;
+    float humWave = 0.965 + 0.035 * sin(t * 14.0 + imgUv.x * 11.0) - 0.05 * transient * hash12(vec2(floor(t * 16.0), 3.1));
+    vec3 lightHalation = bloomSrc * (0.10 + 0.14 * activeMix) * roomFx;
+    roomCol = 1.0 - (1.0 - roomCol) * (1.0 - clamp(lightHalation, 0.0, 0.26));
+    roomCol *= mix(1.0, humWave, lightMask * activeMix);
+
+    // 9. Gentle Ambient Royal Floor Bounce beneath the floating orb (image-space isotropic)
+    float floorBounce = floorMask * exp(-imgDist * imgDist * 4.2) * (0.04 + 0.10 * activeMix) * roomFx;
+    roomCol += royalGlow * floorBounce * 0.28;
+
+    // 10. 1-LSB Interleaved Dithering (eliminates banding in dark mist)
+    float dither = (hash12(pxPos + fract(t) * 19.3) - 0.5) * (1.0 / 255.0);
+    return clamp(roomCol + dither, 0.0, 1.0);
   }
 
   // True 2-wall background refraction (Back wall + Front wall)
@@ -367,6 +664,14 @@ export const ORB_FRAGMENT_SHADER = `
       float haloDist = max(0.0, sdf) / max(36.0, minHalf * 0.48);
       float halo = exp(-haloDist * haloDist * 6.5) * (0.075 + energy * 0.11 + uNoteBlend * uBass * 0.10) * uBirth;
       vec3 haloCol = getRoyalGlassGlowColor(t, vec3(pDir * 0.6, 0.8));
+
+      if (uHasBgTex > 0.5) {
+        vec3 roomBg = renderReactiveBackroomsBg(vUv, pxPos, centerPx, t, royalBase);
+        vec3 sceneCol = mix(roomBg, floorShadow.rgb, floorShadow.a) + haloCol * halo * 1.15;
+        gl_FragColor = vec4(clamp(sceneCol, 0.0, 1.0), 1.0);
+        return;
+      }
+
       float totalAlpha = clamp(floorShadow.a + halo, 0.0, 1.0);
       vec3 outCol = totalAlpha > 0.0001
         ? (floorShadow.rgb * floorShadow.a + haloCol * halo * 1.15) / totalAlpha
@@ -508,6 +813,17 @@ export const ORB_FRAGMENT_SHADER = `
 
     float baseGlassAlpha = mix(0.56, 0.42, uFrameBlend);
     float orbAlpha = mix(baseGlassAlpha, 0.96, clamp(fresnel * 0.88 + specSharp * 0.92 + mercuryPresence * 0.72, 0.0, 1.0)) * edgeMask;
+
+    if (uHasBgTex > 0.5) {
+      vec3 roomBg = renderReactiveBackroomsBg(vUv, pxPos, centerPx, t, royalBase);
+      float haloDist = max(0.0, sdf) / max(36.0, minHalf * 0.48);
+      float halo = exp(-haloDist * haloDist * 6.5) * (0.075 + energy * 0.11 + uNoteBlend * uBass * 0.10) * uBirth;
+      vec3 haloCol = getRoyalGlassGlowColor(t, vec3(pDir * 0.6, 0.8));
+      vec3 sceneUnder = mix(roomBg, floorShadow.rgb, floorShadow.a) + haloCol * halo * 1.15 * (1.0 - edgeMask);
+      vec3 finalRgb = mix(sceneUnder, clamp(col, 0.0, 1.0), orbAlpha);
+      gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), 1.0);
+      return;
+    }
 
     float outAlpha = orbAlpha + floorShadow.a * (1.0 - orbAlpha);
     vec3 outRgb = outAlpha > 0.0001

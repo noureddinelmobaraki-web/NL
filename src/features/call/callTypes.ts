@@ -151,7 +151,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'control_nl_site',
           description:
-            'Full hands-free NL workspace controller: navigate pages, switch tabs, inspect visible elements on the active screen (`inspect_screen`), click any visible card/button/tab (`click_element`), fill any text input (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), minimize call, or run a macro.',
+            'Full hands-free NL workspace controller: navigate to full pages when explicitly requested, switch tabs, inspect visible elements (`inspect_screen`), click any visible card/button/tab (`click_element`), fill text inputs (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), run direct Cinema commands (`cinema_play`: open_movie, play_movie on Server 7 by default, play_trailer, select_server, close_detail), minimize call, or run a macro (`open_and_play_movie`, `search_movies`, `search_anime_and_scroll`, `prepare_ai_image_prompt`).',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -171,13 +171,14 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                   'inspect_screen',
                   'click_element',
                   'fill_input',
+                  'cinema_play',
                 ],
                 description: 'Site UI action to perform immediately without disconnecting the voice call.',
               },
               target: {
                 type: 'STRING',
                 description:
-                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), or allowlisted control ID (cinema.play-primary, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove).',
+                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), allowlisted control ID (cinema.play-primary, cinema.watch-trailer, cinema.back, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove), or cinema_play command (open_movie, play_movie, play_trailer, select_server, close_detail).',
               },
               tab: {
                 type: 'STRING',
@@ -185,7 +186,11 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               },
               query: {
                 type: 'STRING',
-                description: 'Text or search query for open_search, type_and_search, fill_input, or run_macro.',
+                description: 'Movie/item title or search query for open_search, type_and_search, fill_input, cinema_play, or run_macro.',
+              },
+              serverNumber: {
+                type: 'NUMBER',
+                description: '1-based Cinema server number (defaults to Server 7 for play_movie when omitted).',
               },
               elementId: {
                 type: 'STRING',
@@ -214,7 +219,12 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               },
               macro: {
                 type: 'STRING',
-                enum: ['search_movies', 'search_anime_and_scroll', 'prepare_ai_image_prompt'],
+                enum: [
+                  'open_and_play_movie',
+                  'search_movies',
+                  'search_anime_and_scroll',
+                  'prepare_ai_image_prompt',
+                ],
                 description: 'Named multi-step macro ID when action is run_macro.',
               },
             },
@@ -224,7 +234,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'present_nl_content',
           description:
-            'Present fast NL library content directly inside the morphing Liquid Glass Orb: personal songs (my_song), music library (music_song), Arabic poetry verses (poem), museum paintings (art), random fast X videos (x_video), or close the media viewer (close). NEVER use for movies.',
+            'Present a specific NL item directly on the live call stage without navigating away: a personal song (my_song), a music library track (music_song), Arabic poetry verses (poem), a museum painting (art), a random fast X video (x_video), or close the active media presentation (close). Use this whenever the user asks for a song, poem, painting, or random X video; ONLY use control_nl_site(navigate) if they explicitly ask to open a full page or browse the full library. NEVER use for movies/series.',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -233,7 +243,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                 type: 'STRING',
                 enum: ['my_song', 'music_song', 'poem', 'art', 'x_video', 'close'],
                 description:
-                  'Target fast media library to present inside the orb, or "close" to return to the voice orb.',
+                  'Target media item to present directly on the live call stage, or "close" to close the presentation and return to the clean call view.',
               },
               query: {
                 type: 'STRING',
@@ -252,8 +262,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'play_sound_effect',
           description:
-            'Play one of the 22 short contextual sound effects without stopping speech. Use ONLY when the exact conversational condition in your persona rules is genuinely met. Never spam or repeat.',
-          behavior: 'NON_BLOCKING',
+            'Synchronous (blocking) contextual sound effect player for the 22 short effects. Your voice pauses cleanly in silence while the client plays the sound effect from start to finish, then returns what the effect already expressed so you resume naturally without repeating it. Use ONLY when the exact conversational condition in your persona rules is genuinely met. Never spam or repeat.',
           parameters: {
             type: 'OBJECT',
             properties: {

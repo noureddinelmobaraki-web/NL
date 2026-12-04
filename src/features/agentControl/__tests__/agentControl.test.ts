@@ -4,6 +4,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
   AgentActionDispatcher,
+  CINEMA_AGENT_COMMAND_EVENT,
   CLICK_CONTROL_ALLOWLIST,
   findPreferredInputTarget,
   findVisibleElement,
@@ -15,6 +16,7 @@ import {
   resolveTabForPage,
   isForbiddenTarget,
   type AgentRuntimeContext,
+  type CinemaAgentCommandDetail,
 } from '../index';
 import { buildLiveSetupPayload } from '../../call/callTypes';
 import {
@@ -393,12 +395,17 @@ describe('NL Agent Control Engine', () => {
     expect(actions).toContain('inspect_screen');
     expect(actions).toContain('click_element');
     expect(actions).toContain('fill_input');
+    expect(actions).toContain('cinema_play');
     expect(params.properties.elementId).toBeDefined();
     expect(params.properties.text).toBeDefined();
     expect(params.properties.index).toBeDefined();
+    expect(params.properties.serverNumber).toBeDefined();
+    expect(params.properties.macro.enum).toContain('open_and_play_movie');
 
     const expectedNewControls = [
       'cinema.play-primary',
+      'cinema.watch-trailer',
+      'cinema.back',
       'anime.play-primary',
       'music.play-first',
       'sub.start-cloud-render',
@@ -409,6 +416,80 @@ describe('NL Agent Control Engine', () => {
     for (const ctrl of expectedNewControls) {
       expect(CLICK_CONTROL_ALLOWLIST.has(ctrl)).toBe(true);
       expect(isAllowedClickControlId(ctrl)).toBe(true);
+    }
+  });
+
+  it('scans [data-nl-card="movie"] using data-nl-title and routes cinema_play (Server 7 default) vs play_trailer cleanly', async () => {
+    const main = document.createElement('main');
+    const movieCard = document.createElement('div');
+    movieCard.setAttribute('data-nl-card', 'movie');
+    movieCard.setAttribute('data-nl-title', 'Inception');
+    movieCard.innerHTML = '<span>2010 · Sci-Fi</span>';
+    const onCardClick = vi.fn();
+    movieCard.addEventListener('click', onCardClick);
+
+    const trailerBtn = document.createElement('button');
+    trailerBtn.setAttribute('data-nl-action', 'cinema.watch-trailer');
+    trailerBtn.textContent = 'Watch Trailer';
+    const onTrailerClick = vi.fn();
+    trailerBtn.addEventListener('click', onTrailerClick);
+
+    main.append(movieCard, trailerBtn);
+    document.body.appendChild(main);
+
+    const snap = readVisibleWorkspaceSnapshot();
+    const movieEntry = snap.items.find((it) => it.label === 'Inception');
+    expect(movieEntry).toBeDefined();
+    expect(movieEntry?.kind).toBe('card');
+
+    const receivedEvents: CinemaAgentCommandDetail[] = [];
+    const listener = (ev: Event) => {
+      receivedEvents.push((ev as CustomEvent<CinemaAgentCommandDetail>).detail);
+    };
+    window.addEventListener(CINEMA_AGENT_COMMAND_EVENT, listener);
+
+    try {
+      const runtime = createMockRuntime({ getCurrentPage: () => 'cinema', getIsCallOpen: () => false });
+      const dispatcher = new AgentActionDispatcher(runtime);
+
+      // 1. Clicking Official Trailer control does NOT trigger onAgentInitiatedPlayback (keeps call alive)
+      const trailerControlRes = await dispatcher.dispatch({
+        action: 'click_control',
+        target: 'cinema.watch-trailer',
+      });
+      expect(trailerControlRes.ok).toBe(true);
+      expect(onTrailerClick).toHaveBeenCalledTimes(1);
+      expect(runtime.onAgentInitiatedPlayback).not.toHaveBeenCalled();
+
+      // 2. cinema_play with play_trailer keeps call alive and dispatches play_trailer event
+      const trailerCmdRes = await dispatcher.dispatch({
+        action: 'cinema_play',
+        target: 'play_trailer',
+        query: 'Inception',
+      });
+      expect(trailerCmdRes.ok).toBe(true);
+      expect(runtime.onAgentInitiatedPlayback).not.toHaveBeenCalled();
+      expect(receivedEvents[receivedEvents.length - 1]).toEqual({
+        command: 'play_trailer',
+        query: 'Inception',
+      });
+
+      // 3. cinema_play with play_movie defaults to Server #7, clicks card, dispatches event, and triggers playback auto-end
+      const playMovieRes = await dispatcher.dispatch({
+        action: 'cinema_play',
+        target: 'play_movie',
+        query: 'Inception',
+      });
+      expect(playMovieRes.ok).toBe(true);
+      expect(onCardClick).toHaveBeenCalled();
+      expect(runtime.onAgentInitiatedPlayback).toHaveBeenCalledTimes(1);
+      expect(receivedEvents[receivedEvents.length - 1]).toEqual({
+        command: 'play_movie',
+        query: 'Inception',
+        serverNumber: 7,
+      });
+    } finally {
+      window.removeEventListener(CINEMA_AGENT_COMMAND_EVENT, listener);
     }
   });
 

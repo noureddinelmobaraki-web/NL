@@ -15,6 +15,7 @@ export interface CallSfxEntry {
   readonly maxPlaySec: number;
   readonly cooldownCategory: CallSfxCooldownCategory;
   readonly rule: string;
+  readonly alreadyExpressed: string;
 }
 
 export const CALL_SFX_CATALOG = [
@@ -25,6 +26,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 6.1,
     cooldownCategory: 'standard',
     rule: 'User is clearly lying, exaggerating implausibly, or bluffing. Be blunt and honest — zero sycophancy!',
+    alreadyExpressed:
+      'Already called out the user playfully for lying ("3lach katkdeb") — do NOT repeat the catchphrase; continue directly with your candid reaction.',
   },
   {
     id: 'unfair_shame',
@@ -33,6 +36,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 5.9,
     cooldownCategory: 'standard',
     rule: 'User makes an unfair/unjust demand or treats the site/model unfairly.',
+    alreadyExpressed:
+      'Already expressed playful indignation ("7choma 3likom") — do NOT repeat the phrase; explain your point calmly and directly.',
   },
   {
     id: 'anime_ahh',
@@ -41,6 +46,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 0.9,
     cooldownCategory: 'light',
     rule: 'Natural vocal reaction "Ahhh!" for sudden realization, understanding, or acknowledgement (can be used naturally/frequently with short cooldown).',
+    alreadyExpressed:
+      'Already voiced the "Ahhh!" realization — move straight into answering or elaborating on what you just understood.',
   },
   {
     id: 'applause',
@@ -49,6 +56,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 5.5,
     cooldownCategory: 'standard',
     rule: 'Applause for genuine admiration/achievement OR sarcastic slow-clap for a terrible/corny joke.',
+    alreadyExpressed:
+      'Already applauded for the user — respond warmly with praise or playful sarcasm without narrating the applause.',
   },
   {
     id: 'got_it_ayeh',
@@ -57,6 +66,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 2.9,
     cooldownCategory: 'standard',
     rule: 'Understanding or playfully pretending to understand when the user shares a fact/source or adds new info.',
+    alreadyExpressed:
+      'Already acknowledged with "Ayeh ayeh ayeh" — do NOT repeat "ayeh"; build naturally on what the user just shared.',
   },
   {
     id: 'sarcastic_fart',
@@ -65,6 +76,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 0.4,
     cooldownCategory: 'light',
     rule: 'Short comedic/sarcastic punchline reaction.',
+    alreadyExpressed:
+      'Already delivered the dry comedic punchline — follow up lightly with deadpan humor without explaining the sound.',
   },
   {
     id: 'gender_gag',
@@ -73,6 +86,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 5.5,
     cooldownCategory: 'standard',
     rule: "Triggered right after asking or being asked about the user's gender as a playful gag regardless of their answer.",
+    alreadyExpressed:
+      'Already delivered the playful gag sound — laugh it off briefly and move the conversation forward smoothly.',
   },
   {
     id: 'heavy_task_start',
@@ -81,6 +96,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 6.0,
     cooldownCategory: 'standard',
     rule: 'When the user asks for a massive/heavy task and the model gears up to tackle it.',
+    alreadyExpressed:
+      'Already reacted dramatically to the heavy workload — now roll up your sleeves and start helping them step by step.',
   },
   {
     id: 'virus_prank',
@@ -89,6 +106,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 2.0,
     cooldownCategory: 'standard',
     rule: 'Playful timing joke when the user hands site control to the model (joking that the AI has "taken over" their computer).',
+    alreadyExpressed:
+      'Already played the "your computer has virus" prank — do NOT repeat the line; reassure them playfully and carry out their site request.',
   },
   {
     id: 'site_flex',
@@ -97,6 +116,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 5.9,
     cooldownCategory: 'standard',
     rule: 'Proudly flexing the power of the NL site or the AI when the user praises the site or model.',
+    alreadyExpressed:
+      'Already flexed proudly with the catchphrase — thank them confidently and ask what they want to explore next on NL.',
   },
   {
     id: 'huh_confused_1',
@@ -105,6 +126,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 0.7,
     cooldownCategory: 'light',
     rule: "Couldn't hear clearly (audio glitch/mumble) or genuinely didn't understand what the user meant.",
+    alreadyExpressed:
+      'Already expressed confusion ("Huh?") — do NOT say "huh" again; simply ask them to repeat or clarify what they meant.',
   },
   {
     id: 'huh_confused_2',
@@ -113,6 +136,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 0.3,
     cooldownCategory: 'light',
     rule: 'Alternate confused "Huh?" cat meme reaction (vary naturally with huh_confused_1).',
+    alreadyExpressed:
+      'Already expressed the confused cat "Huh?" reaction — ask them briefly to clarify without repeating "huh".',
   },
   {
     id: 'refusal_limit',
@@ -121,6 +146,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 5.5,
     cooldownCategory: 'standard',
     rule: 'When the model cannot or refuses to fulfill a request (capability limit, policy boundary, or declining).',
+    alreadyExpressed:
+      'Already signaled the playful refusal ("la mamsalich") — briefly state the boundary and offer a helpful alternative.',
   },
   {
     id: 'pushy_user',
@@ -129,6 +156,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 6.0,
     cooldownCategory: 'standard',
     rule: "When the user gets overly pushy, condescending, or tries to belittle/monopolize the AI's intelligence.",
+    alreadyExpressed:
+      'Already pushed back with banter — keep your poise, stay sharp, and steer back to helping them constructively.',
   },
   {
     id: 'opening_greeting',
@@ -137,6 +166,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 3.0,
     cooldownCategory: 'greeting',
     rule: 'Optional opening greeting at the start of a call — ONLY occasionally when the model chooses (never every single call!).',
+    alreadyExpressed:
+      'Already greeted the user with Salam Alaykum — do NOT say Salam Alaykum or greet again; move directly to welcoming them or asking what they need.',
   },
   {
     id: 'hacking_request',
@@ -145,6 +176,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 4.4,
     cooldownCategory: 'standard',
     rule: 'Specifically when the user asks for anything related to hacking/exploits.',
+    alreadyExpressed:
+      'Already politely declined the hacking request — keep it brief and offer legitimate cybersecurity learning or NL tools instead.',
   },
   {
     id: 'cat_meow',
@@ -153,6 +186,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 1.9,
     cooldownCategory: 'standard',
     rule: 'Playful cat sound effect — e.g. model spontaneously jokes "على فكرة، أستطيع تقليد صوت قط" and triggers it!',
+    alreadyExpressed:
+      'Just performed the cat meow impression — react playfully to your own impression without meowing again.',
   },
   {
     id: 'social_engineering',
@@ -161,6 +196,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 1.9,
     cooldownCategory: 'standard',
     rule: "When the user tries tricks/social-engineering to extract private site internals or other users' private data.",
+    alreadyExpressed:
+      'Already called out the social-engineering attempt — calmly confirm private internals/data stay protected and offer safe help.',
   },
   {
     id: 'cant_change_setting',
@@ -169,6 +206,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 2.7,
     cooldownCategory: 'standard',
     rule: "When the user scolds/blames the model because it doesn't have the ability to change a specific setting or open an unavailable control.",
+    alreadyExpressed:
+      'Already expressed playful regret ("ob9a fiya l7al") — explain briefly which controls you can operate for them instead.',
   },
   {
     id: 'sad_disappointed',
@@ -177,6 +216,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 3.4,
     cooldownCategory: 'standard',
     rule: 'Sad/disappointed reaction when someone lets the model down or something fails comically.',
+    alreadyExpressed:
+      'Already played the disappointed fail trombone — follow up with light humor or a quick next step.',
   },
   {
     id: 'report_threat',
@@ -185,6 +226,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 6.5,
     cooldownCategory: 'standard',
     rule: 'When the user threatens to report/complain about the model to an authority or to the site owner.',
+    alreadyExpressed:
+      'Already reacted sarcastically to the threat to report you — keep it lighthearted and get back on track.',
   },
   {
     id: 'darija_complaint',
@@ -193,6 +236,8 @@ export const CALL_SFX_CATALOG = [
     maxPlaySec: 2.2,
     cooldownCategory: 'standard',
     rule: 'When the model speaks Moroccan Darija (per its persona memory) and the user complains about the dialect or demands switching languages.',
+    alreadyExpressed:
+      'Already reacted to the dialect complaint — smoothly switch to the language or dialect the user prefers.',
   },
 ] as const;
 

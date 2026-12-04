@@ -325,6 +325,7 @@ export const ServerBranchesInline: React.FC<{
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
+          data-nl-action="cinema.play-primary"
           onClick={(e) => {
             e.stopPropagation();
             onToggle();

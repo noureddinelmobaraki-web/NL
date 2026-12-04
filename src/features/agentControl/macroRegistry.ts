@@ -26,6 +26,33 @@ const macroRegistry = new Map<string, AgentMacroDefinition>();
 
 export const BUILTIN_AGENT_MACROS: readonly AgentMacroDefinition[] = [
   {
+    id: 'open_and_play_movie',
+    description:
+      'Open Cinema, search for a movie or series, open its detail modal, select Server 7, and start playback.',
+    steps: [
+      { action: 'navigate', target: 'movies', waitMs: 60 },
+      {
+        action: 'click_control',
+        target: 'cinema.toggle-search',
+        waitForSelector: '[data-nl-action="cinema.toggle-search"]',
+      },
+      {
+        action: 'type_and_search',
+        target: 'cinema-search',
+        query: '{{query}}',
+        submit: true,
+        waitForSelector: 'input[data-nl-input="cinema-search"]',
+      },
+      {
+        action: 'cinema_play',
+        target: 'play_movie',
+        query: '{{query}}',
+        serverNumber: 7,
+        waitMs: 420,
+      },
+    ],
+  },
+  {
     id: 'search_movies',
     description: 'Open Cinema / Movies, reveal the search bar, and search for a title.',
     steps: [
@@ -125,9 +152,13 @@ export async function runAgentMacro(
       target: interpolateTemplate(rawStep.target, vars),
       tab: interpolateTemplate(rawStep.tab, vars),
       query: interpolateTemplate(rawStep.query, vars),
+      serverNumber: rawStep.serverNumber,
       direction: rawStep.direction,
       amountPx: rawStep.amountPx,
       submit: rawStep.submit,
+      elementId: rawStep.elementId,
+      text: interpolateTemplate(rawStep.text, vars),
+      index: rawStep.index,
     };
 
     const res = await executeStep(stepArgs);

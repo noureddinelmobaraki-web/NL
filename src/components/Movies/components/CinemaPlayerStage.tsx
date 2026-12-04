@@ -503,6 +503,7 @@ export function CinemaPlayerStage({
 
               <button
                 type="button"
+                data-nl-action="cinema.back"
                 onClick={() => setSelectedItemId(null)}
                 className="lg-cinema-icon-pill !w-9 !h-9 !min-w-[36px] !min-h-[36px] hover:!bg-rose-600/45 hover:!border-rose-300/60"
                 aria-label={t("movies.close")}
@@ -636,6 +637,8 @@ export function CinemaPlayerStage({
                                 key={srv.id}
                                 role="button"
                                 tabIndex={0}
+                                data-nl-server-number={idx + 1}
+                                data-nl-server-id={srv.id}
                                 onClick={selectServer}
                                 onKeyDown={(e) => {
                                   if (e.key === "Enter" || e.key === " ") {
@@ -806,6 +809,7 @@ export function CinemaPlayerStage({
                 <button
                   type="button"
                   data-compact-touch="true"
+                  data-nl-action="cinema.back"
                   onClick={() => {
                     persistCurrentProgress();
                     if (playerIframeRef.current) {
@@ -1537,6 +1541,7 @@ export function CinemaPlayerStage({
                 {(activeImdbId || detailedItem.trailerKey) && (
                   <button
                     type="button"
+                    data-nl-action="cinema.watch-trailer"
                     onClick={() => {
                       setIsWatchingInGallery(false);
                       clockReset("manual");
@@ -1570,6 +1575,7 @@ export function CinemaPlayerStage({
                 </button>
                 <button
                   type="button"
+                  data-nl-action="cinema.back"
                   onClick={() => setSelectedItemId(null)}
                   className="lg-cinema-icon-pill hover:!bg-rose-600/45 hover:!border-rose-300/60"
                   aria-label={t("movies.close")}
@@ -1864,6 +1870,8 @@ export function CinemaPlayerStage({
                       key={`mobile-srv-${srv.id}`}
                       role="button"
                       tabIndex={0}
+                      data-nl-server-number={idx + 1}
+                      data-nl-server-id={srv.id}
                       onClick={selectServer}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {

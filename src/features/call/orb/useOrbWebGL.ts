@@ -81,7 +81,7 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       'uResolution', 'uBgSize', 'uHasBgTex', 'uBgTex',
       'uTime', 'uInput', 'uOutput', 'uBass', 'uMid', 'uTreble',
       'uListening', 'uThinking', 'uSpeaking', 'uConnecting', 'uReducedMotion',
-      'uMorph', 'uBirth', 'uEntityCenter', 'uBoxHalf', 'uCornerR',
+      'uTransient', 'uMorph', 'uBirth', 'uEntityCenter', 'uBoxHalf', 'uCornerR',
       'uFrameBlend', 'uNoteBlend', 'uMercuryVis',
     ] as const;
 
@@ -108,8 +108,8 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-        bgW = image.naturalWidth;
-        bgH = image.naturalHeight;
+        bgW = image.naturalWidth || 1376;
+        bgH = image.naturalHeight || 768;
         hasBgTex = 1;
       })
       .catch(() => {
@@ -123,14 +123,28 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
     };
     reducedMotionMq?.addEventListener?.('change', onMotionChange);
 
+    // Track exact rendered CSS dimensions (supports h-dvh on portrait mobile & desktop resizing)
+    let cssW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1));
+    let cssH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 1));
+
     const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      cssW = Math.max(1, Math.round(rect.width || canvas.clientWidth || window.innerWidth || 1));
+      cssH = Math.max(1, Math.round(rect.height || canvas.clientHeight || window.innerHeight || 1));
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(window.innerWidth * dpr);
-      canvas.height = Math.round(window.innerHeight * dpr);
+      const targetW = Math.max(1, Math.round(cssW * dpr));
+      const targetH = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     resize();
     window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
 
     const birthStartMs = performance.now();
     const birthDurationMs = 1450;
@@ -139,9 +153,11 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
     const anim = {
       input: 0, output: 0, bass: 0, mid: 0, treble: 0,
       listening: 0, thinking: 0, speaking: 0, connecting: 0,
+      energyBase: 0,
+      transient: 0,
       morph: 0,
       curHalfW: 124, curHalfH: 124, curCornerR: 124,
-      curCenterY: window.innerHeight * 0.44,
+      curCenterY: cssH * 0.44,
       velHalfW: 0, velHalfH: 0, velCornerR: 0, velCenterY: 0,
       curFrameBlend: 0, curNoteBlend: 0, curMercuryVis: 1, curContentAlpha: 0,
     };
@@ -189,6 +205,23 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       anim.input += (input - anim.input) * meterRate;
       anim.output += (output - anim.output) * meterRate;
 
+      // Asymmetric onset transient envelope (~22ms fast attack, ~220ms silky release)
+      const rawEnergy = Math.min(
+        1,
+        Math.max(input, output) * 0.65 + bass * 0.55 + mid * 0.35 + treble * 0.2,
+      );
+      const baseRate = 1 - Math.exp(-4.5 * dt);
+      anim.energyBase += (rawEnergy - anim.energyBase) * baseRate;
+      const onsetFlux =
+        Math.max(0, rawEnergy - anim.energyBase) * 2.6 +
+        Math.max(0, rawEnergy - 0.62) * 0.7;
+      const targetTransient = rawEnergy > 0.005 ? Math.min(1, onsetFlux) : 0;
+      const transientRate =
+        targetTransient > anim.transient
+          ? 1 - Math.exp(-dt / 0.022)
+          : 1 - Math.exp(-dt / 0.22);
+      anim.transient += (targetTransient - anim.transient) * transientRate;
+
       const modeRate = 1 - Math.exp(-6.5 * dt);
       anim.listening += ((cur.phase === 'listening' ? 1 : 0) - anim.listening) * modeRate;
       anim.speaking += ((cur.phase === 'speaking' ? 1 : 0) - anim.speaking) * modeRate;
@@ -201,8 +234,8 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
 
       const targetGeo = computeTargetGeometry({
         mode: cur.entityMode,
-        vw: window.innerWidth,
-        vh: window.innerHeight,
+        vw: cssW,
+        vh: cssH,
         videoAspect: cur.videoAspect,
         artAspect: cur.artAspect,
       });
@@ -218,7 +251,7 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       anim.curContentAlpha += (targetGeo.contentAlpha - anim.curContentAlpha) * (1 - Math.exp(-8.0 * dt));
 
       // Lockstep DOM synchronization
-      const cx = window.innerWidth * 0.5;
+      const cx = cssW * 0.5;
       const hoverY = Math.sin(t * 1.45) * (5.5 * (1 - anim.curFrameBlend * 0.72)) * birthVal * (1 - reducedMotion * 0.8);
       const cy = anim.curCenterY - hoverY;
       const bezel = 6;
@@ -241,13 +274,13 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
 
       const hudEl = cur.noteHudRef.current;
       if (hudEl) {
-        const hudTop = Math.min(window.innerHeight - 154, cy + anim.curHalfH * birthVal + 20);
+        const hudTop = Math.min(cssH - 154, cy + anim.curHalfH * birthVal + 20);
         hudEl.style.top = `${hudTop.toFixed(1)}px`;
       }
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform2f(u.uResolution, window.innerWidth, window.innerHeight);
+      gl.uniform2f(u.uResolution, cssW, cssH);
       gl.uniform2f(u.uBgSize, bgW, bgH);
       gl.uniform1f(u.uHasBgTex, hasBgTex);
       gl.uniform1f(u.uTime, t);
@@ -261,6 +294,7 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       gl.uniform1f(u.uSpeaking, anim.speaking);
       gl.uniform1f(u.uConnecting, anim.connecting);
       gl.uniform1f(u.uReducedMotion, reducedMotion);
+      gl.uniform1f(u.uTransient, anim.transient);
       gl.uniform1f(u.uMorph, anim.morph);
       gl.uniform1f(u.uBirth, birthVal);
       gl.uniform2f(u.uEntityCenter, cx, anim.curCenterY);
@@ -279,7 +313,9 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      ro?.disconnect();
       window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
       reducedMotionMq?.removeEventListener?.('change', onMotionChange);
       if (bgTex) gl.deleteTexture(bgTex);
       gl.deleteBuffer(posBuf);

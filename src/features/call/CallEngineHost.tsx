@@ -69,6 +69,8 @@ export function CallEngineHost() {
 
   const isCallActive = isCallPhaseActive(phase);
   const prevCallOpenRef = useRef(app.isCallOpen);
+  const pendingCallRestoreRef = useRef(false);
+  const pendingCallRestoreTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setAdminUser(isAdminUser);
@@ -106,13 +108,29 @@ export function CallEngineHost() {
     const wasOpen = prevCallOpenRef.current;
     prevCallOpenRef.current = app.isCallOpen;
 
-    if (app.isCallOpen && !wasOpen) {
-      setViewMode('full');
-      void resumeActiveCallAudioContexts();
-    } else if (!app.isCallOpen && isCallActive && viewMode !== 'floating') {
+    if (app.isCallOpen) {
+      pendingCallRestoreRef.current = false;
+      if (pendingCallRestoreTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(pendingCallRestoreTimerRef.current);
+        pendingCallRestoreTimerRef.current = null;
+      }
+      if (!wasOpen) {
+        setViewMode('full');
+        void resumeActiveCallAudioContexts();
+      }
+    } else if (!app.isCallOpen && isCallActive && viewMode !== 'floating' && !pendingCallRestoreRef.current) {
       minimizeToFloating();
     }
   }, [app.isCallOpen, isCallActive, minimizeToFloating, setViewMode, viewMode]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingCallRestoreTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(pendingCallRestoreTimerRef.current);
+        pendingCallRestoreTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // Keep orb audio tracks playing seamlessly across full /call and floating bubble states
   useEffect(() => {
@@ -234,6 +252,25 @@ export function CallEngineHost() {
         };
       }
 
+      // If the call is currently minimized/floating or on another page, restore /call to full view
+      // BEFORE setting activeMedia so the presented song, poem, painting, or video is immediately visible.
+      if (!appRef.current.isCallOpen || store.viewMode !== 'full') {
+        if (!appRef.current.isCallOpen) {
+          pendingCallRestoreRef.current = true;
+          if (typeof window !== 'undefined') {
+            if (pendingCallRestoreTimerRef.current !== null) {
+              window.clearTimeout(pendingCallRestoreTimerRef.current);
+            }
+            pendingCallRestoreTimerRef.current = window.setTimeout(() => {
+              pendingCallRestoreRef.current = false;
+              pendingCallRestoreTimerRef.current = null;
+            }, 1200);
+          }
+        }
+        appRef.current.navigateTo('call');
+        store.setViewMode('full');
+      }
+
       store.setActiveMedia(result.payload);
 
       let fullListenEndedCall = false;
@@ -259,7 +296,9 @@ export function CallEngineHost() {
       const res = await playCallSfx(rawArgs.id);
       return {
         ok: res.ok,
-        ...(res.id ? { id: res.id } : {}),
+        ...(res.id ? { played: res.id, id: res.id } : {}),
+        ...(typeof res.durationSec === 'number' ? { durationSec: res.durationSec } : {}),
+        ...(res.alreadyExpressed ? { alreadyExpressed: res.alreadyExpressed } : {}),
         ...(res.skippedReason ? { skippedReason: res.skippedReason } : {}),
       };
     };

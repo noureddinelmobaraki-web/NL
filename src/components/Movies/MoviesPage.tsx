@@ -86,8 +86,11 @@ import {
 } from "../../features/universalVault/components/RecentSearchDropdown";
 import {
   AGENT_SWITCH_TAB_EVENT,
+  CINEMA_AGENT_COMMAND_EVENT,
+  type CinemaAgentCommandDetail,
   type DispatchAgentEventDetail,
 } from "../../features/agentControl/types";
+import { normalizeSearchText } from "../../features/agentControl/domObserver";
 
 export { fetchWithCache, normalizeItem };
 export type { CastMember, ActorDetails, CinemaItem };
@@ -740,6 +743,323 @@ export function MoviesPage({
         ambientBackdropItem.posterPath,
       )
     : "";
+
+  const pendingAgentServerNumberRef = useRef<number | null>(null);
+  const pendingAgentTrailerRef = useRef<boolean>(false);
+  const pendingAgentSearchCmdRef = useRef<{
+    command: "open_movie" | "play_movie" | "play_trailer";
+    query: string;
+    serverNumber?: number;
+  } | null>(null);
+
+  const resolveCinemaServerIndex = useCallback(
+    (sources: PlaySource[], serverNumber?: number): number => {
+      if (sources.length === 0) return 0;
+      if (serverNumber === undefined || serverNumber === 7) {
+        const server7Idx = sources.findIndex(
+          (src) =>
+            src.id === "server-7" ||
+            /server\s*7\b/i.test(src.label) ||
+            src.host.includes("streamimdb"),
+        );
+        if (server7Idx >= 0) return server7Idx;
+        if (serverNumber === 7) return Math.min(6, sources.length - 1);
+        return 0;
+      }
+      return Math.max(0, Math.min(sources.length - 1, Math.round(serverNumber) - 1));
+    },
+    [],
+  );
+
+  const findCinemaItemByQuery = useCallback(
+    (query?: string): CinemaItem | null => {
+      const pools: CinemaItem[] = [
+        ...searchResults,
+        ...filteredList,
+        ...topMovies,
+        ...topSeries,
+        ...trendingMovies,
+        ...trendingSeries,
+        ...movieShelves.flatMap((s) => s.items),
+        ...seriesShelves.flatMap((s) => s.items),
+      ];
+      if (!query || !query.trim()) {
+        return searchResults[0] || filteredList[0] || slideshowSlides[heroIndex] || topMovies[0] || null;
+      }
+      const queryNorm = normalizeSearchText(query);
+      if (!queryNorm) return searchResults[0] || filteredList[0] || null;
+
+      let best: CinemaItem | null = null;
+      let bestScore = -1;
+      const seen = new Set<string>();
+
+      for (const item of pools) {
+        const key = `${item.mediaType}_${item.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const titles = [item.title, item.originalTitle].filter(
+          (v): v is string => typeof v === "string" && v.trim().length > 0,
+        );
+        for (const rawTitle of titles) {
+          const titleNorm = normalizeSearchText(rawTitle);
+          if (!titleNorm) continue;
+          let score = 0;
+          if (titleNorm === queryNorm) score = 300;
+          else if (titleNorm.startsWith(queryNorm)) score = 200;
+          else if (titleNorm.includes(queryNorm)) score = 120;
+          else if (queryNorm.includes(titleNorm) && titleNorm.length >= 3) score = 80;
+
+          if (score > bestScore) {
+            bestScore = score;
+            best = item;
+          }
+        }
+      }
+
+      return best;
+    },
+    [
+      searchResults,
+      filteredList,
+      topMovies,
+      topSeries,
+      trendingMovies,
+      trendingSeries,
+      movieShelves,
+      seriesShelves,
+      slideshowSlides,
+      heroIndex,
+    ],
+  );
+
+  const executeCinemaAgentCommand = useCallback(
+    (detail: CinemaAgentCommandDetail) => {
+      const cmd = detail?.command;
+      if (!cmd) return;
+
+      if (cmd === "close_detail") {
+        pendingAgentServerNumberRef.current = null;
+        pendingAgentTrailerRef.current = false;
+        pendingAgentSearchCmdRef.current = null;
+        persistCurrentProgress();
+        setIsWatchingInGallery(false);
+        setShowHeroTrailer(false);
+        setTrailerFallbackToYoutube(false);
+        setSelectedItemId(null);
+        return;
+      }
+
+      if (cmd === "select_server") {
+        const sources = detailPlaySourcesRef.current;
+        if (sources.length > 0 && detailedItem) {
+          const idx = resolveCinemaServerIndex(sources, detail.serverNumber ?? 7);
+          setDetailServersOpen(true);
+          setShowHeroTrailer(false);
+          setWorkerBridgeSubtitles([]);
+          startGalleryWatchSession(idx);
+        } else {
+          pendingAgentServerNumberRef.current = detail.serverNumber ?? 7;
+        }
+        return;
+      }
+
+      if (cmd === "play_trailer") {
+        const query = detail.query?.trim();
+        if (!query && detailedItem) {
+          pendingAgentTrailerRef.current = false;
+          persistCurrentProgress();
+          setIsWatchingInGallery(false);
+          setTrailerFallbackToYoutube(!activeImdbId);
+          setShowHeroTrailer(true);
+          return;
+        }
+        const matched = findCinemaItemByQuery(query);
+        if (matched) {
+          pendingAgentSearchCmdRef.current = null;
+          setShowWatchlist(false);
+          if (detailedItem && detailedItem.id === matched.id) {
+            persistCurrentProgress();
+            setIsWatchingInGallery(false);
+            setTrailerFallbackToYoutube(!activeImdbId);
+            setShowHeroTrailer(true);
+          } else {
+            pendingAgentTrailerRef.current = true;
+            setIsWatchingInGallery(false);
+            setSelectedItemId(matched.id, matched.mediaType);
+          }
+        } else if (query) {
+          pendingAgentSearchCmdRef.current = { command: "play_trailer", query };
+          setShowWatchlist(false);
+          setSearchOpen(true);
+          setSearchQuery(query);
+        }
+        return;
+      }
+
+      if (cmd === "open_movie") {
+        const query = detail.query?.trim();
+        const matched = findCinemaItemByQuery(query);
+        if (matched) {
+          pendingAgentSearchCmdRef.current = null;
+          setShowWatchlist(false);
+          if (selectedItemId !== matched.id) {
+            setSelectedItemId(matched.id, matched.mediaType);
+          }
+        } else if (query) {
+          pendingAgentSearchCmdRef.current = { command: "open_movie", query };
+          setShowWatchlist(false);
+          setSearchOpen(true);
+          setSearchQuery(query);
+        }
+        return;
+      }
+
+      if (cmd === "play_movie") {
+        const requestedServer = detail.serverNumber ?? 7;
+        const query = detail.query?.trim();
+
+        if (!query && detailedItem) {
+          const sources = detailPlaySourcesRef.current;
+          if (sources.length > 0) {
+            const idx = resolveCinemaServerIndex(sources, requestedServer);
+            pendingAgentServerNumberRef.current = null;
+            setDetailServersOpen(true);
+            setShowHeroTrailer(false);
+            setWorkerBridgeSubtitles([]);
+            startGalleryWatchSession(idx);
+          } else {
+            pendingAgentServerNumberRef.current = requestedServer;
+            setDetailServersOpen(true);
+          }
+          return;
+        }
+
+        const matched = findCinemaItemByQuery(query);
+        if (matched) {
+          pendingAgentSearchCmdRef.current = null;
+          setShowWatchlist(false);
+          if (detailedItem && detailedItem.id === matched.id && detailPlaySourcesRef.current.length > 0) {
+            const idx = resolveCinemaServerIndex(detailPlaySourcesRef.current, requestedServer);
+            pendingAgentServerNumberRef.current = null;
+            setDetailServersOpen(true);
+            setShowHeroTrailer(false);
+            setWorkerBridgeSubtitles([]);
+            startGalleryWatchSession(idx);
+          } else {
+            pendingAgentServerNumberRef.current = requestedServer;
+            setDetailServersOpen(true);
+            setShowHeroTrailer(false);
+            setSelectedItemId(matched.id, matched.mediaType);
+          }
+        } else if (query) {
+          pendingAgentSearchCmdRef.current = {
+            command: "play_movie",
+            query,
+            serverNumber: requestedServer,
+          };
+          setShowWatchlist(false);
+          setSearchOpen(true);
+          setSearchQuery(query);
+        }
+      }
+    },
+    [
+      activeImdbId,
+      detailedItem,
+      findCinemaItemByQuery,
+      persistCurrentProgress,
+      resolveCinemaServerIndex,
+      selectedItemId,
+      setDetailServersOpen,
+      setIsWatchingInGallery,
+      setSearchOpen,
+      setSearchQuery,
+      setSelectedItemId,
+      setShowHeroTrailer,
+      setShowWatchlist,
+      setTrailerFallbackToYoutube,
+      setWorkerBridgeSubtitles,
+      startGalleryWatchSession,
+    ],
+  );
+
+  useEffect(() => {
+    const onCinemaAgentCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<CinemaAgentCommandDetail>).detail;
+      if (!detail) return;
+      executeCinemaAgentCommand(detail);
+    };
+    window.addEventListener(CINEMA_AGENT_COMMAND_EVENT, onCinemaAgentCommand);
+    return () => window.removeEventListener(CINEMA_AGENT_COMMAND_EVENT, onCinemaAgentCommand);
+  }, [executeCinemaAgentCommand]);
+
+  useEffect(() => {
+    const pending = pendingAgentSearchCmdRef.current;
+    if (!pending || searchResults.length === 0) return;
+    const matched = findCinemaItemByQuery(pending.query);
+    if (!matched) return;
+    pendingAgentSearchCmdRef.current = null;
+    executeCinemaAgentCommand({
+      command: pending.command,
+      query: matched.title,
+      serverNumber: pending.serverNumber,
+    });
+  }, [searchResults, findCinemaItemByQuery, executeCinemaAgentCommand]);
+
+  useEffect(() => {
+    const requestedServer = pendingAgentServerNumberRef.current;
+    if (
+      requestedServer === null ||
+      !detailedItem ||
+      selectedItemId === null ||
+      detailedItem.id !== selectedItemId ||
+      detailPlaySources.length === 0
+    ) {
+      return;
+    }
+    pendingAgentServerNumberRef.current = null;
+    autoStartWatchRef.current = false;
+    const targetIdx = resolveCinemaServerIndex(detailPlaySources, requestedServer);
+    setDetailServersOpen(true);
+    setShowHeroTrailer(false);
+    setWorkerBridgeSubtitles([]);
+    startGalleryWatchSession(targetIdx);
+  }, [
+    detailedItem,
+    selectedItemId,
+    detailPlaySources,
+    resolveCinemaServerIndex,
+    autoStartWatchRef,
+    setDetailServersOpen,
+    setShowHeroTrailer,
+    setWorkerBridgeSubtitles,
+    startGalleryWatchSession,
+  ]);
+
+  useEffect(() => {
+    if (
+      !pendingAgentTrailerRef.current ||
+      !detailedItem ||
+      selectedItemId === null ||
+      detailedItem.id !== selectedItemId
+    ) {
+      return;
+    }
+    pendingAgentTrailerRef.current = false;
+    persistCurrentProgress();
+    setIsWatchingInGallery(false);
+    setTrailerFallbackToYoutube(!activeImdbId);
+    setShowHeroTrailer(true);
+  }, [
+    detailedItem,
+    selectedItemId,
+    activeImdbId,
+    persistCurrentProgress,
+    setIsWatchingInGallery,
+    setTrailerFallbackToYoutube,
+    setShowHeroTrailer,
+  ]);
 
   const isCinemaFocusActive =
     isWatchingInGallery && selectedItemId !== null && Boolean(detailedItem);

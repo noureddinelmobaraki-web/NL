@@ -367,6 +367,8 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'bgre.remove',
   'cinema.toggle-search',
   'cinema.play-primary',
+  'cinema.watch-trailer',
+  'cinema.back',
   'anime.play-primary',
   'music.play-first',
   'poetry.play-recitation',

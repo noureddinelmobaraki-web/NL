@@ -80,6 +80,7 @@ const INTERACTIVE_SELECTOR = [
   '[role="tab"]',
   '[role="menuitem"]',
   '[data-nl-action]',
+  '[data-nl-card="movie"]',
   '[data-nl-card]',
   'input:not([type="password"]):not([type="hidden"])',
   'textarea',
@@ -201,6 +202,9 @@ function isInViewport(el: HTMLElement): boolean {
 }
 
 export function extractElementLabel(el: HTMLElement): string {
+  const nlTitle = el.getAttribute('data-nl-title');
+  if (nlTitle && nlTitle.trim()) return collapseSpaces(nlTitle);
+
   const aria = el.getAttribute('aria-label');
   if (aria && aria.trim()) return collapseSpaces(aria);
 
@@ -267,10 +271,20 @@ export function isLikelyPlaybackTrigger(
   label?: string,
   controlId?: string,
 ): boolean {
-  if (controlId && PLAYBACK_CONTROL_IDS.has(controlId.trim())) return true;
+  const trimmedControl = controlId?.trim() || '';
+  if (trimmedControl === 'cinema.watch-trailer' || trimmedControl === 'cinema.back') {
+    return false;
+  }
+  if (trimmedControl && PLAYBACK_CONTROL_IDS.has(trimmedControl)) return true;
   if (el) {
-    const attrAction = el.getAttribute('data-nl-action');
-    if (attrAction && PLAYBACK_CONTROL_IDS.has(attrAction.trim())) return true;
+    const attrAction = (el.getAttribute('data-nl-action') || '').trim();
+    if (attrAction === 'cinema.watch-trailer' || attrAction === 'cinema.back') {
+      return false;
+    }
+    if (el.getAttribute('data-nl-card') === 'movie') {
+      return false;
+    }
+    if (attrAction && PLAYBACK_CONTROL_IDS.has(attrAction)) return true;
     if (el.closest('[data-nl-player="true"]')) return true;
   }
 
@@ -278,6 +292,9 @@ export function isLikelyPlaybackTrigger(
     `${label || ''} ${el?.getAttribute('aria-label') || ''} ${el?.getAttribute('title') || ''}`,
   );
   if (!normalized) return false;
+  if (normalized.includes('trailer') || normalized.includes('تريلر')) {
+    return false;
+  }
 
   return PLAYBACK_KEYWORDS.some((kw) => normalized.includes(kw));
 }
