@@ -42,7 +42,6 @@ import {
 } from './callMediaCatalog';
 import { syncOrbAudioWithPayload } from './callOrbAudioController';
 import { playCallSfx } from './sfxPlayer';
-import { FloatingCallBubble } from './FloatingCallBubble';
 import { CallAutoEndToast } from './CallAutoEndToast';
 
 const LazySearchOverlay = lazy(() => import('../search/SearchOverlay'));
@@ -367,7 +366,6 @@ export function CallEngineHost() {
 
   return (
     <>
-      <FloatingCallBubble />
       <CallAutoEndToast />
       {globalSearch.open && !homeQuerySearchOpen && (
         <Suspense fallback={null}>

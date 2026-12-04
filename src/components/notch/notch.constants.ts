@@ -552,3 +552,69 @@ export function buildNotchDestinations({
     },
   ];
 }
+
+export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
+
+export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
+  { id: 'all', label: 'All (30)' },
+  { id: 'watch', label: 'Watch' },
+  { id: 'listen', label: 'Listen' },
+  { id: 'studio', label: 'AI Studio' },
+] as const;
+
+export interface NotchVisualMeta {
+  /** Exact icon key matching src/components/launcher/icons/AnimatedIcon.tsx */
+  animatedIcon: string;
+  accent: string;
+  g1: string;
+  g2: string;
+  cat: Exclude<NotchCategoryId, 'all'>;
+}
+
+export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
+  home:        { animatedIcon: 'home',                accent: '#64d2ff', g1: '#2563eb', g2: '#64d2ff', cat: 'watch'  },
+  games:       { animatedIcon: 'joystick',            accent: '#30d158', g1: '#22c55e', g2: '#a3e635', cat: 'watch'  },
+  cinema:      { animatedIcon: 'popcorn',             accent: '#ff375f', g1: '#ff2d55', g2: '#ff7a2f', cat: 'watch'  },
+  anime:       { animatedIcon: 'flame',               accent: '#ff453a', g1: '#ff3b30', g2: '#ff9f0a', cat: 'watch'  },
+  cartoon:     { animatedIcon: 'smile',               accent: '#ffd60a', g1: '#c8ff2e', g2: '#7c3aed', cat: 'watch'  },
+  sharat:      { animatedIcon: 'disc-3',              accent: '#ff9f0a', g1: '#f97316', g2: '#ec4899', cat: 'listen' },
+  noir:        { animatedIcon: 'contrast',            accent: '#e5e5ea', g1: '#64748b', g2: '#cbd5e1', cat: 'watch'  },
+  commercials: { animatedIcon: 'radio',               accent: '#ff9f0a', g1: '#fb923c', g2: '#facc15', cat: 'watch'  },
+  tv:          { animatedIcon: 'tv',                  accent: '#0a84ff', g1: '#1d4ed8', g2: '#38bdf8', cat: 'watch'  },
+  retro:       { animatedIcon: 'cassette-tape',       accent: '#ffd60a', g1: '#eab308', g2: '#f43f5e', cat: 'watch'  },
+  xp:          { animatedIcon: 'monitor',             accent: '#64d2ff', g1: '#0ea5e9', g2: '#22c55e', cat: 'watch'  },
+  music:       { animatedIcon: 'music',               accent: '#bf5af2', g1: '#ec4899', g2: '#8b5cf6', cat: 'listen' },
+  accounts:    { animatedIcon: 'users',               accent: '#5ac8fa', g1: '#06b6d4', g2: '#3b82f6', cat: 'studio' },
+  liquidGlass: { animatedIcon: 'sparkles',            accent: '#64d2ff', g1: '#2563eb', g2: '#a855f7', cat: 'watch'  },
+  books:       { animatedIcon: 'book-open',           accent: '#30d158', g1: '#10b981', g2: '#34d399', cat: 'listen' },
+  magazines:   { animatedIcon: 'newspaper',           accent: '#38bdf8', g1: '#0284c7', g2: '#818cf8', cat: 'listen' },
+  poetry:      { animatedIcon: 'feather',             accent: '#ffd60a', g1: '#d97706', g2: '#fde047', cat: 'listen' },
+  art:         { animatedIcon: 'palette',             accent: '#64d2ff', g1: '#38bdf8', g2: '#f472b6', cat: 'listen' },
+  audiobooks:  { animatedIcon: 'headphones',          accent: '#bf5af2', g1: '#9333ea', g2: '#f472b6', cat: 'listen' },
+  albums:      { animatedIcon: 'disc-3',              accent: '#ff9f0a', g1: '#ea580c', g2: '#fbbf24', cat: 'listen' },
+  x:           { animatedIcon: 'sparkles',            accent: '#0a84ff', g1: '#2563eb', g2: '#a855f7', cat: 'watch'  },
+  sub:         { animatedIcon: 'captions',            accent: '#64d2ff', g1: '#06b6d4', g2: '#6366f1', cat: 'studio' },
+  txtToAudio:  { animatedIcon: 'audio-lines',         accent: '#bf5af2', g1: '#a855f7', g2: '#38bdf8', cat: 'studio' },
+  bgRe:        { animatedIcon: 'scissors',            accent: '#e5e5ea', g1: '#475569', g2: '#94a3b8', cat: 'studio' },
+  aiImages:    { animatedIcon: 'image',               accent: '#f472b6', g1: '#ec4899', g2: '#38bdf8', cat: 'studio' },
+  chat:        { animatedIcon: 'message-square-text', accent: '#64d2ff', g1: '#3b82f6', g2: '#2dd4bf', cat: 'studio' },
+  vidEdit:     { animatedIcon: 'film',                accent: '#fb923c', g1: '#f97316', g2: '#ef4444', cat: 'studio' },
+  audioEdit:   { animatedIcon: 'sliders-horizontal',  accent: '#a3e635', g1: '#84cc16', g2: '#10b981', cat: 'studio' },
+  design:      { animatedIcon: 'pen-tool',            accent: '#c084fc', g1: '#7c3aed', g2: '#ec4899', cat: 'studio' },
+  converter:   { animatedIcon: 'arrow-left-right',    accent: '#38bdf8', g1: '#0ea5e9', g2: '#a855f7', cat: 'studio' },
+  call:        { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
+};
+
+const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
+  'txt-to-audio': 'txtToAudio',
+  'bg-re': 'bgRe',
+  'ai-images': 'aiImages',
+  'vid-edit': 'vidEdit',
+  'audio-edit': 'audioEdit',
+};
+
+export function getNotchVisualMeta(destIdOrPageKey: string): NotchVisualMeta {
+  const key = (DEST_ID_TO_PAGE_KEY[destIdOrPageKey] ?? destIdOrPageKey) as PageKey;
+  return NOTCH_VISUAL_META[key] ?? NOTCH_VISUAL_META.home;
+}
+
