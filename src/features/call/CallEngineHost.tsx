@@ -36,6 +36,12 @@ import {
   resumeActiveCallAudioContexts,
   useCallSessionStore,
 } from './callSessionStore';
+import {
+  resolveCallMediaContent,
+  type PresentNlContentArgs,
+} from './callMediaCatalog';
+import { syncOrbAudioWithPayload } from './callOrbAudioController';
+import { playCallSfx } from './sfxPlayer';
 import { FloatingCallBubble } from './FloatingCallBubble';
 import { CallAutoEndToast } from './CallAutoEndToast';
 
@@ -48,6 +54,7 @@ export function CallEngineHost() {
 
   const phase = useCallSessionStore((s) => s.phase);
   const viewMode = useCallSessionStore((s) => s.viewMode);
+  const activeMedia = useCallSessionStore((s) => s.activeMedia);
   const setAdminUser = useCallSessionStore((s) => s.setAdminUser);
   const setViewMode = useCallSessionStore((s) => s.setViewMode);
   const minimizeToFloating = useCallSessionStore((s) => s.minimizeToFloating);
@@ -106,6 +113,11 @@ export function CallEngineHost() {
       minimizeToFloating();
     }
   }, [app.isCallOpen, isCallActive, minimizeToFloating, setViewMode, viewMode]);
+
+  // Keep orb audio tracks playing seamlessly across full /call and floating bubble states
+  useEffect(() => {
+    syncOrbAudioWithPayload(activeMedia?.kind === 'audio' ? activeMedia : null);
+  }, [activeMedia]);
 
   // Start quota guard (silence + media playback) once at root
   useEffect(() => {
@@ -200,13 +212,67 @@ export function CallEngineHost() {
       onAgentInitiatedPlayback: () => markAgentInitiatedPlayback(),
     });
 
+    const handlePresentMedia = async (rawArgs: Record<string, unknown>) => {
+      const args = rawArgs as PresentNlContentArgs;
+      const result = await resolveCallMediaContent(args);
+      const store = useCallSessionStore.getState();
+
+      if (result.mediaType === 'close') {
+        store.clearActiveMedia();
+        return {
+          ok: true,
+          presented: 'close',
+          message: result.message,
+        };
+      }
+
+      if (!result.ok || !result.payload) {
+        return {
+          ok: false,
+          presented: result.mediaType,
+          message: result.message || 'تعذّر عرض المحتوى المطلوب.',
+        };
+      }
+
+      store.setActiveMedia(result.payload);
+
+      let fullListenEndedCall = false;
+      if (result.fullListenAndEndCall && result.payload.kind === 'audio') {
+        fullListenEndedCall = true;
+        void store.endCall('user', { preserveAudioMedia: true });
+      }
+
+      return {
+        ok: true,
+        presented: result.mediaType,
+        ...(result.title ? { title: result.title } : {}),
+        ...(result.artist ? { artist: result.artist } : {}),
+        ...(result.poet ? { poet: result.poet } : {}),
+        ...(result.verses ? { verses: result.verses } : {}),
+        ...(result.recitationText ? { recitationText: result.recitationText } : {}),
+        ...(result.description ? { description: result.description } : {}),
+        ...(fullListenEndedCall ? { fullListenEndedCall: true } : {}),
+      };
+    };
+
+    const handlePlaySfx = async (rawArgs: Record<string, unknown>) => {
+      const res = await playCallSfx(rawArgs.id);
+      return {
+        ok: res.ok,
+        ...(res.id ? { id: res.id } : {}),
+        ...(res.skippedReason ? { skippedReason: res.skippedReason } : {}),
+      };
+    };
+
     registerCallSiteControlBridge(
       (args) => dispatcher.dispatch(args as unknown as ControlNlSiteArgs),
       () => appRef.current.openCall(),
+      handlePresentMedia,
+      handlePlaySfx,
     );
 
     return () => {
-      registerCallSiteControlBridge(null, null);
+      registerCallSiteControlBridge(null, null, null, null);
     };
   }, []);
 

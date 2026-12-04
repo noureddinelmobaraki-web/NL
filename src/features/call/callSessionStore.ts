@@ -23,6 +23,7 @@ import {
   beginCallArchiveSession,
   finalizeCallArchiveSession,
 } from './callArchiveRecorder';
+import { resetCallSfxSession, stopActiveSfx } from './sfxPlayer';
 
 export type CallViewMode = 'full' | 'floating';
 export type CallEndReason = 'user' | 'silence' | 'media_playback';
@@ -54,6 +55,7 @@ export interface CallSessionState {
   silenceWarningSecondsLeft: number | null;
   autoEndNotice: AutoEndNotice | null;
   activeMedia: CallOrbMediaPayload | null;
+  fullListenMode: boolean;
 
   setAdminUser: (isAdmin: boolean) => void;
   setViewMode: (mode: CallViewMode) => void;
@@ -61,6 +63,7 @@ export interface CallSessionState {
   dismissAutoEndNotice: () => void;
   setActiveMedia: (media: CallOrbMediaPayload | null) => void;
   clearActiveMedia: () => void;
+  setFullListenMode: (enabled: boolean) => void;
   touchActivity: () => void;
   keepActive: () => void;
   startCall: (options?: StartCallOptions) => Promise<void>;
@@ -94,6 +97,12 @@ let sessionEpoch = 0;
 let registeredSiteControlHandler:
   | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
   | null = null;
+let registeredPresentMediaHandler:
+  | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
+  | null = null;
+let registeredPlaySfxHandler:
+  | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
+  | null = null;
 let restoreNavigateHandler: (() => void) | null = null;
 
 function isSafeExternalUrl(uri: string): boolean {
@@ -124,9 +133,21 @@ export async function resumeActiveCallAudioContexts(): Promise<void> {
 export function registerCallSiteControlBridge(
   controlHandler: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
   onRestoreToCallPage: (() => void) | null,
+  presentMediaHandler?: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
+  playSfxHandler?: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
 ): void {
   registeredSiteControlHandler = controlHandler;
   restoreNavigateHandler = onRestoreToCallPage;
+  if (presentMediaHandler !== undefined) {
+    registeredPresentMediaHandler = presentMediaHandler;
+  } else if (controlHandler === null) {
+    registeredPresentMediaHandler = null;
+  }
+  if (playSfxHandler !== undefined) {
+    registeredPlaySfxHandler = playSfxHandler;
+  } else if (controlHandler === null) {
+    registeredPlaySfxHandler = null;
+  }
 }
 
 function stopAndClearVideoStream(): void {
@@ -217,6 +238,24 @@ function createBoundClient(
       }
       return registeredSiteControlHandler(args);
     },
+    onPresentMediaCall: async (args) => {
+      if (epoch !== sessionEpoch) {
+        return { ok: false, message: 'Call session superseded.' };
+      }
+      if (!registeredPresentMediaHandler) {
+        return { ok: false, message: 'Media presenter bridge not ready.' };
+      }
+      return registeredPresentMediaHandler(args);
+    },
+    onPlaySfxCall: async (args) => {
+      if (epoch !== sessionEpoch) {
+        return { ok: false, skippedReason: 'session_superseded' };
+      }
+      if (!registeredPlaySfxHandler) {
+        return { ok: false, skippedReason: 'sfx_bridge_not_ready' };
+      }
+      return registeredPlaySfxHandler(args);
+    },
   });
   return clientRef;
 }
@@ -238,13 +277,17 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   silenceWarningSecondsLeft: null,
   autoEndNotice: null,
   activeMedia: null,
+  fullListenMode: false,
 
   setAdminUser: (isAdmin) => set({ isAdminUser: isAdmin }),
 
   setViewMode: (viewMode) => {
     if (viewMode === 'floating') {
       stopAndClearVideoStream();
-      set({ viewMode: 'floating', videoMode: 'none' });
+      const curMedia = get().activeMedia;
+      // Keep audio tracks playing when floating; close video/poetry/art overlays
+      const nextMedia = curMedia?.kind === 'audio' ? curMedia : null;
+      set({ viewMode: 'floating', videoMode: 'none', activeMedia: nextMedia });
       return;
     }
     set({ viewMode: 'full' });
@@ -259,9 +302,19 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   dismissAutoEndNotice: () => set({ autoEndNotice: null }),
 
-  setActiveMedia: (media) => set({ activeMedia: media }),
+  setActiveMedia: (media) => {
+    if (media?.kind === 'audio' || media?.kind === 'video') {
+      stopActiveSfx();
+    }
+    set({
+      activeMedia: media,
+      fullListenMode: media?.kind === 'audio' ? get().fullListenMode : false,
+    });
+  },
 
-  clearActiveMedia: () => set({ activeMedia: null }),
+  clearActiveMedia: () => set({ activeMedia: null, fullListenMode: false }),
+
+  setFullListenMode: (enabled) => set({ fullListenMode: enabled }),
 
   touchActivity: () => {
     const now = Date.now();
@@ -285,6 +338,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   startCall: async (options?: StartCallOptions) => {
     const myEpoch = ++sessionEpoch;
+    resetCallSfxSession();
     const shouldFloat = options?.startFloating === true;
     if (shouldFloat) {
       stopAndClearVideoStream();
@@ -342,6 +396,8 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   endCall: async (reason: CallEndReason = 'user', options?: { preserveAudioMedia?: boolean }) => {
     activeClient?.flushArchiveTurns();
     ++sessionEpoch;
+    stopActiveSfx();
+    resetCallSfxSession();
     stopAndClearVideoStream();
     const notice: AutoEndNotice | null =
       reason === 'silence'
@@ -359,8 +415,8 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
           : null;
 
     const currentMedia = get().activeMedia;
-    const nextMedia =
-      options?.preserveAudioMedia && currentMedia?.kind === 'audio' ? currentMedia : null;
+    const preserveAudio = Boolean(options?.preserveAudioMedia && currentMedia?.kind === 'audio');
+    const nextMedia = preserveAudio ? currentMedia : null;
 
     set({
       videoMode: 'none',
@@ -374,6 +430,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       phase: 'idle',
       viewMode: 'full',
       activeMedia: nextMedia,
+      fullListenMode: preserveAudio,
     });
 
     if (activeClient) {
@@ -468,9 +525,13 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   minimizeToFloating: () => {
     stopAndClearVideoStream();
+    const curMedia = get().activeMedia;
+    // Keep audio tracks playing in background while floating; close video/poetry/art overlays
+    const nextMedia = curMedia?.kind === 'audio' ? curMedia : null;
     set({
       viewMode: 'floating',
       videoMode: 'none',
+      activeMedia: nextMedia,
     });
   },
 

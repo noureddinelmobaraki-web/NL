@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import type Hls from 'hls.js';
 import type { CallOrbMediaPayload, CallPhase } from '../callTypes';
+import { computeOrbDuckTargetVolume, ORB_IDLE_VOLUME } from '../callOrbAudioController';
+import { getCallMeterSnapshot, useCallSessionStore } from '../callSessionStore';
 
 export interface CallOrbMediaOverlayProps {
   activeMedia: CallOrbMediaPayload | null;
@@ -128,6 +130,36 @@ export function CallOrbMediaOverlay({
     };
   }, [activeMedia, onVideoAspectChange]);
 
+  // Smooth automatic audio ducking for active orb videos (0.15 speaking/mic, 0.55 listening/idle)
+  useEffect(() => {
+    if (activeMedia?.kind !== 'video') return undefined;
+    let rafId = 0;
+    let last = performance.now();
+    let curVol = ORB_IDLE_VOLUME;
+
+    const stepVideoDuck = (now: number) => {
+      const video = videoRef.current;
+      if (!video) {
+        rafId = 0;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      const store = useCallSessionStore.getState();
+      const targetVol = computeOrbDuckTargetVolume({
+        phase: store.phase,
+        fullListenMode: false,
+        inputLevel: store.muted ? 0 : getCallMeterSnapshot().inputLevel,
+      });
+      curVol += (targetVol - curVol) * (1 - Math.exp(-12 * dt));
+      video.volume = Math.min(1, Math.max(0.02, curVol));
+      rafId = requestAnimationFrame(stepVideoDuck);
+    };
+
+    rafId = requestAnimationFrame(stepVideoDuck);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeMedia]);
+
   // Track audio progress cleanly
   useEffect(() => {
     const audio = audioElRef.current;
@@ -136,9 +168,10 @@ export function CallOrbMediaOverlay({
       const dur = audio.duration || 0;
       setAudioProgress(dur > 0 ? Math.min(100, ((audio.currentTime || 0) / dur) * 100) : 0);
     };
+    onTimeUpdate();
     audio.addEventListener('timeupdate', onTimeUpdate);
     return () => audio.removeEventListener('timeupdate', onTimeUpdate);
-  }, [audioElRef]);
+  }, [audioElRef, activeMedia]);
 
   const isDucking = !fullListenMode && phase === 'speaking';
 
@@ -179,6 +212,7 @@ export function CallOrbMediaOverlay({
           <div className="relative w-full h-full bg-neutral-950/85 flex items-center justify-center">
             <video
               ref={videoRef}
+              data-nl-call-media="true"
               playsInline
               loop
               preload="auto"

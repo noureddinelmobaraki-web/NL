@@ -5,6 +5,7 @@
 
 import { NL_CALL_VOICE_ADDON, NL_PERSONA_CORE } from '../../config/nlPersona';
 import { VALID_SITE_SECTION_IDS, buildSiteMapSummary } from '../../config/nlSiteKnowledge';
+import { CALL_SFX_IDS } from './sfxCatalog';
 
 export type CallModelId = 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
 
@@ -218,6 +219,51 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               },
             },
             required: ['action'],
+          },
+        },
+        {
+          name: 'present_nl_content',
+          description:
+            'Present fast NL library content directly inside the morphing Liquid Glass Orb: personal songs (my_song), music library (music_song), Arabic poetry verses (poem), museum paintings (art), random fast X videos (x_video), or close the media viewer (close). NEVER use for movies.',
+          behavior: 'NON_BLOCKING',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              mediaType: {
+                type: 'STRING',
+                enum: ['my_song', 'music_song', 'poem', 'art', 'x_video', 'close'],
+                description:
+                  'Target fast media library to present inside the orb, or "close" to return to the voice orb.',
+              },
+              query: {
+                type: 'STRING',
+                description:
+                  'Optional song title, artist, poet name, or art topic; omit for a curated random pick.',
+              },
+              fullListenAndEndCall: {
+                type: 'BOOLEAN',
+                description:
+                  'Set true ONLY if the user explicitly asks to keep the song playing at full volume and end the live call.',
+              },
+            },
+            required: ['mediaType'],
+          },
+        },
+        {
+          name: 'play_sound_effect',
+          description:
+            'Play one of the 22 short contextual sound effects without stopping speech. Use ONLY when the exact conversational condition in your persona rules is genuinely met. Never spam or repeat.',
+          behavior: 'NON_BLOCKING',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              id: {
+                type: 'STRING',
+                enum: [...CALL_SFX_IDS],
+                description: 'Exact contextual sound effect ID from the 22-effect catalog.',
+              },
+            },
+            required: ['id'],
           },
         },
       ],

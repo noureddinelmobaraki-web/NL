@@ -24,6 +24,7 @@ import {
   type CallSettings,
   type GroundingLink,
 } from './callTypes';
+import { stopActiveSfx } from './sfxPlayer';
 
 const INPUT_SAMPLE_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
@@ -47,6 +48,8 @@ export interface LiveClientCallbacks {
   onError?: (message: string) => void;
   onDiagnostic?: (diagnostic: LiveConnectionDiagnostic | null) => void;
   onSiteControlCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+  onPresentMediaCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+  onPlaySfxCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
   onActivity?: (kind: 'user' | 'assistant' | 'tool') => void;
 }
 
@@ -798,12 +801,17 @@ export class GeminiLiveCallClient {
           }, 150);
         }
 
-        // Local < 1 ms NON_BLOCKING site knowledge & site control tool resolution
+        // Local < 1 ms NON_BLOCKING site knowledge, site control, orb media & SFX tool resolution
         const fnCalls = msg.toolCall?.functionCalls;
         if (Array.isArray(fnCalls) && fnCalls.length > 0) {
           this.emitActivity('tool');
-          const hasSiteControl = fnCalls.some((fc) => fc?.name === 'control_nl_site');
-          if (!hasSiteControl) {
+          const hasAsyncTool = fnCalls.some(
+            (fc) =>
+              fc?.name === 'control_nl_site' ||
+              fc?.name === 'present_nl_content' ||
+              fc?.name === 'play_sound_effect',
+          );
+          if (!hasAsyncTool) {
             const functionResponses: Array<{
               id?: string;
               name: string;
@@ -846,6 +854,7 @@ export class GeminiLiveCallClient {
 
         if (content.interrupted) {
           this.flushOutputAudio();
+          stopActiveSfx();
           this.flushArchiveTurnBuffers(false, true);
           this.assistantCaptionBuffer = '';
           this.setPhase(this.isThinkingInProgress ? 'thinking' : 'listening');
@@ -1036,6 +1045,70 @@ export class GeminiLiveCallClient {
                   message: err instanceof Error ? err.message : 'Control dispatch failed.',
                 },
                 scheduling: 'WHEN_IDLE' as const,
+              },
+            };
+          }
+        }
+        if (fc?.name === 'present_nl_content') {
+          try {
+            const result = this.callbacks.onPresentMediaCall
+              ? await this.callbacks.onPresentMediaCall(fc.args ?? {})
+              : { ok: false, message: 'Media presenter bridge unavailable.' };
+            const summary =
+              result && typeof result === 'object' && 'presented' in result
+                ? `presented=${String((result as Record<string, unknown>).presented)}`
+                : JSON.stringify(result ?? '');
+            this.callbacks.onToolLogged?.('present_nl_content', fc.args ?? {}, summary);
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result,
+                scheduling: 'WHEN_IDLE' as const,
+              },
+            };
+          } catch (err) {
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result: {
+                  ok: false,
+                  message: err instanceof Error ? err.message : 'Media presentation failed.',
+                },
+                scheduling: 'WHEN_IDLE' as const,
+              },
+            };
+          }
+        }
+        if (fc?.name === 'play_sound_effect') {
+          try {
+            const result = this.callbacks.onPlaySfxCall
+              ? await this.callbacks.onPlaySfxCall(fc.args ?? {})
+              : { ok: false, skippedReason: 'sfx_bridge_unavailable' };
+            const summary =
+              result && typeof result === 'object'
+                ? JSON.stringify(result)
+                : String(result ?? '');
+            this.callbacks.onToolLogged?.('play_sound_effect', fc.args ?? {}, summary);
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result,
+                scheduling: 'SILENT' as const,
+              },
+            };
+          } catch (err) {
+            return {
+              id: fc.id,
+              name: fc.name,
+              response: {
+                result: {
+                  ok: false,
+                  skippedReason: err instanceof Error ? err.message : 'sfx_failed',
+                },
+                scheduling: 'SILENT' as const,
               },
             };
           }

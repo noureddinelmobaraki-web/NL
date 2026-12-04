@@ -16,6 +16,18 @@ import type {
   CallOrbMediaPayload,
   CallPhase,
 } from './callTypes';
+import {
+  getOrbAudioCurrentTime,
+  getOrbAudioCurrentVolume,
+  getOrbAudioElement,
+  isOrbAudioCurrentlyPlaying,
+  stopOrbAudioPlayback,
+  subscribeOrbAudioPlaying,
+  syncOrbAudioWithPayload,
+  toggleOrbAudioPlayback,
+} from './callOrbAudioController';
+import { useCallSessionStore } from './callSessionStore';
+import { getSfxPulseLevel } from './sfxPlayer';
 import { CallOrbMediaOverlay } from './orb/CallOrbMediaOverlay';
 import { useOrbWebGL } from './orb/useOrbWebGL';
 
@@ -49,92 +61,74 @@ export function LiquidGlassOrb({
 
   const [videoAspect, setVideoAspect] = useState(16 / 9);
   const [artAspect, setArtAspect] = useState(4 / 3);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
-  const [fullListenMode, setFullListenMode] = useState(false);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(() => isOrbAudioCurrentlyPlaying());
+
+  const fullListenMode = useCallSessionStore((s) => s.fullListenMode);
+  const setFullListenMode = useCallSessionStore((s) => s.setFullListenMode);
 
   const entityMode: CallOrbEntityMode = activeMedia ? activeMedia.kind : 'orb';
 
-  // Direct CORS-free R2 / CDN audio loader
+  // Bind shared persistent audio element ref & playing state listener
   useEffect(() => {
-    const audio = audioElRef.current;
-    if (!audio) return undefined;
+    audioElRef.current = getOrbAudioElement();
+    setIsAudioPlaying(isOrbAudioCurrentlyPlaying());
+    return subscribeOrbAudioPlaying(setIsAudioPlaying);
+  }, []);
 
-    if (activeMedia?.kind !== 'audio') {
-      audio.pause();
-      setIsAudioPlaying(false);
-      setFullListenMode(false);
-      return undefined;
+  // Sync audio media payload (HLS .m3u8 & direct audio) to persistent orb audio controller
+  useEffect(() => {
+    if (activeMedia?.kind === 'audio') {
+      audioElRef.current = getOrbAudioElement();
+      syncOrbAudioWithPayload(activeMedia);
+    } else {
+      syncOrbAudioWithPayload(null);
     }
-
-    if (audio.src !== activeMedia.url) {
-      audio.src = activeMedia.url;
-      audio.load();
-    }
-
-    if (activeMedia.autoplay !== false) {
-      void audio
-        .play()
-        .then(() => setIsAudioPlaying(true))
-        .catch(() => setIsAudioPlaying(false));
-    }
-
-    return undefined;
   }, [activeMedia]);
 
-  // Smooth AI-speech Auto-Ducking loop when playing audio in Musical Note mode
+  // Mirror persistent audio time & smoothed ducked volume into refs for the 3D Note shader
   useEffect(() => {
     if (entityMode !== 'audio') return undefined;
     let rafId = 0;
-    let last = performance.now();
-
-    const stepDuck = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-      last = now;
-      const audio = audioElRef.current;
-      if (audio) {
-        audioCurrentTimeRef.current = audio.currentTime || 0;
-        const shouldDuck = !fullListenMode && phase === 'speaking';
-        const targetVol = shouldDuck ? 0.16 : 1.0;
-        audioVolumeRef.current += (targetVol - audioVolumeRef.current) * (1 - Math.exp(-5.5 * dt));
-        audio.volume = Math.min(1, Math.max(0.02, audioVolumeRef.current));
-      }
-      rafId = requestAnimationFrame(stepDuck);
+    const syncRefs = () => {
+      audioCurrentTimeRef.current = getOrbAudioCurrentTime();
+      audioVolumeRef.current = getOrbAudioCurrentVolume();
+      rafId = requestAnimationFrame(syncRefs);
     };
-
-    rafId = requestAnimationFrame(stepDuck);
+    rafId = requestAnimationFrame(syncRefs);
     return () => cancelAnimationFrame(rafId);
-  }, [entityMode, fullListenMode, phase]);
+  }, [entityMode]);
 
   const handleToggleAudioPlay = useCallback(() => {
-    const audio = audioElRef.current;
-    if (!audio) return;
-    if (audio.paused) {
-      void audio
-        .play()
-        .then(() => setIsAudioPlaying(true))
-        .catch(() => {});
-    } else {
-      audio.pause();
-      setIsAudioPlaying(false);
-    }
+    toggleOrbAudioPlayback();
   }, []);
 
   const handleToggleFullListen = useCallback(() => {
-    setFullListenMode((prev) => {
-      const next = !prev;
-      if (next) {
-        onEndCallForFullListen?.();
-      }
-      return next;
-    });
-  }, [onEndCallForFullListen]);
+    const next = !fullListenMode;
+    setFullListenMode(next);
+    if (next) {
+      onEndCallForFullListen?.();
+    }
+  }, [fullListenMode, onEndCallForFullListen, setFullListenMode]);
 
   const handleCloseMedia = useCallback(() => {
-    audioElRef.current?.pause();
+    stopOrbAudioPlayback();
     setIsAudioPlaying(false);
     setFullListenMode(false);
     onCloseMedia?.();
-  }, [onCloseMedia]);
+  }, [onCloseMedia, setFullListenMode]);
+
+  const getAugmentedMeterSnapshot = useCallback((): AudioMeterSnapshot => {
+    const base = getMeterSnapshot();
+    const sfxPulse = getSfxPulseLevel();
+    if (sfxPulse <= 0.001) return base;
+    return {
+      inputLevel: base.inputLevel,
+      outputLevel: Math.min(1, Math.max(base.outputLevel, sfxPulse * 0.85)),
+      bass: Math.min(1, Math.max(base.bass, sfxPulse * 0.9)),
+      mid: Math.min(1, Math.max(base.mid, sfxPulse * 0.72)),
+      treble: Math.min(1, Math.max(base.treble, sfxPulse * 0.65)),
+    };
+  }, [getMeterSnapshot]);
 
   useOrbWebGL({
     canvasRef,
@@ -148,7 +142,7 @@ export function LiquidGlassOrb({
     isAudioPlaying,
     audioCurrentTimeRef,
     audioVolumeRef,
-    getMeterSnapshot,
+    getMeterSnapshot: getAugmentedMeterSnapshot,
   });
 
   const isFrameMode =
@@ -191,15 +185,6 @@ export function LiquidGlassOrb({
         onVideoAspectChange={setVideoAspect}
         onArtAspectChange={setArtAspect}
         onCloseMedia={handleCloseMedia}
-      />
-
-      {/* Direct CORS-free audio element for R2 & CDN music */}
-      <audio
-        ref={audioElRef}
-        preload="auto"
-        onPlay={() => setIsAudioPlaying(true)}
-        onPause={() => setIsAudioPlaying(false)}
-        onEnded={() => setIsAudioPlaying(false)}
       />
     </>
   );
