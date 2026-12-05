@@ -50,6 +50,8 @@ import {
   isCallPhaseActive,
   useCallSessionStore,
 } from '../../features/call/callSessionStore';
+import { useSiteControlRuntime } from '../../features/adminCommandCenter/hooks/useSiteControlRuntime';
+import { isPageBlockedByHiddenOrbs } from '../../features/adminCommandCenter/utils/hiddenOrbRouteMap';
 import {
   getNotchVisualMeta,
   NOTCH_CATEGORIES,
@@ -95,6 +97,14 @@ function formatDuration(sec: number): string {
   return `${m}:${r < 10 ? '0' : ''}${r}`;
 }
 
+function hasRealOpenModal(): boolean {
+  if (typeof document === 'undefined') return false;
+  return (
+    document.documentElement.classList.contains('nl-modal-open') &&
+    Boolean(document.querySelector('[aria-modal="true"], [role="dialog"]'))
+  );
+}
+
 function NotchIslandInner() {
   const { isCallOpen } = useAppContext();
   const auth = useAuthOptional();
@@ -108,11 +118,7 @@ function NotchIslandInner() {
   const onSongSurface = useSongSurface();
   const isFullscreenHidden = useFullscreenAutoHide();
 
-  const [isModalClassOpen, setIsModalClassOpen] = useState<boolean>(
-    () =>
-      typeof document !== 'undefined' &&
-      document.documentElement.classList.contains('nl-modal-open'),
-  );
+  const [isModalClassOpen, setIsModalClassOpen] = useState<boolean>(() => hasRealOpenModal());
   const [cat, setCat] = useState<NotchCategoryId>('all');
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -158,6 +164,7 @@ function NotchIslandInner() {
     close,
     isTouch,
   });
+  const { hiddenSolarOrbs } = useSiteControlRuntime();
 
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -206,15 +213,32 @@ function NotchIslandInner() {
     };
   }, []);
 
-  // Track nl-modal-open class on <html>
+  // Track nl-modal-open class on <html> only when a real modal dialog is mounted
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
     const obs = new MutationObserver(() => {
-      setIsModalClassOpen(document.documentElement.classList.contains('nl-modal-open'));
+      setIsModalClassOpen(hasRealOpenModal());
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => obs.disconnect();
   }, []);
+
+  // Clean up stale overlay/fullscreen classes after route navigation or history popstate
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const cleanupStaleOverlays = () => {
+      if (!document.querySelector('[aria-modal="true"], [role="dialog"]')) {
+        document.documentElement.classList.remove('nl-modal-open');
+        setIsModalClassOpen(false);
+      }
+      if (!document.fullscreenElement) {
+        document.body.classList.remove('drawings-fullscreen-active', 'nlav-open');
+      }
+    };
+    cleanupStaleOverlays();
+    window.addEventListener('popstate', cleanupStaleOverlays);
+    return () => window.removeEventListener('popstate', cleanupStaleOverlays);
+  }, [pageKey]);
 
   // Never suppress the Dynamic Island while a live AI voice call is hosted inside it!
   const hiddenByOverlay =
@@ -408,9 +432,12 @@ function NotchIslandInner() {
   const islandAccent2 = showLiveCallInIsland ? callMeta.accent2 : visualMeta.g2;
 
   const visibleDestinations = useMemo(() => {
-    if (cat === 'all') return destinations;
-    return destinations.filter((d) => getNotchVisualMeta(d.id).cat === cat);
-  }, [destinations, cat]);
+    const unhidden = destinations.filter(
+      (d) => !isPageBlockedByHiddenOrbs(d.id, hiddenSolarOrbs),
+    );
+    if (cat === 'all') return unhidden;
+    return unhidden.filter((d) => getNotchVisualMeta(d.id).cat === cat);
+  }, [destinations, cat, hiddenSolarOrbs]);
 
   const handleHotlineClick = useCallback(
     (e: React.MouseEvent) => {

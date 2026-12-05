@@ -2725,4 +2725,21 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   box-shadow: 6px 6px 0px #2563eb !important;
 }
 
+/* Restore rounded pill geometry on all launcher & Dynamic Island <button> elements against Tailwind v4 Preflight */
+button.nl-topbar-btn,
+button.nl-sound-btn,
+button.auth-launcher,
+button.di-cat-pill {
+  border-radius: 999px !important;
+  overflow: hidden;
+}
 
+button.di-foot-btn {
+  border-radius: 15px !important;
+  overflow: hidden;
+}
+
+.di-island,
+.di-pill {
+  border-radius: 28px;
+}

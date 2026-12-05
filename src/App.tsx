@@ -29,6 +29,7 @@ import {
   RestrictedStudioScreen,
 } from './features/adminCommandCenter/components/SiteEnforcerScreens';
 import { useSiteControlRuntime } from './features/adminCommandCenter/hooks/useSiteControlRuntime';
+import { isPageBlockedByHiddenOrbs } from './features/adminCommandCenter/utils/hiddenOrbRouteMap';
 import {
   AI_STUDIO_CATALOG_META,
   MAINTENANCE_SECTION_OPTIONS,
@@ -309,6 +310,13 @@ function AppStageRouter() {
 
   // Site-wide Maintenance & AI Studio Enforcers (Admin bypasses automatically)
   const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;
+  const isHiddenByAdminOrb =
+    !adminUser &&
+    Boolean(activeOverlayId) &&
+    activeOverlayId !== 'admin' &&
+    isPageBlockedByHiddenOrbs(activeOverlayId, siteControl.hiddenSolarOrbs, {
+      liquidGlassMode,
+    });
   const isSectionUnderMaintenance =
     !adminUser &&
     Boolean(activeOverlayId && siteControl.maintenanceSections.includes(activeOverlayId));
@@ -362,6 +370,12 @@ function AppStageRouter() {
       <LuminousFlashOverlay />
       {showGlobalMaintenance ? (
         <MaintenanceScreen messageAr={siteControl.maintenanceMessageAr} />
+      ) : isHiddenByAdminOrb ? (
+        <MaintenanceScreen
+          sectionLabelAr="قسم غير متاح"
+          messageAr="تم إخفاء هذا القسم مؤقتاً من قِبل الإدارة ولا يمكن الوصول إليه حالياً."
+          onGoHome={() => navigateTo('home')}
+        />
       ) : isSectionUnderMaintenance ? (
         <MaintenanceScreen
           messageAr={siteControl.maintenanceMessageAr}

@@ -82,7 +82,7 @@ export function MobileSolarLauncher({
   viewportH,
   paused,
   hiddenSolarOrbs = EMPTY_HIDDEN_ORBS,
-  isAdminUser = false,
+  isAdminUser: _isAdminUser = false,
   onLaunch,
 }: MobileSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -118,8 +118,8 @@ export function MobileSolarLauncher({
   const verseFocusBlendRef = useRef(0);
 
   const activeOrbs = useMemo(
-    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, isAdminUser),
-    [hiddenSolarOrbs, isAdminUser],
+    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, false),
+    [hiddenSolarOrbs],
   );
 
   const visibleOrbs = useMemo(
@@ -127,9 +127,9 @@ export function MobileSolarLauncher({
       resolveSolarOrbsVisibility(
         getOrbsForMobileTab(activeDock, activeWedge),
         hiddenSolarOrbs,
-        isAdminUser,
+        false,
       ),
-    [activeDock, activeWedge, hiddenSolarOrbs, isAdminUser],
+    [activeDock, activeWedge, hiddenSolarOrbs],
   );
   const visibleOrbsRef = useRef(visibleOrbs);
   visibleOrbsRef.current = visibleOrbs;
@@ -758,7 +758,6 @@ export function MobileSolarLauncher({
                 draggable={false}
                 onDragStart={(ev) => ev.preventDefault()}
                 data-orb-id={orb.id}
-                data-admin-hidden={orb.isAdminHidden ? 'true' : undefined}
                 className={`mob-lum-orb-hit nl-solar-orb-btn nl-solar-orb-btn--mobile${
                   isCompactAll ? ' is-compact' : ''
                 }${isFocused ? ' is-focused' : ''}`}
@@ -776,14 +775,6 @@ export function MobileSolarLauncher({
                     hovered={isFocused}
                   />
                   <span className="nl-solar-orb-label">{orb.label}</span>
-                  {orb.isAdminHidden ? (
-                    <span
-                      className="mt-0.5 inline-block rounded-full bg-amber-500/25 border border-amber-300/45 px-1.5 py-0 text-[8px] font-bold text-amber-100 leading-tight"
-                      dir="rtl"
-                    >
-                      مخفي
-                    </span>
-                  ) : null}
                 </span>
               </a>
             );

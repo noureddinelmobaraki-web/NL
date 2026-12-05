@@ -140,7 +140,21 @@ export const AnimatedIcon = memo(function AnimatedIcon({
     );
   }
 
-  const FallbackIcon = LUCIDE_FALLBACK_MAP[name] ?? Sparkles;
+  const FallbackIcon =
+    name === 'home'
+      ? Home
+      : name === 'users'
+        ? Users
+        : LUCIDE_FALLBACK_MAP[name] ?? Sparkles;
+  const fallbackStrokeWidth =
+    name === 'home' || name === 'users'
+      ? 2.2
+      : LUCIDE_FALLBACK_MAP[name]
+        ? variant === 'orb'
+          ? 2.15
+          : 2
+        : 2;
+
   return (
     <span
       className={cls}
@@ -149,7 +163,12 @@ export const AnimatedIcon = memo(function AnimatedIcon({
       aria-hidden="true"
       style={{ width: size, height: size }}
     >
-      <FallbackIcon size={size} strokeWidth={variant === 'orb' ? 2.15 : 2} aria-hidden="true" />
+      <FallbackIcon
+        size={size}
+        strokeWidth={fallbackStrokeWidth}
+        className="text-current"
+        aria-hidden="true"
+      />
     </span>
   );
 });

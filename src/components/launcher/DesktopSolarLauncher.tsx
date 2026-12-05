@@ -59,7 +59,7 @@ export function DesktopSolarLauncher({
   viewportH,
   paused,
   hiddenSolarOrbs = EMPTY_HIDDEN_ORBS,
-  isAdminUser = false,
+  isAdminUser: _isAdminUser = false,
   onLaunch,
 }: DesktopSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -110,8 +110,8 @@ export function DesktopSolarLauncher({
   discRef.current = disc;
 
   const activeOrbs = useMemo(
-    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, isAdminUser),
-    [hiddenSolarOrbs, isAdminUser],
+    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, false),
+    [hiddenSolarOrbs],
   );
   const activeOrbsRef = useRef(activeOrbs);
   activeOrbsRef.current = activeOrbs;
@@ -847,7 +847,6 @@ export function DesktopSolarLauncher({
               draggable={false}
               onDragStart={(ev) => ev.preventDefault()}
               data-orb-id={orb.id}
-              data-admin-hidden={orb.isAdminHidden ? 'true' : undefined}
               className={`lum-orb-hit nl-solar-orb-btn${isLinkedLit || isSliceMatch ? ' is-linked-lit' : ''}${
                 isHovered ? ' is-orb-hovered' : ''
               }${isDimmed ? ' is-dimmed' : ''}`}
@@ -878,14 +877,6 @@ export function DesktopSolarLauncher({
                   hovered={isHovered || isLinkedLit || isSliceMatch}
                 />
                 <span className="nl-solar-orb-label">{orb.label}</span>
-                {orb.isAdminHidden ? (
-                  <span
-                    className="mt-0.5 inline-block rounded-full bg-amber-500/25 border border-amber-300/45 px-1.5 py-0 text-[9px] font-bold text-amber-100 leading-tight"
-                    dir="rtl"
-                  >
-                    مخفي
-                  </span>
-                ) : null}
               </span>
             </a>
           );

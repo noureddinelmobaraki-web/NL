@@ -60,9 +60,10 @@ function buildPoemRecordCors(request, env, isMutation = false) {
 
 export default {
   async fetch(request, env, ctx) {
-    const reqUrl = new URL(request.url);
-    const workerOrigin = reqUrl.origin;
-    const path = reqUrl.pathname;
+    try {
+      const reqUrl = new URL(request.url);
+      const workerOrigin = reqUrl.origin;
+      const path = reqUrl.pathname;
 
     if (request.method === "OPTIONS") {
       if (
@@ -773,7 +774,30 @@ export default {
       }
       return await handleExtract(request, reqUrl, workerOrigin);
     } catch (err) {
-      return jsonResponse({ error: "worker_failed", detail: String((err && err.message) || err) }, 502);
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          error: "worker_exception",
+          message: "النموذج مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار نموذج بديل.",
+          detail: String(err?.message || err).slice(0, 200),
+        },
+        502,
+        0,
+      );
+    }
+    } catch (err) {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          error: "worker_exception",
+          message: "النموذج مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار نموذج بديل.",
+          detail: String(err?.message || err).slice(0, 200),
+        },
+        502,
+        0,
+      );
     }
   },
   async scheduled(_event, env, ctx) {
@@ -14769,7 +14793,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     throw createProviderError("Disallowed Hugging Face Space URL", 400);
   }
 
-  const cacheKey = `gradio_info_v2:${baseUrl}`;
+  const cacheKey = `gradio_info_v3:${baseUrl}`;
   let info = null;
 
   if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
@@ -14831,15 +14855,44 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     info && info.named_endpoints && typeof info.named_endpoints === "object"
       ? info.named_endpoints
       : {};
+  const EXPLICIT_SPACE_ENDPOINTS = {
+    "ace-step/ace-step-v1.5": ["/generate_music", "/infer", "/generate"],
+    "multimodalart/ace-step-v1.5": ["/generate_music", "/infer", "/generate"],
+    "heartmula/heartmula": ["/generate"],
+    "aslp-lab/diffrhythm2": ["/infer_music", "/infer"],
+    "aslp-lab/diffrhythm": ["/infer_music", "/R1_infer1"],
+    "resembleai/chatterbox-multilingual-tts": ["/generate_tts_audio"],
+    "resembleai/chatterbox-turbo-demo": ["/generate"],
+    "multimodalart/higgs-audio-v3-tts": ["/synthesize", "/generate"],
+    "minimaxai/minimax-h3-turbo-lora": ["/generate_video", "/generate", "/infer"],
+  };
+
   const IGNORED_GRADIO_UI_ENDPOINT_RE =
-    /^\/?(_|update_|toggle_|clear_|reset_|refresh_|load_example|change_|select_|on_|check_login|show_|hide_|set_visibility|format_|parse_|preview_|validate_|list_|get_status|transcribe_button|lambda)/i;
+    /^\/?(_|update_|toggle_|clear_|reset_|refresh_|load_|set_|get_|change_|select_|on_|check_login|show_|hide_|format_|parse_|preview_|validate_|list_|transcribe_button|lambda|process_source_audio_wrapper|output_video)/i;
 
   const namedKeys = Object.keys(namedEndpoints).filter(
     (k) => !IGNORED_GRADIO_UI_ENDPOINT_RE.test(k.trim()),
   );
   const allNamedKeys = Object.keys(namedEndpoints);
   const searchPool = namedKeys.length > 0 ? namedKeys : allNamedKeys;
+
+  const explicitEndpoints = (() => {
+    const lowerUrl = baseUrl.toLowerCase();
+    let hostSlug = "";
+    try {
+      hostSlug = new URL(baseUrl).hostname.toLowerCase().replace(/\.hf\.space$/, "");
+    } catch {}
+    for (const [spaceKey, endpoints] of Object.entries(EXPLICIT_SPACE_ENDPOINTS)) {
+      const keySlug = spaceKey.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      if (lowerUrl.includes(spaceKey) || hostSlug === keySlug || (hostSlug && hostSlug.startsWith(`${keySlug}-`))) {
+        return endpoints;
+      }
+    }
+    return [];
+  })();
+
   const candidates = [
+    ...explicitEndpoints,
     ...(Array.isArray(preferredNames) ? preferredNames : []),
     "/infer",
     "/generate",
@@ -14953,9 +15006,11 @@ async function uploadBlobToGradioSpace(spaceBaseUrl, bytes, filename, mimeType, 
   }
   return {
     path: uploadedPath,
-    meta: { _type: "gradio.FileData" },
+    url: `${baseUrl}/gradio_api/file=${uploadedPath}`,
     orig_name: safeName,
+    size: bytes.byteLength,
     mime_type: safeMime,
+    meta: { _type: "gradio.FileData" },
   };
 }
 
@@ -16245,205 +16300,209 @@ function buildGenericGradioArguments(parameters, values) {
     const hasDefault = p && Object.prototype.hasOwnProperty.call(p, "parameter_default");
     const defaultVal = hasDefault ? p.parameter_default : null;
 
-    if (
-      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody|garment|cloth|outfit|apparel|person|human|model_img|hair|face/.test(combined) &&
-      !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps|azimuth|elevation|hardness/.test(pName)
-    ) {
+    const resolveParamValue = () => {
       if (
-        values.melodyAudioFileData &&
-        /melody/.test(combined)
+        /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody|garment|cloth|outfit|apparel|person|human|model_img|hair|face/.test(combined) &&
+        !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps|azimuth|elevation|hardness/.test(pName)
       ) {
-        return values.melodyAudioFileData;
+        if (values.melodyAudioFileData && /melody/.test(combined)) {
+          return values.melodyAudioFileData;
+        }
+        if (values.emotionAudioFileData && /emotion.*audio|emotion.*wav|emotion_ref/.test(combined)) {
+          return values.emotionAudioFileData;
+        }
+        if (values.referenceAudioFileData && /ref_audio|reference_audio|target_audio|target_voice|speaker|timbre/.test(combined)) {
+          return values.referenceAudioFileData;
+        }
+        if (values.audioFileData && /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav|vocal|source/.test(combined)) {
+          return values.audioFileData;
+        }
+        if (values.videoFileData && /video|mp4|driving/.test(combined)) {
+          return values.videoFileData;
+        }
+        if (
+          (values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData) &&
+          /garment|cloth|outfit|apparel|upper|dress|target_face|target_img|target_image|swap_face|dest|hair_ref|makeup_ref|last|end|second/.test(combined)
+        ) {
+          return values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData;
+        }
+        if (values.endImageFileData && /last|end|target_image|second/.test(combined)) {
+          return values.endImageFileData;
+        }
+        if (values.imageFileData && /image|img|frame|first|portrait|face|person|human|model_img|source/.test(combined)) {
+          return values.imageFileData;
+        }
+        if (fileSlotsUsed < fileQueue.length) {
+          const nextFile = fileQueue[fileSlotsUsed];
+          fileSlotsUsed += 1;
+          return nextFile;
+        }
       }
-      if (
-        values.emotionAudioFileData &&
-        /emotion.*audio|emotion.*wav|emotion_ref/.test(combined)
-      ) {
-        return values.emotionAudioFileData;
+
+      if (typeof values.refTranscript === "string" && /ref_text|reference_text|prompt_text|transcript/.test(combined)) {
+        return values.refTranscript;
       }
-      if (
-        values.referenceAudioFileData &&
-        /ref_audio|reference_audio|target_audio|target_voice|speaker|timbre/.test(combined)
-      ) {
-        return values.referenceAudioFileData;
+      if (typeof values.negativePrompt === "string" && /negative/.test(combined)) {
+        return values.negativePrompt;
       }
-      if (
-        values.audioFileData &&
-        /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav|vocal|source/.test(combined)
-      ) {
-        return values.audioFileData;
-      }
-      if (
-        values.videoFileData &&
-        /video|mp4|driving/.test(combined)
-      ) {
-        return values.videoFileData;
-      }
-      if (
-        (values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData) &&
-        /garment|cloth|outfit|apparel|upper|dress|target_face|target_img|target_image|swap_face|dest|hair_ref|makeup_ref|last|end|second/.test(combined)
-      ) {
-        return (
-          values.garmentImageFileData ||
-          values.targetImageFileData ||
-          values.secondaryFileData
-        );
-      }
-      if (
-        values.endImageFileData &&
-        /last|end|target_image|second/.test(combined)
-      ) {
-        return values.endImageFileData;
+      if (typeof values.lyrics === "string" && /lyric/.test(combined)) {
+        return values.lyrics;
       }
       if (
-        values.imageFileData &&
-        /image|img|frame|first|portrait|face|person|human|model_img|source/.test(combined)
+        typeof values.voiceStylePrompt === "string" &&
+        values.voiceStylePrompt &&
+        /instruct|style|emotion_prompt|voice_design|description/.test(combined)
       ) {
-        return values.imageFileData;
+        return values.voiceStylePrompt;
       }
-      if (fileSlotsUsed < fileQueue.length) {
-        const nextFile = fileQueue[fileSlotsUsed];
-        fileSlotsUsed += 1;
-        return nextFile;
+      if (
+        typeof values.garmentCategory === "string" &&
+        values.garmentCategory &&
+        /category|garment_type|cloth_type/.test(combined)
+      ) {
+        return values.garmentCategory;
       }
+      if (
+        typeof values.textPrompt === "string" &&
+        (/prompt|text|script|input_text|gen_text|sentence|caption|tags/.test(combined) ||
+          (idx === 0 && (pComp === "textbox" || typeof defaultVal === "string")))
+      ) {
+        return values.textPrompt;
+      }
+
+      if (typeof values.language === "string" && values.language && /lang/.test(combined)) {
+        return values.language;
+      }
+      if (typeof values.musicalKey === "string" && values.musicalKey && /\bkey\b|scale|maqam/.test(combined)) {
+        return values.musicalKey;
+      }
+      if (typeof values.timeSignature === "string" && values.timeSignature && /time_sig|signature|meter/.test(combined)) {
+        return values.timeSignature;
+      }
+      if (typeof values.taskType === "string" && values.taskType && /task_type|mode|action/.test(combined) && typeof defaultVal === "string") {
+        return values.taskType;
+      }
+
+      if (typeof values.seed === "number" && /seed/.test(combined)) {
+        return values.seed;
+      }
+      if (typeof values.randomizeSeed === "boolean" && /random.*seed/.test(combined)) {
+        return values.randomizeSeed;
+      }
+      if (typeof values.steps === "number" && /step/.test(combined)) {
+        return values.steps;
+      }
+      if (typeof values.guidance === "number" && /guidance|cfg/.test(combined)) {
+        return values.guidance;
+      }
+      if (typeof values.durationSec === "number" && /duration|length|seconds|sec/.test(combined)) {
+        return values.durationSec;
+      }
+      if (typeof values.bpm === "number" && values.bpm > 0 && /\bbpm\b|tempo/.test(combined)) {
+        return values.bpm;
+      }
+      if (typeof values.pitchShift === "number" && /pitch|semitone|transpose|key_shift/.test(combined)) {
+        return values.pitchShift;
+      }
+      if (typeof values.autoF0 === "boolean" && /auto_f0|f0|pitch_adjust/.test(combined)) {
+        return values.autoF0;
+      }
+      if (typeof values.syncAudio === "boolean" && /sync_audio|audio/.test(combined) && typeof defaultVal === "boolean") {
+        return values.syncAudio;
+      }
+      if (typeof values.fps === "number" && /fps|frame_rate/.test(combined)) {
+        return values.fps;
+      }
+      if (typeof values.width === "number" && /\bwidth\b/.test(combined)) {
+        return values.width;
+      }
+      if (typeof values.height === "number" && /\bheight\b/.test(combined)) {
+        return values.height;
+      }
+      if (typeof values.speed === "number" && /speed|rate|tempo/.test(combined)) {
+        return values.speed;
+      }
+      if (typeof values.temperature === "number" && /temp/.test(combined)) {
+        return values.temperature;
+      }
+      if (typeof values.exaggeration === "number" && /exaggeration|express/.test(combined)) {
+        return values.exaggeration;
+      }
+      if (typeof values.topP === "number" && /top_p/.test(combined)) {
+        return values.topP;
+      }
+      if (typeof values.upscaleFactor === "number" && /upscale|scale_factor|res/.test(combined) && typeof defaultVal === "number") {
+        return values.upscaleFactor;
+      }
+      if (typeof values.deblurStrength === "number" && /deblur|denoise|strength/.test(combined) && typeof defaultVal === "number") {
+        return values.deblurStrength;
+      }
+      if (typeof values.colorize === "boolean" && /colorize|restore_color/.test(combined)) {
+        return values.colorize;
+      }
+      if (typeof values.azimuth === "number" && /azimuth/.test(combined)) {
+        return values.azimuth;
+      }
+      if (typeof values.elevation === "number" && /elevation/.test(combined)) {
+        return values.elevation;
+      }
+      if (typeof values.hardness === "number" && /hardness|light_sharpness/.test(combined)) {
+        return values.hardness;
+      }
+      if (typeof values.smileRatio === "number" && /smile/.test(combined)) {
+        return values.smileRatio;
+      }
+      if (typeof values.eyeOpenRatio === "number" && /eye|blink|wink/.test(combined)) {
+        return values.eyeOpenRatio;
+      }
+      if (typeof values.ageShift === "number" && /\bage\b/.test(combined)) {
+        return values.ageShift;
+      }
+      if (typeof values.fidelityWeight === "number" && /fidelity|codeformer_fidelity|weight/.test(combined) && typeof defaultVal === "number") {
+        return values.fidelityWeight;
+      }
+      if (typeof values.removeSilence === "boolean" && /silence/.test(combined)) {
+        return values.removeSilence;
+      }
+
+      return defaultVal;
+    };
+
+    let val = resolveParamValue();
+    if ((val === null || val === undefined) && hasDefault && defaultVal !== undefined && defaultVal !== null) {
+      val = defaultVal;
     }
 
     if (
-      typeof values.refTranscript === "string" &&
-      /ref_text|reference_text|prompt_text|transcript/.test(combined)
+      pDesc.includes("int") ||
+      pDesc.includes("float") ||
+      pDesc.includes("number") ||
+      pComp === "slider" ||
+      pComp === "number"
     ) {
-      return values.refTranscript;
-    }
-    if (
-      typeof values.negativePrompt === "string" &&
-      /negative/.test(combined)
-    ) {
-      return values.negativePrompt;
-    }
-    if (
-      typeof values.lyrics === "string" &&
-      /lyric/.test(combined)
-    ) {
-      return values.lyrics;
-    }
-    if (
-      typeof values.voiceStylePrompt === "string" &&
-      values.voiceStylePrompt &&
-      /instruct|style|emotion_prompt|voice_design|description/.test(combined)
-    ) {
-      return values.voiceStylePrompt;
-    }
-    if (
-      typeof values.garmentCategory === "string" &&
-      values.garmentCategory &&
-      /category|garment_type|cloth_type/.test(combined)
-    ) {
-      return values.garmentCategory;
-    }
-    if (
-      typeof values.textPrompt === "string" &&
-      (/prompt|text|script|input_text|gen_text|sentence|caption|tags/.test(combined) ||
-        (idx === 0 && (pComp === "textbox" || typeof defaultVal === "string")))
-    ) {
-      return values.textPrompt;
+      if (
+        val !== null &&
+        val !== undefined &&
+        val !== "" &&
+        typeof val !== "boolean" &&
+        Number.isFinite(Number(val))
+      ) {
+        return Number(val);
+      }
+      return typeof defaultVal === "number" && Number.isFinite(defaultVal) ? defaultVal : 0;
     }
 
-    if (typeof values.language === "string" && values.language && /lang/.test(combined)) {
-      return values.language;
-    }
-    if (typeof values.musicalKey === "string" && values.musicalKey && /\bkey\b|scale|maqam/.test(combined)) {
-      return values.musicalKey;
-    }
-    if (typeof values.timeSignature === "string" && values.timeSignature && /time_sig|signature|meter/.test(combined)) {
-      return values.timeSignature;
-    }
-    if (typeof values.taskType === "string" && values.taskType && /task_type|mode|action/.test(combined) && typeof defaultVal === "string") {
-      return values.taskType;
+    if (pDesc.includes("bool") || pComp === "checkbox") {
+      if (typeof val === "boolean") return val;
+      if (typeof defaultVal === "boolean") return defaultVal;
+      return Boolean(val);
     }
 
-    if (typeof values.seed === "number" && /seed/.test(combined)) {
-      return values.seed;
-    }
-    if (typeof values.randomizeSeed === "boolean" && /random.*seed/.test(combined)) {
-      return values.randomizeSeed;
-    }
-    if (typeof values.steps === "number" && /step/.test(combined)) {
-      return values.steps;
-    }
-    if (typeof values.guidance === "number" && /guidance|cfg/.test(combined)) {
-      return values.guidance;
-    }
-    if (typeof values.durationSec === "number" && /duration|length|seconds|sec/.test(combined)) {
-      return values.durationSec;
-    }
-    if (typeof values.bpm === "number" && values.bpm > 0 && /\bbpm\b|tempo/.test(combined)) {
-      return values.bpm;
-    }
-    if (typeof values.pitchShift === "number" && /pitch|semitone|transpose|key_shift/.test(combined)) {
-      return values.pitchShift;
-    }
-    if (typeof values.autoF0 === "boolean" && /auto_f0|f0|pitch_adjust/.test(combined)) {
-      return values.autoF0;
-    }
-    if (typeof values.syncAudio === "boolean" && /sync_audio|audio/.test(combined) && typeof defaultVal === "boolean") {
-      return values.syncAudio;
-    }
-    if (typeof values.fps === "number" && /fps|frame_rate/.test(combined)) {
-      return values.fps;
-    }
-    if (typeof values.width === "number" && /\bwidth\b/.test(combined)) {
-      return values.width;
-    }
-    if (typeof values.height === "number" && /\bheight\b/.test(combined)) {
-      return values.height;
-    }
-    if (typeof values.speed === "number" && /speed|rate|tempo/.test(combined)) {
-      return values.speed;
-    }
-    if (typeof values.temperature === "number" && /temp/.test(combined)) {
-      return values.temperature;
-    }
-    if (typeof values.exaggeration === "number" && /exaggeration|express/.test(combined)) {
-      return values.exaggeration;
-    }
-    if (typeof values.topP === "number" && /top_p/.test(combined)) {
-      return values.topP;
-    }
-    if (typeof values.upscaleFactor === "number" && /upscale|scale_factor|res/.test(combined) && typeof defaultVal === "number") {
-      return values.upscaleFactor;
-    }
-    if (typeof values.deblurStrength === "number" && /deblur|denoise|strength/.test(combined) && typeof defaultVal === "number") {
-      return values.deblurStrength;
-    }
-    if (typeof values.colorize === "boolean" && /colorize|restore_color/.test(combined)) {
-      return values.colorize;
-    }
-    if (typeof values.azimuth === "number" && /azimuth/.test(combined)) {
-      return values.azimuth;
-    }
-    if (typeof values.elevation === "number" && /elevation/.test(combined)) {
-      return values.elevation;
-    }
-    if (typeof values.hardness === "number" && /hardness|light_sharpness/.test(combined)) {
-      return values.hardness;
-    }
-    if (typeof values.smileRatio === "number" && /smile/.test(combined)) {
-      return values.smileRatio;
-    }
-    if (typeof values.eyeOpenRatio === "number" && /eye|blink|wink/.test(combined)) {
-      return values.eyeOpenRatio;
-    }
-    if (typeof values.ageShift === "number" && /\bage\b/.test(combined)) {
-      return values.ageShift;
-    }
-    if (typeof values.fidelityWeight === "number" && /fidelity|codeformer_fidelity|weight/.test(combined) && typeof defaultVal === "number") {
-      return values.fidelityWeight;
-    }
-    if (typeof values.removeSilence === "boolean" && /silence/.test(combined)) {
-      return values.removeSilence;
+    if ((pComp === "textbox" || pComp === "dropdown" || pComp === "radio") && val == null) {
+      return typeof defaultVal === "string" ? defaultVal : "";
     }
 
-    return defaultVal;
+    return val;
   });
 }
 
