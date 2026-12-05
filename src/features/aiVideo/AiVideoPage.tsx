@@ -30,7 +30,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
   const auth = useAuthOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
-  const modelsState = useAiVideoModels();
+  const modelsState = useAiVideoModels(isAdminUser);
   const mediaInputs = useAiVideoMediaInputs();
   const queueState = useAiVideoQueue(auth?.user);
 
@@ -100,8 +100,14 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       return;
     }
 
-    if ((mode === 'video_upscale' || spec.requiresSourceVideo) && !mediaInputs.sourceVideoFile) {
-      queueState.setErrorBanner('يرجى رفع مقطع الفيديو المصدر المراد معالجته أولاً.');
+    if (
+      (mode === 'video_upscale' ||
+        mode === 'upscale' ||
+        mode === 'video_edit' ||
+        spec.requiresSourceVideo) &&
+      !mediaInputs.sourceVideoFile
+    ) {
+      queueState.setErrorBanner('يرجى رفع مقطع الفيديو المصدر (.mp4) المراد معالجته أو تحريره أولاً.');
       return;
     }
 
@@ -120,6 +126,11 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
         : null;
 
+    const usesCameraPreset =
+      spec.id === 'ltx_2_camera_dolly' ||
+      mode === 'camera_control' ||
+      spec.supportedModes.includes('camera_control');
+
     void queueState.enqueueVideoJob(
       {
         modelId: modelsState.selectedModelId,
@@ -131,6 +142,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         steps: modelsState.steps,
         seed: parsedSeed,
         syncAudio: modelsState.syncAudio,
+        cameraLoraPreset: usesCameraPreset ? modelsState.cameraLoraPreset : null,
         firstFrameFile: mediaInputs.firstFrameFile,
         lastFrameFile: mediaInputs.lastFrameFile,
         drivingVideoFile: mediaInputs.drivingVideoFile,
@@ -215,6 +227,8 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
               models={modelsState.visibleModels}
               selectedModelId={modelsState.selectedModelId}
               onSelectModel={modelsState.handleSelectModel}
+              isAdminUser={isAdminUser}
+              unconfiguredExternalIds={modelsState.unconfiguredExternalModelIds}
             />
           </div>
 
@@ -260,6 +274,8 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
               onChangeSyncAudio={modelsState.setSyncAudio}
               seedInput={modelsState.seedInput}
               onChangeSeedInput={modelsState.setSeedInput}
+              cameraLoraPreset={modelsState.cameraLoraPreset}
+              onChangeCameraLoraPreset={modelsState.setCameraLoraPreset}
             />
 
             <AiVideoJobTray

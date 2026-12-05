@@ -188,6 +188,9 @@ export default function LauncherPage() {
         case 'openVoiceCloning':
           app.openVoiceCloning();
           break;
+        case 'openAiMusic':
+          app.openAiMusic();
+          break;
       }
 
       app.setTheme('midnight');

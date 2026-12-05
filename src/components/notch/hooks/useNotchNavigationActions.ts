@@ -107,6 +107,9 @@ export function useNotchNavigationActions({
     isVoiceCloningOpen,
     openVoiceCloning,
     closeVoiceCloning,
+    isAiMusicOpen,
+    openAiMusic,
+    closeAiMusic,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -183,7 +186,9 @@ export function useNotchNavigationActions({
                                                 ? "aiVideo"
                                                 : isVoiceCloningOpen
                                                   ? "voiceCloning"
-                                                  : "home";
+                                                  : isAiMusicOpen
+                                                    ? "aiMusic"
+                                                    : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -290,6 +295,9 @@ export function useNotchNavigationActions({
     isVoiceCloningOpen,
     openVoiceCloning,
     closeVoiceCloning,
+    isAiMusicOpen,
+    openAiMusic,
+    closeAiMusic,
   });
 
   return {

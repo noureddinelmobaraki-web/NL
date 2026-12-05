@@ -172,11 +172,15 @@ export function useImageEnhance() {
             );
             const pollData = await pollRes.json().catch(() => null);
 
-            if (pollData?.status === 'completed' && pollData?.imageUrl) {
+            const isComplete =
+              pollData?.status === 'completed' || pollData?.status === 'complete';
+            const primaryImageUrl = pollData?.imageUrl || pollData?.mediaUrl;
+
+            if (isComplete && primaryImageUrl) {
               setResult({
-                imageUrl: String(pollData.imageUrl),
+                imageUrl: String(primaryImageUrl),
                 modelId: selectedModel,
-                diagnostics: pollData.diagnostics,
+                diagnostics: pollData.diagnostics || pollData.adminDiagnostics,
               });
               setStatus('completed');
               setStatusMessage('اكتمل تحسين الدقة وترميم التفاصيل بنجاح');

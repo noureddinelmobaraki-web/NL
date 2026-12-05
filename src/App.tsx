@@ -99,6 +99,8 @@ function AppStageRouter() {
     closeAiVideo,
     isVoiceCloningOpen,
     closeVoiceCloning,
+    isAiMusicOpen,
+    closeAiMusic,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -173,7 +175,9 @@ function AppStageRouter() {
                                                   ? 'aiVideo'
                                                   : isVoiceCloningOpen
                                                     ? 'voiceCloning'
-                                                    : null;
+                                                    : isAiMusicOpen
+                                                      ? 'aiMusic'
+                                                      : null;
 
   const isAnyPageActive = activeOverlayId !== null;
   useRouteSeo(activeOverlayId, isSeriesOpen, liquidGlassMode);
@@ -254,7 +258,9 @@ function AppStageRouter() {
                                                 ? { onClose: closeAiVideo }
                                                 : activeOverlayId === 'voiceCloning'
                                                   ? { onClose: closeVoiceCloning }
-                                                  : {};
+                                                  : activeOverlayId === 'aiMusic'
+                                                    ? { onClose: closeAiMusic }
+                                                    : {};
 
   return (
     <>

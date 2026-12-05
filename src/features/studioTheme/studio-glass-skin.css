@@ -115,6 +115,12 @@
   --nl-rim-tint: rgba(225, 29, 72, 0.42);
 }
 
+.nl-studio-dna-root[data-studio-tone="aiMusic"] {
+  --nl-beam-a: #10b981; /* Vivid Emerald Harmonic Prism */
+  --nl-beam-b: #f59e0b; /* Warm Stage Gold Resonance */
+  --nl-rim-tint: rgba(16, 185, 129, 0.42);
+}
+
 /* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
 .nl-studio-backdrop-fixed {
   position: fixed;

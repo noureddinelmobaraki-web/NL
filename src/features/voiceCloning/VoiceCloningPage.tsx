@@ -53,7 +53,12 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
 
   const profilesState = useVoiceProfiles();
   const refAudio = useVoiceAudioTrim();
-  const queueState = useVoiceCloningQueue(auth?.user);
+  const queueState = useVoiceCloningQueue(
+    auth?.user,
+    (profileId, providerKey, voiceId) => {
+      void profilesState.cacheProviderVoiceId(profileId, providerKey, voiceId);
+    },
+  );
 
   const [referenceTranscript, setReferenceTranscript] = useState<string>('');
   const [script, setScript] = useState<string>(VOICE_CLONE_SAMPLE_SCRIPTS[0].text);
@@ -181,7 +186,13 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
       return;
     }
 
-    if (selectedModel.zeroShotClone && !refAudio.referenceBlob) {
+    const activeProfile = profilesState.activeProfile;
+    const cachedVoiceId =
+      activeProfile && selectedModel.providerKey
+        ? activeProfile.providerVoiceIds?.[selectedModel.providerKey]
+        : undefined;
+
+    if (selectedModel.zeroShotClone && !refAudio.referenceBlob && !cachedVoiceId) {
       queueState.setErrorBanner(
         'يرجى رفع أو تسجيل عينة صوتية مرجعية (3–15 ثانية) أو اختيار شخصية محفوظة أولاً.',
       );
@@ -201,8 +212,12 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         temperature,
         instructPrompt: instructPrompt.trim(),
         emotionVectors,
+        cachedProviderVoiceId: cachedVoiceId,
+        persistVoiceProfile: Boolean(activeProfile),
+        profileName: activeProfile?.name,
       },
-      profilesState.activeProfile?.name ?? null,
+      activeProfile?.name ?? null,
+      activeProfile?.id ?? null,
     );
   };
 
@@ -263,7 +278,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column (4 cols): Ranked 11 Voice Cloning Models */}
+          {/* Left Column (4 cols): Ranked Voice Cloning Models */}
           <div className="lg:col-span-4">
             <VoiceModelSelector
               models={VOICE_CLONING_MODELS}
@@ -292,6 +307,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
 
             <ReferenceAudioStudio
               referenceUrl={refAudio.referenceUrl}
+              referenceBlob={refAudio.referenceBlob}
               referenceName={refAudio.referenceName}
               durationSec={refAudio.durationSec}
               referenceTranscript={referenceTranscript}
@@ -312,6 +328,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               language={language}
               onChangeLanguage={setLanguage}
               supportsDialogueTags={selectedModel.controls.includes('speakerTags')}
+              selectedModelId={selectedModelId}
               onCloneAndSynthesize={handleCloneAndSynthesize}
             />
 

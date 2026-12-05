@@ -99,6 +99,21 @@ export const AudioAiLabPanel: React.FC<AudioAiLabPanelProps> = ({
             </p>
           </div>
         </div>
+
+        <a
+          href="/ai-music"
+          onClick={(e) => {
+            if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault();
+              window.history.pushState({ nlRoute: '/ai-music' }, '', '/ai-music');
+              window.dispatchEvent(new PopStateEvent('popstate'));
+            }
+          }}
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-100 text-xs font-extrabold transition-colors cursor-pointer"
+        >
+          <Music className="w-3.5 h-3.5 text-emerald-300" />
+          <span>فتح استوديو التأليف والغناء الكامل (11 محرك)</span>
+        </a>
       </div>
 
       {/* 4 AI Task Cards */}

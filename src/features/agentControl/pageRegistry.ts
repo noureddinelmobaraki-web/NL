@@ -242,6 +242,24 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'voiceCloning',
     aliases: ['voice_cloning', 'voicecloning', 'voice-cloning', 'clone_voice', 'استنساخ_الصوت', 'بصمة_الصوت', 'استوديو_الصوت_الذكي'],
   },
+  {
+    canonicalId: 'ai_music',
+    page: 'aiMusic',
+    allowedTabs: ['song_gen', 'singing_vc', 'instrumental', 'stems_mastering'],
+    aliases: [
+      'ai_music',
+      'aimusic',
+      'ai-music',
+      'music_ai',
+      'music-ai',
+      'song_studio',
+      'singing_studio',
+      'استوديو_الأغاني',
+      'تأليف_الموسيقى',
+      'توليد_الأغاني',
+      'استوديو_الغناء',
+    ],
+  },
 ];
 
 const TAB_ALIASES: Record<string, Record<string, string>> = {
@@ -335,6 +353,16 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     upscale: 'upscale',
     'تحسين الفيديو': 'upscale',
   },
+  aiMusic: {
+    song_gen: 'song_gen',
+    'تأليف وغناء كامل': 'song_gen',
+    singing_vc: 'singing_vc',
+    'تحويل صوت المغني': 'singing_vc',
+    instrumental: 'instrumental',
+    'موسيقى وآلات': 'instrumental',
+    stems_mastering: 'stems_mastering',
+    'فصل مسارات وماسترينغ': 'stems_mastering',
+  },
 };
 
 function normalizeToken(raw: string): string {
@@ -404,6 +432,7 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'call.minimize',
   'ai-video.generate',
   'voice-cloning.generate',
+  'ai-music.generate',
 ]);
 
 export function isAllowedClickControlId(id: string | undefined): boolean {

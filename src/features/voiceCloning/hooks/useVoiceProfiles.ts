@@ -7,6 +7,7 @@ import {
   serializeVoiceProfileToJson,
 } from '../services/voiceProfileStorage';
 import type {
+  ExternalVoiceProviderKey,
   SavedVoiceProfile,
   VoiceCloningModelId,
 } from '../types/voiceCloning.types';
@@ -42,10 +43,12 @@ export function useVoiceProfiles() {
       audioBlob: Blob;
       durationSec: number;
       defaultSettings: SavedVoiceProfile['defaultSettings'];
+      providerVoiceIds?: SavedVoiceProfile['providerVoiceIds'];
     }) => {
       const now = Date.now();
       const id =
         params.id || `vp_${now}_${Math.random().toString(36).slice(2, 7)}`;
+      const existing = profiles.find((p) => p.id === id);
       const profile: SavedVoiceProfile = {
         id,
         name: params.name.trim() || 'شخصية صوتية مخصصة',
@@ -58,13 +61,39 @@ export function useVoiceProfiles() {
         audioMimeType: params.audioBlob.type || 'audio/wav',
         durationSec: params.durationSec || 5,
         defaultSettings: params.defaultSettings,
-        createdAt: now,
+        providerVoiceIds: params.providerVoiceIds ?? existing?.providerVoiceIds ?? {},
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
       await saveVoiceProfileToDb(profile);
       await refreshProfiles();
       setActiveProfileId(id);
       return profile;
+    },
+    [profiles, refreshProfiles],
+  );
+
+  const cacheProviderVoiceId = useCallback(
+    async (
+      profileId: string,
+      providerKey: ExternalVoiceProviderKey,
+      voiceId: string,
+    ) => {
+      if (!profileId || !providerKey || !voiceId.trim()) return;
+      const items = await listSavedVoiceProfiles();
+      const existing = items.find((p) => p.id === profileId);
+      if (!existing) return;
+      if (existing.providerVoiceIds?.[providerKey] === voiceId.trim()) return;
+      const updated: SavedVoiceProfile = {
+        ...existing,
+        providerVoiceIds: {
+          ...(existing.providerVoiceIds || {}),
+          [providerKey]: voiceId.trim(),
+        },
+        updatedAt: Date.now(),
+      };
+      await saveVoiceProfileToDb(updated);
+      await refreshProfiles();
     },
     [refreshProfiles],
   );
@@ -115,6 +144,7 @@ export function useVoiceProfiles() {
     isLoadingProfiles,
     refreshProfiles,
     createOrUpdateProfile,
+    cacheProviderVoiceId,
     deleteProfile,
     exportProfileJson,
     importProfileJsonFile,

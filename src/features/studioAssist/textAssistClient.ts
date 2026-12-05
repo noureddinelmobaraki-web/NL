@@ -15,9 +15,15 @@ export type TextAssistAction =
   | 'auto_tags'
   | 'invent_style'
   | 'enhance_image_prompt'
-  | 'translate_lyrics';
+  | 'translate_lyrics'
+  | 'voice_clone_generate_sample'
+  | 'voice_clone_generate_dialogue'
+  | 'voice_clone_match_dialect'
+  | 'voice_clone_add_fx_tags'
+  | 'music_generate_lyrics'
+  | 'music_generate_style_prompt';
 
-export type LyricsTranslateLang = 'ar' | 'en' | 'fr';
+export type LyricsTranslateLang = 'ar' | 'en' | 'fr' | 'es';
 
 export type TextAssistQualityMode = 'fast' | 'deep';
 
@@ -26,8 +32,13 @@ export type StudioOcrMode = 'clean_text' | 'diacritized_ar' | 'markdown_tables';
 export interface TextAssistRequest {
   action: TextAssistAction;
   text: string;
-  targetLang?: LyricsTranslateLang;
+  targetLang?: LyricsTranslateLang | string;
   quality?: TextAssistQualityMode;
+  dialect?: string;
+  supportedTags?: string[];
+  genre?: string;
+  mood?: string;
+  speakersCount?: number;
   signal?: AbortSignal;
 }
 
@@ -35,6 +46,7 @@ export interface TextAssistResponse {
   ok: boolean;
   action: TextAssistAction;
   text: string;
+  result: string;
   stylePrompt?: string;
   taggedText?: string;
   suggestedVoice?: string;
@@ -60,7 +72,12 @@ export async function runStudioTextAssist(
   req: TextAssistRequest,
 ): Promise<TextAssistResponse> {
   const cleanText = String(req.text || '').trim();
-  if (!cleanText) {
+  const allowsEmptySeed =
+    req.action === 'voice_clone_generate_sample' ||
+    req.action === 'voice_clone_generate_dialogue' ||
+    req.action === 'music_generate_lyrics' ||
+    req.action === 'music_generate_style_prompt';
+  if (!cleanText && !allowsEmptySeed) {
     throw new Error('يرجى إدخال النص أولاً قبل تشغيل الأداة الذكية.');
   }
 
@@ -71,9 +88,18 @@ export async function runStudioTextAssist(
     },
     body: JSON.stringify({
       action: req.action,
-      text: cleanText,
+      text: cleanText || 'نص تعبيري احترافي',
       ...(req.targetLang ? { targetLang: req.targetLang } : {}),
       ...(req.quality ? { quality: req.quality } : {}),
+      ...(req.dialect ? { dialect: req.dialect } : {}),
+      ...(Array.isArray(req.supportedTags) && req.supportedTags.length > 0
+        ? { supportedTags: req.supportedTags }
+        : {}),
+      ...(req.genre ? { genre: req.genre } : {}),
+      ...(req.mood ? { mood: req.mood } : {}),
+      ...(typeof req.speakersCount === 'number'
+        ? { speakersCount: req.speakersCount }
+        : {}),
     }),
     signal: req.signal,
   });
@@ -95,17 +121,24 @@ export async function runStudioTextAssist(
     throw new Error('تعذر إتمام المعالجة النصية الذكية حالياً، يرجى المحاولة مرة أخرى.');
   }
 
-  const data = (await res.json()) as TextAssistResponse;
-  const outText = String(data?.text || data?.taggedText || cleanText).trim();
+  const data = (await res.json()) as Partial<TextAssistResponse> & {
+    result?: string;
+  };
+  const outText = String(
+    data?.result || data?.text || data?.taggedText || cleanText,
+  ).trim();
   return {
     ok: true,
     action: req.action,
     text: outText,
+    result: outText,
     stylePrompt: data?.stylePrompt ? String(data.stylePrompt).trim() : undefined,
     taggedText: data?.taggedText ? String(data.taggedText).trim() : outText,
     suggestedVoice: data?.suggestedVoice ? String(data.suggestedVoice).trim() : undefined,
   };
 }
+
+export const requestStudioTextAssist = runStudioTextAssist;
 
 /**
  * Calls `POST /studio/ocr` to extract Arabic/English/French text from an uploaded image.

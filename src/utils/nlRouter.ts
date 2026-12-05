@@ -51,6 +51,7 @@ export const VALID_ROUTE_ROOTS = [
   'call',
   'ai-video',
   'voice-cloning',
+  'ai-music',
   'admin',
 ] as const;
 
@@ -190,6 +191,9 @@ const LEGACY_VIEW_MAP: Record<
   'voice-cloning': { page: 'voiceCloning' },
   voicecloning: { page: 'voiceCloning' },
   'voice-clone': { page: 'voiceCloning' },
+  'ai-music': { page: 'aiMusic' },
+  aimusic: { page: 'aiMusic' },
+  'music-ai': { page: 'aiMusic' },
 };
 
 function parseArtTab(raw?: string | null): ArtTabId {
@@ -472,6 +476,13 @@ export function parseNlLocation(
     ) {
       return { page: 'voiceCloning' };
     }
+    if (
+      root === 'ai-music' ||
+      root === 'aimusic' ||
+      root === 'music-ai'
+    ) {
+      return { page: 'aiMusic' };
+    }
     if (root === 'admin' && segs[1]?.toLowerCase() === 'archive') {
       return {
         page: 'home',
@@ -598,6 +609,7 @@ export function parseNlLocation(
     ['call', { page: 'call', isLegacyQuery: true }],
     ['ai-video', { page: 'aiVideo', isLegacyQuery: true }],
     ['voice-cloning', { page: 'voiceCloning', isLegacyQuery: true }],
+    ['ai-music', { page: 'aiMusic', isLegacyQuery: true }],
   ];
   for (const [key, route] of booleanChecks) {
     if (params.has(key)) {
@@ -739,6 +751,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     call: 'call',
     aiVideo: 'ai-video',
     voiceCloning: 'voice-cloning',
+    aiMusic: 'ai-music',
   };
 
   const slug = directSections[page];

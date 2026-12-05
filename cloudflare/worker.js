@@ -457,6 +457,12 @@ export default {
         }
         return await handleStudioZeroGpuProxyMedia(request, env);
       }
+      if (path === "/studio/media/capabilities") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return handleStudioMediaCapabilities(request, env);
+      }
       if (path === "/studio/ocr") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -13124,6 +13130,21 @@ const STUDIO_TEXT_ASSIST_ACTIONS = new Set([
   "invent_style",
   "enhance_image_prompt",
   "translate_lyrics",
+  "voice_clone_generate_sample",
+  "voice_clone_generate_dialogue",
+  "voice_clone_match_dialect",
+  "voice_clone_add_fx_tags",
+  "music_generate_lyrics",
+  "music_generate_style_prompt",
+]);
+
+const DEEPSEEK_V4_FLASH_ACTIONS = new Set([
+  "voice_clone_generate_sample",
+  "voice_clone_generate_dialogue",
+  "voice_clone_match_dialect",
+  "voice_clone_add_fx_tags",
+  "music_generate_lyrics",
+  "music_generate_style_prompt",
 ]);
 
 const STUDIO_GROQ_ASSIST_MODELS = [
@@ -13133,6 +13154,7 @@ const STUDIO_GROQ_ASSIST_MODELS = [
 ];
 
 const STUDIO_NVIDIA_ASSIST_MODELS = [
+  "deepseek-ai/deepseek-v4.1-flash",
   "mistralai/mistral-large-4-1t-a52b",
   "moonshotai/kimi-k3.1-pro",
   "minimaxai/minimax-m3.1-flash",
@@ -13257,6 +13279,67 @@ async function runNvidiaChatCompletionWithFailover(
   }
 
   throw new Error(lastErr || "deep_text_engine_failed");
+}
+
+async function runDeepSeekV4FlashTextAssist(
+  env,
+  systemPrompt,
+  userPrompt,
+  expectJson = false,
+) {
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+
+  // Primary lane: NVIDIA deepseek-ai/deepseek-v4.1-flash
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  if (nvidiaKeys.length > 0) {
+    try {
+      return await runNvidiaChatCompletionWithFailover(
+        env,
+        messages,
+        ["deepseek-ai/deepseek-v4.1-flash", ...STUDIO_NVIDIA_ASSIST_MODELS],
+        expectJson,
+        2200,
+      );
+    } catch {}
+  }
+
+  // Secondary lane: Pollinations deepseek-v4-flash
+  const pollKeys = getPollinationsApiKeys(env);
+  const pollCandidates = pollKeys.length > 0 ? pollKeys : [""];
+  for (const pKey of pollCandidates) {
+    try {
+      const headers = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (pKey) {
+        headers.Authorization = `Bearer ${pKey}`;
+      }
+      const res = await fetch("https://gen.pollinations.ai/v1/chat/completions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: "deepseek-v4-flash",
+          messages,
+          temperature: 0.4,
+          max_tokens: 2048,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const content = String(data?.choices?.[0]?.message?.content || "").trim();
+        if (content) {
+          return { content: stripMarkdownFences(content), engine: "deepseek-v4-flash" };
+        }
+      }
+    } catch {}
+  }
+
+  // Tertiary fallback: standard dual provider text assist (Groq -> NVIDIA -> Workers AI)
+  return await runDualProviderTextAssist(env, systemPrompt, userPrompt, expectJson, "fast");
 }
 
 async function runDualProviderTextAssist(
@@ -13385,13 +13468,38 @@ async function runDualProviderTextAssist(
   throw new Error(lastErr || "text_assist_unavailable");
 }
 
-function buildTextAssistPrompts(action, text, targetLang) {
+const DIALECT_INSTRUCTION_LABELS = {
+  ar: "Standard Arabic (العربية الفصحى السلسة مع تشكيل جزئي دقيق)",
+  ar_msa: "Modern Standard Arabic (العربية الفصحى البليغة مع تشكيل جزئي واضبط للمخارج)",
+  ar_darija_ma: "authentic everyday Moroccan Darija (الدارجة المغربية الأصيلة والطبيعية بحروف عربية واضحة)",
+  ar_egypt: "natural expressive Egyptian Arabic dialect (اللهجة المصرية الطبيعية المعبرة)",
+  ar_gulf: "natural expressive Gulf Arabic dialect (اللهجة الخليجية الطبيعية والواضحة)",
+  ar_levant: "natural expressive Levantine Arabic dialect (اللهجة الشامية الطبيعية والعذبة)",
+  en: "natural expressive English",
+  fr: "natural expressive French (Français)",
+  es: "natural expressive Spanish (Español)",
+};
+
+function resolveDialectDescription(dialectOrLang) {
+  const key = String(dialectOrLang || "ar_msa").trim().toLowerCase();
+  return DIALECT_INSTRUCTION_LABELS[key] || DIALECT_INSTRUCTION_LABELS.ar_msa;
+}
+
+function buildTextAssistPrompts(action, text, targetLang, extra = {}) {
+  const dialectDesc = resolveDialectDescription(extra.dialect || targetLang);
+  const supportedTags = Array.isArray(extra.supportedTags)
+    ? extra.supportedTags.map((t) => String(t).trim()).filter(Boolean)
+    : [];
+  const genre = String(extra.genre || "").trim();
+  const mood = String(extra.mood || "").trim();
+  const speakersCount = Math.max(2, Math.min(3, Number(extra.speakersCount) || 2));
+
   switch (action) {
     case "diacritize":
       return {
         expectJson: false,
         systemPrompt:
-          "You are an expert classical and modern standard Arabic linguist. Add accurate, full Arabic diacritics (التشكيل الكامل والدقيق حسب السياق والإعراب) to the user's Arabic text so it is pronounced flawlessly by a text-to-speech engine. Preserve all line breaks, punctuation, and any existing bracketed tags like [pause] or [whispering] untouched. Return ONLY the diacritized text with zero commentary.",
+          "You are an expert classical and modern standard Arabic linguist. Add accurate, full Arabic diacritics (التشكيل الكامل والدقيق حسب السياق والإعراب) and fix any spelling or punctuation errors in the user's Arabic text so it is pronounced flawlessly by a voice synthesis engine. Preserve all line breaks, punctuation, and any existing bracketed tags like [pause], [S1], [S2], [Intro], [Chorus] or [whispering] untouched. Return ONLY the diacritized text with zero commentary.",
         userPrompt: text,
       };
     case "auto_tags":
@@ -13428,6 +13536,48 @@ function buildTextAssistPrompts(action, text, targetLang) {
         userPrompt: text,
       };
     }
+    case "voice_clone_generate_sample":
+      return {
+        expectJson: false,
+        systemPrompt: `You are an elite voiceover scriptwriter. Write a captivating, emotionally expressive 2-to-4 sentence voice cloning showcase script in ${dialectDesc}. If the user provided a topic or theme, build the script around it; otherwise write an inspiring cinematic or storytelling monologue that showcases vocal warmth, pacing, and articulation. Return ONLY the ready-to-speak script with zero titles or commentary.`,
+        userPrompt: text || "اكتب نصاً صوتياً تعبيرياً لاختبار استنساخ الصوت",
+      };
+    case "voice_clone_generate_dialogue":
+      return {
+        expectJson: false,
+        systemPrompt: `You are a radio drama and podcast dialogue writer. Write a natural, engaging ${speakersCount}-speaker conversation in ${dialectDesc} based on the user's topic or seed text. Format every turn STRICTLY starting with [S1] and [S2]${speakersCount === 3 ? " and [S3]" : ""} on its own line (4 to 6 short turns total). Return ONLY the formatted dialogue lines with zero commentary.`,
+        userPrompt: text || "حوار طبيعي شيق بين شخصين",
+      };
+    case "voice_clone_match_dialect":
+      return {
+        expectJson: false,
+        systemPrompt: `You are a native dialect adaptation specialist and proofreader. Rewrite and adapt the user's script naturally into ${dialectDesc} while preserving the exact meaning, emotional tone, and any existing speaker/audio tags (like [S1], [S2], [laugh], etc.). Fix all spelling, grammar, and punctuation issues. Return ONLY the adapted script with zero commentary.`,
+        userPrompt: text,
+      };
+    case "voice_clone_add_fx_tags": {
+      const tagListStr =
+        supportedTags.length > 0
+          ? supportedTags.join(", ")
+          : "[laugh], [sigh], <whisper>, [gasp], [chuckle], [excited]";
+      return {
+        expectJson: false,
+        systemPrompt: `You are a voice performance director. Weave natural, expressive vocal cues into the user's script using ONLY tags from this exact allowed list: ${tagListStr}. Place 2 to 5 tags at emotionally appropriate moments without changing the user's words or language. Return ONLY the enhanced script with zero commentary.`,
+        userPrompt: text,
+      };
+    }
+    case "music_generate_lyrics":
+      return {
+        expectJson: false,
+        systemPrompt: `You are a hit songwriter and lyricist. Write structured, rhythmic, singable full-song lyrics in ${dialectDesc}${genre ? ` in the style/genre of ${genre}` : ""}${mood ? ` with a ${mood} mood` : ""}. Structure the song clearly with section headers on their own lines: [Intro], [Verse], [Pre-Chorus], [Chorus], [Bridge], [Outro]. Keep lines melodic and evocative. Return ONLY the structured song lyrics with zero extra commentary.`,
+        userPrompt: text || "أغنية عاطفية ملهمة بإيقاع جذاب",
+      };
+    case "music_generate_style_prompt":
+      return {
+        expectJson: false,
+        systemPrompt:
+          "You are an expert AI music producer for ACE-Step v1.5, HeartMuLa, and DiffRhythm. Convert the user's mood, Arabic/English idea, or genre into a rich, comma-separated English studio style prompt specifying genre, sub-genre, lead & backing instruments (e.g., oud, qanun, acoustic guitar, 808 bass, lush strings, analog synth pads), vocal timbre (e.g., warm emotional male/female vocals, soulful Arabic maqam phrasing), tempo (BPM), musical key, and mastering quality (48kHz studio mix, wide stereo). Return ONLY the comma-separated style tags string (max 45 words) with no quotes or explanation.",
+        userPrompt: `${text}${genre ? ` | Genre: ${genre}` : ""}${mood ? ` | Mood: ${mood}` : ""}`,
+      };
     default:
       return {
         expectJson: false,
@@ -13451,7 +13601,13 @@ async function handleStudioTextAssist(request, env) {
   }
 
   const rawText = String(body?.text || "").replace(/\r\n?/g, "\n").trim();
-  if (!rawText) {
+  const allowsEmptySeed =
+    action === "voice_clone_generate_sample" ||
+    action === "voice_clone_generate_dialogue" ||
+    action === "music_generate_lyrics" ||
+    action === "music_generate_style_prompt";
+
+  if (!rawText && !allowsEmptySeed) {
     return jsonResponse({ error: "empty_text" }, 400, 0);
   }
   if (rawText.length > 12000) {
@@ -13459,29 +13615,55 @@ async function handleStudioTextAssist(request, env) {
   }
 
   const rawTargetLang = String(body?.targetLang || "ar").trim().toLowerCase();
-  const targetLang = ["ar", "en", "fr"].includes(rawTargetLang) ? rawTargetLang : "ar";
+  const targetLang = [
+    "ar",
+    "ar_msa",
+    "ar_darija_ma",
+    "ar_egypt",
+    "ar_gulf",
+    "ar_levant",
+    "en",
+    "fr",
+    "es",
+  ].includes(rawTargetLang)
+    ? rawTargetLang
+    : "ar";
+  const dialect = String(body?.dialect || targetLang).trim();
+  const supportedTags = Array.isArray(body?.supportedTags)
+    ? body.supportedTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 24)
+    : [];
+  const genre = String(body?.genre || "").trim().slice(0, 120);
+  const mood = String(body?.mood || "").trim().slice(0, 120);
+  const speakersCount = Number(body?.speakersCount) || 2;
   const quality = String(body?.quality || "fast").trim().toLowerCase() === "deep" ? "deep" : "fast";
 
   const { systemPrompt, userPrompt, expectJson } = buildTextAssistPrompts(
     action,
     rawText,
     targetLang,
+    { dialect, supportedTags, genre, mood, speakersCount },
   );
 
   try {
-    const { content } = await runDualProviderTextAssist(
-      env,
-      systemPrompt,
-      userPrompt,
-      expectJson,
-      quality,
-    );
+    const { content } = DEEPSEEK_V4_FLASH_ACTIONS.has(action)
+      ? await runDeepSeekV4FlashTextAssist(env, systemPrompt, userPrompt, expectJson)
+      : await runDualProviderTextAssist(
+          env,
+          systemPrompt,
+          userPrompt,
+          expectJson,
+          quality,
+        );
 
     let responsePayload = {
       ok: true,
       action,
       text: content,
     };
+
+    if (action === "music_generate_style_prompt") {
+      responsePayload.stylePrompt = content;
+    }
 
     if (action === "invent_style") {
       try {
@@ -13792,6 +13974,90 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
 
 /* ---------------- Verified 40-Space ZeroGPU Registry & Runtime Host Resolver ---------------- */
 
+// APPEND inside HF_ZEROGPU_REGISTRY.voiceCloning in cloudflare/worker.js
+const HF_ZEROGPU_VOICE_CLONING_PART2 = [
+  { id: "fish_drama_3", rank: 13, spaceId: "fishaudio/Drama-3", fallbackSpaceId: "multimodalart/Drama-3", repoUrl: "https://huggingface.co/spaces/fishaudio/Drama-3", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "stageDirections", "temperature"], license: "Fish Community NC" },
+  { id: "fish_s2_pro", rank: 14, spaceId: "artificialguybr/fish-s2-pro-zero", repoUrl: "https://huggingface.co/spaces/artificialguybr/fish-s2-pro-zero", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "stageDirections", "temperature"], license: "Fish Research NC" },
+  { id: "scenema_audio", rank: 15, spaceId: "multimodalart/scenema-audio", repoUrl: "https://huggingface.co/spaces/multimodalart/scenema-audio", arabicNative: true, zeroShotClone: true, controls: ["actionTags", "voiceDescription"], license: "LTX-2 Community" },
+  { id: "lahgtna_omnivoice", rank: 16, spaceId: "oddadmix/Lahgtna-OmniVoice-Demo", repoUrl: "https://huggingface.co/spaces/oddadmix/Lahgtna-OmniVoice-Demo", arabicNative: true, dialectFocus: "arabic_dialects", zeroShotClone: true, controls: ["language", "speed"], license: "CC-BY-NC" },
+  { id: "silma_tts_v1", rank: 17, spaceId: "silma-ai/silma-tts-v1-demo", repoUrl: "https://huggingface.co/spaces/silma-ai/silma-tts-v1-demo", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "tashkeel"], license: "Apache-2.0" },
+  { id: "darija_xtts_2", rank: 18, spaceId: "medmac01/Darija-Arabic-TTS", repoUrl: "https://huggingface.co/spaces/medmac01/Darija-Arabic-TTS", arabicNative: true, dialectFocus: "moroccan_darija", zeroShotClone: true, controls: ["temperature"], license: "CPML NC" },
+  { id: "arabic_f5_tts_v2", rank: 19, spaceId: "IbrahimSalah/Arabic-F5-TTS", repoUrl: "https://huggingface.co/spaces/IbrahimSalah/Arabic-F5-TTS", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "tashkeel", "speed"], license: "FAIR NC" },
+  { id: "xtts_v2_multilingual", rank: 20, spaceId: "hasanbasbunar/Voice-Cloning-XTTS-v2", repoUrl: "https://huggingface.co/spaces/hasanbasbunar/Voice-Cloning-XTTS-v2", arabicNative: true, zeroShotClone: true, controls: ["language"], license: "CPML NC" },
+  { id: "megatts_3", rank: 21, spaceId: "mrfakename/MegaTTS3-Voice-Cloning", repoUrl: "https://huggingface.co/spaces/mrfakename/MegaTTS3-Voice-Cloning", arabicNative: false, zeroShotClone: true, controls: ["accentIntensity", "steps"], license: "Apache-2.0" },
+  { id: "voxcpm_0_5b", rank: 22, spaceId: "akhaliq/VoxCPM-0.5B", repoUrl: "https://huggingface.co/spaces/akhaliq/VoxCPM-0.5B", arabicNative: false, zeroShotClone: true, controls: ["refTranscript", "cfgWeight"], license: "Apache-2.0" },
+  { id: "neutts_air", rank: 23, spaceId: "neuphonic/neutts-air", repoUrl: "https://huggingface.co/spaces/neuphonic/neutts-air", arabicNative: false, zeroShotClone: true, controls: ["refTranscript"], license: "Apache-2.0" },
+  { id: "amphion_maskgct", rank: 24, spaceId: "Amphion/maskgct", repoUrl: "https://huggingface.co/spaces/Amphion/maskgct", arabicNative: false, zeroShotClone: true, controls: ["refTranscript"], license: "CC-BY-NC-4.0" },
+  { id: "kanitts_2_en", rank: 25, spaceId: "nineninesix/kanitts-2-en", repoUrl: "https://huggingface.co/spaces/nineninesix/kanitts-2-en", arabicNative: false, zeroShotClone: true, controls: ["temperature"], license: "LFM-1.0" },
+];
+
+// APPEND inside HF_ZEROGPU_REGISTRY.video & HF_ZEROGPU_REGISTRY.lipsyncAvatar in cloudflare/worker.js
+const HF_ZEROGPU_VIDEO_PART2 = [
+  { id: "helios_14b_realtime", rank: 12, spaceId: "BestWishYsh/Helios-14B-RealTime-AOTI", repoUrl: "https://huggingface.co/spaces/BestWishYsh/Helios-14B-RealTime-AOTI", modes: ["t2v", "i2v", "video_edit"], syncAudio: false, outputs: "video/mp4" },
+  { id: "ltx_2_3_sync", rank: 13, spaceId: "linoyts/LTX-2-3-sync", repoUrl: "https://huggingface.co/spaces/linoyts/LTX-2-3-sync", modes: ["t2v", "i2v", "video_edit", "lipsync"], syncAudio: true, outputs: "video/mp4" },
+  { id: "ovi_1_1_zerogpu", rank: 14, spaceId: "alexnasa/Ovi-ZEROGPU", repoUrl: "https://huggingface.co/spaces/alexnasa/Ovi-ZEROGPU", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 10, outputs: "video/mp4", license: "Apache-2.0" },
+  { id: "ltx_2_turbo", rank: 15, spaceId: "alexnasa/ltx-2-TURBO", repoUrl: "https://huggingface.co/spaces/alexnasa/ltx-2-TURBO", modes: ["t2v", "i2v", "video_edit"], syncAudio: true, outputs: "video/mp4" },
+  { id: "longcat_avatar_1_6", rank: 16, spaceId: "victor/LongCat-Video-Avatar-1.6", fallbackSpaceId: "meituan-longcat/LongCat-Video-Avatar-1.5-Demo", repoUrl: "https://huggingface.co/spaces/victor/LongCat-Video-Avatar-1.6", modes: ["lipsync"], requiredInputs: ["sourceImage", "sourceAudio", "prompt"], syncAudio: true, outputs: "video/mp4", license: "MIT" },
+  { id: "ltx_2_3_clean_plate", rank: 17, spaceId: "Lightricks/ltx-2-3-22b-ic-lora-clean-plate", repoUrl: "https://huggingface.co/spaces/Lightricks/ltx-2-3-22b-ic-lora-clean-plate", modes: ["video_edit"], requiredInputs: ["sourceVideo"], syncAudio: false, outputs: "video/mp4" },
+  { id: "ltx_2_3_outpaint", rank: 18, spaceId: "linoyts/LTX-2-3-outpaint", repoUrl: "https://huggingface.co/spaces/linoyts/LTX-2-3-outpaint", modes: ["video_edit"], requiredInputs: ["sourceVideo", "prompt"], syncAudio: true, outputs: "video/mp4" },
+  { id: "ltx_2_camera_dolly", rank: 19, spaceId: "prithivMLmods/LTX-2-LoRAs-Camera-Control-Dolly", repoUrl: "https://huggingface.co/spaces/prithivMLmods/LTX-2-LoRAs-Camera-Control-Dolly", modes: ["t2v", "i2v", "camera_control"], syncAudio: false, outputs: "video/mp4" },
+  { id: "wan_2_1_vace_fast", rank: 20, spaceId: "linoyts/wan2-1-VACE-fast", repoUrl: "https://huggingface.co/spaces/linoyts/wan2-1-VACE-fast", modes: ["i2v", "first_last", "video_edit"], syncAudio: false, outputs: "video/mp4", license: "Apache-2.0" },
+  { id: "live_edit_v2v", rank: 21, spaceId: "multimodalart/LiveEdit", repoUrl: "https://huggingface.co/spaces/multimodalart/LiveEdit", modes: ["video_edit"], requiredInputs: ["sourceVideo", "prompt"], syncAudio: false, outputs: "video/mp4" },
+  { id: "fastwan_2_2_5b", rank: 22, spaceId: "KingNish/wan2-2-fast", fallbackSpaceId: "OpenKing/wan2-video-generation", repoUrl: "https://huggingface.co/spaces/KingNish/wan2-2-fast", modes: ["t2v", "i2v"], syncAudio: false, outputs: "video/mp4" },
+  { id: "self_forcing_stream", rank: 23, spaceId: "multimodalart/self-forcing", repoUrl: "https://huggingface.co/spaces/multimodalart/self-forcing", modes: ["t2v"], syncAudio: false, outputs: "video/mp4" },
+];
+
+// External Cardless Voice Cloning API Models
+const EXTERNAL_CARDLESS_VOICE_CLONING_MODELS = [
+  { id: "api_fish_s3_pro_free", provider: "fish", apiModel: "s3-pro-free", envKey: "FISH_API_KEY", arabicNative: true, zeroShotClone: true },
+  { id: "api_inworld_tts_2", provider: "inworld", apiModel: "inworld-tts-2-flash", envKey: "INWORLD_API_KEY", arabicNative: true, zeroShotClone: true },
+  { id: "api_camb_mars_8", provider: "camb", apiModel: "mars-8.1-flash-beta", envKey: "CAMB_API_KEY", arabicNative: true, zeroShotClone: true },
+  { id: "api_munsit_faseeh", provider: "munsit", apiModel: "faseeh-clone-v1", envKey: "MUNSIT_API_KEY", arabicNative: true, zeroShotClone: true },
+  { id: "api_gradium_tts", provider: "gradium", apiModel: "gradium-tts-v1", envKey: "GRADIUM_API_KEY", arabicNative: false, zeroShotClone: true },
+  { id: "api_wavespeed_qwen3_clone", provider: "wavespeed", apiModel: "wavespeed-ai/qwen3-tts/voice-clone", envKey: "WAVESPEED_API_KEY", arabicNative: false, zeroShotClone: true },
+];
+
+// External Cardless Video API Models
+const EXTERNAL_CARDLESS_VIDEO_MODELS = [
+  // 1. Zhipu BigModel — 100% ONGOING FREE, CARDLESS (env.ZHIPU_API_KEY)
+  { id: "api_zhipu_cogvideox_flash", provider: "zhipu", apiModel: "cogvideox-flash", envKey: "ZHIPU_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+
+  // 2. Pollinations.ai — Quest-Funded Free Balance (env.POLLINATIONS_API_KEY — ALREADY CONFIGURED)
+  { id: "api_poll_seedance_2_5", provider: "pollinations", apiModel: "bytedance/seedance-2.5", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+  { id: "api_poll_seedance_2_5_flash", provider: "pollinations", apiModel: "bytedance/seedance-2.5-flash", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+  { id: "api_poll_seedance_2_0", provider: "pollinations", apiModel: "bytedance/seedance-2.0", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+  { id: "api_poll_veo_3_1_fast", provider: "pollinations", apiModel: "google/veo-3.1-fast", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+  { id: "api_poll_wan_3_0", provider: "pollinations", apiModel: "alibaba/wan-3.0", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+  { id: "api_poll_kling_4_0_flash", provider: "pollinations", apiModel: "kwaivgi/kling-v4.0-flash", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+  { id: "api_poll_minimax_h3", provider: "pollinations", apiModel: "minimax/minimax-h3", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+  { id: "api_poll_grok_video_1_5", provider: "pollinations", apiModel: "x-ai/grok-imagine-video-1.5", envKey: "POLLINATIONS_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+
+  // 3. WaveSpeedAI — $1 Cardless Starter Credit (env.WAVESPEED_API_KEY — ALREADY CONFIGURED)
+  { id: "api_wavespeed_wan_3_0", provider: "wavespeed", apiModel: "alibaba/wan-3.0", envKey: "WAVESPEED_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+  { id: "api_wavespeed_seedance_2_5_flash", provider: "wavespeed", apiModel: "bytedance/seedance-2.5-flash", envKey: "WAVESPEED_API_KEY", modes: ["t2v", "i2v"], syncAudio: true },
+
+  // 4. SiliconFlow — $1 Cardless Starter Credit (env.SILICONFLOW_API_KEY — ALREADY CONFIGURED)
+  { id: "api_siliconflow_wan2_2", provider: "siliconflow", apiModel: "Wan-AI/Wan2.2-I2V-A14B", envKey: "SILICONFLOW_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+
+  // 5. Vidu Open Platform — Profile Promo Credits (env.VIDU_API_KEY)
+  { id: "api_vidu_q3_pro", provider: "vidu", apiModel: "viduq3-pro", envKey: "VIDU_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+];
+
+// Verified 10-Space Music & Singing Registry in cloudflare/worker.js
+const VERIFIED_MUSIC_AUDIO_SPACES = [
+  { id: "ace_step_1_5", rank: 1, spaceId: "ACE-Step/Ace-Step-v1.5", fallbackSpaceId: "ACE-Step/ACE-Step", repoUrl: "https://huggingface.co/spaces/ACE-Step/Ace-Step-v1.5", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec", "bpm", "musicalKey", "timeSignature", "referenceAudio", "taskType"], license: "MIT", outputs: "audio/wav" },
+  { id: "heartmula", rank: 2, spaceId: "HeartMuLa/heartmula", fallbackSpaceId: "mrfakename/HeartMuLa", repoUrl: "https://huggingface.co/spaces/HeartMuLa/heartmula", mode: "song_gen", controls: ["stylePrompt", "lyrics", "referenceAudio", "durationSec"], outputs: "audio/wav" },
+  { id: "diffrhythm_2", rank: 3, spaceId: "ASLP-lab/DiffRhythm2", fallbackSpaceId: "ASLP-lab/DiffRhythm", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm2", mode: "song_gen", controls: ["stylePrompt", "lyrics", "referenceAudio", "durationSec"], license: "Apache-2.0", outputs: "audio/wav" },
+  { id: "diffrhythm", rank: 4, spaceId: "ASLP-lab/DiffRhythm", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm", mode: "song_gen", controls: ["stylePrompt", "lyrics", "referenceAudio", "durationSec"], license: "Apache-2.0", outputs: "audio/wav" },
+  { id: "soulx_singer", rank: 5, spaceId: "Soul-AILab/SoulX-Singer", repoUrl: "https://huggingface.co/spaces/Soul-AILab/SoulX-Singer", mode: "singing_synth", controls: ["lyrics", "sourceAudio", "referenceAudio", "editLyricsMode"], outputs: "audio/wav" },
+  { id: "omnivoice_singing", rank: 6, spaceId: "multimodalart/omnivoice-singing", repoUrl: "https://huggingface.co/spaces/multimodalart/omnivoice-singing", mode: "singing_synth", controls: ["lyrics", "stylePrompt", "referenceAudio"], outputs: "audio/wav" },
+  { id: "seed_vc", rank: 7, spaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/Plachta/Seed-VC", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift", "autoF0", "diffusionSteps"], license: "GPL-3.0", outputs: "audio/wav" },
+  { id: "stable_audio_open", rank: 8, spaceId: "artificialguybr/Stable-Audio-Open-Zero", repoUrl: "https://huggingface.co/spaces/artificialguybr/Stable-Audio-Open-Zero", mode: "instrumental", controls: ["stylePrompt", "durationSec", "steps", "cfgScale"], outputs: "audio/wav" },
+  { id: "musicgen_stereo", rank: 9, spaceId: "facebook/MusicGen", fallbackSpaceId: "multimodalart/MusicGen", repoUrl: "https://huggingface.co/spaces/facebook/MusicGen", mode: "instrumental", controls: ["stylePrompt", "melodyAudio", "durationSec"], outputs: "audio/wav" },
+  { id: "bs_roformer_sep", rank: 10, spaceId: "teamup-tech/BS-RoFormer", fallbackSpaceId: "teamup-tech/Demucs", repoUrl: "https://huggingface.co/spaces/teamup-tech/BS-RoFormer", mode: "stems_master", controls: ["sourceAudio"], outputs: "audio/wav" },
+  { id: "audio_sr", rank: 11, spaceId: "kgout/asr", repoUrl: "https://huggingface.co/spaces/kgout/asr", mode: "stems_master", controls: ["sourceAudio"], license: "MIT", outputs: "audio/wav" },
+];
+
 const HF_ZEROGPU_REGISTRY = {
   video: [
     { id: "ltx_2_5", rank: 1, spaceId: "Lightricks/LTX-2.5", repoUrl: "https://huggingface.co/spaces/Lightricks/LTX-2.5", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 15, defaultSteps: 11, outputs: "video/mp4" },
@@ -13805,8 +14071,10 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "hunyuan_video_1_5", rank: 9, spaceId: "multimodalart/Hunyuan-Video-1-5", repoUrl: "https://huggingface.co/spaces/multimodalart/Hunyuan-Video-1-5", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
     { id: "framepack_f1", rank: 10, spaceId: "linoyts/FramePack-F1", repoUrl: "https://huggingface.co/spaces/linoyts/FramePack-F1", modes: ["i2v", "t2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 20, outputs: "video/mp4" },
     { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale"], syncAudio: false, outputs: "video/mp4" },
+    ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id !== "longcat_avatar_1_6"),
   ],
   lipsyncAvatar: [
+    ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id === "longcat_avatar_1_6"),
     { id: "live_portrait", rank: 1, spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", modes: ["driving_video_portrait"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
     { id: "latent_sync", rank: 2, spaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/LatentSync", fallbackSpaceId: "Tech03/LatentSync-1.6", modes: ["video_lipsync"], requiredInputs: ["sourceVideo", "sourceAudio"], outputs: "video/mp4" },
     { id: "wan_2_2_animate", rank: 3, spaceId: "alexnasa/Wan2.2-Animate-ZEROGPU", repoUrl: "https://huggingface.co/spaces/alexnasa/Wan2.2-Animate-ZEROGPU", modes: ["character_animate"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
@@ -13820,19 +14088,15 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "qwen3_tts", rank: 4, spaceId: "Qwen/Qwen3-TTS", repoUrl: "https://huggingface.co/spaces/Qwen/Qwen3-TTS", arabicNative: false, zeroShotClone: true, voiceDesign: true, controls: ["refTranscript", "voiceStylePrompt", "language"], license: "Apache-2.0" },
     { id: "fish_speech_1_5", rank: 5, spaceId: "fishaudio/fish-speech-1", repoUrl: "https://huggingface.co/spaces/fishaudio/fish-speech-1", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "topP", "temperature", "repetitionPenalty"], license: "CC-BY-NC-SA-4.0" },
     { id: "f5_tts", rank: 6, spaceId: "mrfakename/E2-F5-TTS", repoUrl: "https://huggingface.co/spaces/mrfakename/E2-F5-TTS", arabicNative: false, zeroShotClone: true, controls: ["refTranscript", "removeSilence", "speed"], license: "MIT" },
-    { id: "zyphra_zonos", rank: 7, spaceId: "Steveeeeeeen/Zonos", repoUrl: "https://huggingface.co/spaces/Steveeeeeeen/Zonos", arabicNative: false, zeroShotClone: true, controls: ["emotionSliders", "speakingRate", "pitchStd", "dnsmos"], license: "Apache-2.0" },
-    { id: "cosyvoice_2", rank: 8, spaceId: "FunAudioLLM/CosyVoice2-0.5B", repoUrl: "https://huggingface.co/spaces/FunAudioLLM/CosyVoice2-0.5B", arabicNative: false, zeroShotClone: true, controls: ["mode", "instructText", "refTranscript", "speed"], license: "Apache-2.0" },
-    { id: "vibevoice_1_5b", rank: 9, spaceId: "broadfield-dev/VibeVoice-demo", repoUrl: "https://huggingface.co/spaces/broadfield-dev/VibeVoice-demo", arabicNative: false, zeroShotClone: true, multiSpeakerPodcast: true, controls: ["speakers", "cfgScale"], license: "MIT" },
+    { id: "zyphra_zonos", rank: 7, spaceId: "multimodalart/Zonos-zerogpu", fallbackSpaceId: "Steveeeeeeen/Zonos", repoUrl: "https://huggingface.co/spaces/multimodalart/Zonos-zerogpu", arabicNative: false, zeroShotClone: true, controls: ["emotionSliders", "speakingRate", "pitchStd", "dnsmos"], license: "Apache-2.0" },
+    { id: "cosyvoice_2", rank: 8, spaceId: "FunAudioLLM/Fun-CosyVoice3-0.5B", repoUrl: "https://huggingface.co/spaces/FunAudioLLM/Fun-CosyVoice3-0.5B", arabicNative: false, zeroShotClone: true, controls: ["mode", "instructText", "refTranscript", "speed"], license: "Apache-2.0" },
+    { id: "vibevoice_1_5b", rank: 9, spaceId: "yasserrmd/VibeVoice", repoUrl: "https://huggingface.co/spaces/yasserrmd/VibeVoice", arabicNative: false, zeroShotClone: true, multiSpeakerPodcast: true, controls: ["speakers", "cfgScale"], license: "MIT" },
     { id: "kokoro_tts", rank: 10, spaceId: "hexgrad/Kokoro-TTS", repoUrl: "https://huggingface.co/spaces/hexgrad/Kokoro-TTS", arabicNative: false, zeroShotClone: false, presetVoicesOnly: true, controls: ["voicePreset", "speed"], license: "Apache-2.0" },
     { id: "dia_1_6b", rank: 11, spaceId: "nari-labs/Dia-1.6B", repoUrl: "https://huggingface.co/spaces/nari-labs/Dia-1.6B", arabicNative: false, zeroShotClone: true, multiSpeakerDialogue: true, controls: ["dialogueTags", "cfgScale", "temperature"], license: "Apache-2.0" },
+    { id: "chatterbox_turbo", rank: 12, spaceId: "ResembleAI/chatterbox-turbo-demo", fallbackSpaceId: "ResembleAI/Chatterbox", repoUrl: "https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo", arabicNative: false, zeroShotClone: true, controls: ["exaggeration", "cfgWeight", "paralinguisticTags"], license: "MIT" },
+    ...HF_ZEROGPU_VOICE_CLONING_PART2,
   ],
-  musicAudio: [
-    { id: "ace_step_1_5", rank: 1, spaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/ACE-Step/Ace-Step-v1.5", fallbackSpaceId: "ACE-Step/ACE-Step", task: "music_generation", outputs: "audio/wav" },
-    { id: "diffrhythm", rank: 2, spaceId: "ASLP-lab/DiffRhythm", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm", task: "music_generation", outputs: "audio/wav" },
-    { id: "bs_roformer_sep", rank: 3, spaceId: "becruily/mel-band-roformer-vocal-separator", repoUrl: "https://huggingface.co/spaces/becruily/mel-band-roformer-vocal-separator", fallbackSpaceId: "abidlabs/music-separation", task: "stem_separation", outputs: "audio/wav" },
-    { id: "seed_vc", rank: 4, spaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/Plachta/Seed-VC", task: "singing_voice_conversion", outputs: "audio/wav" },
-    { id: "audio_sr", rank: 5, spaceId: "haoheliu/versatile_audio_super_resolution", repoUrl: "https://huggingface.co/spaces/haoheliu/versatile_audio_super_resolution", task: "audio_super_resolution", outputs: "audio/wav" },
-  ],
+  musicAudio: VERIFIED_MUSIC_AUDIO_SPACES,
   threeD: [
     { id: "trellis_2", rank: 1, spaceId: "microsoft/TRELLIS.2", repoUrl: "https://huggingface.co/spaces/microsoft/TRELLIS.2", outputs: "model/gltf-binary" },
     { id: "hunyuan3d_2_1", rank: 2, spaceId: "tencent/Hunyuan3D-2.1", repoUrl: "https://huggingface.co/spaces/tencent/Hunyuan3D-2.1", outputs: "model/gltf-binary" },
@@ -13842,7 +14106,7 @@ const HF_ZEROGPU_REGISTRY = {
   visionUtility: [
     { id: "bria_rmbg_2", rank: 1, spaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/briaai/BRIA-RMBG-2.0", task: "background_removal", outputs: "image/png" },
     { id: "birefnet_dynamic", rank: 2, spaceId: "ZhengPeng7/BiRefNet_demo", repoUrl: "https://huggingface.co/spaces/ZhengPeng7/BiRefNet_demo", task: "background_removal_hd", outputs: "image/png" },
-    { id: "seedvr2_3b", rank: 3, spaceId: "numz/SeedVR2-3B", repoUrl: "https://huggingface.co/spaces/numz/SeedVR2-3B", task: "super_resolution", outputs: "image/png" },
+    { id: "seedvr2_3b", rank: 3, spaceId: "ByteDance-Seed/SeedVR2-3B", repoUrl: "https://huggingface.co/spaces/ByteDance-Seed/SeedVR2-3B", task: "super_resolution", outputs: "image/png" },
     { id: "flux_controlnet_upscaler", rank: 4, spaceId: "jasperai/Flux.1-dev-Controlnet-Upscaler", repoUrl: "https://huggingface.co/spaces/jasperai/Flux.1-dev-Controlnet-Upscaler", task: "generative_upscale", outputs: "image/png" },
     { id: "finegrain_enhancer", rank: 5, spaceId: "finegrain/finegrain-image-enhancer", repoUrl: "https://huggingface.co/spaces/finegrain/finegrain-image-enhancer", task: "detail_enhancer", outputs: "image/png" },
     { id: "codeformer", rank: 6, spaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", task: "face_restoration", outputs: "image/png" },
@@ -15104,12 +15368,30 @@ function buildGenericGradioArguments(parameters, values) {
     const defaultVal = hasDefault ? p.parameter_default : null;
 
     if (
-      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal/.test(combined) &&
+      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody/.test(combined) &&
       !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps/.test(pName)
     ) {
       if (
+        values.melodyAudioFileData &&
+        /melody/.test(combined)
+      ) {
+        return values.melodyAudioFileData;
+      }
+      if (
+        values.emotionAudioFileData &&
+        /emotion.*audio|emotion.*wav|emotion_ref/.test(combined)
+      ) {
+        return values.emotionAudioFileData;
+      }
+      if (
+        values.referenceAudioFileData &&
+        /ref_audio|reference_audio|target_audio|target_voice|speaker|timbre/.test(combined)
+      ) {
+        return values.referenceAudioFileData;
+      }
+      if (
         values.audioFileData &&
-        /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav/.test(combined)
+        /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav|vocal|source/.test(combined)
       ) {
         return values.audioFileData;
       }
@@ -15174,6 +15456,15 @@ function buildGenericGradioArguments(parameters, values) {
     if (typeof values.language === "string" && values.language && /lang/.test(combined)) {
       return values.language;
     }
+    if (typeof values.musicalKey === "string" && values.musicalKey && /\bkey\b|scale|maqam/.test(combined)) {
+      return values.musicalKey;
+    }
+    if (typeof values.timeSignature === "string" && values.timeSignature && /time_sig|signature|meter/.test(combined)) {
+      return values.timeSignature;
+    }
+    if (typeof values.taskType === "string" && values.taskType && /task_type|mode|action/.test(combined) && typeof defaultVal === "string") {
+      return values.taskType;
+    }
 
     if (typeof values.seed === "number" && /seed/.test(combined)) {
       return values.seed;
@@ -15189,6 +15480,18 @@ function buildGenericGradioArguments(parameters, values) {
     }
     if (typeof values.durationSec === "number" && /duration|length|seconds|sec/.test(combined)) {
       return values.durationSec;
+    }
+    if (typeof values.bpm === "number" && values.bpm > 0 && /\bbpm\b|tempo/.test(combined)) {
+      return values.bpm;
+    }
+    if (typeof values.pitchShift === "number" && /pitch|semitone|transpose|key_shift/.test(combined)) {
+      return values.pitchShift;
+    }
+    if (typeof values.autoF0 === "boolean" && /auto_f0|f0|pitch_adjust/.test(combined)) {
+      return values.autoF0;
+    }
+    if (typeof values.syncAudio === "boolean" && /sync_audio|audio/.test(combined) && typeof defaultVal === "boolean") {
+      return values.syncAudio;
     }
     if (typeof values.fps === "number" && /fps|frame_rate/.test(combined)) {
       return values.fps;
@@ -15228,6 +15531,14 @@ function buildGenericGradioArguments(parameters, values) {
 function buildProxiedZeroGpuMediaUrl(rawFileUrl, requestUrl, spaceBaseUrl) {
   if (!rawFileUrl) return "";
   try {
+    const parsedTarget = new URL(rawFileUrl);
+    if (
+      !parsedTarget.hostname.toLowerCase().endsWith(".hf.space") &&
+      !parsedTarget.hostname.toLowerCase().endsWith(".huggingface.co") &&
+      parsedTarget.hostname.toLowerCase() !== "huggingface.co"
+    ) {
+      return rawFileUrl;
+    }
     const reqOrigin = new URL(requestUrl).origin;
     const u = new URL(`${reqOrigin}/studio/zerogpu/proxy-media`);
     u.searchParams.set("url", rawFileUrl);
@@ -15275,7 +15586,7 @@ async function startGenericZeroGpuGradioJob({
             spaceBaseUrl,
             item.bytes,
             item.fileName || `${slotKey}.${item.ext || "bin"}`,
-            item.mime || "application/octet-stream",
+            item.mimeType || item.mime || "application/octet-stream",
             hfToken,
           );
         }
@@ -15288,11 +15599,19 @@ async function startGenericZeroGpuGradioJob({
           resolvedUploads.imageFileData ||
           resolvedUploads.videoFileData ||
           resolvedUploads.audioFileData ||
+          resolvedUploads.referenceAudioFileData ||
           null,
         secondaryFileData:
+          resolvedUploads.secondaryFileData ||
+          resolvedUploads.referenceAudioFileData ||
+          resolvedUploads.emotionAudioFileData ||
           resolvedUploads.endImageFileData ||
           resolvedUploads.videoFileData ||
           resolvedUploads.audioFileData ||
+          null,
+        tertiaryFileData:
+          resolvedUploads.melodyAudioFileData ||
+          resolvedUploads.emotionAudioFileData ||
           null,
       };
 
@@ -15444,6 +15763,15 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
         ok: true,
         status: "complete",
         mediaUrl: proxiedMediaUrl,
+        ...(domain === "video" ? { videoUrl: proxiedMediaUrl } : {}),
+        ...(domain === "image_enhance" ? { imageUrl: proxiedMediaUrl } : {}),
+        ...(domain === "voice_clone" || domain === "audio_ai"
+          ? {
+              audioUrl: proxiedMediaUrl,
+              secondaryAudioUrl: secondaryUrls[1] || null,
+              allAudioUrls: secondaryUrls,
+            }
+          : {}),
         mediaUrls: secondaryUrls,
         seed: jobPayload.seed || 0,
         modelId: jobPayload.modelId || "",
@@ -15488,19 +15816,1263 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
   );
 }
 
-async function handleStudioVideoStart(request, env) {
-  let body;
+function handleStudioMediaCapabilities(request, env) {
+  const hasKey = (key) =>
+    Boolean(env && typeof env[key] === "string" && env[key].trim().length > 0);
+  const externalVideoReady = EXTERNAL_CARDLESS_VIDEO_MODELS.filter((m) =>
+    hasKey(m.envKey),
+  ).map((m) => m.id);
+  const externalVoiceReady = EXTERNAL_CARDLESS_VOICE_CLONING_MODELS.filter((m) =>
+    hasKey(m.envKey),
+  ).map((m) => m.id);
+  return jsonResponse(
+    {
+      ok: true,
+      zeroGpuReady: true,
+      externalVideoReady,
+      externalVoiceReady,
+    },
+    200,
+    60,
+  );
+}
+
+async function parseStudioMultipartOrJsonRequest(request) {
+  const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+  if (contentType.includes("multipart/form-data")) {
+    const fd = await request.formData();
+    const out = {};
+    const fileFieldMap = {
+      referenceAudio: "refAudioBase64",
+      emotionAudio: "emotionAudioBase64",
+      firstFrame: "startImageBase64",
+      lastFrame: "endImageBase64",
+      drivingVideo: "sourceVideoBase64",
+      sourceVideo: "sourceVideoBase64",
+      sourceAudio: "drivingAudioBase64",
+    };
+    for (const [key, val] of fd.entries()) {
+      if (val && typeof val === "object" && typeof val.arrayBuffer === "function") {
+        const ab = await val.arrayBuffer();
+        const bytes = new Uint8Array(ab);
+        if (bytes.byteLength > 0) {
+          const mime = val.type || "application/octet-stream";
+          const b64 = uint8ArrayToBase64Chunked(bytes);
+          const mappedKey = fileFieldMap[key] || `${key}Base64`;
+          out[mappedKey] = `data:${mime};base64,${b64}`;
+        }
+      } else {
+        out[key] = String(val ?? "");
+      }
+    }
+    if (out.referenceTranscript && !out.refTranscript) {
+      out.refTranscript = out.referenceTranscript;
+    }
+    if (out.instructPrompt && !out.voiceStylePrompt) {
+      out.voiceStylePrompt = out.instructPrompt;
+    }
+    return out;
+  }
+  return await request.json();
+}
+
+async function storeInlineExternalAudioForPoll(audioBytes, mimeType, env) {
+  const safeMime = mimeType && mimeType.startsWith("audio/") ? mimeType : "audio/mpeg";
+  const b64 = uint8ArrayToBase64Chunked(audioBytes);
+  const dataUrl = `data:${safeMime};base64,${b64}`;
+  const cacheId = `ext_audio_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function") {
+    try {
+      await env.NL_CACHE.put(`studio_ext_audio:${cacheId}`, dataUrl, { expirationTtl: 900 });
+      return { cacheId, inlineDataUrl: dataUrl.length < 180000 ? dataUrl : "" };
+    } catch {}
+  }
+  return { cacheId: "", inlineDataUrl: dataUrl };
+}
+
+async function startExternalVoiceCloneAdapter(extSpec, body, env) {
+  const apiKey = String(env?.[extSpec.envKey] || "").trim();
+  if (!apiKey) {
+    return { ok: false, code: "PROVIDER_UNCONFIGURED" };
+  }
+
+  const text = String(body?.text || "").trim().slice(0, 4000);
+  const refTranscript = String(body?.refTranscript || body?.referenceTranscript || "")
+    .trim()
+    .slice(0, 1200);
+  const cachedProviderVoiceId = String(body?.cachedProviderVoiceId || "").trim();
+  const parsedAudio = body?.__referenceAudioFile
+    ? {
+        bytes: body.__referenceAudioFile.bytes,
+        mime: body.__referenceAudioFile.mimeType || "audio/wav",
+        ext: body.__referenceAudioFile.ext || "wav",
+      }
+    : body?.refAudioBase64
+      ? detectMediaMimeAndExtFromDataUrlOrBytes(body.refAudioBase64, "audio")
+      : null;
+  const referenceAudioBytes = parsedAudio?.bytes || null;
+  const referenceAudioBase64 = referenceAudioBytes
+    ? uint8ArrayToBase64Chunked(referenceAudioBytes)
+    : "";
+  const referenceAudioDataUrl = parsedAudio
+    ? `data:${parsedAudio.mime};base64,${referenceAudioBase64}`
+    : "";
+
   try {
-    body = await request.json();
+    // 1. Fish Audio (id: "api_fish_s3_pro_free", env: FISH_API_KEY)
+    if (extSpec.provider === "fish") {
+      let resolvedRefId = cachedProviderVoiceId;
+      if (!resolvedRefId && body?.persistVoiceProfile && referenceAudioBytes) {
+        try {
+          const modelForm = new FormData();
+          modelForm.append("visibility", "private");
+          modelForm.append("type", "tts");
+          modelForm.append("title", String(body?.profileName || "NL Voice Clone").slice(0, 60));
+          modelForm.append("train_mode", "fast");
+          modelForm.append(
+            "voices",
+            new Blob([referenceAudioBytes], { type: parsedAudio?.mime || "audio/wav" }),
+            `reference.${parsedAudio?.ext || "wav"}`,
+          );
+          if (refTranscript) modelForm.append("texts", refTranscript);
+          const modelRes = await fetchWithSignalTimeout(
+            "https://api.fish.audio/model",
+            {
+              method: "POST",
+              headers: { Authorization: `Bearer ${apiKey}` },
+              body: modelForm,
+            },
+            12000,
+          );
+          if (modelRes.ok) {
+            const modelJson = await modelRes.json().catch(() => null);
+            const createdId = String(modelJson?._id || modelJson?.id || "").trim();
+            if (createdId) resolvedRefId = createdId;
+          }
+        } catch {}
+      }
+
+      const payload = {
+        text,
+        format: "mp3",
+        references:
+          !resolvedRefId && referenceAudioBytes
+            ? [{ audio: referenceAudioBase64, text: refTranscript || "" }]
+            : undefined,
+        reference_id: resolvedRefId || undefined,
+      };
+
+      const ttsRes = await fetchWithSignalTimeout(
+        "https://api.fish.audio/v1/tts",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            model: "s3-pro-free",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        },
+        18000,
+      );
+      if (!ttsRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_REQUEST_FAILED",
+          detail: await readShortErrorReason(ttsRes, "Fish Audio"),
+        };
+      }
+      const audioBytes = new Uint8Array(await ttsRes.arrayBuffer());
+      if (audioBytes.byteLength < 64) {
+        return { ok: false, code: "EMPTY_AUDIO" };
+      }
+      const stored = await storeInlineExternalAudioForPoll(audioBytes, "audio/mpeg", env);
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "inline_complete",
+          modelId: extSpec.id,
+          cacheId: stored.cacheId,
+          inlineDataUrl: stored.inlineDataUrl,
+          providerKey: "fish",
+          providerVoiceId: resolvedRefId || undefined,
+          exp: Date.now() + 15 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+        providerKey: "fish",
+        providerVoiceId: resolvedRefId || undefined,
+      };
+    }
+
+    // 2. Inworld AI (id: "api_inworld_tts_2", env: INWORLD_API_KEY)
+    if (extSpec.provider === "inworld") {
+      let voiceId = cachedProviderVoiceId;
+      if (!voiceId) {
+        if (!referenceAudioBytes) {
+          return { ok: false, code: "MISSING_REFERENCE_AUDIO" };
+        }
+        const cloneRes = await fetchWithSignalTimeout(
+          "https://api.inworld.ai/voices/v1/",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              name: String(body?.profileName || "NL Voice Clone").slice(0, 60),
+              audio: referenceAudioBase64,
+              language: String(body?.language || "ar-SA"),
+            }),
+          },
+          15000,
+        );
+        if (!cloneRes.ok) {
+          return {
+            ok: false,
+            code: "PROVIDER_CLONE_FAILED",
+            detail: await readShortErrorReason(cloneRes, "Inworld Clone"),
+          };
+        }
+        const cloneJson = await cloneRes.json().catch(() => null);
+        voiceId = String(cloneJson?.voiceId || cloneJson?.id || cloneJson?.voice_id || "").trim();
+      }
+      if (!voiceId) {
+        return { ok: false, code: "MISSING_VOICE_ID" };
+      }
+
+      const synthRes = await fetchWithSignalTimeout(
+        "https://api.inworld.ai/v1/audio/speech",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "inworld-tts-2-flash",
+            input: text,
+            voice: voiceId,
+            response_format: "mp3",
+          }),
+        },
+        18000,
+      );
+      if (!synthRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SYNTH_FAILED",
+          detail: await readShortErrorReason(synthRes, "Inworld TTS"),
+        };
+      }
+      const audioBytes = new Uint8Array(await synthRes.arrayBuffer());
+      const stored = await storeInlineExternalAudioForPoll(audioBytes, "audio/mpeg", env);
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "inline_complete",
+          modelId: extSpec.id,
+          cacheId: stored.cacheId,
+          inlineDataUrl: stored.inlineDataUrl,
+          providerKey: "inworld",
+          providerVoiceId: voiceId,
+          exp: Date.now() + 15 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+        providerKey: "inworld",
+        providerVoiceId: voiceId,
+      };
+    }
+
+    // 3. CAMB.AI (id: "api_camb_mars_8", env: CAMB_API_KEY)
+    if (extSpec.provider === "camb") {
+      let voiceId = cachedProviderVoiceId;
+      if (!voiceId) {
+        if (!referenceAudioBytes) {
+          return { ok: false, code: "MISSING_REFERENCE_AUDIO" };
+        }
+        const form = new FormData();
+        form.append("voice_name", String(body?.profileName || "NL Studio Voice").slice(0, 50));
+        form.append(
+          "file",
+          new Blob([referenceAudioBytes], { type: parsedAudio?.mime || "audio/wav" }),
+          `reference.${parsedAudio?.ext || "wav"}`,
+        );
+        const cloneRes = await fetchWithSignalTimeout(
+          "https://client.camb.ai/apis/create-custom-voice",
+          {
+            method: "POST",
+            headers: { "x-api-key": apiKey },
+            body: form,
+          },
+          15000,
+        );
+        if (!cloneRes.ok) {
+          return {
+            ok: false,
+            code: "PROVIDER_CLONE_FAILED",
+            detail: await readShortErrorReason(cloneRes, "CAMB Clone"),
+          };
+        }
+        const cloneJson = await cloneRes.json().catch(() => null);
+        voiceId = String(cloneJson?.voice_id || cloneJson?.id || "").trim();
+      }
+      if (!voiceId) {
+        return { ok: false, code: "MISSING_VOICE_ID" };
+      }
+
+      const synthRes = await fetchWithSignalTimeout(
+        "https://client.camb.ai/apis/tts-stream",
+        {
+          method: "POST",
+          headers: {
+            "x-api-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text: text.slice(0, 500),
+            voice_id: Number.isFinite(Number(voiceId)) ? Number(voiceId) : voiceId,
+            language: "ar-sa",
+            speech_model: "mars-8.1-flash-beta",
+          }),
+        },
+        18000,
+      );
+      if (!synthRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SYNTH_FAILED",
+          detail: await readShortErrorReason(synthRes, "CAMB TTS"),
+        };
+      }
+      const audioBytes = new Uint8Array(await synthRes.arrayBuffer());
+      const stored = await storeInlineExternalAudioForPoll(audioBytes, "audio/mpeg", env);
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "inline_complete",
+          modelId: extSpec.id,
+          cacheId: stored.cacheId,
+          inlineDataUrl: stored.inlineDataUrl,
+          providerKey: "camb",
+          providerVoiceId: voiceId,
+          exp: Date.now() + 15 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+        providerKey: "camb",
+        providerVoiceId: voiceId,
+      };
+    }
+
+    // 4. Munsit Faseeh (id: "api_munsit_faseeh", env: MUNSIT_API_KEY)
+    if (extSpec.provider === "munsit") {
+      const form = new FormData();
+      form.append("text", text);
+      form.append("language", String(body?.language || "ar"));
+      if (cachedProviderVoiceId) {
+        form.append("voice_id", cachedProviderVoiceId);
+      } else if (referenceAudioBytes) {
+        form.append(
+          "file",
+          new Blob([referenceAudioBytes], { type: parsedAudio?.mime || "audio/wav" }),
+          `reference.${parsedAudio?.ext || "wav"}`,
+        );
+      }
+      const cloneRes = await fetchWithSignalTimeout(
+        "https://api.munsit.com/api/v1/voices/clone",
+        {
+          method: "POST",
+          headers: { "x-api-key": apiKey },
+          body: form,
+        },
+        18000,
+      );
+      if (!cloneRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_REQUEST_FAILED",
+          detail: await readShortErrorReason(cloneRes, "Munsit Clone"),
+        };
+      }
+      const cType = String(cloneRes.headers.get("content-type") || "").toLowerCase();
+      let audioUrl = "";
+      let stored = { cacheId: "", inlineDataUrl: "" };
+      let returnedVoiceId = cachedProviderVoiceId || "";
+      if (cType.includes("application/json")) {
+        const j = await cloneRes.json().catch(() => null);
+        audioUrl = String(j?.audio_url || j?.url || j?.data?.audio_url || "").trim();
+        returnedVoiceId = String(j?.voice_id || j?.data?.voice_id || returnedVoiceId).trim();
+      } else {
+        const audioBytes = new Uint8Array(await cloneRes.arrayBuffer());
+        stored = await storeInlineExternalAudioForPoll(audioBytes, "audio/mpeg", env);
+      }
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "inline_complete",
+          modelId: extSpec.id,
+          cacheId: stored.cacheId,
+          inlineDataUrl: stored.inlineDataUrl || audioUrl,
+          providerKey: "munsit",
+          providerVoiceId: returnedVoiceId || undefined,
+          exp: Date.now() + 15 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+        providerKey: "munsit",
+        providerVoiceId: returnedVoiceId || undefined,
+      };
+    }
+
+    // 5. Gradium (id: "api_gradium_tts", env: GRADIUM_API_KEY)
+    if (extSpec.provider === "gradium") {
+      let voiceId = cachedProviderVoiceId;
+      if (!voiceId) {
+        if (!referenceAudioBytes) {
+          return { ok: false, code: "MISSING_REFERENCE_AUDIO" };
+        }
+        const form = new FormData();
+        form.append("name", String(body?.profileName || "NL Voice").slice(0, 50));
+        form.append(
+          "file",
+          new Blob([referenceAudioBytes], { type: parsedAudio?.mime || "audio/wav" }),
+          `reference.${parsedAudio?.ext || "wav"}`,
+        );
+        const cloneRes = await fetchWithSignalTimeout(
+          "https://api.gradium.ai/api/voices/",
+          {
+            method: "POST",
+            headers: { "x-api-key": apiKey },
+            body: form,
+          },
+          15000,
+        );
+        if (!cloneRes.ok) {
+          return {
+            ok: false,
+            code: "PROVIDER_CLONE_FAILED",
+            detail: await readShortErrorReason(cloneRes, "Gradium Clone"),
+          };
+        }
+        const cloneJson = await cloneRes.json().catch(() => null);
+        voiceId = String(cloneJson?.voice_id || cloneJson?.id || "").trim();
+      }
+      if (!voiceId) {
+        return { ok: false, code: "MISSING_VOICE_ID" };
+      }
+
+      const synthRes = await fetchWithSignalTimeout(
+        "https://api.gradium.ai/api/post/speech/tts",
+        {
+          method: "POST",
+          headers: {
+            "x-api-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            voice_id: voiceId,
+          }),
+        },
+        18000,
+      );
+      if (!synthRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SYNTH_FAILED",
+          detail: await readShortErrorReason(synthRes, "Gradium TTS"),
+        };
+      }
+      const audioBytes = new Uint8Array(await synthRes.arrayBuffer());
+      const stored = await storeInlineExternalAudioForPoll(audioBytes, "audio/mpeg", env);
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "inline_complete",
+          modelId: extSpec.id,
+          cacheId: stored.cacheId,
+          inlineDataUrl: stored.inlineDataUrl,
+          providerKey: "gradium",
+          providerVoiceId: voiceId,
+          exp: Date.now() + 15 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+        providerKey: "gradium",
+        providerVoiceId: voiceId,
+      };
+    }
+
+    // 6. WaveSpeed Qwen3 Clone (id: "api_wavespeed_qwen3_clone", env: WAVESPEED_API_KEY)
+    if (extSpec.provider === "wavespeed") {
+      const submitRes = await fetchWithSignalTimeout(
+        "https://api.wavespeed.ai/api/v3/wavespeed-ai/qwen3-tts/voice-clone",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            reference_audio: referenceAudioDataUrl || undefined,
+            reference_text: refTranscript || undefined,
+          }),
+        },
+        15000,
+      );
+      if (!submitRes.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(submitRes, "WaveSpeed Qwen3 Clone"),
+        };
+      }
+      const submitJson = await submitRes.json().catch(() => null);
+      const jobId = String(submitJson?.data?.id || submitJson?.id || "").trim();
+      const pollUrl = String(
+        submitJson?.data?.urls?.get ||
+          (jobId ? `https://api.wavespeed.ai/api/v3/predictions/${encodeURIComponent(jobId)}/result` : ""),
+      ).trim();
+      if (!jobId || !pollUrl) {
+        return { ok: false, code: "MISSING_JOB_ID" };
+      }
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "voice_clone",
+          providerKind: "external_api",
+          kind: "wavespeed_voice",
+          jobId,
+          modelId: extSpec.id,
+          pollUrl,
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+      return {
+        ok: true,
+        jobToken,
+        modelId: extSpec.id,
+      };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      code: "EXTERNAL_ADAPTER_EXCEPTION",
+      detail: sanitizeErrorSnippet(err?.message || "Adapter failed"),
+    };
+  }
+
+  return { ok: false, code: "UNKNOWN_EXTERNAL_PROVIDER" };
+}
+
+async function pollExternalVoiceCloneAdapter(jobPayload, request, env) {
+  if (jobPayload.kind === "inline_complete") {
+    let mediaUrl = String(jobPayload.inlineDataUrl || "").trim();
+    if (!mediaUrl && jobPayload.cacheId && env?.NL_CACHE && typeof env.NL_CACHE.get === "function") {
+      try {
+        mediaUrl = (await env.NL_CACHE.get(`studio_ext_audio:${jobPayload.cacheId}`)) || "";
+      } catch {}
+    }
+    if (!mediaUrl) {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          error: "expired_cached_audio",
+          message: "انتهت صلاحية المقطع الصوتي المؤقت، يرجى إعادة التوليد.",
+        },
+        410,
+        0,
+      );
+    }
+    return jsonResponse(
+      {
+        ok: true,
+        status: "complete",
+        audioUrl: mediaUrl,
+        mediaUrl,
+        modelId: jobPayload.modelId || "",
+        ...(jobPayload.providerKey ? { providerKey: jobPayload.providerKey } : {}),
+        ...(jobPayload.providerVoiceId ? { providerVoiceId: jobPayload.providerVoiceId } : {}),
+      },
+      200,
+      0,
+    );
+  }
+
+  if (jobPayload.kind === "wavespeed_voice") {
+    const apiKey = String(env?.WAVESPEED_API_KEY || "").trim();
+    if (!apiKey) {
+      return jsonResponse({ ok: false, status: "failed", code: "PROVIDER_UNCONFIGURED" }, 503, 0);
+    }
+    const pollRes = await fetchWithSignalTimeout(
+      jobPayload.pollUrl,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          Accept: "application/json",
+        },
+      },
+      12000,
+    );
+    if (!pollRes.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId: jobPayload.modelId }, 202, 0);
+    }
+    const data = await pollRes.json().catch(() => null);
+    const status = String(data?.data?.status || data?.status || "").toLowerCase();
+    const outputs = data?.data?.outputs || data?.outputs || [];
+    const firstUrl = Array.isArray(outputs) ? String(outputs[0] || "").trim() : "";
+    if ((status === "completed" || status === "succeeded") && firstUrl) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "complete",
+          audioUrl: firstUrl,
+          mediaUrl: firstUrl,
+          modelId: jobPayload.modelId || "",
+        },
+        200,
+        0,
+      );
+    }
+    if (status === "failed" || status === "canceled") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام استنساخ الصوت حالياً، يرجى تجربة محرك آخر.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId: jobPayload.modelId }, 202, 0);
+  }
+
+  return jsonResponse({ ok: false, status: "failed", error: "unknown_voice_job_kind" }, 400, 0);
+}
+
+async function startExternalVideoAdapter(extSpec, body, env) {
+  const apiKey = String(env?.[extSpec.envKey] || "").trim();
+  if (!apiKey) {
+    return { ok: false, code: "PROVIDER_UNCONFIGURED" };
+  }
+
+  const prompt =
+    String(body?.prompt || "").trim().slice(0, 2000) ||
+    "Cinematic high-definition motion scene, smooth natural camera movement";
+  const durationSec = Math.max(2, Math.min(15, Number(body?.durationSec) || 5));
+  const aspectRatio = String(body?.aspectRatio || "16:9").trim();
+  const imageDataUrl = String(body?.startImageBase64 || "").trim();
+
+  try {
+    // 1. Zhipu BigModel (cogvideox-flash)
+    if (extSpec.provider === "zhipu") {
+      const res = await fetchWithSignalTimeout(
+        "https://open.bigmodel.cn/api/paas/v4/videos/generations",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "cogvideox-flash",
+            prompt,
+            ...(imageDataUrl ? { image_url: imageDataUrl } : {}),
+          }),
+        },
+        15000,
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(res, "Zhipu Video"),
+        };
+      }
+      const data = await res.json().catch(() => null);
+      const id = String(data?.id || "").trim();
+      if (!id) return { ok: false, code: "MISSING_JOB_ID" };
+      const pollUrl = `https://open.bigmodel.cn/api/paas/v4/async-result/${encodeURIComponent(id)}`;
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "video",
+          providerKind: "external_api",
+          kind: "zhipu",
+          jobId: id,
+          modelId: extSpec.id,
+          pollUrl,
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+      return { ok: true, jobToken, modelId: extSpec.id };
+    }
+
+    // 2. Pollinations Async Video
+    if (extSpec.provider === "pollinations") {
+      const targetUrl = `https://gen.pollinations.ai/video/${encodeURIComponent(prompt)}?model=${encodeURIComponent(extSpec.apiModel)}&duration=${durationSec}`;
+      const res = await fetchWithSignalTimeout(
+        targetUrl,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Prefer: "respond-async",
+            Accept: "application/json, video/mp4",
+          },
+        },
+        15000,
+      );
+      if (!res.ok && res.status !== 202) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(res, "Pollinations Video"),
+        };
+      }
+      const cType = String(res.headers.get("content-type") || "").toLowerCase();
+      if (cType.includes("application/json")) {
+        const data = await res.json().catch(() => null);
+        const id = String(data?.id || data?.job_id || "").trim();
+        const directUrl = String(data?.url || data?.video_url || "").trim();
+        if (directUrl && !id) {
+          const jobToken = await signStudio3dJobToken(
+            {
+              domain: "video",
+              providerKind: "external_api",
+              kind: "direct_url",
+              jobId: "direct",
+              modelId: extSpec.id,
+              pollUrl: directUrl,
+              exp: Date.now() + 20 * 60 * 1000,
+            },
+            env,
+          );
+          return { ok: true, jobToken, modelId: extSpec.id };
+        }
+        if (!id) return { ok: false, code: "MISSING_JOB_ID" };
+        const pollUrl = `https://gen.pollinations.ai/v1/jobs/${encodeURIComponent(id)}`;
+        const jobToken = await signStudio3dJobToken(
+          {
+            domain: "video",
+            providerKind: "external_api",
+            kind: "pollinations",
+            jobId: id,
+            modelId: extSpec.id,
+            pollUrl,
+            exp: Date.now() + 20 * 60 * 1000,
+          },
+          env,
+        );
+        return { ok: true, jobToken, modelId: extSpec.id };
+      }
+      return { ok: false, code: "UNEXPECTED_POLLINATIONS_RESPONSE" };
+    }
+
+    // 3. WaveSpeedAI Video
+    if (extSpec.provider === "wavespeed") {
+      const res = await fetchWithSignalTimeout(
+        `https://api.wavespeed.ai/api/v3/${extSpec.apiModel}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            prompt,
+            duration: durationSec,
+            ...(imageDataUrl ? { image: imageDataUrl } : {}),
+          }),
+        },
+        15000,
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(res, "WaveSpeed Video"),
+        };
+      }
+      const data = await res.json().catch(() => null);
+      const jobId = String(data?.data?.id || data?.id || "").trim();
+      const pollUrl = String(
+        data?.data?.urls?.get ||
+          (jobId ? `https://api.wavespeed.ai/api/v3/predictions/${encodeURIComponent(jobId)}/result` : ""),
+      ).trim();
+      if (!jobId || !pollUrl) return { ok: false, code: "MISSING_JOB_ID" };
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "video",
+          providerKind: "external_api",
+          kind: "wavespeed",
+          jobId,
+          modelId: extSpec.id,
+          pollUrl,
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+      return { ok: true, jobToken, modelId: extSpec.id };
+    }
+
+    // 4. SiliconFlow Video
+    if (extSpec.provider === "siliconflow") {
+      const imageSize =
+        aspectRatio === "9:16"
+          ? "720x1280"
+          : aspectRatio === "1:1"
+            ? "960x960"
+            : "1280x720";
+      const res = await fetchWithSignalTimeout(
+        "https://api.siliconflow.com/v1/video/submit",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: extSpec.apiModel,
+            prompt,
+            image_size: imageSize,
+            ...(imageDataUrl ? { image: imageDataUrl } : {}),
+          }),
+        },
+        15000,
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(res, "SiliconFlow Video"),
+        };
+      }
+      const data = await res.json().catch(() => null);
+      const requestId = String(data?.requestId || "").trim();
+      if (!requestId) return { ok: false, code: "MISSING_JOB_ID" };
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "video",
+          providerKind: "external_api",
+          kind: "siliconflow",
+          jobId: requestId,
+          modelId: extSpec.id,
+          pollUrl: "https://api.siliconflow.com/v1/video/status",
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+      return { ok: true, jobToken, modelId: extSpec.id };
+    }
+
+    // 5. Vidu Open Platform
+    if (extSpec.provider === "vidu") {
+      const res = await fetchWithSignalTimeout(
+        "https://api.vidu.com/ent/v2/text2video",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Token ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "viduq3-pro",
+            prompt,
+            duration: durationSec,
+            aspect_ratio: aspectRatio || "16:9",
+            off_peak: true,
+          }),
+        },
+        15000,
+      );
+      if (!res.ok) {
+        return {
+          ok: false,
+          code: "PROVIDER_SUBMIT_FAILED",
+          detail: await readShortErrorReason(res, "Vidu Video"),
+        };
+      }
+      const data = await res.json().catch(() => null);
+      const taskId = String(data?.task_id || data?.id || "").trim();
+      if (!taskId) return { ok: false, code: "MISSING_JOB_ID" };
+      const pollUrl = `https://api.vidu.com/ent/v2/tasks/${encodeURIComponent(taskId)}/creations`;
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain: "video",
+          providerKind: "external_api",
+          kind: "vidu",
+          jobId: taskId,
+          modelId: extSpec.id,
+          pollUrl,
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+      return { ok: true, jobToken, modelId: extSpec.id };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      code: "EXTERNAL_VIDEO_EXCEPTION",
+      detail: sanitizeErrorSnippet(err?.message || "Video adapter failed"),
+    };
+  }
+
+  return { ok: false, code: "UNKNOWN_EXTERNAL_VIDEO_PROVIDER" };
+}
+
+async function pollExternalVideoAdapter(jobPayload, request, env) {
+  const { kind, jobId, modelId, pollUrl } = jobPayload;
+
+  if (kind === "direct_url" && pollUrl) {
+    return jsonResponse(
+      {
+        ok: true,
+        status: "complete",
+        videoUrl: pollUrl,
+        mediaUrl: pollUrl,
+        modelId: modelId || "",
+      },
+      200,
+      0,
+    );
+  }
+
+  if (kind === "zhipu") {
+    const apiKey = String(env?.ZHIPU_API_KEY || "").trim();
+    const res = await fetchWithSignalTimeout(
+      pollUrl || `https://open.bigmodel.cn/api/paas/v4/async-result/${encodeURIComponent(jobId)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      },
+      12000,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    }
+    const data = await res.json().catch(() => null);
+    const taskStatus = String(data?.task_status || "").toUpperCase();
+    if (taskStatus === "SUCCESS") {
+      const videoUrl = String(data?.video_result?.[0]?.url || "").trim();
+      if (videoUrl) {
+        return jsonResponse(
+          { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+          200,
+          0,
+        );
+      }
+    }
+    if (taskStatus === "FAIL") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام توليد الفيديو، يرجى المحاولة مرة أخرى.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+  }
+
+  if (kind === "pollinations") {
+    const apiKey = String(env?.POLLINATIONS_API_KEY || "").trim();
+    const res = await fetchWithSignalTimeout(
+      pollUrl || `https://gen.pollinations.ai/v1/jobs/${encodeURIComponent(jobId)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      },
+      12000,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    }
+    const data = await res.json().catch(() => null);
+    const status = String(data?.status || "").toLowerCase();
+    const videoUrl = String(
+      data?.url || data?.video_url || data?.output?.url || data?.result?.url || "",
+    ).trim();
+    if ((status === "completed" || status === "succeeded" || status === "success") && videoUrl) {
+      return jsonResponse(
+        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        200,
+        0,
+      );
+    }
+    if (status === "failed" || status === "error") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+  }
+
+  if (kind === "wavespeed") {
+    const apiKey = String(env?.WAVESPEED_API_KEY || "").trim();
+    const res = await fetchWithSignalTimeout(
+      pollUrl,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      },
+      12000,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    }
+    const data = await res.json().catch(() => null);
+    const status = String(data?.data?.status || data?.status || "").toLowerCase();
+    const outputs = data?.data?.outputs || data?.outputs || [];
+    const videoUrl = Array.isArray(outputs) ? String(outputs[0] || "").trim() : "";
+    if ((status === "completed" || status === "succeeded") && videoUrl) {
+      return jsonResponse(
+        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        200,
+        0,
+      );
+    }
+    if (status === "failed" || status === "canceled") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+  }
+
+  if (kind === "siliconflow") {
+    const apiKey = String(env?.SILICONFLOW_API_KEY || "").trim();
+    const res = await fetchWithSignalTimeout(
+      pollUrl || "https://api.siliconflow.com/v1/video/status",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ requestId: jobId }),
+      },
+      12000,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    }
+    const data = await res.json().catch(() => null);
+    const status = String(data?.status || "").toLowerCase();
+    const videoUrl = String(data?.results?.videos?.[0]?.url || "").trim();
+    if ((status === "succeed" || status === "completed") && videoUrl) {
+      return jsonResponse(
+        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        200,
+        0,
+      );
+    }
+    if (status === "failed" || status === "rejected") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+  }
+
+  if (kind === "vidu") {
+    const apiKey = String(env?.VIDU_API_KEY || "").trim();
+    const res = await fetchWithSignalTimeout(
+      pollUrl || `https://api.vidu.com/ent/v2/tasks/${encodeURIComponent(jobId)}/creations`,
+      {
+        method: "GET",
+        headers: { Authorization: `Token ${apiKey}`, Accept: "application/json" },
+      },
+      12000,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    }
+    const data = await res.json().catch(() => null);
+    const state = String(data?.state || "").toLowerCase();
+    const videoUrl = String(data?.creations?.[0]?.url || "").trim();
+    if ((state === "success" || state === "completed") && videoUrl) {
+      return jsonResponse(
+        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        200,
+        0,
+      );
+    }
+    if (state === "failed" || state === "err") {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+        },
+        502,
+        0,
+      );
+    }
+    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+  }
+
+  return jsonResponse({ ok: false, status: "failed", error: "unknown_video_job_kind" }, 400, 0);
+}
+
+async function parseStudioRequestPayload(request) {
+  const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+  const fields = {};
+  const files = {};
+
+  if (contentType.includes("multipart/form-data")) {
+    const fd = await request.formData();
+    for (const [key, val] of fd.entries()) {
+      if (val && typeof val === "object" && typeof val.arrayBuffer === "function") {
+        const buf = await val.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.byteLength > 0) {
+          const fileName = String(val.name || `${key}.bin`);
+          const mimeType = String(val.type || "application/octet-stream");
+          const extMatch = fileName.match(/\.([a-z0-9]{2,5})$/i);
+          const ext = extMatch ? extMatch[1].toLowerCase() : mimeType.split("/")[1]?.split(";")[0] || "bin";
+          files[key] = { bytes, mimeType, fileName, ext };
+        }
+      } else {
+        fields[key] = String(val ?? "");
+      }
+    }
+    return { fields, files, isMultipart: true };
+  }
+
+  const json = await request.json();
+  if (json && typeof json === "object") {
+    Object.assign(fields, json);
+  }
+  return { fields, files, isMultipart: false };
+}
+
+async function handleStudioVideoStart(request, env) {
+  let parsedReq;
+  try {
+    parsedReq = await parseStudioRequestPayload(request);
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400, 0);
   }
+  const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const mode = String(body?.mode || "t2v").trim().toLowerCase();
-  const requestedModelId = String(body?.modelId || "ltx_2_5").trim();
-  const prompt = String(body?.prompt || "").trim().slice(0, 2000);
-  const negativePrompt = String(body?.negativePrompt || "").trim().slice(0, 600);
+  const mode = String(fields.mode || "t2v").trim().toLowerCase();
+  const requestedModelId = String(fields.modelId || "ltx_2_5").trim();
+  const cameraPreset = String(fields.cameraLoraPreset || "").trim();
+  const rawPrompt = String(fields.prompt || "").trim().slice(0, 2000);
+  const prompt = cameraPreset ? `${rawPrompt} [Camera Movement: ${cameraPreset}]`.trim() : rawPrompt;
+  const negativePrompt = String(fields.negativePrompt || "").trim().slice(0, 600);
+  const syncAudio = fields.syncAudio === "true" || fields.syncAudio === true;
+  const durationSec = Math.max(2, Math.min(15, Number(fields.durationSec) || 5));
+  const steps = Number(fields.steps) || 0;
+  const seed = Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : 0;
+
+  const firstFrameFile = files.firstFrame || files.image || null;
+  const lastFrameFile = files.lastFrame || null;
+  const drivingVideoFile = files.drivingVideo || null;
+  const sourceVideoFile = files.sourceVideo || null;
+  const sourceAudioFile = files.sourceAudio || null;
+
+  const externalVideoSpec = EXTERNAL_CARDLESS_VIDEO_MODELS.find(
+    (m) => m.id === requestedModelId,
+  );
+  if (externalVideoSpec) {
+    let startImageBase64 = fields.startImageBase64 || "";
+    if (!startImageBase64 && firstFrameFile) {
+      startImageBase64 = `data:${firstFrameFile.mimeType};base64,${uint8ArrayToBase64Chunked(firstFrameFile.bytes)}`;
+    }
+    const extStarted = await startExternalVideoAdapter(
+      externalVideoSpec,
+      {
+        ...fields,
+        prompt,
+        durationSec,
+        syncAudio,
+        startImageBase64,
+      },
+      env,
+    );
+    if (extStarted.ok) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "pending",
+          jobToken: extStarted.jobToken,
+          stage: "processing_video",
+          modelId: extStarted.modelId,
+          providerKind: "external_api",
+        },
+        202,
+        0,
+      );
+    }
+    if (fields.strictExternalOnly === "true" || fields.strictExternalOnly === true) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: extStarted.code || "PROVIDER_UNCONFIGURED",
+          error: extStarted.code || "PROVIDER_UNCONFIGURED",
+        },
+        503,
+        0,
+      );
+    }
+    // Otherwise fall through seamlessly to verified ZeroGPU video spaces
+  }
 
   const allVideoModels = [
     ...HF_ZEROGPU_REGISTRY.video,
@@ -15537,29 +17109,43 @@ async function handleStudioVideoStart(request, env) {
   }
 
   const uploads = {};
-  if (body?.startImageBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.startImageBase64, "image");
-    if (parsed) uploads.imageFileData = { ...parsed, fileName: `start.${parsed.ext}` };
+  if (firstFrameFile) {
+    uploads.imageFileData = firstFrameFile;
+  } else if (fields.startImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.startImageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, mimeType: parsed.mime, fileName: `start.${parsed.ext}` };
   }
-  if (body?.endImageBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.endImageBase64, "image");
-    if (parsed) uploads.endImageFileData = { ...parsed, fileName: `end.${parsed.ext}` };
+
+  if (lastFrameFile) {
+    uploads.endImageFileData = lastFrameFile;
+  } else if (fields.endImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.endImageBase64, "image");
+    if (parsed) uploads.endImageFileData = { ...parsed, mimeType: parsed.mime, fileName: `end.${parsed.ext}` };
   }
-  if (body?.sourceVideoBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.sourceVideoBase64, "video");
-    if (parsed) uploads.videoFileData = { ...parsed, fileName: `video.${parsed.ext}` };
+
+  const resolvedVideoFile = drivingVideoFile || sourceVideoFile;
+  if (resolvedVideoFile) {
+    uploads.videoFileData = resolvedVideoFile;
+  } else if (fields.sourceVideoBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.sourceVideoBase64, "video");
+    if (parsed) uploads.videoFileData = { ...parsed, mimeType: parsed.mime, fileName: `video.${parsed.ext}` };
   }
-  if (body?.drivingAudioBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.drivingAudioBase64, "audio");
-    if (parsed) uploads.audioFileData = { ...parsed, fileName: `audio.${parsed.ext}` };
+
+  if (sourceAudioFile) {
+    uploads.audioFileData = sourceAudioFile;
+  } else if (fields.drivingAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.drivingAudioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, mimeType: parsed.mime, fileName: `audio.${parsed.ext}` };
   }
 
   const preferredApiNames =
     mode === "lipsync" || mode === "driving_video_portrait" || mode === "video_lipsync"
       ? ["/execute", "/inference", "/process", "/generate", "/predict", "/run"]
-      : mode === "video_upscale"
+      : mode === "video_upscale" || mode === "upscale"
         ? ["/upscale", "/enhance", "/process", "/generate", "/predict", "/run"]
-        : ["/generate", "/t2v", "/i2v", "/infer", "/predict", "/run"];
+        : mode === "video_edit"
+          ? ["/edit", "/process", "/inpaint", "/outpaint", "/generate", "/predict", "/run"]
+          : ["/generate", "/t2v", "/i2v", "/infer", "/predict", "/run"];
 
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
@@ -15568,11 +17154,12 @@ async function handleStudioVideoStart(request, env) {
     schemaValues: {
       textPrompt: prompt || "Cinematic high-definition motion scene, smooth natural camera movement",
       negativePrompt,
-      durationSec: Math.max(2, Math.min(15, Number(body?.durationSec) || 5)),
-      steps: Math.max(4, Math.min(30, Number(body?.steps) || primarySpec.defaultSteps || 8)),
-      guidance: Number(body?.guidance) || 3.5,
-      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
-      randomizeSeed: !(Number(body?.seed) > 0),
+      durationSec,
+      steps: Math.max(4, Math.min(30, steps || primarySpec.defaultSteps || 8)),
+      guidance: Number(fields.guidance) || 3.5,
+      syncAudio,
+      seed: seed > 0 ? seed : Math.floor(Math.random() * 2147483647),
+      randomizeSeed: !(seed > 0),
     },
     domain: "video",
     modelId: primarySpec.id,
@@ -15616,6 +17203,20 @@ async function handleStudioVideoStart(request, env) {
 }
 
 async function handleStudioVideoPoll(request, env) {
+  const reqUrl = new URL(request.url);
+  let rawToken = (reqUrl.searchParams.get("jobToken") || "").trim();
+  if (!rawToken && request.method === "POST") {
+    try {
+      const body = await request.clone().json();
+      rawToken = String(body?.jobToken || "").trim();
+    } catch {}
+  }
+  if (rawToken) {
+    const verified = await verifyStudio3dJobToken(rawToken, env);
+    if (verified && verified.providerKind === "external_api") {
+      return await pollExternalVideoAdapter(verified, request, env);
+    }
+  }
   return handleGenericZeroGpuPoll(
     request,
     env,
@@ -15625,20 +17226,89 @@ async function handleStudioVideoPoll(request, env) {
 }
 
 async function handleStudioVoiceCloneStart(request, env) {
-  let body;
+  let parsedReq;
   try {
-    body = await request.json();
+    parsedReq = await parseStudioRequestPayload(request);
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400, 0);
   }
+  const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const text = String(body?.text || "").trim().slice(0, 4000);
+  const text = String(fields.text || "").trim().slice(0, 4000);
   if (!text) {
     return jsonResponse({ error: "missing_text", message: "يرجى إدخال النص المطلوب نطقه." }, 400, 0);
   }
 
-  const requestedModelId = String(body?.modelId || "chatterbox_multilingual").trim();
+  const refAudioFile = files.referenceAudio || files.audio || files.file || null;
+  const emotionAudioFile = files.emotionAudio || null;
+  const refTranscript = String(fields.referenceTranscript || fields.refTranscript || "")
+    .trim()
+    .slice(0, 1200);
+  const voiceStylePrompt = String(fields.instructPrompt || fields.voiceStylePrompt || "")
+    .trim()
+    .slice(0, 600);
+
+  let emotionVectors = null;
+  if (fields.emotionVectors) {
+    if (typeof fields.emotionVectors === "string") {
+      try {
+        emotionVectors = JSON.parse(fields.emotionVectors);
+      } catch {
+        emotionVectors = null;
+      }
+    } else if (typeof fields.emotionVectors === "object") {
+      emotionVectors = fields.emotionVectors;
+    }
+  }
+
+  const requestedModelId = String(fields.modelId || "chatterbox_multilingual").trim();
+  const externalVoiceSpec = EXTERNAL_CARDLESS_VOICE_CLONING_MODELS.find(
+    (m) => m.id === requestedModelId,
+  );
+  if (externalVoiceSpec) {
+    const extStarted = await startExternalVoiceCloneAdapter(
+      externalVoiceSpec,
+      {
+        ...fields,
+        text,
+        refTranscript,
+        voiceStylePrompt,
+        persistVoiceProfile: fields.persistVoiceProfile === "true" || fields.persistVoiceProfile === true,
+        __referenceAudioFile: refAudioFile,
+      },
+      env,
+    );
+    if (extStarted.ok) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "pending",
+          jobToken: extStarted.jobToken,
+          stage: "processing_voice_clone",
+          modelId: extStarted.modelId,
+          providerKind: "external_api",
+          ...(extStarted.providerKey ? { providerKey: extStarted.providerKey } : {}),
+          ...(extStarted.providerVoiceId ? { providerVoiceId: extStarted.providerVoiceId } : {}),
+        },
+        202,
+        0,
+      );
+    }
+    if (fields.strictExternalOnly === "true" || fields.strictExternalOnly === true) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: extStarted.code || "PROVIDER_UNCONFIGURED",
+          error: extStarted.code || "PROVIDER_UNCONFIGURED",
+        },
+        503,
+        0,
+      );
+    }
+    // Fall through automatically to the next verified ZeroGPU Space so the user never sees a crash
+  }
+
   const primarySpec =
     HF_ZEROGPU_REGISTRY.voiceCloning.find((m) => m.id === requestedModelId) ||
     HF_ZEROGPU_REGISTRY.voiceCloning[0];
@@ -15665,9 +17335,18 @@ async function handleStudioVoiceCloneStart(request, env) {
   }
 
   const uploads = {};
-  if (body?.refAudioBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.refAudioBase64, "audio");
-    if (parsed) uploads.audioFileData = { ...parsed, fileName: `reference.${parsed.ext}` };
+  if (refAudioFile) {
+    uploads.audioFileData = refAudioFile;
+  } else if (fields.refAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.refAudioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, mimeType: parsed.mime, fileName: `reference.${parsed.ext}` };
+  }
+
+  if (emotionAudioFile) {
+    uploads.emotionAudioFileData = emotionAudioFile;
+  } else if (fields.emotionAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.emotionAudioBase64, "audio");
+    if (parsed) uploads.emotionAudioFileData = { ...parsed, mimeType: parsed.mime, fileName: `emotion.${parsed.ext}` };
   }
 
   const started = await startGenericZeroGpuGradioJob({
@@ -15684,15 +17363,16 @@ async function handleStudioVoiceCloneStart(request, env) {
     uploads,
     schemaValues: {
       textPrompt: text,
-      refTranscript: String(body?.refTranscript || "").trim().slice(0, 1200),
-      voiceStylePrompt: String(body?.voiceStylePrompt || "").trim().slice(0, 600),
-      language: String(body?.language || "ar").trim(),
-      exaggeration: Number.isFinite(Number(body?.exaggeration)) ? Number(body.exaggeration) : 0.5,
-      guidance: Number.isFinite(Number(body?.cfgWeight)) ? Number(body.cfgWeight) : 0.5,
-      temperature: Number.isFinite(Number(body?.temperature)) ? Number(body.temperature) : 0.75,
-      speed: Number.isFinite(Number(body?.speed)) ? Number(body.speed) : 1.0,
-      removeSilence: Boolean(body?.removeSilence),
-      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
+      refTranscript,
+      voiceStylePrompt,
+      emotionVectors,
+      language: String(fields.language || "ar").trim(),
+      exaggeration: Number.isFinite(Number(fields.exaggeration)) ? Number(fields.exaggeration) : 0.5,
+      guidance: Number.isFinite(Number(fields.cfgWeight)) ? Number(fields.cfgWeight) : 0.5,
+      temperature: Number.isFinite(Number(fields.temperature)) ? Number(fields.temperature) : 0.75,
+      speed: Number.isFinite(Number(fields.speed)) ? Number(fields.speed) : 1.0,
+      removeSilence: fields.removeSilence === "true" || fields.removeSilence === true,
+      seed: Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647),
     },
     domain: "voice_clone",
     modelId: primarySpec.id,
@@ -15736,6 +17416,20 @@ async function handleStudioVoiceCloneStart(request, env) {
 }
 
 async function handleStudioVoiceClonePoll(request, env) {
+  const reqUrl = new URL(request.url);
+  let rawToken = (reqUrl.searchParams.get("jobToken") || "").trim();
+  if (!rawToken && request.method === "POST") {
+    try {
+      const body = await request.clone().json();
+      rawToken = String(body?.jobToken || "").trim();
+    } catch {}
+  }
+  if (rawToken) {
+    const verified = await verifyStudio3dJobToken(rawToken, env);
+    if (verified && verified.providerKind === "external_api") {
+      return await pollExternalVoiceCloneAdapter(verified, request, env);
+    }
+  }
   return handleGenericZeroGpuPoll(
     request,
     env,
@@ -15745,15 +17439,16 @@ async function handleStudioVoiceClonePoll(request, env) {
 }
 
 async function handleStudioAudioAiStart(request, env) {
-  let body;
+  let parsedReq;
   try {
-    body = await request.json();
+    parsedReq = await parseStudioRequestPayload(request);
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400, 0);
   }
+  const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const requestedModelId = String(body?.modelId || "bs_roformer_sep").trim();
+  const requestedModelId = String(fields.modelId || fields.task || "ace_step_1_5").trim();
   const primarySpec =
     HF_ZEROGPU_REGISTRY.musicAudio.find((m) => m.id === requestedModelId) ||
     HF_ZEROGPU_REGISTRY.musicAudio[0];
@@ -15765,36 +17460,83 @@ async function handleStudioAudioAiStart(request, env) {
       spaceId: primarySpec.fallbackSpaceId,
     });
   }
+  for (const fallback of HF_ZEROGPU_REGISTRY.musicAudio) {
+    if (
+      fallback.id !== primarySpec.id &&
+      fallback.mode === primarySpec.mode &&
+      candidateSpaces.length < 4
+    ) {
+      candidateSpaces.push(fallback);
+    }
+  }
+
+  const sourceAudioFile = files.sourceAudio || files.audio || files.file || null;
+  const referenceAudioFile = files.referenceAudio || null;
+  const melodyAudioFile = files.melodyAudio || null;
 
   const uploads = {};
-  if (body?.audioBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.audioBase64, "audio");
-    if (parsed) uploads.audioFileData = { ...parsed, fileName: `source.${parsed.ext}` };
+  if (sourceAudioFile) {
+    uploads.audioFileData = sourceAudioFile;
+  } else if (fields.audioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.audioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, mimeType: parsed.mime, fileName: `source.${parsed.ext}` };
   }
-  if (body?.targetVoiceBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.targetVoiceBase64, "audio");
-    if (parsed) uploads.secondaryFileData = { ...parsed, fileName: `target.${parsed.ext}` };
+
+  if (referenceAudioFile) {
+    uploads.referenceAudioFileData = referenceAudioFile;
+    uploads.secondaryFileData = referenceAudioFile;
+  } else if (fields.targetVoiceBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.targetVoiceBase64, "audio");
+    if (parsed) {
+      const refDesc = { ...parsed, mimeType: parsed.mime, fileName: `target.${parsed.ext}` };
+      uploads.referenceAudioFileData = refDesc;
+      uploads.secondaryFileData = refDesc;
+    }
   }
+
+  if (melodyAudioFile) {
+    uploads.melodyAudioFileData = melodyAudioFile;
+  }
+
+  const promptText = String(fields.prompt || fields.stylePrompt || "").trim().slice(0, 1500);
+  const lyricsText = String(fields.lyrics || "").trim().slice(0, 4000);
+  const durationSec = Math.max(5, Math.min(300, Number(fields.durationSec) || 30));
+  const bpm = Number(fields.bpm) > 0 ? Math.max(40, Math.min(240, Number(fields.bpm))) : 120;
+  const musicalKey = String(fields.musicalKey || "").trim();
+  const timeSignature = String(fields.timeSignature || "").trim();
+  const taskType = String(fields.taskType || "").trim();
+  const pitchShift = Number.isFinite(Number(fields.pitchShift)) ? Number(fields.pitchShift) : 0;
+  const autoF0 = fields.autoF0 === "true" || fields.autoF0 === true;
+  const guidance = Number(fields.guidanceScale || fields.guidance || fields.cfgScale) || 4.0;
+  const steps = Math.max(10, Math.min(100, Number(fields.steps || fields.diffusionSteps) || 27));
+  const seed = Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647);
 
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
     preferredApiNames: [
+      "/generate",
+      "/synthesize",
       "/separate",
       "/convert",
       "/enhance",
-      "/generate",
       "/infer",
       "/predict",
       "/run",
     ],
     uploads,
     schemaValues: {
-      textPrompt: String(body?.prompt || "").trim().slice(0, 1200),
-      lyrics: String(body?.lyrics || "").trim().slice(0, 3000),
-      durationSec: Math.max(5, Math.min(180, Number(body?.durationSec) || 30)),
-      steps: Math.max(10, Math.min(60, Number(body?.steps) || 27)),
-      guidance: Number(body?.guidance) || 4.0,
-      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
+      textPrompt: promptText,
+      lyrics: lyricsText,
+      durationSec,
+      bpm,
+      musicalKey,
+      timeSignature,
+      taskType,
+      pitchShift,
+      autoF0,
+      steps,
+      guidance,
+      seed,
     },
     domain: "audio_ai",
     modelId: primarySpec.id,
@@ -15805,7 +17547,7 @@ async function handleStudioAudioAiStart(request, env) {
     return jsonResponse(
       {
         error: started.error,
-        message: "مختبر الصوت الذكي مشغول حالياً، يرجى المحاولة بعد قليل.",
+        message: "استوديو الموسيقى والغناء مشغول حالياً، يرجى المحاولة بعد قليل أو اختيار محرك بديل.",
         ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
       },
       started.status || 502,
@@ -15847,15 +17589,16 @@ async function handleStudioAudioAiPoll(request, env) {
 }
 
 async function handleStudioImageEnhanceStart(request, env) {
-  let body;
+  let parsedReq;
   try {
-    body = await request.json();
+    parsedReq = await parseStudioRequestPayload(request);
   } catch {
     return jsonResponse({ error: "invalid_json" }, 400, 0);
   }
+  const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const requestedModelId = String(body?.modelId || "seedvr2_3b").trim();
+  const requestedModelId = String(fields.modelId || "seedvr2_3b").trim();
   const enhanceModels = HF_ZEROGPU_REGISTRY.visionUtility.filter(
     (m) => m.id !== "bria_rmbg_2" && m.id !== "birefnet_dynamic",
   );
@@ -15865,14 +17608,22 @@ async function handleStudioImageEnhanceStart(request, env) {
 
   const candidateSpaces = [primarySpec, ...enhanceModels.filter((m) => m.id !== primarySpec.id)];
 
+  const imageFile = files.file || files.image || null;
   const uploads = {};
-  if (body?.imageBase64) {
-    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.imageBase64, "image");
-    if (parsed) uploads.imageFileData = { ...parsed, fileName: `input.${parsed.ext}` };
+  if (imageFile) {
+    uploads.imageFileData = imageFile;
+  } else if (fields.imageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.imageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, mimeType: parsed.mime, fileName: `input.${parsed.ext}` };
   }
   if (!uploads.imageFileData) {
     return jsonResponse({ error: "missing_image", message: "يرجى اختيار صورة أولاً." }, 400, 0);
   }
+
+  const scaleVal = Number(fields.scale || fields.upscaleFactor) || 2;
+  const fidelityVal = Number.isFinite(Number(fields.fidelity ?? fields.fidelityWeight))
+    ? Number(fields.fidelity ?? fields.fidelityWeight)
+    : 0.7;
 
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
@@ -15887,10 +17638,10 @@ async function handleStudioImageEnhanceStart(request, env) {
     ],
     uploads,
     schemaValues: {
-      textPrompt: String(body?.prompt || "masterpiece, ultra-detailed, high resolution, sharp focus").trim().slice(0, 600),
-      upscaleFactor: Math.max(1, Math.min(4, Number(body?.upscaleFactor) || 2)),
-      fidelityWeight: Math.max(0, Math.min(1, Number(body?.fidelityWeight) || 0.7)),
-      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : 42,
+      textPrompt: String(fields.prompt || "masterpiece, ultra-detailed, high resolution, sharp focus").trim().slice(0, 600),
+      upscaleFactor: Math.max(1, Math.min(4, scaleVal)),
+      fidelityWeight: Math.max(0, Math.min(1, fidelityVal)),
+      seed: Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : 42,
     },
     domain: "image_enhance",
     modelId: primarySpec.id,

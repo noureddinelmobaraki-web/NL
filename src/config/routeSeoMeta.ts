@@ -33,6 +33,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'call',
   'ai-video',
   'voice-cloning',
+  'ai-music',
   'music',
   'albums',
   'movies',
@@ -141,6 +142,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'voice-cloning',
     'استوديو استنساخ الصوت وإنشاء الشخصيات الصوتية مجاناً | Free AI Voice Cloning Studio — NL',
     'استنسخ أي صوت من عينة قصيرة (3 إلى 10 ثوانٍ) مع دعم اللغة العربية الأصلي وحفظ الشخصيات الصوتية في متصفحك مجاناً. Free zero-shot neural voice cloning studio with native Arabic support and saved voice profiles.',
+  ),
+  'ai-music': routeEntry(
+    'ai-music',
+    'استوديو التأليف الموسيقي والغناء بالذكاء الاصطناعي مجاناً | Free AI Music & Singing Studio — NL',
+    'ألّف أغانٍ كاملة بالكلمات والألحان، حوّل صوت المغني، واعزل مسارات الغناء والموسيقى بدقة 48kHz مجاناً في المتصفح. Free AI song generator, singing voice conversion, and stem mastering studio.',
   ),
   music: routeEntry(
     'music',
@@ -279,6 +285,8 @@ export function resolveActiveSeoKey(params: {
       return 'ai-video';
     case 'voiceCloning':
       return 'voice-cloning';
+    case 'aiMusic':
+      return 'ai-music';
     case 'music':
       return 'music';
     case 'cinema':

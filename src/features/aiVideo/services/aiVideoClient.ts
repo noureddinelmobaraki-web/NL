@@ -1,6 +1,7 @@
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type {
   AiVideoAspectRatio,
+  AiVideoCameraPreset,
   AiVideoGenerationMode,
   AiVideoJobDiagnostic,
   AiVideoModelId,
@@ -16,6 +17,7 @@ export interface StartAiVideoJobParams {
   steps?: number;
   seed?: number | null;
   syncAudio?: boolean;
+  cameraLoraPreset?: AiVideoCameraPreset | null;
   firstFrameFile?: File | null;
   lastFrameFile?: File | null;
   drivingVideoFile?: File | null;
@@ -38,6 +40,28 @@ export interface PollAiVideoJobResponse {
   videoUrl?: string;
   message?: string;
   diagnostics?: AiVideoJobDiagnostic;
+}
+
+export interface StudioMediaCapabilitiesResponse {
+  ok: boolean;
+  zeroGpuReady: boolean;
+  externalVideoReady: string[];
+  externalVoiceReady: string[];
+}
+
+let cachedCapabilitiesPromise: Promise<StudioMediaCapabilitiesResponse | null> | null = null;
+
+export function fetchStudioMediaCapabilities(): Promise<StudioMediaCapabilitiesResponse | null> {
+  if (!cachedCapabilitiesPromise) {
+    const workerBase = WORKER_STUDIO_BASE;
+    cachedCapabilitiesPromise = fetch(`${workerBase}/studio/media/capabilities`, {
+      method: 'GET',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => (data && data.ok ? (data as StudioMediaCapabilitiesResponse) : null))
+      .catch(() => null);
+  }
+  return cachedCapabilitiesPromise;
 }
 
 export async function startAiVideoJob(
@@ -64,6 +88,7 @@ export async function startAiVideoJob(
     if (params.steps !== undefined) fd.append('steps', String(params.steps));
     if (params.seed !== undefined && params.seed !== null) fd.append('seed', String(params.seed));
     if (params.syncAudio !== undefined) fd.append('syncAudio', String(params.syncAudio));
+    if (params.cameraLoraPreset) fd.append('cameraLoraPreset', params.cameraLoraPreset);
 
     if (params.firstFrameFile) {
       fd.append('firstFrame', params.firstFrameFile, params.firstFrameFile.name || 'first.png');
@@ -100,6 +125,7 @@ export async function startAiVideoJob(
         steps: params.steps ?? 8,
         seed: params.seed ?? null,
         syncAudio: params.syncAudio ?? true,
+        cameraLoraPreset: params.cameraLoraPreset || undefined,
       }),
       signal: params.signal,
     });
@@ -112,7 +138,10 @@ export async function startAiVideoJob(
     );
   }
 
-  return data as StartAiVideoJobResponse;
+  return {
+    ...(data as StartAiVideoJobResponse),
+    diagnostics: data.diagnostics || data.adminDiagnostics,
+  };
 }
 
 export async function pollAiVideoJob(
@@ -131,5 +160,19 @@ export async function pollAiVideoJob(
   if (!data) {
     throw new Error('تعذر قراءة حالة توليد الفيديو.');
   }
-  return data as PollAiVideoJobResponse;
+  const rawStatus = String(data.status || '').toLowerCase();
+  const normalizedStatus: PollAiVideoJobResponse['status'] =
+    rawStatus === 'complete' || rawStatus === 'completed'
+      ? 'completed'
+      : rawStatus === 'failed'
+        ? 'failed'
+        : 'polling';
+
+  return {
+    ok: Boolean(data.ok),
+    status: normalizedStatus,
+    videoUrl: data.videoUrl || data.mediaUrl || undefined,
+    message: data.message,
+    diagnostics: data.diagnostics || data.adminDiagnostics,
+  };
 }

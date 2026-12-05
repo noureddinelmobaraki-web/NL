@@ -43,7 +43,8 @@ export type OpenHandler =
   | "openConverter"
   | "openCall"
   | "openAiVideo"
-  | "openVoiceCloning";
+  | "openVoiceCloning"
+  | "openAiMusic";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -118,6 +119,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "aiVideo" });
     case "openVoiceCloning":
       return buildNlUrl({ page: "voiceCloning" });
+    case "openAiMusic":
+      return buildNlUrl({ page: "aiMusic" });
   }
 }
 
@@ -387,6 +390,12 @@ export const ROOTS: GraphNode[] = [
             label: "Voice Cloning",
             icon: "lucide:mic",
             action: { kind: "open", handler: "openVoiceCloning" },
+          },
+          {
+            id: "ai-music",
+            label: "AI Music",
+            icon: "lucide:music",
+            action: { kind: "open", handler: "openAiMusic" },
           },
         ],
       },

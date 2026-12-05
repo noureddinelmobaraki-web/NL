@@ -28,6 +28,7 @@ import {
   Phone,
   Video,
   Mic,
+  Music,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
@@ -66,7 +67,8 @@ export type PageKey =
   | "converter"
   | "call"
   | "aiVideo"
-  | "voiceCloning";
+  | "voiceCloning"
+  | "aiMusic";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -103,6 +105,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   call: { icon: Phone, accent: "#111827" },
   aiVideo: { icon: Video, accent: "#818cf8" },
   voiceCloning: { icon: Mic, accent: "#e11d48" },
+  aiMusic: { icon: Music, accent: "#10b981" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -194,6 +197,9 @@ export interface BuildNotchDestinationsArgs {
   isVoiceCloningOpen?: boolean;
   openVoiceCloning?: () => void;
   closeVoiceCloning?: () => void;
+  isAiMusicOpen?: boolean;
+  openAiMusic?: () => void;
+  closeAiMusic?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -285,6 +291,9 @@ export function buildNotchDestinations({
   isVoiceCloningOpen = false,
   openVoiceCloning = () => {},
   closeVoiceCloning = () => {},
+  isAiMusicOpen = false,
+  openAiMusic = () => {},
+  closeAiMusic = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -586,6 +595,15 @@ export function buildNotchDestinations({
       isActive: isVoiceCloningOpen,
       onClick: goto(isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning),
     },
+    {
+      id: "ai-music",
+      label: "AI Music",
+      title: "AI Music — Generative Songwriting, Singing & Stem Studio",
+      href: buildNlUrl({ page: "aiMusic" }),
+      icon: React.createElement(Music, { size: 16 }),
+      isActive: isAiMusicOpen,
+      onClick: goto(isAiMusicOpen, openAiMusic, closeAiMusic),
+    },
   ];
 }
 
@@ -641,6 +659,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   call:         { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
   aiVideo:      { animatedIcon: 'film',                accent: '#818cf8', g1: '#6366f1', g2: '#22d3ee', cat: 'studio' },
   voiceCloning: { animatedIcon: 'audio-lines',         accent: '#e11d48', g1: '#e11d48', g2: '#9f1239', cat: 'studio' },
+  aiMusic:      { animatedIcon: 'music',               accent: '#10b981', g1: '#10b981', g2: '#f59e0b', cat: 'studio' },
 };
 
 const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
@@ -651,6 +670,7 @@ const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
   'audio-edit': 'audioEdit',
   'ai-video': 'aiVideo',
   'voice-cloning': 'voiceCloning',
+  'ai-music': 'aiMusic',
 };
 
 export function getNotchVisualMeta(destIdOrPageKey: string): NotchVisualMeta {

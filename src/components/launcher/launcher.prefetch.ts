@@ -98,5 +98,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openVoiceCloning':
       void import('../../features/voiceCloning/VoiceCloningPage').catch(() => undefined);
       break;
+    case 'openAiMusic':
+      void import('../../features/aiMusic/AiMusicPage').catch(() => undefined);
+      break;
   }
 }

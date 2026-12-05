@@ -161,19 +161,25 @@ export function useAudioAiLab() {
             );
             const pollData = await pollRes.json().catch(() => null);
 
-            if (pollData?.status === 'completed' && pollData?.audioUrl) {
+            const isComplete =
+              pollData?.status === 'completed' || pollData?.status === 'complete';
+            const primaryAudioUrl = pollData?.audioUrl || pollData?.mediaUrl;
+
+            if (isComplete && primaryAudioUrl) {
               const allUrls: string[] = Array.isArray(pollData.allAudioUrls)
                 ? pollData.allAudioUrls
-                : [String(pollData.audioUrl)];
+                : Array.isArray(pollData.mediaUrls)
+                  ? pollData.mediaUrls
+                  : [String(primaryAudioUrl)];
               setResult({
                 taskId: effectiveTaskId,
-                audioUrl: String(pollData.audioUrl),
+                audioUrl: String(primaryAudioUrl),
                 secondaryAudioUrl:
                   typeof pollData.secondaryAudioUrl === 'string'
                     ? pollData.secondaryAudioUrl
                     : allUrls[1] || null,
                 allAudioUrls: allUrls,
-                diagnostics: pollData.diagnostics,
+                diagnostics: pollData.diagnostics || pollData.adminDiagnostics,
               });
               setStatus('completed');
               setStatusMessage('اكتملت المعالجة الصوتية بنجاح');

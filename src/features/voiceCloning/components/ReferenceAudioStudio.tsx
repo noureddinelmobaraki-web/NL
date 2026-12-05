@@ -7,10 +7,14 @@ import {
   UserPlus,
   CheckCircle2,
   AlertCircle,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
+import { useReferenceAudioTranscribe } from '../hooks/useReferenceAudioTranscribe';
 
 export interface ReferenceAudioStudioProps {
   referenceUrl: string | null;
+  referenceBlob?: Blob | File | null;
   referenceName: string;
   durationSec: number;
   referenceTranscript: string;
@@ -27,6 +31,7 @@ export interface ReferenceAudioStudioProps {
 
 export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
   referenceUrl,
+  referenceBlob,
   referenceName,
   durationSec,
   referenceTranscript,
@@ -40,6 +45,28 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
   onClearReference,
   onOpenSaveProfileModal,
 }) => {
+  const {
+    isTranscribing,
+    transcribeError,
+    transcribeReferenceAudio,
+  } = useReferenceAudioTranscribe(onChangeReferenceTranscript);
+
+  const handleAutoTranscribe = async () => {
+    if (referenceBlob) {
+      await transcribeReferenceAudio(referenceBlob);
+      return;
+    }
+    if (referenceUrl) {
+      try {
+        const res = await fetch(referenceUrl);
+        const blob = await res.blob();
+        await transcribeReferenceAudio(blob);
+      } catch {
+        // handled in hook
+      }
+    }
+  };
+
   return (
     <div className="nl-studio-glass-panel rounded-2xl p-4 sm:p-5 border border-rose-500/25 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -90,10 +117,10 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
         </div>
       </div>
 
-      {micError && (
+      {(micError || transcribeError) && (
         <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-500/15 text-xs text-rose-100 flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
-          <span>{micError}</span>
+          <span>{micError || transcribeError}</span>
         </div>
       )}
 
@@ -140,16 +167,36 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
         </div>
       )}
 
-      {/* Reference Transcript Input */}
+      {/* Reference Transcript Input + Auto-Transcribe Button */}
       <div className="space-y-1.5">
-        <label className="block text-xs font-bold text-white/85">
-          النص المنطوق داخل العينة المرجعية (اختياري — يرفع دقة مطابقة مخارج الحروف في Higgs و F5-TTS و Qwen3):
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="block text-xs font-bold text-white/85">
+            النص المنطوق داخل العينة المرجعية (اختياري — يرفع دقة مطابقة مخارج الحروف في Higgs و F5-TTS و Qwen3):
+          </label>
+          <button
+            type="button"
+            disabled={(!referenceUrl && !referenceBlob) || isTranscribing}
+            onClick={() => void handleAutoTranscribe()}
+            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 disabled:opacity-40 disabled:pointer-events-none text-white text-[11px] font-extrabold transition-colors cursor-pointer"
+          >
+            {isTranscribing ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>جاري التفريغ...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3 h-3" />
+                <span>تفريغ صوتي تلقائي</span>
+              </>
+            )}
+          </button>
+        </div>
         <input
           type="text"
           value={referenceTranscript}
           onChange={(e) => onChangeReferenceTranscript(e.target.value)}
-          placeholder="اكتب الجملة القصيرة المنطوقة داخل العينة الصوتية المرجعية..."
+          placeholder="اكتب الجملة القصيرة المنطوقة داخل العينة الصوتية المرجعية أو اضغط تفريغ صوتي تلقائي..."
           className="w-full h-10 px-3.5 rounded-xl border border-white/12 bg-black/45 text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
         />
       </div>

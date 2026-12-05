@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   VOICE_CLONING_MODELS,
   getVoiceCloningModelById,
+  getVoiceCloningModelsByTierGroup,
 } from '../constants/voiceCloningModels';
 import {
   deleteVoiceProfileFromDb,
@@ -13,14 +14,14 @@ import {
 import type { SavedVoiceProfile } from '../types/voiceCloning.types';
 
 const FORBIDDEN_INFRA_LEAK_RE =
-  /\b(Hugging\s*Face|ZeroGPU|hf\.space|Cloudflare\s*Worker|Gradio|GitHub\s*Actions)\b/i;
+  /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
-describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
-  it('registers all 11 verified voice cloning & neural voice engines with Arabic-native engines ranked at the top', () => {
-    expect(VOICE_CLONING_MODELS).toHaveLength(11);
+describe('Voice Cloning Studio Registry & Saved Profiles Contract (Part 1 + Stage 0 + Part 2)', () => {
+  it('registers all 31 verified voice cloning engines (11 Part 1 + 1 Stage 0 + 13 ZeroGPU Part 2 + 6 External API Part 2) with zero duplicate IDs', () => {
+    expect(VOICE_CLONING_MODELS).toHaveLength(31);
 
     const ids = VOICE_CLONING_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(11);
+    expect(new Set(ids).size).toBe(31);
 
     // Top 3 must be Arabic-native zero-shot cloning engines
     expect(VOICE_CLONING_MODELS[0].id).toBe('chatterbox_multilingual');
@@ -29,6 +30,46 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
     expect(VOICE_CLONING_MODELS[1].arabicNative).toBe(true);
     expect(VOICE_CLONING_MODELS[2].id).toBe('index_tts_2_5');
     expect(VOICE_CLONING_MODELS[2].arabicNative).toBe(true);
+
+    // Stage 0 chatterbox_turbo must be present without duplicating zyphra_zonos
+    expect(ids.filter((id) => id === 'zyphra_zonos')).toHaveLength(1);
+    expect(getVoiceCloningModelById('chatterbox_turbo').rank).toBe(12);
+
+    // All Arabic & Darija models must be tagged arabicNative: true and in arabic_darija tierGroup
+    const expectedArabicIds = [
+      'chatterbox_multilingual',
+      'higgs_audio_v3',
+      'index_tts_2_5',
+      'qwen3_tts',
+      'fish_speech_1_5',
+      'fish_drama_3',
+      'fish_s2_pro',
+      'scenema_audio',
+      'lahgtna_omnivoice',
+      'silma_tts_v1',
+      'darija_xtts_2',
+      'arabic_f5_tts_v2',
+      'xtts_v2_multilingual',
+      'api_fish_s3_pro_free',
+      'api_inworld_tts_2',
+      'api_camb_mars_8',
+      'api_munsit_faseeh',
+    ] as const;
+
+    for (const arId of expectedArabicIds) {
+      const spec = getVoiceCloningModelById(arId);
+      expect(spec.id).toBe(arId);
+      expect(spec.arabicNative).toBe(true);
+      expect(spec.tierGroup).toBe('arabic_darija');
+    }
+
+    // Moroccan Darija specific tag check
+    expect(getVoiceCloningModelById('darija_xtts_2').dialectFocus).toBe('moroccan_darija');
+
+    // Tier group filters partition the 31 models cleanly
+    const arabicTier = getVoiceCloningModelsByTierGroup('arabic_darija');
+    const fastGlobalTier = getVoiceCloningModelsByTierGroup('fast_global');
+    expect(arabicTier.length + fastGlobalTier.length).toBe(VOICE_CLONING_MODELS.length);
 
     for (const model of VOICE_CLONING_MODELS) {
       expect(getVoiceCloningModelById(model.id)?.id).toBe(model.id);
@@ -44,7 +85,7 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
     }
   });
 
-  it('saves, lists, exports, imports, and deletes Voice Character Profiles cleanly', async () => {
+  it('saves, lists, exports, imports, and persists cached external providerVoiceIds on Voice Character Profiles cleanly', async () => {
     const now = Date.now();
     const dummyWavBlob = new Blob([new Uint8Array([82, 73, 70, 70])], {
       type: 'audio/wav',
@@ -67,12 +108,17 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
         temperature: 0.75,
         instructPrompt: '',
       },
+      providerVoiceIds: {
+        fish: 'fish_ref_12345',
+        inworld: 'inworld_voice_987',
+      },
       createdAt: now,
       updatedAt: now,
     };
 
     const saved = await saveVoiceProfileToDb(profileInput);
     expect(saved.id).toBe(profileInput.id);
+    expect(saved.providerVoiceIds?.fish).toBe('fish_ref_12345');
 
     const allAfterSave = await listSavedVoiceProfiles();
     expect(allAfterSave.some((p: SavedVoiceProfile) => p.id === saved.id)).toBe(true);
@@ -82,6 +128,8 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
     expect(imported.name).toBe('الراوي الوثائقي');
     expect(imported.language).toBe('ar');
     expect(imported.durationSec).toBeCloseTo(6.4, 1);
+    expect(imported.providerVoiceIds?.fish).toBe('fish_ref_12345');
+    expect(imported.providerVoiceIds?.inworld).toBe('inworld_voice_987');
 
     await deleteVoiceProfileFromDb(saved.id);
     await deleteVoiceProfileFromDb(imported.id);
@@ -91,5 +139,35 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract', () => {
         (p: SavedVoiceProfile) => p.id === saved.id || p.id === imported.id,
       ),
     ).toBe(false);
+  });
+
+  it('provides model-aware vocal FX tags and dialect options for the AI Script Toolbar', async () => {
+    const {
+      VOICE_SCRIPT_DIALECT_OPTIONS,
+      getModelSupportedFxTags,
+      getModelSupportedTagValues,
+    } = await import('../constants/voiceFxTags');
+
+    expect(VOICE_SCRIPT_DIALECT_OPTIONS.map((d) => d.id)).toEqual([
+      'ar_msa',
+      'ar_darija_ma',
+      'ar_egypt',
+      'ar_gulf',
+      'ar_levant',
+      'en',
+      'fr',
+    ]);
+
+    expect(getModelSupportedTagValues('fish_drama_3')).toContain('[laugh]');
+    expect(getModelSupportedTagValues('fish_s2_pro')).toContain('<whisper>');
+    expect(getModelSupportedTagValues('scenema_audio')).toContain(
+      '<action>laughs softly</action>',
+    );
+    expect(getModelSupportedTagValues('chatterbox_turbo')).toContain('[cough]');
+    expect(getModelSupportedTagValues('dia_1_6b')).toEqual(
+      expect.arrayContaining(['[S1]', '[S2]', '(laughs)']),
+    );
+    expect(getModelSupportedTagValues('vibevoice_1_5b')).toContain('Speaker 1:');
+    expect(getModelSupportedFxTags('higgs_audio_v3').length).toBeGreaterThan(0);
   });
 });

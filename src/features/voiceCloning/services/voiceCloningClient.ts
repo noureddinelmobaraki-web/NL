@@ -1,6 +1,7 @@
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type {
   EmotionVectorValues,
+  ExternalVoiceProviderKey,
   VoiceCloneJobDiagnostic,
   VoiceCloningModelId,
 } from '../types/voiceCloning.types';
@@ -18,6 +19,9 @@ export interface StartVoiceCloneJobParams {
   instructPrompt?: string;
   emotionVectors?: EmotionVectorValues;
   emotionAudioBlob?: Blob | File | null;
+  cachedProviderVoiceId?: string;
+  persistVoiceProfile?: boolean;
+  profileName?: string;
   signal?: AbortSignal;
 }
 
@@ -26,6 +30,8 @@ export interface StartVoiceCloneJobResponse {
   jobToken: string;
   status: string;
   message?: string;
+  providerKey?: ExternalVoiceProviderKey;
+  providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
 }
 
@@ -34,6 +40,8 @@ export interface PollVoiceCloneJobResponse {
   status: 'polling' | 'completed' | 'failed';
   audioUrl?: string;
   message?: string;
+  providerKey?: ExternalVoiceProviderKey;
+  providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
 }
 
@@ -69,7 +77,17 @@ export async function startVoiceCloneJob(
   if (params.emotionVectors) {
     fd.append('emotionVectors', JSON.stringify(params.emotionVectors));
   }
-  if (params.referenceAudioBlob) {
+  if (params.cachedProviderVoiceId) {
+    fd.append('cachedProviderVoiceId', params.cachedProviderVoiceId);
+  }
+  if (params.persistVoiceProfile) {
+    fd.append('persistVoiceProfile', 'true');
+  }
+  if (params.profileName) {
+    fd.append('profileName', params.profileName);
+  }
+  // If we already have a cached external provider voice ID on this character profile, skip re-uploading audio
+  if (params.referenceAudioBlob && !params.cachedProviderVoiceId) {
     fd.append('referenceAudio', params.referenceAudioBlob, 'reference_voice.wav');
   }
   if (params.emotionAudioBlob) {
@@ -90,7 +108,10 @@ export async function startVoiceCloneJob(
     );
   }
 
-  return data as StartVoiceCloneJobResponse;
+  return {
+    ...(data as StartVoiceCloneJobResponse),
+    diagnostics: data.diagnostics || data.adminDiagnostics,
+  };
 }
 
 export async function pollVoiceCloneJob(
@@ -109,5 +130,21 @@ export async function pollVoiceCloneJob(
   if (!data) {
     throw new Error('تعذر قراءة حالة استنساخ الصوت.');
   }
-  return data as PollVoiceCloneJobResponse;
+  const rawStatus = String(data.status || '').toLowerCase();
+  const normalizedStatus: PollVoiceCloneJobResponse['status'] =
+    rawStatus === 'complete' || rawStatus === 'completed'
+      ? 'completed'
+      : rawStatus === 'failed'
+        ? 'failed'
+        : 'polling';
+
+  return {
+    ok: Boolean(data.ok),
+    status: normalizedStatus,
+    audioUrl: data.audioUrl || data.mediaUrl || undefined,
+    message: data.message,
+    providerKey: data.providerKey,
+    providerVoiceId: data.providerVoiceId,
+    diagnostics: data.diagnostics || data.adminDiagnostics,
+  };
 }

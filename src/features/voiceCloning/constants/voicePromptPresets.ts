@@ -20,9 +20,9 @@ export const VOICE_CLONE_SAMPLE_SCRIPTS: readonly VoiceCloneSampleScript[] = [
   },
   {
     id: 'ar_poetic',
-    labelAr: 'إلقاء أدبي وشعري',
+    labelAr: 'إلقاء أدبي وشعري مُشكَّل',
     language: 'ar',
-    text: 'على قَدْرِ أَهْلِ العَزْمِ تَأْتِي العَزَائِمُ، وَتَأْتِي عَلَى قَدْرِ الكِرَامِ المَكَارِمُ.',
+    text: 'عَلَى قَدْرِ أَهْلِ العَزْمِ تَأْتِي العَزَائِمُ، وَتَأْتِي عَلَى قَدْرِ الكِرَامِ المَكَارِمُ.',
   },
   {
     id: 'en_narration',
@@ -38,6 +38,34 @@ export const VOICE_CLONE_SAMPLE_SCRIPTS: readonly VoiceCloneSampleScript[] = [
   },
 ];
 
+export const MOROCCAN_DARIJA_SAMPLE_SCRIPTS: readonly VoiceCloneSampleScript[] = [
+  {
+    id: 'darija_welcome',
+    labelAr: 'ترحيب مغربي (دارجة)',
+    language: 'ar',
+    text: 'السلام عليكم ومرحبا بكم فهاد الاستوديو الجديد، اليوم غادي نجربو تقنية استنساخ الصوت بالدارجة المغربية بصوت واضح وطبيعي.',
+  },
+  {
+    id: 'darija_story',
+    labelAr: 'حكاية من مراكش وفاس',
+    language: 'ar',
+    text: 'من أزقة فاس العتيقة حتى لساحة جامع الفنا فمراكش، كيبقى الصوت المغربي الأصيل حاضر فكل حكاية وفكل نغمة.',
+  },
+  {
+    id: 'darija_podcast',
+    labelAr: 'بودكاست تقني بالدارجة',
+    language: 'ar',
+    text: 'واش كنتي كتعرف باللي دابا غير من تسجيل ديال خمسة ثواني تقدر تصاوب تعليق صوتي كامل بالدارجة وبنفس النبرة ديالك؟',
+  },
+];
+
+export const STAGE_DIRECTION_CUES: readonly { tag: string; labelAr: string }[] = [
+  { tag: '[sigh]', labelAr: '[sigh] تنهيدة' },
+  { tag: '<whisper>', labelAr: '<whisper> همس' },
+  { tag: '[laugh]', labelAr: '[laugh] ضحك' },
+  { tag: '<action>excited</action>', labelAr: '<action>excited</action> حماس' },
+];
+
 export const VOICE_PROFILE_AVATAR_COLORS = [
   '#e11d48',
   '#be123c',
@@ -49,7 +77,7 @@ export const VOICE_PROFILE_AVATAR_COLORS = [
 ] as const;
 
 export const VOICE_CLONING_LANGUAGES = [
-  { code: 'ar', labelAr: 'العربية (Arabic)' },
+  { code: 'ar', labelAr: 'العربية (Arabic & Darija)' },
   { code: 'en', labelAr: 'الإنجليزية (English)' },
   { code: 'fr', labelAr: 'الفرنسية (Français)' },
   { code: 'es', labelAr: 'الإسبانية (Español)' },

@@ -6,9 +6,19 @@ import {
   type StartVoiceCloneJobParams,
 } from '../services/voiceCloningClient';
 import { archiveVoiceCloneJobToVault } from '../services/voiceCloningVaultClient';
-import type { VoiceCloneJobItem } from '../types/voiceCloning.types';
+import type {
+  ExternalVoiceProviderKey,
+  VoiceCloneJobItem,
+} from '../types/voiceCloning.types';
 
-export function useVoiceCloningQueue(user?: { id?: string; email?: string | null } | null) {
+export function useVoiceCloningQueue(
+  user?: { id?: string; email?: string | null } | null,
+  onPersistProviderVoiceId?: (
+    profileId: string,
+    providerKey: ExternalVoiceProviderKey,
+    voiceId: string,
+  ) => void,
+) {
   const [jobs, setJobs] = useState<VoiceCloneJobItem[]>([]);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -31,6 +41,7 @@ export function useVoiceCloningQueue(user?: { id?: string; email?: string | null
     async (
       params: StartVoiceCloneJobParams,
       profileName: string | null = null,
+      activeProfileId: string | null = null,
     ) => {
       setErrorBanner(null);
       const spec = getVoiceCloningModelById(params.modelId);
@@ -62,6 +73,19 @@ export function useVoiceCloningQueue(user?: { id?: string; email?: string | null
           ...params,
           signal: controller.signal,
         });
+
+        if (
+          activeProfileId &&
+          startRes.providerKey &&
+          startRes.providerVoiceId &&
+          onPersistProviderVoiceId
+        ) {
+          onPersistProviderVoiceId(
+            activeProfileId,
+            startRes.providerKey,
+            startRes.providerVoiceId,
+          );
+        }
 
         setJobs((prev) =>
           prev.map((j) =>
@@ -102,6 +126,19 @@ export function useVoiceCloningQueue(user?: { id?: string; email?: string | null
 
           try {
             const pollRes = await pollVoiceCloneJob(startRes.jobToken, controller.signal);
+
+            if (
+              activeProfileId &&
+              pollRes.providerKey &&
+              pollRes.providerVoiceId &&
+              onPersistProviderVoiceId
+            ) {
+              onPersistProviderVoiceId(
+                activeProfileId,
+                pollRes.providerKey,
+                pollRes.providerVoiceId,
+              );
+            }
 
             if (pollRes.status === 'completed' && pollRes.audioUrl) {
               const completedJob: VoiceCloneJobItem = {
@@ -185,7 +222,7 @@ export function useVoiceCloningQueue(user?: { id?: string; email?: string | null
         setErrorBanner(msg);
       }
     },
-    [user],
+    [onPersistProviderVoiceId, user],
   );
 
   const removeJob = useCallback(

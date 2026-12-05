@@ -9,7 +9,27 @@ export type VoiceCloningModelId =
   | 'cosyvoice_2'
   | 'vibevoice_1_5b'
   | 'kokoro_tts'
-  | 'dia_1_6b';
+  | 'dia_1_6b'
+  | 'chatterbox_turbo'
+  | 'fish_drama_3'
+  | 'fish_s2_pro'
+  | 'scenema_audio'
+  | 'lahgtna_omnivoice'
+  | 'silma_tts_v1'
+  | 'darija_xtts_2'
+  | 'arabic_f5_tts_v2'
+  | 'xtts_v2_multilingual'
+  | 'megatts_3'
+  | 'voxcpm_0_5b'
+  | 'neutts_air'
+  | 'amphion_maskgct'
+  | 'kanitts_2_en'
+  | 'api_fish_s3_pro_free'
+  | 'api_inworld_tts_2'
+  | 'api_camb_mars_8'
+  | 'api_munsit_faseeh'
+  | 'api_gradium_tts'
+  | 'api_wavespeed_qwen3_clone';
 
 export type VoiceCloningControlType =
   | 'language'
@@ -22,7 +42,18 @@ export type VoiceCloningControlType =
   | 'emotionVectors'
   | 'emotionAudio'
   | 'instructPrompt'
-  | 'speakerTags';
+  | 'speakerTags'
+  | 'paralinguisticTags'
+  | 'stageDirections'
+  | 'actionTags'
+  | 'voiceDescription'
+  | 'tashkeel'
+  | 'accentIntensity'
+  | 'steps';
+
+export type VoiceCloningTierGroup = 'arabic_darija' | 'fast_global';
+
+export type ExternalVoiceProviderKey = 'fish' | 'inworld' | 'camb' | 'gradium' | 'munsit';
 
 export interface VoiceCloningModelSpec {
   id: VoiceCloningModelId;
@@ -35,6 +66,13 @@ export interface VoiceCloningModelSpec {
   zeroShotClone: boolean;
   controls: VoiceCloningControlType[];
   recommendedSampleSec: [number, number];
+  tierGroup?: VoiceCloningTierGroup;
+  dialectFocus?: 'arabic_dialects' | 'moroccan_darija';
+  supportsStageDirections?: boolean;
+  supportsTashkeelHint?: boolean;
+  providerKind?: 'zerogpu' | 'external_api';
+  providerKey?: ExternalVoiceProviderKey;
+  license?: string;
 }
 
 export interface EmotionVectorValues {
@@ -63,9 +101,12 @@ export interface SavedVoiceProfile {
     temperature: number;
     instructPrompt: string;
   };
+  providerVoiceIds?: Partial<Record<ExternalVoiceProviderKey, string>>;
   createdAt: number;
   updatedAt: number;
 }
+
+export type VoiceCharacterProfile = SavedVoiceProfile;
 
 export interface SerializedVoiceProfileExport {
   version: 1;

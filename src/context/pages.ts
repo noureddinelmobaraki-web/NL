@@ -172,6 +172,13 @@ export const VoiceCloningPage = lazyWithRetry(
     })),
   'VoiceCloningPage',
 );
+export const AiMusicPage = lazyWithRetry(
+  () =>
+    import('../features/aiMusic/AiMusicPage').then((m) => ({
+      default: m.AiMusicPage || m.default,
+    })),
+  'AiMusicPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -405,5 +412,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: VoiceCloningPage,
+  },
+  aiMusic: {
+    id: 'aiMusic',
+    key: 'ai-music-screen',
+    sectionName: 'aiMusic',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AiMusicPage,
   },
 };

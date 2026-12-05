@@ -1,13 +1,21 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AI_VIDEO_MODELS, getAiVideoModelById } from '../constants/aiVideoModels';
+import { fetchStudioMediaCapabilities } from '../services/aiVideoClient';
 import type {
   AiVideoAspectRatio,
+  AiVideoCameraPreset,
   AiVideoGenerationMode,
   AiVideoModelId,
   AiVideoStudioTab,
 } from '../types/aiVideo.types';
 
-export function useAiVideoModels() {
+const DEFAULT_CONFIGURED_EXTERNAL_VIDEO_IDS = new Set<string>(
+  AI_VIDEO_MODELS.filter(
+    (m) => m.providerKind === 'external_api' && m.defaultConfiguredInWorker,
+  ).map((m) => m.id),
+);
+
+export function useAiVideoModels(isAdminUser = false) {
   const [activeTab, setActiveTab] = useState<AiVideoStudioTab>('generate');
   const [selectedModelId, setSelectedModelId] = useState<AiVideoModelId>('ltx_2_5');
   const [selectedMode, setSelectedMode] = useState<AiVideoGenerationMode>('t2v');
@@ -16,20 +24,54 @@ export function useAiVideoModels() {
   const [steps, setSteps] = useState<number>(11);
   const [syncAudio, setSyncAudio] = useState<boolean>(true);
   const [seedInput, setSeedInput] = useState<string>('');
+  const [cameraLoraPreset, setCameraLoraPreset] =
+    useState<AiVideoCameraPreset>('Dolly In');
+  const [externalVideoReadyIds, setExternalVideoReadyIds] = useState<Set<string>>(
+    () => new Set(DEFAULT_CONFIGURED_EXTERNAL_VIDEO_IDS),
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchStudioMediaCapabilities().then((caps) => {
+      if (!mounted || !caps || !Array.isArray(caps.externalVideoReady)) return;
+      setExternalVideoReadyIds(new Set(caps.externalVideoReady));
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const selectedModel = useMemo(
     () => getAiVideoModelById(selectedModelId),
     [selectedModelId],
   );
 
-  const visibleModels = useMemo(() => {
-    if (activeTab === 'avatar') {
-      return AI_VIDEO_MODELS.filter((m) => m.category === 'lipsyncAvatar');
+  const unconfiguredExternalModelIds = useMemo(() => {
+    const set = new Set<AiVideoModelId>();
+    for (const m of AI_VIDEO_MODELS) {
+      if (m.providerKind === 'external_api' && !externalVideoReadyIds.has(m.id)) {
+        set.add(m.id);
+      }
     }
-    return AI_VIDEO_MODELS.filter(
-      (m) => m.category === 'video' || m.category === 'upscale',
+    return set;
+  }, [externalVideoReadyIds]);
+
+  const visibleModels = useMemo(() => {
+    const baseList =
+      activeTab === 'avatar'
+        ? AI_VIDEO_MODELS.filter((m) => m.category === 'lipsyncAvatar')
+        : AI_VIDEO_MODELS.filter(
+            (m) => m.category === 'video' || m.category === 'upscale',
+          );
+
+    if (isAdminUser) {
+      return baseList;
+    }
+
+    return baseList.filter(
+      (m) => m.providerKind !== 'external_api' || externalVideoReadyIds.has(m.id),
     );
-  }, [activeTab]);
+  }, [activeTab, externalVideoReadyIds, isAdminUser]);
 
   const handleSelectModel = useCallback((modelId: AiVideoModelId) => {
     const spec = getAiVideoModelById(modelId);
@@ -48,7 +90,7 @@ export function useAiVideoModels() {
       if (tab === 'avatar') {
         const current = getAiVideoModelById(selectedModelId);
         if (current.category !== 'lipsyncAvatar') {
-          handleSelectModel('live_portrait');
+          handleSelectModel('longcat_avatar_1_6');
         }
       } else if (tab === 'generate') {
         const current = getAiVideoModelById(selectedModelId);
@@ -66,6 +108,7 @@ export function useAiVideoModels() {
     selectedModelId,
     selectedModel,
     visibleModels,
+    unconfiguredExternalModelIds,
     handleSelectModel,
     selectedMode,
     setSelectedMode,
@@ -79,5 +122,7 @@ export function useAiVideoModels() {
     setSyncAudio,
     seedInput,
     setSeedInput,
+    cameraLoraPreset,
+    setCameraLoraPreset,
   };
 }

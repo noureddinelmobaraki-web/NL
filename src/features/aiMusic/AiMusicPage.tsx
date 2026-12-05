@@ -1,0 +1,298 @@
+import { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { audioManager } from '../../audio/audioManager';
+import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
+import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { useVoiceRecorder } from '../voiceCloning/hooks/useVoiceRecorder';
+import { AiMusicHeader } from './components/AiMusicHeader';
+import { AiMusicLyricsAndStyleComposer } from './components/AiMusicLyricsAndStyleComposer';
+import { AiMusicModelSelector } from './components/AiMusicModelSelector';
+import { AiMusicPlayerStage } from './components/AiMusicPlayerStage';
+import { AiMusicSettingsPanel } from './components/AiMusicSettingsPanel';
+import {
+  DEFAULT_SONG_LYRICS_AR,
+  MUSIC_STYLE_PRESETS,
+} from './constants/musicStructureTags';
+import { useAiMusicMediaInputs } from './hooks/useAiMusicMediaInputs';
+import { useAiMusicModels } from './hooks/useAiMusicModels';
+import { useAiMusicQueue } from './hooks/useAiMusicQueue';
+import type { AiMusicModelId, AiMusicSettings } from './types/aiMusic.types';
+
+export interface AiMusicPageProps {
+  onClose: () => void;
+}
+
+export function AiMusicPage({ onClose }: AiMusicPageProps) {
+  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+    openVoiceCloning?: () => void;
+    openAiVideo?: () => void;
+  };
+  const { openAudioEdit } = appCtx;
+  const auth = useAuthOptional();
+  const isAdminUser = isAdmin(auth?.user?.email);
+
+  const modelsState = useAiMusicModels('ace_step_1_5');
+  const mediaInputs = useAiMusicMediaInputs();
+  const queueState = useAiMusicQueue(auth?.user);
+
+  const [settings, setSettings] = useState<AiMusicSettings>({
+    stylePrompt: MUSIC_STYLE_PRESETS[0].stylePrompt,
+    lyrics: DEFAULT_SONG_LYRICS_AR,
+    durationSec: 45,
+    bpm: MUSIC_STYLE_PRESETS[0].bpm,
+    musicalKey: MUSIC_STYLE_PRESETS[0].musicalKey,
+    timeSignature: '4/4',
+    taskType: 'text2music',
+    pitchShift: 0,
+    autoF0: true,
+    guidanceScale: 7.0,
+    steps: 60,
+    dialect: 'ar_msa',
+  });
+
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+
+  const micRecorder = useVoiceRecorder((blob, durSec) => {
+    mediaInputs.updateReferenceAudio(
+      blob,
+      `تسجيل صوتي مرجعي بالميكروفون (${durSec}ث)`,
+    );
+    setNoticeBanner(
+      `تم تسجيل العينة الصوتية المرجعية (${durSec} ثانية) لاستخدامها في الغناء أو التحويل الصوتي.`,
+    );
+    window.setTimeout(() => setNoticeBanner(null), 3500);
+  });
+
+  useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title =
+      'AI Music & Singing Studio — استوديو التأليف الموسيقي والغناء بالذكاء الاصطناعي | NL';
+    syncCleanUrl({ page: 'aiMusic' as any }, 'replace');
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
+
+  useEffect(() => {
+    introAudioController.fadeOut(300);
+    try {
+      audioManager.stop('bg');
+      audioManager.suppressBg('aiMusic_mode');
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        audioManager.releaseBg('aiMusic_mode');
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const updateSettings = (patch: Partial<AiMusicSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSelectModel = (modelId: AiMusicModelId) => {
+    modelsState.selectModel(modelId);
+  };
+
+  const handleUseResultAsSourceAudio = async (
+    audioUrl: string,
+    label: string,
+  ) => {
+    try {
+      const res = await fetch(audioUrl);
+      if (!res.ok) throw new Error('failed_to_load_audio');
+      const blob = await res.blob();
+      mediaInputs.updateSourceAudio(blob, label);
+      setNoticeBanner(
+        `تم تعيين «${label}» كمسار مصدر جاهز لفصل المسارات أو تحويل صوت المغني أو الماسترينغ.`,
+      );
+      window.setTimeout(() => setNoticeBanner(null), 3600);
+    } catch {
+      queueState.setErrorBanner('تعذر استيراد المقطع الناتج كمسار مصدر.');
+    }
+  };
+
+  const handleGenerateMusic = () => {
+    const model = modelsState.selectedModel;
+
+    if (
+      model.controls.includes('sourceAudio') &&
+      !mediaInputs.sourceAudio.file
+    ) {
+      queueState.setErrorBanner(
+        'يرجى رفع الملف الصوتي المصدر (الأغنية أو التسجيل) أولاً قبل تشغيل هذا المحرك.',
+      );
+      return;
+    }
+
+    if (
+      model.mode === 'singing_vc' &&
+      model.controls.includes('referenceAudio') &&
+      !mediaInputs.referenceAudio.file
+    ) {
+      queueState.setErrorBanner(
+        'يرجى رفع أو تسجيل عينة صوت المغني المرجعي (5–20 ثانية) أولاً لتحويل الصوت الغنائي.',
+      );
+      return;
+    }
+
+    if (
+      model.controls.includes('stylePrompt') &&
+      !settings.stylePrompt.trim() &&
+      !settings.lyrics.trim()
+    ) {
+      queueState.setErrorBanner(
+        'يرجى كتابة وصف الأسلوب الموسيقي أو كلمات الأغنية أولاً.',
+      );
+      return;
+    }
+
+    void queueState.enqueueMusicJob({
+      modelId: model.id,
+      stylePrompt: settings.stylePrompt.trim(),
+      lyrics: settings.lyrics.trim(),
+      durationSec: settings.durationSec,
+      bpm: settings.bpm,
+      musicalKey: settings.musicalKey,
+      timeSignature: settings.timeSignature,
+      taskType: settings.taskType,
+      pitchShift: settings.pitchShift,
+      autoF0: settings.autoF0,
+      guidanceScale: settings.guidanceScale,
+      steps: settings.steps,
+      sourceAudioFile: mediaInputs.sourceAudio.file,
+      referenceAudioFile: mediaInputs.referenceAudio.file,
+      melodyAudioFile: mediaInputs.melodyAudio.file,
+    });
+  };
+
+  const completedCount = queueState.jobs.filter(
+    (j) => j.status === 'completed',
+  ).length;
+
+  return (
+    <StudioGlassShell
+      dir="rtl"
+      dimmerOpacity={0.62}
+      layoutMode="scroll"
+      studioTone="aiMusic"
+      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-emerald-500/35"
+      style={{
+        fontFamily:
+          "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
+      }}
+    >
+      <AiMusicHeader
+        completedSongsCount={completedCount}
+        onOpenVoiceCloning={appCtx.openVoiceCloning}
+        onOpenAudioEdit={openAudioEdit}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onClose={onClose}
+      />
+
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
+        {noticeBanner && (
+          <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-emerald-400/35 bg-emerald-500/10 text-xs text-emerald-100 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>{noticeBanner}</span>
+          </div>
+        )}
+
+        {queueState.errorBanner && (
+          <div
+            role="alert"
+            className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-rose-500/45 bg-rose-500/15 text-xs text-rose-100 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+              <span>{queueState.errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => queueState.setErrorBanner(null)}
+              className="text-rose-200 hover:text-white underline cursor-pointer shrink-0"
+            >
+              إغلاق
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column (4 cols): Ranked 11 Music & Singing Models */}
+          <div className="lg:col-span-4">
+            <AiMusicModelSelector
+              models={modelsState.filteredModels}
+              selectedModelId={modelsState.selectedModelId}
+              activeModeFilter={modelsState.activeModeFilter}
+              onChangeModeFilter={modelsState.setActiveModeFilter}
+              onSelectModel={handleSelectModel}
+            />
+          </div>
+
+          {/* Right Workspace (8 cols): Output Player + Composer + Adaptive Settings */}
+          <div className="lg:col-span-8 space-y-4">
+            <AiMusicPlayerStage
+              activeJob={queueState.activeJob}
+              jobs={queueState.jobs}
+              isAdminUser={isAdminUser}
+              onSelectJob={queueState.setActiveJobId}
+              onRemoveJob={queueState.removeJob}
+              onOpenAudioEdit={openAudioEdit}
+              onOpenAiVideo={appCtx.openAiVideo}
+              onUseResultAsSourceAudio={(url, label) =>
+                void handleUseResultAsSourceAudio(url, label)
+              }
+            />
+
+            <AiMusicLyricsAndStyleComposer
+              selectedModel={modelsState.selectedModel}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onGenerateMusic={handleGenerateMusic}
+            />
+
+            <AiMusicSettingsPanel
+              selectedModel={modelsState.selectedModel}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              sourceAudio={mediaInputs.sourceAudio}
+              referenceAudio={mediaInputs.referenceAudio}
+              melodyAudio={mediaInputs.melodyAudio}
+              onUploadSourceAudio={mediaInputs.updateSourceAudio}
+              onUploadReferenceAudio={mediaInputs.updateReferenceAudio}
+              onUploadMelodyAudio={mediaInputs.updateMelodyAudio}
+              isRecordingMic={micRecorder.isRecording}
+              recordingElapsedSec={micRecorder.elapsedSec}
+              onStartRecordingReferenceMic={() =>
+                void micRecorder.startRecording()
+              }
+              onStopRecordingReferenceMic={micRecorder.stopRecording}
+            />
+          </div>
+        </div>
+      </main>
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        tool={'aiMusic' as any}
+        category="tools"
+      />
+    </StudioGlassShell>
+  );
+}
+
+export default AiMusicPage;

@@ -11,14 +11,14 @@ import {
 } from '../services/aiVideoHandoffStore';
 
 const FORBIDDEN_INFRA_LEAK_RE =
-  /\b(Hugging\s*Face|ZeroGPU|hf\.space|Cloudflare\s*Worker|Gradio|GitHub\s*Actions)\b/i;
+  /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
-describe('AI Video Studio Registry & Handoff Contract', () => {
-  it('registers all 16 verified video, lip-sync & upscaler models with unique IDs', () => {
-    expect(AI_VIDEO_MODELS).toHaveLength(16);
+describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2)', () => {
+  it('registers all 41 verified video, editing, camera control, lip-sync & upscaler models with unique IDs', () => {
+    expect(AI_VIDEO_MODELS).toHaveLength(41);
 
     const ids = AI_VIDEO_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(16);
+    expect(new Set(ids).size).toBe(41);
 
     for (const model of AI_VIDEO_MODELS) {
       expect(getAiVideoModelById(model.id)?.id).toBe(model.id);
@@ -34,11 +34,19 @@ describe('AI Video Studio Registry & Handoff Contract', () => {
     }
   });
 
-  it('filters models cleanly across all 5 studio modes (t2v, i2v, first_last, lipsync, upscale)', () => {
-    expect(getAiVideoModelsForMode('t2v').length).toBeGreaterThanOrEqual(6);
-    expect(getAiVideoModelsForMode('i2v').length).toBeGreaterThanOrEqual(8);
-    expect(getAiVideoModelsForMode('first_last').length).toBeGreaterThanOrEqual(2);
-    expect(getAiVideoModelsForMode('lipsync')).toHaveLength(5);
+  it('filters models cleanly across all 7 studio modes (t2v, i2v, first_last, lipsync, video_edit, camera_control, upscale) with LongCat-Video-Avatar 1.6 at top of lipsync', () => {
+    expect(getAiVideoModelsForMode('t2v').length).toBeGreaterThanOrEqual(20);
+    expect(getAiVideoModelsForMode('i2v').length).toBeGreaterThanOrEqual(24);
+    expect(getAiVideoModelsForMode('first_last').length).toBeGreaterThanOrEqual(3);
+    expect(getAiVideoModelsForMode('video_edit').length).toBeGreaterThanOrEqual(7);
+    expect(getAiVideoModelsForMode('camera_control').map((m) => m.id)).toContain(
+      'ltx_2_camera_dolly',
+    );
+
+    const lipsyncModels = getAiVideoModelsForMode('lipsync');
+    expect(lipsyncModels).toHaveLength(6);
+    expect(lipsyncModels[0].id).toBe('longcat_avatar_1_6');
+
     expect(getAiVideoModelsForMode('upscale')).toHaveLength(1);
   });
 

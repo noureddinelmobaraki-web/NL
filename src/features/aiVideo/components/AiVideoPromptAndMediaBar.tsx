@@ -7,6 +7,7 @@ import {
   X,
   Film,
   Sparkles,
+  Scissors,
 } from 'lucide-react';
 import type {
   AiVideoGenerationMode,
@@ -38,6 +39,10 @@ const MODE_LABELS_AR: Record<AiVideoGenerationMode, string> = {
   t2v: 'من نص إلى فيديو (Text-to-Video)',
   i2v: 'تحريك صورة إلى فيديو (Image-to-Video)',
   first_last: 'انتقال بين الإطار الأول والأخير',
+  lipsync: 'أفاتار ناطق ومزامنة شفاه (Talking Avatar)',
+  video_edit: 'تحرير فيديو ذكي (Video Editing)',
+  camera_control: 'تحكم مسار الكاميرا (Camera Control)',
+  upscale: 'تكبير دقة فيديو (Video Upscale)',
   video_upscale: 'تكبير دقة فيديو (Video Upscale)',
   driving_video_portrait: 'نقل تعابير الوجه من فيديو قيادة',
   video_lipsync: 'مزامنة شفاه فيديو مع صوت',
@@ -51,6 +56,21 @@ const QUICK_PROMPTS_AR = [
   'موجة محيط فيروزية تتكسر على صخور بركانية عند الغروب بتفاصيل قطرات ماء فائقة الدقة وصوت أمواج واقعي',
   'كاميرا طائرة (Drone) تعبر فوق مدينة مستقبلية زجاجية وقت الشفق مع انعكاسات نيون وأصوات أفق سينمائية',
 ];
+
+function getVideoEditTaskHintAr(modelId: string): string {
+  switch (modelId) {
+    case 'ltx_2_3_clean_plate':
+      return 'وضع Clean Plate: ارفع مقطع .mp4 لإزالة العناصر المتحركة أو الأشخاص واستعادة الخلفية النظيفة تلقائياً.';
+    case 'ltx_2_3_outpaint':
+      return 'وضع Video Outpainting: ارفع مقطع .mp4 لتوسيع كادر الفيديو واستكمال الجوانب بالذكاء الاصطناعي مع صوت متزامن.';
+    case 'live_edit_v2v':
+      return 'وضع Streaming Text Edit: ارفع مقطع .mp4 واكتب التعديل المطلوب لتحويل أسلوب المشهد أو الإضاءة فوراً.';
+    case 'wan_2_1_vace_fast':
+      return 'وضع VACE Reference/Mask Editing: ارفع مقطع .mp4 لتحرير العناصر المرجعية والأقنعة داخل الفيديو بسرعة.';
+    default:
+      return 'وضع تحرير الفيديو (Video Edit): ارفع مقطع .mp4 المصدر واكتب التعليمات الإخراجية للتعديل المطلوب.';
+  }
+}
 
 export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> = ({
   selectedModel,
@@ -80,7 +100,10 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
     selectedMode === 'first_last' || Boolean(selectedModel.requiresLastFrame);
   const showDrivingVideo = Boolean(selectedModel.requiresDrivingVideo);
   const showSourceVideo =
-    selectedMode === 'video_upscale' || Boolean(selectedModel.requiresSourceVideo);
+    selectedMode === 'video_edit' ||
+    selectedMode === 'video_upscale' ||
+    selectedMode === 'upscale' ||
+    Boolean(selectedModel.requiresSourceVideo);
   const showSourceAudio = Boolean(selectedModel.requiresSourceAudio);
 
   return (
@@ -103,6 +126,14 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
               {MODE_LABELS_AR[m]}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Video Editing Mode Context Banner */}
+      {selectedMode === 'video_edit' && (
+        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-rose-400/35 bg-rose-950/25 text-xs text-rose-100">
+          <Scissors className="w-4 h-4 text-rose-300 shrink-0" />
+          <span>{getVideoEditTaskHintAr(selectedModel.id)}</span>
         </div>
       )}
 
@@ -251,26 +282,44 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
                   <Film className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-white">الفيديو المصدر (Source Video)</div>
+                  <div className="text-xs font-bold text-white">
+                    {selectedMode === 'video_edit'
+                      ? 'مقطع الفيديو للتحرير (.mp4 Source Clip)'
+                      : 'الفيديو المصدر (Source Video)'}
+                  </div>
                   <div className="text-[11px] text-white/60 truncate">
-                    {sourceVideoPreviewUrl ? 'تم إرفاق الفيديو المصدر' : 'ارفع مقطع الفيديو المراد معالجته'}
+                    {sourceVideoPreviewUrl
+                      ? 'تم إرفاق الفيديو المصدر بنجاح'
+                      : 'ارفع مقطع .mp4 المراد تحريره أو معالجته'}
                   </div>
                 </div>
               </div>
 
-              <label className="nl-studio-glass-btn h-8 px-3 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                <span>{sourceVideoPreviewUrl ? 'تغيير' : 'رفع فيديو'}</span>
-                <input
-                  type="file"
-                  accept="video/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0] || null;
-                    if (f) onUpdateSourceVideo(f);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {sourceVideoPreviewUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSourceVideo(null)}
+                    className="p-1.5 rounded-lg bg-white/10 text-white/75 hover:text-white cursor-pointer"
+                    title="إزالة الفيديو"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <label className="nl-studio-glass-btn h-8 px-3 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                  <span>{sourceVideoPreviewUrl ? 'تغيير' : 'رفع فيديو'}</span>
+                  <input
+                    type="file"
+                    accept="video/*,.mp4,.webm,.mov"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f) onUpdateSourceVideo(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              </div>
             </div>
           )}
 
