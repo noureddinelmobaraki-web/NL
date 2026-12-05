@@ -118,11 +118,20 @@ export interface QuranSearchHit {
   matchType: 'surah' | 'reference' | 'page' | 'ayah';
 }
 
+export interface SurahTafsirVerseItem {
+  ayah: QuranAyahItem;
+  tafsirText: string;
+}
+
 export type QuranRepeatMode =
   | 'none'
+  | 'continuous_surah'
+  | 'continuous_page_turn'
+  | 'repeat_ayah_1'
   | 'repeat_ayah_3'
+  | 'repeat_ayah_5'
   | 'repeat_ayah_inf'
-  | 'continuous_page_turn';
+  | 'repeat_range';
 
 export interface QuranBookmark {
   id: string;
@@ -144,4 +153,5 @@ export interface KhatmahState {
   bookmarks: QuranBookmark[];
 }
 
-export type QuranActiveBookView = 'shelf' | 'mushaf';
+export type QuranActiveBookView = 'shelf' | 'mushaf' | 'tafsir_book';
+

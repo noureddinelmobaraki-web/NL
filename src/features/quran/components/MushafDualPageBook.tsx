@@ -349,7 +349,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
       dir="rtl"
       layoutId={MUSHAF_HERO_LAYOUT_ID}
       transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
-      className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-col items-center px-3 pb-24 pt-2 sm:px-6"
+      className="relative z-10 mx-auto flex w-full max-w-[1320px] flex-col items-center px-3 pb-28 pt-2 sm:px-6 sm:pb-32"
     >
       {/* Top Mushaf Book Ribbon: Surah Index Trigger + Quick Status */}
       <div className="mb-3 flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-black/45 px-4 py-2 text-amber-50 backdrop-blur-md">

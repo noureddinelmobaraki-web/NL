@@ -55,12 +55,12 @@ export function useIslandSpring(
     const s = springRef.current;
     if (!el) return;
 
-    const normalizedR = target.r >= 900 ? Math.max(target.w, target.h) : target.r;
+    const normalizedR = Math.max(16, Math.min(44, target.r));
 
     const applyFrame = () => {
       el.style.width = `${Math.max(40, s.w.cur).toFixed(1)}px`;
       el.style.height = `${Math.max(34, s.h.cur).toFixed(1)}px`;
-      const rVal = target.r >= 900 && !s.raf ? 999 : Math.max(16, s.r.cur);
+      const rVal = Math.max(16, Math.min(44, s.r.cur));
       el.style.borderRadius = `${rVal.toFixed(1)}px`;
       const sx = Math.max(0.90, Math.min(1.06, s.sx.cur));
       const sy = Math.max(0.90, Math.min(1.06, s.sy.cur));

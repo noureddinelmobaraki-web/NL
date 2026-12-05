@@ -21,6 +21,7 @@ import type {
   QuranLanguageEdition,
   QuranSearchHit,
   ReciterOption,
+  SurahTafsirVerseItem,
   TafsirAyahResult,
   TafsirBookId,
   TajweedSegment,
@@ -616,6 +617,112 @@ export async function fetchAyahTafsir(
     writeLocalCache(cacheKey, result);
   }
   return result;
+}
+
+export async function fetchSurahWithTafsir(
+  bookId: TafsirBookId,
+  surahNo: number,
+  signal?: AbortSignal,
+): Promise<SurahTafsirVerseItem[]> {
+  const book = getTafsirBookSpec(bookId);
+  const surahMeta = getSurahByNumber(surahNo);
+  const combinedCacheKey = `surah-tafsir-full:${book.id}:${surahNo}`;
+  const cachedCombined = readLocalCache<SurahTafsirVerseItem[]>(combinedCacheKey);
+  if (cachedCombined && cachedCombined.length > 0) {
+    return cachedCombined;
+  }
+
+  // 1. Fetch full Surah Uthmani verses
+  const surahUthmaniKey = `surah-uthmani:${surahNo}`;
+  let ayahsList = readLocalCache<QuranAyahItem[]>(surahUthmaniKey);
+
+  if (!ayahsList || ayahsList.length === 0) {
+    const res = await fetchJsonWithTimeout<{
+      data?: {
+        number: number;
+        ayahs: Array<{
+          number: number;
+          text: string;
+          numberInSurah: number;
+          juz: number;
+          page: number;
+          hizbQuarter: number;
+          sajda: boolean | object;
+        }>;
+      };
+    }>(
+      `https://api.alquran.cloud/v1/surah/${surahNo}/quran-uthmani-quran-academy`,
+      10000,
+      signal,
+    );
+
+    const rawAyahs = res.data?.ayahs ?? [];
+    ayahsList = rawAyahs.map((item) => ({
+      globalNumber: item.number,
+      surahNumber: surahNo,
+      surahArabicName: surahMeta.arabicName,
+      surahEnglishName: surahMeta.englishName,
+      surahRevelationType: surahMeta.revelationType,
+      ayahInSurah: item.numberInSurah,
+      textUthmani: stripInlineBasmala(item.text, surahNo, item.numberInSurah),
+      juz: item.juz,
+      hizbQuarter: item.hizbQuarter,
+      page: item.page,
+      sajdah: Boolean(item.sajda),
+      isSurahStart: item.numberInSurah === 1,
+    }));
+
+    if (ayahsList.length > 0) {
+      writeLocalCache(surahUthmaniKey, ayahsList);
+    }
+  }
+
+  // 2. Fetch full Surah Tafsir (primary: spa5k whole-surah JSON, fallback: AlQuran.cloud surah edition)
+  const tafsirMap = new Map<number, string>();
+  const spa5kSurahUrl = `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/${book.spa5kSlug}/${surahNo}.json`;
+
+  try {
+    const data = await fetchJsonWithTimeout<{ ayahs?: Array<{ ayah: number; text: string }> }>(
+      spa5kSurahUrl,
+      10000,
+      signal,
+    );
+    for (const entry of data.ayahs ?? []) {
+      if (entry.ayah && entry.text) {
+        tafsirMap.set(entry.ayah, entry.text.trim());
+      }
+    }
+  } catch {
+    // Fallback to AlQuran.cloud surah tafsir edition
+  }
+
+  if (tafsirMap.size === 0) {
+    try {
+      const cloudRes = await fetchJsonWithTimeout<{
+        data?: { ayahs?: Array<{ numberInSurah: number; text: string }> };
+      }>(`https://api.alquran.cloud/v1/surah/${surahNo}/${book.alquranCloudSlug}`, 10000, signal);
+      for (const entry of cloudRes.data?.ayahs ?? []) {
+        if (entry.numberInSurah && entry.text) {
+          tafsirMap.set(entry.numberInSurah, entry.text.trim());
+        }
+      }
+    } catch {
+      // Handled per-ayah below if needed
+    }
+  }
+
+  const items: SurahTafsirVerseItem[] = ayahsList.map((ayah) => ({
+    ayah,
+    tafsirText:
+      tafsirMap.get(ayah.ayahInSurah) ||
+      'اضغط على الآية لإعادة جلب نص التفسير الكامل من المصدر.',
+  }));
+
+  if (items.length > 0 && tafsirMap.size > 0) {
+    writeLocalCache(combinedCacheKey, items);
+  }
+
+  return items;
 }
 
 // ---------------------------------------------------------------------------

@@ -4,8 +4,12 @@
  *
  * Top Mushaf Control Bar:
  * - Global Search (`سورة / نص آية / 2:255 / رقم صفحة`)
+ * - Golden «تلاوة» Split Button + Frosted-Glass Recitation Mode Popover:
+ *   - استماع متواصل للسورة كاملة (ربط فوري بلا توقف)
+ *   - تكرار الآية الحالية (1× · 3× · 5× · ∞)
+ *   - تكرار نطاق للحفظ (من آية / إلى آية)
+ *   - سرعة التلاوة (0.75x · 1x · 1.25x · 1.5x)
  * - All Available Reciters Picker (searchable)
- * - Play / Pause / Audio Speed (0.75x - 1.5x) / Repeat Mode
  * - 90+ Languages Switcher
  * - Tajweed Toggle, Font A-/A+, Khatmah Progress Drawer trigger, & Close Page
  */
@@ -13,6 +17,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
   Compass,
   Globe,
   Mic,
@@ -22,12 +27,14 @@ import {
   Plus,
   Repeat,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Square,
   X,
 } from 'lucide-react';
 import { toArabicIndicDigits } from '../constants/quranSurahMeta';
 import type {
+  QuranActiveBookView,
   QuranLanguageEdition,
   QuranRepeatMode,
   QuranSearchHit,
@@ -35,7 +42,7 @@ import type {
 } from '../types/quran.types';
 
 export interface QuranTopControlBarProps {
-  viewMode: 'shelf' | 'mushaf';
+  viewMode: QuranActiveBookView;
   onBackToShelf: () => void;
   onExitPage: () => void;
   searchQuery: string;
@@ -49,6 +56,13 @@ export interface QuranTopControlBarProps {
   isPlaying: boolean;
   isLoadingAudio: boolean;
   repeatMode: QuranRepeatMode;
+  onSelectRepeatMode: (mode: QuranRepeatMode) => void;
+  rangeStartAyah: number | null;
+  rangeEndAyah: number | null;
+  onChangeRangeStartAyah: (ayahNo: number) => void;
+  onChangeRangeEndAyah: (ayahNo: number) => void;
+  onStartRangeRepeat: (startAyah: number, endAyah: number) => void;
+  onStartContinuousSurah: () => void;
   playbackRate: number;
   onTogglePlayPause: () => void;
   onStopAudio: () => void;
@@ -66,9 +80,13 @@ export interface QuranTopControlBarProps {
 }
 
 const REPEAT_MODE_LABELS: Record<QuranRepeatMode, string> = {
+  continuous_surah: 'تلاوة متواصلة',
   continuous_page_turn: 'متواصل',
+  repeat_ayah_1: 'تكرار ١×',
   repeat_ayah_3: 'تكرار ٣×',
+  repeat_ayah_5: 'تكرار ٥×',
   repeat_ayah_inf: 'تكرار ∞',
+  repeat_range: 'تكرار نطاق',
   none: 'الصفحة فقط',
 };
 
@@ -87,6 +105,13 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   isPlaying,
   isLoadingAudio,
   repeatMode,
+  onSelectRepeatMode,
+  rangeStartAyah,
+  rangeEndAyah,
+  onChangeRangeStartAyah,
+  onChangeRangeEndAyah,
+  onStartRangeRepeat,
+  onStartContinuousSurah,
   playbackRate,
   onTogglePlayPause,
   onStopAudio,
@@ -103,7 +128,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   onOpenProgressDrawer,
 }) => {
   const [searchFocused, setSearchFocused] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<'reciter' | 'lang' | null>(null);
+  const [openDropdown, setOpenDropdown] = useState<'recitation' | 'reciter' | 'lang' | null>(null);
   const [reciterFilter, setReciterFilter] = useState('');
   const [langFilter, setLangFilter] = useState('');
 
@@ -135,6 +160,15 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   }, [languages, langFilter]);
 
   const speedOptions = [0.75, 1, 1.25, 1.5];
+  const singleAyahRepeatOptions: Array<{ mode: QuranRepeatMode; label: string }> = [
+    { mode: 'repeat_ayah_1', label: '1×' },
+    { mode: 'repeat_ayah_3', label: '3×' },
+    { mode: 'repeat_ayah_5', label: '5×' },
+    { mode: 'repeat_ayah_inf', label: '∞' },
+  ];
+
+  const startVal = rangeStartAyah ?? 1;
+  const endVal = rangeEndAyah ?? 7;
 
   return (
     <header dir="rtl" className="relative z-30 mx-auto w-full max-w-[1360px] px-3 pt-3 sm:px-6">
@@ -151,7 +185,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <span>خروج</span>
           </button>
 
-          {viewMode === 'mushaf' ? (
+          {viewMode !== 'shelf' ? (
             <button
               type="button"
               onClick={onBackToShelf}
@@ -223,23 +257,38 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
 
         {/* Audio Recitation + Display Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Play / Pause / Stop */}
-          <div className="flex items-center gap-1 rounded-xl border border-amber-200/20 bg-black/45 p-1">
-            <button
-              type="button"
-              onClick={onTogglePlayPause}
-              className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-400 px-2.5 text-xs font-bold text-stone-950 transition hover:brightness-110"
-              title={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
-            >
-              {isLoadingAudio ? (
-                <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-stone-950 border-t-transparent" />
-              ) : isPlaying ? (
-                <Pause className="h-3.5 w-3.5" />
-              ) : (
-                <Play className="h-3.5 w-3.5" />
-              )}
-              <span>{isPlaying ? 'إيقاف' : 'تلاوة'}</span>
-            </button>
+          {/* Play / Pause / Stop + Recitation Mode Popover */}
+          <div className="relative flex items-center gap-1 rounded-xl border border-amber-200/20 bg-black/45 p-1">
+            {/* Split Golden Recitation Button + Mode Menu Trigger */}
+            <div className="inline-flex items-center overflow-hidden rounded-lg bg-amber-400 text-stone-950 shadow-sm">
+              <button
+                type="button"
+                onClick={onTogglePlayPause}
+                className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-bold transition hover:brightness-105"
+                title={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
+              >
+                {isLoadingAudio ? (
+                  <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-stone-950 border-t-transparent" />
+                ) : isPlaying ? (
+                  <Pause className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+                <span>{isPlaying ? 'إيقاف' : 'تلاوة'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setOpenDropdown((cur) => (cur === 'recitation' ? null : 'recitation'))
+                }
+                className="inline-flex h-7 items-center border-r border-stone-950/20 px-1.5 text-stone-950 transition hover:bg-black/10"
+                title="خيارات التلاوة والتكرار والحفظ"
+                aria-label="خيارات التلاوة والتكرار والحفظ"
+                aria-expanded={openDropdown === 'recitation'}
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
             {isPlaying ? (
               <button
@@ -253,7 +302,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
               </button>
             ) : null}
 
-            {/* Repeat Mode Cycler */}
+            {/* Repeat Mode Cycler / Popover Trigger */}
             <button
               type="button"
               onClick={onCycleRepeatMode}
@@ -277,6 +326,158 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             >
               {playbackRate}x
             </button>
+
+            {/* Frosted-Glass Recitation Mode Popover */}
+            {openDropdown === 'recitation' ? (
+              <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-2xl border border-amber-300/35 bg-[#150f09]/95 p-3.5 text-right text-amber-50 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
+                <div className="mb-2.5 flex items-center justify-between border-b border-amber-200/15 pb-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <span>إعدادات التلاوة والحفظ</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpenDropdown(null)}
+                    className="rounded-lg p-1 text-amber-200/70 hover:bg-white/10 hover:text-amber-100"
+                    aria-label="إغلاق القائمة"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* 1. Continuous Gapless Surah Recitation */}
+                <div className="mb-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectRepeatMode('continuous_surah');
+                      onStartContinuousSurah();
+                      setOpenDropdown(null);
+                    }}
+                    className={`flex w-full flex-col gap-0.5 rounded-xl border px-3 py-2 text-right transition ${
+                      repeatMode === 'continuous_surah' || repeatMode === 'continuous_page_turn'
+                        ? 'border-amber-300 bg-amber-400/20 text-amber-100'
+                        : 'border-amber-200/15 bg-black/40 text-amber-100/90 hover:border-amber-300/40 hover:bg-white/5'
+                    }`}
+                  >
+                    <span className="text-xs font-bold text-amber-200">
+                      استماع متواصل للسورة كاملة (ربط فوري بلا توقف)
+                    </span>
+                    <span className="text-[10px] text-amber-100/65">
+                      تحميل مسبق مزدوج للآية التالية دون أي فاصل زمني بين الآيات
+                    </span>
+                  </button>
+                </div>
+
+                {/* 2. Single Ayah Repeat (1x, 3x, 5x, ∞) */}
+                <div className="mb-3">
+                  <div className="mb-1.5 text-[11px] font-semibold text-amber-200/90">
+                    تكرار الآية الحالية
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {singleAyahRepeatOptions.map((opt) => {
+                      const active = repeatMode === opt.mode;
+                      return (
+                        <button
+                          key={opt.mode}
+                          type="button"
+                          onClick={() => {
+                            onSelectRepeatMode(opt.mode);
+                          }}
+                          className={`rounded-xl border py-1.5 text-center text-xs font-bold transition ${
+                            active
+                              ? 'border-amber-300 bg-amber-400 text-stone-950'
+                              : 'border-amber-200/20 bg-black/40 text-amber-100 hover:border-amber-300/50'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. Memorization Ayah Range Repeat (من آية / إلى آية) */}
+                <div className="mb-3 rounded-xl border border-amber-200/15 bg-black/35 p-2.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-amber-200">
+                      تكرار نطاق للحفظ
+                    </span>
+                    {repeatMode === 'repeat_range' ? (
+                      <span className="rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                        مفعّل
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="flex flex-1 flex-col gap-1 text-[10px] text-amber-100/75">
+                      <span>من آية</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={286}
+                        value={startVal}
+                        onChange={(e) =>
+                          onChangeRangeStartAyah(Math.max(1, Number(e.target.value) || 1))
+                        }
+                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-xs font-bold text-amber-50 focus:border-amber-300 focus:outline-none"
+                      />
+                    </label>
+                    <label className="flex flex-1 flex-col gap-1 text-[10px] text-amber-100/75">
+                      <span>إلى آية</span>
+                      <input
+                        type="number"
+                        min={startVal}
+                        max={286}
+                        value={endVal}
+                        onChange={(e) =>
+                          onChangeRangeEndAyah(
+                            Math.max(startVal, Number(e.target.value) || startVal),
+                          )
+                        }
+                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-xs font-bold text-amber-50 focus:border-amber-300 focus:outline-none"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartRangeRepeat(startVal, Math.max(startVal, endVal));
+                        setOpenDropdown(null);
+                      }}
+                      className="mt-4 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:brightness-110"
+                    >
+                      بدء النطاق
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4. Playback Speed (0.75x · 1x · 1.25x · 1.5x) */}
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold text-amber-200/90">
+                    سرعة التلاوة
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {speedOptions.map((spd) => {
+                      const active = playbackRate === spd;
+                      return (
+                        <button
+                          key={spd}
+                          type="button"
+                          onClick={() => onChangePlaybackRate(spd)}
+                          className={`rounded-xl border py-1.5 text-center text-xs font-bold transition ${
+                            active
+                              ? 'border-amber-300 bg-amber-400 text-stone-950'
+                              : 'border-amber-200/20 bg-black/40 text-amber-100 hover:border-amber-300/50'
+                          }`}
+                        >
+                          {spd}x
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* Reciter Picker */}

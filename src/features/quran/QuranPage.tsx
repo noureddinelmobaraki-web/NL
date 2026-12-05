@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Master Quran Experience Orchestrator (`/quran`):
- * - Coordinates Shelf <-> Open Warm Parchment Mushaf <-> Expanding Bottom Tafsir Sheet
+ * - Coordinates Shelf <-> Open Warm Parchment Mushaf <-> Standalone Classical Tafsir Book Reader
  *   using Framer Motion <LayoutGroup> shared-element spring transitions
  * - Suppresses ambient site background music cleanly during reading & recitation
  * - Exposes zero Unicode emojis and keeps Dynamic Island free of recitation clutter
@@ -21,6 +21,7 @@ import { QuranLibraryShelf } from './components/QuranLibraryShelf';
 import { QuranProgressDrawer } from './components/QuranProgressDrawer';
 import { QuranTopControlBar } from './components/QuranTopControlBar';
 import { SurahMatrixModal } from './components/SurahMatrixModal';
+import { TafsirBookStandaloneView } from './components/TafsirBookStandaloneView';
 import { getSurahForPage } from './constants/quranSurahMeta';
 import { useQuranAudioEngine } from './hooks/useQuranAudioEngine';
 import { useQuranKhatmahProgress } from './hooks/useQuranKhatmahProgress';
@@ -51,6 +52,11 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
   const [bgSrc, setBgSrc] = useState(PRIMARY_BG_URL);
   const [viewMode, setViewMode] = useState<QuranActiveBookView>('shelf');
   const [activeTafsirBook, setActiveTafsirBook] = useState<TafsirBookId | null>(null);
+  const [standaloneTafsirBook, setStandaloneTafsirBook] = useState<TafsirBookId>('ibn_kathir');
+  const [standaloneTafsirSurah, setStandaloneTafsirSurah] = useState<number>(() =>
+    getSurahForPage(initialPage).number,
+  );
+  const [standaloneSurahAyahs, setStandaloneSurahAyahs] = useState<QuranAyahItem[]>([]);
   const [isSurahMatrixOpen, setIsSurahMatrixOpen] = useState(false);
   const [isProgressDrawerOpen, setIsProgressDrawerOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
@@ -128,27 +134,27 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     audio,
   ]);
 
-  // Keyboard navigation inside Mushaf (RTL: ArrowLeft = next spread, ArrowRight = prev spread)
+  // Keyboard navigation inside Mushaf or Standalone Tafsir Book
   useEffect(() => {
-    if (viewMode !== 'mushaf') return;
+    if (viewMode === 'shelf') return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       if (e.key === 'Escape') {
         if (isSurahMatrixOpen) {
           setIsSurahMatrixOpen(false);
         } else if (isProgressDrawerOpen) {
           setIsProgressDrawerOpen(false);
-        } else if (activeTafsirBook) {
+        } else if (viewMode === 'mushaf' && activeTafsirBook) {
           setActiveTafsirBook(null);
         } else {
           setViewMode('shelf');
         }
-      } else if (e.key === 'ArrowLeft') {
+      } else if (viewMode === 'mushaf' && e.key === 'ArrowLeft') {
         if (isMobileViewport) mushaf.nextMobilePage();
         else mushaf.nextSpread();
-      } else if (e.key === 'ArrowRight') {
+      } else if (viewMode === 'mushaf' && e.key === 'ArrowRight') {
         if (isMobileViewport) mushaf.prevMobilePage();
         else mushaf.prevSpread();
       }
@@ -164,13 +170,20 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     mushaf,
   ]);
 
-  const activeQueue = useMemo(
-    () =>
-      isMobileViewport
-        ? mushaf.activeSinglePageData?.ayahs ?? []
-        : mushaf.spreadAyahsQueue,
-    [isMobileViewport, mushaf.activeSinglePageData, mushaf.spreadAyahsQueue],
-  );
+  const activeQueue = useMemo(() => {
+    if (viewMode === 'tafsir_book' && standaloneSurahAyahs.length > 0) {
+      return standaloneSurahAyahs;
+    }
+    return isMobileViewport
+      ? mushaf.activeSinglePageData?.ayahs ?? []
+      : mushaf.spreadAyahsQueue;
+  }, [
+    viewMode,
+    standaloneSurahAyahs,
+    isMobileViewport,
+    mushaf.activeSinglePageData,
+    mushaf.spreadAyahsQueue,
+  ]);
 
   const bookmarkedKeys = useMemo(
     () => new Set(khatmah.khatmahState.bookmarks.map((b) => b.id)),
@@ -192,23 +205,32 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     [mushaf],
   );
 
-  const handleOpenMushafWithTafsir = useCallback((bookId: TafsirBookId) => {
-    setViewMode('mushaf');
-    setActiveTafsirBook(bookId);
-  }, []);
+  // Clicking a Tafsir book on the Library Shelf transitions directly into Standalone Tafsir Book Mode
+  const handleOpenStandaloneTafsirBook = useCallback(
+    (bookId: TafsirBookId) => {
+      setStandaloneTafsirBook(bookId);
+      setStandaloneTafsirSurah(getSurahForPage(mushaf.currentPage).number);
+      setViewMode('tafsir_book');
+    },
+    [mushaf.currentPage],
+  );
 
   const handleSelectSearchHit = useCallback(
     (hit: QuranSearchHit) => {
       mushaf.goToPage(hit.page, { surah: hit.surahNumber, ayah: hit.ayahNumber });
-      setViewMode('mushaf');
+      if (viewMode === 'tafsir_book') {
+        setStandaloneTafsirSurah(hit.surahNumber);
+      } else {
+        setViewMode('mushaf');
+      }
       mushaf.runSearch('');
     },
-    [mushaf],
+    [mushaf, viewMode],
   );
 
   const handlePlayAyah = useCallback(
-    (ayah: QuranAyahItem) => {
-      audio.playAyah(ayah, activeQueue);
+    (ayah: QuranAyahItem, customQueue?: QuranAyahItem[]) => {
+      audio.playAyah(ayah, customQueue ?? activeQueue);
     },
     [audio, activeQueue],
   );
@@ -223,9 +245,12 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
 
   const handleCycleRepeatMode = useCallback(() => {
     const order: QuranRepeatMode[] = [
-      'continuous_page_turn',
+      'continuous_surah',
+      'repeat_ayah_1',
       'repeat_ayah_3',
+      'repeat_ayah_5',
       'repeat_ayah_inf',
+      'repeat_range',
       'none',
     ];
     const idx = order.indexOf(audio.repeatMode);
@@ -268,7 +293,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
   return (
     <div
       dir="rtl"
-      className="nl-quran-page relative min-h-screen w-full overflow-x-hidden bg-[#0b0805] text-amber-50"
+      className="nl-quran-page fixed inset-0 z-20 h-[100dvh] w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-[#0b0805] text-amber-50 [scrollbar-width:thin]"
     >
       {/* Full-Viewport Background Image with Automatic Raw CDN Fallback */}
       <img
@@ -314,6 +339,19 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
         isPlaying={audio.isPlaying}
         isLoadingAudio={audio.isLoadingAudio}
         repeatMode={audio.repeatMode}
+        onSelectRepeatMode={audio.setRepeatMode}
+        rangeStartAyah={audio.rangeStartAyah}
+        rangeEndAyah={audio.rangeEndAyah}
+        onChangeRangeStartAyah={audio.setRangeStartAyah}
+        onChangeRangeEndAyah={audio.setRangeEndAyah}
+        onStartRangeRepeat={(start, end) => audio.playAyahRange(start, end, activeQueue)}
+        onStartContinuousSurah={() => {
+          audio.setRepeatMode('continuous_surah');
+          if (!audio.isPlaying && activeQueue.length > 0) {
+            const target = mushaf.selectedAyah ?? activeQueue[0];
+            audio.playAyah(target, activeQueue);
+          }
+        }}
         playbackRate={audio.playbackRate}
         onTogglePlayPause={() => audio.togglePlayPause(activeQueue)}
         onStopAudio={audio.stopAudio}
@@ -338,8 +376,29 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
             pinnedPage={khatmah.khatmahState.pinnedPage}
             completionPct={khatmah.completionPct}
             onOpenMushaf={handleOpenMushaf}
-            onOpenMushafWithTafsir={handleOpenMushafWithTafsir}
+            onOpenMushafWithTafsir={handleOpenStandaloneTafsirBook}
             onOpenProgress={() => setIsProgressDrawerOpen(true)}
+          />
+        ) : viewMode === 'tafsir_book' ? (
+          <TafsirBookStandaloneView
+            bookId={standaloneTafsirBook}
+            surahNumber={standaloneTafsirSurah}
+            fontScale={mushaf.fontScale}
+            activeRecitingAyahKey={audio.activeSurahAyahKey}
+            isAudioPlaying={audio.isPlaying}
+            onSelectBook={setStandaloneTafsirBook}
+            onSelectSurah={setStandaloneTafsirSurah}
+            onOpenSurahMatrix={() => setIsSurahMatrixOpen(true)}
+            onPlayAyah={(ayah, queue) => handlePlayAyah(ayah, queue)}
+            onOpenMushafAtPage={(pageNo) => {
+              mushaf.goToPage(pageNo);
+              setViewMode('mushaf');
+            }}
+            onReturnToShelf={() => {
+              setActiveTafsirBook(null);
+              setViewMode('shelf');
+            }}
+            onLoadedSurahAyahs={setStandaloneSurahAyahs}
           />
         ) : (
           <>
@@ -357,7 +416,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
                 pinnedPage={khatmah.khatmahState.pinnedPage}
                 bookmarkedKeys={bookmarkedKeys}
                 onSelectAyah={handleSelectAyah}
-                onPlayAyah={handlePlayAyah}
+                onPlayAyah={(ayah) => handlePlayAyah(ayah)}
                 onOpenTafsirForAyah={(ayah) => {
                   mushaf.setSelectedAyah(ayah);
                   setActiveTafsirBook((cur) => cur ?? 'ibn_kathir');
@@ -388,7 +447,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
                 pinnedPage={khatmah.khatmahState.pinnedPage}
                 bookmarkedKeys={bookmarkedKeys}
                 onSelectAyah={handleSelectAyah}
-                onPlayAyah={handlePlayAyah}
+                onPlayAyah={(ayah) => handlePlayAyah(ayah)}
                 onOpenTafsirForAyah={(ayah) => {
                   mushaf.setSelectedAyah(ayah);
                   setActiveTafsirBook((cur) => cur ?? 'ibn_kathir');
@@ -422,10 +481,16 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
       {/* Detached 114-Surah Matrix Modal */}
       <SurahMatrixModal
         open={isSurahMatrixOpen}
-        activeSurahNumber={activeSurahMeta.number}
+        activeSurahNumber={
+          viewMode === 'tafsir_book' ? standaloneTafsirSurah : activeSurahMeta.number
+        }
         onSelectSurah={(surahNo) => {
-          mushaf.goToSurah(surahNo);
-          setViewMode('mushaf');
+          if (viewMode === 'tafsir_book') {
+            setStandaloneTafsirSurah(surahNo);
+          } else {
+            mushaf.goToSurah(surahNo);
+            setViewMode('mushaf');
+          }
         }}
         onClose={() => setIsSurahMatrixOpen(false)}
       />

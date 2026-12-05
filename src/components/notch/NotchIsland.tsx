@@ -68,6 +68,7 @@ import { useAudioConflict } from './hooks/useAudioConflict';
 import { useNotchNavigationActions } from './hooks/useNotchNavigationActions';
 import { useFullscreenAutoHide } from './hooks/useFullscreenAutoHide';
 import { useIslandSpring } from './hooks/useIslandSpring';
+import { useNotchCollisionAvoidance } from './hooks/useNotchCollisionAvoidance';
 
 class Boundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -395,12 +396,13 @@ function NotchIslandInner() {
       return { w: Math.min(baseW, showSplit ? sw - 70 : sw - 24), h: isMobile ? 37 : 40, r: 20, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
     }
     if (isMobile) {
-      return { w: 48, h: 40, r: 999, pressed, dragging: false, collapsing, impulseX: impX, impulseY: impY };
+      return { w: 48, h: 40, r: 20, pressed, dragging: false, collapsing, impulseX: impX, impulseY: impY };
     }
-    return { w: hovered ? 52 : 48, h: 40, r: 999, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
+    return { w: hovered ? 52 : 48, h: 40, r: 20, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
   }, [shellState, viewport.w, viewport.h, isMobile, showLiveCallInIsland, hasSong, showSplit, hovered, pressed, dragging, stateChanged, collapsing]);
 
   useIslandSpring(shellRef, springTarget, reduceMotion);
+  const avoidOffsetX = useNotchCollisionAvoidance(shellState === 'idle', pageKey);
 
   const visualMeta = getNotchVisualMeta(pageKey);
   const activeDest = useMemo(
@@ -495,7 +497,10 @@ function NotchIslandInner() {
           style={{
             transform: open
               ? 'translate3d(0px, 0px, 0)'
-              : `translate3d(${offset.x}px, ${isMobile ? 0 : offset.y}px, 0)`,
+              : `translate3d(${offset.x + avoidOffsetX}px, ${isMobile ? 0 : offset.y}px, 0)`,
+            transition: dragging
+              ? 'none'
+              : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
           <div

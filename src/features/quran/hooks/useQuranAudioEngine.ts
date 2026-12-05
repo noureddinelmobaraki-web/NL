@@ -2,12 +2,13 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Zero-Overlap Verse-by-Verse Quran Audio Engine.
- * - Strict monotonic playTokenRef lock + AbortController + single HTMLAudioElement reuse
- * - Halts all platform audio via audioManager.stopAllExcept('quran')
- * - NEVER publishes to nowPlayingBus so Dynamic Island stays completely distraction-free
- * - Supports 128k -> 64k -> EveryAyah automatic CDN fallback, repeat modes, speed 0.75x-1.5x,
- *   and seamless continuous auto page-turn recitation.
+ * Millimeter-Accurate Gapless Verse-by-Verse Quran Audio Engine.
+ * - Dual-buffer HTMLAudioElement architecture (`activeAudioRef` + `preloadAudioRef`)
+ * - Preloads Ayah (i + 1) the instant Ayah (i) starts playing
+ * - Swaps buffers within 45ms of verse completion (or on `ended`) for zero-gap recitation
+ * - Strict monotonic PlayTokenLock + AbortController so zero overlapping audio can ever occur
+ * - Supports continuous Surah/page-turn recitation, 1x/3x/5x/infinite single-ayah repeat,
+ *   and custom memorization Ayah range repeat (`rangeStartAyah` .. `rangeEndAyah`).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -68,7 +69,11 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
   const { reciters, selectedReciterId, onRequestPageTurn } = options;
 
   const lockRef = useRef<PlayTokenLock>(new PlayTokenLock());
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
+  const preloadedKeyRef = useRef<string | null>(null);
+  const preloadFailedRef = useRef<boolean>(false);
+
   const queueRef = useRef<QuranAyahItem[]>([]);
   const currentIndexRef = useRef<number>(-1);
   const repeatCounterRef = useRef<number>(0);
@@ -77,11 +82,15 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [activeGlobalAyah, setActiveGlobalAyah] = useState<number | null>(null);
   const [activeSurahAyahKey, setActiveSurahAyahKey] = useState<string | null>(null);
-  const [repeatMode, setRepeatMode] = useState<QuranRepeatMode>('continuous_page_turn');
+  const [repeatMode, setRepeatMode] = useState<QuranRepeatMode>('continuous_surah');
+  const [rangeStartAyah, setRangeStartAyah] = useState<number | null>(1);
+  const [rangeEndAyah, setRangeEndAyah] = useState<number | null>(7);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const repeatModeRef = useRef(repeatMode);
+  const rangeStartRef = useRef(rangeStartAyah);
+  const rangeEndRef = useRef(rangeEndAyah);
   const playbackRateRef = useRef(playbackRate);
   const reciterIdRef = useRef(selectedReciterId || DEFAULT_RECITER_ID);
   const recitersRef = useRef(reciters);
@@ -97,14 +106,26 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
   }, [repeatMode]);
 
   useEffect(() => {
+    rangeStartRef.current = rangeStartAyah;
+  }, [rangeStartAyah]);
+
+  useEffect(() => {
+    rangeEndRef.current = rangeEndAyah;
+  }, [rangeEndAyah]);
+
+  useEffect(() => {
     playbackRateRef.current = playbackRate;
-    if (audioRef.current) {
-      audioRef.current.playbackRate = playbackRate;
+    if (activeAudioRef.current) {
+      activeAudioRef.current.playbackRate = playbackRate;
+    }
+    if (preloadAudioRef.current) {
+      preloadAudioRef.current.playbackRate = playbackRate;
     }
   }, [playbackRate]);
 
   useEffect(() => {
     reciterIdRef.current = selectedReciterId || DEFAULT_RECITER_ID;
+    preloadedKeyRef.current = null;
   }, [selectedReciterId]);
 
   useEffect(() => {
@@ -115,20 +136,27 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
     onRequestPageTurnRef.current = onRequestPageTurn;
   }, [onRequestPageTurn]);
 
+  const resetAudioElement = (el: HTMLAudioElement | null) => {
+    if (!el) return;
+    el.onended = null;
+    el.ontimeupdate = null;
+    el.onerror = null;
+    el.oncanplay = null;
+    try {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    } catch {
+      // Ignore teardown errors
+    }
+  };
+
   const stopInternal = useCallback((clearActive = true) => {
     lockRef.current.invalidateAll();
-    const audio = audioRef.current;
-    if (audio) {
-      audio.onended = null;
-      audio.onerror = null;
-      try {
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-      } catch {
-        // Ignore teardown errors
-      }
-    }
+    resetAudioElement(activeAudioRef.current);
+    resetAudioElement(preloadAudioRef.current);
+    preloadedKeyRef.current = null;
+    preloadFailedRef.current = false;
     setIsPlaying(false);
     setIsLoadingAudio(false);
     if (clearActive) {
@@ -145,17 +173,188 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
     });
   }, [stopInternal]);
 
-  const ensureAudioElement = useCallback((): HTMLAudioElement => {
-    if (!audioRef.current) {
+  const ensureAudioBuffers = useCallback((): {
+    active: HTMLAudioElement;
+    preload: HTMLAudioElement;
+  } => {
+    if (!activeAudioRef.current) {
       const el = new Audio();
       el.preload = 'auto';
-      audioRef.current = el;
+      activeAudioRef.current = el;
     }
-    return audioRef.current;
+    if (!preloadAudioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      preloadAudioRef.current = el;
+    }
+    return {
+      active: activeAudioRef.current,
+      preload: preloadAudioRef.current,
+    };
   }, []);
 
+  const getCandidateUrlsForAyah = useCallback((ayah: QuranAyahItem): string[] => {
+    const reciterId = reciterIdRef.current || DEFAULT_RECITER_ID;
+    const reciterObj = recitersRef.current.find((r) => r.id === reciterId);
+    return resolveAyahAudioUrls({
+      reciterId,
+      globalAyahNumber: ayah.globalNumber,
+      surahNumber: ayah.surahNumber,
+      ayahInSurah: ayah.ayahInSurah,
+      everyAyahFolder: reciterObj?.everyAyahFolder,
+    });
+  }, []);
+
+  const preloadNextAyah = useCallback(
+    (nextAyah: QuranAyahItem | null) => {
+      if (!nextAyah) return;
+      const { preload } = ensureAudioBuffers();
+      const reciterId = reciterIdRef.current || DEFAULT_RECITER_ID;
+      const key = `${reciterId}:${nextAyah.globalNumber}`;
+      if (preloadedKeyRef.current === key && !preloadFailedRef.current) {
+        return;
+      }
+
+      const urls = getCandidateUrlsForAyah(nextAyah);
+      if (urls.length === 0) return;
+
+      preloadedKeyRef.current = key;
+      preloadFailedRef.current = false;
+
+      let fallbackIdx = 0;
+      const loadCandidate = (idx: number) => {
+        if (idx >= urls.length) {
+          preloadFailedRef.current = true;
+          return;
+        }
+        preload.onerror = () => {
+          fallbackIdx += 1;
+          loadCandidate(fallbackIdx);
+        };
+        preload.preload = 'auto';
+        preload.src = urls[idx];
+        preload.playbackRate = playbackRateRef.current;
+        try {
+          preload.load();
+        } catch {
+          preloadFailedRef.current = true;
+        }
+      };
+
+      loadCandidate(0);
+    },
+    [ensureAudioBuffers, getCandidateUrlsForAyah],
+  );
+
+  const resolveNextTarget = useCallback(
+    (
+      currentAyah: QuranAyahItem,
+      queue: QuranAyahItem[],
+      indexInQueue: number,
+    ): {
+      nextAyah: QuranAyahItem | null;
+      nextIndex: number;
+      resetRepeat: boolean;
+      requestNextPage: number | null;
+    } => {
+      const mode = repeatModeRef.current;
+
+      if (mode === 'repeat_ayah_inf') {
+        return {
+          nextAyah: currentAyah,
+          nextIndex: indexInQueue,
+          resetRepeat: false,
+          requestNextPage: null,
+        };
+      }
+
+      const targetRepeats =
+        mode === 'repeat_ayah_1'
+          ? 1
+          : mode === 'repeat_ayah_3'
+            ? 2
+            : mode === 'repeat_ayah_5'
+              ? 4
+              : 0;
+
+      if (targetRepeats > 0 && repeatCounterRef.current < targetRepeats) {
+        return {
+          nextAyah: currentAyah,
+          nextIndex: indexInQueue,
+          resetRepeat: false,
+          requestNextPage: null,
+        };
+      }
+
+      if (mode === 'repeat_range') {
+        const startAyahNo = Math.max(1, rangeStartRef.current ?? 1);
+        const endAyahNo = Math.max(startAyahNo, rangeEndRef.current ?? startAyahNo);
+        const nextIdx = indexInQueue + 1;
+        if (
+          nextIdx < queue.length &&
+          queue[nextIdx].surahNumber === currentAyah.surahNumber &&
+          queue[nextIdx].ayahInSurah <= endAyahNo
+        ) {
+          return {
+            nextAyah: queue[nextIdx],
+            nextIndex: nextIdx,
+            resetRepeat: true,
+            requestNextPage: null,
+          };
+        }
+        // Loop back to rangeStartAyah within the current queue
+        const startIdx = queue.findIndex(
+          (a) =>
+            a.surahNumber === currentAyah.surahNumber && a.ayahInSurah >= startAyahNo,
+        );
+        const loopIdx = startIdx >= 0 ? startIdx : 0;
+        return {
+          nextAyah: queue[loopIdx] ?? currentAyah,
+          nextIndex: loopIdx,
+          resetRepeat: true,
+          requestNextPage: null,
+        };
+      }
+
+      const nextIdx = indexInQueue + 1;
+      if (nextIdx < queue.length) {
+        return {
+          nextAyah: queue[nextIdx],
+          nextIndex: nextIdx,
+          resetRepeat: true,
+          requestNextPage: null,
+        };
+      }
+
+      if (mode === 'continuous_surah' || mode === 'continuous_page_turn') {
+        const nextPage = currentAyah.page + 1;
+        if (nextPage <= 604) {
+          return {
+            nextAyah: null,
+            nextIndex: -1,
+            resetRepeat: true,
+            requestNextPage: nextPage,
+          };
+        }
+      }
+
+      return {
+        nextAyah: null,
+        nextIndex: -1,
+        resetRepeat: true,
+        requestNextPage: null,
+      };
+    },
+    [],
+  );
+
   const playAyahAtIndex = useCallback(
-    async (ayah: QuranAyahItem, queue: QuranAyahItem[], indexInQueue: number, resetRepeat = true) => {
+    async (
+      ayah: QuranAyahItem,
+      queue: QuranAyahItem[],
+      indexInQueue: number,
+      resetRepeat = true,
+    ) => {
       const { token, signal } = lockRef.current.acquire();
       queueRef.current = queue;
       currentIndexRef.current = indexInQueue;
@@ -164,103 +363,139 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
       }
 
       setAudioError(null);
-      setIsLoadingAudio(true);
       setActiveGlobalAyah(ayah.globalNumber);
       setActiveSurahAyahKey(`${ayah.surahNumber}:${ayah.ayahInSurah}`);
 
       // Silence all other platform audio without publishing to nowPlayingBus
       audioManager.stopAllExcept('quran');
 
-      const audio = ensureAudioElement();
-      try {
-        audio.pause();
-      } catch {
-        // ignore
-      }
-
+      const buffers = ensureAudioBuffers();
       const reciterId = reciterIdRef.current || DEFAULT_RECITER_ID;
-      const reciterObj = recitersRef.current.find((r) => r.id === reciterId);
-      const candidateUrls = resolveAyahAudioUrls({
-        reciterId,
-        globalAyahNumber: ayah.globalNumber,
-        surahNumber: ayah.surahNumber,
-        ayahInSurah: ayah.ayahInSurah,
-        everyAyahFolder: reciterObj?.everyAyahFolder,
-      });
+      const targetKey = `${reciterId}:${ayah.globalNumber}`;
 
-      const tryUrl = async (urlIdx: number): Promise<boolean> => {
-        if (!lockRef.current.isCurrent(token, signal)) return false;
-        if (urlIdx >= candidateUrls.length) return false;
+      let activeAudio = buffers.active;
+      let started = false;
 
-        return new Promise<boolean>((resolve) => {
-          if (!lockRef.current.isCurrent(token, signal)) {
-            resolve(false);
+      // 1. Check if preloadAudioRef already holds this exact Ayah ready for 0ms gapless swap!
+      if (
+        preloadedKeyRef.current === targetKey &&
+        !preloadFailedRef.current &&
+        buffers.preload.src
+      ) {
+        try {
+          buffers.active.onended = null;
+          buffers.active.ontimeupdate = null;
+          buffers.active.pause();
+        } catch {
+          // ignore
+        }
+
+        // Swap preloadAudioRef <-> activeAudioRef
+        activeAudioRef.current = buffers.preload;
+        preloadAudioRef.current = buffers.active;
+        activeAudio = activeAudioRef.current;
+        preloadedKeyRef.current = null;
+
+        activeAudio.playbackRate = playbackRateRef.current;
+        try {
+          activeAudio.currentTime = 0;
+          await activeAudio.play();
+          if (lockRef.current.isCurrent(token, signal)) {
+            started = true;
+          } else {
+            activeAudio.pause();
             return;
           }
-          const url = candidateUrls[urlIdx];
-          let settled = false;
+        } catch {
+          started = false;
+        }
+      }
 
-          const cleanup = () => {
-            audio.oncanplay = null;
-            audio.onerror = null;
-            signal.removeEventListener('abort', onAbort);
-          };
+      // 2. Standard multi-CDN candidate loader if not already started from preload buffer
+      if (!started) {
+        setIsLoadingAudio(true);
+        try {
+          activeAudio.onended = null;
+          activeAudio.ontimeupdate = null;
+          activeAudio.pause();
+        } catch {
+          // ignore
+        }
 
-          const onAbort = () => {
-            if (settled) return;
-            settled = true;
-            cleanup();
-            resolve(false);
-          };
+        const candidateUrls = getCandidateUrlsForAyah(ayah);
 
-          signal.addEventListener('abort', onAbort, { once: true });
+        const tryUrl = async (urlIdx: number): Promise<boolean> => {
+          if (!lockRef.current.isCurrent(token, signal)) return false;
+          if (urlIdx >= candidateUrls.length) return false;
 
-          audio.src = url;
-          audio.playbackRate = playbackRateRef.current;
-
-          audio.onerror = () => {
-            if (settled) return;
-            settled = true;
-            cleanup();
-            resolve(false);
-          };
-
-          const startPlay = () => {
-            if (settled || !lockRef.current.isCurrent(token, signal)) {
-              cleanup();
+          return new Promise<boolean>((resolve) => {
+            if (!lockRef.current.isCurrent(token, signal)) {
               resolve(false);
               return;
             }
-            settled = true;
-            cleanup();
-            audio
-              .play()
-              .then(() => {
-                if (!lockRef.current.isCurrent(token, signal)) {
-                  audio.pause();
-                  resolve(false);
-                  return;
-                }
-                resolve(true);
-              })
-              .catch(() => resolve(false));
-          };
+            const url = candidateUrls[urlIdx];
+            let settled = false;
 
-          audio.oncanplay = startPlay;
-          try {
-            audio.load();
-          } catch {
-            // fallback directly to play attempt
-            startPlay();
-          }
-        });
-      };
+            const cleanup = () => {
+              activeAudio.oncanplay = null;
+              activeAudio.onerror = null;
+              signal.removeEventListener('abort', onAbort);
+            };
 
-      let started = false;
-      for (let i = 0; i < candidateUrls.length; i++) {
-        if (!lockRef.current.isCurrent(token, signal)) return;
-        started = await tryUrl(i);
-        if (started) break;
+            const onAbort = () => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resolve(false);
+            };
+
+            signal.addEventListener('abort', onAbort, { once: true });
+
+            activeAudio.src = url;
+            activeAudio.playbackRate = playbackRateRef.current;
+
+            activeAudio.onerror = () => {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              resolve(false);
+            };
+
+            const startPlay = () => {
+              if (settled || !lockRef.current.isCurrent(token, signal)) {
+                cleanup();
+                resolve(false);
+                return;
+              }
+              settled = true;
+              cleanup();
+              activeAudio
+                .play()
+                .then(() => {
+                  if (!lockRef.current.isCurrent(token, signal)) {
+                    activeAudio.pause();
+                    resolve(false);
+                    return;
+                  }
+                  resolve(true);
+                })
+                .catch(() => resolve(false));
+            };
+
+            activeAudio.oncanplay = startPlay;
+            try {
+              activeAudio.load();
+            } catch {
+              startPlay();
+            }
+          });
+        };
+
+        for (let i = 0; i < candidateUrls.length; i++) {
+          if (!lockRef.current.isCurrent(token, signal)) return;
+          started = await tryUrl(i);
+          if (started) break;
+        }
       }
 
       if (!lockRef.current.isCurrent(token, signal)) return;
@@ -274,48 +509,58 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
 
       setIsPlaying(true);
 
-      audio.onended = () => {
-        if (!lockRef.current.isCurrent(token, signal)) return;
+      // 3. Immediately preload the upcoming Ayah into preloadAudioRef for millimeter-gapless chaining
+      const upcoming = queue[indexInQueue + 1] ?? null;
+      preloadNextAyah(upcoming);
 
-        const mode = repeatModeRef.current;
-        if (mode === 'repeat_ayah_inf') {
-          void playAyahAtIndex(ayah, queueRef.current, currentIndexRef.current, false);
-          return;
-        }
-        if (mode === 'repeat_ayah_3' && repeatCounterRef.current < 2) {
+      let hasAdvanced = false;
+      const handleAdvance = () => {
+        if (hasAdvanced || !lockRef.current.isCurrent(token, signal)) return;
+        hasAdvanced = true;
+        activeAudio.ontimeupdate = null;
+        activeAudio.onended = null;
+
+        const nextTarget = resolveNextTarget(
+          ayah,
+          queueRef.current,
+          currentIndexRef.current,
+        );
+
+        if (!nextTarget.resetRepeat) {
           repeatCounterRef.current += 1;
-          void playAyahAtIndex(ayah, queueRef.current, currentIndexRef.current, false);
-          return;
-        }
-
-        repeatCounterRef.current = 0;
-
-        if (mode === 'none') {
-          // Single-ayah or stop after current page finishes? Advance within page unless repeat none ends page
-          const nextIdx = currentIndexRef.current + 1;
-          if (nextIdx < queueRef.current.length) {
-            void playAyahAtIndex(queueRef.current[nextIdx], queueRef.current, nextIdx, true);
-          } else {
-            setIsPlaying(false);
-          }
-          return;
-        }
-
-        // continuous_page_turn
-        const nextIdx = currentIndexRef.current + 1;
-        if (nextIdx < queueRef.current.length) {
-          void playAyahAtIndex(queueRef.current[nextIdx], queueRef.current, nextIdx, true);
         } else {
-          const nextPage = ayah.page + 1;
-          if (nextPage <= 604 && onRequestPageTurnRef.current) {
-            onRequestPageTurnRef.current(nextPage, true);
-          } else {
-            setIsPlaying(false);
-          }
+          repeatCounterRef.current = 0;
+        }
+
+        if (nextTarget.nextAyah) {
+          void playAyahAtIndex(
+            nextTarget.nextAyah,
+            queueRef.current,
+            nextTarget.nextIndex,
+            nextTarget.resetRepeat,
+          );
+          return;
+        }
+
+        if (nextTarget.requestNextPage && onRequestPageTurnRef.current) {
+          onRequestPageTurnRef.current(nextTarget.requestNextPage, true);
+          return;
+        }
+
+        setIsPlaying(false);
+      };
+
+      activeAudio.ontimeupdate = () => {
+        if (hasAdvanced || !lockRef.current.isCurrent(token, signal)) return;
+        const dur = activeAudio.duration;
+        if (Number.isFinite(dur) && dur > 0.35 && activeAudio.currentTime >= dur - 0.045) {
+          handleAdvance();
         }
       };
+
+      activeAudio.onended = handleAdvance;
     },
-    [ensureAudioElement, stopInternal],
+    [ensureAudioBuffers, getCandidateUrlsForAyah, preloadNextAyah, resolveNextTarget],
   );
 
   const playAyah = useCallback(
@@ -330,9 +575,28 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
     [playAyahAtIndex],
   );
 
+  const playAyahRange = useCallback(
+    (startAyahNo: number, endAyahNo: number, pageQueue: QuranAyahItem[]) => {
+      const cleanStart = Math.max(1, startAyahNo);
+      const cleanEnd = Math.max(cleanStart, endAyahNo);
+      setRangeStartAyah(cleanStart);
+      setRangeEndAyah(cleanEnd);
+      rangeStartRef.current = cleanStart;
+      rangeEndRef.current = cleanEnd;
+      setRepeatMode('repeat_range');
+      repeatModeRef.current = 'repeat_range';
+
+      if (pageQueue.length === 0) return;
+      const startIdx = pageQueue.findIndex((a) => a.ayahInSurah >= cleanStart);
+      const targetIdx = startIdx >= 0 ? startIdx : 0;
+      void playAyahAtIndex(pageQueue[targetIdx], pageQueue, targetIdx, true);
+    },
+    [playAyahAtIndex],
+  );
+
   const togglePlayPause = useCallback(
     (fallbackPageAyahs?: QuranAyahItem[]) => {
-      const audio = audioRef.current;
+      const audio = activeAudioRef.current;
       if (isPlaying && audio && !audio.paused) {
         audio.pause();
         setIsPlaying(false);
@@ -370,6 +634,11 @@ export function useQuranAudioEngine(options: UseQuranAudioEngineOptions) {
     activeSurahAyahKey,
     repeatMode,
     setRepeatMode,
+    rangeStartAyah,
+    setRangeStartAyah,
+    rangeEndAyah,
+    setRangeEndAyah,
+    playAyahRange,
     playbackRate,
     setPlaybackRate,
     audioError,

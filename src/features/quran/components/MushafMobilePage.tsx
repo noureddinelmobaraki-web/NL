@@ -95,7 +95,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
       dir="rtl"
       layoutId={MUSHAF_HERO_LAYOUT_ID}
       transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
-      className="relative z-10 mx-auto flex w-full max-w-2xl flex-col px-2.5 pb-28 pt-2"
+      className="relative z-10 mx-auto flex w-full max-w-2xl flex-col px-2.5 pb-28 pt-2 sm:pb-32"
     >
       {/* Mobile Quick Bar */}
       <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-black/50 px-3 py-2 text-amber-50 backdrop-blur-md">
