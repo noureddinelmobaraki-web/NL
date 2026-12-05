@@ -29,6 +29,8 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   'ai-images': '#ff1744',
   chat: '#00e5ff',
   call: '#00e676',
+  'ai-video': '#818cf8',
+  'voice-cloning': '#e11d48',
   // Browser Tools (5 distinct jewel tones)
   converter: '#ff4081',
   'bg-re': '#00b0ff',

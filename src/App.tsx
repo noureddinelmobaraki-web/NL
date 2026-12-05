@@ -95,6 +95,10 @@ function AppStageRouter() {
     closeConverter,
     isCallOpen,
     closeCall,
+    isAiVideoOpen,
+    closeAiVideo,
+    isVoiceCloningOpen,
+    closeVoiceCloning,
     endTransition,
     openMusic,
   } = useAppContext();
@@ -165,7 +169,11 @@ function AppStageRouter() {
                                               ? 'converter'
                                               : isCallOpen
                                                 ? 'call'
-                                                : null;
+                                                : isAiVideoOpen
+                                                  ? 'aiVideo'
+                                                  : isVoiceCloningOpen
+                                                    ? 'voiceCloning'
+                                                    : null;
 
   const isAnyPageActive = activeOverlayId !== null;
   useRouteSeo(activeOverlayId, isSeriesOpen, liquidGlassMode);
@@ -242,7 +250,11 @@ function AppStageRouter() {
                                             ? { onClose: closeConverter }
                                             : activeOverlayId === 'call'
                                               ? { onClose: closeCall }
-                                              : {};
+                                              : activeOverlayId === 'aiVideo'
+                                                ? { onClose: closeAiVideo }
+                                                : activeOverlayId === 'voiceCloning'
+                                                  ? { onClose: closeVoiceCloning }
+                                                  : {};
 
   return (
     <>

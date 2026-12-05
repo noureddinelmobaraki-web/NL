@@ -168,6 +168,14 @@ interface AppContextType {
   isCallOpen: boolean;
   openCall: () => void;
   closeCall: () => void;
+  // ── استوديو الفيديو السينمائي والتحريك الذكي AI Video ────
+  isAiVideoOpen: boolean;
+  openAiVideo: () => void;
+  closeAiVideo: () => void;
+  // ── استوديو استنساخ الصوت والشخصيات الصوتية Voice Cloning ─
+  isVoiceCloningOpen: boolean;
+  openVoiceCloning: () => void;
+  closeVoiceCloning: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -293,6 +301,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isDesignOpen = nav.activePage === 'design';
   const isConverterOpen = nav.activePage === 'converter';
   const isCallOpen = nav.activePage === 'call';
+  const isAiVideoOpen = nav.activePage === 'aiVideo';
+  const isVoiceCloningOpen = nav.activePage === 'voiceCloning';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -509,6 +519,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
     if (prev === 'converter') { try { audioManager.releaseBg('converter_mode'); } catch {} }
     if (prev === 'call') { try { audioManager.releaseBg('call_mode'); audioManager.releaseBg('call_page_open'); } catch {} }
+    if (prev === 'aiVideo') { try { audioManager.releaseBg('aiVideo_mode'); } catch {} }
+    if (prev === 'voiceCloning') { try { audioManager.releaseBg('voiceCloning_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -749,6 +761,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openCall = useCallback(() => navigateWithRoute('call'), [navigateWithRoute]);
   const closeCall = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openAiVideo = useCallback(() => navigateWithRoute('aiVideo'), [navigateWithRoute]);
+  const closeAiVideo = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openVoiceCloning = useCallback(() => navigateWithRoute('voiceCloning'), [navigateWithRoute]);
+  const closeVoiceCloning = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -887,6 +905,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isDesignOpen, openDesign, closeDesign,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,
+      isAiVideoOpen, openAiVideo, closeAiVideo,
+      isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
     }),
     [
       theme, setTheme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -919,6 +939,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isDesignOpen, openDesign, closeDesign,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,
+      isAiVideoOpen, openAiVideo, closeAiVideo,
+      isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
     ],
   );
 

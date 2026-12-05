@@ -31,6 +31,8 @@ export const PUBLIC_ROUTE_SLUGS = [
   'sub',
   'chat',
   'call',
+  'ai-video',
+  'voice-cloning',
   'music',
   'albums',
   'movies',
@@ -129,6 +131,16 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'call',
     'مكالمات صوتية وفيديو فورية في المتصفح مجاناً | Instant Browser Voice & Video Call — NL',
     'أجرِ مكالمات صوتية ومرئية فورية مجاناً من المتصفح بدون تثبيت تطبيقات. Free instant peer-to-peer browser voice and video calling inside NL.',
+  ),
+  'ai-video': routeEntry(
+    'ai-video',
+    'استوديو توليد الفيديو وتحريك الشخصيات بالذكاء الاصطناعي مجاناً | Free AI Video & Lip-Sync Studio — NL',
+    'ولّد مقاطع فيديو سينمائية من النص أو الصور، وحرّك الصور الشخصية بالمزامنة الشفوية والصوت مجاناً في المتصفح. Free browser-based AI Video, image-to-video, first-to-last frame, and lip-sync avatar studio.',
+  ),
+  'voice-cloning': routeEntry(
+    'voice-cloning',
+    'استوديو استنساخ الصوت وإنشاء الشخصيات الصوتية مجاناً | Free AI Voice Cloning Studio — NL',
+    'استنسخ أي صوت من عينة قصيرة (3 إلى 10 ثوانٍ) مع دعم اللغة العربية الأصلي وحفظ الشخصيات الصوتية في متصفحك مجاناً. Free zero-shot neural voice cloning studio with native Arabic support and saved voice profiles.',
   ),
   music: routeEntry(
     'music',
@@ -263,6 +275,10 @@ export function resolveActiveSeoKey(params: {
       return 'chat';
     case 'call':
       return 'call';
+    case 'aiVideo':
+      return 'ai-video';
+    case 'voiceCloning':
+      return 'voice-cloning';
     case 'music':
       return 'music';
     case 'cinema':

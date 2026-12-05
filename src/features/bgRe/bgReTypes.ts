@@ -8,7 +8,7 @@
 export type BgReLang = 'ar' | 'en' | 'fr' | 'pt-BR';
 export type BgReStudioTheme = 'noir' | 'alabaster';
 export type BgReMode = 'single' | 'bulk';
-export type BgEngineId = 'smart_local' | 'studio_local' | 'cloud_ultra';
+export type BgEngineId = 'smart_local' | 'studio_local' | 'cloud_ultra' | 'bria_rmbg_2' | 'birefnet_dynamic';
 
 export type StudioInspectorTab =
   | 'background'

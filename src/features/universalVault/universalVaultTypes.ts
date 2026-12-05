@@ -44,7 +44,9 @@ export type UniversalVaultTool =
   | 'magazines'
   | 'retro'
   | 'xp'
-  | 'navigation';
+  | 'navigation'
+  | 'aiVideo'
+  | 'voiceCloning';
 
 export interface UniversalVaultRecord {
   id: string;
@@ -177,6 +179,8 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   retro: 'عالم ريترو',
   xp: 'ويندوز XP',
   navigation: 'التنقل داخل المنصة',
+  aiVideo: 'استوديو الفيديو الذكي',
+  voiceCloning: 'استوديو استنساخ الصوت',
 };
 
 export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategory, string>> = {

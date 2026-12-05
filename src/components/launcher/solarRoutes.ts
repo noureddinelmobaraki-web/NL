@@ -53,6 +53,10 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'chat' });
     case 'openCall':
       return buildNlUrl({ page: 'call' });
+    case 'openAiVideo':
+      return buildNlUrl({ page: 'aiVideo' });
+    case 'openVoiceCloning':
+      return buildNlUrl({ page: 'voiceCloning' });
     case 'openConverter':
       return buildNlUrl({ page: 'converter' });
     case 'openBgRe':

@@ -128,6 +128,8 @@ import {
   SavedPromptsDrawer,
   type SavedPromptRestoreData,
 } from './components/SavedPromptsDrawer';
+import { ImageEnhanceModal } from './components/ImageEnhanceModal';
+import { setPendingAiVideoHandoff } from '../aiVideo/services/aiVideoHandoffStore';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import {
   fetchUniversalHistory,
@@ -145,7 +147,10 @@ export interface AiImagesPageProps {
 }
 
 export function AiImagesPage({ onClose }: AiImagesPageProps) {
-  const { openBgRe, openSub } = useAppContext();
+  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+    openAiVideo?: () => void;
+  };
+  const { openBgRe, openSub } = appCtx;
   const auth = useAuthOptional();
   const signedInUserId = auth?.user?.id ?? null;
   const signedInEmail = auth?.user?.email ?? null;
@@ -172,6 +177,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [adminSaveStatus, setAdminSaveStatus] = useState<
     'idle' | 'saving' | 'saved' | 'error'
   >('idle');
+  const [enhanceTargetImage, setEnhanceTargetImage] =
+    useState<GeneratedSessionImage | null>(null);
 
   // Multi-Model Selection & Collapsible Settings Drawer & Mobile Model Tab
   const [isMultiModelMode, setIsMultiModelMode] = useState<boolean>(false);
@@ -1832,6 +1839,63 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     openSub();
   };
 
+  const handleSendToAiVideo = (item: GeneratedSessionImage) => {
+    const file = new File([item.blob], `nl_video_src_${item.id}.png`, {
+      type: item.blob.type || 'image/png',
+    });
+    setPendingAiVideoHandoff({
+      file,
+      imageUrl: item.objectUrl,
+      prompt: item.prompt,
+      sourceStudio: 'aiImages',
+      targetMode: 'i2v',
+    });
+    if (typeof appCtx.openAiVideo === 'function') {
+      appCtx.openAiVideo();
+    } else {
+      syncCleanUrl({ page: 'aiVideo' });
+    }
+  };
+
+  const handleSaveEnhancedToHistory = async (
+    enhancedImageUrl: string,
+    modelLabel: string,
+  ) => {
+    try {
+      const res = await fetch(enhancedImageUrl);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      objectUrlsRef.current.push(objUrl);
+      const baseItem = enhanceTargetImage || activeImage;
+      const newId = `enh_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const newItem: GeneratedSessionImage = {
+        id: newId,
+        objectUrl: objUrl,
+        blob,
+        prompt: baseItem?.prompt || 'صورة محسّنة بدقة 4K',
+        negativePrompt: baseItem?.negativePrompt || '',
+        aspectId: baseItem?.aspectId || aspectId,
+        width: (baseItem?.width || currentAspectSpec.width) * 2,
+        height: (baseItem?.height || currentAspectSpec.height) * 2,
+        tierId: baseItem?.tierId || selectedTextTier,
+        usedTierId: baseItem?.usedTierId || selectedTextTier,
+        usedModelName: modelLabel,
+        steps: baseItem?.steps ?? 20,
+        guidance: baseItem?.guidance ?? 3.5,
+        seed: baseItem?.seed ?? 0,
+        elapsedMs: 0,
+        createdAt: Date.now(),
+        mode: 'image_edit',
+        beforePreviewUrl: baseItem?.objectUrl,
+      };
+      setGallery((prev) => [newItem, ...prev]);
+      setActiveImageId(newId);
+      showTransientNotice(`تم حفظ النسخة المحسّنة (${modelLabel}) في سجل الجلسة.`);
+    } catch {
+      showTransientNotice('تم تحسين الصورة بنجاح، يمكنك تحميلها مباشرة.');
+    }
+  };
+
   const handleDeleteGalleryItem = (id: string) => {
     setGallery((prev) => {
       const target = prev.find((i) => i.id === id);
@@ -2535,6 +2599,24 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                           >
                             <Clapperboard className="h-3 w-3" />
                             <span>غلاف Sub</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setEnhanceTargetImage(activeImage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1.5 text-[11px] font-bold text-purple-200 transition hover:border-purple-300 hover:bg-purple-500/25"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            <span>تحسين الدقة / ترميم الوجه</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendToAiVideo(activeImage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-bold text-indigo-200 transition hover:border-indigo-300 hover:bg-indigo-500/25"
+                          >
+                            <Wand2 className="h-3 w-3" />
+                            <span>تحريك إلى فيديو</span>
                           </button>
                         </div>
                       </div>
@@ -3951,6 +4033,18 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           onResetAllToDefault={handleResetAllAdminConfig}
         />
       )}
+
+      {/* 4K Upscaling & Face Restoration Modal */}
+      <ImageEnhanceModal
+        open={Boolean(enhanceTargetImage)}
+        sourceImageUrl={enhanceTargetImage?.objectUrl ?? null}
+        sourcePrompt={enhanceTargetImage?.prompt ?? ''}
+        isAdmin={isAdminUser}
+        onClose={() => setEnhanceTargetImage(null)}
+        onSaveEnhancedToHistory={(url, label) =>
+          void handleSaveEnhancedToHistory(url, label)
+        }
+      />
 
       {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
       {(lightboxImage || remoteLightbox) && (

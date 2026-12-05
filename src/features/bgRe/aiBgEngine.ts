@@ -658,44 +658,60 @@ async function runCloudUltraEngine(
   onProgress?: (progress: BgRemovalProgress) => void,
   timeoutMs = CLOUD_TIMEOUT_MS,
   preStagedVaultPath?: string,
+  engineId: 'cloud_ultra' | 'bria_rmbg_2' | 'birefnet_dynamic' = 'cloud_ultra',
 ): Promise<BgRemovalResult> {
   try {
     onProgress?.({
-      engine: 'cloud_ultra',
+      engine: engineId,
       phase: 'loading_model',
       percent: 18,
     });
 
-    // Fast path: if the file was already silently pre-staged in the archive, let the Worker fetch it directly
-    // from Edge Cache / HF Archive without re-uploading the binary from the browser.
-    if (preStagedVaultPath && preStagedVaultPath.trim()) {
+    // Fast path: if the file was already silently pre-staged in the archive, or if bria_rmbg_2 / birefnet_dynamic is selected,
+    // call the Worker /studio/bg-re/cloud endpoint which cascades Bria RMBG 2.0 -> BiRefNet Dynamic -> not-lain/background-removal.
+    if ((preStagedVaultPath && preStagedVaultPath.trim()) || engineId !== 'cloud_ultra') {
       try {
         onProgress?.({
-          engine: 'cloud_ultra',
+          engine: engineId,
           phase: 'processing',
           percent: 52,
         });
         const controller = new AbortController();
-        const fastTimer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 22_000));
+        const fastTimer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 24_000));
         try {
-          const workerRes = await fetch(`${WORKER_STUDIO_BASE}/studio/bg-re/cloud`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ preStagedVaultPath: preStagedVaultPath.trim() }),
-            signal: controller.signal,
-          });
+          let workerRes: Response;
+          if (preStagedVaultPath && preStagedVaultPath.trim()) {
+            workerRes = await fetch(`${WORKER_STUDIO_BASE}/studio/bg-re/cloud`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                preStagedVaultPath: preStagedVaultPath.trim(),
+                engine: engineId,
+              }),
+              signal: controller.signal,
+            });
+          } else {
+            const fd = new FormData();
+            fd.append('file', sourceBlob, 'source.png');
+            fd.append('engine', engineId);
+            workerRes = await fetch(`${WORKER_STUDIO_BASE}/studio/bg-re/cloud`, {
+              method: 'POST',
+              body: fd,
+              signal: controller.signal,
+            });
+          }
           if (workerRes.ok) {
             const workerBlob = await workerRes.blob();
             if (workerBlob.size > 200) {
               const extracted = await extractMaskFromCutoutBlob(workerBlob);
               onProgress?.({
-                engine: 'cloud_ultra',
+                engine: engineId,
                 phase: 'processing',
                 percent: 100,
               });
               return {
                 ...extracted,
-                usedEngine: 'cloud_ultra',
+                usedEngine: engineId,
                 didFallback: false,
               };
             }
@@ -720,7 +736,7 @@ async function runCloudUltraEngine(
       const app = await Client.connect(CLOUD_SPACE_ID);
 
       onProgress?.({
-        engine: 'cloud_ultra',
+        engine: engineId,
         phase: 'processing',
         percent: 55,
       });
@@ -775,14 +791,14 @@ async function runCloudUltraEngine(
     const extracted = await extractMaskFromCutoutBlob(cutoutBlob);
 
     onProgress?.({
-      engine: 'cloud_ultra',
+      engine: engineId,
       phase: 'processing',
       percent: 100,
     });
 
     return {
       ...extracted,
-      usedEngine: 'cloud_ultra',
+      usedEngine: engineId,
       didFallback: false,
     };
   } catch {
@@ -790,14 +806,14 @@ async function runCloudUltraEngine(
       engine: 'smart_local',
       phase: 'fallback',
       percent: 15,
-      fallbackFrom: 'cloud_ultra',
+      fallbackFrom: engineId,
     });
-    return runSmartLocalEngine(sourceBlob, onProgress, 'cloud_ultra');
+    return runSmartLocalEngine(sourceBlob, onProgress, engineId);
   }
 }
 
 /**
- * Main entry point: runs the user's selected neural matting engine (`smart_local`, `studio_local`, or `cloud_ultra`)
+ * Main entry point: runs the user's selected neural matting engine (`smart_local`, `studio_local`, `cloud_ultra`, `bria_rmbg_2`, or `birefnet_dynamic`)
  * with automatic seamless failover to Engine 1 (`smart_local`).
  */
 export async function removeImageBackground(
@@ -809,12 +825,13 @@ export async function removeImageBackground(
   if (engine === 'studio_local') {
     return runStudioLocalEngine(sourceBlob, onProgress);
   }
-  if (engine === 'cloud_ultra') {
+  if (engine === 'cloud_ultra' || engine === 'bria_rmbg_2' || engine === 'birefnet_dynamic') {
     return runCloudUltraEngine(
       sourceBlob,
       onProgress,
       options?.cloudTimeoutMs,
       options?.preStagedVaultPath,
+      engine,
     );
   }
   return runSmartLocalEngine(sourceBlob, onProgress);

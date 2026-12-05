@@ -1,0 +1,358 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { audioManager } from '../../audio/audioManager';
+import { introAudioController } from '../../audio/introAudioController';
+import { isAdmin } from '../../config/admin';
+import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import {
+  VOICE_CLONING_MODELS,
+  getVoiceCloningModelById,
+} from './constants/voiceCloningModels';
+import { VOICE_CLONE_SAMPLE_SCRIPTS } from './constants/voicePromptPresets';
+import { ReferenceAudioStudio } from './components/ReferenceAudioStudio';
+import { SaveVoiceProfileModal } from './components/SaveVoiceProfileModal';
+import { VoiceCloningHeader } from './components/VoiceCloningHeader';
+import { VoiceControlsPanel } from './components/VoiceControlsPanel';
+import { VoiceModelSelector } from './components/VoiceModelSelector';
+import { VoiceOutputPlayer } from './components/VoiceOutputPlayer';
+import { VoiceProfilesShelf } from './components/VoiceProfilesShelf';
+import { VoiceScriptComposer } from './components/VoiceScriptComposer';
+import { useVoiceAudioTrim } from './hooks/useVoiceAudioTrim';
+import { useVoiceCloningQueue } from './hooks/useVoiceCloningQueue';
+import { useVoiceProfiles } from './hooks/useVoiceProfiles';
+import { useVoiceRecorder } from './hooks/useVoiceRecorder';
+import type {
+  EmotionVectorValues,
+  SavedVoiceProfile,
+  VoiceCloningModelId,
+} from './types/voiceCloning.types';
+
+export interface VoiceCloningPageProps {
+  onClose: () => void;
+}
+
+export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
+  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+    openAiVideo?: () => void;
+  };
+  const { openAudioEdit } = appCtx;
+  const auth = useAuthOptional();
+  const isAdminUser = isAdmin(auth?.user?.email);
+
+  const [selectedModelId, setSelectedModelId] =
+    useState<VoiceCloningModelId>('chatterbox_multilingual');
+  const selectedModel = useMemo(
+    () => getVoiceCloningModelById(selectedModelId),
+    [selectedModelId],
+  );
+
+  const profilesState = useVoiceProfiles();
+  const refAudio = useVoiceAudioTrim();
+  const queueState = useVoiceCloningQueue(auth?.user);
+
+  const [referenceTranscript, setReferenceTranscript] = useState<string>('');
+  const [script, setScript] = useState<string>(VOICE_CLONE_SAMPLE_SCRIPTS[0].text);
+  const [language, setLanguage] = useState<string>('ar');
+  const [speed, setSpeed] = useState<number>(1.0);
+  const [exaggeration, setExaggeration] = useState<number>(0.5);
+  const [cfgWeight, setCfgWeight] = useState<number>(0.5);
+  const [temperature, setTemperature] = useState<number>(0.75);
+  const [instructPrompt, setInstructPrompt] = useState<string>('');
+  const [emotionVectors, setEmotionVectors] = useState<EmotionVectorValues>({
+    calm: 0.7,
+    happy: 0.2,
+    sad: 0.0,
+    angry: 0.0,
+    surprised: 0.1,
+  });
+
+  const [showSaveProfileModal, setShowSaveProfileModal] = useState<boolean>(false);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+
+  const recorder = useVoiceRecorder((blob, durSec) => {
+    refAudio.setReferenceSample(blob, 'تسجيل ميكروفون مباشر', durSec);
+    setNoticeBanner(`تم التقاط عينة صوتية جديدة (${durSec} ثانية) جاهزة للاستنساخ.`);
+    window.setTimeout(() => setNoticeBanner(null), 3200);
+  });
+
+  useOverlayPageFrame({ onClose });
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'Voice Cloning Studio — استوديو استنساخ الصوت والشخصيات الصوتية | NL';
+    syncCleanUrl({ page: 'voiceCloning' as any }, 'replace');
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
+
+  useEffect(() => {
+    introAudioController.fadeOut(300);
+    try {
+      audioManager.stop('bg');
+      audioManager.suppressBg('voiceCloning_mode');
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        audioManager.releaseBg('voiceCloning_mode');
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const handleUploadReferenceFile = (file: File) => {
+    refAudio.setReferenceSample(file, file.name, 8);
+    profilesState.setActiveProfileId(null);
+  };
+
+  const handleSelectSavedProfile = (profile: SavedVoiceProfile) => {
+    profilesState.setActiveProfileId(profile.id);
+    refAudio.setReferenceSample(
+      profile.audioBlob,
+      `شخصية: ${profile.name}`,
+      profile.durationSec,
+    );
+    setReferenceTranscript(profile.referenceTranscript || '');
+    setLanguage(profile.language || 'ar');
+    setSelectedModelId(profile.preferredModelId || 'chatterbox_multilingual');
+    if (profile.defaultSettings) {
+      setSpeed(profile.defaultSettings.speed ?? 1.0);
+      setExaggeration(profile.defaultSettings.exaggeration ?? 0.5);
+      setCfgWeight(profile.defaultSettings.cfgWeight ?? 0.5);
+      setTemperature(profile.defaultSettings.temperature ?? 0.75);
+      setInstructPrompt(profile.defaultSettings.instructPrompt ?? '');
+    }
+    setNoticeBanner(`تم تحميل الشخصية الصوتية «${profile.name}» بنجاح.`);
+    window.setTimeout(() => setNoticeBanner(null), 2800);
+  };
+
+  const handleSaveCurrentProfile = async (data: {
+    name: string;
+    avatarEmojiOrColor: string;
+    category: SavedVoiceProfile['category'];
+    language: string;
+    referenceTranscript: string;
+  }) => {
+    if (!refAudio.referenceBlob) return;
+    await profilesState.createOrUpdateProfile({
+      name: data.name,
+      avatarEmojiOrColor: data.avatarEmojiOrColor,
+      category: data.category,
+      language: data.language,
+      referenceTranscript: data.referenceTranscript,
+      preferredModelId: selectedModelId,
+      audioBlob: refAudio.referenceBlob,
+      durationSec: refAudio.durationSec || 6,
+      defaultSettings: {
+        speed,
+        exaggeration,
+        cfgWeight,
+        temperature,
+        instructPrompt,
+      },
+    });
+    setReferenceTranscript(data.referenceTranscript);
+    setNoticeBanner(`تم حفظ الشخصية الصوتية «${data.name}» في مكتبة المتصفح.`);
+    window.setTimeout(() => setNoticeBanner(null), 3200);
+  };
+
+  const handleImportProfileFile = async (file: File) => {
+    try {
+      const imported = await profilesState.importProfileJsonFile(file);
+      handleSelectSavedProfile(imported);
+    } catch {
+      queueState.setErrorBanner('تعذر استيراد ملف الشخصية الصوتية، تأكد من صيغة .nlvoice.json');
+    }
+  };
+
+  const handleCloneAndSynthesize = () => {
+    const cleanScript = script.trim();
+    if (!cleanScript) {
+      queueState.setErrorBanner('يرجى كتابة النص المراد نطقه بالصوت المستنسخ أولاً.');
+      return;
+    }
+
+    if (selectedModel.zeroShotClone && !refAudio.referenceBlob) {
+      queueState.setErrorBanner(
+        'يرجى رفع أو تسجيل عينة صوتية مرجعية (3–15 ثانية) أو اختيار شخصية محفوظة أولاً.',
+      );
+      return;
+    }
+
+    void queueState.enqueueCloneJob(
+      {
+        modelId: selectedModelId,
+        text: cleanScript,
+        referenceAudioBlob: refAudio.referenceBlob,
+        referenceTranscript: referenceTranscript.trim(),
+        language,
+        speed,
+        exaggeration,
+        cfgWeight,
+        temperature,
+        instructPrompt: instructPrompt.trim(),
+        emotionVectors,
+      },
+      profilesState.activeProfile?.name ?? null,
+    );
+  };
+
+  return (
+    <StudioGlassShell
+      dir="rtl"
+      dimmerOpacity={0.62}
+      layoutMode="scroll"
+      studioTone="voiceCloning"
+      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-rose-500/35"
+      style={{
+        fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
+      }}
+    >
+      <VoiceCloningHeader
+        savedProfilesCount={profilesState.profiles.length}
+        onOpenSaveProfileModal={() => setShowSaveProfileModal(true)}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onClose={onClose}
+      />
+
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
+        {noticeBanner && (
+          <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-emerald-400/35 bg-emerald-500/10 text-xs text-emerald-100 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>{noticeBanner}</span>
+          </div>
+        )}
+
+        {queueState.errorBanner && (
+          <div
+            role="alert"
+            className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-rose-500/45 bg-rose-500/15 text-xs text-rose-100 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+              <span>{queueState.errorBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => queueState.setErrorBanner(null)}
+              className="text-rose-200 hover:text-white underline cursor-pointer shrink-0"
+            >
+              إغلاق
+            </button>
+          </div>
+        )}
+
+        {/* Saved Voice Profiles Shelf (IndexedDB) */}
+        <VoiceProfilesShelf
+          profiles={profilesState.profiles}
+          activeProfileId={profilesState.activeProfileId}
+          onSelectProfile={handleSelectSavedProfile}
+          onDeleteProfile={(id) => void profilesState.deleteProfile(id)}
+          onExportProfile={(p) => void profilesState.exportProfileJson(p)}
+          onImportProfileFile={(f) => void handleImportProfileFile(f)}
+          onOpenSaveModal={() => setShowSaveProfileModal(true)}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Column (4 cols): Ranked 11 Voice Cloning Models */}
+          <div className="lg:col-span-4">
+            <VoiceModelSelector
+              models={VOICE_CLONING_MODELS}
+              selectedModelId={selectedModelId}
+              onSelectModel={setSelectedModelId}
+            />
+          </div>
+
+          {/* Right Workspace (8 cols): Reference Audio + Script + Controls + Output Player */}
+          <div className="lg:col-span-8 space-y-4">
+            <VoiceOutputPlayer
+              activeJob={queueState.activeJob}
+              jobs={queueState.jobs}
+              isAdminUser={isAdminUser}
+              onSelectJob={queueState.setActiveJobId}
+              onRemoveJob={queueState.removeJob}
+              onOpenAudioEdit={openAudioEdit}
+              onSendToAiVideoLipsync={() => {
+                if (typeof appCtx.openAiVideo === 'function') {
+                  appCtx.openAiVideo();
+                } else {
+                  syncCleanUrl({ page: 'aiVideo' });
+                }
+              }}
+            />
+
+            <ReferenceAudioStudio
+              referenceUrl={refAudio.referenceUrl}
+              referenceName={refAudio.referenceName}
+              durationSec={refAudio.durationSec}
+              referenceTranscript={referenceTranscript}
+              onChangeReferenceTranscript={setReferenceTranscript}
+              isRecording={recorder.isRecording}
+              recordingElapsedSec={recorder.elapsedSec}
+              micError={recorder.micError}
+              onStartRecording={() => void recorder.startRecording()}
+              onStopRecording={recorder.stopRecording}
+              onUploadFile={handleUploadReferenceFile}
+              onClearReference={() => refAudio.setReferenceSample(null)}
+              onOpenSaveProfileModal={() => setShowSaveProfileModal(true)}
+            />
+
+            <VoiceScriptComposer
+              script={script}
+              onChangeScript={setScript}
+              language={language}
+              onChangeLanguage={setLanguage}
+              supportsDialogueTags={selectedModel.controls.includes('speakerTags')}
+              onCloneAndSynthesize={handleCloneAndSynthesize}
+            />
+
+            <VoiceControlsPanel
+              selectedModel={selectedModel}
+              speed={speed}
+              onChangeSpeed={setSpeed}
+              exaggeration={exaggeration}
+              onChangeExaggeration={setExaggeration}
+              cfgWeight={cfgWeight}
+              onChangeCfgWeight={setCfgWeight}
+              temperature={temperature}
+              onChangeTemperature={setTemperature}
+              instructPrompt={instructPrompt}
+              onChangeInstructPrompt={setInstructPrompt}
+              emotionVectors={emotionVectors}
+              onChangeEmotionVectors={(patch) =>
+                setEmotionVectors((prev) => ({ ...prev, ...patch }))
+              }
+            />
+          </div>
+        </div>
+      </main>
+
+      <SaveVoiceProfileModal
+        open={showSaveProfileModal}
+        hasReferenceAudio={Boolean(refAudio.referenceBlob)}
+        defaultLanguage={language}
+        defaultTranscript={referenceTranscript}
+        onClose={() => setShowSaveProfileModal(false)}
+        onSave={handleSaveCurrentProfile}
+      />
+
+      <UserHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        tool={'voiceCloning' as any}
+        category="tts"
+      />
+    </StudioGlassShell>
+  );
+}
+
+export default VoiceCloningPage;

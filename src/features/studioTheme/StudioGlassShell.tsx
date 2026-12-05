@@ -12,7 +12,9 @@ export type StudioOpticalTone =
   | 'converter'
   | 'vidEdit'
   | 'audioEdit'
-  | 'design';
+  | 'design'
+  | 'aiVideo'
+  | 'voiceCloning';
 
 export interface StudioGlassShellProps {
   children: React.ReactNode;

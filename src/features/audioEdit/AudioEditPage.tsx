@@ -21,6 +21,7 @@ import {
   Scissors,
   Sliders,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Undo2,
   Upload,
@@ -42,6 +43,7 @@ import { FxRackPanel } from './components/FxRackPanel';
 import { PitchTimbrePanel } from './components/PitchTimbrePanel';
 import { SpeedStretchPanel } from './components/SpeedStretchPanel';
 import { TrimCutPanel } from './components/TrimCutPanel';
+import { AudioAiLabPanel } from './components/AudioAiLabPanel';
 import { formatAudioTimecode, WaveformWorkspace } from './components/WaveformWorkspace';
 import { useAudioEditStore } from './useAudioEditStore';
 
@@ -58,6 +60,7 @@ const MODE_TABS: ReadonlyArray<{
   { id: 'speed', label: 'السرعة والتمديد', icon: Gauge },
   { id: 'pitch', label: 'النوطات والخامة', icon: Music2 },
   { id: 'fx', label: 'التأثيرات الاحترافية', icon: Sliders },
+  { id: 'aiLab', label: 'مختبر الصوت الذكي', icon: Sparkles },
   { id: 'export', label: 'التصدير والرندرة', icon: Download },
 ];
 
@@ -440,7 +443,17 @@ export function AudioEditPage({ onClose }: AudioEditPageProps) {
                 </div>
               </div>
             </div>
-          ) : (
+          ) : null}
+
+          {!store.pcm && (
+            <AudioAiLabPanel
+              editorSourceFile={store.sourceFile}
+              isAdminUser={isAdminUser}
+              onImportResultIntoEditor={store.importFile}
+            />
+          )}
+
+          {store.pcm && (
             <>
               {/* High-DPI Waveform, Minimap, Live VU Meter & Pro Transport */}
               <WaveformWorkspace
@@ -476,10 +489,10 @@ export function AudioEditPage({ onClose }: AudioEditPageProps) {
                 onRemoveMarker={store.removeMarker}
               />
 
-              {/* Single-Focus 5-Mode Switcher Bar */}
+              {/* Single-Focus 6-Mode Switcher Bar */}
               <nav
                 aria-label="أوضاع تحرير الصوت"
-                className="nl-studio-glass-panel rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-5 gap-1.5"
+                className="nl-studio-glass-panel rounded-2xl p-1.5 grid grid-cols-2 sm:grid-cols-6 gap-1.5"
               >
                 {MODE_TABS.map((tab) => {
                   const Icon = tab.icon;
@@ -558,6 +571,14 @@ export function AudioEditPage({ onClose }: AudioEditPageProps) {
                     onPatchFx={store.patchFx}
                     onChangeMasterGainDb={store.setMasterGainDb}
                     onApplyComboPreset={store.applyMasterComboPreset}
+                  />
+                )}
+
+                {store.activeMode === 'aiLab' && (
+                  <AudioAiLabPanel
+                    editorSourceFile={store.sourceFile}
+                    isAdminUser={isAdminUser}
+                    onImportResultIntoEditor={store.importFile}
                   />
                 )}
 

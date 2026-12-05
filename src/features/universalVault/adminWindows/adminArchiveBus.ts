@@ -24,6 +24,8 @@ export type AdminArchiveSlug =
   | 'design'
   | 'search'
   | 'poetry'
+  | 'ai-video'
+  | 'voice-cloning'
   | 'all';
 
 export interface AdminArchiveScopeMeta {
@@ -133,6 +135,20 @@ export const ADMIN_ARCHIVE_SCOPES: readonly AdminArchiveScopeMeta[] = [
     shortLabelAr: 'الشعر العربي',
     subtitleAr: 'سجلات الإلقاء الصوتي وأرشيف القصائد',
   },
+  {
+    slug: 'ai-video',
+    tool: 'aiVideo',
+    titleAr: 'أرشيف استوديو الفيديو الذكي (AI Video)',
+    shortLabelAr: 'فيديو AI',
+    subtitleAr: 'الفيديوهات المولّدة، تحريك الوجوه والمزامنة الشفوية، والبرومبتات وملفات الوسائط المرجعية',
+  },
+  {
+    slug: 'voice-cloning',
+    tool: 'voiceCloning',
+    titleAr: 'أرشيف استوديو استنساخ الصوت (Voice Cloning)',
+    shortLabelAr: 'استنساخ الصوت',
+    subtitleAr: 'التسجيلات الصوتية المستنسخة، العينات المرجعية، وبصمات الأصوات والنصوص الكاملة',
+  },
 ] as const;
 
 const SLUG_TO_META = new Map<string, AdminArchiveScopeMeta>(
@@ -153,6 +169,8 @@ const TOOL_TO_SLUG: Record<string, AdminArchiveSlug> = {
   design: 'design',
   search: 'search',
   poetry: 'poetry',
+  aiVideo: 'ai-video',
+  voiceCloning: 'voice-cloning',
   all: 'all',
 };
 

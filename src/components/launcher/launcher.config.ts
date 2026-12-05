@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' }
   | { kind: 'auth' }
   | { kind: 'home' };
 
@@ -72,6 +72,8 @@ export const LAUNCHER: Category[] = [
           { id: 'design', label: 'Design', icon: 'layout-template', action: { kind: 'open', handler: 'openDesign' } },
           { id: 'converter', label: 'Converter', icon: 'arrow-left-right', action: { kind: 'open', handler: 'openConverter' } },
           { id: 'call', label: 'Call', icon: 'phone', action: { kind: 'open', handler: 'openCall' } },
+          { id: 'ai-video', label: 'AI Video', icon: 'video', action: { kind: 'open', handler: 'openAiVideo' } },
+          { id: 'voice-cloning', label: 'Voice Cloning', icon: 'mic', action: { kind: 'open', handler: 'openVoiceCloning' } },
         ],
       },
     ],

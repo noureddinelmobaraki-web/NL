@@ -101,6 +101,12 @@ export function useNotchNavigationActions({
     isCallOpen,
     openCall,
     closeCall,
+    isAiVideoOpen,
+    openAiVideo,
+    closeAiVideo,
+    isVoiceCloningOpen,
+    openVoiceCloning,
+    closeVoiceCloning,
   } = useAppContext();
 
   const vibrate = useCallback(() => {
@@ -173,7 +179,11 @@ export function useNotchNavigationActions({
                                             ? "converter"
                                             : isCallOpen
                                               ? "call"
-                                              : "home";
+                                              : isAiVideoOpen
+                                                ? "aiVideo"
+                                                : isVoiceCloningOpen
+                                                  ? "voiceCloning"
+                                                  : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -274,6 +284,12 @@ export function useNotchNavigationActions({
     isCallOpen,
     openCall,
     closeCall,
+    isAiVideoOpen,
+    openAiVideo,
+    closeAiVideo,
+    isVoiceCloningOpen,
+    openVoiceCloning,
+    closeVoiceCloning,
   });
 
   return {

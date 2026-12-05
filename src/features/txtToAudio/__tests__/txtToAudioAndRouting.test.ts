@@ -46,8 +46,8 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
     window.localStorage.removeItem(TTS_FAVORITE_VOICES_STORAGE_KEY);
   });
 
-  it('includes all 31 studio voices (including Gulf Arabic Special), 7 general-purpose style presets, and 5 multilingual test scripts', () => {
-    expect(OFFICIAL_TTS_VOICES).toHaveLength(31);
+  it('includes all 35 studio voices (including Gulf Arabic Special & 4 Neural Presets), 7 general-purpose style presets, and 5 multilingual test scripts', () => {
+    expect(OFFICIAL_TTS_VOICES).toHaveLength(35);
     const gulfVoice = OFFICIAL_TTS_VOICES.find((v) => v.name === 'gulf_arabic_special');
     expect(gulfVoice?.displayLabel).toBe('صوت عربي خليجي خاص');
     expect(TTS_STYLE_PRESETS).toHaveLength(7);
@@ -280,9 +280,12 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'ai-images',
       'chat',
       'vid-edit',
+      'audio-edit',
       'design',
       'converter',
       'call',
+      'ai-video',
+      'voice-cloning',
     ]);
 
     const entConfig = LAUNCHER.find((c) => c.id === 'ent');
@@ -297,9 +300,12 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
       'ai-images',
       'chat',
       'vid-edit',
+      'audio-edit',
       'design',
       'converter',
       'call',
+      'ai-video',
+      'voice-cloning',
     ]);
 
     const noop = () => {};

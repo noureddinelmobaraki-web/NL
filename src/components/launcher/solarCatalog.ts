@@ -403,6 +403,32 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     warpStyle: 'prism',
     action: { kind: 'open', handler: 'openCall' },
   },
+  {
+    id: 'ai-video',
+    label: 'AI Video',
+    icon: 'film',
+    animId: 'ai-tools',
+    primaryWedge: 'ai-tools',
+    tethers: ['ai-tools'],
+    orbitRing: 2,
+    baseAngleDeg: 58,
+    orbitSpeed: 0.011,
+    warpStyle: 'prism',
+    action: { kind: 'open', handler: 'openAiVideo' },
+  },
+  {
+    id: 'voice-cloning',
+    label: 'Voice Cloning',
+    icon: 'audio-lines',
+    animId: 'ai-tools',
+    primaryWedge: 'ai-tools',
+    tethers: ['ai-tools'],
+    orbitRing: 2,
+    baseAngleDeg: 96,
+    orbitSpeed: 0.011,
+    warpStyle: 'prism',
+    action: { kind: 'open', handler: 'openVoiceCloning' },
+  },
 
   // ── Orbit 3 (Outer Ring: Browser Tools + Nostalgia — 6 orbs) ──
   {

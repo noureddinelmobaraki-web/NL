@@ -403,6 +403,60 @@ export default {
         }
         return await handleStudio3dGenerate(request, env);
       }
+      if (path === "/studio/video/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideoStart(request, env);
+      }
+      if (path === "/studio/video/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideoPoll(request, env);
+      }
+      if (path === "/studio/voice-clone/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVoiceCloneStart(request, env);
+      }
+      if (path === "/studio/voice-clone/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVoiceClonePoll(request, env);
+      }
+      if (path === "/studio/audio-ai/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioAudioAiStart(request, env);
+      }
+      if (path === "/studio/audio-ai/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioAudioAiPoll(request, env);
+      }
+      if (path === "/studio/image-enhance/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImageEnhanceStart(request, env);
+      }
+      if (path === "/studio/image-enhance/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioImageEnhancePoll(request, env);
+      }
+      if (path === "/studio/zerogpu/proxy-media") {
+        if (request.method !== "GET") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioZeroGpuProxyMedia(request, env);
+      }
       if (path === "/studio/ocr") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -13719,6 +13773,8 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
       env && typeof env.HF_TRELLIS_SPACE_URL === "string" ? env.HF_TRELLIS_SPACE_URL : "",
       env && typeof env.HF_MING_SPACE_URL === "string" ? env.HF_MING_SPACE_URL : "",
       env && typeof env.HF_QWEN_SPACE_URL === "string" ? env.HF_QWEN_SPACE_URL : "",
+      env && typeof env.HF_VIDEO_SPACE_URL === "string" ? env.HF_VIDEO_SPACE_URL : "",
+      env && typeof env.HF_VOICE_SPACE_URL === "string" ? env.HF_VOICE_SPACE_URL : "",
     ];
     for (const extra of configuredExtras) {
       const cleanExtra = normalizeSpaceBaseUrl(extra);
@@ -13732,6 +13788,130 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
   } catch {
     return false;
   }
+}
+
+/* ---------------- Verified 40-Space ZeroGPU Registry & Runtime Host Resolver ---------------- */
+
+const HF_ZEROGPU_REGISTRY = {
+  video: [
+    { id: "ltx_2_5", rank: 1, spaceId: "Lightricks/LTX-2.5", repoUrl: "https://huggingface.co/spaces/Lightricks/LTX-2.5", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 15, defaultSteps: 11, outputs: "video/mp4" },
+    { id: "minimax_h3_turbo", rank: 2, spaceId: "MiniMaxAI/MiniMax-H3-Turbo-Lora", repoUrl: "https://huggingface.co/spaces/MiniMaxAI/MiniMax-H3-Turbo-Lora", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 10, defaultSteps: 6, outputs: "video/mp4" },
+    { id: "pi_h3", rank: 3, spaceId: "Lakonik/pi-H3", repoUrl: "https://huggingface.co/spaces/Lakonik/pi-H3", modes: ["t2v", "first_last"], syncAudio: true, maxDurationSec: 10, defaultSteps: 4, outputs: "video/mp4" },
+    { id: "ltx_2_3", rank: 4, spaceId: "Lightricks/LTX-2-3", repoUrl: "https://huggingface.co/spaces/Lightricks/LTX-2-3", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 10, defaultSteps: 8, outputs: "video/mp4" },
+    { id: "ltx_2_3_flf", rank: 5, spaceId: "linoyts/LTX-2-3-First-Last-Frame", repoUrl: "https://huggingface.co/spaces/linoyts/LTX-2-3-First-Last-Frame", modes: ["first_last", "i2v", "t2v"], syncAudio: true, maxDurationSec: 10, defaultSteps: 8, outputs: "video/mp4" },
+    { id: "kandinsky_6_pro", rank: 6, spaceId: "kandinskylab/Kandinsky-6.0-Pro-distill-5s", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-Pro-distill-5s", modes: ["t2v", "i2v"], syncAudio: true, maxDurationSec: 5, defaultSteps: 10, outputs: "video/mp4" },
+    { id: "wan_2_2_faster", rank: 7, spaceId: "zerogpu-aoti/wan2-2-fp8da-aoti-faster", repoUrl: "https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
+    { id: "wan_2_2_preview2", rank: 8, spaceId: "r3gm/wan2-2-fp8da-aoti-preview2", repoUrl: "https://huggingface.co/spaces/r3gm/wan2-2-fp8da-aoti-preview2", modes: ["i2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 6, outputs: "video/mp4" },
+    { id: "hunyuan_video_1_5", rank: 9, spaceId: "multimodalart/Hunyuan-Video-1-5", repoUrl: "https://huggingface.co/spaces/multimodalart/Hunyuan-Video-1-5", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
+    { id: "framepack_f1", rank: 10, spaceId: "linoyts/FramePack-F1", repoUrl: "https://huggingface.co/spaces/linoyts/FramePack-F1", modes: ["i2v", "t2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 20, outputs: "video/mp4" },
+    { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale"], syncAudio: false, outputs: "video/mp4" },
+  ],
+  lipsyncAvatar: [
+    { id: "live_portrait", rank: 1, spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", modes: ["driving_video_portrait"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
+    { id: "latent_sync", rank: 2, spaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/LatentSync", fallbackSpaceId: "Tech03/LatentSync-1.6", modes: ["video_lipsync"], requiredInputs: ["sourceVideo", "sourceAudio"], outputs: "video/mp4" },
+    { id: "wan_2_2_animate", rank: 3, spaceId: "alexnasa/Wan2.2-Animate-ZEROGPU", repoUrl: "https://huggingface.co/spaces/alexnasa/Wan2.2-Animate-ZEROGPU", modes: ["character_animate"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
+    { id: "omni_avatar", rank: 4, spaceId: "alexnasa/OmniAvatar", repoUrl: "https://huggingface.co/spaces/alexnasa/OmniAvatar", modes: ["audio_avatar"], requiredInputs: ["sourceImage", "sourceAudio", "prompt"], outputs: "video/mp4" },
+    { id: "echo_mimic", rank: 5, spaceId: "fffiloni/EchoMimic", repoUrl: "https://huggingface.co/spaces/fffiloni/EchoMimic", modes: ["audio_portrait"], requiredInputs: ["sourceImage", "sourceAudio"], outputs: "video/mp4" },
+  ],
+  voiceCloning: [
+    { id: "chatterbox_multilingual", rank: 1, spaceId: "ResembleAI/Chatterbox-Multilingual-TTS", repoUrl: "https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS", arabicNative: true, zeroShotClone: true, controls: ["language", "exaggeration", "cfgWeight", "temperature"], license: "MIT" },
+    { id: "higgs_audio_v3", rank: 2, spaceId: "multimodalart/higgs-audio-v3-tts", repoUrl: "https://huggingface.co/spaces/multimodalart/higgs-audio-v3-tts", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "temperature"], license: "Non-Commercial" },
+    { id: "index_tts_2_5", rank: 3, spaceId: "IndexTeam/IndexTTS-2.5-Demo", repoUrl: "https://huggingface.co/spaces/IndexTeam/IndexTTS-2.5-Demo", fallbackSpaceId: "IndexTeam/IndexTTS-2-Demo", arabicNative: true, zeroShotClone: true, controls: ["speed", "emotionMode", "emotionVectors", "emotionAudio"], license: "bilibili" },
+    { id: "qwen3_tts", rank: 4, spaceId: "Qwen/Qwen3-TTS", repoUrl: "https://huggingface.co/spaces/Qwen/Qwen3-TTS", arabicNative: false, zeroShotClone: true, voiceDesign: true, controls: ["refTranscript", "voiceStylePrompt", "language"], license: "Apache-2.0" },
+    { id: "fish_speech_1_5", rank: 5, spaceId: "fishaudio/fish-speech-1", repoUrl: "https://huggingface.co/spaces/fishaudio/fish-speech-1", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "topP", "temperature", "repetitionPenalty"], license: "CC-BY-NC-SA-4.0" },
+    { id: "f5_tts", rank: 6, spaceId: "mrfakename/E2-F5-TTS", repoUrl: "https://huggingface.co/spaces/mrfakename/E2-F5-TTS", arabicNative: false, zeroShotClone: true, controls: ["refTranscript", "removeSilence", "speed"], license: "MIT" },
+    { id: "zyphra_zonos", rank: 7, spaceId: "Steveeeeeeen/Zonos", repoUrl: "https://huggingface.co/spaces/Steveeeeeeen/Zonos", arabicNative: false, zeroShotClone: true, controls: ["emotionSliders", "speakingRate", "pitchStd", "dnsmos"], license: "Apache-2.0" },
+    { id: "cosyvoice_2", rank: 8, spaceId: "FunAudioLLM/CosyVoice2-0.5B", repoUrl: "https://huggingface.co/spaces/FunAudioLLM/CosyVoice2-0.5B", arabicNative: false, zeroShotClone: true, controls: ["mode", "instructText", "refTranscript", "speed"], license: "Apache-2.0" },
+    { id: "vibevoice_1_5b", rank: 9, spaceId: "broadfield-dev/VibeVoice-demo", repoUrl: "https://huggingface.co/spaces/broadfield-dev/VibeVoice-demo", arabicNative: false, zeroShotClone: true, multiSpeakerPodcast: true, controls: ["speakers", "cfgScale"], license: "MIT" },
+    { id: "kokoro_tts", rank: 10, spaceId: "hexgrad/Kokoro-TTS", repoUrl: "https://huggingface.co/spaces/hexgrad/Kokoro-TTS", arabicNative: false, zeroShotClone: false, presetVoicesOnly: true, controls: ["voicePreset", "speed"], license: "Apache-2.0" },
+    { id: "dia_1_6b", rank: 11, spaceId: "nari-labs/Dia-1.6B", repoUrl: "https://huggingface.co/spaces/nari-labs/Dia-1.6B", arabicNative: false, zeroShotClone: true, multiSpeakerDialogue: true, controls: ["dialogueTags", "cfgScale", "temperature"], license: "Apache-2.0" },
+  ],
+  musicAudio: [
+    { id: "ace_step_1_5", rank: 1, spaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/ACE-Step/Ace-Step-v1.5", fallbackSpaceId: "ACE-Step/ACE-Step", task: "music_generation", outputs: "audio/wav" },
+    { id: "diffrhythm", rank: 2, spaceId: "ASLP-lab/DiffRhythm", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm", task: "music_generation", outputs: "audio/wav" },
+    { id: "bs_roformer_sep", rank: 3, spaceId: "becruily/mel-band-roformer-vocal-separator", repoUrl: "https://huggingface.co/spaces/becruily/mel-band-roformer-vocal-separator", fallbackSpaceId: "abidlabs/music-separation", task: "stem_separation", outputs: "audio/wav" },
+    { id: "seed_vc", rank: 4, spaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/Plachta/Seed-VC", task: "singing_voice_conversion", outputs: "audio/wav" },
+    { id: "audio_sr", rank: 5, spaceId: "haoheliu/versatile_audio_super_resolution", repoUrl: "https://huggingface.co/spaces/haoheliu/versatile_audio_super_resolution", task: "audio_super_resolution", outputs: "audio/wav" },
+  ],
+  threeD: [
+    { id: "trellis_2", rank: 1, spaceId: "microsoft/TRELLIS.2", repoUrl: "https://huggingface.co/spaces/microsoft/TRELLIS.2", outputs: "model/gltf-binary" },
+    { id: "hunyuan3d_2_1", rank: 2, spaceId: "tencent/Hunyuan3D-2.1", repoUrl: "https://huggingface.co/spaces/tencent/Hunyuan3D-2.1", outputs: "model/gltf-binary" },
+    { id: "hunyuan3d_2", rank: 3, spaceId: "tencent/Hunyuan3D-2", repoUrl: "https://huggingface.co/spaces/tencent/Hunyuan3D-2", outputs: "model/gltf-binary" },
+    { id: "stable_fast_3d", rank: 4, spaceId: "stabilityai/stable-fast-3d", repoUrl: "https://huggingface.co/spaces/stabilityai/stable-fast-3d", outputs: "model/gltf-binary" },
+  ],
+  visionUtility: [
+    { id: "bria_rmbg_2", rank: 1, spaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/briaai/BRIA-RMBG-2.0", task: "background_removal", outputs: "image/png" },
+    { id: "birefnet_dynamic", rank: 2, spaceId: "ZhengPeng7/BiRefNet_demo", repoUrl: "https://huggingface.co/spaces/ZhengPeng7/BiRefNet_demo", task: "background_removal_hd", outputs: "image/png" },
+    { id: "seedvr2_3b", rank: 3, spaceId: "numz/SeedVR2-3B", repoUrl: "https://huggingface.co/spaces/numz/SeedVR2-3B", task: "super_resolution", outputs: "image/png" },
+    { id: "flux_controlnet_upscaler", rank: 4, spaceId: "jasperai/Flux.1-dev-Controlnet-Upscaler", repoUrl: "https://huggingface.co/spaces/jasperai/Flux.1-dev-Controlnet-Upscaler", task: "generative_upscale", outputs: "image/png" },
+    { id: "finegrain_enhancer", rank: 5, spaceId: "finegrain/finegrain-image-enhancer", repoUrl: "https://huggingface.co/spaces/finegrain/finegrain-image-enhancer", task: "detail_enhancer", outputs: "image/png" },
+    { id: "codeformer", rank: 6, spaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", task: "face_restoration", outputs: "image/png" },
+  ],
+};
+
+function buildDeterministicSpaceHostSlug(spaceId) {
+  const clean = String(spaceId || "").trim().replace(/^\/+|\/+$/g, "");
+  if (!clean) return "";
+  const slug = clean
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug ? `https://${slug}.hf.space` : "";
+}
+
+async function resolveHfSpaceRuntimeUrl(spaceId, env) {
+  const cleanSpaceId = String(spaceId || "").trim().replace(/^\/+|\/+$/g, "");
+  if (!cleanSpaceId) return "";
+  if (/^https?:\/\//i.test(cleanSpaceId)) {
+    const norm = normalizeSpaceBaseUrl(cleanSpaceId);
+    return isAllowedHfSpaceUrl(norm, env) ? norm : "";
+  }
+
+  const cacheKey = `hf_space_host:${cleanSpaceId}`;
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
+    try {
+      const cachedHost = await env.NL_CACHE.get(cacheKey);
+      if (cachedHost && isAllowedHfSpaceUrl(cachedHost, env)) {
+        return normalizeSpaceBaseUrl(cachedHost);
+      }
+    } catch {}
+  }
+
+  try {
+    const hfToken = getHfReadToken(env);
+    const metaUrl = `https://huggingface.co/api/spaces/${cleanSpaceId}`;
+    const res = await fetchWithSignalTimeout(
+      metaUrl,
+      {
+        method: "GET",
+        headers: {
+          "User-Agent": UA,
+          Accept: "application/json",
+          ...(hfToken ? { Authorization: `Bearer ${hfToken}` } : {}),
+        },
+      },
+      4500,
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const rawHost = typeof data?.host === "string" ? data.host.trim() : "";
+      if (rawHost) {
+        const candidateUrl = /^https?:\/\//i.test(rawHost) ? rawHost : `https://${rawHost}`;
+        const normalized = normalizeSpaceBaseUrl(candidateUrl);
+        if (normalized && isAllowedHfSpaceUrl(normalized, env)) {
+          if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function") {
+            try {
+              await env.NL_CACHE.put(cacheKey, normalized, { expirationTtl: 21600 });
+            } catch {}
+          }
+          return normalized;
+        }
+      }
+    }
+  } catch {}
+
+  const fallback = buildDeterministicSpaceHostSlug(cleanSpaceId);
+  return isAllowedHfSpaceUrl(fallback, env) ? fallback : "";
 }
 
 function buildHfSpaceHeaders(spaceBaseUrl, env, extraHeaders = {}) {
@@ -13981,7 +14161,7 @@ function extractGradioMediaUrls(payload, spaceBaseUrl) {
         /^https?:\/\//i.test(s) ||
         s.startsWith("/gradio_api/file=") ||
         s.startsWith("/tmp/") ||
-        /\.(?:glb|gltf|png|jpe?g|webp|svg)(?:\?|$)/i.test(s)
+        /\.(?:glb|gltf|png|jpe?g|webp|svg|mp4|webm|mov|mkv|wav|mp3|ogg|flac|m4a|aac)(?:\?|$)/i.test(s)
       ) {
         pushUrl(s);
       }
@@ -14440,6 +14620,7 @@ function getStudio3dSpaceCandidates(env) {
       "https://nordinegb-trellis-2.hf.space",
     "https://microsoft-trellis-2.hf.space",
     "https://tencent-hunyuan3d-2-1.hf.space",
+    "https://tencent-hunyuan3d-2.hf.space",
     "https://stabilityai-stable-fast-3d.hf.space",
   ];
   const out = [];
@@ -14857,6 +15038,947 @@ async function handleStudio3dGenerate(request, env) {
     502,
     0,
   );
+}
+
+/* ---------------- Stateless Async ZeroGPU Studio Engine (Video, Voice Cloning, Audio AI Lab, Image Enhance & Media Proxy) ---------------- */
+
+function detectMediaMimeAndExtFromDataUrlOrBytes(rawB64OrDataUrl, fallbackKind = "image") {
+  const raw = String(rawB64OrDataUrl || "").trim();
+  const dataMatch = raw.match(/^data:([^;]+);base64,/i);
+  const cleanB64 = raw.replace(/^data:[^;]+;base64,/i, "").trim();
+  const bytes = decodeBase64ToBytes(cleanB64);
+  if (!bytes || bytes.byteLength < 16) return null;
+
+  let mime = dataMatch ? dataMatch[1].toLowerCase() : "";
+  if (!mime) {
+    if (fallbackKind === "image") {
+      mime = detectImageMimeFromBytes(bytes);
+    } else if (fallbackKind === "video") {
+      mime = "video/mp4";
+    } else {
+      mime = "audio/wav";
+    }
+  }
+
+  let ext = "bin";
+  if (mime.includes("png")) ext = "png";
+  else if (mime.includes("webp")) ext = "webp";
+  else if (mime.includes("jpeg") || mime.includes("jpg")) ext = "jpg";
+  else if (mime.includes("mp4")) ext = "mp4";
+  else if (mime.includes("webm")) ext = "webm";
+  else if (mime.includes("quicktime") || mime.includes("mov")) ext = "mov";
+  else if (mime.includes("mpeg") || mime.includes("mp3")) ext = "mp3";
+  else if (mime.includes("ogg")) ext = "ogg";
+  else if (mime.includes("flac")) ext = "flac";
+  else if (mime.includes("m4a") || mime.includes("aac")) ext = "m4a";
+  else if (mime.includes("wav")) ext = "wav";
+  else if (fallbackKind === "image") ext = "png";
+  else if (fallbackKind === "video") ext = "mp4";
+  else ext = "wav";
+
+  return { bytes, mime, ext };
+}
+
+function buildGenericGradioArguments(parameters, values) {
+  if (!Array.isArray(parameters) || parameters.length === 0) {
+    const fallback = [];
+    if (values.primaryFileData) fallback.push(values.primaryFileData);
+    if (values.secondaryFileData) fallback.push(values.secondaryFileData);
+    if (typeof values.textPrompt === "string" && values.textPrompt) fallback.push(values.textPrompt);
+    return fallback;
+  }
+
+  let fileSlotsUsed = 0;
+  const fileQueue = [
+    values.primaryFileData,
+    values.secondaryFileData,
+    values.tertiaryFileData,
+  ].filter(Boolean);
+
+  return parameters.map((p, idx) => {
+    const pName = String(p?.parameter_name || p?.label || "").toLowerCase();
+    const pComp = String(p?.component || "").toLowerCase();
+    const pDesc = String(p?.python_type?.type || p?.type?.type || "").toLowerCase();
+    const combined = `${pName} ${pComp} ${pDesc}`;
+    const hasDefault = p && Object.prototype.hasOwnProperty.call(p, "parameter_default");
+    const defaultVal = hasDefault ? p.parameter_default : null;
+
+    if (
+      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal/.test(combined) &&
+      !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps/.test(pName)
+    ) {
+      if (
+        values.audioFileData &&
+        /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav/.test(combined)
+      ) {
+        return values.audioFileData;
+      }
+      if (
+        values.videoFileData &&
+        /video|mp4|driving/.test(combined)
+      ) {
+        return values.videoFileData;
+      }
+      if (
+        values.endImageFileData &&
+        /last|end|target_image|second/.test(combined)
+      ) {
+        return values.endImageFileData;
+      }
+      if (
+        values.imageFileData &&
+        /image|img|frame|first|portrait|face|source/.test(combined)
+      ) {
+        return values.imageFileData;
+      }
+      if (fileSlotsUsed < fileQueue.length) {
+        const nextFile = fileQueue[fileSlotsUsed];
+        fileSlotsUsed += 1;
+        return nextFile;
+      }
+    }
+
+    if (
+      typeof values.refTranscript === "string" &&
+      /ref_text|reference_text|prompt_text|transcript/.test(combined)
+    ) {
+      return values.refTranscript;
+    }
+    if (
+      typeof values.negativePrompt === "string" &&
+      /negative/.test(combined)
+    ) {
+      return values.negativePrompt;
+    }
+    if (
+      typeof values.lyrics === "string" &&
+      /lyric/.test(combined)
+    ) {
+      return values.lyrics;
+    }
+    if (
+      typeof values.voiceStylePrompt === "string" &&
+      values.voiceStylePrompt &&
+      /instruct|style|emotion_prompt|voice_design|description/.test(combined)
+    ) {
+      return values.voiceStylePrompt;
+    }
+    if (
+      typeof values.textPrompt === "string" &&
+      (/prompt|text|script|input_text|gen_text|sentence|caption|tags/.test(combined) ||
+        (idx === 0 && (pComp === "textbox" || typeof defaultVal === "string")))
+    ) {
+      return values.textPrompt;
+    }
+
+    if (typeof values.language === "string" && values.language && /lang/.test(combined)) {
+      return values.language;
+    }
+
+    if (typeof values.seed === "number" && /seed/.test(combined)) {
+      return values.seed;
+    }
+    if (typeof values.randomizeSeed === "boolean" && /random.*seed/.test(combined)) {
+      return values.randomizeSeed;
+    }
+    if (typeof values.steps === "number" && /step/.test(combined)) {
+      return values.steps;
+    }
+    if (typeof values.guidance === "number" && /guidance|cfg/.test(combined)) {
+      return values.guidance;
+    }
+    if (typeof values.durationSec === "number" && /duration|length|seconds|sec/.test(combined)) {
+      return values.durationSec;
+    }
+    if (typeof values.fps === "number" && /fps|frame_rate/.test(combined)) {
+      return values.fps;
+    }
+    if (typeof values.width === "number" && /\bwidth\b/.test(combined)) {
+      return values.width;
+    }
+    if (typeof values.height === "number" && /\bheight\b/.test(combined)) {
+      return values.height;
+    }
+    if (typeof values.speed === "number" && /speed|rate|tempo/.test(combined)) {
+      return values.speed;
+    }
+    if (typeof values.temperature === "number" && /temp/.test(combined)) {
+      return values.temperature;
+    }
+    if (typeof values.exaggeration === "number" && /exaggeration|express/.test(combined)) {
+      return values.exaggeration;
+    }
+    if (typeof values.topP === "number" && /top_p/.test(combined)) {
+      return values.topP;
+    }
+    if (typeof values.upscaleFactor === "number" && /upscale|scale_factor|res/.test(combined) && typeof defaultVal === "number") {
+      return values.upscaleFactor;
+    }
+    if (typeof values.fidelityWeight === "number" && /fidelity|codeformer_fidelity|weight/.test(combined) && typeof defaultVal === "number") {
+      return values.fidelityWeight;
+    }
+    if (typeof values.removeSilence === "boolean" && /silence/.test(combined)) {
+      return values.removeSilence;
+    }
+
+    return defaultVal;
+  });
+}
+
+function buildProxiedZeroGpuMediaUrl(rawFileUrl, requestUrl, spaceBaseUrl) {
+  if (!rawFileUrl) return "";
+  try {
+    const reqOrigin = new URL(requestUrl).origin;
+    const u = new URL(`${reqOrigin}/studio/zerogpu/proxy-media`);
+    u.searchParams.set("url", rawFileUrl);
+    if (spaceBaseUrl) u.searchParams.set("space", spaceBaseUrl);
+    return u.toString();
+  } catch {
+    return rawFileUrl;
+  }
+}
+
+async function startGenericZeroGpuGradioJob({
+  candidateSpaces,
+  preferredApiNames,
+  uploads,
+  schemaValues,
+  domain,
+  modelId,
+  env,
+}) {
+  const hfToken = getHfReadToken(env);
+  const errors = [];
+
+  for (const candidate of candidateSpaces) {
+    const spaceId = candidate.spaceId || "";
+    const spaceBaseUrl = candidate.spaceUrl
+      ? normalizeSpaceBaseUrl(candidate.spaceUrl)
+      : await resolveHfSpaceRuntimeUrl(spaceId, env);
+
+    if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+      continue;
+    }
+
+    try {
+      const discovery = await discoverGradioSpaceEndpoint(
+        spaceBaseUrl,
+        env,
+        preferredApiNames,
+      );
+
+      const resolvedUploads = {};
+      if (uploads && typeof uploads === "object") {
+        for (const [slotKey, item] of Object.entries(uploads)) {
+          if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
+          resolvedUploads[slotKey] = await uploadBlobToGradioSpace(
+            spaceBaseUrl,
+            item.bytes,
+            item.fileName || `${slotKey}.${item.ext || "bin"}`,
+            item.mime || "application/octet-stream",
+            hfToken,
+          );
+        }
+      }
+
+      const mergedValues = {
+        ...schemaValues,
+        ...resolvedUploads,
+        primaryFileData:
+          resolvedUploads.imageFileData ||
+          resolvedUploads.videoFileData ||
+          resolvedUploads.audioFileData ||
+          null,
+        secondaryFileData:
+          resolvedUploads.endImageFileData ||
+          resolvedUploads.videoFileData ||
+          resolvedUploads.audioFileData ||
+          null,
+      };
+
+      const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
+      const { eventId } = await submitGradioCall(
+        spaceBaseUrl,
+        discovery.apiName,
+        dataArray,
+        hfToken,
+      );
+
+      const seed =
+        typeof schemaValues?.seed === "number" && schemaValues.seed > 0
+          ? Math.floor(schemaValues.seed)
+          : Math.floor(Math.random() * 2147483647);
+
+      const jobToken = await signStudio3dJobToken(
+        {
+          domain,
+          modelId: candidate.id || modelId,
+          spaceId: spaceId || spaceBaseUrl,
+          spaceBaseUrl,
+          apiName: discovery.apiName,
+          eventId,
+          seed,
+          exp: Date.now() + 20 * 60 * 1000,
+        },
+        env,
+      );
+
+      return {
+        ok: true,
+        jobToken,
+        modelId: candidate.id || modelId,
+        spaceId: spaceId || spaceBaseUrl,
+        spaceBaseUrl,
+        apiName: discovery.apiName,
+        eventId,
+        seed,
+      };
+    } catch (err) {
+      errors.push(`${spaceId || spaceBaseUrl}: ${err?.message || "failed"}`);
+    }
+  }
+
+  return {
+    ok: false,
+    status: 502,
+    error: `${domain}_start_failed`,
+    detail: errors.join(" | ").slice(0, 500) || "All candidate spaces are currently busy.",
+  };
+}
+
+async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) {
+  const url = new URL(request.url);
+  let jobToken = (url.searchParams.get("jobToken") || "").trim();
+  if (!jobToken && request.method === "POST") {
+    try {
+      const body = await request.json();
+      jobToken = String(body?.jobToken || "").trim();
+    } catch {}
+  }
+
+  if (!jobToken) {
+    return jsonResponse({ error: "missing_job_token" }, 400, 0);
+  }
+
+  const jobPayload = await verifyStudio3dJobToken(jobToken, env);
+  if (!jobPayload) {
+    return jsonResponse(
+      {
+        error: "invalid_or_expired_job_token",
+        message: "انتهت صلاحية الجلسة، يرجى إعادة المحاولة.",
+      },
+      400,
+      0,
+    );
+  }
+
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const hfToken = getHfReadToken(env);
+  const startedAt = Date.now();
+  const pollRes = await pollGradioCallOnce(
+    jobPayload.spaceBaseUrl,
+    jobPayload.apiName,
+    jobPayload.eventId,
+    hfToken,
+    13500,
+  );
+  const latencyMs = Date.now() - startedAt;
+
+  if (pollRes.status === "pending") {
+    return jsonResponse(
+      {
+        ok: true,
+        status: "pending",
+        stage: `processing_${domain}`,
+        seed: jobPayload.seed || 0,
+        modelId: jobPayload.modelId || "",
+        ...(isAdminReq
+          ? {
+              adminDiagnostics: {
+                spaceId: jobPayload.spaceId,
+                spaceBaseUrl: jobPayload.spaceBaseUrl,
+                apiName: jobPayload.apiName,
+                eventId: jobPayload.eventId,
+                latencyMs,
+              },
+            }
+          : {}),
+      },
+      202,
+      0,
+    );
+  }
+
+  if (pollRes.status === "complete") {
+    const mediaUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+    const matchedUrl =
+      (expectedExtRegex && mediaUrls.find((u) => expectedExtRegex.test(u))) ||
+      mediaUrls[0] ||
+      pollRes.fileUrl ||
+      "";
+
+    if (!matchedUrl) {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "failed",
+          error: "empty_media_output",
+          message: "تعذّر استخراج الملف الناتج حالياً، يرجى تجربة نموذج آخر.",
+        },
+        502,
+        0,
+      );
+    }
+
+    const proxiedMediaUrl = buildProxiedZeroGpuMediaUrl(
+      matchedUrl,
+      request.url,
+      jobPayload.spaceBaseUrl,
+    );
+    const secondaryUrls = mediaUrls.map((u) =>
+      buildProxiedZeroGpuMediaUrl(u, request.url, jobPayload.spaceBaseUrl),
+    );
+
+    return jsonResponse(
+      {
+        ok: true,
+        status: "complete",
+        mediaUrl: proxiedMediaUrl,
+        mediaUrls: secondaryUrls,
+        seed: jobPayload.seed || 0,
+        modelId: jobPayload.modelId || "",
+        ...(isAdminReq
+          ? {
+              adminDiagnostics: {
+                spaceId: jobPayload.spaceId,
+                spaceBaseUrl: jobPayload.spaceBaseUrl,
+                apiName: jobPayload.apiName,
+                eventId: jobPayload.eventId,
+                rawMediaUrl: matchedUrl,
+                latencyMs,
+              },
+            }
+          : {}),
+      },
+      200,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: false,
+      status: "failed",
+      error: `${domain}_generation_failed`,
+      message: "النموذج مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار نموذج بديل.",
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: jobPayload.spaceId,
+              spaceBaseUrl: jobPayload.spaceBaseUrl,
+              apiName: jobPayload.apiName,
+              detail: sanitizeErrorSnippet(pollRes.detail || "Unknown error"),
+              latencyMs,
+            },
+          }
+        : {}),
+    },
+    502,
+    0,
+  );
+}
+
+async function handleStudioVideoStart(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const mode = String(body?.mode || "t2v").trim().toLowerCase();
+  const requestedModelId = String(body?.modelId || "ltx_2_5").trim();
+  const prompt = String(body?.prompt || "").trim().slice(0, 2000);
+  const negativePrompt = String(body?.negativePrompt || "").trim().slice(0, 600);
+
+  const allVideoModels = [
+    ...HF_ZEROGPU_REGISTRY.video,
+    ...HF_ZEROGPU_REGISTRY.lipsyncAvatar,
+  ];
+  const primarySpec =
+    allVideoModels.find((m) => m.id === requestedModelId) ||
+    HF_ZEROGPU_REGISTRY.video[0];
+
+  const candidateSpaces = [];
+  if (env?.HF_VIDEO_SPACE_URL && typeof env.HF_VIDEO_SPACE_URL === "string" && env.HF_VIDEO_SPACE_URL.trim()) {
+    candidateSpaces.push({
+      id: primarySpec.id,
+      spaceId: primarySpec.spaceId,
+      spaceUrl: env.HF_VIDEO_SPACE_URL.trim(),
+    });
+  }
+  candidateSpaces.push(primarySpec);
+  if (primarySpec.fallbackSpaceId) {
+    candidateSpaces.push({
+      id: primarySpec.id,
+      spaceId: primarySpec.fallbackSpaceId,
+    });
+  }
+  for (const fallback of allVideoModels) {
+    if (
+      fallback.id !== primarySpec.id &&
+      Array.isArray(fallback.modes) &&
+      fallback.modes.includes(mode) &&
+      candidateSpaces.length < 4
+    ) {
+      candidateSpaces.push(fallback);
+    }
+  }
+
+  const uploads = {};
+  if (body?.startImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.startImageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, fileName: `start.${parsed.ext}` };
+  }
+  if (body?.endImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.endImageBase64, "image");
+    if (parsed) uploads.endImageFileData = { ...parsed, fileName: `end.${parsed.ext}` };
+  }
+  if (body?.sourceVideoBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.sourceVideoBase64, "video");
+    if (parsed) uploads.videoFileData = { ...parsed, fileName: `video.${parsed.ext}` };
+  }
+  if (body?.drivingAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.drivingAudioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, fileName: `audio.${parsed.ext}` };
+  }
+
+  const preferredApiNames =
+    mode === "lipsync" || mode === "driving_video_portrait" || mode === "video_lipsync"
+      ? ["/execute", "/inference", "/process", "/generate", "/predict", "/run"]
+      : mode === "video_upscale"
+        ? ["/upscale", "/enhance", "/process", "/generate", "/predict", "/run"]
+        : ["/generate", "/t2v", "/i2v", "/infer", "/predict", "/run"];
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames,
+    uploads,
+    schemaValues: {
+      textPrompt: prompt || "Cinematic high-definition motion scene, smooth natural camera movement",
+      negativePrompt,
+      durationSec: Math.max(2, Math.min(15, Number(body?.durationSec) || 5)),
+      steps: Math.max(4, Math.min(30, Number(body?.steps) || primarySpec.defaultSteps || 8)),
+      guidance: Number(body?.guidance) || 3.5,
+      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
+      randomizeSeed: !(Number(body?.seed) > 0),
+    },
+    domain: "video",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "جميع مسارات توليد الفيديو مشغولة حالياً، يرجى المحاولة بعد لحظات.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_video",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioVideoPoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "video",
+    /\.(?:mp4|webm|mov|mkv)(?:\?|$)/i,
+  );
+}
+
+async function handleStudioVoiceCloneStart(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const text = String(body?.text || "").trim().slice(0, 4000);
+  if (!text) {
+    return jsonResponse({ error: "missing_text", message: "يرجى إدخال النص المطلوب نطقه." }, 400, 0);
+  }
+
+  const requestedModelId = String(body?.modelId || "chatterbox_multilingual").trim();
+  const primarySpec =
+    HF_ZEROGPU_REGISTRY.voiceCloning.find((m) => m.id === requestedModelId) ||
+    HF_ZEROGPU_REGISTRY.voiceCloning[0];
+
+  const candidateSpaces = [];
+  if (env?.HF_VOICE_SPACE_URL && typeof env.HF_VOICE_SPACE_URL === "string" && env.HF_VOICE_SPACE_URL.trim()) {
+    candidateSpaces.push({
+      id: primarySpec.id,
+      spaceId: primarySpec.spaceId,
+      spaceUrl: env.HF_VOICE_SPACE_URL.trim(),
+    });
+  }
+  candidateSpaces.push(primarySpec);
+  if (primarySpec.fallbackSpaceId) {
+    candidateSpaces.push({
+      id: primarySpec.id,
+      spaceId: primarySpec.fallbackSpaceId,
+    });
+  }
+  for (const fb of HF_ZEROGPU_REGISTRY.voiceCloning) {
+    if (fb.id !== primarySpec.id && candidateSpaces.length < 4) {
+      candidateSpaces.push(fb);
+    }
+  }
+
+  const uploads = {};
+  if (body?.refAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.refAudioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, fileName: `reference.${parsed.ext}` };
+  }
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames: [
+      "/generate_tts_audio",
+      "/tts",
+      "/generate",
+      "/synthesize",
+      "/infer",
+      "/predict",
+      "/run",
+    ],
+    uploads,
+    schemaValues: {
+      textPrompt: text,
+      refTranscript: String(body?.refTranscript || "").trim().slice(0, 1200),
+      voiceStylePrompt: String(body?.voiceStylePrompt || "").trim().slice(0, 600),
+      language: String(body?.language || "ar").trim(),
+      exaggeration: Number.isFinite(Number(body?.exaggeration)) ? Number(body.exaggeration) : 0.5,
+      guidance: Number.isFinite(Number(body?.cfgWeight)) ? Number(body.cfgWeight) : 0.5,
+      temperature: Number.isFinite(Number(body?.temperature)) ? Number(body.temperature) : 0.75,
+      speed: Number.isFinite(Number(body?.speed)) ? Number(body.speed) : 1.0,
+      removeSilence: Boolean(body?.removeSilence),
+      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
+    },
+    domain: "voice_clone",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "محرك استنساخ الصوت مشغول حالياً، يرجى المحاولة مرة أخرى بعد قليل.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_voice_clone",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioVoiceClonePoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "voice_clone",
+    /\.(?:wav|mp3|ogg|flac|m4a|aac)(?:\?|$)/i,
+  );
+}
+
+async function handleStudioAudioAiStart(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const requestedModelId = String(body?.modelId || "bs_roformer_sep").trim();
+  const primarySpec =
+    HF_ZEROGPU_REGISTRY.musicAudio.find((m) => m.id === requestedModelId) ||
+    HF_ZEROGPU_REGISTRY.musicAudio[0];
+
+  const candidateSpaces = [primarySpec];
+  if (primarySpec.fallbackSpaceId) {
+    candidateSpaces.push({
+      id: primarySpec.id,
+      spaceId: primarySpec.fallbackSpaceId,
+    });
+  }
+
+  const uploads = {};
+  if (body?.audioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.audioBase64, "audio");
+    if (parsed) uploads.audioFileData = { ...parsed, fileName: `source.${parsed.ext}` };
+  }
+  if (body?.targetVoiceBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.targetVoiceBase64, "audio");
+    if (parsed) uploads.secondaryFileData = { ...parsed, fileName: `target.${parsed.ext}` };
+  }
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames: [
+      "/separate",
+      "/convert",
+      "/enhance",
+      "/generate",
+      "/infer",
+      "/predict",
+      "/run",
+    ],
+    uploads,
+    schemaValues: {
+      textPrompt: String(body?.prompt || "").trim().slice(0, 1200),
+      lyrics: String(body?.lyrics || "").trim().slice(0, 3000),
+      durationSec: Math.max(5, Math.min(180, Number(body?.durationSec) || 30)),
+      steps: Math.max(10, Math.min(60, Number(body?.steps) || 27)),
+      guidance: Number(body?.guidance) || 4.0,
+      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : Math.floor(Math.random() * 2147483647),
+    },
+    domain: "audio_ai",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "مختبر الصوت الذكي مشغول حالياً، يرجى المحاولة بعد قليل.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_audio_ai",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioAudioAiPoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "audio_ai",
+    /\.(?:wav|mp3|ogg|flac|m4a|aac)(?:\?|$)/i,
+  );
+}
+
+async function handleStudioImageEnhanceStart(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const requestedModelId = String(body?.modelId || "seedvr2_3b").trim();
+  const enhanceModels = HF_ZEROGPU_REGISTRY.visionUtility.filter(
+    (m) => m.id !== "bria_rmbg_2" && m.id !== "birefnet_dynamic",
+  );
+  const primarySpec =
+    enhanceModels.find((m) => m.id === requestedModelId) ||
+    enhanceModels[0];
+
+  const candidateSpaces = [primarySpec, ...enhanceModels.filter((m) => m.id !== primarySpec.id)];
+
+  const uploads = {};
+  if (body?.imageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(body.imageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, fileName: `input.${parsed.ext}` };
+  }
+  if (!uploads.imageFileData) {
+    return jsonResponse({ error: "missing_image", message: "يرجى اختيار صورة أولاً." }, 400, 0);
+  }
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames: [
+      "/process",
+      "/enhance",
+      "/upscale",
+      "/inference",
+      "/infer",
+      "/predict",
+      "/run",
+    ],
+    uploads,
+    schemaValues: {
+      textPrompt: String(body?.prompt || "masterpiece, ultra-detailed, high resolution, sharp focus").trim().slice(0, 600),
+      upscaleFactor: Math.max(1, Math.min(4, Number(body?.upscaleFactor) || 2)),
+      fidelityWeight: Math.max(0, Math.min(1, Number(body?.fidelityWeight) || 0.7)),
+      seed: Number(body?.seed) > 0 ? Math.floor(Number(body.seed)) : 42,
+    },
+    domain: "image_enhance",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "محرك تحسين الدقة وترميم الملامح مشغول حالياً، يرجى المحاولة مرة أخرى.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_image_enhance",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioImageEnhancePoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "image_enhance",
+    /\.(?:png|jpe?g|webp)(?:\?|$)/i,
+  );
+}
+
+async function handleStudioZeroGpuProxyMedia(request, env) {
+  const url = new URL(request.url);
+  const targetUrl = (url.searchParams.get("url") || "").trim();
+  const spaceBaseUrl = (url.searchParams.get("space") || "").trim();
+
+  if (!targetUrl || !isAllowedHfSpaceUrl(targetUrl, env)) {
+    return jsonResponse({ error: "invalid_media_url" }, 400, 0);
+  }
+
+  const hfToken = getHfReadToken(env);
+  try {
+    const upstream = await fetchWithSignalTimeout(
+      targetUrl,
+      {
+        method: "GET",
+        headers: {
+          "User-Agent": UA,
+          ...buildHfTokenHeaderIfSafe(targetUrl, hfToken, spaceBaseUrl || targetUrl),
+        },
+      },
+      25000,
+    );
+    if (!upstream.ok) {
+      return jsonResponse({ error: "media_fetch_failed", status: upstream.status }, 502, 0);
+    }
+    const contentType = upstream.headers.get("Content-Type") || "application/octet-stream";
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": contentType,
+        "Cache-Control": "private, max-age=3600",
+      },
+    });
+  } catch {
+    return jsonResponse({ error: "media_proxy_timeout" }, 504, 0);
+  }
 }
 
 /* ---------------- Stateless Unified Multi-Provider Image Studio Proxy (POST /studio/image) ---------------- */
@@ -24140,6 +25262,78 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
 
 /* ---------------- Pre-Staged Cloud Background Removal (POST /studio/bg-re/cloud) ---------------- */
 
+async function runZeroGpuBgRemovalSpace(spaceId, binaryBytes, mimeType, env) {
+  const spaceBaseUrl = await resolveHfSpaceRuntimeUrl(spaceId, env);
+  if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+    throw new Error(`Unresolved Space URL for ${spaceId}`);
+  }
+  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
+  const discovery = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, [
+    "/image",
+    "/process",
+    "/predict",
+    "/remove_background",
+    "/infer",
+    "/run",
+  ]);
+  const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const imageFileData = await uploadBlobToGradioSpace(
+    spaceBaseUrl,
+    binaryBytes,
+    `cutout_input.${ext}`,
+    mimeType || "image/png",
+    hfToken,
+  );
+  const dataArray = buildGenericGradioArguments(discovery.parameters, {
+    imageFileData,
+    primaryFileData: imageFileData,
+  });
+  const { eventId } = await submitGradioCall(
+    spaceBaseUrl,
+    discovery.apiName,
+    dataArray,
+    hfToken,
+  );
+  const pollRes = await pollGradioCallOnce(
+    spaceBaseUrl,
+    discovery.apiName,
+    eventId,
+    hfToken,
+    22000,
+  );
+  if (pollRes.status !== "complete") {
+    throw new Error(pollRes.detail || "ZeroGPU background removal timed out");
+  }
+  const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+  const pngUrl =
+    candidateUrls.find((u) => /\.(?:png|webp)(?:\?|$)/i.test(u)) ||
+    candidateUrls[0] ||
+    pollRes.fileUrl ||
+    "";
+  if (!pngUrl || !isAllowedHfSpaceUrl(pngUrl, env)) {
+    throw new Error("ZeroGPU background removal returned no image URL");
+  }
+  const dlRes = await fetchWithSignalTimeout(
+    pngUrl,
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": UA,
+        ...buildHfTokenHeaderIfSafe(pngUrl, hfToken, spaceBaseUrl),
+      },
+    },
+    12000,
+  );
+  if (!dlRes.ok) {
+    throw new Error(`ZeroGPU PNG download HTTP ${dlRes.status}`);
+  }
+  const outBytes = new Uint8Array(await dlRes.arrayBuffer());
+  if (outBytes.byteLength < 128) {
+    throw new Error("ZeroGPU PNG output too small");
+  }
+  return outBytes;
+}
+
 async function handleStudioBgReCloud(request, env, _ctx) {
   const url = new URL(request.url);
   const workerOrigin = url.origin;
@@ -24149,11 +25343,13 @@ async function handleStudioBgReCloud(request, env, _ctx) {
   let imageBytes = null;
   let imageMime = "image/png";
   let preStagedVaultPath = "";
+  let requestedEngine = "cloud_ultra";
 
   try {
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData();
       preStagedVaultPath = String(form.get("preStagedVaultPath") || "").trim();
+      requestedEngine = String(form.get("engine") || "cloud_ultra").trim().toLowerCase();
       const filePart = form.get("file") || form.get("image");
       if (filePart && typeof filePart === "object" && typeof filePart.arrayBuffer === "function") {
         imageBytes = new Uint8Array(await filePart.arrayBuffer());
@@ -24162,6 +25358,7 @@ async function handleStudioBgReCloud(request, env, _ctx) {
     } else {
       const body = await request.json();
       preStagedVaultPath = String(body?.preStagedVaultPath || "").trim();
+      requestedEngine = String(body?.engine || "cloud_ultra").trim().toLowerCase();
       if (typeof body?.imageBase64 === "string" && body.imageBase64.length > 64) {
         imageBytes = decodeBase64ToBytes(body.imageBase64.replace(/^data:[^;]+;base64,/, ""));
       }
@@ -24206,6 +25403,32 @@ async function handleStudioBgReCloud(request, env, _ctx) {
 
   if (!imageBytes || imageBytes.byteLength < 64) {
     return jsonResponse({ ok: false, error: "missing_image" }, 400, 0);
+  }
+
+  // Optional ZeroGPU BRIA RMBG 2.0 or BiRefNet Dynamic HD pass with automatic fallback
+  if (requestedEngine === "bria_rmbg_2" || requestedEngine === "birefnet_dynamic") {
+    const spaceOrder =
+      requestedEngine === "birefnet_dynamic"
+        ? ["ZhengPeng7/BiRefNet_demo", "briaai/BRIA-RMBG-2.0"]
+        : ["briaai/BRIA-RMBG-2.0", "ZhengPeng7/BiRefNet_demo"];
+
+    for (const spaceId of spaceOrder) {
+      try {
+        const outBytes = await runZeroGpuBgRemovalSpace(spaceId, imageBytes, imageMime, env);
+        return new Response(outBytes, {
+          status: 200,
+          headers: {
+            ...CORS,
+            "Content-Type": "image/png",
+            "Content-Length": String(outBytes.byteLength),
+            "Cache-Control": "no-store",
+            "X-BG-Engine": requestedEngine,
+          },
+        });
+      } catch {
+        // Fall through to next Space or RMBG-1.4 fallback
+      }
+    }
   }
 
   // Run cloud neural matting via Hugging Face Inference API (RMBG-1.4) when HF token exists

@@ -287,6 +287,13 @@ export async function synthesizeStudioTts(params: {
         ? voice.trim()
         : 'Charon';
 
+  const NEURAL_PRESET_VOICES = new Set([
+    'kokoro_tts',
+    'qwen3_tts',
+    'dia_1_6b',
+    'vibevoice_1_5b',
+  ]);
+
   const wavPieces: Blob[] = [];
   let lastModel: string | null = null;
 
@@ -304,18 +311,67 @@ export async function synthesizeStudioTts(params: {
           : `جاري توليد المقطع ${i + 1} من ${chunks.length} ودمجه تلقائياً...`,
     });
 
-    const res = await postStudioTtsChunk(
-      {
-        mode: 'single',
-        model,
-        voice: effectiveVoice,
-        style: trimmedStyle,
-        text: chunks[i],
-      },
-      signal,
-    );
-    wavPieces.push(res.blob);
-    lastModel = res.model || lastModel;
+    let chunkHandledByNeuralSpace = false;
+    if (NEURAL_PRESET_VOICES.has(effectiveVoice)) {
+      try {
+        const startRes = await fetch(`${WORKER_STUDIO_BASE}/studio/voice-clone/start`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            modelId: effectiveVoice,
+            text: chunks[i],
+            instructPrompt: trimmedStyle,
+            language: 'ar',
+          }),
+          signal,
+        });
+        const startData = await startRes.json().catch(() => null);
+        if (startRes.ok && startData?.ok && startData?.jobToken) {
+          const jobToken = String(startData.jobToken);
+          const startedAt = Date.now();
+          while (Date.now() - startedAt < 45_000) {
+            if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+            await new Promise((r) => setTimeout(r, 2000));
+            const pollRes = await fetch(
+              `${WORKER_STUDIO_BASE}/studio/voice-clone/poll?jobToken=${encodeURIComponent(jobToken)}`,
+              { signal },
+            );
+            const pollData = await pollRes.json().catch(() => null);
+            if (pollData?.status === 'completed' && pollData?.audioUrl) {
+              const audioRes = await fetch(String(pollData.audioUrl), { signal });
+              if (audioRes.ok) {
+                const audioBlob = await audioRes.blob();
+                if (audioBlob.size > 100) {
+                  wavPieces.push(audioBlob);
+                  lastModel = effectiveVoice;
+                  chunkHandledByNeuralSpace = true;
+                }
+              }
+              break;
+            }
+            if (pollData?.status === 'failed') break;
+          }
+        }
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') throw e;
+        // Fall through seamlessly to standard studio TTS
+      }
+    }
+
+    if (!chunkHandledByNeuralSpace) {
+      const res = await postStudioTtsChunk(
+        {
+          mode: 'single',
+          model,
+          voice: NEURAL_PRESET_VOICES.has(effectiveVoice) ? 'Charon' : effectiveVoice,
+          style: trimmedStyle,
+          text: chunks[i],
+        },
+        signal,
+      );
+      wavPieces.push(res.blob);
+      lastModel = res.model || lastModel;
+    }
   }
 
   const finalWav = wavPieces.length > 1 ? await stitchWavBlobs(wavPieces) : wavPieces[0];

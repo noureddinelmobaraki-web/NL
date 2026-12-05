@@ -182,6 +182,12 @@ export default function LauncherPage() {
         case 'openAccounts':
           app.openAccounts();
           break;
+        case 'openAiVideo':
+          app.openAiVideo();
+          break;
+        case 'openVoiceCloning':
+          app.openVoiceCloning();
+          break;
       }
 
       app.setTheme('midnight');

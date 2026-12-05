@@ -231,6 +231,17 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'call',
     aliases: ['call', 'voice', 'المكالمة', 'مكالمة'],
   },
+  {
+    canonicalId: 'ai_video',
+    page: 'aiVideo',
+    allowedTabs: ['t2v', 'i2v', 'first_last', 'lipsync', 'upscale'],
+    aliases: ['ai_video', 'aivideo', 'ai-video', 'video_gen', 'video_studio', 'توليد_الفيديو', 'فيديو_الذكاء', 'تحريك_الصور'],
+  },
+  {
+    canonicalId: 'voice_cloning',
+    page: 'voiceCloning',
+    aliases: ['voice_cloning', 'voicecloning', 'voice-cloning', 'clone_voice', 'استنساخ_الصوت', 'بصمة_الصوت', 'استوديو_الصوت_الذكي'],
+  },
 ];
 
 const TAB_ALIASES: Record<string, Record<string, string>> = {
@@ -312,6 +323,18 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     adjust: 'adjust',
     export: 'export',
   },
+  aiVideo: {
+    t2v: 't2v',
+    'نص إلى فيديو': 't2v',
+    i2v: 'i2v',
+    'صورة إلى فيديو': 'i2v',
+    first_last: 'first_last',
+    'إطار البداية والنهاية': 'first_last',
+    lipsync: 'lipsync',
+    'تحريك الوجوه': 'lipsync',
+    upscale: 'upscale',
+    'تحسين الفيديو': 'upscale',
+  },
 };
 
 function normalizeToken(raw: string): string {
@@ -379,6 +402,8 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'call.toggle-camera',
   'call.end',
   'call.minimize',
+  'ai-video.generate',
+  'voice-cloning.generate',
 ]);
 
 export function isAllowedClickControlId(id: string | undefined): boolean {

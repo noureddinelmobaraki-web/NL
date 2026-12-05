@@ -372,7 +372,9 @@ export function BgRePage({ onClose }: BgRePageProps) {
         }
 
         const preStagedVaultPath =
-          selectedEngine === 'cloud_ultra'
+          selectedEngine === 'cloud_ultra' ||
+          selectedEngine === 'bria_rmbg_2' ||
+          selectedEngine === 'birefnet_dynamic'
             ? await getPreStagedVaultPath(file)
             : undefined;
 
@@ -797,7 +799,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                 <span>{t.engineLabel}</span>
               </span>
 
-              {(['smart_local', 'studio_local', 'cloud_ultra'] as BgEngineId[]).map(
+              {(['smart_local', 'studio_local', 'cloud_ultra', 'bria_rmbg_2', 'birefnet_dynamic'] as BgEngineId[]).map(
                 (engId) => {
                   const info = t.engines[engId];
                   const isSelected = engine === engId;

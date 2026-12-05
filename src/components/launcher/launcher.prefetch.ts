@@ -92,5 +92,11 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openCall':
       void import('../../features/call/CallPage').catch(() => undefined);
       break;
+    case 'openAiVideo':
+      void import('../../features/aiVideo/AiVideoPage').catch(() => undefined);
+      break;
+    case 'openVoiceCloning':
+      void import('../../features/voiceCloning/VoiceCloningPage').catch(() => undefined);
+      break;
   }
 }

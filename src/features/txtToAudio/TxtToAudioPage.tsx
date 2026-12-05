@@ -84,7 +84,10 @@ export interface TxtToAudioPageProps {
 }
 
 export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
-  const { openSub } = useAppContext();
+  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+    openVoiceCloning?: () => void;
+  };
+  const { openSub } = appCtx;
   const auth = useAuthOptional();
   const canAdmin = isAdmin(auth?.user?.email);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -619,6 +622,29 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
       </header>
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 flex flex-col gap-6">
+        {/* Callout Banner to Crimson Voice Cloning Studio */}
+        <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-rose-500/35 bg-gradient-to-l from-rose-950/55 via-rose-900/25 to-black/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm text-rose-100 font-semibold">
+            <Sparkles className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>
+              هل تريد استنساخ صوتك أو صوت أي شخصية من عينة قصيرة (3–15 ثانية)؟
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof appCtx.openVoiceCloning === 'function') {
+                appCtx.openVoiceCloning();
+              } else {
+                syncCleanUrl({ page: 'voiceCloning' });
+              }
+            }}
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition-colors cursor-pointer shrink-0 shadow-sm"
+          >
+            <span>انتقل إلى استوديو استنساخ الصوت الجديد →</span>
+          </button>
+        </div>
+
         {noticeMessage && (
           <div className="nl-studio-glass-panel rounded-xl px-4 py-3 text-xs text-white flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />

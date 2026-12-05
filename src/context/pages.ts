@@ -158,6 +158,20 @@ export const CallPage = lazyWithRetry(
     })),
   'CallPage',
 );
+export const AiVideoPage = lazyWithRetry(
+  () =>
+    import('../features/aiVideo/AiVideoPage').then((m) => ({
+      default: m.AiVideoPage || m.default,
+    })),
+  'AiVideoPage',
+);
+export const VoiceCloningPage = lazyWithRetry(
+  () =>
+    import('../features/voiceCloning/VoiceCloningPage').then((m) => ({
+      default: m.VoiceCloningPage || m.default,
+    })),
+  'VoiceCloningPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -375,5 +389,21 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500] bg-white',
     component: CallPage,
+  },
+  aiVideo: {
+    id: 'aiVideo',
+    key: 'ai-video-screen',
+    sectionName: 'aiVideo',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AiVideoPage,
+  },
+  voiceCloning: {
+    id: 'voiceCloning',
+    key: 'voice-cloning-screen',
+    sectionName: 'voiceCloning',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: VoiceCloningPage,
   },
 };

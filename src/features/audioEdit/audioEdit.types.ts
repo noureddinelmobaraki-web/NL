@@ -5,7 +5,7 @@
  * NL Audio Edit Studio (`/NL/audio-edit`) — Core Type Definitions & Studio Presets.
  */
 
-export type AudioEditMode = 'trim' | 'speed' | 'pitch' | 'fx' | 'export';
+export type AudioEditMode = 'trim' | 'speed' | 'pitch' | 'fx' | 'aiLab' | 'export';
 
 export type FadeCurveType = 'linear' | 'exponential' | 'scurve';
 
@@ -492,6 +492,7 @@ export function isModeModified(params: AudioEditParams, mode: AudioEditMode): bo
         Math.abs(params.masterGainDb) > 0.1
       );
     }
+    case 'aiLab':
     case 'export':
       return false;
   }

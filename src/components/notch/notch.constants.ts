@@ -26,6 +26,8 @@ import {
   LayoutTemplate,
   ArrowLeftRight,
   Phone,
+  Video,
+  Mic,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
@@ -62,7 +64,9 @@ export type PageKey =
   | "audioEdit"
   | "design"
   | "converter"
-  | "call";
+  | "call"
+  | "aiVideo"
+  | "voiceCloning";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -97,6 +101,8 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   design: { icon: LayoutTemplate, accent: "#ffffff" },
   converter: { icon: ArrowLeftRight, accent: "#ffffff" },
   call: { icon: Phone, accent: "#111827" },
+  aiVideo: { icon: Video, accent: "#818cf8" },
+  voiceCloning: { icon: Mic, accent: "#e11d48" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -182,6 +188,12 @@ export interface BuildNotchDestinationsArgs {
   isCallOpen?: boolean;
   openCall?: () => void;
   closeCall?: () => void;
+  isAiVideoOpen?: boolean;
+  openAiVideo?: () => void;
+  closeAiVideo?: () => void;
+  isVoiceCloningOpen?: boolean;
+  openVoiceCloning?: () => void;
+  closeVoiceCloning?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -267,6 +279,12 @@ export function buildNotchDestinations({
   isCallOpen = false,
   openCall = () => {},
   closeCall = () => {},
+  isAiVideoOpen = false,
+  openAiVideo = () => {},
+  closeAiVideo = () => {},
+  isVoiceCloningOpen = false,
+  openVoiceCloning = () => {},
+  closeVoiceCloning = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -550,13 +568,31 @@ export function buildNotchDestinations({
       isActive: isCallOpen,
       onClick: goto(isCallOpen, openCall, closeCall),
     },
+    {
+      id: "ai-video",
+      label: "AI Video",
+      title: "AI Video — Generative Video, Lip-Sync & Character Motion Studio",
+      href: buildNlUrl({ page: "aiVideo" }),
+      icon: React.createElement(Video, { size: 16 }),
+      isActive: isAiVideoOpen,
+      onClick: goto(isAiVideoOpen, openAiVideo, closeAiVideo),
+    },
+    {
+      id: "voice-cloning",
+      label: "Voice Cloning",
+      title: "Voice Cloning — Zero-Shot Neural Voice Cloning & Character Profiles",
+      href: buildNlUrl({ page: "voiceCloning" }),
+      icon: React.createElement(Mic, { size: 16 }),
+      isActive: isVoiceCloningOpen,
+      onClick: goto(isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning),
+    },
   ];
 }
 
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (30)' },
+  { id: 'all', label: 'All (32)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -602,7 +638,9 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   audioEdit:   { animatedIcon: 'sliders-horizontal',  accent: '#a3e635', g1: '#84cc16', g2: '#10b981', cat: 'studio' },
   design:      { animatedIcon: 'pen-tool',            accent: '#c084fc', g1: '#7c3aed', g2: '#ec4899', cat: 'studio' },
   converter:   { animatedIcon: 'arrow-left-right',    accent: '#38bdf8', g1: '#0ea5e9', g2: '#a855f7', cat: 'studio' },
-  call:        { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
+  call:         { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
+  aiVideo:      { animatedIcon: 'film',                accent: '#818cf8', g1: '#6366f1', g2: '#22d3ee', cat: 'studio' },
+  voiceCloning: { animatedIcon: 'audio-lines',         accent: '#e11d48', g1: '#e11d48', g2: '#9f1239', cat: 'studio' },
 };
 
 const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
@@ -611,6 +649,8 @@ const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
   'ai-images': 'aiImages',
   'vid-edit': 'vidEdit',
   'audio-edit': 'audioEdit',
+  'ai-video': 'aiVideo',
+  'voice-cloning': 'voiceCloning',
 };
 
 export function getNotchVisualMeta(destIdOrPageKey: string): NotchVisualMeta {

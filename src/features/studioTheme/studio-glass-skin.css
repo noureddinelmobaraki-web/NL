@@ -103,6 +103,18 @@
   --nl-rim-tint: rgba(163, 230, 53, 0.36);
 }
 
+.nl-studio-dna-root[data-studio-tone="aiVideo"] {
+  --nl-beam-a: #818cf8; /* Electric indigo cinema projection */
+  --nl-beam-b: #f43f5e; /* Vivid rose-magenta frame glow */
+  --nl-rim-tint: rgba(129, 140, 248, 0.36);
+}
+
+.nl-studio-dna-root[data-studio-tone="voiceCloning"] {
+  --nl-beam-a: #e11d48; /* Vivid Crimson Acoustic Prism */
+  --nl-beam-b: #9f1239; /* Deep Velvet Ruby Resonance */
+  --nl-rim-tint: rgba(225, 29, 72, 0.42);
+}
+
 /* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
 .nl-studio-backdrop-fixed {
   position: fixed;
