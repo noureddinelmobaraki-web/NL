@@ -24,6 +24,16 @@ import {
 import { summarizeJobQueueCounts } from '../components/ImageJobQueueTray';
 import { parseGlbBinaryMesh } from '../components/GlbOrbitViewer';
 import {
+  MAX_GLOBAL_CONCURRENT_JOBS,
+  PER_MODEL_COOLDOWN_MS,
+  createModelQueueScheduler,
+} from '../modelQueueScheduler';
+import {
+  createDefaultStudioImagesAdminConfig,
+  resolveOrderedVisibleModels,
+  sanitizeStudioImagesAdminConfig,
+} from '../aiImagesAdminConfig';
+import {
   runStudioOcrExtract,
   runStudioTextAssist,
 } from '../../studioAssist/textAssistClient';
@@ -700,8 +710,224 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('/studio/images/star');
     expect(workerSrc).toContain('/studio/images/admin/all');
     expect(workerSrc).toContain('/studio/images/file');
+    expect(workerSrc).toContain('/studio/images/config');
+    expect(workerSrc).toContain('studio_images_admin_config_v1');
+    expect(workerSrc).toContain('handleStudioImagesConfigGet');
+    expect(workerSrc).toContain('handleStudioImagesConfigPut');
     expect(workerSrc).toContain('STUDIO_IMAGE_SAFE_FILE_PATH_RE');
     expect(workerSrc).toContain('enhanceImagePromptFastGroq');
+  });
+
+  it('runs different models in parallel while strictly serializing same-model jobs with a 30s cooldown and clean cancellation', async () => {
+    expect(MAX_GLOBAL_CONCURRENT_JOBS).toBe(4);
+    expect(PER_MODEL_COOLDOWN_MS).toBe(30_000);
+
+    vi.useFakeTimers();
+    const scheduler = createModelQueueScheduler();
+
+    try {
+      vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
+
+      const events: string[] = [];
+      let resolveA1!: () => void;
+      let resolveB1!: () => void;
+      let rejectA2!: (err: Error) => void;
+      let resolveA3!: () => void;
+      let resolveC1!: () => void;
+      const capturedSignals: AbortSignal[] = [];
+
+      // Enqueue two DIFFERENT models -> both must start immediately in parallel
+      scheduler.enqueue({
+        id: 'job-a1',
+        modelId: 'flux_1_schnell',
+        onStart: () => events.push('start:a1'),
+        run: () =>
+          new Promise<void>((resolve) => {
+            resolveA1 = resolve;
+          }),
+      });
+
+      scheduler.enqueue({
+        id: 'job-b1',
+        modelId: 'flux_2_dev',
+        onStart: () => events.push('start:b1'),
+        run: (signal) => {
+          capturedSignals.push(signal);
+          return new Promise<void>((resolve) => {
+            resolveB1 = resolve;
+          });
+        },
+      });
+
+      // Enqueue a SECOND job on the SAME model (flux_1_schnell) while job-a1 is running
+      scheduler.enqueue({
+        id: 'job-a2',
+        modelId: 'flux_1_schnell',
+        onStart: () => events.push('start:a2'),
+        run: () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectA2 = reject;
+          }),
+      });
+
+      // Enqueue a THIRD job on flux_1_schnell to verify cooldown applies after error too
+      scheduler.enqueue({
+        id: 'job-a3',
+        modelId: 'flux_1_schnell',
+        onStart: () => events.push('start:a3'),
+        run: () =>
+          new Promise<void>((resolve) => {
+            resolveA3 = resolve;
+          }),
+      });
+
+      const flushMicrotasks = async () => {
+        for (let i = 0; i < 8; i += 1) {
+          await Promise.resolve();
+        }
+      };
+
+      expect(events).toEqual(['start:a1', 'start:b1']);
+      const snapRunning = scheduler.getSnapshot();
+      expect(snapRunning.activeJobs.map((j) => j.id)).toEqual(['job-a1', 'job-b1']);
+      expect(snapRunning.waitingJobs.map((j) => `${j.id}:${j.status}`)).toEqual([
+        'job-a2:queued',
+        'job-a3:queued',
+      ]);
+
+      await flushMicrotasks();
+
+      // Finish job-a1 -> flux_1_schnell must enter 30s cooldown; job-a2 must NOT start yet
+      resolveA1();
+      await flushMicrotasks();
+
+      const snapCooldown = scheduler.getSnapshot();
+      expect(snapCooldown.activeJobs.map((j) => j.id)).toEqual(['job-b1']);
+      expect(snapCooldown.cooldownRemainingByModel.flux_1_schnell).toBe(30);
+      expect(snapCooldown.waitingJobs[0].id).toBe('job-a2');
+      expect(snapCooldown.waitingJobs[0].status).toBe('cooldown');
+      expect(snapCooldown.waitingJobs[0].cooldownRemainingSec).toBe(30);
+
+      // A job on a DIFFERENT model (sd35_large) during flux_1_schnell's cooldown must start immediately
+      scheduler.enqueue({
+        id: 'job-c1',
+        modelId: 'sd35_large',
+        onStart: () => events.push('start:c1'),
+        run: () =>
+          new Promise<void>((resolve) => {
+            resolveC1 = resolve;
+          }),
+      });
+      await flushMicrotasks();
+      expect(events).toEqual(['start:a1', 'start:b1', 'start:c1']);
+
+      // Advance 29,999ms -> job-a2 must STILL be in cooldown
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(events).toEqual(['start:a1', 'start:b1', 'start:c1']);
+      expect(scheduler.getCooldownRemainingSec('flux_1_schnell')).toBe(1);
+
+      // Advance final 1ms (total 30,000ms) -> job-a2 must auto-dispatch
+      await vi.advanceTimersByTimeAsync(1);
+      await flushMicrotasks();
+      expect(events).toEqual(['start:a1', 'start:b1', 'start:c1', 'start:a2']);
+      expect(scheduler.getSnapshot().activeJobs.map((j) => j.id)).toContain('job-a2');
+
+      // Fail job-a2 -> flux_1_schnell must STILL observe 30s cooldown before job-a3
+      rejectA2(new Error('upstream failed'));
+      await flushMicrotasks();
+      expect(scheduler.getCooldownRemainingSec('flux_1_schnell')).toBe(30);
+      expect(events).not.toContain('start:a3');
+
+      // Enqueue a cancellable waiting job and verify cancelJob removes it cleanly
+      let cancelledWaiting = false;
+      scheduler.enqueue({
+        id: 'job-a4-cancel',
+        modelId: 'flux_1_schnell',
+        onCancel: () => {
+          cancelledWaiting = true;
+        },
+        run: async () => {},
+      });
+      expect(scheduler.cancelJob('job-a4-cancel')).toBe(true);
+      expect(cancelledWaiting).toBe(true);
+      expect(scheduler.getSnapshot().waitingJobs.some((j) => j.id === 'job-a4-cancel')).toBe(
+        false,
+      );
+
+      // Cancel active job-b1 and verify its AbortSignal aborts
+      expect(capturedSignals[0]?.aborted).toBe(false);
+      expect(scheduler.cancelJob('job-b1')).toBe(true);
+      expect(capturedSignals[0]?.aborted).toBe(true);
+      resolveB1();
+
+      // Advance 30,000ms -> job-a3 auto-dispatches
+      await vi.advanceTimersByTimeAsync(PER_MODEL_COOLDOWN_MS);
+      await flushMicrotasks();
+      expect(events).toContain('start:a3');
+
+      resolveA3();
+      resolveC1();
+      await flushMicrotasks();
+    } finally {
+      scheduler.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('resolves Admin custom display names, descriptions, ordering, and Trash Bin hidden models without altering canonical model IDs', () => {
+    const baseConfig = createDefaultStudioImagesAdminConfig();
+    const customConfig = sanitizeStudioImagesAdminConfig({
+      ...baseConfig,
+      allowPublicMultiModel: true,
+      primaryOrder: ['flux_2_klein_9b', 'flux_2_dev', 'invalid_model_id'],
+      extendedOrder: ['cogview_3_flash', 'recraft_v4_vector'],
+      hiddenModelIds: ['sdxl_horde', 'prefect_pony_horde'],
+      overrides: {
+        flux_2_klein_9b: {
+          customName: 'فلكس السريع المخصص',
+          customDescAr: 'وصف عربي مخصص للعرض فقط دون تغيير المعرّف الخلفي.',
+        },
+        cogview_3_flash: {
+          customName: 'كوج فيو السريع',
+        },
+      },
+      updatedAt: 1730000000000,
+    });
+
+    expect(customConfig.allowPublicMultiModel).toBe(true);
+    expect(customConfig.primaryOrder).toEqual(['flux_2_klein_9b', 'flux_2_dev']);
+
+    const resolved = resolveOrderedVisibleModels(AI_IMAGE_MODELS, customConfig);
+
+    // Custom order applied and unlisted models appended automatically
+    expect(resolved.primaryModels[0].id).toBe('flux_2_klein_9b');
+    expect(resolved.primaryModels[1].id).toBe('flux_2_dev');
+    expect(resolved.extendedModels[0].id).toBe('cogview_3_flash');
+    expect(resolved.extendedModels[1].id).toBe('recraft_v4_vector');
+
+    // UI-only overrides applied while canonical id & original spec stay untouched
+    expect(resolved.primaryModels[0].displayName).toBe('فلكس السريع المخصص');
+    expect(resolved.primaryModels[0].displayDescAr).toBe(
+      'وصف عربي مخصص للعرض فقط دون تغيير المعرّف الخلفي.',
+    );
+    expect(resolved.primaryModels[0].hasCustomOverride).toBe(true);
+    expect(resolved.primaryModels[0].name).toBe('FLUX.2 Klein 9B');
+
+    expect(resolved.extendedModels[0].displayName).toBe('كوج فيو السريع');
+    expect(resolved.extendedModels[0].displayDescAr).toBe(resolved.extendedModels[0].descAr);
+
+    // Hidden models excluded from visible rails and moved to hiddenModels (Trash Bin)
+    expect(resolved.hiddenModels.map((m) => m.id)).toEqual([
+      'sdxl_horde',
+      'prefect_pony_horde',
+    ]);
+    expect(resolved.primaryModels.some((m) => m.id === 'sdxl_horde')).toBe(false);
+    expect(resolved.extendedModels.some((m) => m.id === 'prefect_pony_horde')).toBe(false);
+    expect(
+      resolved.primaryModels.length +
+        resolved.extendedModels.length +
+        resolved.hiddenModels.length,
+    ).toBe(AI_IMAGE_MODELS.length);
   });
 
   it('contains zero Unicode emojis across all AI Images UI components', () => {
@@ -710,6 +936,8 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
       'src/features/aiImages/aiImagesVaultClient.ts',
       'src/features/aiImages/components/GenerationProgressCard.tsx',
       'src/features/aiImages/components/ImageJobQueueTray.tsx',
+      'src/features/aiImages/components/ModelTrashBinModal.tsx',
+      'src/features/aiImages/components/StudioModelRailCard.tsx',
       'src/features/aiImages/components/MyVaultTab.tsx',
       'src/features/aiImages/components/ExploreGalleryTab.tsx',
       'src/features/aiImages/components/AdminModerationTab.tsx',

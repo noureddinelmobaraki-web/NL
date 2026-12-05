@@ -904,6 +904,8 @@ export interface ProviderAttemptDiagnostic {
 }
 
 export type ImageGenerationJobStatus =
+  | 'queued'
+  | 'cooldown'
   | 'running'
   | 'cutting_bg'
   | 'done'
@@ -943,6 +945,7 @@ export interface ImageGenerationJob {
   startedAt: number;
   finishedAt?: number;
   elapsedMs: number;
+  cooldownRemainingSec?: number;
   usedProvider?: string;
   usedModelName?: string;
   seed?: number;

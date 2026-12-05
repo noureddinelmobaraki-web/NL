@@ -364,6 +364,15 @@ export default {
         }
         return await handleStudioImagesAdminAll(request, env);
       }
+      if (path === "/studio/images/config") {
+        if (request.method === "GET" || request.method === "HEAD") {
+          return await handleStudioImagesConfigGet(request, env);
+        }
+        if (request.method === "PUT") {
+          return await handleStudioImagesConfigPut(request, env);
+        }
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
       if (path === "/studio/images/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -13697,12 +13706,19 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
   try {
     const u = new URL(normalized);
     const host = u.hostname.toLowerCase();
-    if (host.endsWith(".hf.space") || host === "huggingface.co" || host.endsWith(".huggingface.co")) {
+    if (
+      host === "nordinegb-qwen-image-2-1-workflow.hf.space" ||
+      host === "qwen-qwen-image-2-1-workflow.hf.space" ||
+      host.endsWith(".hf.space") ||
+      host === "huggingface.co" ||
+      host.endsWith(".huggingface.co")
+    ) {
       return true;
     }
     const configuredExtras = [
       env && typeof env.HF_TRELLIS_SPACE_URL === "string" ? env.HF_TRELLIS_SPACE_URL : "",
       env && typeof env.HF_MING_SPACE_URL === "string" ? env.HF_MING_SPACE_URL : "",
+      env && typeof env.HF_QWEN_SPACE_URL === "string" ? env.HF_QWEN_SPACE_URL : "",
     ];
     for (const extra of configuredExtras) {
       const cleanExtra = normalizeSpaceBaseUrl(extra);
@@ -14261,13 +14277,11 @@ async function callHfSpaceImage(
     throw createProviderError("Invalid HF Space URL", 400);
   }
   const hfToken = getHfReadToken(env);
-  const { apiName, parameters } = await discoverGradioSpaceEndpoint(baseUrl, env, [
-    "/infer",
-    "/generate",
-    "/generate_image",
-    "/predict",
-    "/run",
-  ]);
+  const hasReferenceImages = Array.isArray(referenceBase64List) && referenceBase64List.length > 0;
+  const preferredNames = hasReferenceImages
+    ? ["/edit_image", "/image_to_image", "/infer", "/generate", "/predict", "/run"]
+    : ["/generate_image", "/text_to_image", "/t2i", "/infer", "/generate", "/predict", "/run"];
+  const { apiName, parameters } = await discoverGradioSpaceEndpoint(baseUrl, env, preferredNames);
 
   let imageFileData = null;
   if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
@@ -15144,9 +15158,23 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 8, default: 20, max: 40 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "qwen-image", wave: 1 },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image", wave: 1 },
-      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "Qwen/Qwen-Image-2.1", spaceUrl: "https://qwen-qwen-image-2-1.hf.space", wave: 2 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU (Private Space)",
+        model: "Nordinegb/Qwen-Image-2.1-workflow",
+        spaceUrlEnvKey: "HF_QWEN_SPACE_URL",
+        spaceUrl: "https://nordinegb-qwen-image-2-1-workflow.hf.space",
+        wave: 1,
+      },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "Qwen/Qwen-Image-2.1-workflow",
+        spaceUrl: "https://qwen-qwen-image-2-1-workflow.hf.space",
+        wave: 2,
+      },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "qwen-image", wave: 2 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image", wave: 2 },
     ],
   },
   flux_kontext_edit: {
@@ -22464,6 +22492,141 @@ async function handleStudioImagesAdminAll(request, env) {
       },
     },
   );
+}
+
+const STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY = "studio_images_admin_config_v1";
+
+const DEFAULT_STUDIO_IMAGES_ADMIN_CONFIG = Object.freeze({
+  allowPublicMultiModel: false,
+  primaryOrder: [],
+  extendedOrder: [],
+  hiddenModelIds: [],
+  overrides: {},
+  updatedAt: 0,
+});
+
+function isCanonicalStudioImageModelId(rawId) {
+  if (typeof rawId !== "string") return false;
+  const trimmed = rawId.trim();
+  if (!trimmed) return false;
+  return Object.prototype.hasOwnProperty.call(STUDIO_UNIFIED_IMAGE_MODELS, trimmed);
+}
+
+function sanitizeStudioModelIdList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of rawList) {
+    if (typeof entry !== "string") continue;
+    const id = entry.trim();
+    if (!isCanonicalStudioImageModelId(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 64) break;
+  }
+  return out;
+}
+
+function sanitizeStudioAdminText(rawText, maxLen) {
+  if (typeof rawText !== "string") return "";
+  // Strip ASCII control characters (except newline/space normalized to space) and trim
+  const cleaned = rawText.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+  return cleaned.slice(0, maxLen);
+}
+
+function sanitizeStudioImagesAdminConfig(raw, forceUpdatedAt = null) {
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const allowPublicMultiModel = Boolean(input.allowPublicMultiModel);
+  const primaryOrder = sanitizeStudioModelIdList(input.primaryOrder);
+  const extendedOrder = sanitizeStudioModelIdList(input.extendedOrder);
+  const hiddenModelIds = sanitizeStudioModelIdList(input.hiddenModelIds);
+
+  const overrides = {};
+  if (input.overrides && typeof input.overrides === "object" && !Array.isArray(input.overrides)) {
+    for (const key of Object.keys(input.overrides)) {
+      if (!isCanonicalStudioImageModelId(key)) continue;
+      const entry = input.overrides[key];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const customName = sanitizeStudioAdminText(entry.customName, 80);
+      const customDescAr = sanitizeStudioAdminText(entry.customDescAr, 220);
+      if (customName || customDescAr) {
+        const cleanEntry = {};
+        if (customName) cleanEntry.customName = customName;
+        if (customDescAr) cleanEntry.customDescAr = customDescAr;
+        overrides[key] = cleanEntry;
+      }
+    }
+  }
+
+  const parsedUpdatedAt = Number(input.updatedAt);
+  const updatedAt =
+    typeof forceUpdatedAt === "number"
+      ? forceUpdatedAt
+      : Number.isFinite(parsedUpdatedAt) && parsedUpdatedAt > 0
+        ? Math.floor(parsedUpdatedAt)
+        : 0;
+
+  return {
+    allowPublicMultiModel,
+    primaryOrder,
+    extendedOrder,
+    hiddenModelIds,
+    overrides,
+    updatedAt,
+  };
+}
+
+async function handleStudioImagesConfigGet(request, env) {
+  let config = {
+    ...DEFAULT_STUDIO_IMAGES_ADMIN_CONFIG,
+    primaryOrder: [],
+    extendedOrder: [],
+    hiddenModelIds: [],
+    overrides: {},
+  };
+
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
+    try {
+      const raw = await env.NL_CACHE.get(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, "text");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        config = sanitizeStudioImagesAdminConfig(parsed);
+      }
+    } catch {
+      // Fallback safely to default config on transient KV/parse errors
+    }
+  }
+
+  return jsonResponse({ ok: true, config }, 200, 30);
+}
+
+async function handleStudioImagesConfigPut(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  const sanitized = sanitizeStudioImagesAdminConfig(body, Date.now());
+
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function") {
+    try {
+      await env.NL_CACHE.put(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, JSON.stringify(sanitized));
+    } catch {
+      return jsonResponse({ ok: false, error: "kv_write_failed" }, 500, 0);
+    }
+  }
+
+  return jsonResponse({ ok: true, config: sanitized }, 200, 0);
 }
 
 async function handleStudioImagesFile(request, env, ctx) {

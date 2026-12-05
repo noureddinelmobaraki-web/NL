@@ -18,6 +18,7 @@ import {
   BookmarkPlus,
   Box,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
   Clapperboard,
@@ -37,9 +38,11 @@ import {
   RefreshCw,
   ScanSearch,
   Scissors,
+  Settings2,
   Shield,
   ShieldCheck,
   Sliders,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -72,15 +75,12 @@ import {
 import {
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
-  AI_IMAGE_EXTENDED_MODELS,
   AI_IMAGE_MODELS,
-  AI_IMAGE_PRIMARY_MODELS,
   AI_IMAGE_STYLE_CHIPS,
   resolveUnifiedModelSpec,
   type AiImageAspectId,
   type AiImageEditTierId,
   type AiImageModelId,
-  type AiImageModelSpec,
   type AiImageStudioTab,
   type AiImageTierId,
   type Generated3dModelItem,
@@ -93,6 +93,20 @@ import {
   type VisionDetailLevel,
   type VisionPromptAnalysisResult,
 } from './aiImagesTypes';
+import {
+  createDefaultStudioImagesAdminConfig,
+  fetchStudioImagesAdminConfig,
+  loadCachedStudioImagesAdminConfig,
+  resolveOrderedVisibleModels,
+  saveCachedStudioImagesAdminConfig,
+  saveStudioImagesAdminConfig,
+  type ResolvedStudioModel,
+  type StudioImagesAdminConfig,
+} from './aiImagesAdminConfig';
+import {
+  studioModelQueueScheduler,
+  type ModelQueueSchedulerSnapshot,
+} from './modelQueueScheduler';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import {
   fetchVaultImageAsReference,
@@ -106,7 +120,9 @@ import { ExploreGalleryTab } from './components/ExploreGalleryTab';
 import { GenerationProgressCard } from './components/GenerationProgressCard';
 import { GlbOrbitViewer } from './components/GlbOrbitViewer';
 import { ImageJobQueueTray } from './components/ImageJobQueueTray';
+import { ModelTrashBinModal } from './components/ModelTrashBinModal';
 import { MyVaultTab } from './components/MyVaultTab';
+import { StudioModelRailCard } from './components/StudioModelRailCard';
 import { UploadedVaultPickerModal } from './components/UploadedVaultPickerModal';
 import {
   SavedPromptsDrawer,
@@ -145,6 +161,30 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   // Active 7-tab switcher
   const [activeTab, setActiveTab] = useState<AiImageStudioTab>('create');
+
+  // Global Admin Model Config (instant localStorage hydration + Worker KV sync)
+  const [adminConfig, setAdminConfig] = useState<StudioImagesAdminConfig>(() =>
+    loadCachedStudioImagesAdminConfig(),
+  );
+  const [isAdminEditMode, setIsAdminEditMode] = useState<boolean>(false);
+  const [showTrashBinModal, setShowTrashBinModal] = useState<boolean>(false);
+  const [editingModelId, setEditingModelId] = useState<AiImageModelId | null>(null);
+  const [adminSaveStatus, setAdminSaveStatus] = useState<
+    'idle' | 'saving' | 'saved' | 'error'
+  >('idle');
+
+  // Multi-Model Selection & Collapsible Settings Drawer & Mobile Model Tab
+  const [isMultiModelMode, setIsMultiModelMode] = useState<boolean>(false);
+  const [selectedMultiModelIds, setSelectedMultiModelIds] = useState<AiImageModelId[]>([
+    'flux_1_schnell',
+  ]);
+  const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(false);
+  const [mobileModelTab, setMobileModelTab] = useState<'primary' | 'extended'>('primary');
+
+  // Reactive Per-Model Queue Scheduler Snapshot (30s cooldown countdowns & parallel slots)
+  const [queueSnapshot, setQueueSnapshot] = useState<ModelQueueSchedulerSnapshot>(() =>
+    studioModelQueueScheduler.getSnapshot(),
+  );
 
   // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) unified state
   const [selectedTextTier, setSelectedTextTier] =
@@ -243,6 +283,73 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   useOverlayPageFrame({ onClose });
 
+  // Fetch global Admin Model Config from Worker KV on mount
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchStudioImagesAdminConfig(controller.signal)
+      .then((remoteConfig) => {
+        if (!controller.signal.aborted) {
+          setAdminConfig(remoteConfig);
+        }
+      })
+      .catch(() => {
+        /* graceful offline/cache fallback */
+      });
+    return () => controller.abort();
+  }, []);
+
+  // Subscribe to per-model queue scheduler snapshots (active jobs, waiting jobs, 30s cooldowns)
+  useEffect(() => {
+    setQueueSnapshot(studioModelQueueScheduler.getSnapshot());
+    return studioModelQueueScheduler.subscribe((snap) => {
+      setQueueSnapshot(snap);
+    });
+  }, []);
+
+  // Keep waiting/cooldown job badges in sync with live 1-second cooldown ticks
+  useEffect(() => {
+    if (queueSnapshot.waitingJobs.length === 0) return;
+    const waitingMap = new Map(queueSnapshot.waitingJobs.map((w) => [w.id, w]));
+    setJobs((prev) => {
+      let changed = false;
+      const next = prev.map((job) => {
+        const scheduled = waitingMap.get(job.id);
+        if (!scheduled) return job;
+        if (
+          job.status !== scheduled.status ||
+          job.cooldownRemainingSec !== scheduled.cooldownRemainingSec
+        ) {
+          changed = true;
+          return {
+            ...job,
+            status: scheduled.status,
+            cooldownRemainingSec: scheduled.cooldownRemainingSec,
+          };
+        }
+        return job;
+      });
+      return changed ? next : prev;
+    });
+  }, [queueSnapshot]);
+
+  // Auto-expand settings drawer when entering `edit` tab for reference upload; collapse on `create`
+  useEffect(() => {
+    if (activeTab === 'edit') {
+      setIsSettingsDrawerOpen(true);
+    } else if (activeTab === 'create') {
+      setIsSettingsDrawerOpen(false);
+    }
+  }, [activeTab]);
+
+  // Force Admin-only edit UI off if user loses admin privileges
+  useEffect(() => {
+    if (!isAdminUser) {
+      setIsAdminEditMode(false);
+      setShowTrashBinModal(false);
+      setEditingModelId(null);
+    }
+  }, [isAdminUser]);
+
   useEffect(() => {
     const onAgentTab = (ev: Event) => {
       const detail = (ev as CustomEvent<DispatchAgentEventDetail>).detail;
@@ -328,21 +435,129 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     return () => window.clearInterval(intervalId);
   }, [hasActiveJobs]);
 
+  // Resolved catalog applying Admin display overrides, ordering, and hidden filtering
+  const resolvedCatalog = useMemo(
+    () => resolveOrderedVisibleModels(AI_IMAGE_MODELS, adminConfig),
+    [adminConfig],
+  );
+
+  const visiblePrimaryModels: readonly ResolvedStudioModel[] = useMemo(() => {
+    if (activeTab === 'edit') {
+      return resolvedCatalog.primaryModels.filter((m) => m.maxReferenceImages > 0);
+    }
+    return resolvedCatalog.primaryModels;
+  }, [activeTab, resolvedCatalog.primaryModels]);
+
+  const visibleExtendedModels: readonly ResolvedStudioModel[] = useMemo(() => {
+    if (activeTab === 'edit') {
+      return resolvedCatalog.extendedModels.filter((m) => m.maxReferenceImages > 0);
+    }
+    return resolvedCatalog.extendedModels;
+  }, [activeTab, resolvedCatalog.extendedModels]);
+
+  const visibleModelsForCurrentTab: readonly ResolvedStudioModel[] = useMemo(
+    () => [...visiblePrimaryModels, ...visibleExtendedModels],
+    [visiblePrimaryModels, visibleExtendedModels],
+  );
+
+  const canUseMultiModel = isAdminUser || adminConfig.allowPublicMultiModel;
+  const effectiveMultiModelMode = canUseMultiModel && isMultiModelMode;
+
+  const effectiveSelectedMultiIds: AiImageModelId[] = useMemo(() => {
+    const visibleSet = new Set<AiImageModelId>(
+      visibleModelsForCurrentTab.map((m) => m.id),
+    );
+    const filtered = selectedMultiModelIds.filter((id) => visibleSet.has(id));
+    if (filtered.length > 0) return filtered;
+    const fallback =
+      activeTab === 'edit'
+        ? visibleSet.has(selectedEditTier)
+          ? selectedEditTier
+          : visibleModelsForCurrentTab[0]?.id ?? selectedEditTier
+        : visibleSet.has(selectedTextTier)
+          ? selectedTextTier
+          : visibleModelsForCurrentTab[0]?.id ?? selectedTextTier;
+    return [fallback];
+  }, [
+    activeTab,
+    selectedEditTier,
+    selectedMultiModelIds,
+    selectedTextTier,
+    visibleModelsForCurrentTab,
+  ]);
+
+  // Ensure active single selection never points to a hidden model
+  useEffect(() => {
+    const hiddenSet = new Set(adminConfig.hiddenModelIds);
+    if (hiddenSet.has(selectedTextTier)) {
+      const firstVisible = resolvedCatalog.visibleModels[0];
+      if (firstVisible) {
+        setSelectedTextTier(firstVisible.id);
+      }
+    }
+    if (hiddenSet.has(selectedEditTier)) {
+      const firstVisibleEdit = resolvedCatalog.visibleModels.find(
+        (m) => m.maxReferenceImages > 0,
+      );
+      if (firstVisibleEdit) {
+        setSelectedEditTier(firstVisibleEdit.id as AiImageEditTierId);
+      }
+    }
+  }, [
+    adminConfig.hiddenModelIds,
+    resolvedCatalog.visibleModels,
+    selectedEditTier,
+    selectedTextTier,
+  ]);
+
   const currentTierSpec = useMemo(() => {
     if (activeTab === 'edit') {
       return (
+        resolvedCatalog.byId[selectedEditTier] ??
         AI_IMAGE_EDIT_TIERS.find((t) => t.id === selectedEditTier) ??
         AI_IMAGE_EDIT_TIERS[0]
       );
     }
     return (
-      AI_IMAGE_MODELS.find((t) => t.id === selectedTextTier) ?? AI_IMAGE_MODELS[0]
+      resolvedCatalog.byId[selectedTextTier] ??
+      AI_IMAGE_MODELS.find((t) => t.id === selectedTextTier) ??
+      AI_IMAGE_MODELS[0]
     );
-  }, [activeTab, selectedEditTier, selectedTextTier]);
+  }, [activeTab, resolvedCatalog.byId, selectedEditTier, selectedTextTier]);
+
+  const selectedModelSpecsForCapabilities = useMemo(() => {
+    if (!effectiveMultiModelMode) {
+      return [currentTierSpec];
+    }
+    return effectiveSelectedMultiIds.map((id) => resolveUnifiedModelSpec(id));
+  }, [currentTierSpec, effectiveMultiModelMode, effectiveSelectedMultiIds]);
+
+  const anySelectedSupportsNegativePrompt = useMemo(
+    () => selectedModelSpecsForCapabilities.some((m) => m.supportsNegativePrompt),
+    [selectedModelSpecsForCapabilities],
+  );
+
+  const maxSelectedReferenceImages = useMemo(() => {
+    if (activeTab === 'edit') {
+      return Math.max(
+        1,
+        ...selectedModelSpecsForCapabilities.map((m) => m.maxReferenceImages),
+      );
+    }
+    return Math.max(
+      0,
+      ...selectedModelSpecsForCapabilities.map((m) => m.maxReferenceImages),
+    );
+  }, [activeTab, selectedModelSpecsForCapabilities]);
 
   const activeJobsCount = useMemo(
     () =>
       jobs.filter((j) => j.status === 'running' || j.status === 'cutting_bg').length,
+    [jobs],
+  );
+
+  const waitingJobsCount = useMemo(
+    () => jobs.filter((j) => j.status === 'queued' || j.status === 'cooldown').length,
     [jobs],
   );
 
@@ -636,6 +851,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const handleCancelJob = useCallback(
     (jobId: string) => {
       cancelledJobIdsRef.current.add(jobId);
+      studioModelQueueScheduler.cancelJob(jobId);
       const ctrl = jobControllersRef.current.get(jobId);
       if (ctrl) {
         ctrl.abort();
@@ -643,12 +859,20 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       }
       setJobs((prev) =>
         prev.map((j) =>
-          j.id === jobId && (j.status === 'running' || j.status === 'cutting_bg')
+          j.id === jobId &&
+          (j.status === 'running' ||
+            j.status === 'cutting_bg' ||
+            j.status === 'queued' ||
+            j.status === 'cooldown')
             ? {
                 ...j,
                 status: 'cancelled',
+                cooldownRemainingSec: 0,
                 finishedAt: Date.now(),
-                elapsedMs: Math.max(0, Date.now() - j.startedAt),
+                elapsedMs:
+                  j.status === 'queued' || j.status === 'cooldown'
+                    ? 0
+                    : Math.max(0, Date.now() - j.startedAt),
               }
             : j,
         ),
@@ -664,7 +888,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   const handleClearFinishedJobs = useCallback(() => {
     setJobs((prev) =>
-      prev.filter((j) => j.status === 'running' || j.status === 'cutting_bg'),
+      prev.filter(
+        (j) =>
+          j.status === 'running' ||
+          j.status === 'cutting_bg' ||
+          j.status === 'queued' ||
+          j.status === 'cooldown',
+      ),
     );
   }, []);
 
@@ -729,259 +959,542 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
   };
 
+  // ---- Admin Model Config Persistence Handlers ----
+  const persistAdminConfig = useCallback(
+    async (nextConfig: StudioImagesAdminConfig, successMsg?: string) => {
+      setAdminConfig(nextConfig);
+      saveCachedStudioImagesAdminConfig(nextConfig);
+      if (!isAdminUser || !signedInEmail) return;
+      setAdminSaveStatus('saving');
+      try {
+        const saved = await saveStudioImagesAdminConfig(nextConfig, signedInEmail);
+        setAdminConfig(saved);
+        setAdminSaveStatus('saved');
+        if (successMsg) {
+          showTransientNotice(successMsg);
+        }
+      } catch (err) {
+        setAdminSaveStatus('error');
+        setErrorMessage(
+          err instanceof Error ? err.message : 'تعذر حفظ تعديلات الموديلات في الخادم.',
+        );
+      }
+    },
+    [isAdminUser, showTransientNotice, signedInEmail],
+  );
+
+  const handleToggleAllowPublicMultiModel = useCallback(() => {
+    const nextConfig: StudioImagesAdminConfig = {
+      ...adminConfig,
+      allowPublicMultiModel: !adminConfig.allowPublicMultiModel,
+      updatedAt: Date.now(),
+    };
+    void persistAdminConfig(
+      nextConfig,
+      nextConfig.allowPublicMultiModel
+        ? 'تم تفعيل التوليد المتعدد لجميع الزوار.'
+        : 'تم قصر التوليد المتعدد على المسؤول فقط.',
+    );
+  }, [adminConfig, persistAdminConfig]);
+
+  const handleMoveModel = useCallback(
+    (modelId: AiImageModelId, tierGroup: 'primary' | 'extended', direction: 'up' | 'down') => {
+      const visibleGroup =
+        tierGroup === 'primary'
+          ? resolvedCatalog.primaryModels
+          : resolvedCatalog.extendedModels;
+      const currentIdx = visibleGroup.findIndex((m) => m.id === modelId);
+      if (currentIdx < 0) return;
+      const targetIdx = direction === 'up' ? currentIdx - 1 : currentIdx + 1;
+      if (targetIdx < 0 || targetIdx >= visibleGroup.length) return;
+
+      const visibleOrderIds = visibleGroup.map((m) => m.id);
+      const swapTemp = visibleOrderIds[currentIdx];
+      visibleOrderIds[currentIdx] = visibleOrderIds[targetIdx];
+      visibleOrderIds[targetIdx] = swapTemp;
+
+      const hiddenInGroup = resolvedCatalog.hiddenModels
+        .filter((m) => m.tierGroup === tierGroup)
+        .map((m) => m.id);
+      const mergedOrder = [...visibleOrderIds, ...hiddenInGroup];
+
+      const nextConfig: StudioImagesAdminConfig = {
+        ...adminConfig,
+        ...(tierGroup === 'primary'
+          ? { primaryOrder: mergedOrder }
+          : { extendedOrder: mergedOrder }),
+        updatedAt: Date.now(),
+      };
+      void persistAdminConfig(nextConfig);
+    },
+    [
+      adminConfig,
+      persistAdminConfig,
+      resolvedCatalog.extendedModels,
+      resolvedCatalog.hiddenModels,
+      resolvedCatalog.primaryModels,
+    ],
+  );
+
+  const handleSaveModelOverride = useCallback(
+    (modelId: AiImageModelId, customName: string, customDescAr: string) => {
+      const nextOverrides = { ...adminConfig.overrides };
+      const cleanName = customName.trim().slice(0, 80);
+      const cleanDesc = customDescAr.trim().slice(0, 220);
+      if (!cleanName && !cleanDesc) {
+        delete nextOverrides[modelId];
+      } else {
+        nextOverrides[modelId] = {
+          ...(cleanName ? { customName: cleanName } : {}),
+          ...(cleanDesc ? { customDescAr: cleanDesc } : {}),
+        };
+      }
+      setEditingModelId(null);
+      void persistAdminConfig(
+        {
+          ...adminConfig,
+          overrides: nextOverrides,
+          updatedAt: Date.now(),
+        },
+        'تم حفظ تخصيص الموديل لجميع الزوار.',
+      );
+    },
+    [adminConfig, persistAdminConfig],
+  );
+
+  const handleResetModelOverride = useCallback(
+    (modelId: AiImageModelId) => {
+      const nextOverrides = { ...adminConfig.overrides };
+      delete nextOverrides[modelId];
+      void persistAdminConfig(
+        {
+          ...adminConfig,
+          overrides: nextOverrides,
+          updatedAt: Date.now(),
+        },
+        'تمت استعادة الاسم والوصف الأصلي للموديل.',
+      );
+    },
+    [adminConfig, persistAdminConfig],
+  );
+
+  const handleHideModel = useCallback(
+    (modelId: AiImageModelId) => {
+      if (resolvedCatalog.visibleModels.length <= 1) {
+        setErrorMessage('يجب الإبقاء على موديل واحد ظاهر على الأقل في الاستوديو.');
+        return;
+      }
+      if (adminConfig.hiddenModelIds.includes(modelId)) return;
+      if (editingModelId === modelId) {
+        setEditingModelId(null);
+      }
+      const nextHidden = [...adminConfig.hiddenModelIds, modelId];
+      const nextConfig: StudioImagesAdminConfig = {
+        ...adminConfig,
+        hiddenModelIds: nextHidden,
+        updatedAt: Date.now(),
+      };
+      void persistAdminConfig(nextConfig, 'تم نقل الموديل إلى سلة الموديلات.');
+    },
+    [
+      adminConfig,
+      editingModelId,
+      persistAdminConfig,
+      resolvedCatalog.visibleModels.length,
+    ],
+  );
+
+  const handleRestoreModel = useCallback(
+    (modelId: AiImageModelId) => {
+      const nextHidden = adminConfig.hiddenModelIds.filter((id) => id !== modelId);
+      void persistAdminConfig(
+        {
+          ...adminConfig,
+          hiddenModelIds: nextHidden,
+          updatedAt: Date.now(),
+        },
+        'تم استرجاع الموديل وإعادته إلى قائمته.',
+      );
+    },
+    [adminConfig, persistAdminConfig],
+  );
+
+  const handleRestoreAllHiddenModels = useCallback(() => {
+    void persistAdminConfig(
+      {
+        ...adminConfig,
+        hiddenModelIds: [],
+        updatedAt: Date.now(),
+      },
+      'تم استرجاع جميع الموديلات المخفية بنجاح.',
+    );
+  }, [adminConfig, persistAdminConfig]);
+
+  const handleResetAllAdminConfig = useCallback(() => {
+    const freshDefault = createDefaultStudioImagesAdminConfig();
+    setEditingModelId(null);
+    void persistAdminConfig(
+      { ...freshDefault, updatedAt: Date.now() },
+      'تمت إعادة ضبط كل الأسماء والأوصاف والترتيب للافتراضي.',
+    );
+  }, [persistAdminConfig]);
+
+  const handleSelectModelCard = useCallback(
+    (model: ResolvedStudioModel) => {
+      if (effectiveMultiModelMode) {
+        setSelectedMultiModelIds((prev) => {
+          const exists = prev.includes(model.id);
+          if (exists) {
+            if (prev.length <= 1) return prev;
+            return prev.filter((id) => id !== model.id);
+          }
+          return [...prev, model.id];
+        });
+        if (activeTab === 'edit' && model.maxReferenceImages > 0) {
+          setSelectedEditTier(model.id as AiImageEditTierId);
+        } else if (activeTab !== 'edit') {
+          setSelectedTextTier(model.id);
+        }
+        return;
+      }
+
+      if (activeTab === 'edit') {
+        handleSelectEditTier(model.id as AiImageEditTierId);
+      } else {
+        handleSelectTextTier(model.id);
+      }
+      setSelectedMultiModelIds([model.id]);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTab, effectiveMultiModelMode],
+  );
+
+  const handleToggleMultiModelMode = useCallback(() => {
+    if (!canUseMultiModel) return;
+    setIsMultiModelMode((prev) => {
+      const next = !prev;
+      if (next) {
+        const currentId = activeTab === 'edit' ? selectedEditTier : selectedTextTier;
+        setSelectedMultiModelIds((ids) => (ids.length > 0 ? ids : [currentId]));
+      }
+      return next;
+    });
+  }, [activeTab, canUseMultiModel, selectedEditTier, selectedTextTier]);
+
   const executeImageJob = useCallback(
-    async (payload: ImageGenerationJobRetryPayload) => {
+    (payload: ImageGenerationJobRetryPayload) => {
       const modelSpec = resolveUnifiedModelSpec(payload.modelId);
+      const displayModelName =
+        resolvedCatalog.byId[modelSpec.id]?.displayName || modelSpec.name;
       const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const startedAt = Date.now();
-      const controller = new AbortController();
-      jobControllersRef.current.set(jobId, controller);
+      const enqueuedAt = Date.now();
       cancelledJobIdsRef.current.delete(jobId);
 
-      const newJob: ImageGenerationJob = {
+      const initialCooldownSec = studioModelQueueScheduler.getCooldownRemainingSec(
+        modelSpec.id,
+      );
+      const initialJob: ImageGenerationJob = {
         id: jobId,
         prompt: payload.prompt,
         negativePrompt: payload.negativePrompt || undefined,
         modelId: modelSpec.id,
-        modelName: modelSpec.name,
+        modelName: displayModelName,
         aspectId: payload.aspectId,
         width: payload.width,
         height: payload.height,
         transparentBg: payload.transparentBg,
-        status: 'running',
-        startedAt,
+        status: initialCooldownSec > 0 ? 'cooldown' : 'queued',
+        startedAt: enqueuedAt,
         elapsedMs: 0,
+        cooldownRemainingSec: initialCooldownSec,
         retryPayload: payload,
       };
 
-      setJobs((prev) => [newJob, ...prev]);
+      setJobs((prev) => [initialJob, ...prev]);
 
-      try {
-        const styleSuffixes = AI_IMAGE_STYLE_CHIPS.filter((c) =>
-          payload.styleChipIds.includes(c.id),
-        ).map((c) => c.promptSuffix);
-
-        let composedPrompt =
-          styleSuffixes.length > 0
-            ? `${payload.prompt}, ${styleSuffixes.join(', ')}`
-            : payload.prompt;
-
-        if (payload.transparentBg) {
-          composedPrompt = `${composedPrompt}, isolated subject on pure solid white studio background, clean crisp edges, no shadows`;
-        }
-
-        const effectiveRefs =
-          modelSpec.maxReferenceImages > 0 && Array.isArray(payload.referenceImages)
-            ? payload.referenceImages.slice(0, modelSpec.maxReferenceImages)
-            : undefined;
-
-        const clampedSteps = Math.max(
-          modelSpec.steps.min,
-          Math.min(modelSpec.steps.max, Math.round(payload.steps)),
-        );
-
-        const result = await generateStudioImage({
-          prompt: composedPrompt,
-          negativePrompt: modelSpec.supportsNegativePrompt
-            ? payload.negativePrompt
-            : '',
-          tier: modelSpec.id,
-          width: payload.width,
-          height: payload.height,
-          steps: clampedSteps,
-          guidance: modelSpec.supportsGuidance ? payload.guidance : undefined,
-          seed: payload.seed,
-          enhancePrompt: payload.enhancePrompt,
-          referenceImages: effectiveRefs,
-          adminEmail: isAdminUser ? signedInEmail : null,
-          signal: controller.signal,
-        });
-
-        if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
-          return;
-        }
-
-        let finalBlob = result.blob;
-        let cutoutSucceeded = false;
-
-        if (payload.transparentBg) {
+      studioModelQueueScheduler.enqueue({
+        id: jobId,
+        modelId: modelSpec.id,
+        onStart: () => {
+          const startedAt = Date.now();
           setJobs((prev) =>
             prev.map((j) =>
-              j.id === jobId ? { ...j, status: 'cutting_bg' } : j,
+              j.id === jobId
+                ? {
+                    ...j,
+                    status: 'running',
+                    startedAt,
+                    elapsedMs: 0,
+                    cooldownRemainingSec: 0,
+                  }
+                : j,
             ),
           );
+        },
+        onCancel: () => {
+          cancelledJobIdsRef.current.add(jobId);
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === jobId &&
+              (j.status === 'running' ||
+                j.status === 'cutting_bg' ||
+                j.status === 'queued' ||
+                j.status === 'cooldown')
+                ? {
+                    ...j,
+                    status: 'cancelled',
+                    cooldownRemainingSec: 0,
+                    finishedAt: Date.now(),
+                  }
+                : j,
+            ),
+          );
+        },
+        run: async (signal: AbortSignal) => {
+          const runStartedAt = Date.now();
+          const controller = new AbortController();
+          const onExternalAbort = () => controller.abort();
+          if (signal.aborted) {
+            controller.abort();
+          } else {
+            signal.addEventListener('abort', onExternalAbort, { once: true });
+          }
+          jobControllersRef.current.set(jobId, controller);
+
           try {
-            const cutout = await removeImageBackground(result.blob, 'cloud_ultra');
+            const styleSuffixes = AI_IMAGE_STYLE_CHIPS.filter((c) =>
+              payload.styleChipIds.includes(c.id),
+            ).map((c) => c.promptSuffix);
+
+            let composedPrompt =
+              styleSuffixes.length > 0
+                ? `${payload.prompt}, ${styleSuffixes.join(', ')}`
+                : payload.prompt;
+
+            if (payload.transparentBg) {
+              composedPrompt = `${composedPrompt}, isolated subject on pure solid white studio background, clean crisp edges, no shadows`;
+            }
+
+            const effectiveRefs =
+              modelSpec.maxReferenceImages > 0 && Array.isArray(payload.referenceImages)
+                ? payload.referenceImages.slice(0, modelSpec.maxReferenceImages)
+                : undefined;
+
+            const clampedSteps = Math.max(
+              modelSpec.steps.min,
+              Math.min(modelSpec.steps.max, Math.round(payload.steps)),
+            );
+
+            // CRITICAL: Always send exact canonical `modelSpec.id` to backend `/studio/image`
+            const result = await generateStudioImage({
+              prompt: composedPrompt,
+              negativePrompt: modelSpec.supportsNegativePrompt
+                ? payload.negativePrompt
+                : '',
+              tier: modelSpec.id,
+              width: payload.width,
+              height: payload.height,
+              steps: clampedSteps,
+              guidance: modelSpec.supportsGuidance ? payload.guidance : undefined,
+              seed: payload.seed,
+              enhancePrompt: payload.enhancePrompt,
+              referenceImages: effectiveRefs,
+              adminEmail: isAdminUser ? signedInEmail : null,
+              signal: controller.signal,
+            });
+
             if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
               return;
             }
-            if (cutout?.cutoutBlob && cutout.cutoutBlob.size > 64) {
-              finalBlob = cutout.cutoutBlob;
-              cutoutSucceeded = true;
+
+            let finalBlob = result.blob;
+            let cutoutSucceeded = false;
+
+            if (payload.transparentBg) {
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === jobId ? { ...j, status: 'cutting_bg' } : j,
+                ),
+              );
+              try {
+                const cutout = await removeImageBackground(result.blob, 'cloud_ultra');
+                if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
+                  return;
+                }
+                if (cutout?.cutoutBlob && cutout.cutoutBlob.size > 64) {
+                  finalBlob = cutout.cutoutBlob;
+                  cutoutSucceeded = true;
+                }
+              } catch {
+                cutoutSucceeded = false;
+              }
             }
-          } catch {
-            // Graceful fallback to original generated image if in-browser cutout fails
-            cutoutSucceeded = false;
+
+            if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
+              return;
+            }
+
+            const finishedAt = Date.now();
+            const totalElapsedMs = Math.max(1, finishedAt - runStartedAt);
+            const objectUrl = URL.createObjectURL(finalBlob);
+            objectUrlsRef.current.push(objectUrl);
+
+            if (isSeedLocked && result.seed > 0) {
+              setSeedInput(String(result.seed));
+            }
+
+            const localId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+            const newItem: GeneratedSessionImage = {
+              id: localId,
+              blob: finalBlob,
+              objectUrl,
+              prompt: payload.prompt,
+              enhancedPrompt: result.enhancedPrompt,
+              negativePrompt: modelSpec.supportsNegativePrompt
+                ? payload.negativePrompt
+                : '',
+              tierId: modelSpec.id,
+              usedTierId: result.usedTier,
+              usedModelName: displayModelName,
+              usedProvider: result.usedProvider,
+              isTransparentCutout: cutoutSucceeded,
+              aspectId: payload.aspectId,
+              width: payload.width,
+              height: payload.height,
+              seed: result.seed,
+              steps: clampedSteps,
+              guidance: payload.guidance,
+              elapsedMs: totalElapsedMs,
+              createdAt: finishedAt,
+              mode:
+                effectiveRefs && effectiveRefs.length > 0
+                  ? 'image_edit'
+                  : payload.mode,
+              beforePreviewUrl:
+                effectiveRefs && effectiveRefs.length > 0
+                  ? payload.beforePreviewUrl
+                  : undefined,
+              isPublic: false,
+              vaultSyncState: signedInUserId ? 'saving' : 'idle',
+            };
+
+            setGallery((prev) => [newItem, ...prev]);
+            setActiveImageId(newItem.id);
+
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === jobId
+                  ? {
+                      ...j,
+                      status: 'done',
+                      finishedAt,
+                      elapsedMs: totalElapsedMs,
+                      usedProvider: result.usedProvider,
+                      usedModelName: displayModelName,
+                      seed: result.seed,
+                      enhancedPrompt: result.enhancedPrompt,
+                      outputItemId: localId,
+                      previewUrl: objectUrl,
+                      cutoutSucceeded,
+                    }
+                  : j,
+              ),
+            );
+
+            const effectiveVaultUserId = signedInUserId || getOrCreateGuestVaultUserId();
+            const isGuestSave = !signedInUserId;
+            void saveGeneratedImageToVault({
+              userId: effectiveVaultUserId,
+              isGuest: isGuestSave,
+              authorName: isGuestSave ? 'زائر (بدون حساب)' : authorDisplayName,
+              blob: finalBlob,
+              prompt: payload.prompt,
+              enhancedPrompt: result.enhancedPrompt,
+              tier: result.usedTier,
+              width: payload.width,
+              height: payload.height,
+              seed: result.seed,
+              isPublic: false,
+            })
+              .then((saved) => {
+                if (!isGuestSave) {
+                  setGallery((prev) =>
+                    prev.map((img) =>
+                      img.id === localId
+                        ? {
+                            ...img,
+                            vaultRecordId: saved.id,
+                            isPublic: saved.isPublic,
+                            vaultSyncState: 'saved',
+                          }
+                        : img,
+                    ),
+                  );
+                  setVaultRefreshSignal((n) => n + 1);
+                }
+              })
+              .catch(() => {
+                if (!isGuestSave) {
+                  setGallery((prev) =>
+                    prev.map((img) =>
+                      img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
+                    ),
+                  );
+                }
+              });
+
+            const secStr = (totalElapsedMs / 1000).toFixed(1);
+            const cutoutSuffix = payload.transparentBg
+              ? cutoutSucceeded
+                ? ' (PNG شفاف)'
+                : ' (تم حفظ الأصل لتعذر التفريغ)'
+              : '';
+            showTransientNotice(
+              `تم توليد الصورة عبر ${displayModelName} خلال ${secStr} ثانية${cutoutSuffix}.`,
+            );
+          } catch (err) {
+            const wasCancelled =
+              cancelledJobIdsRef.current.has(jobId) ||
+              ((err as Error)?.name === 'AbortError' && controller.signal.aborted);
+            if (wasCancelled) {
+              cancelledJobIdsRef.current.delete(jobId);
+              return;
+            }
+
+            const formatted = formatStudioImageErrorForRole(err, isAdminUser);
+            const finishedAt = Date.now();
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === jobId
+                  ? {
+                      ...j,
+                      status: 'error',
+                      finishedAt,
+                      elapsedMs: Math.max(0, finishedAt - runStartedAt),
+                      userError: formatted.message,
+                      adminDetail: formatted.adminDetail,
+                      adminAttempts: formatted.attempts,
+                    }
+                  : j,
+              ),
+            );
+            setErrorMessage(formatted.message);
+          } finally {
+            signal.removeEventListener('abort', onExternalAbort);
+            jobControllersRef.current.delete(jobId);
           }
-        }
-
-        if (cancelledJobIdsRef.current.has(jobId) || controller.signal.aborted) {
-          return;
-        }
-
-        const finishedAt = Date.now();
-        const totalElapsedMs = Math.max(1, finishedAt - startedAt);
-        const objectUrl = URL.createObjectURL(finalBlob);
-        objectUrlsRef.current.push(objectUrl);
-
-        if (isSeedLocked && result.seed > 0) {
-          setSeedInput(String(result.seed));
-        }
-
-        const localId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const newItem: GeneratedSessionImage = {
-          id: localId,
-          blob: finalBlob,
-          objectUrl,
-          prompt: payload.prompt,
-          enhancedPrompt: result.enhancedPrompt,
-          negativePrompt: modelSpec.supportsNegativePrompt
-            ? payload.negativePrompt
-            : '',
-          tierId: modelSpec.id,
-          usedTierId: result.usedTier,
-          usedModelName: result.usedModelName || modelSpec.name,
-          usedProvider: result.usedProvider,
-          isTransparentCutout: cutoutSucceeded,
-          aspectId: payload.aspectId,
-          width: payload.width,
-          height: payload.height,
-          seed: result.seed,
-          steps: clampedSteps,
-          guidance: payload.guidance,
-          elapsedMs: totalElapsedMs,
-          createdAt: finishedAt,
-          mode:
-            effectiveRefs && effectiveRefs.length > 0
-              ? 'image_edit'
-              : payload.mode,
-          beforePreviewUrl:
-            effectiveRefs && effectiveRefs.length > 0
-              ? payload.beforePreviewUrl
-              : undefined,
-          isPublic: false,
-          vaultSyncState: signedInUserId ? 'saving' : 'idle',
-        };
-
-        setGallery((prev) => [newItem, ...prev]);
-        setActiveImageId(newItem.id);
-
-        setJobs((prev) =>
-          prev.map((j) =>
-            j.id === jobId
-              ? {
-                  ...j,
-                  status: 'done',
-                  finishedAt,
-                  elapsedMs: totalElapsedMs,
-                  usedProvider: result.usedProvider,
-                  usedModelName: result.usedModelName || modelSpec.name,
-                  seed: result.seed,
-                  enhancedPrompt: result.enhancedPrompt,
-                  outputItemId: localId,
-                  previewUrl: objectUrl,
-                  cutoutSucceeded,
-                }
-              : j,
-          ),
-        );
-
-        // Auto-save every generated image (both signed-in users and guests) to the cloud vault.
-        // Signed-in users get live sync indicators in their personal Vault tab;
-        // guests are archived silently (isPublic: false) for Admin Moderation only.
-        const effectiveVaultUserId = signedInUserId || getOrCreateGuestVaultUserId();
-        const isGuestSave = !signedInUserId;
-        void saveGeneratedImageToVault({
-          userId: effectiveVaultUserId,
-          isGuest: isGuestSave,
-          authorName: isGuestSave ? 'زائر (بدون حساب)' : authorDisplayName,
-          blob: finalBlob,
-          prompt: payload.prompt,
-          enhancedPrompt: result.enhancedPrompt,
-          tier: result.usedTier,
-          width: payload.width,
-          height: payload.height,
-          seed: result.seed,
-          isPublic: false,
-        })
-          .then((saved) => {
-            if (!isGuestSave) {
-              setGallery((prev) =>
-                prev.map((img) =>
-                  img.id === localId
-                    ? {
-                        ...img,
-                        vaultRecordId: saved.id,
-                        isPublic: saved.isPublic,
-                        vaultSyncState: 'saved',
-                      }
-                    : img,
-                ),
-              );
-              setVaultRefreshSignal((n) => n + 1);
-            }
-          })
-          .catch(() => {
-            if (!isGuestSave) {
-              setGallery((prev) =>
-                prev.map((img) =>
-                  img.id === localId ? { ...img, vaultSyncState: 'error' } : img,
-                ),
-              );
-            }
-          });
-
-        const secStr = (totalElapsedMs / 1000).toFixed(1);
-        const cutoutSuffix = payload.transparentBg
-          ? cutoutSucceeded
-            ? ' (PNG شفاف)'
-            : ' (تم حفظ الأصل لتعذر التفريغ)'
-          : '';
-        showTransientNotice(
-          `تم توليد الصورة عبر ${modelSpec.name} خلال ${secStr} ثانية${cutoutSuffix}.`,
-        );
-      } catch (err) {
-        const wasCancelled =
-          cancelledJobIdsRef.current.has(jobId) ||
-          ((err as Error)?.name === 'AbortError' && controller.signal.aborted);
-        if (wasCancelled) {
-          cancelledJobIdsRef.current.delete(jobId);
-          return;
-        }
-
-        const formatted = formatStudioImageErrorForRole(err, isAdminUser);
-        const finishedAt = Date.now();
-        setJobs((prev) =>
-          prev.map((j) =>
-            j.id === jobId
-              ? {
-                  ...j,
-                  status: 'error',
-                  finishedAt,
-                  elapsedMs: Math.max(0, finishedAt - startedAt),
-                  userError: formatted.message,
-                  adminDetail: formatted.adminDetail,
-                  adminAttempts: formatted.attempts,
-                }
-              : j,
-          ),
-        );
-        setErrorMessage(formatted.message);
-      } finally {
-        jobControllersRef.current.delete(jobId);
-      }
+        },
+      });
     },
-    [authorDisplayName, isAdminUser, isSeedLocked, showTransientNotice, signedInEmail, signedInUserId],
+    [
+      authorDisplayName,
+      isAdminUser,
+      isSeedLocked,
+      resolvedCatalog.byId,
+      showTransientNotice,
+      signedInEmail,
+      signedInUserId,
+    ],
   );
 
   const handleGenerateImage = () => {
@@ -1004,44 +1517,59 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         ? Math.max(0, Math.floor(Number(seedInput.trim())))
         : null;
 
-    const targetModelId: AiImageModelId = isEditMode
-      ? selectedEditTier
-      : selectedTextTier;
-    const modelSpec = resolveUnifiedModelSpec(targetModelId);
-    const activeRefs =
-      modelSpec.maxReferenceImages > 0 && references.length > 0
-        ? references.slice(0, modelSpec.maxReferenceImages)
-        : [];
+    const targetModelIds: AiImageModelId[] =
+      effectiveMultiModelMode && effectiveSelectedMultiIds.length > 0
+        ? effectiveSelectedMultiIds
+        : [isEditMode ? selectedEditTier : selectedTextTier];
 
-    // NOTE: Prompt text is intentionally preserved so the user can immediately launch
-    // another model in parallel or tweak parameters without re-typing.
-    void executeImageJob({
-      prompt: cleanPrompt,
-      negativePrompt: modelSpec.supportsNegativePrompt ? negativePrompt.trim() : '',
-      modelId: modelSpec.id,
-      aspectId,
-      width: currentAspectSpec.width,
-      height: currentAspectSpec.height,
-      steps,
-      guidance,
-      seed: parsedSeed,
-      enhancePrompt: autoEnhancePrompt,
-      transparentBg,
-      styleChipIds: [...selectedStyleChipIds],
-      referenceImages: activeRefs.length > 0 ? activeRefs.map((r) => r.base64) : undefined,
-      beforePreviewUrl: activeRefs[0]?.previewUrl,
-      mode: activeRefs.length > 0 ? 'image_edit' : 'text_to_image',
-    });
+    for (const targetModelId of targetModelIds) {
+      const modelSpec = resolveUnifiedModelSpec(targetModelId);
+      const activeRefs =
+        modelSpec.maxReferenceImages > 0 && references.length > 0
+          ? references.slice(0, modelSpec.maxReferenceImages)
+          : [];
+
+      const modelSteps =
+        targetModelIds.length > 1
+          ? modelSpec.steps.default
+          : Math.max(modelSpec.steps.min, Math.min(modelSpec.steps.max, steps));
+      const modelGuidance =
+        targetModelIds.length > 1 ? modelSpec.defaultGuidance : guidance;
+
+      executeImageJob({
+        prompt: cleanPrompt,
+        negativePrompt: modelSpec.supportsNegativePrompt ? negativePrompt.trim() : '',
+        modelId: modelSpec.id,
+        aspectId,
+        width: currentAspectSpec.width,
+        height: currentAspectSpec.height,
+        steps: modelSteps,
+        guidance: modelGuidance,
+        seed: parsedSeed,
+        enhancePrompt: autoEnhancePrompt,
+        transparentBg,
+        styleChipIds: [...selectedStyleChipIds],
+        referenceImages: activeRefs.length > 0 ? activeRefs.map((r) => r.base64) : undefined,
+        beforePreviewUrl: activeRefs[0]?.previewUrl,
+        mode: activeRefs.length > 0 ? 'image_edit' : 'text_to_image',
+      });
+    }
+
+    if (targetModelIds.length > 1) {
+      showTransientNotice(
+        `تمت جدولة التوليد المتوازي عبر ${targetModelIds.length} موديلات.`,
+      );
+    }
   };
 
   const handleRetryJob = useCallback(
     (job: ImageGenerationJob) => {
       if (job.retryPayload) {
-        void executeImageJob(job.retryPayload);
+        executeImageJob(job.retryPayload);
         return;
       }
       const spec = resolveUnifiedModelSpec(job.modelId);
-      void executeImageJob({
+      executeImageJob({
         prompt: job.prompt,
         negativePrompt: job.negativePrompt || '',
         modelId: spec.id,
@@ -1332,9 +1860,57 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     [downloadFormat, gallery],
   );
 
-  const tierLabelById = useCallback((tierId: AiImageTierId) => {
-    return resolveUnifiedModelSpec(tierId).name;
-  }, []);
+  const tierLabelById = useCallback(
+    (tierId: AiImageTierId) => {
+      const spec = resolveUnifiedModelSpec(tierId);
+      return resolvedCatalog.byId[spec.id]?.displayName || spec.name;
+    },
+    [resolvedCatalog.byId],
+  );
+
+  const clampedCurrentSteps = Math.max(
+    currentTierSpec.steps.min,
+    Math.min(currentTierSpec.steps.max, steps),
+  );
+
+  const renderModelRailCard = (
+    model: ResolvedStudioModel,
+    index: number,
+    listLength: number,
+    isDimmed: boolean,
+  ) => {
+    const isSelected = effectiveMultiModelMode
+      ? effectiveSelectedMultiIds.includes(model.id)
+      : activeTab === 'edit'
+        ? selectedEditTier === model.id
+        : selectedTextTier === model.id;
+    const cooldownSec = queueSnapshot.cooldownRemainingByModel[model.id] ?? 0;
+
+    return (
+      <StudioModelRailCard
+        key={model.id}
+        model={model}
+        isSelected={isSelected}
+        isDimmed={isDimmed}
+        isMultiModelMode={effectiveMultiModelMode}
+        cooldownRemainingSec={cooldownSec}
+        isAdminEditMode={isAdminUser && isAdminEditMode}
+        canMoveUp={index > 0}
+        canMoveDown={index < listLength - 1}
+        isEditingThis={editingModelId === model.id}
+        onSelect={() => handleSelectModelCard(model)}
+        onMoveUp={() => handleMoveModel(model.id, model.tierGroup, 'up')}
+        onMoveDown={() => handleMoveModel(model.id, model.tierGroup, 'down')}
+        onStartEdit={() => setEditingModelId(model.id)}
+        onSaveEdit={(customName, customDescAr) =>
+          handleSaveModelOverride(model.id, customName, customDescAr)
+        }
+        onResetOverride={() => handleResetModelOverride(model.id)}
+        onCancelEdit={() => setEditingModelId(null)}
+        onHide={() => handleHideModel(model.id)}
+      />
+    );
+  };
 
   return (
     <StudioGlassShell
@@ -1346,7 +1922,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     >
       {/* Top Studio Header Bar */}
       <header className="nl-studio-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="nl-studio-glass-surface flex h-10 w-10 items-center justify-center rounded-xl">
               <ImagePlus className="h-5 w-5 text-white" />
@@ -1366,12 +1942,45 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isAdminUser && (
-              <div className="nl-studio-glass-surface hidden items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-zinc-200 sm:flex">
-                <ShieldCheck className="h-3.5 w-3.5 text-white" />
-                <span>أرشفة تلقائية مفعّلة للمسؤول</span>
-              </div>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAdminEditMode((v) => !v);
+                    setEditingModelId(null);
+                  }}
+                  aria-pressed={isAdminEditMode}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    isAdminEditMode
+                      ? 'border-white bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
+                      : 'border-white/20 bg-white/[0.06] text-white hover:border-white/40 hover:bg-white/10'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>تخصيص الموديلات</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowTrashBinModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.06] px-3 py-2 text-xs font-bold text-white transition hover:border-white/40 hover:bg-white/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>
+                    سلة الموديلات
+                    {resolvedCatalog.hiddenModels.length > 0
+                      ? ` (${resolvedCatalog.hiddenModels.length})`
+                      : ''}
+                  </span>
+                </button>
+
+                <div className="nl-studio-glass-surface hidden items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-zinc-200 xl:flex">
+                  <ShieldCheck className="h-3.5 w-3.5 text-white" />
+                  <span>أرشفة تلقائية مفعّلة للمسؤول</span>
+                </div>
+              </>
             )}
 
             <AdminArchiveDrawerButton toolScope="aiImages" />
@@ -1388,7 +1997,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         </div>
 
         {/* 7-Tab Navigation Bar */}
-        <div className="mx-auto max-w-7xl px-4 pb-3 sm:px-6">
+        <div className="mx-auto max-w-[1560px] px-4 pb-3 sm:px-6">
           <div
             role="tablist"
             aria-label="أقسام استوديو الصور الذكي"
@@ -1505,12 +2114,18 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       </header>
 
       {/* Main Studio Workspace */}
-      <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-6">
+      <main
+        className={`mx-auto px-4 py-5 pb-24 sm:px-6 ${
+          activeTab === 'create' || activeTab === 'edit'
+            ? 'max-w-[1560px]'
+            : 'max-w-7xl'
+        }`}
+      >
         {/* Status / Error Banners */}
         {errorMessage && (
           <div
             role="alert"
-            className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs text-red-100 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
+            className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs text-red-100 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
           >
             <div className="flex items-center gap-2">
               <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
@@ -1528,1030 +2143,1212 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         )}
 
         {noticeMessage && (
-          <div className="mb-5 flex items-center gap-2 rounded-2xl border border-white/20 bg-[#09090b] px-4 py-3 text-xs text-zinc-200 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
+          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-white/20 bg-[#09090b] px-4 py-2.5 text-xs text-zinc-200 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-white" />
             <span>{noticeMessage}</span>
           </div>
         )}
 
         {/* =====================================================================
-            TABS 1 & 2: إنشاء صورة (Text-to-Image) & تعديل ودمج الصور (Image-to-Image)
+            TABS 1 & 2: 3-COLUMN WORKSTATION LAYOUT (Zero Endless Scrolling!)
+            Right Rail (3 cols): Golden Primary Models
+            Center Stage (6 cols): Preview + Thumbnail Strip + Prompt + Generate + Collapsible Settings
+            Left Rail (3 cols): Extended / Experimental Dimmed Models
            ===================================================================== */}
         {(activeTab === 'create' || activeTab === 'edit') && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Right Column in RTL (Controls & Prompt Studio — 5 cols) */}
-            <section className="space-y-5 lg:col-span-5">
-              {/* Model Selector: Golden 13 Primary + Dimmed Extended/Experimental Section at Bottom */}
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-white">
-                    {activeTab === 'edit'
-                      ? 'موديلات تعديل ودمج المراجع'
-                      : 'اختر الموديل (13 أساسياً + 11 إضافياً)'}
-                  </label>
-                  <span className="rounded-md border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-300">
-                    سباق مزودين متوازٍ
+          <div className="space-y-4">
+            {/* Admin-Only Customization Control Bar */}
+            {isAdminUser && isAdminEditMode && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/25 bg-[#09090b] px-4 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold text-white">
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>وضع تخصيص الموديلات للمسؤول</span>
                   </span>
-                </div>
 
-                {(() => {
-                  const primaryModels: readonly AiImageModelSpec[] =
-                    activeTab === 'edit'
-                      ? AI_IMAGE_EDIT_TIERS.filter((m) => m.tierGroup === 'primary')
-                      : AI_IMAGE_PRIMARY_MODELS;
-                  const extendedModels: readonly AiImageModelSpec[] =
-                    activeTab === 'edit'
-                      ? AI_IMAGE_EDIT_TIERS.filter((m) => m.tierGroup === 'extended')
-                      : AI_IMAGE_EXTENDED_MODELS;
-
-                  const renderModelButton = (
-                    model: AiImageModelSpec,
-                    isDimmedSecondary: boolean,
-                  ) => {
-                    const isSelected =
-                      activeTab === 'edit'
-                        ? selectedEditTier === model.id
-                        : selectedTextTier === model.id;
-                    return (
-                      <button
-                        key={model.id}
-                        type="button"
-                        onClick={() =>
-                          activeTab === 'edit'
-                            ? handleSelectEditTier(model.id as AiImageEditTierId)
-                            : handleSelectTextTier(model.id)
-                        }
-                        className={`w-full rounded-xl border p-3 text-right transition ${
-                          isSelected
-                            ? 'opacity-100 saturate-100 border-white bg-white text-black shadow-[0_14px_30px_rgba(0,0,0,0.9)]'
-                            : isDimmedSecondary
-                              ? 'opacity-60 hover:opacity-95 saturate-75 border-white/[0.08] bg-white/[0.02] text-zinc-200 hover:border-white/20 hover:bg-white/[0.04]'
-                              : 'border-white/10 bg-black/60 text-white hover:border-white/25 hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] font-bold ${
-                                isSelected
-                                  ? 'bg-black text-white'
-                                  : isDimmedSecondary
-                                    ? 'border border-white/10 bg-white/[0.03] text-zinc-400'
-                                    : 'border border-white/15 bg-white/[0.06] text-zinc-200'
-                              }`}
-                            >
-                              {model.rank}
-                            </span>
-                            <span className="text-xs font-bold" dir="ltr">
-                              {model.name}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                                isSelected
-                                  ? 'bg-black/15 text-black'
-                                  : isDimmedSecondary
-                                    ? 'border border-white/[0.08] bg-white/[0.03] text-zinc-400'
-                                    : 'border border-white/10 bg-white/[0.05] text-zinc-300'
-                              }`}
-                            >
-                              {model.badge}
-                            </span>
-                          </div>
-                        </div>
-                        <p
-                          className={`mt-1.5 text-[11px] leading-relaxed ${
-                            isSelected
-                              ? 'text-zinc-800'
-                              : isDimmedSecondary
-                                ? 'text-zinc-500'
-                                : 'text-zinc-400'
-                          }`}
-                        >
-                          {model.descAr}
-                        </p>
-                      </button>
-                    );
-                  };
-
-                  return (
-                    <div className="space-y-2">
-                      {primaryModels.map((model) => renderModelButton(model, false))}
-
-                      {extendedModels.length > 0 && (
-                        <>
-                          <div className="pt-3 pb-1">
-                            <div className="flex items-center gap-2">
-                              <span className="h-px flex-1 bg-white/10" />
-                              <span className="text-[11px] font-semibold text-zinc-400">
-                                موديلات إضافية وتجريبية
-                              </span>
-                              <span className="h-px flex-1 bg-white/10" />
-                            </div>
-                            <p className="mt-1 text-center text-[10px] text-zinc-500">
-                              تعمل بأرصدة مجتمعية أو ZeroGPU
-                            </p>
-                          </div>
-                          <div className="space-y-2">
-                            {extendedModels.map((model) =>
-                              renderModelButton(model, true),
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Dynamic Multi-Reference Upload Zone: ONLY rendered when activeModel.maxReferenceImages > 0 */}
-              {currentTierSpec.maxReferenceImages > 0 && (
-                <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
-                      {references.length} / {currentTierSpec.maxReferenceImages} صور مرجعية
-                      {activeTab === 'create' ? ' (اختياري للتعديل والدمج)' : ''}
+                  <div className="flex items-center gap-2.5 rounded-xl border border-white/15 bg-black/70 px-3 py-1.5">
+                    <span className="text-xs font-semibold text-zinc-100">
+                      السماح للزوار بالتوليد المتعدد (Multi-Model)
                     </span>
-                    {references.length < currentTierSpec.maxReferenceImages && (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowUploadPicker(true)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
-                        >
-                          <FolderOpen className="h-3 w-3" />
-                          <span>من صوري</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => refUploadInputRef.current?.click()}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10"
-                        >
-                          <Plus className="h-3 w-3" />
-                          <span>إضافة مرجع</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <input
-                    ref={refUploadInputRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      if (e.target.files) {
-                        void addReferenceFiles(e.target.files);
-                      }
-                      e.target.value = '';
-                    }}
-                  />
-
-                  {references.length === 0 ? (
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDraggingRef(true);
-                      }}
-                      onDragLeave={() => setIsDraggingRef(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDraggingRef(false);
-                        if (e.dataTransfer.files) {
-                          void addReferenceFiles(e.dataTransfer.files);
-                        }
-                      }}
-                      onClick={() => refUploadInputRef.current?.click()}
-                      className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-5 text-center transition ${
-                        isDraggingRef
-                          ? 'border-white bg-white/10'
-                          : 'border-white/20 bg-black/60 hover:border-white/40 hover:bg-white/[0.03]'
-                      }`}
-                    >
-                      <Upload className="mb-2 h-5 w-5 text-zinc-300" />
-                      <p className="text-xs font-medium text-white">
-                        اسحب وأفلت حتى {currentTierSpec.maxReferenceImages} صور مرجعية هنا أو اضغط للاختيار
-                      </p>
-                      <p className="mt-1 text-[11px] text-zinc-400">
-                        يدعم موديل {currentTierSpec.name} تعديل ودمج حتى {currentTierSpec.maxReferenceImages} صور مرجعية مع مقارنة قبل/بعد
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      {references.map((slot, index) => (
-                        <div
-                          key={slot.id}
-                          className="group relative aspect-square overflow-hidden rounded-xl border border-white/15 bg-black"
-                        >
-                          <img
-                            src={slot.previewUrl}
-                            alt={`مرجع ${index + 1}`}
-                            className="h-full w-full object-cover"
-                          />
-                          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/80 px-2 py-1 text-[10px] text-zinc-200">
-                            <span>مرجع #{index + 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveReference(slot.id)}
-                              className="rounded p-0.5 text-zinc-300 hover:bg-white/20 hover:text-white"
-                              aria-label="حذف المرجع"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-
-                      {references.length < currentTierSpec.maxReferenceImages && (
-                        <button
-                          type="button"
-                          onClick={() => refUploadInputRef.current?.click()}
-                          className="flex aspect-square flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/60 text-xs text-zinc-400 transition hover:border-white/40 hover:text-white"
-                        >
-                          <Plus className="mb-1 h-4 w-4" />
-                          <span>إضافة صورة</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Prompt Studio, Style Presets, Aspect Ratios & Dynamic Per-Model Controls */}
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <label
-                    htmlFor="ai-images-prompt-input"
-                    className="text-xs font-bold text-white"
-                  >
-                    {activeTab === 'edit'
-                      ? 'وصف التعديل أو الدمج المطلوب (بالعربية أو الإنجليزية)'
-                      : 'وصف الصورة المطلوبة (بالعربية أو الإنجليزية)'}
-                  </label>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={handleOpenSavePromptPopover}
-                      disabled={!prompt.trim()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
-                    >
-                      <BookmarkPlus className="h-3 w-3" />
-                      <span>حفظ البرومبت</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSavedPromptsDrawer(true);
-                        void loadSavedPrompts();
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                    >
-                      <Bookmark className="h-3 w-3" />
-                      <span>البرومبتات المحفوظة</span>
-                      {savedPrompts.length > 0 && (
-                        <span className="rounded bg-white/15 px-1.5 py-0.2 font-mono text-[10px] text-white">
-                          {savedPrompts.length}
-                        </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleEnhancePromptPreview()}
-                      disabled={isEnhancingText || !prompt.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
-                    >
-                      {isEnhancingText ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Wand2 className="h-3 w-3" />
-                      )}
-                      <span>توسيع الوصف الآن</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Compact Save Prompt Name Popover */}
-                {showSavePromptPopover && (
-                  <div className="mb-2.5 rounded-xl border border-white/20 bg-black/90 p-3 space-y-2 shadow-[0_14px_30px_rgba(0,0,0,0.85)]">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-white">
-                      <span className="inline-flex items-center gap-1.5">
-                        <BookmarkPlus className="h-3.5 w-3.5" />
-                        <span>تسمية البرومبت لحفظه</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowSavePromptPopover(false)}
-                        aria-label="إغلاق نافذة الحفظ"
-                        className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={savePromptTitle}
-                        onChange={(e) => setSavePromptTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void handleConfirmSavePrompt();
-                          }
-                        }}
-                        placeholder="مثال: بورتريه سينمائي ليلي"
-                        maxLength={120}
-                        className="flex-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        disabled={isSavingPrompt || !savePromptTitle.trim()}
-                        onClick={() => void handleConfirmSavePrompt()}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-40"
-                      >
-                        {isSavingPrompt && <Loader2 className="h-3 w-3 animate-spin" />}
-                        <span>حفظ</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
-                <div className="relative">
-                  <textarea
-                    id="ai-images-prompt-input"
-                    data-nl-input="ai-images-prompt"
-                    rows={4}
-                    value={prompt}
-                    onChange={(e) => setPrompt(e.target.value)}
-                    placeholder={
-                      activeTab === 'edit'
-                        ? 'مثال: اجعل الإضاءة سينمائية داكنة بأسلوب النوير مع الحفاظ على ملامح الشخصية...'
-                        : 'مثال: بورتريه سينمائي لشاعر عربي في مكتبة كلاسيكية مضاءة بالشموع، تفاصيل دقيقة جداً...'
-                    }
-                    className="w-full rounded-xl border border-white/15 bg-black p-3 pl-9 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                  />
-                  {prompt.trim().length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPrompt('')}
-                      aria-label="مسح الوصف"
-                      title="مسح الوصف"
-                      className="absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-zinc-950/90 text-zinc-400 transition hover:border-white/40 hover:bg-white/10 hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Auto-Translate & Enhance Toggle */}
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-3.5 w-3.5 text-white" />
-                    <div>
-                      <div className="text-xs font-semibold text-white">
-                        تحسين وترجمة الوصف تلقائياً
-                      </div>
-                      <div className="text-[10px] text-zinc-400">
-                        يحول الوصف العربي أو المختصر إلى وصف بصري احترافي عالي الدقة
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autoEnhancePrompt}
-                    onClick={() => setAutoEnhancePrompt((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                      autoEnhancePrompt
-                        ? 'border-white bg-white'
-                        : 'border-white/20 bg-zinc-900'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full transition ${
-                        autoEnhancePrompt
-                          ? '-translate-x-1 bg-black'
-                          : '-translate-x-5 bg-zinc-400'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* Transparent Background PNG Cutout Toggle */}
-                {currentTierSpec.supportsTransparentBg && (
-                  <div className="mt-2.5 flex items-center justify-between rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
-                    <div className="flex items-center gap-2">
-                      <Scissors className="h-3.5 w-3.5 text-white" />
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
-                          <span>خلفية شفافة PNG</span>
-                          <span className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-zinc-300">
-                            تفريغ تلقائي
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-zinc-400">
-                          يعزل العنصر على خلفية بيضاء نقية ثم يفرّغ الخلفية تلقائياً داخل المتصفح
-                        </div>
-                      </div>
-                    </div>
                     <button
                       type="button"
                       role="switch"
-                      aria-label="خلفية شفافة PNG"
-                      aria-checked={transparentBg}
-                      onClick={() => setTransparentBg((v) => !v)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                        transparentBg
+                      aria-checked={adminConfig.allowPublicMultiModel}
+                      aria-label="السماح للزوار بالتوليد المتعدد"
+                      onClick={handleToggleAllowPublicMultiModel}
+                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                        adminConfig.allowPublicMultiModel
                           ? 'border-white bg-white'
                           : 'border-white/20 bg-zinc-900'
                       }`}
                     >
                       <span
-                        className={`inline-block h-4 w-4 transform rounded-full transition ${
-                          transparentBg
-                            ? '-translate-x-1 bg-black'
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                          adminConfig.allowPublicMultiModel
+                            ? '-translate-x-0.5 bg-black'
                             : '-translate-x-5 bg-zinc-400'
                         }`}
                       />
                     </button>
                   </div>
-                )}
-
-                {/* Visual Style Chips */}
-                <div className="mt-4">
-                  <div className="mb-2 text-xs font-semibold text-zinc-200">
-                    الأنماط البصرية السريعة
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {AI_IMAGE_STYLE_CHIPS.map((chip) => {
-                      const active = selectedStyleChipIds.includes(chip.id);
-                      return (
-                        <button
-                          key={chip.id}
-                          type="button"
-                          onClick={() => handleToggleStyleChip(chip.id)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                            active
-                              ? 'border-white bg-white text-black'
-                              : 'border-white/15 bg-black text-zinc-300 hover:border-white/35 hover:text-white'
-                          }`}
-                        >
-                          {chip.labelAr}
-                        </button>
-                      );
-                    })}
-                  </div>
                 </div>
 
-                {/* Aspect Ratio Presets (16px multiples within 1,062,400 px max) */}
-                <div className="mt-4">
-                  <div className="mb-2 flex items-center justify-between text-xs font-semibold text-zinc-200">
-                    <span>أبعاد الصورة ونسبة العرض</span>
-                    <span className="font-mono text-[11px] text-zinc-400">
-                      {currentAspectSpec.width}×{currentAspectSpec.height}px
+                <div className="flex flex-wrap items-center gap-2">
+                  {adminSaveStatus === 'saving' && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>جاري الحفظ للجميع...</span>
                     </span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {AI_IMAGE_ASPECT_PRESETS.map((preset) => {
-                      const active = aspectId === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => setAspectId(preset.id)}
-                          className={`flex flex-col items-center justify-center rounded-xl border py-2 text-center transition ${
-                            active
-                              ? 'border-white bg-white font-bold text-black'
-                              : 'border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white'
-                          }`}
-                        >
-                          <span className="text-xs font-bold">{preset.ratioLabel}</span>
-                          <span
-                            className={`mt-0.5 text-[10px] ${
-                              active ? 'text-zinc-800' : 'text-zinc-400'
-                            }`}
-                          >
-                            {preset.labelAr}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Dynamic Negative Prompt Accordion — ONLY rendered when activeModel.supportsNegativePrompt */}
-                {currentTierSpec.supportsNegativePrompt && (
-                  <div className="mt-4 border-t border-white/10 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowNegativeAccordion((v) => !v)}
-                      className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
-                    >
-                      <span>استبعاد عناصر من الصورة (Negative Prompt)</span>
-                      {showNegativeAccordion ? (
-                        <ChevronUp className="h-4 w-4" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" />
-                      )}
-                    </button>
-                    {showNegativeAccordion && (
-                      <div className="mt-2">
-                        <input
-                          type="text"
-                          value={negativePrompt}
-                          onChange={(e) => setNegativePrompt(e.target.value)}
-                          placeholder="مثال: تشويش، نصوص مشوهة، علامة مائية، إضاءة باهتة..."
-                          className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Dynamic Collapsible Advanced Controls: Steps (min..max), Guidance (1.0–12.0), Seed Lock / Randomize */}
-                <div className="mt-3 border-t border-white/10 pt-3">
+                  )}
+                  {adminSaveStatus === 'saved' && (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-zinc-100">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-white" />
+                      <span>تم الحفظ لجميع الزوار</span>
+                    </span>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setShowAdvancedAccordion((v) => !v)}
-                    className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
+                    disabled={adminSaveStatus === 'saving'}
+                    onClick={() =>
+                      void persistAdminConfig(
+                        { ...adminConfig, updatedAt: Date.now() },
+                        'تم حفظ التعديلات وتطبيقها لجميع الزوار.',
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sliders className="h-3.5 w-3.5" />
-                      <span>
-                        {currentTierSpec.supportsGuidance
-                          ? 'إعدادات متقدمة (Steps / CFG Scale / Seed)'
-                          : 'إعدادات متقدمة (Steps / Seed)'}
-                      </span>
-                    </span>
-                    {showAdvancedAccordion ? (
-                      <ChevronUp className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    )}
+                    <span>حفظ التعديلات</span>
                   </button>
+                </div>
+              </div>
+            )}
 
-                  {showAdvancedAccordion && (
-                    <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-black/60 p-3">
-                      <div>
-                        <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                          <span>
-                            عدد خطوات المعالجة (Steps: {currentTierSpec.steps.min}–{currentTierSpec.steps.max})
-                          </span>
-                          <span className="font-mono font-bold text-white">
-                            {Math.max(
-                              currentTierSpec.steps.min,
-                              Math.min(currentTierSpec.steps.max, steps),
-                            )}
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={currentTierSpec.steps.min}
-                          max={currentTierSpec.steps.max}
-                          value={Math.max(
-                            currentTierSpec.steps.min,
-                            Math.min(currentTierSpec.steps.max, steps),
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+              {/* =================================================================
+                  RIGHT RAIL (Start in RTL, Desktop lg:col-span-3): Golden Primary Models
+                 ================================================================= */}
+              <aside
+                aria-label="الموديلات الأساسية"
+                className="hidden lg:sticky lg:top-[144px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-170px)] lg:flex-col rounded-2xl border border-white/12 bg-[#09090b] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-xs font-bold text-white">
+                      {activeTab === 'edit'
+                        ? `موديلات التعديل (${visiblePrimaryModels.length})`
+                        : `الموديلات الأساسية (${visiblePrimaryModels.length})`}
+                    </h2>
+                    <p className="text-[10px] text-zinc-400">
+                      سباق مزودين متوازٍ • الأسرع والأدق
+                    </p>
+                  </div>
+
+                  {canUseMultiModel && (
+                    <button
+                      type="button"
+                      onClick={handleToggleMultiModelMode}
+                      aria-pressed={effectiveMultiModelMode}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                        effectiveMultiModelMode
+                          ? 'border-white bg-white text-black'
+                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35 hover:text-white'
+                      }`}
+                    >
+                      <CheckSquare className="h-3 w-3" />
+                      <span>تحديد متعدد</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex-1 space-y-2 overflow-y-auto pl-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
+                  {visiblePrimaryModels.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/15 bg-black/50 p-4 text-center text-[11px] text-zinc-400">
+                      لا توجد موديلات أساسية ظاهرة حالياً.
+                    </div>
+                  ) : (
+                    visiblePrimaryModels.map((model, idx) =>
+                      renderModelRailCard(model, idx, visiblePrimaryModels.length, false),
+                    )
+                  )}
+                </div>
+              </aside>
+
+              {/* =================================================================
+                  CENTER MAIN STAGE (Desktop lg:col-span-6, Mobile FIRST order-1):
+                  Preview Canvas + Comparison Thumbnails + Always-Visible Prompt & Generate + Collapsible Settings
+                 ================================================================= */}
+              <section className="order-1 space-y-4 lg:order-none lg:col-span-6">
+                {/* 1. Preview Canvas Stage */}
+                <div className="rounded-2xl border border-white/12 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ImageIcon className="h-4 w-4 text-white" />
+                      <h2 className="text-xs font-bold text-white">
+                        مسرح العرض والمعاينة الفورية
+                      </h2>
+                      {(activeJobsCount > 0 || waitingJobsCount > 0) && activeImage && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
+                          {activeJobsCount > 0 && (
+                            <Loader2 className="h-3 w-3 animate-spin" />
                           )}
-                          onChange={(e) => setSteps(Number(e.target.value))}
-                          className="w-full accent-white"
-                        />
-                      </div>
+                          <span>
+                            {activeJobsCount > 0 ? `${activeJobsCount} قيد التنفيذ` : ''}
+                            {activeJobsCount > 0 && waitingJobsCount > 0 ? ' · ' : ''}
+                            {waitingJobsCount > 0 ? `${waitingJobsCount} بالانتظار` : ''}
+                          </span>
+                        </span>
+                      )}
+                    </div>
 
-                      {currentTierSpec.supportsGuidance && (
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                            <span>قوة الالتزام بالوصف (CFG Scale: 1.0–12.0)</span>
-                            <span className="font-mono font-bold text-white">
-                              {Math.max(1.0, Math.min(12.0, guidance)).toFixed(1)}
-                            </span>
+                    {activeImage && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeImage.isTransparentCutout && (
+                          <span className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white">
+                            <Scissors className="h-3 w-3" />
+                            <span>PNG شفاف</span>
+                          </span>
+                        )}
+                        <span className="rounded-lg border border-white/10 bg-black px-2 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {activeImage.width}×{activeImage.height} ({activeImage.aspectId})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSeedInput(String(activeImage.seed));
+                            setIsSeedLocked(true);
+                            showTransientNotice(
+                              `تم تثبيت البذرة #${activeImage.seed} للتوليدات القادمة.`,
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2 py-0.5 font-mono text-[10px] text-zinc-200 hover:border-white/40 hover:text-white"
+                          title="اضغط لتثبيت رقم البذرة (Seed)"
+                        >
+                          <Lock className="h-2.5 w-2.5" />
+                          <span>#{activeImage.seed}</span>
+                        </button>
+                        <span
+                          dir="auto"
+                          className="rounded-lg border border-white/15 bg-black px-2 py-0.5 text-[10px] font-semibold text-zinc-100"
+                        >
+                          {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
+                        </span>
+                        {isAdminUser && activeImage.usedProvider && (
+                          <span
+                            dir="ltr"
+                            className="rounded-lg border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200"
+                          >
+                            {activeImage.usedProvider}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {!activeImage && latestActiveJob ? (
+                    <GenerationProgressCard
+                      stage={
+                        latestActiveJob.status === 'cutting_bg'
+                          ? 'cutting_bg'
+                          : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
+                            ? 'enhancing'
+                            : 'generating'
+                      }
+                      elapsedMs={latestActiveJob.elapsedMs}
+                      tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
+                      isSignedIn={Boolean(signedInUserId)}
+                      transparentBg={latestActiveJob.transparentBg}
+                      onCancel={() => handleCancelJob(latestActiveJob.id)}
+                    />
+                  ) : !activeImage ? (
+                    <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/70 p-6 text-center">
+                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-[#09090b]">
+                        <ImagePlus className="h-5 w-5 text-zinc-300" />
+                      </div>
+                      <h3 className="text-sm font-bold text-white">
+                        اكتب وصفاً بصرياً واضغط &quot;توليد الصورة الآن&quot;
+                      </h3>
+                      <p className="mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
+                        اختر موديلك من القائمتين الجانبيتين أو شغّل عدة موديلات بالتوازي لمقارنة النتائج مباشرة في مسرح العرض.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {/* Interactive Before/After Split Slider when viewing an edited image with a reference */}
+                      {activeImage.beforePreviewUrl && showBeforeAfterCompare ? (
+                        <div className="space-y-2">
+                          <div className="relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black select-none">
+                            <img
+                              src={activeImage.objectUrl}
+                              alt="بعد التعديل"
+                              className="max-h-[420px] w-auto object-contain"
+                            />
+                            <div
+                              className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black/40"
+                              style={{
+                                clipPath: `inset(0 ${100 - splitComparePercent}% 0 0)`,
+                              }}
+                            >
+                              <img
+                                src={activeImage.beforePreviewUrl}
+                                alt="قبل التعديل"
+                                className="max-h-[420px] w-auto object-contain"
+                              />
+                            </div>
+                            <div className="pointer-events-none absolute top-3 right-3 rounded-md border border-white/20 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-white">
+                              المرجع الأصلي (قبل)
+                            </div>
+                            <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-white/20 bg-white px-2 py-0.5 text-[10px] font-bold text-black">
+                              النتيجة (بعد)
+                            </div>
                           </div>
-                          <input
-                            type="range"
-                            min={1.0}
-                            max={12.0}
-                            step={0.5}
-                            value={Math.max(1.0, Math.min(12.0, guidance))}
-                            onChange={(e) => setGuidance(Number(e.target.value))}
-                            className="w-full accent-white"
+
+                          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/60 px-3 py-2">
+                            <span className="text-[11px] font-semibold text-zinc-300">
+                              مقارنة قبل / بعد
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              value={splitComparePercent}
+                              onChange={(e) =>
+                                setSplitComparePercent(Number(e.target.value))
+                              }
+                              aria-label="شريط مقارنة قبل وبعد التعديل"
+                              className="flex-1 accent-white"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowBeforeAfterCompare(false)}
+                              className="rounded-lg border border-white/15 bg-black px-2 py-1 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
+                            >
+                              عرض النتيجة فقط
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`group relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-white/15 ${
+                            activeImage.isTransparentCutout
+                              ? 'bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:14px_14px] bg-zinc-950'
+                              : 'bg-black'
+                          }`}
+                        >
+                          <img
+                            src={activeImage.objectUrl}
+                            alt={activeImage.prompt}
+                            className="max-h-[420px] w-auto object-contain"
                           />
+                          {activeImage.beforePreviewUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setShowBeforeAfterCompare(true)}
+                              className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
+                            >
+                              <Layers className="h-3.5 w-3.5" />
+                              <span>مقارنة قبل/بعد</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage(activeImage)}
+                            className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
+                          >
+                            <Maximize2 className="h-3.5 w-3.5" />
+                            <span>تكبير</span>
+                          </button>
                         </div>
                       )}
 
-                      <div>
-                        <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-300">
-                          <span>رقم البذرة البصرية (Seed)</span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setIsSeedLocked((v) => !v)}
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
-                                isSeedLocked
-                                  ? 'border-white bg-white text-black'
-                                  : 'border-white/15 bg-black text-zinc-300 hover:border-white/35'
+                      {/* Compact Action Bar: Download + Publish + Cross-Tool Handoffs */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 p-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            aria-label="صيغة تحميل الصورة"
+                            value={downloadFormat}
+                            onChange={(e) =>
+                              setDownloadFormat(e.target.value as ImageExportFormat)
+                            }
+                            className="rounded-lg border border-white/15 bg-black px-2.5 py-1.5 text-[11px] font-semibold text-white focus:border-white focus:outline-none"
+                          >
+                            <option value="image/png">PNG</option>
+                            <option value="image/webp">WebP</option>
+                            <option value="image/jpeg">JPG</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            disabled={isExporting}
+                            onClick={() =>
+                              void handleDownloadImage(activeImage, downloadFormat)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>تحميل</span>
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={publishingImageId === activeImage.id}
+                            onClick={() => void handleTogglePublishActiveImage(activeImage)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                              activeImage.isPublic
+                                ? 'bg-white text-black hover:bg-zinc-200'
+                                : 'border border-white/20 bg-[#09090b] text-white hover:border-white hover:bg-white/10'
+                            }`}
+                          >
+                            {publishingImageId === activeImage.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : activeImage.isPublic ? (
+                              <Globe className="h-3 w-3" />
+                            ) : (
+                              <Compass className="h-3 w-3" />
+                            )}
+                            <span>{activeImage.isPublic ? 'منشورة' : 'نشر بالمعرض'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleUseAsReference(activeImage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                            <span>كمرجع</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendToBgRe(activeImage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
+                          >
+                            <Scissors className="h-3 w-3" />
+                            <span>BG RE</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSendToSubEditorialCover(activeImage)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
+                          >
+                            <Clapperboard className="h-3 w-3" />
+                            <span>غلاف Sub</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Compact Horizontal Session Comparison Thumbnail Strip */}
+                  {gallery.length > 0 && (
+                    <div className="mt-3 border-t border-white/10 pt-3">
+                      <div className="mb-2 flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-zinc-200">
+                          نتائج الجلسة والمقارنة الفورية ({gallery.length})
+                        </span>
+                        <span className="text-[10px] text-zinc-400">
+                          اضغط للمقارنة بين الموديلات
+                        </span>
+                      </div>
+
+                      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
+                        {gallery.map((item) => {
+                          const isCurrent = activeImage?.id === item.id;
+                          return (
+                            <div
+                              key={item.id}
+                              className={`group relative w-24 shrink-0 overflow-hidden rounded-xl border bg-black transition ${
+                                isCurrent
+                                  ? 'border-white ring-1 ring-white'
+                                  : 'border-white/12 hover:border-white/35'
                               }`}
                             >
-                              <Lock className="h-2.5 w-2.5" />
-                              <span>{isSeedLocked ? 'البذرة مثبتة' : 'تثبيت البذرة'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleRandomizeSeed}
-                              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black px-2 py-0.5 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
-                            >
-                              <RefreshCw className="h-2.5 w-2.5" />
-                              <span>بذرة عشوائية</span>
-                            </button>
-                          </div>
-                        </div>
-                        <input
-                          type="number"
-                          min={0}
-                          value={seedInput}
-                          onChange={(e) => setSeedInput(e.target.value)}
-                          placeholder="اتركه فارغاً لتوليد عشوائي متجدد"
-                          className="w-full rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white placeholder:font-sans placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                        />
+                              <button
+                                type="button"
+                                onClick={() => setActiveImageId(item.id)}
+                                className="block aspect-square w-full overflow-hidden"
+                              >
+                                <img
+                                  src={item.objectUrl}
+                                  alt={item.prompt}
+                                  className="h-full w-full object-cover transition group-hover:scale-105"
+                                />
+                              </button>
+                              <div className="flex items-center justify-between gap-1 bg-black/90 px-1.5 py-1 text-[9px] text-zinc-300">
+                                <span
+                                  dir="auto"
+                                  className="truncate font-semibold"
+                                  title={item.usedModelName || tierLabelById(item.usedTierId)}
+                                >
+                                  {item.usedModelName || tierLabelById(item.usedTierId)}
+                                </span>
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setLightboxImage(item)}
+                                    className="rounded p-0.5 text-zinc-400 hover:bg-white/15 hover:text-white"
+                                    aria-label="معاينة الصورة"
+                                  >
+                                    <Eye className="h-2.5 w-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteGalleryItem(item.id)}
+                                    className="rounded p-0.5 text-zinc-400 hover:bg-white/15 hover:text-white"
+                                    aria-label="حذف الصورة"
+                                  >
+                                    <Trash2 className="h-2.5 w-2.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                 </div>
 
-                {/* Inline High-Contrast Error Banner right above Generate Button */}
-                {errorMessage && (
-                  <div
-                    ref={errorBoxRef}
-                    role="alert"
-                    className="mt-4 flex items-start justify-between gap-2.5 rounded-xl border border-red-500/60 bg-red-950/90 px-3.5 py-2.5 text-xs text-red-100"
-                  >
-                    <div className="flex items-start gap-2">
-                      <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
-                      <span className="leading-relaxed break-words">{errorMessage}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setErrorMessage(null)}
-                      className="shrink-0 rounded-md p-0.5 text-red-200 hover:bg-red-500/20 hover:text-white"
-                      aria-label="إغلاق رسالة الخطأ"
+                {/* 2. Always-Visible Prompt + Primary Generate Bar + Collapsible Settings Drawer */}
+                <div className="rounded-2xl border border-white/12 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="ai-images-prompt-input"
+                      className="text-xs font-bold text-white"
                     >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
+                      {activeTab === 'edit'
+                        ? 'وصف التعديل أو الدمج المطلوب (بالعربية أو الإنجليزية)'
+                        : 'وصف الصورة المطلوبة (بالعربية أو الإنجليزية)'}
+                    </label>
 
-                {/* Non-Blocking Primary Generate Action Button */}
-                <button
-                  type="button"
-                  data-nl-action="ai-images.generate"
-                  onClick={handleGenerateImage}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>
-                    {activeTab === 'edit'
-                      ? 'تطبيق التعديل وتوليد الصورة'
-                      : activeJobsCount > 0
-                        ? `إطلاق مهمة جديدة بالتوازي (${activeJobsCount} قيد التنفيذ)`
-                        : 'توليد الصورة الآن'}
-                  </span>
-                </button>
-              </div>
-            </section>
-
-            {/* Left Column in RTL (Active Preview Stage & Session Gallery — 7 cols) */}
-            <section className="space-y-5 lg:col-span-7">
-              {/* Active Canvas Stage */}
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <ImageIcon className="h-4 w-4 text-white" />
-                    <h2 className="text-xs font-bold text-white">
-                      مسرح العرض والمعاينة الفورية
-                    </h2>
-                    {activeJobsCount > 0 && activeImage && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        <span>{activeJobsCount} قيد التنفيذ</span>
-                      </span>
-                    )}
-                  </div>
-
-                  {activeImage && (
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {activeImage.isTransparentCutout && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2 py-1 text-[11px] font-bold text-white">
-                          <Scissors className="h-3 w-3" />
-                          <span>PNG شفاف</span>
-                        </span>
-                      )}
-                      <span className="rounded-lg border border-white/10 bg-black px-2.5 py-1 text-[11px] text-zinc-300">
-                        {activeImage.width}×{activeImage.height} ({activeImage.aspectId})
-                      </span>
+                      <button
+                        type="button"
+                        onClick={handleOpenSavePromptPopover}
+                        disabled={!prompt.trim()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
+                      >
+                        <BookmarkPlus className="h-3 w-3" />
+                        <span>حفظ</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
-                          setSeedInput(String(activeImage.seed));
-                          setIsSeedLocked(true);
-                          showTransientNotice(
-                            `تم تثبيت البذرة #${activeImage.seed} للتوليدات القادمة.`,
-                          );
+                          setShowSavedPromptsDrawer(true);
+                          void loadSavedPrompts();
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 font-mono text-[11px] text-zinc-200 hover:border-white/40 hover:text-white"
-                        title="اضغط لتثبيت رقم البذرة (Seed)"
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
                       >
-                        <Lock className="h-3 w-3" />
-                        <span>Seed: {activeImage.seed}</span>
+                        <Bookmark className="h-3 w-3" />
+                        <span>المحفوظة</span>
+                        {savedPrompts.length > 0 && (
+                          <span className="rounded bg-white/15 px-1 font-mono text-[10px] text-white">
+                            {savedPrompts.length}
+                          </span>
+                        )}
                       </button>
-                      <span
-                        dir="ltr"
-                        className="rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200"
+
+                      <button
+                        type="button"
+                        onClick={() => void handleEnhancePromptPreview()}
+                        disabled={isEnhancingText || !prompt.trim()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
                       >
-                        {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
-                      </span>
-                      {isAdminUser && activeImage.usedProvider && (
-                        <span
-                          dir="ltr"
-                          className="rounded-lg border border-white/20 bg-white/[0.06] px-2 py-1 text-[10px] font-semibold text-zinc-200"
+                        {isEnhancingText ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Wand2 className="h-3 w-3" />
+                        )}
+                        <span>توسيع الوصف</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Compact Save Prompt Name Popover */}
+                  {showSavePromptPopover && (
+                    <div className="mb-2.5 space-y-2 rounded-xl border border-white/20 bg-black/90 p-3 shadow-[0_14px_30px_rgba(0,0,0,0.85)]">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-white">
+                        <span className="inline-flex items-center gap-1.5">
+                          <BookmarkPlus className="h-3.5 w-3.5" />
+                          <span>تسمية البرومبت لحفظه</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowSavePromptPopover(false)}
+                          aria-label="إغلاق نافذة الحفظ"
+                          className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
                         >
-                          {activeImage.usedProvider}
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={savePromptTitle}
+                          onChange={(e) => setSavePromptTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleConfirmSavePrompt();
+                            }
+                          }}
+                          placeholder="مثال: بورتريه سينمائي ليلي"
+                          maxLength={120}
+                          className="flex-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={isSavingPrompt || !savePromptTitle.trim()}
+                          onClick={() => void handleConfirmSavePrompt()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-40"
+                        >
+                          {isSavingPrompt && <Loader2 className="h-3 w-3 animate-spin" />}
+                          <span>حفظ</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
+                  <div className="relative">
+                    <textarea
+                      id="ai-images-prompt-input"
+                      data-nl-input="ai-images-prompt"
+                      rows={3}
+                      value={prompt}
+                      onChange={(e) => setPrompt(e.target.value)}
+                      placeholder={
+                        activeTab === 'edit'
+                          ? 'مثال: اجعل الإضاءة سينمائية داكنة بأسلوب النوير مع الحفاظ على ملامح الشخصية...'
+                          : 'مثال: بورتريه سينمائي لشاعر عربي في مكتبة كلاسيكية مضاءة بالشموع، تفاصيل دقيقة جداً...'
+                      }
+                      className="w-full rounded-xl border border-white/15 bg-black p-3 pl-9 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                    />
+                    {prompt.trim().length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setPrompt('')}
+                        aria-label="مسح الوصف"
+                        title="مسح الوصف"
+                        className="absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-zinc-950/90 text-zinc-400 transition hover:border-white/40 hover:bg-white/10 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Active Selected Model(s) Summary Pill */}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-zinc-400">
+                        {effectiveMultiModelMode ? 'الموديلات المحددة:' : 'الموديل النشط:'}
+                      </span>
+                      {effectiveMultiModelMode ? (
+                        effectiveSelectedMultiIds.map((id) => (
+                          <span
+                            key={id}
+                            dir="auto"
+                            className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
+                          >
+                            <span>{tierLabelById(id)}</span>
+                            {effectiveSelectedMultiIds.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedMultiModelIds((prev) =>
+                                    prev.filter((mId) => mId !== id),
+                                  )
+                                }
+                                aria-label={`إزالة ${tierLabelById(id)}`}
+                                className="text-zinc-300 hover:text-white"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </span>
+                        ))
+                      ) : (
+                        <span
+                          dir="auto"
+                          className="rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
+                        >
+                          {tierLabelById(currentTierSpec.id)}
                         </span>
                       )}
                     </div>
+
+                    {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedMultiModelIds([
+                            activeTab === 'edit' ? selectedEditTier : selectedTextTier,
+                          ])
+                        }
+                        className="text-[10px] font-semibold text-zinc-400 hover:text-white"
+                      >
+                        تحديد موديل واحد فقط
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Inline High-Contrast Error Banner right above Generate Action Bar */}
+                  {errorMessage && (
+                    <div
+                      ref={errorBoxRef}
+                      role="alert"
+                      className="mt-3 flex items-start justify-between gap-2.5 rounded-xl border border-red-500/60 bg-red-950/90 px-3.5 py-2.5 text-xs text-red-100"
+                    >
+                      <div className="flex items-start gap-2">
+                        <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
+                        <span className="leading-relaxed break-words">{errorMessage}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setErrorMessage(null)}
+                        className="shrink-0 rounded-md p-0.5 text-red-200 hover:bg-red-500/20 hover:text-white"
+                        aria-label="إغلاق رسالة الخطأ"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Primary Action Bar: Generate Button + Collapsible Settings Toggle Pill */}
+                  <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                    <button
+                      type="button"
+                      data-nl-action="ai-images.generate"
+                      onClick={handleGenerateImage}
+                      className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>
+                        {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1
+                          ? `توليد عبر ${effectiveSelectedMultiIds.length} موديلات`
+                          : activeTab === 'edit'
+                            ? 'تطبيق التعديل وتوليد الصورة'
+                            : 'توليد الصورة الآن'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsSettingsDrawerOpen((v) => !v)}
+                      aria-expanded={isSettingsDrawerOpen}
+                      className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
+                        isSettingsDrawerOpen
+                          ? 'border-white bg-white/12 text-white'
+                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35 hover:text-white'
+                      }`}
+                    >
+                      <Settings2 className="h-4 w-4 shrink-0" />
+                      <span>الإعدادات والخيارات</span>
+                      <span className="rounded-md border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-200">
+                        {aspectId} · {clampedCurrentSteps} خطوة
+                        {transparentBg ? ' · PNG' : ''}
+                        {selectedStyleChipIds.length > 0
+                          ? ` · ${selectedStyleChipIds.length} نمط`
+                          : ''}
+                      </span>
+                      {isSettingsDrawerOpen ? (
+                        <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Smooth Collapsible Settings Drawer */}
+                  {isSettingsDrawerOpen && (
+                    <div className="mt-4 space-y-4 border-t border-white/10 pt-4">
+                      {/* Reference Images Uploader (Auto-expanded on Edit tab or when supported) */}
+                      {maxSelectedReferenceImages > 0 && (
+                        <div className="rounded-xl border border-white/10 bg-black/60 p-3.5">
+                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white">
+                              {references.length} / {maxSelectedReferenceImages} صور مرجعية
+                              {activeTab === 'create' ? ' (اختياري للتعديل والدمج)' : ''}
+                            </span>
+                            {references.length < maxSelectedReferenceImages && (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowUploadPicker(true)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
+                                >
+                                  <FolderOpen className="h-3 w-3" />
+                                  <span>من صوري</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => refUploadInputRef.current?.click()}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10"
+                                >
+                                  <Plus className="h-3 w-3" />
+                                  <span>إضافة مرجع</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <input
+                            ref={refUploadInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                void addReferenceFiles(e.target.files);
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+
+                          {references.length === 0 ? (
+                            <div
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                setIsDraggingRef(true);
+                              }}
+                              onDragLeave={() => setIsDraggingRef(false)}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                setIsDraggingRef(false);
+                                if (e.dataTransfer.files) {
+                                  void addReferenceFiles(e.dataTransfer.files);
+                                }
+                              }}
+                              onClick={() => refUploadInputRef.current?.click()}
+                              className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-4 text-center transition ${
+                                isDraggingRef
+                                  ? 'border-white bg-white/10'
+                                  : 'border-white/20 bg-black/60 hover:border-white/40 hover:bg-white/[0.03]'
+                              }`}
+                            >
+                              <Upload className="mb-1.5 h-5 w-5 text-zinc-300" />
+                              <p className="text-xs font-medium text-white">
+                                اسحب وأفلت حتى {maxSelectedReferenceImages} صور مرجعية هنا أو اضغط للاختيار
+                              </p>
+                              <p className="mt-1 text-[10.5px] text-zinc-400">
+                                يدعم الموديل المحدد تعديل ودمج الصور المرجعية مع مقارنة قبل/بعد
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                              {references.map((slot, index) => (
+                                <div
+                                  key={slot.id}
+                                  className="group relative aspect-square overflow-hidden rounded-xl border border-white/15 bg-black"
+                                >
+                                  <img
+                                    src={slot.previewUrl}
+                                    alt={`مرجع ${index + 1}`}
+                                    className="h-full w-full object-cover"
+                                  />
+                                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/80 px-2 py-1 text-[10px] text-zinc-200">
+                                    <span>مرجع #{index + 1}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveReference(slot.id)}
+                                      className="rounded p-0.5 text-zinc-300 hover:bg-white/20 hover:text-white"
+                                      aria-label="حذف المرجع"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+
+                              {references.length < maxSelectedReferenceImages && (
+                                <button
+                                  type="button"
+                                  onClick={() => refUploadInputRef.current?.click()}
+                                  className="flex aspect-square flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/60 text-xs text-zinc-400 transition hover:border-white/40 hover:text-white"
+                                >
+                                  <Plus className="mb-1 h-4 w-4" />
+                                  <span>إضافة صورة</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Enhance Prompt & Transparent PNG Cutout Toggles */}
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0 text-white" />
+                            <div>
+                              <div className="text-[11px] font-semibold text-white">
+                                تحسين وترجمة الوصف تلقائياً
+                              </div>
+                              <div className="text-[10px] text-zinc-400">
+                                يوسّع الوصف العربي لإخراج احترافي
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={autoEnhancePrompt}
+                            onClick={() => setAutoEnhancePrompt((v) => !v)}
+                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                              autoEnhancePrompt
+                                ? 'border-white bg-white'
+                                : 'border-white/20 bg-zinc-900'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                                autoEnhancePrompt
+                                  ? '-translate-x-0.5 bg-black'
+                                  : '-translate-x-5 bg-zinc-400'
+                              }`}
+                            />
+                          </button>
+                        </div>
+
+                        {currentTierSpec.supportsTransparentBg && (
+                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <Scissors className="h-3.5 w-3.5 shrink-0 text-white" />
+                              <div>
+                                <div className="text-[11px] font-semibold text-white">
+                                  خلفية شفافة PNG
+                                </div>
+                                <div className="text-[10px] text-zinc-400">
+                                  تفريغ تلقائي للخلفية بالمتصفح
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-label="خلفية شفافة PNG"
+                              aria-checked={transparentBg}
+                              onClick={() => setTransparentBg((v) => !v)}
+                              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                                transparentBg
+                                  ? 'border-white bg-white'
+                                  : 'border-white/20 bg-zinc-900'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                                  transparentBg
+                                    ? '-translate-x-0.5 bg-black'
+                                    : '-translate-x-5 bg-zinc-400'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Quick Style Chips */}
+                      <div>
+                        <div className="mb-2 text-xs font-semibold text-zinc-200">
+                          الأنماط البصرية السريعة
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {AI_IMAGE_STYLE_CHIPS.map((chip) => {
+                            const active = selectedStyleChipIds.includes(chip.id);
+                            return (
+                              <button
+                                key={chip.id}
+                                type="button"
+                                onClick={() => handleToggleStyleChip(chip.id)}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                  active
+                                    ? 'border-white bg-white text-black'
+                                    : 'border-white/15 bg-black text-zinc-300 hover:border-white/35 hover:text-white'
+                                }`}
+                              >
+                                {chip.labelAr}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Aspect Ratio Presets */}
+                      <div>
+                        <div className="mb-2 flex items-center justify-between text-xs font-semibold text-zinc-200">
+                          <span>أبعاد الصورة ونسبة العرض</span>
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            {currentAspectSpec.width}×{currentAspectSpec.height}px
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {AI_IMAGE_ASPECT_PRESETS.map((preset) => {
+                            const active = aspectId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => setAspectId(preset.id)}
+                                className={`flex flex-col items-center justify-center rounded-xl border py-2 text-center transition ${
+                                  active
+                                    ? 'border-white bg-white font-bold text-black'
+                                    : 'border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white'
+                                }`}
+                              >
+                                <span className="text-xs font-bold">{preset.ratioLabel}</span>
+                                <span
+                                  className={`mt-0.5 text-[10px] ${
+                                    active ? 'text-zinc-800' : 'text-zinc-400'
+                                  }`}
+                                >
+                                  {preset.labelAr}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Negative Prompt (when supported by selected model(s)) */}
+                      {anySelectedSupportsNegativePrompt && (
+                        <div className="border-t border-white/10 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setShowNegativeAccordion((v) => !v)}
+                            className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
+                          >
+                            <span>استبعاد عناصر من الصورة (Negative Prompt)</span>
+                            {showNegativeAccordion ? (
+                              <ChevronUp className="h-4 w-4" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4" />
+                            )}
+                          </button>
+                          {showNegativeAccordion && (
+                            <div className="mt-2">
+                              <input
+                                type="text"
+                                value={negativePrompt}
+                                onChange={(e) => setNegativePrompt(e.target.value)}
+                                placeholder="مثال: تشويش، نصوص مشوهة، علامة مائية، إضاءة باهتة..."
+                                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Advanced Sliders (Steps / CFG Scale / Seed) */}
+                      <div className="border-t border-white/10 pt-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowAdvancedAccordion((v) => !v)}
+                          className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Sliders className="h-3.5 w-3.5" />
+                            <span>
+                              {currentTierSpec.supportsGuidance
+                                ? 'إعدادات متقدمة (Steps / CFG Scale / Seed)'
+                                : 'إعدادات متقدمة (Steps / Seed)'}
+                            </span>
+                          </span>
+                          {showAdvancedAccordion ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
+
+                        {showAdvancedAccordion && (
+                          <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-black/60 p-3">
+                            <div>
+                              <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
+                                <span>
+                                  عدد خطوات المعالجة (Steps: {currentTierSpec.steps.min}–{currentTierSpec.steps.max})
+                                </span>
+                                <span className="font-mono font-bold text-white">
+                                  {clampedCurrentSteps}
+                                </span>
+                              </div>
+                              <input
+                                type="range"
+                                min={currentTierSpec.steps.min}
+                                max={currentTierSpec.steps.max}
+                                value={clampedCurrentSteps}
+                                onChange={(e) => setSteps(Number(e.target.value))}
+                                className="w-full accent-white"
+                              />
+                            </div>
+
+                            {currentTierSpec.supportsGuidance && (
+                              <div>
+                                <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
+                                  <span>قوة الالتزام بالوصف (CFG Scale: 1.0–12.0)</span>
+                                  <span className="font-mono font-bold text-white">
+                                    {Math.max(1.0, Math.min(12.0, guidance)).toFixed(1)}
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={1.0}
+                                  max={12.0}
+                                  step={0.5}
+                                  value={Math.max(1.0, Math.min(12.0, guidance))}
+                                  onChange={(e) => setGuidance(Number(e.target.value))}
+                                  className="w-full accent-white"
+                                />
+                              </div>
+                            )}
+
+                            <div>
+                              <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-300">
+                                <span>رقم البذرة البصرية (Seed)</span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsSeedLocked((v) => !v)}
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
+                                      isSeedLocked
+                                        ? 'border-white bg-white text-black'
+                                        : 'border-white/15 bg-black text-zinc-300 hover:border-white/35'
+                                    }`}
+                                  >
+                                    <Lock className="h-2.5 w-2.5" />
+                                    <span>
+                                      {isSeedLocked ? 'البذرة مثبتة' : 'تثبيت البذرة'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={handleRandomizeSeed}
+                                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black px-2 py-0.5 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
+                                  >
+                                    <RefreshCw className="h-2.5 w-2.5" />
+                                    <span>بذرة عشوائية</span>
+                                  </button>
+                                </div>
+                              </div>
+                              <input
+                                type="number"
+                                min={0}
+                                value={seedInput}
+                                onChange={(e) => setSeedInput(e.target.value)}
+                                placeholder="اتركه فارغاً لتوليد عشوائي متجدد"
+                                className="w-full rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white placeholder:font-sans placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* =================================================================
+                  LEFT RAIL (End in RTL, Desktop lg:col-span-3): Dimmed Extended Models
+                 ================================================================= */}
+              <aside
+                aria-label="موديلات إضافية وتجريبية"
+                className="hidden lg:sticky lg:top-[144px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-170px)] lg:flex-col rounded-2xl border border-white/[0.08] bg-[#09090b]/85 p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
+              >
+                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-xs font-bold text-zinc-200">
+                      موديلات إضافية وتجريبية ({visibleExtendedModels.length})
+                    </h2>
+                    <p className="text-[10px] text-zinc-500">
+                      تعمل بأرصدة مجتمعية أو ZeroGPU
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex-1 space-y-2 overflow-y-auto pl-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.16)_transparent]">
+                  {visibleExtendedModels.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-white/10 bg-black/40 p-4 text-center text-[11px] text-zinc-500">
+                      لا توجد موديلات إضافية ظاهرة حالياً.
+                    </div>
+                  ) : (
+                    visibleExtendedModels.map((model, idx) =>
+                      renderModelRailCard(model, idx, visibleExtendedModels.length, true),
+                    )
+                  )}
+                </div>
+              </aside>
+
+              {/* =================================================================
+                  MOBILE (< 1024px) COMPACT TABBED MODEL PICKER (Rendered AFTER Center Stage)
+                 ================================================================= */}
+              <section className="order-2 rounded-2xl border border-white/12 bg-[#09090b] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)] lg:hidden">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-xl border border-white/12 bg-black p-1">
+                    <button
+                      type="button"
+                      onClick={() => setMobileModelTab('primary')}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                        mobileModelTab === 'primary'
+                          ? 'bg-white text-black'
+                          : 'text-zinc-300 hover:text-white'
+                      }`}
+                    >
+                      الأساسية ({visiblePrimaryModels.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobileModelTab('extended')}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                        mobileModelTab === 'extended'
+                          ? 'bg-white text-black'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      الإضافية ({visibleExtendedModels.length})
+                    </button>
+                  </div>
+
+                  {canUseMultiModel && (
+                    <button
+                      type="button"
+                      onClick={handleToggleMultiModelMode}
+                      aria-pressed={effectiveMultiModelMode}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        effectiveMultiModelMode
+                          ? 'border-white bg-white text-black'
+                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
+                      }`}
+                    >
+                      <CheckSquare className="h-3.5 w-3.5" />
+                      <span>تحديد متعدد</span>
+                    </button>
                   )}
                 </div>
 
-                {!activeImage && latestActiveJob ? (
-                  <GenerationProgressCard
-                    stage={
-                      latestActiveJob.status === 'cutting_bg'
-                        ? 'cutting_bg'
-                        : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
-                          ? 'enhancing'
-                          : 'generating'
-                    }
-                    elapsedMs={latestActiveJob.elapsedMs}
-                    tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
-                    isSignedIn={Boolean(signedInUserId)}
-                    transparentBg={latestActiveJob.transparentBg}
-                    onCancel={() => handleCancelJob(latestActiveJob.id)}
-                  />
-                ) : !activeImage ? (
-                  <div className="flex min-h-[420px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/70 p-8 text-center">
-                    <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-[#09090b]">
-                      <ImagePlus className="h-6 w-6 text-zinc-300" />
-                    </div>
-                    <h3 className="text-sm font-bold text-white">
-                      اكتب وصفاً بصرياً واضغط &quot;توليد الصورة الآن&quot;
-                    </h3>
-                    <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                      يمكنك تشغيل عدة موديلات بالتوازي ومقارنة النتائج مباشرة، مع تفريغ خلفية PNG تلقائي وتعديل حتى 4 صور مرجعية.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {/* Interactive Before/After Split Slider when viewing an edited image with a reference */}
-                    {activeImage.beforePreviewUrl && showBeforeAfterCompare ? (
-                      <div className="space-y-2">
-                        <div className="relative flex max-h-[540px] min-h-[360px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black select-none">
-                          <img
-                            src={activeImage.objectUrl}
-                            alt="بعد التعديل"
-                            className="max-h-[520px] w-auto object-contain"
-                          />
-                          <div
-                            className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black/40"
-                            style={{
-                              clipPath: `inset(0 ${100 - splitComparePercent}% 0 0)`,
-                            }}
-                          >
-                            <img
-                              src={activeImage.beforePreviewUrl}
-                              alt="قبل التعديل"
-                              className="max-h-[520px] w-auto object-contain"
-                            />
-                          </div>
-                          <div className="pointer-events-none absolute top-3 right-3 rounded-md border border-white/20 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-white">
-                            المرجع الأصلي (قبل)
-                          </div>
-                          <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-white/20 bg-white px-2 py-0.5 text-[10px] font-bold text-black">
-                            النتيجة (بعد)
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/60 px-3 py-2">
-                          <span className="text-[11px] font-semibold text-zinc-300">
-                            شريط مقارنة قبل / بعد التعديل
-                          </span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            value={splitComparePercent}
-                            onChange={(e) =>
-                              setSplitComparePercent(Number(e.target.value))
-                            }
-                            aria-label="شريط مقارنة قبل وبعد التعديل"
-                            className="flex-1 accent-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowBeforeAfterCompare(false)}
-                            className="rounded-lg border border-white/15 bg-black px-2 py-1 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
-                          >
-                            عرض النتيجة فقط
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className={`group relative flex max-h-[540px] min-h-[360px] items-center justify-center overflow-hidden rounded-xl border border-white/15 ${
-                          activeImage.isTransparentCutout
-                            ? 'bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:14px_14px] bg-zinc-950'
-                            : 'bg-black'
-                        }`}
-                      >
-                        <img
-                          src={activeImage.objectUrl}
-                          alt={activeImage.prompt}
-                          className="max-h-[520px] w-auto object-contain"
-                        />
-                        {activeImage.beforePreviewUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setShowBeforeAfterCompare(true)}
-                            className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
-                          >
-                            <Layers className="h-3.5 w-3.5" />
-                            <span>مقارنة قبل/بعد</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setLightboxImage(activeImage)}
-                          className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
-                        >
-                          <Maximize2 className="h-3.5 w-3.5" />
-                          <span>تكبير</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Action Bar: Download (PNG/WebP/JPG) + Cross-Tool Studio Handoffs */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          aria-label="صيغة تحميل الصورة"
-                          value={downloadFormat}
-                          onChange={(e) =>
-                            setDownloadFormat(e.target.value as ImageExportFormat)
-                          }
-                          className="rounded-xl border border-white/15 bg-black px-3 py-2 text-xs font-semibold text-white focus:border-white focus:outline-none"
-                        >
-                          <option value="image/png">PNG (أعلى جودة)</option>
-                          <option value="image/webp">WebP (حجم مضغوط)</option>
-                          <option value="image/jpeg">JPG (متوافق شامل)</option>
-                        </select>
-
-                        <button
-                          type="button"
-                          disabled={isExporting}
-                          onClick={() =>
-                            void handleDownloadImage(activeImage, downloadFormat)
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200 disabled:opacity-50"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          <span>تحميل الصورة</span>
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={publishingImageId === activeImage.id}
-                          onClick={() => void handleTogglePublishActiveImage(activeImage)}
-                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition disabled:opacity-50 ${
-                            activeImage.isPublic
-                              ? 'bg-white text-black hover:bg-zinc-200'
-                              : 'border border-white/25 bg-[#09090b] text-white hover:border-white hover:bg-white/10'
-                          }`}
-                        >
-                          {publishingImageId === activeImage.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : activeImage.isPublic ? (
-                            <Globe className="h-3.5 w-3.5" />
-                          ) : (
-                            <Compass className="h-3.5 w-3.5" />
-                          )}
-                          <span>
-                            {activeImage.isPublic
-                              ? 'منشورة في المعرض (Explore)'
-                              : 'نشر في المعرض (Explore)'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => void handleUseAsReference(activeImage)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#09090b] px-3 py-2 text-xs font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                          <span>استخدام كمرجع للتعديل</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleSendToBgRe(activeImage)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#09090b] px-3 py-2 text-xs font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                        >
-                          <Scissors className="h-3.5 w-3.5" />
-                          <span>إزالة الخلفية (BG RE)</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleSendToSubEditorialCover(activeImage)}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#09090b] px-3 py-2 text-xs font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                        >
-                          <Clapperboard className="h-3.5 w-3.5" />
-                          <span>إرسال كغلاف للكلمات السينمائية</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Session Output Gallery */}
-              {gallery.length > 0 && (
-                <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-white">
-                      معرض الجلسة الحالية ({gallery.length})
-                    </h3>
-                    <span className="text-[11px] text-zinc-400">
-                      يُحفظ في ذاكرة المتصفح المؤقتة فقط خلال جلستك
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                    {gallery.map((item) => {
-                      const isCurrent = activeImage?.id === item.id;
-                      return (
-                        <div
-                          key={item.id}
-                          className={`group relative overflow-hidden rounded-xl border bg-black transition ${
-                            isCurrent
-                              ? 'border-white ring-1 ring-white'
-                              : 'border-white/10 hover:border-white/30'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setActiveImageId(item.id)}
-                            className="block aspect-square w-full overflow-hidden"
-                          >
-                            <img
-                              src={item.objectUrl}
-                              alt={item.prompt}
-                              className="h-full w-full object-cover transition group-hover:scale-105"
-                            />
-                          </button>
-
-                          <div className="flex items-center justify-between bg-black/85 px-2 py-1.5 text-[10px] text-zinc-300">
-                            <span className="truncate font-mono">
-                              #{item.seed} • {item.aspectId}
-                            </span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setLightboxImage(item)}
-                                className="rounded p-1 text-zinc-300 hover:bg-white/15 hover:text-white"
-                                aria-label="معاينة الصورة"
-                              >
-                                <Eye className="h-3 w-3" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteGalleryItem(item.id)}
-                                className="rounded p-1 text-zinc-300 hover:bg-white/15 hover:text-white"
-                                aria-label="حذف الصورة"
-                              >
-                                <Trash2 className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="grid max-h-[380px] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                  {mobileModelTab === 'primary'
+                    ? visiblePrimaryModels.map((model, idx) =>
+                        renderModelRailCard(
+                          model,
+                          idx,
+                          visiblePrimaryModels.length,
+                          false,
+                        ),
+                      )
+                    : visibleExtendedModels.map((model, idx) =>
+                        renderModelRailCard(
+                          model,
+                          idx,
+                          visibleExtendedModels.length,
+                          true,
+                        ),
+                      )}
                 </div>
-              )}
-            </section>
+              </section>
+            </div>
           </div>
         )}
 
@@ -3141,6 +3938,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         onSelectPrompt={handleRestoreSavedPrompt}
         onDeletePrompt={(id) => void handleDeleteSavedPrompt(id)}
       />
+
+      {/* Admin-Only Model Trash Bin Modal (سلة الموديلات) */}
+      {isAdminUser && (
+        <ModelTrashBinModal
+          open={showTrashBinModal}
+          hiddenModels={resolvedCatalog.hiddenModels}
+          isSaving={adminSaveStatus === 'saving'}
+          onClose={() => setShowTrashBinModal(false)}
+          onRestoreModel={handleRestoreModel}
+          onRestoreAll={handleRestoreAllHiddenModels}
+          onResetAllToDefault={handleResetAllAdminConfig}
+        />
+      )}
 
       {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
       {(lightboxImage || remoteLightbox) && (

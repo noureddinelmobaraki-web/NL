@@ -63,11 +63,35 @@ export function summarizeJobQueueCounts(jobs: readonly ImageGenerationJob[]): {
   return { activeCount, doneCount, errorCount, cancelledCount };
 }
 
-function getStatusBadgeMeta(status: ImageGenerationJob['status']): {
+function countWaitingJobs(jobs: readonly ImageGenerationJob[]): number {
+  let count = 0;
+  for (const j of jobs) {
+    if (j.status === 'queued' || j.status === 'cooldown') count += 1;
+  }
+  return count;
+}
+
+function getStatusBadgeMeta(
+  status: ImageGenerationJob['status'],
+  cooldownRemainingSec?: number,
+): {
   labelAr: string;
   className: string;
 } {
   switch (status) {
+    case 'queued':
+      return {
+        labelAr: 'في قائمة الانتظار',
+        className: 'border-white/20 bg-white/[0.06] text-zinc-200',
+      };
+    case 'cooldown':
+      return {
+        labelAr:
+          typeof cooldownRemainingSec === 'number' && cooldownRemainingSec > 0
+            ? `انتظار تجهيز الموديل: ${cooldownRemainingSec} ث`
+            : 'انتظار تجهيز الموديل...',
+        className: 'border-amber-400/40 bg-amber-950/50 text-amber-200',
+      };
     case 'running':
       return {
         labelAr: 'جاري التوليد...',
@@ -111,6 +135,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
   const [expandedAdminJobIds, setExpandedAdminJobIds] = useState<Record<string, boolean>>({});
 
   const counts = useMemo(() => summarizeJobQueueCounts(jobs), [jobs]);
+  const waitingCount = useMemo(() => countWaitingJobs(jobs), [jobs]);
 
   if (jobs.length === 0) return null;
 
@@ -118,6 +143,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
 
   const summarySegments: string[] = [];
   if (counts.activeCount > 0) summarySegments.push(`${counts.activeCount} قيد التنفيذ`);
+  if (waitingCount > 0) summarySegments.push(`${waitingCount} بالانتظار`);
   if (counts.doneCount > 0) summarySegments.push(`${counts.doneCount} مكتملة`);
   if (counts.errorCount > 0) summarySegments.push(`${counts.errorCount} فشلت`);
   if (counts.cancelledCount > 0 && summarySegments.length === 0) {
@@ -144,6 +170,8 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
         >
           {counts.activeCount > 0 ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-white" />
+          ) : waitingCount > 0 ? (
+            <Clock className="h-4 w-4 shrink-0 text-amber-300" />
           ) : counts.errorCount > 0 && counts.doneCount === 0 ? (
             <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
           ) : (
@@ -184,7 +212,8 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
         <div className="max-h-[58vh] space-y-2.5 overflow-y-auto p-3">
           {jobs.map((job) => {
             const isActive = job.status === 'running' || job.status === 'cutting_bg';
-            const badge = getStatusBadgeMeta(job.status);
+            const isWaiting = job.status === 'queued' || job.status === 'cooldown';
+            const badge = getStatusBadgeMeta(job.status, job.cooldownRemainingSec);
             const secStr = `${(Math.max(0, job.elapsedMs) / 1000).toFixed(1)}s`;
             const isAdminReportOpen = Boolean(expandedAdminJobIds[job.id]);
             const hasAdminDetails =
@@ -200,13 +229,15 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                     ? 'border-red-500/40 bg-red-950/30'
                     : isActive
                       ? 'border-white/30 bg-black/90'
-                      : 'border-white/12 bg-black/75'
+                      : isWaiting
+                        ? 'border-amber-400/25 bg-black/80'
+                        : 'border-white/12 bg-black/75'
                 }`}
               >
                 {/* Row 1: Model name + Exact Live Timer + Status */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span dir="ltr" className="truncate text-xs font-bold text-white">
+                    <span dir="auto" className="truncate text-xs font-bold text-white">
                       {job.modelName}
                     </span>
                     {job.transparentBg && (
@@ -218,18 +249,31 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-zinc-300">
-                      <Clock className="h-3 w-3 text-zinc-400" />
-                      <span dir="ltr">{secStr}</span>
-                    </span>
+                    {!isWaiting && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-zinc-300">
+                        <Clock className="h-3 w-3 text-zinc-400" />
+                        <span dir="ltr">{secStr}</span>
+                      </span>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${badge.className}`}
                     >
                       {isActive && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
+                      {isWaiting && <Clock className="h-2.5 w-2.5" />}
                       {job.status === 'done' && <CheckCircle2 className="h-2.5 w-2.5" />}
                       <span>{badge.labelAr}</span>
                     </span>
-                    {!isActive && (
+                    {isWaiting ? (
+                      <button
+                        type="button"
+                        onClick={() => onCancelJob(job.id)}
+                        className="rounded p-0.5 text-zinc-400 transition hover:bg-white/15 hover:text-white"
+                        aria-label="إلغاء المهمة المنتظرة"
+                        title="إلغاء المهمة"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : !isActive ? (
                       <button
                         type="button"
                         onClick={() => onDismissJob(job.id)}
@@ -238,7 +282,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                       >
                         <X className="h-3 w-3" />
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -246,6 +290,27 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                 <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-300">
                   {job.prompt}
                 </p>
+
+                {/* Waiting / Cooldown Banner + Cancel */}
+                {isWaiting && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5">
+                    <span className="text-[10px] text-zinc-300">
+                      {job.status === 'cooldown' &&
+                      typeof job.cooldownRemainingSec === 'number' &&
+                      job.cooldownRemainingSec > 0
+                        ? `انتظار تجهيز الموديل: ${job.cooldownRemainingSec} ث (فترة تهدئة لحماية نفس الموديل)`
+                        : 'بانتظار دور الموديل أو توفر قناة تنفيذ متوازية...'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onCancelJob(job.id)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 bg-black px-2 py-0.5 text-[10px] font-bold text-zinc-200 transition hover:border-white hover:bg-white hover:text-black"
+                    >
+                      <X className="h-3 w-3" />
+                      <span>إلغاء</span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Active Progress + Cancel */}
                 {isActive && (
