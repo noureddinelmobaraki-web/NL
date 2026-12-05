@@ -4,9 +4,12 @@
    وإلا أضافها المتصفح في النهاية (أعلى أولوية) بشكل غير متوقع.
    الأنماط بلا طبقة (unlayered) تتفوق على كل ما سبق - تجنبها.
    ============================================================ */
-@layer base, theme, components, features, utilities, overrides, midnight, mobile, liquid;
+/* Canonical Tailwind v4 layer order: theme -> base (preflight) -> components -> features -> utilities -> overrides -> midnight -> mobile -> liquid */
+@layer theme, base, components, features, utilities, overrides, midnight, mobile, liquid;
 
-@import "tailwindcss";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
 @import "./styles/themes/_base.css" layer(theme);
 @import "./styles/themes/midnight.css" layer(theme);
 @import "./styles/themes/retro.css" layer(theme);

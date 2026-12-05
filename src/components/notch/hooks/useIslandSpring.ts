@@ -55,10 +55,13 @@ export function useIslandSpring(
     const s = springRef.current;
     if (!el) return;
 
+    const normalizedR = target.r >= 900 ? Math.max(target.w, target.h) : target.r;
+
     const applyFrame = () => {
       el.style.width = `${Math.max(40, s.w.cur).toFixed(1)}px`;
       el.style.height = `${Math.max(34, s.h.cur).toFixed(1)}px`;
-      el.style.borderRadius = `${Math.max(16, s.r.cur).toFixed(1)}px`;
+      const rVal = target.r >= 900 && !s.raf ? 999 : Math.max(16, s.r.cur);
+      el.style.borderRadius = `${rVal.toFixed(1)}px`;
       const sx = Math.max(0.90, Math.min(1.06, s.sx.cur));
       const sy = Math.max(0.90, Math.min(1.06, s.sy.cur));
       el.style.transform = `scale3d(${sx.toFixed(4)}, ${sy.toFixed(4)}, 1)`;
@@ -71,7 +74,7 @@ export function useIslandSpring(
       s.initialized = true;
       s.w.cur = s.w.target = target.w; s.w.vel = 0;
       s.h.cur = s.h.target = target.h; s.h.vel = 0;
-      s.r.cur = s.r.target = target.r; s.r.vel = 0;
+      s.r.cur = s.r.target = normalizedR; s.r.vel = 0;
       s.sx.cur = s.sx.target = nextSx; s.sx.vel = 0;
       s.sy.cur = s.sy.target = nextSy; s.sy.vel = 0;
       applyFrame();
@@ -80,7 +83,7 @@ export function useIslandSpring(
 
     s.w.target = target.w;
     s.h.target = target.h;
-    s.r.target = target.r;
+    s.r.target = normalizedR;
     s.sx.target = nextSx;
     s.sy.target = nextSy;
     s.stiffness = target.collapsing ? 440 : 350;
@@ -117,9 +120,9 @@ export function useIslandSpring(
         s.r.cur = s.r.target; s.r.vel = 0;
         s.sx.cur = s.sx.target; s.sx.vel = 0;
         s.sy.cur = s.sy.target; s.sy.vel = 0;
-        applyFrame();
         s.raf = 0;
         s.lastTs = 0;
+        applyFrame();
       } else {
         s.raf = window.requestAnimationFrame(tick);
       }

@@ -175,24 +175,6 @@
   overflow: hidden;
 }
 
-/* TrueDepth Lens (Mobile Idle) */
-.di-lens {
-  position: absolute;
-  right: 26px;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #243354 0%, #0b0e18 58%, #030407 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 5;
-  transition: opacity 180ms ease;
-}
-.di-shell[data-device="mobile"][data-state="idle"] .di-lens { opacity: 0.90; }
-
 /* GPU-Only Content Layers */
 .di-layer {
   position: absolute;
@@ -217,44 +199,12 @@
   height: 100%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 10px 0 6px;
-  gap: 8px;
+  justify-content: center;
+  padding: 4px;
+  gap: 0;
 }
-.di-shell[data-device="mobile"] .di-idle-inner { padding: 0 10px 0 5px; }
-.di-idle-left { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
 .di-idle-orb { width: 27px; height: 27px; }
 .di-shell[data-device="mobile"] .di-idle-orb { width: 25px; height: 25px; }
-.di-idle-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.94);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 82px;
-}
-.di-shell[data-device="mobile"] .di-idle-label { display: none; }
-.di-idle-arrow {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.64);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  flex-shrink: 0;
-}
-.di-shell[data-device="mobile"] .di-idle-arrow {
-  width: 7px;
-  height: 7px;
-  background: var(--di-accent);
-  border: none;
-  box-shadow: 0 0 10px var(--di-accent);
-}
-.di-shell[data-device="mobile"] .di-idle-arrow svg { display: none; }
 
 /* Compact Now Playing */
 .di-compact-inner {

@@ -23,7 +23,6 @@ import {
 import { createPortal } from 'react-dom';
 import { useReducedMotion } from 'framer-motion';
 import {
-  ArrowUpRight,
   LogOut,
   Maximize2,
   Mic,
@@ -396,9 +395,9 @@ function NotchIslandInner() {
       return { w: Math.min(baseW, showSplit ? sw - 70 : sw - 24), h: isMobile ? 37 : 40, r: 20, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
     }
     if (isMobile) {
-      return { w: 132, h: 37, r: 19, pressed, dragging: false, collapsing, impulseX: impX, impulseY: impY };
+      return { w: 48, h: 40, r: 999, pressed, dragging: false, collapsing, impulseX: impX, impulseY: impY };
     }
-    return { w: hovered ? 172 : 158, h: 40, r: 20, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
+    return { w: hovered ? 52 : 48, h: 40, r: 999, pressed, dragging, collapsing, impulseX: impX, impulseY: impY };
   }, [shellState, viewport.w, viewport.h, isMobile, showLiveCallInIsland, hasSong, showSplit, hovered, pressed, dragging, stateChanged, collapsing]);
 
   useIslandSpring(shellRef, springTarget, reduceMotion);
@@ -573,21 +572,13 @@ function NotchIslandInner() {
               }
             }}
           >
-            <span className="di-lens" aria-hidden="true" />
-
             {/* 1. IDLE LAYER */}
             <div className={`di-layer${shellState === 'idle' ? ' is-visible' : ''}`}>
               <div className="di-idle-inner">
-                <span className="di-idle-left">
-                  <span className="di-prism-orb di-idle-orb">
-                    <span className="di-prism-orb__core">
-                      <AnimatedIcon name={visualMeta.animatedIcon} size={14} variant="hud" />
-                    </span>
+                <span className="di-prism-orb di-idle-orb">
+                  <span className="di-prism-orb__core">
+                    <AnimatedIcon name={visualMeta.animatedIcon} size={14} variant="hud" />
                   </span>
-                  <span className="di-idle-label">{activeDest?.label ?? 'Home'}</span>
-                </span>
-                <span className="di-idle-arrow" aria-hidden="true">
-                  <ArrowUpRight size={12} strokeWidth={2.2} />
                 </span>
               </div>
             </div>

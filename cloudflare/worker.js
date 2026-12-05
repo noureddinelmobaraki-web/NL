@@ -14783,8 +14783,62 @@ function buildHfTokenHeaderIfSafe(targetUrl, hfToken, spaceBaseUrl) {
   return {};
 }
 
+function slimGradioConfig(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== "object") return null;
+  const rawComponents = Array.isArray(rawConfig.components) ? rawConfig.components : [];
+  const rawDependencies = Array.isArray(rawConfig.dependencies) ? rawConfig.dependencies : [];
+  return {
+    components: rawComponents.map((c) => {
+      const props = c?.props && typeof c.props === "object" ? c.props : {};
+      const min =
+        typeof props.minimum === "number" && Number.isFinite(props.minimum)
+          ? props.minimum
+          : typeof c?.minimum === "number" && Number.isFinite(c.minimum)
+            ? c.minimum
+            : undefined;
+      const max =
+        typeof props.maximum === "number" && Number.isFinite(props.maximum)
+          ? props.maximum
+          : typeof c?.maximum === "number" && Number.isFinite(c.maximum)
+            ? c.maximum
+            : undefined;
+      const choices = Array.isArray(props.choices)
+        ? props.choices
+        : Array.isArray(c?.choices)
+          ? c.choices
+          : undefined;
+      return {
+        id: c?.id,
+        type: typeof c?.type === "string" ? c.type : "",
+        label:
+          typeof props.label === "string"
+            ? props.label
+            : typeof c?.label === "string"
+              ? c.label
+              : "",
+        elem_id:
+          typeof props.elem_id === "string"
+            ? props.elem_id
+            : typeof c?.elem_id === "string"
+              ? c.elem_id
+              : "",
+        ...(min !== undefined ? { minimum: min } : {}),
+        ...(max !== undefined ? { maximum: max } : {}),
+        ...(choices && choices.length > 0 ? { choices } : {}),
+      };
+    }),
+    dependencies: rawDependencies
+      .filter((d) => d && typeof d.api_name === "string" && d.api_name.trim())
+      .map((d) => ({
+        api_name: d.api_name.trim(),
+        inputs: Array.isArray(d.inputs) ? d.inputs : [],
+      })),
+  };
+}
+
 /**
  * Discovers the best named Gradio 5 endpoint via `GET ${spaceBaseUrl}/gradio_api/info`
+ * and enriches parameters with `{ min, max, choices }` from `GET ${spaceBaseUrl}/config`,
  * with 6-hour KV caching in `env.NL_CACHE`.
  */
 async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = []) {
@@ -14793,14 +14847,24 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     throw createProviderError("Disallowed Hugging Face Space URL", 400);
   }
 
-  const cacheKey = `gradio_info_v3:${baseUrl}`;
+  const cacheKey = `gradio_info_v4:${baseUrl}`;
   let info = null;
+  let config = null;
 
   if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
     try {
       const cached = await env.NL_CACHE.get(cacheKey, "json");
-      if (cached && typeof cached === "object" && (cached.named_endpoints || cached.unnamed_endpoints)) {
-        info = cached;
+      if (cached && typeof cached === "object") {
+        if (
+          cached.info &&
+          typeof cached.info === "object" &&
+          (cached.info.named_endpoints || cached.info.unnamed_endpoints)
+        ) {
+          info = cached.info;
+          config = cached.config && typeof cached.config === "object" ? cached.config : null;
+        } else if (cached.named_endpoints || cached.unnamed_endpoints) {
+          info = cached;
+        }
       }
     } catch {
       // KV cache miss/error is non-fatal
@@ -14809,14 +14873,52 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
 
   if (!info) {
     const reqHeaders = buildHfSpaceHeaders(baseUrl, env, { Accept: "application/json" });
-    let res = await fetchWithSignalTimeout(
-      `${baseUrl}/gradio_api/info`,
-      {
-        method: "GET",
-        headers: reqHeaders,
-      },
-      10000,
-    );
+    const fetchConfigBestEffort = async (headersToUse) => {
+      try {
+        let cfgRes = await fetchWithSignalTimeout(
+          `${baseUrl}/config`,
+          { method: "GET", headers: headersToUse },
+          5000,
+        );
+        if (!cfgRes.ok && headersToUse.Authorization && isPublicHfSpaceUrl(baseUrl)) {
+          const anonCfgHeaders = { ...headersToUse };
+          delete anonCfgHeaders.Authorization;
+          cfgRes = await fetchWithSignalTimeout(
+            `${baseUrl}/config`,
+            { method: "GET", headers: anonCfgHeaders },
+            5000,
+          );
+        }
+        if (cfgRes.ok) {
+          const rawCfg = await cfgRes.json();
+          return slimGradioConfig(rawCfg);
+        }
+      } catch {
+        // Best-effort /config fetch is non-fatal
+      }
+      return null;
+    };
+
+    const [infoOutcome, cfgOutcome] = await Promise.allSettled([
+      fetchWithSignalTimeout(
+        `${baseUrl}/gradio_api/info`,
+        {
+          method: "GET",
+          headers: reqHeaders,
+        },
+        10000,
+      ),
+      fetchConfigBestEffort(reqHeaders),
+    ]);
+
+    if (cfgOutcome.status === "fulfilled" && cfgOutcome.value) {
+      config = cfgOutcome.value;
+    }
+
+    if (infoOutcome.status !== "fulfilled") {
+      throw infoOutcome.reason;
+    }
+    let res = infoOutcome.value;
     if (!res.ok) {
       const reason = await readShortErrorReason(res, "HF ZeroGPU info");
       if (
@@ -14844,7 +14946,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     info = await res.json();
     if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function" && info && typeof info === "object") {
       try {
-        await env.NL_CACHE.put(cacheKey, JSON.stringify(info), { expirationTtl: 21600 });
+        await env.NL_CACHE.put(cacheKey, JSON.stringify({ info, config }), { expirationTtl: 21600 });
       } catch {
         // Non-fatal KV write error
       }
@@ -14863,6 +14965,10 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     "aslp-lab/diffrhythm": ["/infer_music", "/R1_infer1"],
     "resembleai/chatterbox-multilingual-tts": ["/generate_tts_audio"],
     "resembleai/chatterbox-turbo-demo": ["/generate"],
+    "indexteam/indextts-2.5-demo": ["/gen_single", "/infer", "/generate"],
+    "indexteam/indextts-2-demo": ["/gen_single", "/infer", "/generate"],
+    "lightricks/ltx-2.5": ["/generate_video", "/text_to_video", "/image_to_video", "/generate", "/infer"],
+    "lightricks/ltx-2-3": ["/generate_video", "/text_to_video", "/image_to_video", "/generate", "/infer"],
     "multimodalart/higgs-audio-v3-tts": ["/synthesize", "/generate"],
     "minimaxai/minimax-h3-turbo-lora": ["/generate_video", "/generate", "/infer"],
   };
@@ -14963,9 +15069,89 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
   }
 
   const spec = namedEndpoints[matchedName] || {};
+  const rawParameters = Array.isArray(spec.parameters) ? spec.parameters : [];
+  const cfgComponents = Array.isArray(config?.components) ? config.components : [];
+  const cfgDependencies = Array.isArray(config?.dependencies) ? config.dependencies : [];
+  const normApi = matchedName.trim().toLowerCase().replace(/^\/+/, "");
+  const matchedDep = cfgDependencies.find(
+    (d) => String(d?.api_name || "").trim().toLowerCase().replace(/^\/+/, "") === normApi,
+  );
+  const compById = new Map();
+  for (const c of cfgComponents) {
+    if (c && c.id !== undefined && c.id !== null) compById.set(c.id, c);
+  }
+
+  const enrichedParameters = rawParameters.map((p, idx) => {
+    let comp = null;
+    if (matchedDep && Array.isArray(matchedDep.inputs) && idx < matchedDep.inputs.length) {
+      comp = compById.get(matchedDep.inputs[idx]) || null;
+    }
+    if (!comp && cfgComponents.length > 0) {
+      const pName = String(p?.parameter_name || "").trim().toLowerCase();
+      const pLabel = String(p?.label || "").trim().toLowerCase();
+      const pComp = String(p?.component || "").trim().toLowerCase();
+      comp =
+        cfgComponents.find(
+          (c) => pName && c?.elem_id && String(c.elem_id).trim().toLowerCase() === pName,
+        ) ||
+        cfgComponents.find(
+          (c) =>
+            c?.label &&
+            ((pLabel && String(c.label).trim().toLowerCase() === pLabel) ||
+              (pName && String(c.label).trim().toLowerCase() === pName)),
+        ) ||
+        (() => {
+          if (!pComp) return null;
+          const byType = cfgComponents.filter(
+            (c) => c?.type && String(c.type).trim().toLowerCase() === pComp,
+          );
+          if (byType.length === 1) return byType[0];
+          if (byType.length > 1 && (pLabel || pName)) {
+            return (
+              byType.find((c) => {
+                const cl = String(c?.label || "").trim().toLowerCase();
+                return cl && ((pLabel && cl.includes(pLabel)) || (pName && cl.includes(pName)));
+              }) || null
+            );
+          }
+          return null;
+        })();
+    }
+
+    const min =
+      typeof comp?.minimum === "number" && Number.isFinite(comp.minimum)
+        ? comp.minimum
+        : typeof p?.minimum === "number" && Number.isFinite(p.minimum)
+          ? p.minimum
+          : typeof p?.min === "number" && Number.isFinite(p.min)
+            ? p.min
+            : undefined;
+    const max =
+      typeof comp?.maximum === "number" && Number.isFinite(comp.maximum)
+        ? comp.maximum
+        : typeof p?.maximum === "number" && Number.isFinite(p.maximum)
+          ? p.maximum
+          : typeof p?.max === "number" && Number.isFinite(p.max)
+            ? p.max
+            : undefined;
+    const choices =
+      Array.isArray(comp?.choices) && comp.choices.length > 0
+        ? comp.choices
+        : Array.isArray(p?.choices) && p.choices.length > 0
+          ? p.choices
+          : undefined;
+
+    return {
+      ...p,
+      ...(min !== undefined ? { min } : {}),
+      ...(max !== undefined ? { max } : {}),
+      ...(choices !== undefined ? { choices } : {}),
+    };
+  });
+
   return {
     apiName: matchedName,
-    parameters: Array.isArray(spec.parameters) ? spec.parameters : [],
+    parameters: enrichedParameters,
     returns: Array.isArray(spec.returns) ? spec.returns : [],
     info,
   };
@@ -15312,6 +15498,7 @@ async function pollGradioCallOnce(
       let buffer = "";
       let currentEvent = "";
       let dataLines = [];
+      let lastLogOrStatusMessage = "";
 
       const flushEvent = () => {
         const ev = currentEvent.trim().toLowerCase();
@@ -15320,19 +15507,51 @@ async function pollGradioCallOnce(
         dataLines = [];
         if (!ev && !rawData) return null;
 
-        if (ev === "error") {
-          let detail = rawData || "Gradio space returned an error event";
+        if (ev === "log" || ev === "status") {
           try {
-            const parsedErr = JSON.parse(rawData);
+            const parsedMsg = rawData ? JSON.parse(rawData) : null;
+            const candidate =
+              parsedMsg && typeof parsedMsg === "object"
+                ? parsedMsg.title || parsedMsg.message || parsedMsg.msg || ""
+                : typeof parsedMsg === "string"
+                  ? parsedMsg
+                  : "";
+            if (candidate && typeof candidate === "string" && candidate.trim()) {
+              lastLogOrStatusMessage = candidate.trim();
+            }
+          } catch {
+            if (ev === "log" && rawData && rawData !== "null") {
+              lastLogOrStatusMessage = rawData.slice(0, 220);
+            }
+          }
+          return null;
+        }
+
+        if (ev === "error") {
+          let detail = "";
+          try {
+            const parsedErr = rawData ? JSON.parse(rawData) : null;
+            if (parsedErr && typeof parsedErr === "object") {
+              detail =
+                parsedErr.message ||
+                parsedErr.error ||
+                parsedErr.detail ||
+                parsedErr.title ||
+                "";
+            } else if (typeof parsedErr === "string") {
+              detail = parsedErr;
+            }
+          } catch {
+            detail = rawData;
+          }
+          if (!detail || String(detail).trim() === "null") {
             detail =
-              parsedErr?.message ||
-              parsedErr?.error ||
-              parsedErr?.detail ||
-              (typeof parsedErr === "string" ? parsedErr : detail);
-          } catch {}
+              lastLogOrStatusMessage ||
+              "Gradio space returned an error event (data: null)";
+          }
           return {
             status: "error",
-            detail: sanitizeErrorSnippet(String(detail).slice(0, 260)),
+            detail: sanitizeErrorSnippet(String(detail).slice(0, 320)),
             rawDetail: String(detail || rawData || ""),
             attemptedUrl: sseUrl,
             attemptedUrls,
@@ -16280,17 +16499,30 @@ function buildGenericGradioArguments(parameters, values) {
   if (!Array.isArray(parameters) || parameters.length === 0) {
     const fallback = [];
     if (values.primaryFileData) fallback.push(values.primaryFileData);
-    if (values.secondaryFileData) fallback.push(values.secondaryFileData);
+    if (values.secondaryFileData && values.secondaryFileData !== values.primaryFileData) {
+      fallback.push(values.secondaryFileData);
+    }
     if (typeof values.textPrompt === "string" && values.textPrompt) fallback.push(values.textPrompt);
     return fallback;
   }
 
-  let fileSlotsUsed = 0;
-  const fileQueue = [
+  const fileQueue = [];
+  for (const candidate of [
     values.primaryFileData,
     values.secondaryFileData,
     values.tertiaryFileData,
-  ].filter(Boolean);
+  ]) {
+    if (candidate && !fileQueue.includes(candidate)) {
+      fileQueue.push(candidate);
+    }
+  }
+
+  let usedRefAudio = false;
+  let usedEmotionAudio = false;
+  let usedMelodyAudio = false;
+  let usedAudio = false;
+  let textPromptAssigned = false;
+  const usedFiles = new Set();
 
   return parameters.map((p, idx) => {
     const pName = String(p?.parameter_name || p?.label || "").toLowerCase();
@@ -16300,43 +16532,107 @@ function buildGenericGradioArguments(parameters, values) {
     const hasDefault = p && Object.prototype.hasOwnProperty.call(p, "parameter_default");
     const defaultVal = hasDefault ? p.parameter_default : null;
 
+    const isUploadComp =
+      /(audio|image|video|file|upload|microphone)/i.test(pComp) ||
+      /filedata|filepath/i.test(pDesc) ||
+      /audio_prompt|prompt_wav|wav_prompt|image_prompt|video_prompt|ref_audio_prompt|spk_audio_prompt/i.test(pName);
+    const isNonFileComp =
+      !isUploadComp &&
+      /(textbox|textarea|dropdown|radio|checkbox|slider|number|markdown|html|json|state)/i.test(pComp);
+
     const resolveParamValue = () => {
       if (
-        /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody|garment|cloth|outfit|apparel|person|human|model_img|hair|face/.test(combined) &&
-        !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps|azimuth|elevation|hardness/.test(pName)
+        !isNonFileComp &&
+        (isUploadComp ||
+          (/image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody|garment|cloth|outfit|apparel|person|human|model_img|hair|face|emo.*ref/.test(combined) &&
+            !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps|azimuth|elevation|hardness/.test(pName)))
       ) {
-        if (values.melodyAudioFileData && /melody/.test(combined)) {
-          return values.melodyAudioFileData;
+        if (/emo.*audio|emo.*ref|emo.*wav|emotion_audio|emotion.*ref/i.test(combined)) {
+          if (!usedEmotionAudio && values.emotionAudioFileData) {
+            usedEmotionAudio = true;
+            usedFiles.add(values.emotionAudioFileData);
+            return values.emotionAudioFileData;
+          }
+          return defaultVal ?? null;
         }
-        if (values.emotionAudioFileData && /emotion.*audio|emotion.*wav|emotion_ref/.test(combined)) {
-          return values.emotionAudioFileData;
-        }
-        if (values.referenceAudioFileData && /ref_audio|reference_audio|target_audio|target_voice|speaker|timbre/.test(combined)) {
-          return values.referenceAudioFileData;
-        }
-        if (values.audioFileData && /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav|vocal|source/.test(combined)) {
-          return values.audioFileData;
-        }
-        if (values.videoFileData && /video|mp4|driving/.test(combined)) {
-          return values.videoFileData;
+        if (/melody/i.test(combined)) {
+          if (!usedMelodyAudio && values.melodyAudioFileData) {
+            usedMelodyAudio = true;
+            usedFiles.add(values.melodyAudioFileData);
+            return values.melodyAudioFileData;
+          }
+          return defaultVal ?? null;
         }
         if (
-          (values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData) &&
+          values.referenceAudioFileData &&
+          /ref_audio|reference_audio|target_audio|target_voice|speaker|timbre/.test(combined)
+        ) {
+          if (!usedRefAudio && !usedFiles.has(values.referenceAudioFileData)) {
+            usedRefAudio = true;
+            usedFiles.add(values.referenceAudioFileData);
+            return values.referenceAudioFileData;
+          }
+          return defaultVal ?? null;
+        }
+        if (
+          values.audioFileData &&
+          /audio|voice|wav|mp3|speaker|ref_audio|prompt_wav|vocal|source|prompt/.test(combined) &&
+          !pComp.includes("image") &&
+          !pComp.includes("video")
+        ) {
+          if (!usedAudio && !usedRefAudio && !usedFiles.has(values.audioFileData)) {
+            usedAudio = true;
+            usedRefAudio = true;
+            usedFiles.add(values.audioFileData);
+            return values.audioFileData;
+          }
+          return defaultVal ?? null;
+        }
+        if (values.videoFileData && /video|mp4|driving/.test(combined)) {
+          if (!usedFiles.has(values.videoFileData)) {
+            usedFiles.add(values.videoFileData);
+            return values.videoFileData;
+          }
+          return defaultVal ?? null;
+        }
+        const secondaryImg =
+          values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData;
+        if (
+          secondaryImg &&
           /garment|cloth|outfit|apparel|upper|dress|target_face|target_img|target_image|swap_face|dest|hair_ref|makeup_ref|last|end|second/.test(combined)
         ) {
-          return values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData;
+          if (!usedFiles.has(secondaryImg)) {
+            usedFiles.add(secondaryImg);
+            return secondaryImg;
+          }
+          return defaultVal ?? null;
         }
         if (values.endImageFileData && /last|end|target_image|second/.test(combined)) {
-          return values.endImageFileData;
+          if (!usedFiles.has(values.endImageFileData)) {
+            usedFiles.add(values.endImageFileData);
+            return values.endImageFileData;
+          }
+          return defaultVal ?? null;
         }
-        if (values.imageFileData && /image|img|frame|first|portrait|face|person|human|model_img|source/.test(combined)) {
-          return values.imageFileData;
+        if (
+          values.imageFileData &&
+          /image|img|frame|first|portrait|face|person|human|model_img|source/.test(combined)
+        ) {
+          if (!usedFiles.has(values.imageFileData)) {
+            usedFiles.add(values.imageFileData);
+            return values.imageFileData;
+          }
+          return defaultVal ?? null;
         }
-        if (fileSlotsUsed < fileQueue.length) {
-          const nextFile = fileQueue[fileSlotsUsed];
-          fileSlotsUsed += 1;
-          return nextFile;
+        const nextUnused = fileQueue.find((f) => f && !usedFiles.has(f));
+        if (nextUnused) {
+          usedFiles.add(nextUnused);
+          if (nextUnused === values.audioFileData || nextUnused === values.referenceAudioFileData) {
+            usedRefAudio = true;
+          }
+          return nextUnused;
         }
+        return defaultVal ?? null;
       }
 
       if (typeof values.refTranscript === "string" && /ref_text|reference_text|prompt_text|transcript/.test(combined)) {
@@ -16363,10 +16659,14 @@ function buildGenericGradioArguments(parameters, values) {
         return values.garmentCategory;
       }
       if (
+        !isUploadComp &&
+        !textPromptAssigned &&
         typeof values.textPrompt === "string" &&
+        !/emo.*text|emotion.*text|negative|ref_text|reference_text|prompt_text|transcript/i.test(combined) &&
         (/prompt|text|script|input_text|gen_text|sentence|caption|tags/.test(combined) ||
           (idx === 0 && (pComp === "textbox" || typeof defaultVal === "string")))
       ) {
+        textPromptAssigned = true;
         return values.textPrompt;
       }
 
@@ -16473,29 +16773,116 @@ function buildGenericGradioArguments(parameters, values) {
       val = defaultVal;
     }
 
-    if (
+    const isNumericParam =
       pDesc.includes("int") ||
       pDesc.includes("float") ||
       pDesc.includes("number") ||
       pComp === "slider" ||
-      pComp === "number"
-    ) {
-      if (
+      pComp === "number";
+
+    if (isNumericParam) {
+      let numVal =
         val !== null &&
         val !== undefined &&
         val !== "" &&
         typeof val !== "boolean" &&
         Number.isFinite(Number(val))
-      ) {
-        return Number(val);
+          ? Number(val)
+          : typeof defaultVal === "number" && Number.isFinite(defaultVal)
+            ? defaultVal
+            : 0;
+
+      const minBound =
+        typeof p?.min === "number" && Number.isFinite(p.min)
+          ? p.min
+          : typeof p?.minimum === "number" && Number.isFinite(p.minimum)
+            ? p.minimum
+            : undefined;
+      const maxBound =
+        typeof p?.max === "number" && Number.isFinite(p.max)
+          ? p.max
+          : typeof p?.maximum === "number" && Number.isFinite(p.maximum)
+            ? p.maximum
+            : undefined;
+
+      if (minBound !== undefined && numVal < minBound) {
+        numVal = minBound;
       }
-      return typeof defaultVal === "number" && Number.isFinite(defaultVal) ? defaultVal : 0;
+      if (maxBound !== undefined && numVal > maxBound) {
+        numVal = maxBound;
+      }
+      if (
+        maxBound === undefined &&
+        /duration|seconds|sec/i.test(pName) &&
+        ((typeof values.maxSafeDurationSec === "number" && values.maxSafeDurationSec <= 5) ||
+          (typeof defaultVal === "number" && Number.isFinite(defaultVal) && defaultVal <= 5))
+      ) {
+        const cap =
+          typeof values.maxSafeDurationSec === "number" && values.maxSafeDurationSec > 0
+            ? Math.min(5, values.maxSafeDurationSec)
+            : 5;
+        numVal = Math.min(numVal, cap);
+      }
+      val = numVal;
+    } else if (pDesc.includes("bool") || pComp === "checkbox") {
+      if (typeof val !== "boolean") {
+        val = typeof defaultVal === "boolean" ? defaultVal : Boolean(val);
+      }
     }
 
-    if (pDesc.includes("bool") || pComp === "checkbox") {
-      if (typeof val === "boolean") return val;
-      if (typeof defaultVal === "boolean") return defaultVal;
-      return Boolean(val);
+    if (Array.isArray(p?.choices) && p.choices.length > 0) {
+      const allowed = p.choices.map((c) => (Array.isArray(c) ? (c.length > 1 ? c[1] : c[0]) : c));
+      if (!allowed.includes(val)) {
+        const valStr = String(val ?? "").trim().toLowerCase();
+        let matched;
+        if (valStr) {
+          const exactIdx = p.choices.findIndex((c, i) => {
+            const vStr = String(allowed[i] ?? "").trim().toLowerCase();
+            const lStr = Array.isArray(c) ? String(c[0] ?? "").trim().toLowerCase() : vStr;
+            return vStr === valStr || lStr === valStr;
+          });
+          if (exactIdx >= 0) {
+            matched = allowed[exactIdx];
+          } else {
+            const LANG_ALIAS_MAP = {
+              ar: ["ar", "arabic", "العربية"],
+              en: ["en", "english"],
+              fr: ["fr", "french", "français"],
+              es: ["es", "spanish", "español"],
+              de: ["de", "german", "deutsch"],
+              zh: ["zh", "zh-cn", "chinese", "中文"],
+              ja: ["ja", "jp", "japanese", "日本語"],
+              ko: ["ko", "kr", "korean", "한국어"],
+              ru: ["ru", "russian"],
+              tr: ["tr", "turkish"],
+              it: ["it", "italian"],
+              pt: ["pt", "portuguese"],
+              hi: ["hi", "hindi"],
+            };
+            const aliases = LANG_ALIAS_MAP[valStr] || [valStr];
+            const prefixIdx = p.choices.findIndex((c, i) => {
+              const vStr = String(allowed[i] ?? "").trim().toLowerCase();
+              const lStr = Array.isArray(c) ? String(c[0] ?? "").trim().toLowerCase() : vStr;
+              return aliases.some(
+                (a) =>
+                  vStr.startsWith(a) ||
+                  lStr.startsWith(a) ||
+                  (a.length >= 3 && (vStr.includes(a) || lStr.includes(a))),
+              );
+            });
+            if (prefixIdx >= 0) {
+              matched = allowed[prefixIdx];
+            }
+          }
+        }
+        if (matched !== undefined) {
+          val = matched;
+        } else if (hasDefault && allowed.includes(defaultVal)) {
+          val = defaultVal;
+        } else {
+          val = allowed[0];
+        }
+      }
     }
 
     if ((pComp === "textbox" || pComp === "dropdown" || pComp === "radio") && val == null) {
@@ -16503,6 +16890,23 @@ function buildGenericGradioArguments(parameters, values) {
     }
 
     return val;
+  });
+}
+
+function summarizeGradioArgsForDiagnostics(dataArray) {
+  if (!Array.isArray(dataArray)) return [];
+  return dataArray.map((arg) => {
+    if (arg === null) return "null";
+    if (arg === undefined) return "undef";
+    if (typeof arg === "string") return `str(${arg.length})`;
+    if (typeof arg === "number") return `num(${arg})`;
+    if (typeof arg === "boolean") return `bool(${arg})`;
+    if (Array.isArray(arg)) return `arr(${arg.length})`;
+    if (typeof arg === "object") {
+      if (arg?.meta?._type === "gradio.FileData" || arg?.path) return "FileData";
+      return "obj";
+    }
+    return typeof arg;
   });
 }
 
@@ -16595,7 +16999,6 @@ async function startGenericZeroGpuGradioJob({
             resolvedUploads.emotionAudioFileData ||
             resolvedUploads.endImageFileData ||
             resolvedUploads.videoFileData ||
-            resolvedUploads.audioFileData ||
             null,
           tertiaryFileData:
             resolvedUploads.melodyAudioFileData ||
@@ -16604,6 +17007,7 @@ async function startGenericZeroGpuGradioJob({
         };
 
         const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
+        const argTypesSummary = summarizeGradioArgsForDiagnostics(dataArray);
         const { eventId, cookieHeader } = await submitGradioCall(
           spaceBaseUrl,
           cleanApiName,
@@ -16621,6 +17025,7 @@ async function startGenericZeroGpuGradioJob({
           eventId,
           cookieHeader: safeCookieHeader,
           apiPrefix,
+          argTypesSummary,
           anonSpaceCall: !tokenToUse,
         };
       };
@@ -16640,6 +17045,7 @@ async function startGenericZeroGpuGradioJob({
         eventId,
         cookieHeader: capturedCookieHeader,
         apiPrefix: resolvedApiPrefix,
+        argTypesSummary,
         anonSpaceCall,
       } = submission;
       const safeCookieHeader = String(capturedCookieHeader || "")
@@ -16660,6 +17066,9 @@ async function startGenericZeroGpuGradioJob({
           spaceBaseUrl,
           apiName: cleanApiName,
           apiPrefix: resolvedApiPrefix ?? "/gradio_api",
+          ...(Array.isArray(argTypesSummary) && argTypesSummary.length > 0
+            ? { argTypesSummary }
+            : {}),
           ...(safeCookieHeader ? { cookieHeader: safeCookieHeader } : {}),
           eventId,
           seed,
@@ -16677,6 +17086,7 @@ async function startGenericZeroGpuGradioJob({
         spaceBaseUrl,
         apiName: cleanApiName,
         apiPrefix: resolvedApiPrefix ?? "/gradio_api",
+        argTypesSummary,
         eventId,
         seed,
       };
@@ -16850,9 +17260,16 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     Array.isArray(pollRes.attemptedUrls) && pollRes.attemptedUrls.length > 0
       ? pollRes.attemptedUrls.join(" -> ")
       : pollRes.attemptedUrl || "";
-  const adminErrorDetail = attemptedSseUrlInfo
-    ? `${baseErrorDetail} [sseUrl: ${attemptedSseUrlInfo}]`
-    : baseErrorDetail;
+  const schemaSummaryInfo = Array.isArray(jobPayload.argTypesSummary)
+    ? `api=${jobPayload.apiName} args=${JSON.stringify(jobPayload.argTypesSummary)}`
+    : `api=${jobPayload.apiName}`;
+  const adminErrorDetail = [
+    baseErrorDetail,
+    `[${schemaSummaryInfo}]`,
+    attemptedSseUrlInfo ? `[sseUrl: ${attemptedSseUrlInfo}]` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return jsonResponse(
     {
@@ -16866,6 +17283,9 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
               spaceId: jobPayload.spaceId,
               spaceBaseUrl: jobPayload.spaceBaseUrl,
               apiName: jobPayload.apiName,
+              ...(Array.isArray(jobPayload.argTypesSummary)
+                ? { argTypesSummary: jobPayload.argTypesSummary }
+                : {}),
               detail: adminErrorDetail,
               latencyMs,
             },

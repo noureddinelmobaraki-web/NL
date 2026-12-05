@@ -1,4 +1,3 @@
-@layer base {
 /* Resets, body, scrollbar, selection */
 html {
   scroll-behavior: smooth;
@@ -182,6 +181,5 @@ html.nl-loading-lock body {
   overflow: hidden !important;
   height: 100%;
   overscroll-behavior: none;
-}
 }
 
