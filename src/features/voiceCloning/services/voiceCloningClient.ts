@@ -1,3 +1,4 @@
+import { isAdmin } from '../../../config/admin';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type {
   EmotionVectorValues,
@@ -5,6 +6,82 @@ import type {
   VoiceCloneJobDiagnostic,
   VoiceCloningModelId,
 } from '../types/voiceCloning.types';
+
+function resolveSignedInAdminHeaders(
+  adminEmail?: string | null,
+  adminToken?: string | null,
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  let candidateEmail = adminEmail ? adminEmail.trim() : '';
+
+  if (!candidateEmail && typeof window !== 'undefined') {
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (!key || (!key.includes('auth-token') && key !== 'nl_admin_email')) continue;
+        const raw = window.localStorage.getItem(key);
+        if (!raw) continue;
+        if (isAdmin(raw.trim())) {
+          candidateEmail = raw.trim();
+          break;
+        }
+        if (raw.startsWith('{')) {
+          const parsed = JSON.parse(raw);
+          const sessionEmail =
+            parsed?.user?.email ||
+            parsed?.currentSession?.user?.email ||
+            parsed?.session?.user?.email ||
+            '';
+          if (isAdmin(sessionEmail)) {
+            candidateEmail = String(sessionEmail).trim();
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore storage access errors
+    }
+  }
+
+  if (isAdmin(candidateEmail)) {
+    headers['X-NL-Admin-Email'] = candidateEmail;
+    let token = adminToken ? adminToken.trim() : '';
+    if (!token) {
+      const envToken = (
+        import.meta as unknown as { env?: Record<string, string | undefined> }
+      ).env?.VITE_ADMIN_AUDIO_TOKEN;
+      if (envToken && envToken.trim()) {
+        token = envToken.trim();
+      } else if (typeof window !== 'undefined') {
+        try {
+          token = (window.localStorage.getItem('nl_admin_token') || '').trim();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (token) {
+      headers['X-NL-Admin-Token'] = token;
+    }
+  }
+
+  return headers;
+}
+
+function normalizeVoiceDiagnostics(raw: unknown): VoiceCloneJobDiagnostic | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const d = raw as Record<string, unknown>;
+  const detailStr =
+    typeof d.detail === 'string' && d.detail.trim()
+      ? d.detail.trim()
+      : typeof d.errorDetail === 'string' && d.errorDetail.trim()
+        ? d.errorDetail.trim()
+        : undefined;
+  return {
+    ...(d as VoiceCloneJobDiagnostic),
+    ...(detailStr ? { detail: detailStr, errorDetail: detailStr } : {}),
+  };
+}
 
 export interface StartVoiceCloneJobParams {
   modelId: VoiceCloningModelId;
@@ -22,6 +99,8 @@ export interface StartVoiceCloneJobParams {
   cachedProviderVoiceId?: string;
   persistVoiceProfile?: boolean;
   profileName?: string;
+  adminEmail?: string | null;
+  adminToken?: string | null;
   signal?: AbortSignal;
 }
 
@@ -33,6 +112,7 @@ export interface StartVoiceCloneJobResponse {
   providerKey?: ExternalVoiceProviderKey;
   providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
+  adminDiagnostics?: VoiceCloneJobDiagnostic;
 }
 
 export interface PollVoiceCloneJobResponse {
@@ -43,6 +123,7 @@ export interface PollVoiceCloneJobResponse {
   providerKey?: ExternalVoiceProviderKey;
   providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
+  adminDiagnostics?: VoiceCloneJobDiagnostic;
 }
 
 export async function startVoiceCloneJob(
@@ -94,35 +175,52 @@ export async function startVoiceCloneJob(
     fd.append('emotionAudio', params.emotionAudioBlob, 'emotion_ref.wav');
   }
 
+  const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
+
   const res = await fetch(`${workerBase}/studio/voice-clone/start`, {
     method: 'POST',
+    ...(Object.keys(adminHeaders).length > 0 ? { headers: adminHeaders } : {}),
     body: fd,
     signal: params.signal,
   });
 
   const data = await res.json().catch(() => null);
+  const resolvedDiag = normalizeVoiceDiagnostics(data?.adminDiagnostics || data?.diagnostics);
   if (!res.ok || !data?.ok || !data?.jobToken) {
-    throw new Error(
+    const err = new Error(
       data?.message ||
         'تعذر بدء استنساخ الصوت حالياً، يرجى تجربة محرك بديل من القائمة.',
-    );
+    ) as Error & {
+      diagnostics?: VoiceCloneJobDiagnostic;
+      adminDiagnostics?: VoiceCloneJobDiagnostic;
+    };
+    if (resolvedDiag) {
+      err.diagnostics = resolvedDiag;
+      err.adminDiagnostics = resolvedDiag;
+    }
+    throw err;
   }
 
   return {
     ...(data as StartVoiceCloneJobResponse),
-    diagnostics: data.diagnostics || data.adminDiagnostics,
+    diagnostics: resolvedDiag,
+    adminDiagnostics: resolvedDiag,
   };
 }
 
 export async function pollVoiceCloneJob(
   jobToken: string,
   signal?: AbortSignal,
+  adminEmail?: string | null,
+  adminToken?: string | null,
 ): Promise<PollVoiceCloneJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
+  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken);
   const res = await fetch(
     `${workerBase}/studio/voice-clone/poll?jobToken=${encodeURIComponent(jobToken)}`,
     {
       method: 'GET',
+      ...(Object.keys(adminHeaders).length > 0 ? { headers: adminHeaders } : {}),
       signal,
     },
   );
@@ -137,6 +235,7 @@ export async function pollVoiceCloneJob(
       : rawStatus === 'failed'
         ? 'failed'
         : 'polling';
+  const resolvedDiag = normalizeVoiceDiagnostics(data.adminDiagnostics || data.diagnostics);
 
   return {
     ok: Boolean(data.ok),
@@ -145,6 +244,7 @@ export async function pollVoiceCloneJob(
     message: data.message,
     providerKey: data.providerKey,
     providerVoiceId: data.providerVoiceId,
-    diagnostics: data.diagnostics || data.adminDiagnostics,
+    diagnostics: resolvedDiag,
+    adminDiagnostics: resolvedDiag,
   };
 }

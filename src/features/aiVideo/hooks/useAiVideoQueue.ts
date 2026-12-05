@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAdmin } from '../../../config/admin';
 import { getAiVideoModelById } from '../constants/aiVideoModels';
 import {
   pollAiVideoJob,
@@ -36,6 +37,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
       setErrorBanner(null);
       const spec = getAiVideoModelById(params.modelId);
       const localId = `vid_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const adminEmail = isAdmin(user?.email) ? user?.email : null;
 
       const newJob: AiVideoJobItem = {
         id: localId,
@@ -66,6 +68,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
       try {
         const startRes = await startAiVideoJob({
           ...params,
+          adminEmail,
           signal: controller.signal,
         });
 
@@ -78,7 +81,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
                   status: 'polling',
                   statusMessageAr:
                     'جاري رندرة إطارات الفيديو السينمائية والمزامنة الصوتية...',
-                  diagnostics: startRes.diagnostics,
+                  diagnostics: startRes.diagnostics || startRes.adminDiagnostics,
                 }
               : j,
           ),
@@ -107,9 +110,16 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
           }
 
           try {
-            const pollRes = await pollAiVideoJob(startRes.jobToken, controller.signal);
+            const pollRes = await pollAiVideoJob(
+              startRes.jobToken,
+              controller.signal,
+              adminEmail,
+            );
 
-            if (pollRes.status === 'completed' && pollRes.videoUrl) {
+            if (
+              (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
+              pollRes.videoUrl
+            ) {
               const completedJob: AiVideoJobItem = {
                 ...newJob,
                 jobToken: startRes.jobToken,
@@ -117,7 +127,11 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
                 statusMessageAr: 'اكتمل توليد الفيديو بنجاح',
                 videoUrl: pollRes.videoUrl,
                 finishedAt: Date.now(),
-                diagnostics: pollRes.diagnostics || startRes.diagnostics,
+                diagnostics:
+                  pollRes.diagnostics ||
+                  pollRes.adminDiagnostics ||
+                  startRes.diagnostics ||
+                  startRes.adminDiagnostics,
               };
 
               setJobs((prev) =>
@@ -140,7 +154,10 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
                         status: 'failed',
                         statusMessageAr: msg,
                         finishedAt: Date.now(),
-                        diagnostics: pollRes.diagnostics || j.diagnostics,
+                        diagnostics:
+                          pollRes.diagnostics ||
+                          pollRes.adminDiagnostics ||
+                          j.diagnostics,
                       }
                     : j,
                 ),
@@ -162,6 +179,8 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
                       status: 'failed',
                       statusMessageAr: msg,
                       finishedAt: Date.now(),
+                      diagnostics:
+                        err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                     }
                   : j,
               ),
@@ -184,6 +203,8 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
                   status: 'failed',
                   statusMessageAr: msg,
                   finishedAt: Date.now(),
+                  diagnostics:
+                    err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                 }
               : j,
           ),

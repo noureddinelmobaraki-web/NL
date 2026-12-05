@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAdmin } from '../../../config/admin';
 import { getVoiceCloningModelById } from '../constants/voiceCloningModels';
 import {
   pollVoiceCloneJob,
@@ -46,6 +47,7 @@ export function useVoiceCloningQueue(
       setErrorBanner(null);
       const spec = getVoiceCloningModelById(params.modelId);
       const localId = `vc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const adminEmail = isAdmin(user?.email) ? user?.email : null;
 
       const newJob: VoiceCloneJobItem = {
         id: localId,
@@ -71,6 +73,7 @@ export function useVoiceCloningQueue(
       try {
         const startRes = await startVoiceCloneJob({
           ...params,
+          adminEmail,
           signal: controller.signal,
         });
 
@@ -96,7 +99,7 @@ export function useVoiceCloningQueue(
                   status: 'polling',
                   statusMessageAr:
                     'جاري تركيب النص بالبصمة الصوتية المستنسخة وضبط التنغيم العاطفي...',
-                  diagnostics: startRes.diagnostics,
+                  diagnostics: startRes.diagnostics || startRes.adminDiagnostics,
                 }
               : j,
           ),
@@ -125,7 +128,11 @@ export function useVoiceCloningQueue(
           }
 
           try {
-            const pollRes = await pollVoiceCloneJob(startRes.jobToken, controller.signal);
+            const pollRes = await pollVoiceCloneJob(
+              startRes.jobToken,
+              controller.signal,
+              adminEmail,
+            );
 
             if (
               activeProfileId &&
@@ -140,7 +147,10 @@ export function useVoiceCloningQueue(
               );
             }
 
-            if (pollRes.status === 'completed' && pollRes.audioUrl) {
+            if (
+              (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
+              pollRes.audioUrl
+            ) {
               const completedJob: VoiceCloneJobItem = {
                 ...newJob,
                 jobToken: startRes.jobToken,
@@ -148,7 +158,11 @@ export function useVoiceCloningQueue(
                 statusMessageAr: 'اكتمل استنساخ الصوت وتوليد الأداء بنجاح',
                 audioUrl: pollRes.audioUrl,
                 finishedAt: Date.now(),
-                diagnostics: pollRes.diagnostics || startRes.diagnostics,
+                diagnostics:
+                  pollRes.diagnostics ||
+                  pollRes.adminDiagnostics ||
+                  startRes.diagnostics ||
+                  startRes.adminDiagnostics,
               };
 
               setJobs((prev) =>
@@ -171,7 +185,10 @@ export function useVoiceCloningQueue(
                         status: 'failed',
                         statusMessageAr: msg,
                         finishedAt: Date.now(),
-                        diagnostics: pollRes.diagnostics || j.diagnostics,
+                        diagnostics:
+                          pollRes.diagnostics ||
+                          pollRes.adminDiagnostics ||
+                          j.diagnostics,
                       }
                     : j,
                 ),
@@ -193,6 +210,8 @@ export function useVoiceCloningQueue(
                       status: 'failed',
                       statusMessageAr: msg,
                       finishedAt: Date.now(),
+                      diagnostics:
+                        err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                     }
                   : j,
               ),
@@ -215,6 +234,8 @@ export function useVoiceCloningQueue(
                   status: 'failed',
                   statusMessageAr: msg,
                   finishedAt: Date.now(),
+                  diagnostics:
+                    err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                 }
               : j,
           ),

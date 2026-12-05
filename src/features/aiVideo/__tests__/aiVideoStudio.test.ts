@@ -67,4 +67,78 @@ describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2)', () => 
     expect(consumed?.prompt).toBe('تحريك سينمائي بطيء');
     expect(peekAiVideoHandoff()).toBeNull();
   });
+
+  it('attaches X-NL-Admin-Email and X-NL-Admin-Token to both startAiVideoJob and pollAiVideoJob when admin is signed in, and preserves adminDiagnostics.detail', async () => {
+    const { startAiVideoJob, pollAiVideoJob } = await import('../services/aiVideoClient');
+    const capturedCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const originalFetch = globalThis.fetch;
+
+    localStorage.setItem('nl_admin_token', 'secret-admin-token-123');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const rawHeaders = (init?.headers || {}) as Record<string, string>;
+      capturedCalls.push({ url, headers: { ...rawHeaders } });
+
+      if (url.includes('/studio/video/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            jobToken: 'tok_video_1',
+            status: 'processing',
+            adminDiagnostics: {
+              spaceId: 'Lightricks/LTX-2-Video',
+              apiName: '/generate',
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          status: 'failed',
+          message: 'تعذر إتمام التوليد حالياً.',
+          adminDiagnostics: {
+            spaceId: 'Lightricks/LTX-2-Video',
+            apiName: '/generate',
+            detail: 'Upstream timeout after 45s',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const startRes = await startAiVideoJob({
+        modelId: 'ltx_2_3',
+        mode: 't2v',
+        prompt: 'Cinematic desert sunrise',
+        adminEmail: 'noureddinelmobaraki@gmail.com',
+      });
+      expect(startRes.jobToken).toBe('tok_video_1');
+
+      const pollRes = await pollAiVideoJob(
+        'tok_video_1',
+        undefined,
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(pollRes.status).toBe('failed');
+      expect(pollRes.diagnostics?.detail).toBe('Upstream timeout after 45s');
+
+      expect(capturedCalls).toHaveLength(2);
+      expect(capturedCalls[0].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[0].headers['X-NL-Admin-Token']).toBe('secret-admin-token-123');
+      expect(capturedCalls[1].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[1].headers['X-NL-Admin-Token']).toBe('secret-admin-token-123');
+    } finally {
+      globalThis.fetch = originalFetch;
+      localStorage.removeItem('nl_admin_token');
+    }
+  });
 });
+

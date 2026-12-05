@@ -112,11 +112,26 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
         )}
 
         {activeJob.status === 'failed' && (
-          <div className="p-6 text-center space-y-2 max-w-lg">
+          <div className="p-6 text-center space-y-2.5 max-w-lg w-full">
             <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
             <div className="text-sm font-bold text-rose-200">
               {activeJob.statusMessageAr}
             </div>
+            {isAdminUser &&
+              (activeJob.diagnostics?.detail || activeJob.diagnostics?.errorDetail) && (
+                <details
+                  data-testid="admin-diagnostic-details"
+                  className="rounded-xl border border-amber-400/30 bg-black/60 px-3 py-2 text-[11px] font-mono text-amber-200 text-left"
+                  dir="ltr"
+                >
+                  <summary className="cursor-pointer select-none font-bold text-amber-300">
+                    Admin Technical Diagnostic
+                  </summary>
+                  <div className="mt-1.5 whitespace-pre-wrap break-all text-amber-100/90">
+                    {activeJob.diagnostics.detail || activeJob.diagnostics.errorDetail}
+                  </div>
+                </details>
+              )}
           </div>
         )}
 

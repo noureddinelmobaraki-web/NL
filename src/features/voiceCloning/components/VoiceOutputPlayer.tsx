@@ -103,9 +103,26 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
           )}
 
           {activeJob.status === 'failed' && (
-            <div className="p-4 rounded-2xl border border-rose-500/45 bg-rose-500/15 text-xs text-rose-100 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
-              <span>{activeJob.statusMessageAr}</span>
+            <div className="p-4 rounded-2xl border border-rose-500/45 bg-rose-500/15 text-xs text-rose-100 space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-300" />
+                <span>{activeJob.statusMessageAr}</span>
+              </div>
+              {isAdminUser &&
+                (activeJob.diagnostics?.detail || activeJob.diagnostics?.errorDetail) && (
+                  <details
+                    data-testid="admin-diagnostic-details"
+                    className="rounded-xl border border-amber-400/30 bg-black/50 px-3 py-2 text-[11px] font-mono text-amber-200"
+                    dir="ltr"
+                  >
+                    <summary className="cursor-pointer select-none font-bold text-amber-300">
+                      Admin Technical Diagnostic
+                    </summary>
+                    <div className="mt-1.5 whitespace-pre-wrap break-all text-amber-100/90">
+                      {activeJob.diagnostics.detail || activeJob.diagnostics.errorDetail}
+                    </div>
+                  </details>
+                )}
             </div>
           )}
 
@@ -140,38 +157,55 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {jobs.map((job) => {
               const isCurrent = job.id === activeJob?.id;
+              const adminDetail = job.diagnostics?.detail || job.diagnostics?.errorDetail;
               return (
                 <div
                   key={job.id}
                   onClick={() => onSelectJob(job.id)}
-                  className={`p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                  className={`p-2.5 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
                     isCurrent
                       ? 'border-rose-400 bg-rose-500/20 text-white'
                       : 'border-white/10 bg-white/[0.03] text-white/80'
                   }`}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {job.status === 'completed' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    ) : job.status === 'failed' ? (
-                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                    ) : (
-                      <Loader2 className="w-4 h-4 animate-spin text-rose-400 shrink-0" />
-                    )}
-                    <span className="text-xs font-bold truncate">
-                      {job.script.slice(0, 48)}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {job.status === 'completed' ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : job.status === 'failed' ? (
+                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      ) : (
+                        <Loader2 className="w-4 h-4 animate-spin text-rose-400 shrink-0" />
+                      )}
+                      <span className="text-xs font-bold truncate">
+                        {job.script.slice(0, 48)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveJob(job.id);
+                      }}
+                      className="p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRemoveJob(job.id);
-                    }}
-                    className="p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {isAdminUser && job.status === 'failed' && adminDetail && (
+                    <details
+                      onClick={(e) => e.stopPropagation()}
+                      className="rounded-lg border border-amber-400/30 bg-black/50 px-2.5 py-1.5 text-[10px] font-mono text-amber-200"
+                      dir="ltr"
+                    >
+                      <summary className="cursor-pointer select-none font-bold text-amber-300">
+                        Admin Diagnostic
+                      </summary>
+                      <div className="mt-1 whitespace-pre-wrap break-all text-amber-100/90">
+                        {adminDetail}
+                      </div>
+                    </details>
+                  )}
                 </div>
               );
             })}

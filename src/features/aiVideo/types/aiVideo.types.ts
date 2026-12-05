@@ -99,7 +99,10 @@ export interface AiVideoJobDiagnostic {
   spaceId?: string;
   spaceBaseUrl?: string;
   apiName?: string;
+  eventId?: string;
+  latencyMs?: number;
   elapsedMs?: number;
+  detail?: string;
   errorDetail?: string;
 }
 

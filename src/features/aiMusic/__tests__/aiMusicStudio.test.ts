@@ -138,4 +138,74 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
     expect(solarOrb?.tethers).toEqual(['ai-tools', 'listen']);
     expect(solarOrb?.primaryWedge).toBe('ai-tools');
   });
+
+  it('attaches X-NL-Admin-Email and X-NL-Admin-Token to both startAiMusicJob and pollAiMusicJob when admin is signed in, and surfaces adminDiagnostics.detail', async () => {
+    const { startAiMusicJob, pollAiMusicJob } = await import('../services/aiMusicClient');
+    const capturedCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const originalFetch = globalThis.fetch;
+
+    localStorage.setItem('nl_admin_token', 'music-admin-tok');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const rawHeaders = (init?.headers || {}) as Record<string, string>;
+      capturedCalls.push({ url, headers: { ...rawHeaders } });
+
+      if (url.includes('/studio/audio-ai/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            jobToken: 'tok_music_1',
+            status: 'processing',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          status: 'failed',
+          message: 'تعذر إتمام التوليد حالياً.',
+          adminDiagnostics: {
+            spaceId: 'ACE-Step/ACE-Step-v1.5',
+            apiName: '/generate',
+            detail: 'Audio encoder queue full',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const startRes = await startAiMusicJob({
+        modelId: 'ace_step_1_5',
+        lyrics: '[Chorus] يا ليل النجوم',
+        stylePrompt: 'Arabic orchestral pop',
+        adminEmail: 'noureddinelmobaraki@gmail.com',
+      });
+      expect(startRes.jobToken).toBe('tok_music_1');
+
+      const pollRes = await pollAiMusicJob(
+        'tok_music_1',
+        undefined,
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(pollRes.status).toBe('failed');
+      expect(pollRes.diagnostics?.detail).toBe('Audio encoder queue full');
+
+      expect(capturedCalls).toHaveLength(2);
+      expect(capturedCalls[0].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[0].headers['X-NL-Admin-Token']).toBe('music-admin-tok');
+      expect(capturedCalls[1].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[1].headers['X-NL-Admin-Token']).toBe('music-admin-tok');
+    } finally {
+      globalThis.fetch = originalFetch;
+      localStorage.removeItem('nl_admin_token');
+    }
+  });
 });
+

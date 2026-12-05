@@ -119,7 +119,11 @@ export interface VoiceCloneJobDiagnostic {
   spaceId?: string;
   spaceBaseUrl?: string;
   apiName?: string;
+  eventId?: string;
+  latencyMs?: number;
   elapsedMs?: number;
+  detail?: string;
+  errorDetail?: string;
 }
 
 export interface VoiceCloneJobItem {

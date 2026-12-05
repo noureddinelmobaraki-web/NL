@@ -78,11 +78,14 @@ export interface AiMusicSettings {
 
 export interface AiMusicJobDiagnostic {
   spaceId?: string;
+  spaceBaseUrl?: string;
   fallbackSpaceId?: string;
   apiName?: string;
+  eventId?: string;
   endpoint?: string;
   adapter?: string;
   latencyMs?: number;
+  detail?: string;
   errorDetail?: string;
 }
 

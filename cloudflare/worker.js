@@ -14232,16 +14232,38 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
   }
 
   if (!info) {
-    const res = await fetchWithSignalTimeout(
+    const reqHeaders = buildHfSpaceHeaders(baseUrl, env, { Accept: "application/json" });
+    let res = await fetchWithSignalTimeout(
       `${baseUrl}/gradio_api/info`,
       {
         method: "GET",
-        headers: buildHfSpaceHeaders(baseUrl, env, { Accept: "application/json" }),
+        headers: reqHeaders,
       },
       10000,
     );
     if (!res.ok) {
-      throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU info"), res.status);
+      const reason = await readShortErrorReason(res, "HF ZeroGPU info");
+      if (
+        reqHeaders.Authorization &&
+        isPublicHfSpaceUrl(baseUrl) &&
+        isZeroGpuQuotaError(res.status, reason)
+      ) {
+        const anonHeaders = { ...reqHeaders };
+        delete anonHeaders.Authorization;
+        res = await fetchWithSignalTimeout(
+          `${baseUrl}/gradio_api/info`,
+          {
+            method: "GET",
+            headers: anonHeaders,
+          },
+          10000,
+        );
+        if (!res.ok) {
+          throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU info"), res.status);
+        }
+      } else {
+        throw createProviderError(reason, res.status);
+      }
     }
     info = await res.json();
     if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function" && info && typeof info === "object") {
@@ -14459,6 +14481,25 @@ function extractGradioMediaUrls(payload, spaceBaseUrl) {
  * Reads a Gradio 5 SSE event stream with an explicit bounded timeout (`maxWaitMs`)
  * so Cloudflare Workers never hit execution limits.
  */
+function isPublicHfSpaceUrl(urlStr) {
+  try {
+    return new URL(String(urlStr || "")).hostname.toLowerCase().endsWith(".hf.space");
+  } catch {
+    return false;
+  }
+}
+
+function isZeroGpuQuotaError(statusOrError, detailText = "") {
+  const status =
+    typeof statusOrError === "number"
+      ? statusOrError
+      : Number(statusOrError?.status || statusOrError?.httpStatus || 0);
+  const text = String(
+    detailText || statusOrError?.message || statusOrError?.detail || "",
+  ).toLowerCase();
+  return status === 429 || text.includes("gpu quota") || text.includes("quota");
+}
+
 async function pollGradioCallOnce(
   spaceBaseUrl,
   apiName,
@@ -14466,6 +14507,7 @@ async function pollGradioCallOnce(
   hfToken,
   maxWaitMs = 18000,
   externalSignal,
+  skipAnonRetry = false,
 ) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
   const cleanApiName = String(apiName || "").trim().replace(/^\/+/, "");
@@ -14475,6 +14517,9 @@ async function pollGradioCallOnce(
   if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(String(eventId))) {
     throw createProviderError("Invalid Gradio event_id", 400);
   }
+
+  const canRetryAnonymously =
+    !skipAnonRetry && Boolean(hfToken) && isPublicHfSpaceUrl(baseUrl);
 
   const sseUrl = `${baseUrl}/gradio_api/call/${cleanApiName}/${encodeURIComponent(eventId)}`;
   const controller = new AbortController();
@@ -14495,6 +14540,7 @@ async function pollGradioCallOnce(
   }, maxWaitMs);
 
   let reader = null;
+  let shouldRetryWithoutAuth = false;
   try {
     const res = await fetch(sseUrl, {
       method: "GET",
@@ -14508,101 +14554,126 @@ async function pollGradioCallOnce(
 
     if (!res.ok) {
       const reason = await readShortErrorReason(res, "HF ZeroGPU poll");
-      return { status: "error", detail: reason, httpStatus: res.status };
-    }
-    if (!res.body || typeof res.body.getReader !== "function") {
+      if (canRetryAnonymously && isZeroGpuQuotaError(res.status, reason)) {
+        shouldRetryWithoutAuth = true;
+      } else {
+        return { status: "error", detail: reason, httpStatus: res.status };
+      }
+    } else if (!res.body || typeof res.body.getReader !== "function") {
       return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
-    }
+    } else {
+      reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let currentEvent = "";
+      let dataLines = [];
 
-    reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let currentEvent = "";
-    let dataLines = [];
+      const flushEvent = () => {
+        const ev = currentEvent.trim().toLowerCase();
+        const rawData = dataLines.join("\n").trim();
+        currentEvent = "";
+        dataLines = [];
+        if (!ev && !rawData) return null;
 
-    const flushEvent = () => {
-      const ev = currentEvent.trim().toLowerCase();
-      const rawData = dataLines.join("\n").trim();
-      currentEvent = "";
-      dataLines = [];
-      if (!ev && !rawData) return null;
-
-      if (ev === "error") {
-        let detail = rawData || "Gradio space returned an error event";
-        try {
-          const parsedErr = JSON.parse(rawData);
-          detail =
-            parsedErr?.message ||
-            parsedErr?.error ||
-            parsedErr?.detail ||
-            (typeof parsedErr === "string" ? parsedErr : detail);
-        } catch {}
-        return {
-          status: "error",
-          detail: sanitizeErrorSnippet(String(detail).slice(0, 260)),
-        };
-      }
-
-      if (ev === "complete") {
-        let parsedData = null;
-        try {
-          parsedData = rawData ? JSON.parse(rawData) : [];
-        } catch {
-          parsedData = rawData;
+        if (ev === "error") {
+          let detail = rawData || "Gradio space returned an error event";
+          try {
+            const parsedErr = JSON.parse(rawData);
+            detail =
+              parsedErr?.message ||
+              parsedErr?.error ||
+              parsedErr?.detail ||
+              (typeof parsedErr === "string" ? parsedErr : detail);
+          } catch {}
+          return {
+            status: "error",
+            detail: sanitizeErrorSnippet(String(detail).slice(0, 260)),
+            rawDetail: String(detail || rawData || ""),
+          };
         }
-        const mediaUrls = extractGradioMediaUrls(parsedData, baseUrl);
-        return {
-          status: "complete",
-          fileUrl: mediaUrls[0] || "",
-          mediaUrls,
-          data: parsedData,
-          spaceBaseUrl: baseUrl,
-          apiName: cleanApiName,
-          eventId,
-        };
-      }
-      return null;
-    };
 
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        if (buffer.trim()) {
-          const trailingLines = buffer.split(/\r?\n/);
-          for (const line of trailingLines) {
-            if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
-            else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+        if (ev === "complete") {
+          let parsedData = null;
+          try {
+            parsedData = rawData ? JSON.parse(rawData) : [];
+          } catch {
+            parsedData = rawData;
           }
-          const finalResult = flushEvent();
-          if (finalResult) return finalResult;
+          const mediaUrls = extractGradioMediaUrls(parsedData, baseUrl);
+          return {
+            status: "complete",
+            fileUrl: mediaUrls[0] || "",
+            mediaUrls,
+            data: parsedData,
+            spaceBaseUrl: baseUrl,
+            apiName: cleanApiName,
+            eventId,
+          };
         }
-        break;
+        return null;
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          if (buffer.trim()) {
+            const trailingLines = buffer.split(/\r?\n/);
+            for (const line of trailingLines) {
+              if (line.startsWith("event:")) currentEvent = line.slice(6).trim();
+              else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+            }
+            const finalResult = flushEvent();
+            if (finalResult) {
+              if (
+                finalResult.status === "error" &&
+                canRetryAnonymously &&
+                isZeroGpuQuotaError(0, finalResult.rawDetail || finalResult.detail)
+              ) {
+                shouldRetryWithoutAuth = true;
+                break;
+              }
+              return finalResult;
+            }
+          }
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (line === "") {
+            const result = flushEvent();
+            if (result) {
+              try {
+                await reader.cancel();
+              } catch {}
+              if (
+                result.status === "error" &&
+                canRetryAnonymously &&
+                isZeroGpuQuotaError(0, result.rawDetail || result.detail)
+              ) {
+                shouldRetryWithoutAuth = true;
+                break;
+              }
+              return result;
+            }
+            continue;
+          }
+          if (line.startsWith("event:")) {
+            currentEvent = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        if (shouldRetryWithoutAuth) break;
       }
 
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() || "";
-
-      for (const line of lines) {
-        if (line === "") {
-          const result = flushEvent();
-          if (result) {
-            try {
-              await reader.cancel();
-            } catch {}
-            return result;
-          }
-          continue;
-        }
-        if (line.startsWith("event:")) {
-          currentEvent = line.slice(6).trim();
-        } else if (line.startsWith("data:")) {
-          dataLines.push(line.slice(5).trim());
-        }
+      if (!shouldRetryWithoutAuth) {
+        return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
       }
     }
-
-    return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
   } catch (err) {
     if (externalSignal && externalSignal.aborted) {
       throw createProviderError("Aborted", 499);
@@ -14610,10 +14681,14 @@ async function pollGradioCallOnce(
     if (timedOut) {
       return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
     }
-    return {
-      status: "error",
-      detail: sanitizeErrorSnippet(String((err && err.message) || err)) || "Gradio stream failed",
-    };
+    if (canRetryAnonymously && isZeroGpuQuotaError(err, err?.message)) {
+      shouldRetryWithoutAuth = true;
+    } else {
+      return {
+        status: "error",
+        detail: sanitizeErrorSnippet(String((err && err.message) || err)) || "Gradio stream failed",
+      };
+    }
   } finally {
     clearTimeout(timer);
     if (externalSignal) {
@@ -14625,6 +14700,20 @@ async function pollGradioCallOnce(
       } catch {}
     }
   }
+
+  if (shouldRetryWithoutAuth) {
+    return pollGradioCallOnce(
+      spaceBaseUrl,
+      apiName,
+      eventId,
+      "",
+      maxWaitMs,
+      externalSignal,
+      true,
+    );
+  }
+
+  return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
 }
 
 /**
@@ -15571,6 +15660,8 @@ async function startGenericZeroGpuGradioJob({
       continue;
     }
 
+    const isPublicSpace = isPublicHfSpaceUrl(spaceBaseUrl);
+
     try {
       const discovery = await discoverGradioSpaceEndpoint(
         spaceBaseUrl,
@@ -15578,50 +15669,91 @@ async function startGenericZeroGpuGradioJob({
         preferredApiNames,
       );
 
-      const resolvedUploads = {};
-      if (uploads && typeof uploads === "object") {
-        for (const [slotKey, item] of Object.entries(uploads)) {
-          if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
-          resolvedUploads[slotKey] = await uploadBlobToGradioSpace(
-            spaceBaseUrl,
-            item.bytes,
-            item.fileName || `${slotKey}.${item.ext || "bin"}`,
-            item.mimeType || item.mime || "application/octet-stream",
-            hfToken,
+      const submitWithToken = async (tokenToUse) => {
+        const resolvedUploads = {};
+        if (uploads && typeof uploads === "object") {
+          for (const [slotKey, item] of Object.entries(uploads)) {
+            if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
+            resolvedUploads[slotKey] = await uploadBlobToGradioSpace(
+              spaceBaseUrl,
+              item.bytes,
+              item.fileName || `${slotKey}.${item.ext || "bin"}`,
+              item.mimeType || item.mime || "application/octet-stream",
+              tokenToUse,
+            );
+          }
+        }
+
+        const mergedValues = {
+          ...schemaValues,
+          ...resolvedUploads,
+          primaryFileData:
+            resolvedUploads.imageFileData ||
+            resolvedUploads.videoFileData ||
+            resolvedUploads.audioFileData ||
+            resolvedUploads.referenceAudioFileData ||
+            null,
+          secondaryFileData:
+            resolvedUploads.secondaryFileData ||
+            resolvedUploads.referenceAudioFileData ||
+            resolvedUploads.emotionAudioFileData ||
+            resolvedUploads.endImageFileData ||
+            resolvedUploads.videoFileData ||
+            resolvedUploads.audioFileData ||
+            null,
+          tertiaryFileData:
+            resolvedUploads.melodyAudioFileData ||
+            resolvedUploads.emotionAudioFileData ||
+            null,
+        };
+
+        const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
+        const { eventId } = await submitGradioCall(
+          spaceBaseUrl,
+          discovery.apiName,
+          dataArray,
+          tokenToUse,
+        );
+
+        // Quick probe for immediate SSE `event: error` (e.g. ZeroGPU token quota exceeded)
+        const quickProbe = await pollGradioCallOnce(
+          spaceBaseUrl,
+          discovery.apiName,
+          eventId,
+          tokenToUse,
+          900,
+          undefined,
+          true,
+        );
+        if (quickProbe.status === "error") {
+          throw createProviderError(
+            quickProbe.detail || "Gradio space returned an error event",
+            quickProbe.httpStatus || (isZeroGpuQuotaError(0, quickProbe.detail) ? 429 : 502),
           );
+        }
+
+        return {
+          eventId,
+          anonSpaceCall: !tokenToUse,
+          preCompletedMediaUrls:
+            quickProbe.status === "complete" && Array.isArray(quickProbe.mediaUrls) && quickProbe.mediaUrls.length > 0
+              ? quickProbe.mediaUrls
+              : undefined,
+        };
+      };
+
+      let submission;
+      try {
+        submission = await submitWithToken(hfToken);
+      } catch (firstErr) {
+        if (hfToken && isPublicSpace && isZeroGpuQuotaError(firstErr, firstErr?.message)) {
+          submission = await submitWithToken("");
+        } else {
+          throw firstErr;
         }
       }
 
-      const mergedValues = {
-        ...schemaValues,
-        ...resolvedUploads,
-        primaryFileData:
-          resolvedUploads.imageFileData ||
-          resolvedUploads.videoFileData ||
-          resolvedUploads.audioFileData ||
-          resolvedUploads.referenceAudioFileData ||
-          null,
-        secondaryFileData:
-          resolvedUploads.secondaryFileData ||
-          resolvedUploads.referenceAudioFileData ||
-          resolvedUploads.emotionAudioFileData ||
-          resolvedUploads.endImageFileData ||
-          resolvedUploads.videoFileData ||
-          resolvedUploads.audioFileData ||
-          null,
-        tertiaryFileData:
-          resolvedUploads.melodyAudioFileData ||
-          resolvedUploads.emotionAudioFileData ||
-          null,
-      };
-
-      const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
-      const { eventId } = await submitGradioCall(
-        spaceBaseUrl,
-        discovery.apiName,
-        dataArray,
-        hfToken,
-      );
+      const { eventId, anonSpaceCall, preCompletedMediaUrls } = submission;
 
       const seed =
         typeof schemaValues?.seed === "number" && schemaValues.seed > 0
@@ -15637,6 +15769,8 @@ async function startGenericZeroGpuGradioJob({
           apiName: discovery.apiName,
           eventId,
           seed,
+          ...(anonSpaceCall ? { anonSpaceCall: true } : {}),
+          ...(preCompletedMediaUrls ? { preCompletedMediaUrls } : {}),
           exp: Date.now() + 20 * 60 * 1000,
         },
         env,
@@ -15692,15 +15826,22 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
   }
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const hfToken = getHfReadToken(env);
+  const hfToken = jobPayload.anonSpaceCall ? "" : getHfReadToken(env);
   const startedAt = Date.now();
-  const pollRes = await pollGradioCallOnce(
-    jobPayload.spaceBaseUrl,
-    jobPayload.apiName,
-    jobPayload.eventId,
-    hfToken,
-    13500,
-  );
+  const pollRes =
+    Array.isArray(jobPayload.preCompletedMediaUrls) && jobPayload.preCompletedMediaUrls.length > 0
+      ? {
+          status: "complete",
+          mediaUrls: jobPayload.preCompletedMediaUrls,
+          fileUrl: jobPayload.preCompletedMediaUrls[0],
+        }
+      : await pollGradioCallOnce(
+          jobPayload.spaceBaseUrl,
+          jobPayload.apiName,
+          jobPayload.eventId,
+          hfToken,
+          13500,
+        );
   const latencyMs = Date.now() - startedAt;
 
   if (pollRes.status === "pending") {
@@ -15743,6 +15884,17 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
           status: "failed",
           error: "empty_media_output",
           message: "تعذّر استخراج الملف الناتج حالياً، يرجى تجربة نموذج آخر.",
+          ...(isAdminReq
+            ? {
+                adminDiagnostics: {
+                  spaceId: jobPayload.spaceId,
+                  spaceBaseUrl: jobPayload.spaceBaseUrl,
+                  apiName: jobPayload.apiName,
+                  detail: sanitizeErrorSnippet(pollRes.detail || "Unknown error"),
+                  latencyMs,
+                },
+              }
+            : {}),
         },
         502,
         0,
@@ -15761,7 +15913,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     return jsonResponse(
       {
         ok: true,
-        status: "complete",
+        status: "completed",
         mediaUrl: proxiedMediaUrl,
         ...(domain === "video" ? { videoUrl: proxiedMediaUrl } : {}),
         ...(domain === "image_enhance" ? { imageUrl: proxiedMediaUrl } : {}),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAdmin } from '../../../config/admin';
 import { getAiMusicModelById } from '../constants/aiMusicModels';
 import {
   pollAiMusicJob,
@@ -34,6 +35,7 @@ export function useAiMusicQueue(
       setErrorBanner(null);
       const spec = getAiMusicModelById(params.modelId);
       const localId = `aimusic_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const adminEmail = isAdmin(user?.email) ? user?.email : null;
 
       const statusMsgByMode =
         spec.mode === 'stems_mastering'
@@ -75,6 +77,7 @@ export function useAiMusicQueue(
       try {
         const startRes = await startAiMusicJob({
           ...params,
+          adminEmail,
           signal: controller.signal,
         });
 
@@ -86,7 +89,7 @@ export function useAiMusicQueue(
                   jobToken: startRes.jobToken,
                   status: 'polling',
                   statusMessageAr: statusMsgByMode,
-                  diagnostics: startRes.diagnostics,
+                  diagnostics: startRes.diagnostics || startRes.adminDiagnostics,
                 }
               : j,
           ),
@@ -115,9 +118,16 @@ export function useAiMusicQueue(
           }
 
           try {
-            const pollRes = await pollAiMusicJob(startRes.jobToken, controller.signal);
+            const pollRes = await pollAiMusicJob(
+              startRes.jobToken,
+              controller.signal,
+              adminEmail,
+            );
 
-            if (pollRes.status === 'completed' && pollRes.audioUrl) {
+            if (
+              (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
+              pollRes.audioUrl
+            ) {
               const completedJob: AiMusicJob = {
                 ...newJob,
                 jobToken: startRes.jobToken,
@@ -133,7 +143,11 @@ export function useAiMusicQueue(
                     ? pollRes.allAudioUrls
                     : [pollRes.audioUrl],
                 finishedAt: Date.now(),
-                diagnostics: pollRes.diagnostics || startRes.diagnostics,
+                diagnostics:
+                  pollRes.diagnostics ||
+                  pollRes.adminDiagnostics ||
+                  startRes.diagnostics ||
+                  startRes.adminDiagnostics,
               };
 
               setJobs((prev) =>
@@ -156,7 +170,10 @@ export function useAiMusicQueue(
                         status: 'failed',
                         statusMessageAr: msg,
                         finishedAt: Date.now(),
-                        diagnostics: pollRes.diagnostics || j.diagnostics,
+                        diagnostics:
+                          pollRes.diagnostics ||
+                          pollRes.adminDiagnostics ||
+                          j.diagnostics,
                       }
                     : j,
                 ),
@@ -178,6 +195,8 @@ export function useAiMusicQueue(
                       status: 'failed',
                       statusMessageAr: msg,
                       finishedAt: Date.now(),
+                      diagnostics:
+                        err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                     }
                   : j,
               ),
@@ -200,6 +219,8 @@ export function useAiMusicQueue(
                   status: 'failed',
                   statusMessageAr: msg,
                   finishedAt: Date.now(),
+                  diagnostics:
+                    err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                 }
               : j,
           ),

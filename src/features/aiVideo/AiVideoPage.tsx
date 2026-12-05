@@ -281,6 +281,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
             <AiVideoJobTray
               jobs={queueState.jobs}
               activeJobId={queueState.activeJob?.id ?? null}
+              isAdminUser={isAdminUser}
               onSelectJob={queueState.setActiveJobId}
               onCancelJob={queueState.cancelJob}
               onRemoveJob={queueState.removeJob}

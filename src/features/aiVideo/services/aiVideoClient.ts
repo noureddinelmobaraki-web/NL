@@ -1,3 +1,4 @@
+import { isAdmin } from '../../../config/admin';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type {
   AiVideoAspectRatio,
@@ -6,6 +7,82 @@ import type {
   AiVideoJobDiagnostic,
   AiVideoModelId,
 } from '../types/aiVideo.types';
+
+function resolveSignedInAdminHeaders(
+  adminEmail?: string | null,
+  adminToken?: string | null,
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  let candidateEmail = adminEmail ? adminEmail.trim() : '';
+
+  if (!candidateEmail && typeof window !== 'undefined') {
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (!key || (!key.includes('auth-token') && key !== 'nl_admin_email')) continue;
+        const raw = window.localStorage.getItem(key);
+        if (!raw) continue;
+        if (isAdmin(raw.trim())) {
+          candidateEmail = raw.trim();
+          break;
+        }
+        if (raw.startsWith('{')) {
+          const parsed = JSON.parse(raw);
+          const sessionEmail =
+            parsed?.user?.email ||
+            parsed?.currentSession?.user?.email ||
+            parsed?.session?.user?.email ||
+            '';
+          if (isAdmin(sessionEmail)) {
+            candidateEmail = String(sessionEmail).trim();
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore storage access errors
+    }
+  }
+
+  if (isAdmin(candidateEmail)) {
+    headers['X-NL-Admin-Email'] = candidateEmail;
+    let token = adminToken ? adminToken.trim() : '';
+    if (!token) {
+      const envToken = (
+        import.meta as unknown as { env?: Record<string, string | undefined> }
+      ).env?.VITE_ADMIN_AUDIO_TOKEN;
+      if (envToken && envToken.trim()) {
+        token = envToken.trim();
+      } else if (typeof window !== 'undefined') {
+        try {
+          token = (window.localStorage.getItem('nl_admin_token') || '').trim();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    if (token) {
+      headers['X-NL-Admin-Token'] = token;
+    }
+  }
+
+  return headers;
+}
+
+function normalizeVideoDiagnostics(raw: unknown): AiVideoJobDiagnostic | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const d = raw as Record<string, unknown>;
+  const detailStr =
+    typeof d.detail === 'string' && d.detail.trim()
+      ? d.detail.trim()
+      : typeof d.errorDetail === 'string' && d.errorDetail.trim()
+        ? d.errorDetail.trim()
+        : undefined;
+  return {
+    ...(d as AiVideoJobDiagnostic),
+    ...(detailStr ? { detail: detailStr, errorDetail: detailStr } : {}),
+  };
+}
 
 export interface StartAiVideoJobParams {
   modelId: AiVideoModelId;
@@ -23,6 +100,8 @@ export interface StartAiVideoJobParams {
   drivingVideoFile?: File | null;
   sourceVideoFile?: File | null;
   sourceAudioFile?: File | null;
+  adminEmail?: string | null;
+  adminToken?: string | null;
   signal?: AbortSignal;
 }
 
@@ -32,6 +111,7 @@ export interface StartAiVideoJobResponse {
   status: string;
   message?: string;
   diagnostics?: AiVideoJobDiagnostic;
+  adminDiagnostics?: AiVideoJobDiagnostic;
 }
 
 export interface PollAiVideoJobResponse {
@@ -40,6 +120,7 @@ export interface PollAiVideoJobResponse {
   videoUrl?: string;
   message?: string;
   diagnostics?: AiVideoJobDiagnostic;
+  adminDiagnostics?: AiVideoJobDiagnostic;
 }
 
 export interface StudioMediaCapabilitiesResponse {
@@ -68,6 +149,7 @@ export async function startAiVideoJob(
   params: StartAiVideoJobParams,
 ): Promise<StartAiVideoJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
+  const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
   const hasBinaryFiles = Boolean(
     params.firstFrameFile ||
       params.lastFrameFile ||
@@ -108,13 +190,17 @@ export async function startAiVideoJob(
 
     res = await fetch(`${workerBase}/studio/video/start`, {
       method: 'POST',
+      ...(Object.keys(adminHeaders).length > 0 ? { headers: adminHeaders } : {}),
       body: fd,
       signal: params.signal,
     });
   } else {
     res = await fetch(`${workerBase}/studio/video/start`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...adminHeaders,
+      },
       body: JSON.stringify({
         modelId: params.modelId,
         mode: params.mode,
@@ -132,27 +218,41 @@ export async function startAiVideoJob(
   }
 
   const data = await res.json().catch(() => null);
+  const resolvedDiag = normalizeVideoDiagnostics(data?.adminDiagnostics || data?.diagnostics);
   if (!res.ok || !data?.ok || !data?.jobToken) {
-    throw new Error(
+    const err = new Error(
       data?.message || 'تعذر بدء توليد الفيديو حالياً، يرجى تجربة محرك فيديو بديل من القائمة.',
-    );
+    ) as Error & {
+      diagnostics?: AiVideoJobDiagnostic;
+      adminDiagnostics?: AiVideoJobDiagnostic;
+    };
+    if (resolvedDiag) {
+      err.diagnostics = resolvedDiag;
+      err.adminDiagnostics = resolvedDiag;
+    }
+    throw err;
   }
 
   return {
     ...(data as StartAiVideoJobResponse),
-    diagnostics: data.diagnostics || data.adminDiagnostics,
+    diagnostics: resolvedDiag,
+    adminDiagnostics: resolvedDiag,
   };
 }
 
 export async function pollAiVideoJob(
   jobToken: string,
   signal?: AbortSignal,
+  adminEmail?: string | null,
+  adminToken?: string | null,
 ): Promise<PollAiVideoJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
+  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken);
   const res = await fetch(
     `${workerBase}/studio/video/poll?jobToken=${encodeURIComponent(jobToken)}`,
     {
       method: 'GET',
+      ...(Object.keys(adminHeaders).length > 0 ? { headers: adminHeaders } : {}),
       signal,
     },
   );
@@ -167,12 +267,14 @@ export async function pollAiVideoJob(
       : rawStatus === 'failed'
         ? 'failed'
         : 'polling';
+  const resolvedDiag = normalizeVideoDiagnostics(data.adminDiagnostics || data.diagnostics);
 
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
     videoUrl: data.videoUrl || data.mediaUrl || undefined,
     message: data.message,
-    diagnostics: data.diagnostics || data.adminDiagnostics,
+    diagnostics: resolvedDiag,
+    adminDiagnostics: resolvedDiag,
   };
 }

@@ -170,4 +170,77 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract (Part 1 + Stag
     expect(getModelSupportedTagValues('vibevoice_1_5b')).toContain('Speaker 1:');
     expect(getModelSupportedFxTags('higgs_audio_v3').length).toBeGreaterThan(0);
   });
+
+  it('attaches X-NL-Admin-Email and X-NL-Admin-Token to both startVoiceCloneJob and pollVoiceCloneJob when admin is signed in, and surfaces adminDiagnostics.detail', async () => {
+    const { startVoiceCloneJob, pollVoiceCloneJob } = await import(
+      '../services/voiceCloningClient'
+    );
+    const capturedCalls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const originalFetch = globalThis.fetch;
+
+    localStorage.setItem('nl_admin_token', 'voice-admin-tok');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const rawHeaders = (init?.headers || {}) as Record<string, string>;
+      capturedCalls.push({ url, headers: { ...rawHeaders } });
+
+      if (url.includes('/studio/voice-clone/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            jobToken: 'tok_voice_1',
+            status: 'processing',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          status: 'failed',
+          message: 'تعذر إتمام التوليد حالياً.',
+          adminDiagnostics: {
+            spaceId: 'ResembleAI/Chatterbox-Multilingual',
+            apiName: '/generate',
+            detail: 'Reference audio sample rate mismatch',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const dummyBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/wav' });
+      const startRes = await startVoiceCloneJob({
+        modelId: 'chatterbox_multilingual',
+        text: 'مرحباً بكم في استوديو استنساخ الصوت',
+        referenceAudioBlob: dummyBlob,
+        adminEmail: 'noureddinelmobaraki@gmail.com',
+      });
+      expect(startRes.jobToken).toBe('tok_voice_1');
+
+      const pollRes = await pollVoiceCloneJob(
+        'tok_voice_1',
+        undefined,
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(pollRes.status).toBe('failed');
+      expect(pollRes.diagnostics?.detail).toBe('Reference audio sample rate mismatch');
+
+      expect(capturedCalls).toHaveLength(2);
+      expect(capturedCalls[0].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[0].headers['X-NL-Admin-Token']).toBe('voice-admin-tok');
+      expect(capturedCalls[1].headers['X-NL-Admin-Email']).toBe(
+        'noureddinelmobaraki@gmail.com',
+      );
+      expect(capturedCalls[1].headers['X-NL-Admin-Token']).toBe('voice-admin-tok');
+    } finally {
+      globalThis.fetch = originalFetch;
+      localStorage.removeItem('nl_admin_token');
+    }
+  });
 });
+
