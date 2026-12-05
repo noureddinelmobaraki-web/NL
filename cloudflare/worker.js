@@ -382,6 +382,18 @@ export default {
         }
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
       }
+      if (path === "/studio/admin/routes") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioAdminRoutesGet(request, reqUrl, env);
+      }
+      if (path === "/studio/admin/probe-route") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioAdminProbeRoutePost(request, env);
+      }
       if (path === "/studio/images/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -14108,9 +14120,9 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "hunyuan_video_foley", rank: 7, spaceId: "tencent/HunyuanVideo-Foley", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanVideo-Foley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
     { id: "xiaomi_controlfoley", rank: 8, spaceId: "YJX-Xiaomi/controlfoley", repoUrl: "https://huggingface.co/spaces/YJX-Xiaomi/controlfoley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
     { id: "mmaudio_foley", rank: 9, spaceId: "hkchengrex/MMAudio", repoUrl: "https://huggingface.co/spaces/hkchengrex/MMAudio", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
-    { id: "outoflipsync_dub", rank: 10, spaceId: "fffiloni/OutofLipSync", fallbackSpaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/OutofLipSync", modes: ["avatar_dub_swap", "lipsync", "video_lipsync"], syncAudio: true, outputs: "video/mp4" },
-    { id: "ltx2_video_faceswap", rank: 11, spaceId: "alexnasa/LTX-2-FaceSwap", fallbackSpaceId: "tonyassi/video-face-swap", repoUrl: "https://huggingface.co/spaces/alexnasa/LTX-2-FaceSwap", modes: ["avatar_dub_swap", "lipsync"], outputs: "video/mp4" },
-    { id: "consis_id_portrait", rank: 12, spaceId: "PKU-YuanGroup/ConsisID", repoUrl: "https://huggingface.co/spaces/PKU-YuanGroup/ConsisID", modes: ["avatar_dub_swap", "i2v"], outputs: "video/mp4" },
+    { id: "outoflipsync_dub", rank: 10, spaceId: "alexnasa/OutofLipSync", fallbackSpaceId: "fffiloni/OutofLipSync", repoUrl: "https://huggingface.co/spaces/alexnasa/OutofLipSync", modes: ["avatar_dub_swap", "lipsync", "video_lipsync"], syncAudio: true, outputs: "video/mp4" },
+    { id: "ltx2_video_faceswap", rank: 11, spaceId: "mrfakename/ltx2-faceswap", fallbackSpaceId: "alexnasa/LTX-2-FaceSwap", repoUrl: "https://huggingface.co/spaces/mrfakename/ltx2-faceswap", modes: ["avatar_dub_swap", "lipsync"], outputs: "video/mp4" },
+    { id: "consis_id_portrait", rank: 12, spaceId: "BestWishYsh/ConsisID-preview-Space", fallbackSpaceId: "PKU-YuanGroup/ConsisID", repoUrl: "https://huggingface.co/spaces/BestWishYsh/ConsisID-preview-Space", modes: ["avatar_dub_swap", "i2v"], outputs: "video/mp4" },
   ],
   musicAudioPart2: [
     { id: "yue_7b_song", rank: 12, spaceId: "multimodalart/YuE", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/multimodalart/YuE", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec"], outputs: "audio/wav" },
@@ -14127,6 +14139,18 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "audioldm2_sfx", rank: 23, spaceId: "haoheliu/audioldm2", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", repoUrl: "https://huggingface.co/spaces/haoheliu/audioldm2", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec", "steps"], outputs: "audio/wav" },
     { id: "tangoflux_foley", rank: 24, spaceId: "declare-lab/TangoFlux", fallbackSpaceId: "haoheliu/audioldm2", repoUrl: "https://huggingface.co/spaces/declare-lab/TangoFlux", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec"], outputs: "audio/wav" },
     { id: "deepfilternet_denoise", rank: 25, spaceId: "hshr/DeepFilterNet", fallbackSpaceId: "kgout/asr", repoUrl: "https://huggingface.co/spaces/hshr/DeepFilterNet", mode: "sfx_clean_stems", controls: ["sourceAudio"], outputs: "audio/wav" },
+    { id: "minimax_music3_jam", rank: 1, spaceId: "victor/MiniMax-Music3-Jam", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", mode: "song_gen", outputs: "audio/wav" },
+    { id: "yue2_3b_song", rank: 2, spaceId: "mrfakename/yue2-3b", fallbackSpaceId: "multimodalart/YuE", mode: "song_gen", outputs: "audio/wav" },
+    { id: "yue2_hum_to_song", rank: 3, spaceId: "Mothersuperior/yue2-hum-to-song", fallbackSpaceId: "ASLP-lab/DiffRhythm2", mode: "hum_live", outputs: "audio/flac" },
+    { id: "magenta_rt_2", rank: 4, spaceId: "multimodalart/magenta-rt-jam-dev", fallbackSpaceId: "facebook/MusicGen", mode: "hum_live", outputs: "audio/wav" },
+    { id: "rvc_zero_vc", rank: 6, spaceId: "r3gm/rvc_zero", fallbackSpaceId: "Plachta/Seed-VC", mode: "singing_vc", outputs: "audio/wav" },
+    { id: "skytnt_midi", rank: 7, spaceId: "skytnt/midi-composer", fallbackSpaceId: "mimbres/YourMT3", mode: "midi_analysis", outputs: "audio/midi" },
+    { id: "nvidia_music_flamingo", rank: 9, spaceId: "nvidia/music-flamingo", fallbackSpaceId: "taejunkim/allin1", mode: "midi_analysis", outputs: "text/plain" },
+    { id: "notagen_classical", rank: 10, spaceId: "manoskary/NotaGen-Inference", fallbackSpaceId: "skytnt/midi-composer", mode: "midi_analysis", outputs: "text/plain" },
+    { id: "resemble_enhance", rank: 11, spaceId: "ResembleAI/resemble-enhance", fallbackSpaceId: "kgout/asr", mode: "sfx_clean_stems", outputs: "audio/wav" },
+    { id: "nvidia_reuse_audio", rank: 12, spaceId: "nvidia/RE-USE", fallbackSpaceId: "ResembleAI/resemble-enhance", mode: "sfx_clean_stems", outputs: "audio/wav" },
+    { id: "audiox_sfx", rank: 13, spaceId: "Zeyue7/AudioX", fallbackSpaceId: "declare-lab/TangoFlux", mode: "sfx_clean_stems", outputs: "audio/wav" },
+    { id: "ezaudio_sfx", rank: 14, spaceId: "OpenSound/EzAudio", fallbackSpaceId: "declare-lab/TangoFlux", mode: "sfx_clean_stems", outputs: "audio/wav" },
   ],
   styleLab: [
     // Window 1: Face Swap & Portrait Fusion (5)
@@ -14157,6 +14181,27 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "consistent_character_multi", rank: 21, window: "character_sheets", spaceId: "fofr/consistent-character", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/fofr/consistent-character", outputs: "image/png" },
     { id: "hunyuan_custom_id", rank: 22, window: "character_sheets", spaceId: "tencent/HunyuanCustom", fallbackSpaceId: "yanze/PuLID-FLUX", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanCustom", outputs: "image/png" },
     { id: "flux_kontext_portrait_sheet", rank: 23, window: "character_sheets", spaceId: "black-forest-labs/FLUX.1-Kontext-dev", fallbackSpaceId: "InstantX/InstantCharacter", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
+    // Dec 2026 Expansion — 20 Verified Style Lab Spaces (additive)
+    { id: "bfs_best_face_swap", rank: 24, window: "face_swap", spaceId: "hugging-apps/bfs-best-face-swap", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
+    { id: "flux2_klein_faceswap", rank: 25, window: "face_swap", spaceId: "linoyts/Flux2-Klein-Face-Swap", fallbackSpaceId: "hugging-apps/bfs-best-face-swap", outputs: "image/png" },
+    { id: "minimax_h3_charswap", rank: 26, window: "face_swap", spaceId: "hugging-apps/minimax-h3-image-character-swap", fallbackSpaceId: "InstantX/InstantID", outputs: "image/png" },
+    { id: "uno_flux_multi", rank: 27, window: "face_swap", spaceId: "bytedance-research/UNO-FLUX", fallbackSpaceId: "yanze/PuLID-FLUX", outputs: "image/png" },
+    { id: "dreamo_v1_1", rank: 28, window: "face_swap", spaceId: "ByteDance/DreamO", fallbackSpaceId: "bytedance-research/UNO-FLUX", outputs: "image/png" },
+    { id: "qwen21_turbo_faceswap", rank: 29, window: "face_swap", spaceId: "amisima/Qwen-2.1-Turbo-Qwen-Face-Swap-MOSS-Image-Edit-Outpaint-Qwen-Detail-Enhancer", fallbackSpaceId: "hugging-apps/bfs-best-face-swap", outputs: "image/png" },
+    { id: "fk9b_headswap", rank: 30, window: "face_swap", spaceId: "raubatz/fk9b-headswap", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
+    { id: "leffa_tryon", rank: 31, window: "fashion_tryon", spaceId: "franciszzj/Leffa", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
+    { id: "fashn_vton_1_5", rank: 32, window: "fashion_tryon", spaceId: "fashn-ai/fashn-vton-1.5", fallbackSpaceId: "franciszzj/Leffa", outputs: "image/png" },
+    { id: "tryoffdiff_extract", rank: 33, window: "fashion_tryon", spaceId: "rizavelioglu/TryOffDiff", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
+    { id: "hairdeck_3d", rank: 34, window: "hair_age_makeup", spaceId: "kadirnar/HairDeck-3D", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "model/gltf-binary" },
+    { id: "qwen21_viggle_hair_age", rank: 35, window: "hair_age_makeup", spaceId: "Viggle/Qwen-Image-2.1-viggle-turbo", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "image/png" },
+    { id: "stable_makeup", rank: 36, window: "hair_age_makeup", spaceId: "Xiaojiu-z/Stable-Makeup", fallbackSpaceId: "InstantX/InstantID", outputs: "image/png" },
+    { id: "expression_editor", rank: 37, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "jonathandab/Expression-Editor", outputs: "image/png" },
+    { id: "ani_portrait", rank: 38, window: "expressions", spaceId: "ZJYang/AniPortrait_official", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
+    { id: "x_portrait", rank: 39, window: "expressions", spaceId: "fffiloni/X-Portrait", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
+    { id: "character_forge_pro", rank: 40, window: "character_sheets", spaceId: "cronos3k/CharacterForgePro", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "mv_adapter_sdxl", rank: 41, window: "character_sheets", spaceId: "huanngzh/MV-Adapter", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "easycontrol_ghibli", rank: 42, window: "character_sheets", spaceId: "jamesliu1217/EasyControl_Ghibli", fallbackSpaceId: "jamesliu1217/EasyControl", outputs: "image/png" },
+    { id: "qwen21_clay_sculpture", rank: 43, window: "character_sheets", spaceId: "Qwen/Qwen-Image-2.1-Workflow", fallbackSpaceId: "black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
   ],
   creativeLabsUtility: [
     // Category 1: Sketch & Control (4)
@@ -14185,6 +14230,28 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "chord_pbr_materials", rank: 19, category: "depth_pbr", spaceId: "gvecchio/MatSynth-PBR", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/gvecchio/MatSynth-PBR", outputs: "image/png" },
     { id: "lotus_depth_studio", rank: 20, category: "depth_pbr", spaceId: "haodong2000/Lotus", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/haodong2000/Lotus", outputs: "image/png" },
     { id: "normal_map_hd", rank: 21, category: "depth_pbr", spaceId: "Stable-X/Hi3DGen", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/Stable-X/Hi3DGen", outputs: "image/png" },
+    // Dec 2026 Expansion — 21 Rare Creative Utility Labs (additive)
+    { id: "bw_colorize_text", rank: 22, category: "colorize_art", spaceId: "fffiloni/Text-Guided-Image-Colorization", fallbackSpaceId: "piddnad/DDColor", outputs: "image/png" },
+    { id: "krea2_lineart_color", rank: 23, category: "colorize_art", spaceId: "Cierpliwy/Krea-2-Lineart-Edit", fallbackSpaceId: "huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
+    { id: "chord_pbr_maps", rank: 24, category: "game_pbr_pixel", spaceId: "Ubisoft/ubisoft-laforge-chord", fallbackSpaceId: "gvecchio/MatSynth-PBR", outputs: "image/png" },
+    { id: "matfuse_pbr", rank: 25, category: "game_pbr_pixel", spaceId: "gvecchio/MatFuse", fallbackSpaceId: "gvecchio/MatSynth-PBR", outputs: "image/png" },
+    { id: "hex_game_maker", rank: 26, category: "game_pbr_pixel", spaceId: "multimodalart/sprite-forge", fallbackSpaceId: "artificialguybr/3D-Icon-Flux", outputs: "image/png" },
+    { id: "face_to_pixel_art", rank: 27, category: "game_pbr_pixel", spaceId: "Pixa/Image-To-Pixel-Art", fallbackSpaceId: "NoCrypt/Pixelization", outputs: "image/png" },
+    { id: "object_clear_shadows", rank: 28, category: "erase_relight", spaceId: "jixin0101/ObjectClear", fallbackSpaceId: "Sanster/Lama-Cleaner-lama", outputs: "image/png" },
+    { id: "lbm_relighting", rank: 29, category: "erase_relight", spaceId: "jasperai/LBM_relighting", fallbackSpaceId: "lllyasviel/IC-Light", outputs: "image/png" },
+    { id: "unlimited_svg", rank: 30, category: "svg_360_3d", spaceId: "baidu/Unlimited-SVG", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
+    { id: "omnisvg_3b", rank: 31, category: "svg_360_3d", spaceId: "multimodalart/OmniSVG-3B", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
+    { id: "dit360_vr_pano", rank: 32, category: "svg_360_3d", spaceId: "Insta360-Research/DiT360", fallbackSpaceId: "multimodalart/FLUX.1-merged", outputs: "image/png" },
+    { id: "pager_360_depth", rank: 33, category: "svg_360_3d", spaceId: "prs-eth/PaGeR", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
+    { id: "apple_sharp_3dgs", rank: 34, category: "svg_360_3d", spaceId: "gagndeep/Apple-Sharp-Image-to-3D-View-Synthesis", fallbackSpaceId: "notaneimu/ml-sharp-3d-viewer", outputs: "model/gltf-binary" },
+    { id: "depth_anything_3", rank: 35, category: "svg_360_3d", spaceId: "depth-anything/depth-anything-3", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
+    { id: "map_anything_3d", rank: 36, category: "svg_360_3d", spaceId: "facebook/map-anything", fallbackSpaceId: "prithivMLmods/Map-Anything-v1", outputs: "model/gltf-binary" },
+    { id: "stable_design_rooms", rank: 37, category: "svg_360_3d", spaceId: "MykolaL/StableDesign", fallbackSpaceId: "black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
+    { id: "magic_quill_sketch", rank: 38, category: "svg_360_3d", spaceId: "AI4Editing/MagicQuillV2", fallbackSpaceId: "AI4Editing/MagicQuill", outputs: "image/png" },
+    { id: "inkling2_ui_code", rank: 39, category: "ocr_code_forensics", spaceId: "thinkingmachines/Inkling-2-Mini", fallbackSpaceId: "lightonai/LightOnOCR-3-Demo", outputs: "text/plain" },
+    { id: "deepseek_ocr_md", rank: 40, category: "ocr_code_forensics", spaceId: "merterbak/DeepSeek-OCR-Demo", fallbackSpaceId: "prithivMLmods/DeepSeek-OCR", outputs: "text/plain" },
+    { id: "lighton_ocr_3", rank: 41, category: "ocr_code_forensics", spaceId: "lightonai/LightOnOCR-3-Demo", fallbackSpaceId: "merterbak/DeepSeek-OCR-Demo", outputs: "text/plain" },
+    { id: "remot_ai_detector", rank: 42, category: "ocr_code_forensics", spaceId: "umm-maybe/AI-image-detector", fallbackSpaceId: "Organika/sdxl-detector", outputs: "text/plain" },
   ],
 };
 
@@ -14264,6 +14331,339 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "codeformer", rank: 6, spaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", task: "face_restoration", outputs: "image/png" },
   ],
 };
+
+const SAFE_ADMIN_SPACE_ID_RE = /^[A-Za-z0-9._-]{1,80}\/[A-Za-z0-9._-]{1,120}$/;
+const OPAQUE_PINNED_ROUTE_KEY_RE = /^r[1-9]\d?$/;
+
+const MODEL_EXTRA_BACKUP_ROUTES = {
+  // Video & Lipsync
+  ltx_2_5: ["Lightricks/LTX-2-3", "linoyts/LTX-2-3-First-Last-Frame"],
+  ltx_2_3: ["linoyts/LTX-2-3-First-Last-Frame", "Lightricks/LTX-2.5"],
+  wan_2_2_faster: ["r3gm/wan2-2-fp8da-aoti-preview2", "multimodalart/Hunyuan-Video-1-5"],
+  flashvsr_plus_4k: ["Juaisfy2783684/flashvsr-opti", "multimodalart/SeedVR2-7B"],
+  latent_sync: ["Tech03/LatentSync-1.6", "alexnasa/OutofLipSync"],
+  outoflipsync_dub: ["fffiloni/OutofLipSync", "fffiloni/LatentSync"],
+  ltx2_video_faceswap: ["alexnasa/LTX-2-FaceSwap", "KlingTeam/LivePortrait"],
+  consis_id_portrait: ["PKU-YuanGroup/ConsisID", "KlingTeam/LivePortrait"],
+  // Voice Cloning
+  chatterbox_multilingual: ["ResembleAI/chatterbox-turbo-demo", "ResembleAI/Chatterbox"],
+  index_tts_2_5: ["IndexTeam/IndexTTS-2-Demo", "ResembleAI/Chatterbox-Multilingual-TTS"],
+  zyphra_zonos: ["Steveeeeeeen/Zonos", "ResembleAI/Chatterbox-Multilingual-TTS"],
+  // Music & Singing
+  ace_step_1_5: ["ACE-Step/ACE-Step", "ASLP-lab/DiffRhythm2"],
+  heartmula: ["mrfakename/HeartMuLa", "ACE-Step/Ace-Step-v1.5"],
+  minimax_music3_jam: ["ACE-Step/Ace-Step-v1.5", "ASLP-lab/DiffRhythm2"],
+  bs_roformer_sep: ["teamup-tech/Demucs", "ResembleAI/resemble-enhance"],
+  // Style Lab
+  inswapper_pro: ["hugging-apps/bfs-best-face-swap", "linoyts/Flux2-Klein-Face-Swap", "InstantX/InstantID"],
+  catvton_flux_tryon: ["yisol/IDM-VTON", "franciszzj/Leffa", "fashn-ai/fashn-vton-1.5"],
+  // Creative Labs
+  depth_anything_3: ["depth-anything/Depth-Anything-V2", "prs-eth/marigold-lcm"],
+  object_clear_shadows: ["Sanster/Lama-Cleaner-lama", "akhaliq/lama"],
+};
+
+function buildOrderedModelRoutes(spec) {
+  if (!spec || typeof spec !== "object") return [];
+  const seen = new Set();
+  const routes = [];
+  const pushRoute = (rawSpaceId, tier) => {
+    const clean = String(rawSpaceId || "").trim();
+    if (!clean || !SAFE_ADMIN_SPACE_ID_RE.test(clean)) return;
+    const dedupKey = clean.toLowerCase();
+    if (seen.has(dedupKey)) return;
+    seen.add(dedupKey);
+    routes.push({
+      key: `r${routes.length + 1}`,
+      spaceId: clean,
+      tier,
+    });
+  };
+
+  pushRoute(spec.spaceId, "primary");
+  if (spec.fallbackSpaceId) {
+    pushRoute(spec.fallbackSpaceId, "backup");
+  }
+  if (Array.isArray(spec.fallbackSpaces)) {
+    for (const s of spec.fallbackSpaces) {
+      pushRoute(s, "backup");
+    }
+  }
+  const extras = spec.id && MODEL_EXTRA_BACKUP_ROUTES[spec.id];
+  if (Array.isArray(extras)) {
+    for (const s of extras) {
+      pushRoute(s, "backup");
+    }
+  }
+  return routes;
+}
+
+function applyAdminOrPinnedRouteOrder(spec, baseCandidates, fields, isAdminReq) {
+  const safeFields = fields && typeof fields === "object" ? fields : {};
+  const adminTestSpaceId = String(safeFields.adminTestSpaceId || "").trim();
+  const adminTestRouteKey = String(safeFields.adminTestRouteKey || "").trim();
+  const pinnedRouteKey = String(safeFields.pinnedRouteKey || "").trim();
+  const orderedRoutes = buildOrderedModelRoutes(spec);
+
+  // 1. Admin live test against an arbitrary custom HF Space ID (strict single-target, no silent fallback)
+  if (isAdminReq && adminTestSpaceId && SAFE_ADMIN_SPACE_ID_RE.test(adminTestSpaceId)) {
+    return [{ id: spec.id, spaceId: adminTestSpaceId }];
+  }
+
+  // 2. Admin live test against a specific opaque route key r1/r2/r3 (strict single-target, no silent fallback)
+  if (isAdminReq && adminTestRouteKey && OPAQUE_PINNED_ROUTE_KEY_RE.test(adminTestRouteKey)) {
+    const matched = orderedRoutes.find((r) => r.key === adminTestRouteKey);
+    if (matched) {
+      return [{ id: spec.id, spaceId: matched.spaceId }];
+    }
+  }
+
+  const dedup = [];
+  const seen = new Set();
+  const pushCandidate = (cand) => {
+    if (!cand || typeof cand !== "object") return;
+    const key = cand.spaceUrl
+      ? `url:${String(cand.spaceUrl).trim().toLowerCase()}`
+      : cand.spaceId
+        ? `space:${String(cand.spaceId).trim().toLowerCase()}`
+        : "";
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    dedup.push(cand);
+  };
+
+  // 3. Globally pinned opaque route key -> promote to index 0, retain remaining candidates for failover
+  if (pinnedRouteKey && OPAQUE_PINNED_ROUTE_KEY_RE.test(pinnedRouteKey)) {
+    const matched = orderedRoutes.find((r) => r.key === pinnedRouteKey);
+    if (matched) {
+      pushCandidate({ id: spec.id, spaceId: matched.spaceId });
+    }
+  }
+
+  // Keep original base candidates + extra model backup routes in order
+  if (Array.isArray(baseCandidates)) {
+    for (const cand of baseCandidates) {
+      pushCandidate(cand);
+    }
+  }
+  for (const r of orderedRoutes) {
+    pushCandidate({ id: spec.id, spaceId: r.spaceId });
+  }
+
+  return dedup.slice(0, 6);
+}
+
+function getStudioModelSpecsForAdmin(studioId) {
+  switch (studioId) {
+    case "aiVideo":
+      return [
+        ...HF_ZEROGPU_REGISTRY.video,
+        ...HF_ZEROGPU_REGISTRY.lipsyncAvatar,
+        ...HF_ZEROGPU_REGISTRY.videoUpscale,
+        ...HF_ZEROGPU_REGISTRY.videoMattingAndFx,
+      ];
+    case "voiceCloning":
+      return [...HF_ZEROGPU_REGISTRY.voiceCloning];
+    case "aiMusic":
+      return [...HF_ZEROGPU_REGISTRY.musicAudio];
+    case "aiStyleLab":
+      return [...HF_ZEROGPU_REGISTRY.styleLab];
+    case "aiImages":
+      return [
+        ...HF_ZEROGPU_REGISTRY.creativeLabsUtility,
+        ...HF_ZEROGPU_REGISTRY.visionUtility,
+        ...HF_ZEROGPU_REGISTRY.threeD,
+      ];
+    default:
+      return [];
+  }
+}
+
+async function handleStudioAdminRoutesGet(request, reqUrl, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  const studioId = String(reqUrl.searchParams.get("studio") || "").trim();
+  if (!VALID_GENERIC_STUDIO_CONFIG_IDS.has(studioId)) {
+    return jsonResponse({ ok: false, error: "invalid_studio_id" }, 400, 0);
+  }
+
+  const specs = getStudioModelSpecsForAdmin(studioId);
+  const routesByModel = {};
+  const models = {};
+  for (const spec of specs) {
+    if (!spec || !spec.id) continue;
+    const routes = buildOrderedModelRoutes(spec);
+    if (routes.length === 0) continue;
+    routesByModel[spec.id] = routes;
+    models[spec.id] = { modelId: spec.id, routes };
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      studio: studioId,
+      routesByModel,
+      models,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioAdminProbeRoutePost(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  let targetSpaceId = String(body?.spaceId || "").trim();
+  if (!targetSpaceId) {
+    const studioId = String(body?.studioId || "").trim();
+    const modelId = String(body?.modelId || "").trim();
+    const routeKey = String(body?.routeKey || "").trim();
+    if (
+      VALID_GENERIC_STUDIO_CONFIG_IDS.has(studioId) &&
+      modelId &&
+      OPAQUE_PINNED_ROUTE_KEY_RE.test(routeKey)
+    ) {
+      const specs = getStudioModelSpecsForAdmin(studioId);
+      const spec = specs.find((m) => m.id === modelId);
+      if (spec) {
+        const matched = buildOrderedModelRoutes(spec).find((r) => r.key === routeKey);
+        if (matched) targetSpaceId = matched.spaceId;
+      }
+    }
+  }
+
+  if (!targetSpaceId || !SAFE_ADMIN_SPACE_ID_RE.test(targetSpaceId)) {
+    return jsonResponse(
+      { ok: false, status: "error", detail: "invalid_space_id" },
+      400,
+      0,
+    );
+  }
+
+  const startedAt = Date.now();
+  const spaceBaseUrl = await resolveHfSpaceRuntimeUrl(targetSpaceId, env);
+  if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+    return jsonResponse(
+      {
+        ok: false,
+        spaceId: targetSpaceId,
+        status: "not_found",
+        latencyMs: Date.now() - startedAt,
+        detail: "تعذر حل رابط المساحة على Hugging Face.",
+      },
+      200,
+      0,
+    );
+  }
+
+  const reqHeaders = buildHfSpaceHeaders(spaceBaseUrl, env, { Accept: "application/json" });
+  let httpStatus = 0;
+  let apiPrefix = "/gradio_api";
+  let apiNames = [];
+  let status = "error";
+  let detail = "";
+
+  try {
+    const cfgRes = await fetchWithSignalTimeout(
+      `${spaceBaseUrl}/config`,
+      { method: "GET", headers: reqHeaders },
+      5500,
+    );
+    httpStatus = cfgRes.status;
+
+    if (cfgRes.status === 404) {
+      status = "not_found";
+      detail = "المساحة غير موجودة أو تم حذفها (404).";
+    } else if (cfgRes.status === 502 || cfgRes.status === 503 || cfgRes.status === 504) {
+      status = "sleeping";
+      detail = `المساحة في وضع السكون أو إعادة التشغيل (${cfgRes.status}).`;
+    } else if (cfgRes.ok) {
+      const rawText = await cfgRes.text();
+      const lower = rawText.toLowerCase();
+      if (
+        !rawText.trim().startsWith("{") &&
+        (lower.includes("sleeping") ||
+          lower.includes("building") ||
+          lower.includes("paused") ||
+          lower.includes("starting"))
+      ) {
+        status = "sleeping";
+        detail = "المساحة في وضع السكون أو قيد البناء حالياً.";
+      } else {
+        try {
+          const cfgJson = JSON.parse(rawText);
+          if (typeof cfgJson?.api_prefix === "string") {
+            apiPrefix = cfgJson.api_prefix;
+          }
+          status = "running";
+        } catch {
+          status = "sleeping";
+          detail = "استجابة الإعدادات غير جاهزة بعد.";
+        }
+      }
+    } else {
+      status = "error";
+      detail = `HTTP ${cfgRes.status}`;
+    }
+
+    if (status === "running") {
+      const prefixClean = apiPrefix ? `/${apiPrefix.replace(/^\/+|\/+$/g, "")}` : "";
+      const infoCandidates = prefixClean
+        ? [`${spaceBaseUrl}${prefixClean}/info`, `${spaceBaseUrl}/info`]
+        : [`${spaceBaseUrl}/gradio_api/info`, `${spaceBaseUrl}/info`];
+
+      for (const infoUrl of infoCandidates) {
+        try {
+          const infoRes = await fetchWithSignalTimeout(
+            infoUrl,
+            { method: "GET", headers: reqHeaders },
+            4500,
+          );
+          if (infoRes.ok) {
+            const infoJson = await infoRes.json().catch(() => null);
+            if (infoJson && infoJson.named_endpoints && typeof infoJson.named_endpoints === "object") {
+              apiNames = Object.keys(infoJson.named_endpoints).slice(0, 24);
+              break;
+            }
+          }
+        } catch {
+          // try next info URL
+        }
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err || "");
+    status = msg.toLowerCase().includes("abort") || msg.toLowerCase().includes("timeout")
+      ? "sleeping"
+      : "error";
+    detail = status === "sleeping" ? "انتهت مهلة الفحص (المساحة نائمة أو بطيئة)." : "تعذر الاتصال بالمساحة.";
+  }
+
+  return jsonResponse(
+    {
+      ok: status === "running",
+      spaceId: targetSpaceId,
+      spaceBaseUrl,
+      status,
+      httpStatus,
+      apiPrefix,
+      apiNames,
+      latencyMs: Date.now() - startedAt,
+      ...(detail ? { detail } : {}),
+    },
+    200,
+    0,
+  );
+}
 
 function buildDeterministicSpaceHostSlug(spaceId) {
   const clean = String(spaceId || "").trim().replace(/^\/+|\/+$/g, "");
@@ -17008,7 +17408,7 @@ async function pollExternalVoiceCloneAdapter(jobPayload, request, env) {
     return jsonResponse(
       {
         ok: true,
-        status: "complete",
+        status: "completed",
         audioUrl: mediaUrl,
         mediaUrl,
         modelId: jobPayload.modelId || "",
@@ -17047,7 +17447,7 @@ async function pollExternalVoiceCloneAdapter(jobPayload, request, env) {
       return jsonResponse(
         {
           ok: true,
-          status: "complete",
+          status: "completed",
           audioUrl: firstUrl,
           mediaUrl: firstUrl,
           modelId: jobPayload.modelId || "",
@@ -17362,7 +17762,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     return jsonResponse(
       {
         ok: true,
-        status: "complete",
+        status: "completed",
         videoUrl: pollUrl,
         mediaUrl: pollUrl,
         modelId: modelId || "",
@@ -17391,7 +17791,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       const videoUrl = String(data?.video_result?.[0]?.url || "").trim();
       if (videoUrl) {
         return jsonResponse(
-          { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+          { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
           200,
           0,
         );
@@ -17431,7 +17831,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     ).trim();
     if ((status === "completed" || status === "succeeded" || status === "success") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
         200,
         0,
       );
@@ -17469,7 +17869,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     const videoUrl = Array.isArray(outputs) ? String(outputs[0] || "").trim() : "";
     if ((status === "completed" || status === "succeeded") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
         200,
         0,
       );
@@ -17510,7 +17910,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     const videoUrl = String(data?.results?.videos?.[0]?.url || "").trim();
     if ((status === "succeed" || status === "completed") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
         200,
         0,
       );
@@ -17547,7 +17947,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     const videoUrl = String(data?.creations?.[0]?.url || "").trim();
     if ((state === "success" || state === "completed") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "complete", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
         200,
         0,
       );
@@ -17685,17 +18085,17 @@ async function handleStudioVideoStart(request, env) {
     allVideoModels.find((m) => m.id === requestedModelId) ||
     HF_ZEROGPU_REGISTRY.video[0];
 
-  const candidateSpaces = [];
+  const baseCandidateSpaces = [];
   if (env?.HF_VIDEO_SPACE_URL && typeof env.HF_VIDEO_SPACE_URL === "string" && env.HF_VIDEO_SPACE_URL.trim()) {
-    candidateSpaces.push({
+    baseCandidateSpaces.push({
       id: primarySpec.id,
       spaceId: primarySpec.spaceId,
       spaceUrl: env.HF_VIDEO_SPACE_URL.trim(),
     });
   }
-  candidateSpaces.push(primarySpec);
+  baseCandidateSpaces.push(primarySpec);
   if (primarySpec.fallbackSpaceId) {
-    candidateSpaces.push({
+    baseCandidateSpaces.push({
       id: primarySpec.id,
       spaceId: primarySpec.fallbackSpaceId,
     });
@@ -17705,11 +18105,17 @@ async function handleStudioVideoStart(request, env) {
       fallback.id !== primarySpec.id &&
       Array.isArray(fallback.modes) &&
       fallback.modes.includes(mode) &&
-      candidateSpaces.length < 4
+      baseCandidateSpaces.length < 4
     ) {
-      candidateSpaces.push(fallback);
+      baseCandidateSpaces.push(fallback);
     }
   }
+  const candidateSpaces = applyAdminOrPinnedRouteOrder(
+    primarySpec,
+    baseCandidateSpaces,
+    fields,
+    isAdminReq,
+  );
 
   const uploads = {};
   if (firstFrameFile) {
@@ -17929,26 +18335,32 @@ async function handleStudioVoiceCloneStart(request, env) {
     HF_ZEROGPU_REGISTRY.voiceCloning.find((m) => m.id === requestedModelId) ||
     HF_ZEROGPU_REGISTRY.voiceCloning[0];
 
-  const candidateSpaces = [];
+  const baseCandidateSpaces = [];
   if (env?.HF_VOICE_SPACE_URL && typeof env.HF_VOICE_SPACE_URL === "string" && env.HF_VOICE_SPACE_URL.trim()) {
-    candidateSpaces.push({
+    baseCandidateSpaces.push({
       id: primarySpec.id,
       spaceId: primarySpec.spaceId,
       spaceUrl: env.HF_VOICE_SPACE_URL.trim(),
     });
   }
-  candidateSpaces.push(primarySpec);
+  baseCandidateSpaces.push(primarySpec);
   if (primarySpec.fallbackSpaceId) {
-    candidateSpaces.push({
+    baseCandidateSpaces.push({
       id: primarySpec.id,
       spaceId: primarySpec.fallbackSpaceId,
     });
   }
   for (const fb of HF_ZEROGPU_REGISTRY.voiceCloning) {
-    if (fb.id !== primarySpec.id && candidateSpaces.length < 4) {
-      candidateSpaces.push(fb);
+    if (fb.id !== primarySpec.id && baseCandidateSpaces.length < 4) {
+      baseCandidateSpaces.push(fb);
     }
   }
+  const candidateSpaces = applyAdminOrPinnedRouteOrder(
+    primarySpec,
+    baseCandidateSpaces,
+    fields,
+    isAdminReq,
+  );
 
   const uploads = {};
   if (refAudioFile) {
@@ -18069,9 +18481,9 @@ async function handleStudioAudioAiStart(request, env) {
     HF_ZEROGPU_REGISTRY.musicAudio.find((m) => m.id === requestedModelId) ||
     HF_ZEROGPU_REGISTRY.musicAudio[0];
 
-  const candidateSpaces = [primarySpec];
+  const baseCandidateSpaces = [primarySpec];
   if (primarySpec.fallbackSpaceId) {
-    candidateSpaces.push({
+    baseCandidateSpaces.push({
       id: primarySpec.id,
       spaceId: primarySpec.fallbackSpaceId,
     });
@@ -18080,11 +18492,17 @@ async function handleStudioAudioAiStart(request, env) {
     if (
       fallback.id !== primarySpec.id &&
       fallback.mode === primarySpec.mode &&
-      candidateSpaces.length < 4
+      baseCandidateSpaces.length < 4
     ) {
-      candidateSpaces.push(fallback);
+      baseCandidateSpaces.push(fallback);
     }
   }
+  const candidateSpaces = applyAdminOrPinnedRouteOrder(
+    primarySpec,
+    baseCandidateSpaces,
+    fields,
+    isAdminReq,
+  );
 
   const sourceAudioFile = files.sourceAudio || files.audio || files.file || null;
   const referenceAudioFile = files.referenceAudio || null;
@@ -18323,19 +18741,25 @@ async function handleStudioStyleLabStart(request, env) {
     allStyleModels.find((m) => m.window === windowKey) ||
     allStyleModels[0];
 
-  const candidateSpaces = [primarySpec];
+  const baseCandidateSpaces = [primarySpec];
   if (primarySpec.fallbackSpaceId) {
-    candidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
+    baseCandidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
   }
   for (const fallback of allStyleModels) {
     if (
       fallback.id !== primarySpec.id &&
       fallback.window === primarySpec.window &&
-      candidateSpaces.length < 4
+      baseCandidateSpaces.length < 4
     ) {
-      candidateSpaces.push(fallback);
+      baseCandidateSpaces.push(fallback);
     }
   }
+  const candidateSpaces = applyAdminOrPinnedRouteOrder(
+    primarySpec,
+    baseCandidateSpaces,
+    fields,
+    isAdminReq,
+  );
 
   const uploads = {};
   const primaryImage = files.primaryImage || files.sourceImage || files.image || files.personImage || null;
@@ -18461,19 +18885,25 @@ async function handleStudioCreativeLabStart(request, env) {
     allLabModels.find((m) => m.category === categoryKey) ||
     allLabModels[0];
 
-  const candidateSpaces = [primarySpec];
+  const baseCandidateSpaces = [primarySpec];
   if (primarySpec.fallbackSpaceId) {
-    candidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
+    baseCandidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
   }
   for (const fallback of allLabModels) {
     if (
       fallback.id !== primarySpec.id &&
       fallback.category === primarySpec.category &&
-      candidateSpaces.length < 4
+      baseCandidateSpaces.length < 4
     ) {
-      candidateSpaces.push(fallback);
+      baseCandidateSpaces.push(fallback);
     }
   }
+  const candidateSpaces = applyAdminOrPinnedRouteOrder(
+    primarySpec,
+    baseCandidateSpaces,
+    fields,
+    isAdminReq,
+  );
 
   const uploads = {};
   const imageFile = files.image || files.file || files.sourceImage || null;
@@ -26438,10 +26868,15 @@ function sanitizeGenericStudioModelConfig(studioId, raw) {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
       const customName = sanitizeStudioAdminText(entry.customName, 80);
       const customDescAr = sanitizeStudioAdminText(entry.customDescAr, 220);
-      if (customName || customDescAr) {
+      const rawPinnedKey = typeof entry.pinnedRouteKey === "string" ? entry.pinnedRouteKey.trim() : "";
+      const pinnedRouteKey = OPAQUE_PINNED_ROUTE_KEY_RE.test(rawPinnedKey) ? rawPinnedKey : "";
+      const pinnedAt = pinnedRouteKey ? sanitizeStudioAdminText(entry.pinnedAt, 40) : "";
+      if (customName || customDescAr || pinnedRouteKey) {
         overrides[cleanKey] = {
           ...(customName ? { customName } : {}),
           ...(customDescAr ? { customDescAr } : {}),
+          ...(pinnedRouteKey ? { pinnedRouteKey } : {}),
+          ...(pinnedRouteKey && pinnedAt ? { pinnedAt } : {}),
         };
       }
     }

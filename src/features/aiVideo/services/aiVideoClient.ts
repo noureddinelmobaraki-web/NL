@@ -109,6 +109,9 @@ export interface StartAiVideoJobParams {
   drivingVideoFile?: File | null;
   sourceVideoFile?: File | null;
   sourceAudioFile?: File | null;
+  pinnedRouteKey?: string;
+  adminTestRouteKey?: string;
+  adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
   signal?: AbortSignal;
@@ -189,6 +192,11 @@ export async function startAiVideoJob(
     if (params.elevation !== undefined) fd.append('elevation', String(params.elevation));
     if (params.hardness !== undefined) fd.append('hardness', String(params.hardness));
     if (params.relightLook) fd.append('relightLook', params.relightLook);
+    if (params.pinnedRouteKey) fd.append('pinnedRouteKey', params.pinnedRouteKey);
+    if (Object.keys(adminHeaders).length > 0) {
+      if (params.adminTestRouteKey) fd.append('adminTestRouteKey', params.adminTestRouteKey);
+      if (params.adminTestSpaceId) fd.append('adminTestSpaceId', params.adminTestSpaceId);
+    }
 
     if (params.firstFrameFile) {
       fd.append('firstFrame', params.firstFrameFile, params.firstFrameFile.name || 'first.png');
@@ -213,6 +221,7 @@ export async function startAiVideoJob(
       signal: params.signal,
     });
   } else {
+    const isAdminRequest = Object.keys(adminHeaders).length > 0;
     res = await fetch(`${workerBase}/studio/video/start`, {
       method: 'POST',
       headers: {
@@ -239,6 +248,13 @@ export async function startAiVideoJob(
         elevation: params.elevation,
         hardness: params.hardness,
         relightLook: params.relightLook,
+        ...(params.pinnedRouteKey ? { pinnedRouteKey: params.pinnedRouteKey } : {}),
+        ...(isAdminRequest && params.adminTestRouteKey
+          ? { adminTestRouteKey: params.adminTestRouteKey }
+          : {}),
+        ...(isAdminRequest && params.adminTestSpaceId
+          ? { adminTestSpaceId: params.adminTestSpaceId }
+          : {}),
       }),
       signal: params.signal,
     });

@@ -10,6 +10,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAdmin } from '../../config/admin';
 import { useAuthOptional } from '../../context/AuthContext';
 import {
+  fetchAdminStudioRoutes,
+  probeAdminSpaceRoute,
+} from './studioAdminRoutesService';
+import {
+  OPAQUE_PINNED_ROUTE_KEY_RE,
   fetchStudioModelConfig,
   loadCachedStudioModelConfig,
   resolveBaseModelsForWindow,
@@ -17,6 +22,9 @@ import {
   saveStudioModelConfig,
 } from './studioModelConfigService';
 import type {
+  AdminActiveTestRoute,
+  AdminModelRouteDescriptor,
+  AdminRouteProbeResult,
   BaseStudioModelLike,
   ResolvedWindowModelsResult,
   StudioAdminModelConfig,
@@ -42,6 +50,21 @@ export interface StudioModelManagerHandle {
   setIsEditMode: React.Dispatch<React.SetStateAction<boolean>>;
   isTrashBinOpen: boolean;
   setIsTrashBinOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  adminRoutesByModel: Record<string, AdminModelRouteDescriptor[]>;
+  isLoadingAdminRoutes: boolean;
+  probeResultsBySpace: Record<string, AdminRouteProbeResult>;
+  probingSpaceId: string | null;
+  activeTestRoute: AdminActiveTestRoute | null;
+  setActiveTestRoute: React.Dispatch<React.SetStateAction<AdminActiveTestRoute | null>>;
+  refreshAdminRoutes: () => Promise<void>;
+  probeRoute: (params: {
+    spaceId?: string;
+    modelId?: string;
+    routeKey?: string;
+  }) => Promise<AdminRouteProbeResult | null>;
+  pinModelRoute: (modelId: string, routeKey: string) => Promise<boolean>;
+  unpinModelRoute: (modelId: string) => Promise<boolean>;
+  getPinnedRouteKey: (modelId: string) => string | undefined;
   moveModel: (
     windowKey: string,
     modelId: string,
@@ -81,6 +104,17 @@ export function useStudioModelManager(
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isTrashBinOpen, setIsTrashBinOpen] = useState<boolean>(false);
 
+  const [adminRoutesByModel, setAdminRoutesByModel] = useState<
+    Record<string, AdminModelRouteDescriptor[]>
+  >({});
+  const [isLoadingAdminRoutes, setIsLoadingAdminRoutes] = useState<boolean>(false);
+  const [probeResultsBySpace, setProbeResultsBySpace] = useState<
+    Record<string, AdminRouteProbeResult>
+  >({});
+  const [probingSpaceId, setProbingSpaceId] = useState<string | null>(null);
+  const [activeTestRoute, setActiveTestRoute] =
+    useState<AdminActiveTestRoute | null>(null);
+
   const toastTimerRef = useRef<number | null>(null);
 
   const showSuccessToast = useCallback((msg: string) => {
@@ -108,8 +142,34 @@ export function useStudioModelManager(
     if (!isAdminUser) {
       setIsEditMode(false);
       setIsTrashBinOpen(false);
+      setAdminRoutesByModel({});
+      setProbeResultsBySpace({});
+      setProbingSpaceId(null);
+      setActiveTestRoute(null);
+      return;
     }
-  }, [isAdminUser]);
+
+    if (!signedInEmail) return;
+    const controller = new AbortController();
+    setIsLoadingAdminRoutes(true);
+
+    void fetchAdminStudioRoutes(studioId, signedInEmail, controller.signal)
+      .then((routes) => {
+        if (!controller.signal.aborted) {
+          setAdminRoutesByModel(routes);
+        }
+      })
+      .catch(() => {
+        /* non-fatal admin route discovery */
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingAdminRoutes(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [isAdminUser, signedInEmail, studioId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -129,6 +189,19 @@ export function useStudioModelManager(
 
     return () => controller.abort();
   }, [studioId]);
+
+  const refreshAdminRoutes = useCallback(async () => {
+    if (!isAdminUser || !signedInEmail) return;
+    setIsLoadingAdminRoutes(true);
+    try {
+      const routes = await fetchAdminStudioRoutes(studioId, signedInEmail);
+      setAdminRoutesByModel(routes);
+    } catch {
+      /* ignore transient fetch failure */
+    } finally {
+      setIsLoadingAdminRoutes(false);
+    }
+  }, [isAdminUser, signedInEmail, studioId]);
 
   const applyLocalMutation = useCallback(
     (updater: (prev: StudioAdminModelConfig) => StudioAdminModelConfig) => {
@@ -188,14 +261,19 @@ export function useStudioModelManager(
     (modelId: string, override: StudioModelOverride) => {
       applyLocalMutation((prev) => {
         const nextOverrides = { ...prev.overrides };
+        const existing = nextOverrides[modelId];
         const cleanName = override.customName?.trim().slice(0, 80) ?? '';
         const cleanDesc = override.customDescAr?.trim().slice(0, 220) ?? '';
-        if (!cleanName && !cleanDesc) {
+        const pinnedRouteKey = existing?.pinnedRouteKey;
+        const pinnedAt = existing?.pinnedAt;
+        if (!cleanName && !cleanDesc && !pinnedRouteKey) {
           delete nextOverrides[modelId];
         } else {
           nextOverrides[modelId] = {
             ...(cleanName ? { customName: cleanName } : {}),
             ...(cleanDesc ? { customDescAr: cleanDesc } : {}),
+            ...(pinnedRouteKey ? { pinnedRouteKey } : {}),
+            ...(pinnedRouteKey && pinnedAt ? { pinnedAt } : {}),
           };
         }
         return {
@@ -309,6 +387,112 @@ export function useStudioModelManager(
     [config, isAdminUser, options, showSuccessToast, signedInEmail, studioId],
   );
 
+  const probeRoute = useCallback(
+    async (params: {
+      spaceId?: string;
+      modelId?: string;
+      routeKey?: string;
+    }): Promise<AdminRouteProbeResult | null> => {
+      if (!isAdminUser || !signedInEmail) return null;
+      const key =
+        params.spaceId?.trim() ||
+        (params.modelId && params.routeKey
+          ? `${params.modelId}:${params.routeKey}`
+          : 'probe');
+      setProbingSpaceId(key);
+      try {
+        const result = await probeAdminSpaceRoute(
+          { studioId, ...params },
+          signedInEmail,
+        );
+        setProbeResultsBySpace((prev) => ({
+          ...prev,
+          ...(result.spaceId ? { [result.spaceId]: result } : {}),
+          ...(params.spaceId ? { [params.spaceId]: result } : {}),
+        }));
+        return result;
+      } catch (err) {
+        const errResult: AdminRouteProbeResult = {
+          ok: false,
+          spaceId: params.spaceId || '',
+          status: 'error',
+          detail:
+            err instanceof Error && err.message
+              ? err.message
+              : 'تعذر فحص المسار حالياً.',
+        };
+        if (params.spaceId) {
+          setProbeResultsBySpace((prev) => ({
+            ...prev,
+            [params.spaceId!]: errResult,
+          }));
+        }
+        return errResult;
+      } finally {
+        setProbingSpaceId(null);
+      }
+    },
+    [isAdminUser, signedInEmail, studioId],
+  );
+
+  const pinModelRoute = useCallback(
+    async (modelId: string, routeKey: string): Promise<boolean> => {
+      if (!isAdminUser || !signedInEmail) return false;
+      const cleanRouteKey = routeKey.trim();
+      if (!OPAQUE_PINNED_ROUTE_KEY_RE.test(cleanRouteKey)) {
+        return false;
+      }
+      const nextConfig: StudioAdminModelConfig = {
+        ...config,
+        overrides: {
+          ...config.overrides,
+          [modelId]: {
+            ...config.overrides[modelId],
+            pinnedRouteKey: cleanRouteKey,
+            pinnedAt: new Date().toISOString(),
+          },
+        },
+      };
+      setConfig(nextConfig);
+      saveCachedStudioModelConfig(studioId, nextConfig);
+      setHasUnsavedChanges(true);
+      return saveChanges(nextConfig);
+    },
+    [config, isAdminUser, saveChanges, signedInEmail, studioId],
+  );
+
+  const unpinModelRoute = useCallback(
+    async (modelId: string): Promise<boolean> => {
+      if (!isAdminUser || !signedInEmail) return false;
+      const existing = config.overrides[modelId];
+      if (!existing?.pinnedRouteKey) return true;
+      const nextOverrides = { ...config.overrides };
+      const { pinnedRouteKey: _rk, pinnedAt: _at, ...rest } = existing;
+      if (rest.customName || rest.customDescAr) {
+        nextOverrides[modelId] = rest;
+      } else {
+        delete nextOverrides[modelId];
+      }
+      const nextConfig: StudioAdminModelConfig = {
+        ...config,
+        overrides: nextOverrides,
+      };
+      setConfig(nextConfig);
+      saveCachedStudioModelConfig(studioId, nextConfig);
+      setHasUnsavedChanges(true);
+      return saveChanges(nextConfig);
+    },
+    [config, isAdminUser, saveChanges, signedInEmail, studioId],
+  );
+
+  const getPinnedRouteKey = useCallback(
+    (modelId: string): string | undefined => {
+      const raw = config.overrides[modelId]?.pinnedRouteKey;
+      return raw && OPAQUE_PINNED_ROUTE_KEY_RE.test(raw) ? raw : undefined;
+    },
+    [config.overrides],
+  );
+
   const dismissFeedback = useCallback(() => {
     setSaveErrorMessage(null);
     setLastSuccessToast(null);
@@ -336,6 +520,17 @@ export function useStudioModelManager(
     setIsEditMode,
     isTrashBinOpen,
     setIsTrashBinOpen,
+    adminRoutesByModel,
+    isLoadingAdminRoutes,
+    probeResultsBySpace,
+    probingSpaceId,
+    activeTestRoute,
+    setActiveTestRoute,
+    refreshAdminRoutes,
+    probeRoute,
+    pinModelRoute,
+    unpinModelRoute,
+    getPinnedRouteKey,
     moveModel,
     updateModelOverride,
     clearModelOverride,

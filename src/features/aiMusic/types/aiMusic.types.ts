@@ -40,7 +40,20 @@ export type AiMusicModelId =
   | 'allin1_bpm_chords'
   | 'audioldm2_sfx'
   | 'tangoflux_foley'
-  | 'deepfilternet_denoise';
+  | 'deepfilternet_denoise'
+  // Dec 2026 Part 3 Expansion (12 models)
+  | 'minimax_music3_jam'
+  | 'yue2_3b_song'
+  | 'yue2_hum_to_song'
+  | 'magenta_rt_2'
+  | 'rvc_zero_vc'
+  | 'skytnt_midi'
+  | 'nvidia_music_flamingo'
+  | 'notagen_classical'
+  | 'resemble_enhance'
+  | 'nvidia_reuse_audio'
+  | 'audiox_sfx'
+  | 'ezaudio_sfx';
 
 export type AiMusicControlField =
   | 'stylePrompt'

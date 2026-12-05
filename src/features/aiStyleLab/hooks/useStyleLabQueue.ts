@@ -113,7 +113,10 @@ export function useStyleLabQueue(
 
           if (!isMountedRef.current) return;
 
-          if (pollRes.status === 'completed' && pollRes.mediaUrl) {
+          if (
+            (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
+            pollRes.mediaUrl
+          ) {
             const completedJob: StyleLabJob = {
               ...newJob,
               status: 'completed',

@@ -99,6 +99,9 @@ export interface StartVoiceCloneJobParams {
   cachedProviderVoiceId?: string;
   persistVoiceProfile?: boolean;
   profileName?: string;
+  pinnedRouteKey?: string;
+  adminTestRouteKey?: string;
+  adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
   signal?: AbortSignal;
@@ -176,6 +179,17 @@ export async function startVoiceCloneJob(
   }
 
   const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
+  if (params.pinnedRouteKey) {
+    fd.append('pinnedRouteKey', params.pinnedRouteKey);
+  }
+  if (Object.keys(adminHeaders).length > 0) {
+    if (params.adminTestRouteKey) {
+      fd.append('adminTestRouteKey', params.adminTestRouteKey);
+    }
+    if (params.adminTestSpaceId) {
+      fd.append('adminTestSpaceId', params.adminTestSpaceId);
+    }
+  }
 
   const res = await fetch(`${workerBase}/studio/voice-clone/start`, {
     method: 'POST',

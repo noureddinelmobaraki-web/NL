@@ -79,6 +79,8 @@ function sanitizeDisplayText(raw: unknown, maxLen: number): string {
     .slice(0, maxLen);
 }
 
+export const OPAQUE_PINNED_ROUTE_KEY_RE = /^r[1-9]\d?$/;
+
 function sanitizeOverrides(raw: unknown): Record<string, StudioModelOverride> {
   const out: Record<string, StudioModelOverride> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -93,10 +95,21 @@ function sanitizeOverrides(raw: unknown): Record<string, StudioModelOverride> {
     const rec = val as Record<string, unknown>;
     const customName = sanitizeDisplayText(rec.customName, 80);
     const customDescAr = sanitizeDisplayText(rec.customDescAr, 220);
-    if (customName || customDescAr) {
+    const rawRouteKey =
+      typeof rec.pinnedRouteKey === 'string' ? rec.pinnedRouteKey.trim() : '';
+    const pinnedRouteKey = OPAQUE_PINNED_ROUTE_KEY_RE.test(rawRouteKey)
+      ? rawRouteKey
+      : '';
+    const pinnedAt = pinnedRouteKey
+      ? sanitizeDisplayText(rec.pinnedAt, 40)
+      : '';
+
+    if (customName || customDescAr || pinnedRouteKey) {
       out[cleanKey] = {
         ...(customName ? { customName } : {}),
         ...(customDescAr ? { customDescAr } : {}),
+        ...(pinnedRouteKey ? { pinnedRouteKey } : {}),
+        ...(pinnedAt ? { pinnedAt } : {}),
       };
     }
   }

@@ -22,13 +22,14 @@ const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
 describe('AI Music & Singing Studio Contract (/ai-music)', () => {
-  it('registers all 25 verified music, humming, singing, MIDI/BPM & SFX engines across 5 sub-windows while keeping ranks 1–11 exact', () => {
-    expect(AI_MUSIC_MODELS).toHaveLength(25);
+  it('registers all 37 verified music, humming, singing, MIDI/BPM & SFX engines across 5 sub-windows while keeping ranks 1–11 exact', () => {
+    expect(AI_MUSIC_MODELS).toHaveLength(37);
     expect(AI_MUSIC_SUB_WINDOW_TABS).toHaveLength(5);
     expect(AI_MUSIC_MODE_TABS).toHaveLength(8);
+    expect(AI_MUSIC_MODE_TABS[0].labelAr).toBe('الكل (37)');
 
     const ids = AI_MUSIC_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(25);
+    expect(new Set(ids).size).toBe(37);
     expect(ids.slice(0, 11)).toEqual([
       'ace_step_1_5',
       'heartmula',
@@ -49,11 +50,11 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
       expect(getAiMusicModelById(model.id).id).toBe(model.id);
     }
 
-    expect(getAiMusicModelsForSubWindow('song_gen')).toHaveLength(9);
-    expect(getAiMusicModelsForSubWindow('hum_live')).toHaveLength(3);
-    expect(getAiMusicModelsForSubWindow('singing_vc')).toHaveLength(5);
-    expect(getAiMusicModelsForSubWindow('midi_analysis')).toHaveLength(3);
-    expect(getAiMusicModelsForSubWindow('sfx_clean_stems')).toHaveLength(5);
+    expect(getAiMusicModelsForSubWindow('song_gen')).toHaveLength(11);
+    expect(getAiMusicModelsForSubWindow('hum_live')).toHaveLength(5);
+    expect(getAiMusicModelsForSubWindow('singing_vc')).toHaveLength(6);
+    expect(getAiMusicModelsForSubWindow('midi_analysis')).toHaveLength(6);
+    expect(getAiMusicModelsForSubWindow('sfx_clean_stems')).toHaveLength(9);
   });
 
   it('enforces Stealth Zero-Leakage across all user-facing AI Music model labels, descriptions, and presets', () => {
@@ -192,6 +193,41 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
     } finally {
       globalThis.fetch = originalFetch;
       localStorage.removeItem('nl_admin_token');
+    }
+  });
+
+  it('forwards pinnedRouteKey for all users while strictly gating adminTestRouteKey behind signed-in admin', async () => {
+    const { startAiMusicJob } = await import('../services/aiMusicClient');
+    const originalFetch = globalThis.fetch;
+    const bodies: FormData[] = [];
+
+    localStorage.clear();
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.body instanceof FormData) {
+        bodies.push(init.body);
+      }
+      return new Response(
+        JSON.stringify({ ok: true, jobToken: 'tok_pin_1', status: 'processing' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      await startAiMusicJob({
+        modelId: 'minimax_music3_jam',
+        stylePrompt: 'Arabic cinematic pop',
+        pinnedRouteKey: 'r2',
+        adminTestRouteKey: 'r3',
+        adminTestSpaceId: 'evil/leak',
+        adminEmail: 'guest@example.com',
+      });
+
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0].get('pinnedRouteKey')).toBe('r2');
+      expect(bodies[0].get('adminTestRouteKey')).toBeNull();
+      expect(bodies[0].get('adminTestSpaceId')).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

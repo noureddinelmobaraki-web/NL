@@ -214,6 +214,12 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
       return;
     }
 
+    const pinnedRouteKey = adminManager.getPinnedRouteKey(selectedModelId);
+    const activeTest =
+      adminManager.isAdmin && adminManager.activeTestRoute?.modelId === selectedModelId
+        ? adminManager.activeTestRoute
+        : null;
+
     void queueState.enqueueCloneJob(
       {
         modelId: selectedModelId,
@@ -230,6 +236,9 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         cachedProviderVoiceId: cachedVoiceId,
         persistVoiceProfile: Boolean(activeProfile),
         profileName: activeProfile?.name,
+        pinnedRouteKey,
+        adminTestRouteKey: activeTest?.routeKey,
+        adminTestSpaceId: activeTest?.customSpaceId,
       },
       activeProfile?.name ?? null,
       activeProfile?.id ?? null,
@@ -305,6 +314,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               tierFilter={tierFilter}
               onChangeTierFilter={setTierFilter}
               isAdminEditMode={adminManager.isEditMode}
+              adminManager={adminManager}
               onMoveModel={(id, dir) =>
                 adminManager.moveModel(
                   tierFilter,

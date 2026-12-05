@@ -23,28 +23,30 @@ const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
 describe('AI Style, Face & Fashion Lab (/ai-style-lab) + Creative Labs Contract', () => {
-  it('registers all 23 Style Lab models across 5 isolated windows with unique IDs and 3D GLB export', () => {
+  it('registers all 43 Style Lab models across 5 isolated windows and all 42 Creative Labs across 10 categories', () => {
     expect(STYLE_LAB_WINDOW_TABS).toHaveLength(5);
-    expect(STYLE_LAB_MODELS).toHaveLength(23);
+    expect(STYLE_LAB_MODELS).toHaveLength(43);
 
     const ids = STYLE_LAB_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(23);
+    expect(new Set(ids).size).toBe(43);
 
     for (const model of STYLE_LAB_MODELS) {
       expect(getStyleLabModelById(model.id).id).toBe(model.id);
     }
 
-    expect(getStyleLabModelsByWindow('face_swap')).toHaveLength(5);
-    expect(getStyleLabModelsByWindow('fashion_tryon')).toHaveLength(5);
-    expect(getStyleLabModelsByWindow('hair_age_makeup')).toHaveLength(5);
-    expect(getStyleLabModelsByWindow('expressions')).toHaveLength(4);
-    expect(getStyleLabModelsByWindow('character_sheets')).toHaveLength(4);
+    expect(getStyleLabModelsByWindow('face_swap')).toHaveLength(12);
+    expect(getStyleLabModelsByWindow('fashion_tryon')).toHaveLength(8);
+    expect(getStyleLabModelsByWindow('hair_age_makeup')).toHaveLength(8);
+    expect(getStyleLabModelsByWindow('expressions')).toHaveLength(7);
+    expect(getStyleLabModelsByWindow('character_sheets')).toHaveLength(8);
 
     const hair3d = getStyleLabModelById('hairdeck_3d_hair');
     expect(hair3d.outputs).toBe('model/gltf-binary');
+    expect(getStyleLabModelById('hairdeck_3d').outputs).toBe('model/gltf-binary');
 
-    expect(CREATIVE_LAB_CATEGORIES).toHaveLength(5);
-    expect(CREATIVE_LAB_MODELS).toHaveLength(21);
+    expect(CREATIVE_LAB_CATEGORIES).toHaveLength(10);
+    expect(CREATIVE_LAB_MODELS).toHaveLength(42);
+    expect(new Set(CREATIVE_LAB_MODELS.map((m) => m.id)).size).toBe(42);
   });
 
   it('enforces Stealth Zero-Leakage across all Style Lab & Creative Labs user-facing strings', () => {
@@ -56,6 +58,10 @@ describe('AI Style, Face & Fashion Lab (/ai-style-lab) + Creative Labs Contract'
       expect(model.titleAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
       expect(model.shortDescAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
       expect(model.badgeAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
+    }
+    for (const cat of CREATIVE_LAB_CATEGORIES) {
+      expect(cat.labelAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
+      expect(cat.descAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
     }
     for (const lab of CREATIVE_LAB_MODELS) {
       expect(lab.name).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
@@ -211,6 +217,42 @@ describe('AI Style, Face & Fashion Lab (/ai-style-lab) + Creative Labs Contract'
     } finally {
       globalThis.fetch = originalFetch;
       localStorage.removeItem('nl_admin_token');
+    }
+  });
+
+  it('forwards pinnedRouteKey in Style Lab JSON requests while blocking adminTestRouteKey for non-admin callers', async () => {
+    const { startStyleLabJob } = await import('../services/aiStyleLabClient');
+    const originalFetch = globalThis.fetch;
+    const payloads: Array<Record<string, unknown>> = [];
+
+    localStorage.clear();
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string') {
+        payloads.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({ ok: true, jobToken: 'tok_style_pin_1', status: 'processing' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      await startStyleLabJob({
+        modelId: 'leffa_tryon',
+        window: 'fashion_tryon',
+        prompt: 'editorial silk jacket',
+        pinnedRouteKey: 'r2',
+        adminTestRouteKey: 'r4',
+        adminTestSpaceId: 'evil/leak',
+        adminEmail: 'guest@example.com',
+      });
+
+      expect(payloads).toHaveLength(1);
+      expect(payloads[0].pinnedRouteKey).toBe('r2');
+      expect(payloads[0].adminTestRouteKey).toBeUndefined();
+      expect(payloads[0].adminTestSpaceId).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
     }
   });
 });

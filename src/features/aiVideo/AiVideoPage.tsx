@@ -135,9 +135,17 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       mode === 'camera_control' ||
       spec.supportedModes.includes('camera_control');
 
+    const selectedModelId = modelsState.selectedModelId;
+    const pinnedRouteKey = modelsState.adminManager.getPinnedRouteKey(selectedModelId);
+    const activeTest =
+      modelsState.adminManager.isAdmin &&
+      modelsState.adminManager.activeTestRoute?.modelId === selectedModelId
+        ? modelsState.adminManager.activeTestRoute
+        : null;
+
     void queueState.enqueueVideoJob(
       {
-        modelId: modelsState.selectedModelId,
+        modelId: selectedModelId,
         mode,
         prompt: cleanPrompt || 'Cinematic high-definition motion scene, smooth natural movement',
         negativePrompt: negativePrompt.trim(),
@@ -161,6 +169,9 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         drivingVideoFile: mediaInputs.drivingVideoFile,
         sourceVideoFile: mediaInputs.sourceVideoFile,
         sourceAudioFile: mediaInputs.sourceAudioFile,
+        pinnedRouteKey,
+        adminTestRouteKey: activeTest?.routeKey,
+        adminTestSpaceId: activeTest?.customSpaceId,
       },
       mediaInputs.firstFramePreviewUrl,
     );
@@ -178,6 +189,12 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       modelsState.handleSelectModel('flashvsr_plus_4k');
       modelsState.setSelectedMode('upscale_vfi');
       mediaInputs.updateSourceVideo(file);
+      const upscalePinned = modelsState.adminManager.getPinnedRouteKey('flashvsr_plus_4k');
+      const upscaleTest =
+        modelsState.adminManager.isAdmin &&
+        modelsState.adminManager.activeTestRoute?.modelId === 'flashvsr_plus_4k'
+          ? modelsState.adminManager.activeTestRoute
+          : null;
       void queueState.enqueueVideoJob({
         modelId: 'flashvsr_plus_4k',
         mode: 'upscale_vfi',
@@ -185,6 +202,9 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         upscaleFactor: modelsState.upscaleFactor,
         targetFps: modelsState.targetFps,
         sourceVideoFile: file,
+        pinnedRouteKey: upscalePinned,
+        adminTestRouteKey: upscaleTest?.routeKey,
+        adminTestSpaceId: upscaleTest?.customSpaceId,
       });
     } catch {
       queueState.setErrorBanner('تعذر إرسال الفيديو لمحرك تكبير الدقة.');
@@ -338,6 +358,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 isAdminUser={isAdminUser}
                 unconfiguredExternalIds={modelsState.unconfiguredExternalModelIds}
                 isAdminEditMode={modelsState.adminManager.isEditMode}
+                adminManager={modelsState.adminManager}
                 onMoveModel={(id, dir) =>
                   modelsState.adminManager.moveModel(
                     modelsState.activeWindowKey,

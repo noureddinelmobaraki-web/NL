@@ -6,8 +6,30 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isAdmin } from '../../../config/admin';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import { getCreativeLabModelById, type CreativeLabModelId } from '../constants/creativeLabsModels';
+
+function resolveCreativeLabAdminHeaders(adminEmail?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const cleanEmail = adminEmail ? adminEmail.trim() : '';
+  if (!isAdmin(cleanEmail)) return headers;
+  headers['X-NL-Admin-Email'] = cleanEmail;
+  let token =
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+      ?.VITE_ADMIN_AUDIO_TOKEN?.trim() || '';
+  if (!token && typeof window !== 'undefined') {
+    try {
+      token = (window.localStorage.getItem('nl_admin_token') || '').trim();
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (token) {
+    headers['X-NL-Admin-Token'] = token;
+  }
+  return headers;
+}
 
 export interface CreativeLabResult {
   id: string;
@@ -16,6 +38,10 @@ export interface CreativeLabResult {
   prompt: string;
   mediaUrl: string;
   isSvg: boolean;
+  isGlb?: boolean;
+  isText?: boolean;
+  textContent?: string;
+  glbBlob?: Blob | null;
   createdAt: number;
 }
 
@@ -27,6 +53,9 @@ export interface RunCreativeLabParams {
   azimuth: number;
   elevation: number;
   hardness: number;
+  pinnedRouteKey?: string;
+  adminTestRouteKey?: string;
+  adminTestSpaceId?: string;
   adminEmail?: string | null;
 }
 
@@ -82,10 +111,19 @@ export function useCreativeLab() {
       if (params.maskImageFile) {
         fd.append('maskImage', params.maskImageFile, params.maskImageFile.name || 'mask.png');
       }
+      if (params.pinnedRouteKey) {
+        fd.append('pinnedRouteKey', params.pinnedRouteKey);
+      }
 
-      const headers: Record<string, string> = {};
-      if (params.adminEmail) {
-        headers['X-NL-Admin-Email'] = params.adminEmail;
+      const headers = resolveCreativeLabAdminHeaders(params.adminEmail);
+      const isAdminRequest = Object.keys(headers).length > 0;
+      if (isAdminRequest) {
+        if (params.adminTestRouteKey) {
+          fd.append('adminTestRouteKey', params.adminTestRouteKey);
+        }
+        if (params.adminTestSpaceId) {
+          fd.append('adminTestSpaceId', params.adminTestSpaceId);
+        }
       }
 
       const startRes = await fetch(`${WORKER_STUDIO_BASE}/studio/creative-lab/start`, {
@@ -128,18 +166,64 @@ export function useCreativeLab() {
           ok?: boolean;
           status?: string;
           mediaUrl?: string;
+          textResult?: string;
+          outputText?: string;
+          content?: string;
           message?: string;
         } | null;
 
         const statusStr = String(pollData?.status || '').toLowerCase();
-        if ((statusStr === 'completed' || statusStr === 'complete') && pollData?.mediaUrl) {
+        const inlineText =
+          pollData?.textResult || pollData?.outputText || pollData?.content || '';
+        if (
+          (statusStr === 'completed' || statusStr === 'complete') &&
+          (pollData?.mediaUrl || inlineText)
+        ) {
+          const mediaUrl = pollData?.mediaUrl || '';
+          const isSvg = Boolean(spec.outputsSvg || /\.svg($|\?)/i.test(mediaUrl));
+          const isGlb = Boolean(spec.outputsGlb || /\.(glb|gltf)($|\?)/i.test(mediaUrl));
+          const isText = Boolean(
+            spec.outputsText ||
+              inlineText ||
+              /\.(txt|md|json|html|tsx|jsx)($|\?)/i.test(mediaUrl),
+          );
+
+          let textContent = inlineText || undefined;
+          let glbBlob: Blob | null = null;
+
+          if (isText && !textContent && mediaUrl) {
+            try {
+              const txtRes = await fetch(mediaUrl, { signal: ctrl.signal });
+              if (txtRes.ok) {
+                textContent = await txtRes.text();
+              }
+            } catch {
+              // ignore text fetch failure; user can still download via mediaUrl
+            }
+          }
+
+          if (isGlb && mediaUrl) {
+            try {
+              const glbRes = await fetch(mediaUrl, { signal: ctrl.signal });
+              if (glbRes.ok) {
+                glbBlob = await glbRes.blob();
+              }
+            } catch {
+              // ignore GLB fetch failure; user can still download via mediaUrl
+            }
+          }
+
           const item: CreativeLabResult = {
             id: `clab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             modelId: params.modelId,
             modelName: spec.name,
             prompt: params.prompt.trim(),
-            mediaUrl: pollData.mediaUrl,
-            isSvg: spec.outputsSvg || /\.svg($|\?)/i.test(pollData.mediaUrl),
+            mediaUrl,
+            isSvg,
+            isGlb,
+            isText,
+            textContent,
+            glbBlob,
             createdAt: Date.now(),
           };
           setResults((prev) => [item, ...prev]);

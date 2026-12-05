@@ -33,7 +33,28 @@ export type StyleLabModelId =
   | 'instant_character_sheet'
   | 'consistent_character_multi'
   | 'hunyuan_custom_id'
-  | 'flux_kontext_portrait_sheet';
+  | 'flux_kontext_portrait_sheet'
+  // Dec 2026 Expansion (20 models)
+  | 'bfs_best_face_swap'
+  | 'flux2_klein_faceswap'
+  | 'minimax_h3_charswap'
+  | 'uno_flux_multi'
+  | 'dreamo_v1_1'
+  | 'qwen21_turbo_faceswap'
+  | 'fk9b_headswap'
+  | 'leffa_tryon'
+  | 'fashn_vton_1_5'
+  | 'tryoffdiff_extract'
+  | 'hairdeck_3d'
+  | 'qwen21_viggle_hair_age'
+  | 'stable_makeup'
+  | 'expression_editor'
+  | 'ani_portrait'
+  | 'x_portrait'
+  | 'character_forge_pro'
+  | 'mv_adapter_sdxl'
+  | 'easycontrol_ghibli'
+  | 'qwen21_clay_sculpture';
 
 export type StyleLabGarmentCategory = 'upper_body' | 'lower_body' | 'dresses';
 

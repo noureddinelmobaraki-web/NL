@@ -183,6 +183,13 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
       return;
     }
 
+    const pinnedRouteKey = modelsState.adminManager.getPinnedRouteKey(model.id);
+    const activeTest =
+      modelsState.adminManager.isAdmin &&
+      modelsState.adminManager.activeTestRoute?.modelId === model.id
+        ? modelsState.adminManager.activeTestRoute
+        : null;
+
     void queueState.enqueueMusicJob({
       modelId: model.id,
       stylePrompt: settings.stylePrompt.trim(),
@@ -199,6 +206,9 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
       sourceAudioFile: mediaInputs.sourceAudio.file,
       referenceAudioFile: mediaInputs.referenceAudio.file,
       melodyAudioFile: mediaInputs.melodyAudio.file,
+      pinnedRouteKey,
+      adminTestRouteKey: activeTest?.routeKey,
+      adminTestSpaceId: activeTest?.customSpaceId,
     });
   };
 
@@ -266,6 +276,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               selectedModelId={modelsState.selectedModelId}
               onSelectModel={handleSelectModel}
               isAdminEditMode={modelsState.adminManager.isEditMode}
+              adminManager={modelsState.adminManager}
               onMoveModel={(id, dir) =>
                 modelsState.adminManager.moveModel(
                   modelsState.activeSubWindow,

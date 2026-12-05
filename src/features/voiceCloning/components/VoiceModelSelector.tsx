@@ -7,11 +7,17 @@ import {
   Globe,
   Mic,
   Pencil,
+  Route,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  AdminActiveTestBanner,
+  StudioAdminRouteDrawer,
+} from '../../studioAdmin/StudioAdminRouteDrawer';
 import type { ResolvedStudioWindowModel } from '../../studioAdmin/studioAdminTypes';
+import type { StudioModelManagerHandle } from '../../studioAdmin/useStudioModelManager';
 import type {
   VoiceCloningModelId,
   VoiceCloningModelSpec,
@@ -29,6 +35,7 @@ export interface VoiceModelSelectorProps {
   tierFilter: 'all' | VoiceCloningTierGroup;
   onChangeTierFilter: (tier: 'all' | VoiceCloningTierGroup) => void;
   isAdminEditMode?: boolean;
+  adminManager?: StudioModelManagerHandle;
   onMoveModel?: (modelId: VoiceCloningModelId, direction: 'up' | 'down') => void;
   onRenameModel?: (modelId: VoiceCloningModelId, customName: string, customDescAr: string) => void;
   onHideModel?: (modelId: VoiceCloningModelId) => void;
@@ -41,6 +48,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
   tierFilter,
   onChangeTierFilter,
   isAdminEditMode = false,
+  adminManager,
   onMoveModel,
   onRenameModel,
   onHideModel,
@@ -48,6 +56,10 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
   const [editingId, setEditingId] = useState<VoiceCloningModelId | null>(null);
   const [draftName, setDraftName] = useState<string>('');
   const [draftDesc, setDraftDesc] = useState<string>('');
+  const [routeDrawerModel, setRouteDrawerModel] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const filteredModels = useMemo(() => {
     if (tierFilter === 'all') return models;
@@ -69,6 +81,8 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         </div>
         <span className="text-[10px] text-rose-200/70">العربية الأصيلة أولاً</span>
       </div>
+
+      <AdminActiveTestBanner manager={adminManager} />
 
       {/* Tier Group Filter Pills */}
       <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/40 border border-white/10">
@@ -222,6 +236,22 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
                     </span>
                   </span>
                 )}
+                {adminManager?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRouteDrawerModel({ id: m.id, title: m.displayName });
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-rose-400/35 bg-rose-500/15 text-rose-100 hover:bg-rose-500/30 font-bold cursor-pointer"
+                  >
+                    <Route className="w-3 h-3" />
+                    <span>مسارات</span>
+                    {adminManager.getPinnedRouteKey(m.id) && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    )}
+                  </button>
+                )}
               </div>
 
               {isAdminEditMode && !isEditingThis && (
@@ -275,6 +305,16 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
           );
         })}
       </div>
+
+      {adminManager?.isAdmin && (
+        <StudioAdminRouteDrawer
+          isOpen={Boolean(routeDrawerModel)}
+          onClose={() => setRouteDrawerModel(null)}
+          manager={adminManager}
+          modelId={routeDrawerModel?.id ?? null}
+          modelTitleAr={routeDrawerModel?.title}
+        />
+      )}
     </div>
   );
 };

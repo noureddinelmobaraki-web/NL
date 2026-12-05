@@ -22,6 +22,7 @@ import {
   createDefaultStudioModelConfig,
   fetchStudioModelConfig,
   resolveBaseModelsForWindow,
+  sanitizeStudioModelConfig,
   saveStudioModelConfig,
 } from '../studioModelConfigService';
 
@@ -199,5 +200,60 @@ describe('Studio Global Admin Model Manager (Supabase nl_studio_model_configs)',
     expect(resolved.visibleModels[1].displayRank).toBe(2);
 
     expect(resolved.hiddenModels[0].id).toBe('roop_unleashed');
+  });
+
+  it('sanitizes and persists valid opaque pinnedRouteKey values while stripping invalid route keys and raw spaceId fields', async () => {
+    const sanitized = sanitizeStudioModelConfig('aiMusic', {
+      studioId: 'aiMusic',
+      overrides: {
+        ace_step_1_5: {
+          customName: 'ACE Custom',
+          pinnedRouteKey: 'r2',
+          pinnedAt: '2026-12-05T12:00:00.000Z',
+          spaceId: 'should/never-persist',
+        } as Record<string, unknown>,
+        heartmula: {
+          pinnedRouteKey: 'r0',
+        },
+        diffrhythm_2: {
+          pinnedRouteKey: 'bad-key',
+        },
+      },
+    });
+
+    expect(sanitized.overrides.ace_step_1_5?.pinnedRouteKey).toBe('r2');
+    expect(sanitized.overrides.ace_step_1_5?.pinnedAt).toBe('2026-12-05T12:00:00.000Z');
+    expect((sanitized.overrides.ace_step_1_5 as Record<string, unknown>)?.spaceId).toBeUndefined();
+    expect(sanitized.overrides.heartmula).toBeUndefined();
+    expect(sanitized.overrides.diffrhythm_2).toBeUndefined();
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ) as unknown as typeof fetch;
+
+    try {
+      supabaseMocks.getSession.mockResolvedValueOnce({
+        data: { session: { user: { email: ADMIN_EMAIL } } },
+        error: null,
+      });
+
+      supabaseMocks.upsertSingle.mockImplementationOnce(async (payload) => ({
+        data: {
+          ...payload,
+          updated_at: '2026-12-05T12:00:00.000Z',
+        },
+        error: null,
+      }));
+
+      const saved = await saveStudioModelConfig('aiMusic', sanitized, ADMIN_EMAIL);
+      expect(saved.overrides.ace_step_1_5?.pinnedRouteKey).toBe('r2');
+      expect((saved.overrides.ace_step_1_5 as Record<string, unknown>)?.spaceId).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

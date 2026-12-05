@@ -107,6 +107,13 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
         : null;
 
+    const pinnedRouteKey = modelsState.adminManager.getPinnedRouteKey(spec.id);
+    const activeTest =
+      modelsState.adminManager.isAdmin &&
+      modelsState.adminManager.activeTestRoute?.modelId === spec.id
+        ? modelsState.adminManager.activeTestRoute
+        : null;
+
     void queueState.enqueueStyleLabJob(
       {
         modelId: spec.id,
@@ -124,6 +131,9 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         primaryImageFile: mediaInputs.primaryImageFile,
         secondaryImageFile: mediaInputs.secondaryImageFile,
         drivingVideoFile: mediaInputs.drivingVideoFile,
+        pinnedRouteKey,
+        adminTestRouteKey: activeTest?.routeKey,
+        adminTestSpaceId: activeTest?.customSpaceId,
       },
       mediaInputs.primaryPreviewUrl,
     );
@@ -232,6 +242,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
               selectedModelId={modelsState.selectedModelId}
               onSelectModel={modelsState.handleSelectModel}
               isAdminEditMode={modelsState.adminManager.isEditMode}
+              adminManager={modelsState.adminManager}
               onMoveModel={(id, dir) =>
                 modelsState.adminManager.moveModel(
                   modelsState.activeWindow,

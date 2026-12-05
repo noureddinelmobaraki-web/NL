@@ -15,6 +15,33 @@ export type StudioConfigId =
 export interface StudioModelOverride {
   customName?: string;
   customDescAr?: string;
+  pinnedRouteKey?: string;
+  pinnedAt?: string;
+}
+
+export interface AdminModelRouteDescriptor {
+  key: string; // opaque: "r1" | "r2" | "r3" ...
+  spaceId: string;
+  tier: 'primary' | 'backup' | 'legacy';
+  label?: string;
+}
+
+export interface AdminRouteProbeResult {
+  ok: boolean;
+  spaceId: string;
+  spaceBaseUrl?: string;
+  status: 'running' | 'sleeping' | 'not_found' | 'error';
+  httpStatus?: number;
+  apiPrefix?: string;
+  apiNames?: string[];
+  latencyMs?: number;
+  detail?: string;
+}
+
+export interface AdminActiveTestRoute {
+  modelId: string;
+  routeKey?: string;
+  customSpaceId?: string;
 }
 
 export interface StudioAdminModelConfig {

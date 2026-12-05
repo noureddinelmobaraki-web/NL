@@ -8,10 +8,16 @@ import {
   Mic,
   Music2,
   Pencil,
+  Route,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  AdminActiveTestBanner,
+  StudioAdminRouteDrawer,
+} from '../../studioAdmin/StudioAdminRouteDrawer';
+import type { StudioModelManagerHandle } from '../../studioAdmin/useStudioModelManager';
 import type { ResolvedAiMusicModel } from '../hooks/useAiMusicModels';
 import type { AiMusicModelId } from '../types/aiMusic.types';
 
@@ -20,6 +26,7 @@ export interface AiMusicModelSelectorProps {
   selectedModelId: AiMusicModelId;
   onSelectModel: (id: AiMusicModelId) => void;
   isAdminEditMode?: boolean;
+  adminManager?: StudioModelManagerHandle;
   onMoveModel?: (modelId: AiMusicModelId, direction: 'up' | 'down') => void;
   onRenameModel?: (modelId: AiMusicModelId, customName: string, customDescAr: string) => void;
   onHideModel?: (modelId: AiMusicModelId) => void;
@@ -30,6 +37,7 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
   selectedModelId,
   onSelectModel,
   isAdminEditMode = false,
+  adminManager,
   onMoveModel,
   onRenameModel,
   onHideModel,
@@ -37,6 +45,10 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
   const [editingId, setEditingId] = useState<AiMusicModelId | null>(null);
   const [draftName, setDraftName] = useState<string>('');
   const [draftDesc, setDraftDesc] = useState<string>('');
+  const [routeDrawerModel, setRouteDrawerModel] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const beginEdit = (m: ResolvedAiMusicModel) => {
     setEditingId(m.id);
@@ -55,6 +67,8 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
           مرتبة من الأقوى
         </span>
       </div>
+
+      <AdminActiveTestBanner manager={adminManager} />
 
       {/* Ranked Models List */}
       <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 [scrollbar-width:thin]">
@@ -163,6 +177,22 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
                   <Music2 className="w-3 h-3" />
                   <span>{m.outputsLabelAr}</span>
                 </span>
+                {adminManager?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRouteDrawerModel({ id: m.id, title: m.displayName });
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-emerald-400/35 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/30 font-bold cursor-pointer"
+                  >
+                    <Route className="w-3 h-3" />
+                    <span>مسارات</span>
+                    {adminManager.getPinnedRouteKey(m.id) && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    )}
+                  </button>
+                )}
               </div>
 
               {isAdminEditMode && !isEditingThis && (
@@ -216,6 +246,16 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
           );
         })}
       </div>
+
+      {adminManager?.isAdmin && (
+        <StudioAdminRouteDrawer
+          isOpen={Boolean(routeDrawerModel)}
+          onClose={() => setRouteDrawerModel(null)}
+          manager={adminManager}
+          modelId={routeDrawerModel?.id ?? null}
+          modelTitleAr={routeDrawerModel?.title}
+        />
+      )}
     </div>
   );
 };

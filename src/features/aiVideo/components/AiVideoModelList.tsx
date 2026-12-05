@@ -7,12 +7,18 @@ import {
   Film,
   KeyRound,
   Pencil,
+  Route,
   Scissors,
   Sparkles,
   Trash2,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  AdminActiveTestBanner,
+  StudioAdminRouteDrawer,
+} from '../../studioAdmin/StudioAdminRouteDrawer';
+import type { StudioModelManagerHandle } from '../../studioAdmin/useStudioModelManager';
 import type { ResolvedAiVideoModel } from '../hooks/useAiVideoModels';
 import type { AiVideoModelId } from '../types/aiVideo.types';
 
@@ -23,6 +29,7 @@ export interface AiVideoModelListProps {
   isAdminUser?: boolean;
   unconfiguredExternalIds?: ReadonlySet<AiVideoModelId>;
   isAdminEditMode?: boolean;
+  adminManager?: StudioModelManagerHandle;
   onMoveModel?: (modelId: AiVideoModelId, direction: 'up' | 'down') => void;
   onRenameModel?: (modelId: AiVideoModelId, customName: string, customDescAr: string) => void;
   onHideModel?: (modelId: AiVideoModelId) => void;
@@ -35,6 +42,7 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
   isAdminUser = false,
   unconfiguredExternalIds,
   isAdminEditMode = false,
+  adminManager,
   onMoveModel,
   onRenameModel,
   onHideModel,
@@ -42,6 +50,10 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
   const [editingId, setEditingId] = useState<AiVideoModelId | null>(null);
   const [draftName, setDraftName] = useState<string>('');
   const [draftDesc, setDraftDesc] = useState<string>('');
+  const [routeDrawerModel, setRouteDrawerModel] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const beginEdit = (m: ResolvedAiVideoModel) => {
     setEditingId(m.id);
@@ -58,6 +70,8 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
         </div>
         <span className="text-[10px] text-white/55">مرتبة من الأقوى للأسرع</span>
       </div>
+
+      <AdminActiveTestBanner manager={adminManager} />
 
       <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {models.map((m, idx) => {
@@ -176,6 +190,22 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
                     <span>يتطلب تفعيل المفتاح</span>
                   </span>
                 )}
+                {adminManager?.isAdmin && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRouteDrawerModel({ id: m.id, title: m.displayName });
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 hover:bg-indigo-500/30 font-bold cursor-pointer"
+                  >
+                    <Route className="w-3 h-3" />
+                    <span>مسارات</span>
+                    {adminManager.getPinnedRouteKey(m.id) && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    )}
+                  </button>
+                )}
               </div>
 
               {isAdminEditMode && !isEditingThis && (
@@ -229,6 +259,16 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
           );
         })}
       </div>
+
+      {adminManager?.isAdmin && (
+        <StudioAdminRouteDrawer
+          isOpen={Boolean(routeDrawerModel)}
+          onClose={() => setRouteDrawerModel(null)}
+          manager={adminManager}
+          modelId={routeDrawerModel?.id ?? null}
+          modelTitleAr={routeDrawerModel?.title}
+        />
+      )}
     </div>
   );
 };

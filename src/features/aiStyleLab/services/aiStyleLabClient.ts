@@ -100,6 +100,9 @@ export interface StartStyleLabJobParams {
   primaryImageFile?: File | null;
   secondaryImageFile?: File | null;
   drivingVideoFile?: File | null;
+  pinnedRouteKey?: string;
+  adminTestRouteKey?: string;
+  adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
   signal?: AbortSignal;
@@ -163,6 +166,13 @@ export async function startStyleLabJob(
     if (params.drivingVideoFile) {
       fd.append('drivingVideo', params.drivingVideoFile, params.drivingVideoFile.name || 'driving.mp4');
     }
+    if (params.pinnedRouteKey) {
+      fd.append('pinnedRouteKey', params.pinnedRouteKey);
+    }
+    if (Object.keys(adminHeaders).length > 0) {
+      if (params.adminTestRouteKey) fd.append('adminTestRouteKey', params.adminTestRouteKey);
+      if (params.adminTestSpaceId) fd.append('adminTestSpaceId', params.adminTestSpaceId);
+    }
 
     res = await fetch(`${WORKER_STUDIO_BASE}/studio/style-lab/start`, {
       method: 'POST',
@@ -171,6 +181,7 @@ export async function startStyleLabJob(
       signal: params.signal,
     });
   } else {
+    const isAdminRequest = Object.keys(adminHeaders).length > 0;
     res = await fetch(`${WORKER_STUDIO_BASE}/studio/style-lab/start`, {
       method: 'POST',
       headers: {
@@ -189,6 +200,13 @@ export async function startStyleLabJob(
         steps: params.steps ?? 20,
         guidance: params.guidance ?? 3.5,
         seed: params.seed ?? null,
+        ...(params.pinnedRouteKey ? { pinnedRouteKey: params.pinnedRouteKey } : {}),
+        ...(isAdminRequest && params.adminTestRouteKey
+          ? { adminTestRouteKey: params.adminTestRouteKey }
+          : {}),
+        ...(isAdminRequest && params.adminTestSpaceId
+          ? { adminTestSpaceId: params.adminTestSpaceId }
+          : {}),
       }),
       signal: params.signal,
     });

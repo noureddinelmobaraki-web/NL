@@ -98,6 +98,9 @@ export interface StartAiMusicJobParams {
   sourceAudioFile?: Blob | File | null;
   referenceAudioFile?: Blob | File | null;
   melodyAudioFile?: Blob | File | null;
+  pinnedRouteKey?: string;
+  adminTestRouteKey?: string;
+  adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
   signal?: AbortSignal;
@@ -186,6 +189,17 @@ export async function startAiMusicJob(
         ? params.melodyAudioFile.name
         : 'melody_guide.wav';
     fd.append('melodyAudio', params.melodyAudioFile, fileName);
+  }
+  if (params.pinnedRouteKey) {
+    fd.append('pinnedRouteKey', params.pinnedRouteKey);
+  }
+  if (Object.keys(adminHeaders).length > 0) {
+    if (params.adminTestRouteKey) {
+      fd.append('adminTestRouteKey', params.adminTestRouteKey);
+    }
+    if (params.adminTestSpaceId) {
+      fd.append('adminTestSpaceId', params.adminTestSpaceId);
+    }
   }
 
   const res = await fetch(`${workerBase}/studio/audio-ai/start`, {
