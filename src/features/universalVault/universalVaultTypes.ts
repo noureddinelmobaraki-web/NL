@@ -29,6 +29,7 @@ export type UniversalVaultTool =
   | 'design'
   | 'search'
   | 'poetry'
+  | 'quran'
   | 'cinema'
   | 'books'
   | 'call'
@@ -166,6 +167,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   design: 'استوديو التصميم',
   search: 'البحث العام',
   poetry: 'الشعر العربي',
+  quran: 'القرآن الكريم',
   cinema: 'السينما',
   books: 'المكتبة والكتب',
   call: 'المكالمات الصوتية الذكية',

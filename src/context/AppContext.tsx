@@ -129,6 +129,10 @@ interface AppContextType {
   isPoetryOpen: boolean;
   openPoetry: () => void;
   closePoetry: () => void;
+  // ── القرآن الكريم Quran ─────────────────────────────────
+  isQuranOpen: boolean;
+  openQuran: () => void;
+  closeQuran: () => void;
   // ── استوديو الترجمة والمحاذاة Sub ───────────────────────
   isSubOpen: boolean;
   openSub: () => void;
@@ -299,6 +303,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isArtOpen = nav.activePage === 'art';
   const isMagazinesOpen = nav.activePage === 'magazines';
   const isPoetryOpen = nav.activePage === 'poetry';
+  const isQuranOpen = nav.activePage === 'quran';
   const isTvOpen = nav.activePage === 'tv';
   const isRetroOpen = nav.activePage === 'retro';
   const isXpOpen = nav.activePage === 'xp';
@@ -527,6 +532,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
     if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
+    if (prev === 'quran') { try { audioManager.releaseBg('quran_mode'); audioManager.releaseBg('quran_reading'); audioManager.stop('quran'); } catch {} }
     if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
     if (prev === 'txtToAudio') { try { audioManager.releaseBg('txtToAudio_mode'); audioManager.releaseBg('txt_to_audio_mode'); } catch {} }
     if (prev === 'bgRe') { try { audioManager.releaseBg('bgRe_mode'); audioManager.releaseBg('bg_re_mode'); } catch {} }
@@ -752,6 +758,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openQuran = useCallback(() => navigateWithRoute('quran'), [navigateWithRoute]);
+  const closeQuran = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openSub = useCallback(() => navigateWithRoute('sub'), [navigateWithRoute]);
   const closeSub = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -876,7 +885,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       [
         'bg', 'song', 'lens', 'mebit', 'video', 'intro', 'games', 'movies',
-        'series', 'tv', 'retro', 'xp', 'portrait', 'liquidGlass',
+        'series', 'tv', 'retro', 'xp', 'portrait', 'liquidGlass', 'quran',
       ].forEach((s) => audioManager.stop(s as any));
     } catch {}
     setLoaded(false);
@@ -936,6 +945,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
+      isQuranOpen, openQuran, closeQuran,
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,
@@ -973,6 +983,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
       isPoetryOpen, openPoetry, closePoetry,
+      isQuranOpen, openQuran, closeQuran,
       isSubOpen, openSub, closeSub,
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,

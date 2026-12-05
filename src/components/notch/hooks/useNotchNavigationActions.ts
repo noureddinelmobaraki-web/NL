@@ -52,6 +52,9 @@ export function useNotchNavigationActions({
     isPoetryOpen,
     openPoetry,
     closePoetry,
+    isQuranOpen,
+    openQuran,
+    closeQuran,
     openTv,
     closeTv,
     isTvOpen,
@@ -145,7 +148,9 @@ export function useNotchNavigationActions({
                 ? 'magazines'
                 : isPoetryOpen
                   ? 'poetry'
-                  : isTvOpen
+                  : isQuranOpen
+                    ? 'quran'
+                    : isTvOpen
                   ? 'tv'
                   : isRetroOpen
                     ? 'retro'
@@ -245,6 +250,9 @@ export function useNotchNavigationActions({
     isPoetryOpen,
     openPoetry,
     closePoetry,
+    isQuranOpen,
+    openQuran,
+    closeQuran,
     isTvOpen,
     openTv,
     closeTv,

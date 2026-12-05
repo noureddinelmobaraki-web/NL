@@ -97,6 +97,8 @@ function AppStageRouter() {
     closeMagazines,
     isPoetryOpen,
     closePoetry,
+    isQuranOpen,
+    closeQuran,
     isSubOpen,
     closeSub,
     isTxtToAudioOpen,
@@ -177,7 +179,9 @@ function AppStageRouter() {
                   ? 'magazines'
                   : isPoetryOpen
                     ? 'poetry'
-                    : isRetroOpen
+                    : isQuranOpen
+                      ? 'quran'
+                      : isRetroOpen
                     ? 'retro'
                     : isXpOpen
                       ? 'xp'
@@ -268,7 +272,9 @@ function AppStageRouter() {
                     ? { onClose: closeMagazines }
                     : activeOverlayId === 'poetry'
                       ? { onClose: closePoetry }
-                      : activeOverlayId === 'retro'
+                      : activeOverlayId === 'quran'
+                        ? { onClose: closeQuran }
+                        : activeOverlayId === 'retro'
                       ? { onClose: closeRetro }
                       : activeOverlayId === 'xp'
                         ? { onClose: closeXp }

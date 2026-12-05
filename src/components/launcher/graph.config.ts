@@ -32,6 +32,7 @@ export type OpenHandler =
   | "openArtAvatars"
   | "openMagazines"
   | "openPoetry"
+  | "openQuran"
   | "openSub"
   | "openTxtToAudio"
   | "openBgRe"
@@ -96,6 +97,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "magazines" });
     case "openPoetry":
       return buildNlUrl({ page: "poetry" });
+    case "openQuran":
+      return buildNlUrl({ page: "quran" });
     case "openSub":
       return buildNlUrl({ page: "sub" });
     case "openTxtToAudio":
@@ -231,6 +234,12 @@ export const ROOTS: GraphNode[] = [
             label: "الشعر",
             icon: "lucide:feather",
             action: { kind: "open", handler: "openPoetry" },
+          },
+          {
+            id: "quran",
+            label: "القرآن الكريم",
+            icon: "lucide:book-open",
+            action: { kind: "open", handler: "openQuran" },
           },
           {
             id: "audiobooks",

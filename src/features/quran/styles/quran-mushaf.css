@@ -1,0 +1,136 @@
+/* ==========================================================================
+   NL Quran Mushaf & Classical Tafsir Styles
+   Scoped strictly to .nl-quran-page inside @layer features
+   ========================================================================== */
+
+.nl-quran-page {
+  --quran-ink: #1e1710;
+  --quran-ink-soft: #4e4030;
+  --quran-gold: #c99e3c;
+  --quran-gold-bright: #ecd084;
+  --quran-emerald: #0f4733;
+  --quran-emerald-deep: #092c1f;
+  font-family: 'Cairo', 'Readex Pro Variable', sans-serif;
+}
+
+.nl-quran-uthmani {
+  font-family: 'Amiri Quran', 'Scheherazade New', 'Traditional Arabic', serif;
+  font-feature-settings: "liga" 1, "calt" 1, "kern" 1, "mark" 1, "mkmk" 1;
+  text-rendering: optimizeLegibility;
+  line-height: 2.25;
+  word-spacing: 0.08em;
+}
+
+.nl-quran-title-ruqaa {
+  font-family: 'Aref Ruqaa', 'Amiri Quran', serif;
+}
+
+.nl-quran-naskh {
+  font-family: 'Scheherazade New', 'Amiri Quran', serif;
+}
+
+/* Warm Authentic Parchment (ALWAYS light archival parchment, never dark-mode) */
+.nl-mushaf-parchment {
+  background-color: #faf3e0;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 252, 242, 0.72) 0%, transparent 65%),
+    radial-gradient(circle at 18% 82%, rgba(226, 202, 148, 0.28) 0%, transparent 55%),
+    radial-gradient(circle at 82% 18%, rgba(226, 202, 148, 0.24) 0%, transparent 55%),
+    linear-gradient(180deg, #fdf8ec 0%, #faf3e0 48%, #f3e6c8 85%, #ecdcba 100%);
+  color: var(--quran-ink);
+}
+
+/* Subtle procedural parchment grain using pure CSS radial micro-dots */
+.nl-mushaf-parchment-grain {
+  background-image:
+    radial-gradient(rgba(120, 88, 38, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(90, 65, 25, 0.03) 1px, transparent 0);
+  background-size: 26px 26px, 19px 19px;
+  background-position: 0 0, 9px 11px;
+}
+
+/* Center Book Spine Gutter Shadows */
+.nl-mushaf-spine-right {
+  box-shadow:
+    inset -18px 0 28px -14px rgba(58, 36, 12, 0.26),
+    inset -4px 0 8px -2px rgba(42, 24, 6, 0.14);
+}
+
+.nl-mushaf-spine-left {
+  box-shadow:
+    inset 18px 0 28px -14px rgba(58, 36, 12, 0.26),
+    inset 4px 0 8px -2px rgba(42, 24, 6, 0.14);
+}
+
+/* Interactive Ayah Highlight & Recitation Glow */
+.nl-quran-ayah {
+  position: relative;
+  display: inline;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0.05em 0.14em;
+  transition: background-color 220ms ease, box-shadow 220ms ease, color 180ms ease;
+}
+
+.nl-quran-ayah:hover {
+  background-color: rgba(201, 158, 60, 0.16);
+}
+
+.nl-quran-ayah.is-selected {
+  background-color: rgba(15, 71, 51, 0.11);
+  box-shadow: inset 0 -2px 0 rgba(15, 71, 51, 0.45);
+}
+
+.nl-quran-ayah.is-reciting {
+  background: linear-gradient(90deg, rgba(236, 208, 132, 0.45), rgba(212, 175, 55, 0.3), rgba(236, 208, 132, 0.45));
+  box-shadow:
+    0 0 0 2px rgba(201, 158, 60, 0.42),
+    0 4px 16px rgba(180, 134, 24, 0.22);
+  color: #120c05;
+}
+
+/* Verse End Ornament */
+.nl-ayah-end-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: 0.26em 0.34em;
+  font-family: 'Amiri Quran', 'Scheherazade New', serif;
+  color: #8b6515;
+  font-size: 0.92em;
+  vertical-align: baseline;
+  user-select: none;
+}
+
+/* Tajweed Color Coding (Classic Madani Color Palette) */
+.nl-tj-hamza { color: #9c7a1f; }
+.nl-tj-silent { color: #9b9589; }
+.nl-tj-lam_shamsiyyah { color: #8c867a; }
+.nl-tj-madd_2 { color: #b86c08; }
+.nl-tj-madd_4_5 { color: #c43b24; }
+.nl-tj-madd_6 { color: #8d0b1a; }
+.nl-tj-qalqalah { color: #0b69b8; }
+.nl-tj-ikhfa { color: #b61d6e; }
+.nl-tj-idgham { color: #197a46; }
+.nl-tj-iqlab { color: #187a77; }
+.nl-tj-ghunnah { color: #15803d; }
+
+/* Subtle Custom Scrollbars inside Parchment / Tafsir Sheet */
+.nl-quran-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.nl-quran-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 9999px;
+}
+
+.nl-quran-scroll::-webkit-scrollbar-thumb {
+  background: rgba(185, 145, 62, 0.42);
+  border-radius: 9999px;
+}
+
+.nl-quran-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(185, 145, 62, 0.72);
+}

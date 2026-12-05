@@ -215,10 +215,11 @@ export function computeGraph(
     const booksLeaf = readNode?.children?.find((c) => c.id === 'books');
     const magazinesLeaf = readNode?.children?.find((c) => c.id === 'magazines');
     const poetryLeaf = readNode?.children?.find((c) => c.id === 'poetry');
+    const quranLeaf = readNode?.children?.find((c) => c.id === 'quran');
     const artNode = readNode?.children?.find((c) => c.id === 'art');
 
     if (activeBranchId === 'read') {
-      // Read opens Audio Books (connected to BOTH Listen and Books), Books, Magazines, الشعر, and Photos & Museums
+      // Read opens Audio Books (connected to BOTH Listen and Books), Books, القرآن الكريم, Magazines, الشعر, and Photos & Museums
       const leafX = isMobile
         ? w * 0.5
         : Math.min(w - pad - 40, Math.max(readPt.x, listenPt.x) + Math.min(w * 0.19, 220));
@@ -229,23 +230,26 @@ export function computeGraph(
       const rowGapMobile = Math.min(h * 0.098, 68);
 
       const desktopCenterY = readPt.y + 8;
-      const desktopStep = Math.min(h * 0.102, 66);
+      const desktopStep = Math.min(h * 0.09, 58);
 
       const audioPos: Pt = isMobile
         ? clampPt({ x: w * 0.26, y: baseMobileY }, w, h, 44)
-        : clampPt({ x: leafX, y: desktopCenterY - desktopStep * 2 }, w, h, pad);
+        : clampPt({ x: leafX, y: desktopCenterY - desktopStep * 2.5 }, w, h, pad);
       const booksPos: Pt = isMobile
         ? clampPt({ x: w * 0.74, y: baseMobileY }, w, h, 44)
-        : clampPt({ x: leafX, y: desktopCenterY - desktopStep * 1 }, w, h, pad);
-      const magazinesPos: Pt = isMobile
+        : clampPt({ x: leafX, y: desktopCenterY - desktopStep * 1.5 }, w, h, pad);
+      const quranPos: Pt = isMobile
         ? clampPt({ x: w * 0.26, y: baseMobileY + rowGapMobile }, w, h, 44)
-        : clampPt({ x: leafX, y: desktopCenterY }, w, h, pad);
-      const poetryPos: Pt = isMobile
+        : clampPt({ x: leafX, y: desktopCenterY - desktopStep * 0.5 }, w, h, pad);
+      const magazinesPos: Pt = isMobile
         ? clampPt({ x: w * 0.74, y: baseMobileY + rowGapMobile }, w, h, 44)
-        : clampPt({ x: leafX, y: desktopCenterY + desktopStep * 1 }, w, h, pad);
+        : clampPt({ x: leafX, y: desktopCenterY + desktopStep * 0.5 }, w, h, pad);
+      const poetryPos: Pt = isMobile
+        ? clampPt({ x: w * 0.26, y: baseMobileY + rowGapMobile * 2 }, w, h, 44)
+        : clampPt({ x: leafX, y: desktopCenterY + desktopStep * 1.5 }, w, h, pad);
       const artPos: Pt = isMobile
-        ? clampPt({ x: w * 0.5, y: baseMobileY + rowGapMobile * 2 }, w, h, 44)
-        : clampPt({ x: leafX, y: desktopCenterY + desktopStep * 2 }, w, h, pad);
+        ? clampPt({ x: w * 0.74, y: baseMobileY + rowGapMobile * 2 }, w, h, 44)
+        : clampPt({ x: leafX, y: desktopCenterY + desktopStep * 2.5 }, w, h, pad);
 
       if (booksLeaf) {
         nodes.push({
@@ -263,6 +267,26 @@ export function computeGraph(
           fromId: 'read',
           toId: booksLeaf.id,
           path: curve(readPt, booksPos),
+          depth: 2,
+        });
+      }
+
+      if (quranLeaf) {
+        nodes.push({
+          node: quranLeaf,
+          level: 2,
+          pos: quranPos,
+          origin: readPt,
+          dimmed: !!activeSubBranchId,
+          active: false,
+          compact: false,
+          hasChildren: false,
+        });
+        edges.push({
+          id: `read->${quranLeaf.id}`,
+          fromId: 'read',
+          toId: quranLeaf.id,
+          path: curve(readPt, quranPos),
           depth: 2,
         });
       }

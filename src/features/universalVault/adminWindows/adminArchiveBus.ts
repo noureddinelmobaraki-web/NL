@@ -24,6 +24,7 @@ export type AdminArchiveSlug =
   | 'design'
   | 'search'
   | 'poetry'
+  | 'quran'
   | 'ai-video'
   | 'voice-cloning'
   | 'ai-music'
@@ -138,6 +139,13 @@ export const ADMIN_ARCHIVE_SCOPES: readonly AdminArchiveScopeMeta[] = [
     subtitleAr: 'سجلات الإلقاء الصوتي وأرشيف القصائد',
   },
   {
+    slug: 'quran',
+    tool: 'quran',
+    titleAr: 'أرشيف القرآن الكريم والختمة',
+    shortLabelAr: 'القرآن الكريم',
+    subtitleAr: 'سجلات تثبيت علامة الوصول، الآيات المحفوظة، وتقدم الختمة',
+  },
+  {
     slug: 'ai-video',
     tool: 'aiVideo',
     titleAr: 'أرشيف استوديو الفيديو الذكي (AI Video)',
@@ -185,6 +193,7 @@ const TOOL_TO_SLUG: Record<string, AdminArchiveSlug> = {
   design: 'design',
   search: 'search',
   poetry: 'poetry',
+  quran: 'quran',
   aiVideo: 'ai-video',
   voiceCloning: 'voice-cloning',
   aiMusic: 'ai-music',

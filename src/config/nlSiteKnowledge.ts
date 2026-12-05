@@ -100,7 +100,8 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   ].join('\n'),
 
   culture_poetry_art_accounts: [
-    'Culture, Literature, Art & Community Accounts (`/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):',
+    'Culture, Literature, Art & Community Accounts (`/quran`, `/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):',
+    '- `/quran`: Full 604-page Uthmani/Tajweed Madani Mushaf reader with authentic parchment spread, 5 classical Tafsirs (Ibn Kathir, Muyassar, Sa\'di, Jalalayn, Tabari), verse-by-verse reciters, 90+ language translations, Surah/Juz/Hizb navigation, and Khatmah completion tracking.',
     '- `/poetry`: Classical & modern Arabic poetry archive with poet medallions, full poem reader modal, and narrated poem audio player.',
     '- `/art`: Art Hub featuring world museum collections, photography galleries, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
     '- `/magazines`: Curated digital magazines reader with bookmarks.',
@@ -228,10 +229,11 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
   },
   {
     id: 'culture_poetry_art_accounts',
-    title: 'Culture: Poetry, Art Hub, Magazines, Books, Audiobooks & Accounts',
-    routes: ['/poetry', '/art', '/magazines', '/books', '/audiobooks', '/accounts', '/profile'],
-    summary: 'Arabic Poetry archive, Art Hub & Museums, Magazines, Books/Manga/Manuscripts, Audiobooks, and Accounts/Profiles.',
+    title: 'Culture: Quran, Poetry, Art Hub, Magazines, Books, Audiobooks & Accounts',
+    routes: ['/quran', '/poetry', '/art', '/magazines', '/books', '/audiobooks', '/accounts', '/profile'],
+    summary: 'Full 604-page Quran & 5 Classical Tafsirs (/quran), Arabic Poetry archive, Art Hub & Museums, Magazines, Books/Manga/Manuscripts, Audiobooks, and Accounts/Profiles.',
     keywords: [
+      'quran', 'mushaf', 'tafsir', 'khatmah', 'tajweed', 'surah', 'القران', 'القرآن', 'القران الكريم', 'المصحف', 'تفسير', 'تلاوة', 'ختمة', 'تجويد', 'سورة',
       'poetry', 'poems', 'poet', 'art', 'museum', 'avatar', 'magazines', 'magazine',
       'book', 'books', 'manga', 'manuscripts', 'audiobook', 'audiobooks', 'read', 'reading',
       'account', 'accounts', 'profile', 'login', 'sign up', 'letterboxd',
@@ -277,7 +279,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

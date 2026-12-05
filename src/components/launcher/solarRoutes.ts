@@ -33,6 +33,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'video' });
     case 'openPoetry':
       return buildNlUrl({ page: 'poetry' });
+    case 'openQuran':
+      return buildNlUrl({ page: 'quran' });
     case 'openMagazines':
       return buildNlUrl({ page: 'magazines' });
     case 'openArtPhotos':

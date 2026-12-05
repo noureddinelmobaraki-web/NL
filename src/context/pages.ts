@@ -91,6 +91,10 @@ export const PoetryPage = lazyWithRetry(
   () => import('../features/poetry/PoetryPage').then((m) => ({ default: m.PoetryPage || m.default })),
   'PoetryPage',
 );
+export const QuranPage = lazyWithRetry(
+  () => import('../features/quran/QuranPage').then((m) => ({ default: m.QuranPage || m.default })),
+  'QuranPage',
+);
 export const SubPage = lazyWithRetry(
   () => import('../features/sub/SubPage').then((m) => ({ default: m.SubPage || m.default })),
   'SubPage',
@@ -282,6 +286,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: PoetryPage,
+  },
+  quran: {
+    id: 'quran',
+    key: 'quran-screen',
+    sectionName: 'quran',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: QuranPage,
   },
   retro: {
     id: 'retro',

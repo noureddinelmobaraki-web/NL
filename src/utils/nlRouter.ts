@@ -23,6 +23,7 @@ export const VALID_ROUTE_ROOTS = [
   'art',
   'magazines',
   'poetry',
+  'quran',
   'tv',
   'games',
   'music',
@@ -146,6 +147,8 @@ const LEGACY_VIEW_MAP: Record<
   art: { page: 'art', artTab: 'photos' },
   magazines: { page: 'magazines' },
   poetry: { page: 'poetry' },
+  quran: { page: 'quran' },
+  mushaf: { page: 'quran' },
   tv: { page: 'tv' },
   nltv: { page: 'tv' },
   retro: { page: 'retro' },
@@ -374,6 +377,10 @@ export function parseNlLocation(
         return { page: 'poetry', poetryKind: 'poem', itemId: segs[1] };
       }
       return { page: 'poetry' };
+    }
+
+    if (root === 'quran') {
+      return { page: 'quran', itemId: segs[1] || undefined };
     }
 
     if (root === 'tv') {
@@ -605,6 +612,7 @@ export function parseNlLocation(
     ['art', { page: 'art', artTab: parseArtTab(params.get('tab')), isLegacyQuery: true }],
     ['magazines', { page: 'magazines', isLegacyQuery: true }],
     ['poetry', { page: 'poetry', isLegacyQuery: true }],
+    ['quran', { page: 'quran', isLegacyQuery: true }],
     ['tv', { page: 'tv', isLegacyQuery: true }],
     ['books', { page: 'liquidGlass', liquidGlassMode: 'books', isLegacyQuery: true }],
     ['audiobooks', { page: 'liquidGlass', liquidGlassMode: 'audiobooks', isLegacyQuery: true }],
@@ -757,6 +765,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     commercials: 'commercials',
     magazines: 'magazines',
     poetry: 'poetry',
+    quran: 'quran',
     tv: 'tv',
     games: 'games',
     music: 'music',

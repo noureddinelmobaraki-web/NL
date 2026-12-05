@@ -15,7 +15,8 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   albums: '#1de9b6',
   'og-albums': '#1de9b6',
   audiobooks: '#e040fb',
-  // Read & Art orbit (4 distinct jewel tones)
+  // Read & Art orbit (distinct jewel tones)
+  quran: '#d4af37',
   books: '#2979ff',
   poetry: '#ffd600',
   magazines: '#ff9100',

@@ -46,6 +46,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'commercials',
   'tv',
   'poetry',
+  'quran',
   'books',
   'audiobooks',
   'magazines',
@@ -209,6 +210,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'ديوان الشعر العربي والمعلقات — NL Poetry | Arabic Poetry Archive',
     'اقرأ واستكشف روائع الشعر العربي الفصيح، المعلقات، ودواوين أبرز الشعراء عبر العصور في NL Poetry. Classical Arabic poetry & poets archive.',
   ),
+  quran: routeEntry(
+    'quran',
+    'القرآن الكريم — المصحف الشريف الكامل مع التفاسير والتلاوة | NL Quran',
+    'المصحف الشريف الكامل 604 صفحة بالرسم العثماني والتجويد مع 5 تفاسير معتمدة وتلاوات بصوت القراء و90+ ترجمة ومتابعة الختمة.',
+  ),
   books: routeEntry(
     'books',
     'مكتبة الكتب الإلكترونية المجانية — NL Books | Free Digital Library',
@@ -313,6 +319,8 @@ export function resolveActiveSeoKey(params: {
       return 'tv';
     case 'poetry':
       return 'poetry';
+    case 'quran':
+      return 'quran';
     case 'magazines':
       return 'magazines';
     case 'art':

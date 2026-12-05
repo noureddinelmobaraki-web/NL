@@ -154,6 +154,11 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['poetry', 'poems', 'poets', 'الشعر', 'قصائد', 'شعر'],
   },
   {
+    canonicalId: 'quran',
+    page: 'quran',
+    aliases: ['quran', 'mushaf', 'tafsir', 'القرآن', 'القران', 'القرآن_الكريم', 'المصحف', 'تفسير'],
+  },
+  {
     canonicalId: 'retro',
     page: 'retro',
     aliases: ['retro', 'win98', '98', 'الريترو', 'ريترو'],

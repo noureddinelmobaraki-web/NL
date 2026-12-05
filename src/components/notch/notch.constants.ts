@@ -53,6 +53,7 @@ export type PageKey =
   | "books"
   | "magazines"
   | "poetry"
+  | "quran"
   | "audiobooks"
   | "albums"
   | "x"
@@ -91,6 +92,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   books: { icon: BookOpen, accent: "#34d399" },
   magazines: { icon: Newspaper, accent: "#38bdf8" },
   poetry: { icon: Feather, accent: "#fbbf24" },
+  quran: { icon: BookOpen, accent: "#d4af37" },
   audiobooks: { icon: Headphones, accent: "#c084fc" },
   albums: { icon: Disc, accent: "#fbbf24" },
   x: { icon: Sparkles, accent: "#60a5fa" },
@@ -144,6 +146,9 @@ export interface BuildNotchDestinationsArgs {
   isPoetryOpen?: boolean;
   openPoetry?: () => void;
   closePoetry?: () => void;
+  isQuranOpen?: boolean;
+  openQuran?: () => void;
+  closeQuran?: () => void;
   isTvOpen: boolean;
   openTv: () => void;
   closeTv: () => void;
@@ -241,6 +246,9 @@ export function buildNotchDestinations({
   isPoetryOpen = false,
   openPoetry = () => {},
   closePoetry = () => {},
+  isQuranOpen = false,
+  openQuran = () => {},
+  closeQuran = () => {},
   isTvOpen,
   openTv,
   closeTv,
@@ -460,6 +468,15 @@ export function buildNotchDestinations({
       onClick: goto(isPoetryOpen, openPoetry, closePoetry),
     },
     {
+      id: "quran",
+      label: "القرآن الكريم",
+      title: "القرآن الكريم · المصحف الشريف",
+      href: buildNlUrl({ page: "quran" }),
+      icon: React.createElement(BookOpen, { size: 16 }),
+      isActive: isQuranOpen,
+      onClick: goto(isQuranOpen, openQuran, closeQuran),
+    },
+    {
       id: "art",
       label: "Art",
       title: "Art & Museums Hub",
@@ -627,7 +644,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (33)' },
+  { id: 'all', label: 'All (34)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -660,6 +677,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   books:       { animatedIcon: 'book-open',           accent: '#30d158', g1: '#10b981', g2: '#34d399', cat: 'listen' },
   magazines:   { animatedIcon: 'newspaper',           accent: '#38bdf8', g1: '#0284c7', g2: '#818cf8', cat: 'listen' },
   poetry:      { animatedIcon: 'feather',             accent: '#ffd60a', g1: '#d97706', g2: '#fde047', cat: 'listen' },
+  quran:       { animatedIcon: 'book-open',           accent: '#d4af37', g1: '#0f4733', g2: '#d4af37', cat: 'listen' },
   art:         { animatedIcon: 'palette',             accent: '#64d2ff', g1: '#38bdf8', g2: '#f472b6', cat: 'listen' },
   audiobooks:  { animatedIcon: 'headphones',          accent: '#bf5af2', g1: '#9333ea', g2: '#f472b6', cat: 'listen' },
   albums:      { animatedIcon: 'disc-3',              accent: '#ff9f0a', g1: '#ea580c', g2: '#fbbf24', cat: 'listen' },

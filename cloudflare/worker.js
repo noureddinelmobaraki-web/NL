@@ -27158,6 +27158,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "design",
   "search",
   "poetry",
+  "quran",
   "cinema",
   "books",
   "call",

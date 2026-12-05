@@ -6,7 +6,8 @@ export type AudioSource =
   | 'liquidGlass' // خلفية صفحة الزجاج السائل المستقلة (LiquidGlassPortalPage)
   | 'poem'      // قصيدة صفحة البورتريه (metxtbg)
   | 'preview'   // معاينة أغنية داخل النوافذ (useSongPreview)
-  | 'preview_clip'; // معاينة مقطع لضبط أغنية الثيم (ThemeSongClipSelector)
+  | 'preview_clip' // معاينة مقطع لضبط أغنية الثيم (ThemeSongClipSelector)
+  | 'quran';    // تلاوة القرآن الكريم (النسخة المخصصة)
 
 export interface ExternalSource {
   pause: () => void;       // كيف يوقف هذا المصدر نفسه (مثلاً audioEngine.pause)
@@ -86,7 +87,7 @@ export const NP_LABELS: Record<string, string> = {
   lens: 'Lens Gallery', mebit: 'ME', games: 'Games', movies: 'Cinema',
   series: 'Series', tv: 'TV', retro: 'Retro', video: 'Video',
   intro: 'Intro', preview: 'Preview', preview_clip: 'Preview', xp: 'Windows XP',
-  liquidGlass: 'Liquid Glass',
+  liquidGlass: 'Liquid Glass', quran: 'القرآن الكريم',
 };
 
 const SOURCE_PRIORITIES: Record<AudioSource, number> = {
@@ -106,6 +107,7 @@ const SOURCE_PRIORITIES: Record<AudioSource, number> = {
   'portrait': 6,
   'liquidGlass': 6,
   'poem': 7,
+  'quran': 10,
   'video': 5,
   'bg': 1,
 };

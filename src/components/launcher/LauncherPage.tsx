@@ -132,6 +132,9 @@ export default function LauncherPage() {
         case 'openPoetry':
           app.openPoetry();
           break;
+        case 'openQuran':
+          app.openQuran();
+          break;
         case 'openMagazines':
           app.openMagazines();
           break;

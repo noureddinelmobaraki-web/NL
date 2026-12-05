@@ -10,6 +10,7 @@ export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   'og-albums': 'liquidAlbums',
   audiobooks: 'liquidAudiobooks',
   books: 'liquidBooks',
+  quran: 'quran',
   poetry: 'poetry',
   magazines: 'magazines',
   'photos-museums': 'artPhotos',
