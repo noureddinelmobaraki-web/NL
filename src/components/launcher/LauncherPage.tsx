@@ -10,6 +10,8 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
+import { isAdmin } from '../../config/admin';
+import { useSiteControlRuntime } from '../../features/adminCommandCenter/hooks/useSiteControlRuntime';
 import { introAudioController } from '../../audio/introAudioController';
 import { triggerLuminousFlash } from '../../transitions/luminousFlash';
 import { supportsRefraction, useGlassTier } from './glass/useGlassTier';
@@ -35,8 +37,10 @@ function readViewport() {
 }
 
 export default function LauncherPage() {
-  const { isProfileOpen, isAuthModalOpen } = useAuth();
+  const { isProfileOpen, isAuthModalOpen, user } = useAuth();
   const app = useAppContext();
+  const { hiddenSolarOrbs } = useSiteControlRuntime();
+  const isAdminUser = isAdmin(user?.email);
   const modalOpen = isProfileOpen || isAuthModalOpen;
   const [tethersRequested, setTethersRequested] = useState(modalOpen);
   const [viewport, setViewport] = useState(readViewport);
@@ -231,6 +235,8 @@ export default function LauncherPage() {
             viewportW={viewport.w}
             viewportH={viewport.h}
             paused={false}
+            hiddenSolarOrbs={hiddenSolarOrbs}
+            isAdminUser={isAdminUser}
             onLaunch={handleLaunch}
           />
         ) : (
@@ -238,6 +244,8 @@ export default function LauncherPage() {
             viewportW={viewport.w}
             viewportH={viewport.h}
             paused={false}
+            hiddenSolarOrbs={hiddenSolarOrbs}
+            isAdminUser={isAdminUser}
             onLaunch={handleLaunch}
           />
         )}

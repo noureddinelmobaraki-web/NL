@@ -5,10 +5,10 @@
  * ProfileUniversalShowcase
  * Slim orchestrator composing memoized filtering hooks, PinnedTopFourGrid,
  * TasteStatsCard, bespoke per-section physical ArtifactCards, PoetryManuscriptCards,
- * Letterboxd Diary/Lists/Reviews, and lazy-loaded ArtifactInspectorModal.
+ * and Letterboxd Diary/Lists/Reviews with direct deep-link navigation on every click.
  */
 
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Calendar,
@@ -53,8 +53,6 @@ import { PinnedTopFourGrid } from './showcase/PinnedTopFourGrid';
 import { TasteStatsCard } from './showcase/TasteStatsCard';
 import { ArtifactCard } from './artifacts/ArtifactCard';
 import { PoetryManuscriptCard } from './artifacts/PoetryManuscriptCard';
-
-const ArtifactInspectorModal = lazy(() => import('./artifacts/ArtifactInspectorModal'));
 
 export interface ProfileUniversalShowcaseProps {
   userId: string;
@@ -165,7 +163,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
   const [showAllOwner, setShowAllOwner] = useState(false);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
-  const [inspectedItem, setInspectedItem] = useState<ShowcaseCardModel | null>(null);
 
   useEffect(() => {
     if (initialListSlug) {
@@ -529,7 +526,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
 
   const handleOpenDeepLink = useCallback(
     (item: ShowcaseCardModel) => {
-      setInspectedItem(null);
       onCloseParent?.();
       openProfileItem({
         category: item.category,
@@ -628,7 +624,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               isOwner={isOwner}
               canModerate={canModerate}
               editingPinned={editingPinned}
-              onInspect={setInspectedItem}
+              onInspect={handleOpenDeepLink}
               onToggleFeature={handleToggleFeatureCard}
               onTogglePin={handleTogglePinCard}
               onRemove={handleRemoveCard}
@@ -648,7 +644,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
             isOwner={isOwner}
             canModerate={canModerate}
             editingPinned={editingPinned}
-            onInspect={setInspectedItem}
+            onInspect={handleOpenDeepLink}
             onToggleFeature={handleToggleFeatureCard}
             onTogglePin={handleTogglePinCard}
             onRemove={handleRemoveCard}
@@ -702,7 +698,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               hasLibraryItems={filteredCards.length > 0}
               editingPinned={editingPinned}
               onToggleEditPinned={() => setEditingPinned((v) => !v)}
-              onInspect={setInspectedItem}
+              onInspect={handleOpenDeepLink}
               onUnpin={handleUnpinEntry}
             />
           )}
@@ -991,17 +987,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
           {renderCardCollection(visibleCards, activeTab, false)}
         </section>
       )}
-
-      {/* Lazy-Loaded Close-Up Artifact Lightbox */}
-      <Suspense fallback={null}>
-        {inspectedItem && (
-          <ArtifactInspectorModal
-            item={inspectedItem}
-            onClose={() => setInspectedItem(null)}
-            onOpenDeepLink={handleOpenDeepLink}
-          />
-        )}
-      </Suspense>
     </div>
   );
 };

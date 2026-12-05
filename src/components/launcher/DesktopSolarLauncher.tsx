@@ -31,6 +31,7 @@ import {
   type WedgeArcSpan,
 } from './solarCanvasDraw';
 import { warmLauncherAction } from './launcher.prefetch';
+import { resolveSolarOrbsVisibility } from '../../features/adminCommandCenter/hooks/useSiteControlRuntime';
 
 const TAU = Math.PI * 2;
 const DEG2RAD = Math.PI / 180;
@@ -40,6 +41,8 @@ export interface DesktopSolarLauncherProps {
   viewportW: number;
   viewportH: number;
   paused: boolean;
+  hiddenSolarOrbs?: string[];
+  isAdminUser?: boolean;
   onLaunch: (
     action: SolarDestinationAction,
     animId: CapsuleId,
@@ -49,10 +52,14 @@ export interface DesktopSolarLauncherProps {
   ) => void;
 }
 
+const EMPTY_HIDDEN_ORBS: string[] = [];
+
 export function DesktopSolarLauncher({
   viewportW,
   viewportH,
   paused,
+  hiddenSolarOrbs = EMPTY_HIDDEN_ORBS,
+  isAdminUser = false,
   onLaunch,
 }: DesktopSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -102,13 +109,20 @@ export function DesktopSolarLauncher({
   const discRef = useRef(disc);
   discRef.current = disc;
 
+  const activeOrbs = useMemo(
+    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, isAdminUser),
+    [hiddenSolarOrbs, isAdminUser],
+  );
+  const activeOrbsRef = useRef(activeOrbs);
+  activeOrbsRef.current = activeOrbs;
+
   const wedgeSubItemsMap = useMemo(() => {
     const map = new Map<CapsuleId, SolarOrbSpec[]>();
     for (const w of SOLAR_WEDGES) {
-      map.set(w.id, SOLAR_ORBS.filter((orb) => orb.tethers.includes(w.id)));
+      map.set(w.id, activeOrbs.filter((orb) => orb.tethers.includes(w.id)));
     }
     return map;
-  }, []);
+  }, [activeOrbs]);
 
   const wedgeItemCounts = useMemo(
     () => SOLAR_WEDGES.map((w) => wedgeSubItemsMap.get(w.id)?.length ?? 1),
@@ -122,14 +136,14 @@ export function DesktopSolarLauncher({
   );
 
   const hoveredOrbSpec = useMemo(
-    () => (hoveredOrbId ? SOLAR_ORBS.find((o) => o.id === hoveredOrbId) ?? null : null),
-    [hoveredOrbId],
+    () => (hoveredOrbId ? activeOrbs.find((o) => o.id === hoveredOrbId) ?? null : null),
+    [activeOrbs, hoveredOrbId],
   );
   const showOrbitPortal = Boolean(!verseHovered && !activeWedgeId && hoveredOrbSpec);
   const portalItems = useMemo(() => {
     if (!hoveredOrbSpec) return [];
-    return SOLAR_ORBS.filter((o) => o.orbitRing === hoveredOrbSpec.orbitRing);
-  }, [hoveredOrbSpec]);
+    return activeOrbs.filter((o) => o.orbitRing === hoveredOrbSpec.orbitRing);
+  }, [activeOrbs, hoveredOrbSpec]);
 
   useEffect(() => { hoveredWedgeRef.current = hoveredWedgeId; }, [hoveredWedgeId]);
   useEffect(() => { lockedWedgeRef.current = lockedWedgeId; }, [lockedWedgeId]);
@@ -244,8 +258,18 @@ export function DesktopSolarLauncher({
       }
 
       // 2) Integrated smooth-braking orbital angles (ZERO teleportation!)
-      const hovOrbIdx = curHovOrb ? SOLAR_ORBS.findIndex((o) => o.id === curHovOrb) : -1;
-      const hovOrbRing = hovOrbIdx >= 0 ? SOLAR_ORBS[hovOrbIdx].orbitRing : -1;
+      const curOrbs = activeOrbsRef.current;
+      if (orbPositionsRef.current.length !== curOrbs.length) {
+        orbPositionsRef.current = curOrbs.map(() => ({ x: 0, y: 0 }));
+      }
+      if (orbGrayBlendRef.current.length !== curOrbs.length) {
+        orbGrayBlendRef.current = new Float32Array(curOrbs.length);
+        orbTintBlendRef.current = new Float32Array(curOrbs.length);
+        orbHoverBlendRef.current = new Float32Array(curOrbs.length);
+      }
+
+      const hovOrbIdx = curHovOrb ? curOrbs.findIndex((o) => o.id === curHovOrb) : -1;
+      const hovOrbRing = hovOrbIdx >= 0 ? curOrbs[hovOrbIdx].orbitRing : -1;
       const ringAngles = ringAnglesRef.current;
       const ringSpeeds = ringCurSpeedsRef.current;
       for (let r = 0; r < 4; r++) {
@@ -258,8 +282,8 @@ export function DesktopSolarLauncher({
         ringAngles[r] = (ringAngles[r] + ringSpeeds[r] * dt) % TAU;
       }
 
-      for (let i = 0; i < SOLAR_ORBS.length; i++) {
-        const orb = SOLAR_ORBS[i];
+      for (let i = 0; i < curOrbs.length; i++) {
+        const orb = curOrbs[i];
         const ang = orb.baseAngleDeg * DEG2RAD + ringAngles[orb.orbitRing];
         const pos = projectSafeOrbit(orb.orbitRing, ang, viewportW, viewportH, curDisc);
         orbPositionsRef.current[i] = pos;
@@ -346,7 +370,7 @@ export function DesktopSolarLauncher({
       // Full 360° Dedicated Orbit Portal
       const isPortalNow = !curVerseHov && actIdx < 0 && hovOrbIdx >= 0;
       if (isPortalNow) {
-        const ringOrbs = SOLAR_ORBS.filter((o) => o.orbitRing === SOLAR_ORBS[hovOrbIdx].orbitRing);
+        const ringOrbs = curOrbs.filter((o) => o.orbitRing === curOrbs[hovOrbIdx].orbitRing);
         const nP = ringOrbs.length;
         const pSpan = TAU / Math.max(1, nP);
         const pBase = -Math.PI * 0.5;
@@ -371,8 +395,8 @@ export function DesktopSolarLauncher({
       whiteOrb?.stampDiscHalo(ctx, curDisc.cx, curDisc.cy, curDisc.rOut, 0.28);
       drawOrbitGuides(ctx, viewportW, viewportH, curDisc);
 
-      for (let i = 0; i < SOLAR_ORBS.length; i++) {
-        const orb = SOLAR_ORBS[i];
+      for (let i = 0; i < curOrbs.length; i++) {
+        const orb = curOrbs[i];
         const orbPos = orbPositionsRef.current[i];
         const isOrbHovered = !curVerseHov && curHovOrb === orb.id;
         const isSliceExact = !curVerseHov && Boolean(curHovSliceOrb && orb.id === curHovSliceOrb);
@@ -416,8 +440,8 @@ export function DesktopSolarLauncher({
       const hovArr = orbHoverBlendRef.current;
       const baseScale = Math.max(0.58, Math.min(0.76, viewportW / 2150));
 
-      for (let i = 0; i < SOLAR_ORBS.length; i++) {
-        const orb = SOLAR_ORBS[i];
+      for (let i = 0; i < curOrbs.length; i++) {
+        const orb = curOrbs[i];
         const pos = orbPositionsRef.current[i];
         const isOrbHov = !curVerseHov && curHovOrb === orb.id;
         const isExactSliceMatch = !curVerseHov && Boolean(curHovSliceOrb && orb.id === curHovSliceOrb);
@@ -508,7 +532,7 @@ export function DesktopSolarLauncher({
 
   const handleOrbClick = useCallback(
     (orb: SolarOrbSpec, fallbackX?: number, fallbackY?: number) => {
-      const idx = SOLAR_ORBS.findIndex((o) => o.id === orb.id);
+      const idx = activeOrbsRef.current.findIndex((o) => o.id === orb.id);
       const pos = idx >= 0 ? orbPositionsRef.current[idx] : undefined;
       onLaunch(orb.action, orb.animId, orb.warpStyle, fallbackX ?? pos?.x ?? disc.cx, fallbackY ?? pos?.y ?? disc.cy);
     },
@@ -800,9 +824,9 @@ export function DesktopSolarLauncher({
         onHoverChange={setVerseHovered}
       />
 
-      {/* 26 Deduplicated Orbital Celestial Satellites */}
+      {/* Active Deduplicated Orbital Celestial Satellites */}
       <div className="nl-solar-orbs-layer" aria-label="Launcher Destinations">
-        {SOLAR_ORBS.map((orb, idx) => {
+        {activeOrbs.map((orb, idx) => {
           const isHovered = !verseHovered && hoveredOrbId === orb.id;
           const isSliceMatch = !verseHovered && hoveredSliceOrbId === orb.id;
           const isLinkedLit =
@@ -823,6 +847,7 @@ export function DesktopSolarLauncher({
               draggable={false}
               onDragStart={(ev) => ev.preventDefault()}
               data-orb-id={orb.id}
+              data-admin-hidden={orb.isAdminHidden ? 'true' : undefined}
               className={`lum-orb-hit nl-solar-orb-btn${isLinkedLit || isSliceMatch ? ' is-linked-lit' : ''}${
                 isHovered ? ' is-orb-hovered' : ''
               }${isDimmed ? ' is-dimmed' : ''}`}
@@ -853,6 +878,14 @@ export function DesktopSolarLauncher({
                   hovered={isHovered || isLinkedLit || isSliceMatch}
                 />
                 <span className="nl-solar-orb-label">{orb.label}</span>
+                {orb.isAdminHidden ? (
+                  <span
+                    className="mt-0.5 inline-block rounded-full bg-amber-500/25 border border-amber-300/45 px-1.5 py-0 text-[9px] font-bold text-amber-100 leading-tight"
+                    dir="rtl"
+                  >
+                    مخفي
+                  </span>
+                ) : null}
               </span>
             </a>
           );

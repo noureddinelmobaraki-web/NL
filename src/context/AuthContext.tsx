@@ -14,8 +14,14 @@ import type { Session, User, SupabaseClient } from '@supabase/supabase-js'
 import AuthLauncher from '../features/account/AuthLauncher'
 import { startKeepAlive, stopKeepAlive } from '../config/supabaseKeepAlive'
 import { supabase } from '../config/supabase'
+import { isAdmin } from '../config/admin'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { buildNlUrl, parseNlLocation } from '../utils/nlRouter'
+import { BannedAccountScreen } from '../features/adminCommandCenter/components/SiteEnforcerScreens'
+import type {
+  AccountEnforcementState,
+  UserRestrictedFeatures,
+} from '../features/adminCommandCenter/types/adminCommandCenter.types'
 
 // النافذتان تُحمّلان كسولًا — خارج الحزمة الأولية
 const AuthModal = lazy(() => import('../features/account/AuthModal'))
@@ -58,6 +64,8 @@ export interface AuthContextType {
   isProfileOpen: boolean
   openProfile: () => void
   closeProfile: () => void
+  // حالة الحظر والتقييد الإداري للحساب
+  accountEnforcement: AccountEnforcementState
   // دوال المصادقة
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
   signUpWithPassword: (email: string, password: string) => Promise<AuthResult>
@@ -81,6 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(isConfigured)
   const [isAuthModalOpen, setAuthModalOpen] = useState(false)
   const [isProfileOpen, setProfileOpen] = useState(false)
+  const [accountEnforcement, setAccountEnforcement] = useState<AccountEnforcementState>({
+    checked: false,
+    isBanned: false,
+    banReason: null,
+    bannedUntil: null,
+    restrictedFeatures: {},
+  })
 
   // Track direct boot on `/NL/profile` and previous URL to restore cleanly on close
   const bootedOnProfileRef = useRef<boolean>(
@@ -179,8 +194,105 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // إغلاق الملف الشخصي تلقائيًا عند الخروج (user أصبح null)
   useEffect(() => {
-    if (!user) setProfileOpen(false)
+    if (!user) {
+      setProfileOpen(false)
+      setAccountEnforcement({
+        checked: true,
+        isBanned: false,
+        banReason: null,
+        bannedUntil: null,
+        restrictedFeatures: {},
+      })
+    }
   }, [user])
+
+  // فحص حالة الحظر والقيود من جدول profiles للمستخدم الحالي (مع تجاوز تلقائي للمسؤول)
+  useEffect(() => {
+    if (!isConfigured || !user) return
+    if (isAdmin(user.email)) {
+      setAccountEnforcement({
+        checked: true,
+        isBanned: false,
+        banReason: null,
+        bannedUntil: null,
+        restrictedFeatures: {},
+      })
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const client = await getClient()
+        if (!client || typeof client.from !== 'function') {
+          if (!cancelled) {
+            setAccountEnforcement({
+              checked: true,
+              isBanned: false,
+              banReason: null,
+              bannedUntil: null,
+              restrictedFeatures: {},
+            })
+          }
+          return
+        }
+        const { data, error } = await client
+          .from('profiles')
+          .select('is_banned, ban_reason, banned_until, restricted_features')
+          .eq('id', user.id)
+          .maybeSingle()
+
+        if (cancelled) return
+        if (error || !data) {
+          setAccountEnforcement({
+            checked: true,
+            isBanned: false,
+            banReason: null,
+            bannedUntil: null,
+            restrictedFeatures: {},
+          })
+          return
+        }
+
+        const rawRow = data as {
+          is_banned?: boolean | null
+          ban_reason?: string | null
+          banned_until?: string | null
+          restricted_features?: UserRestrictedFeatures | null
+        }
+        const untilIso = rawRow.banned_until ?? null
+        const untilExpired =
+          Boolean(untilIso) &&
+          Number.isFinite(Date.parse(untilIso as string)) &&
+          Date.parse(untilIso as string) <= Date.now()
+        const effectiveBan = Boolean(rawRow.is_banned) && !untilExpired
+
+        setAccountEnforcement({
+          checked: true,
+          isBanned: effectiveBan,
+          banReason: effectiveBan ? rawRow.ban_reason ?? null : null,
+          bannedUntil: effectiveBan ? untilIso : null,
+          restrictedFeatures:
+            rawRow.restricted_features && typeof rawRow.restricted_features === 'object'
+              ? rawRow.restricted_features
+              : {},
+        })
+      } catch {
+        if (!cancelled) {
+          setAccountEnforcement({
+            checked: true,
+            isBanned: false,
+            banReason: null,
+            bannedUntil: null,
+            restrictedFeatures: {},
+          })
+        }
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [getClient, user])
 
   // [P-Playlists] تفعيل مزامنة قوائم تشغيل الموسيقى حسب دورة حياة المستخدم
   useEffect(() => {
@@ -381,6 +493,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isProfileOpen,
       openProfile,
       closeProfile,
+      accountEnforcement,
       signInWithPassword,
       signUpWithPassword,
       sendEmailOtp,
@@ -399,6 +512,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isProfileOpen,
       openProfile,
       closeProfile,
+      accountEnforcement,
       signInWithPassword,
       signUpWithPassword,
       sendEmailOtp,
@@ -409,28 +523,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   )
 
+  const shouldShowBannedScreen = Boolean(
+    user && !isAdmin(user.email) && accountEnforcement.isBanned,
+  )
+
   return (
     <AuthContext.Provider value={value}>
-      {children}
-      {isConfigured && (
+      {shouldShowBannedScreen ? (
+        <BannedAccountScreen
+          banReason={accountEnforcement.banReason}
+          bannedUntil={accountEnforcement.bannedUntil}
+          onSignOut={() => void signOut()}
+        />
+      ) : (
         <>
-          <AuthLauncher />
+          {children}
+          {isConfigured && (
+            <>
+              <AuthLauncher />
+            </>
+          )}
+          {isConfigured && (
+            <Suspense fallback={null}>
+              <SongFavoritesSync />
+            </Suspense>
+          )}
+          {isConfigured && isAuthModalOpen && (
+            <Suspense fallback={null}>
+              <AuthModal />
+            </Suspense>
+          )}
+          {isConfigured && isProfileOpen && (
+            <Suspense fallback={null}>
+              <ProfilePage />
+            </Suspense>
+          )}
         </>
-      )}
-      {isConfigured && (
-        <Suspense fallback={null}>
-          <SongFavoritesSync />
-        </Suspense>
-      )}
-      {isConfigured && isAuthModalOpen && (
-        <Suspense fallback={null}>
-          <AuthModal />
-        </Suspense>
-      )}
-      {isConfigured && isProfileOpen && (
-        <Suspense fallback={null}>
-          <ProfilePage />
-        </Suspense>
       )}
     </AuthContext.Provider>
   )

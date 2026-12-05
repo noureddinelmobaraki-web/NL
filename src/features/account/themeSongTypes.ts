@@ -20,13 +20,26 @@ export interface ThemeSongMeta {
 
 const VALID_SOURCES = new Set<ThemeSongSource>(['nl-music', 'my-songs', 'og-albums', 'sharat']);
 
+export function normalizeThemeSongAssetUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return typeof window !== 'undefined' && window.location?.origin
+      ? `${window.location.origin}${trimmed}`
+      : trimmed;
+  }
+  return undefined;
+}
+
 export function normalizeThemeSongMeta(raw: unknown): ThemeSongMeta | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
-  const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+  const url = normalizeThemeSongAssetUrl(obj.url);
   const title = typeof obj.title === 'string' ? obj.title.trim() : '';
   const id = typeof obj.id === 'string' ? obj.id.trim() : '';
-  if (!url || !/^https?:\/\//i.test(url) || !title || !id) return null;
+  if (!url || !title || !id) return null;
 
   const rawSource = typeof obj.source === 'string' ? obj.source.trim() : '';
   const source: ThemeSongSource = VALID_SOURCES.has(rawSource as ThemeSongSource)
@@ -34,10 +47,7 @@ export function normalizeThemeSongMeta(raw: unknown): ThemeSongMeta | null {
     : 'nl-music';
 
   const artist = typeof obj.artist === 'string' && obj.artist.trim() ? obj.artist.trim() : undefined;
-  const coverUrl =
-    typeof obj.coverUrl === 'string' && /^https?:\/\//i.test(obj.coverUrl.trim())
-      ? obj.coverUrl.trim()
-      : undefined;
+  const coverUrl = normalizeThemeSongAssetUrl(obj.coverUrl);
 
   return { source, id, title, artist, url, coverUrl };
 }

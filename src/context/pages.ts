@@ -186,6 +186,13 @@ export const AiStyleLabPage = lazyWithRetry(
     })),
   'AiStyleLabPage',
 );
+export const AdminCommandCenterPage = lazyWithRetry(
+  () =>
+    import('../features/adminCommandCenter/AdminCommandCenterPage').then((m) => ({
+      default: m.AdminCommandCenterPage || m.default,
+    })),
+  'AdminCommandCenterPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -435,5 +442,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: AiStyleLabPage,
+  },
+  admin: {
+    id: 'admin',
+    key: 'admin-command-center-screen',
+    sectionName: 'admin',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AdminCommandCenterPage,
   },
 };

@@ -21,6 +21,19 @@ import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
 import { useCloudProgressHydrator } from './features/account/useCloudProgress';
 import { LuminousFlashOverlay } from './transitions/luminousFlash';
 import { CallEngineHost } from './features/call/CallEngineHost';
+import { isAdmin } from './config/admin';
+import { useAuthOptional } from './context/AuthContext';
+import { GlobalBroadcastBanner } from './features/adminCommandCenter/components/GlobalBroadcastBanner';
+import {
+  MaintenanceScreen,
+  RestrictedStudioScreen,
+} from './features/adminCommandCenter/components/SiteEnforcerScreens';
+import { useSiteControlRuntime } from './features/adminCommandCenter/hooks/useSiteControlRuntime';
+import {
+  AI_STUDIO_CATALOG_META,
+  MAINTENANCE_SECTION_OPTIONS,
+} from './features/adminCommandCenter/types/adminCommandCenter.types';
+import type { StudioConfigId } from './features/studioAdmin/studioAdminTypes';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -33,6 +46,14 @@ const LazyAdminArchiveWindowHost = lazy(() =>
     default: m.AdminArchiveWindowHost,
   })),
 );
+
+const AI_STUDIO_PAGE_IDS: ReadonlySet<string> = new Set([
+  'aiImages',
+  'aiVideo',
+  'voiceCloning',
+  'aiMusic',
+  'aiStyleLab',
+]);
 
 function AppStageRouter() {
   const {
@@ -103,12 +124,26 @@ function AppStageRouter() {
     closeAiMusic,
     isAiStyleLabOpen,
     closeAiStyleLab,
+    isAdminPageOpen,
+    closeAdminCommandCenter,
+    navigateTo,
     endTransition,
     openMusic,
   } = useAppContext();
+  const auth = useAuthOptional();
+  const adminUser = isAdmin(auth?.user?.email);
+  const siteControl = useSiteControlRuntime();
+
   usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
   useCloudProgressHydrator();
+
+  // Strict Stealth Zero-Leakage: silently redirect any non-admin visiting /admin back to /
+  useEffect(() => {
+    if (isAdminPageOpen && !auth?.loading && !adminUser) {
+      closeAdminCommandCenter();
+    }
+  }, [isAdminPageOpen, auth?.loading, adminUser, closeAdminCommandCenter]);
 
   useEffect(() => {
     applyThemeUtil(theme);
@@ -179,9 +214,11 @@ function AppStageRouter() {
                                                     ? 'voiceCloning'
                                                     : isAiMusicOpen
                                                       ? 'aiMusic'
-                                                      : isAiStyleLabOpen
-                                                        ? 'aiStyleLab'
-                                                        : null;
+                                                        : isAiStyleLabOpen
+                                                          ? 'aiStyleLab'
+                                                          : isAdminPageOpen && adminUser
+                                                            ? 'admin'
+                                                            : null;
 
   const isAnyPageActive = activeOverlayId !== null;
   useRouteSeo(activeOverlayId, isSeriesOpen, liquidGlassMode);
@@ -266,14 +303,52 @@ function AppStageRouter() {
                                                     ? { onClose: closeAiMusic }
                                                     : activeOverlayId === 'aiStyleLab'
                                                       ? { onClose: closeAiStyleLab }
-                                                      : {};
+                                                      : activeOverlayId === 'admin'
+                                                        ? { onClose: closeAdminCommandCenter }
+                                                        : {};
+
+  // Site-wide Maintenance & AI Studio Enforcers (Admin bypasses automatically)
+  const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;
+  const isSectionUnderMaintenance =
+    !adminUser &&
+    Boolean(activeOverlayId && siteControl.maintenanceSections.includes(activeOverlayId));
+  const sectionMaintenanceLabel = isSectionUnderMaintenance
+    ? MAINTENANCE_SECTION_OPTIONS.find((s) => s.id === activeOverlayId)?.labelAr ??
+      activeOverlayId ??
+      undefined
+    : undefined;
+
+  const isStudioGloballyDisabled =
+    !adminUser &&
+    Boolean(
+      activeOverlayId &&
+        AI_STUDIO_PAGE_IDS.has(activeOverlayId) &&
+        siteControl.disabledStudios.includes(activeOverlayId as StudioConfigId),
+    );
+  const isUserRestrictedAiStudio =
+    !adminUser &&
+    Boolean(
+      activeOverlayId &&
+        AI_STUDIO_PAGE_IDS.has(activeOverlayId) &&
+        auth?.accountEnforcement?.restrictedFeatures?.aiStudios,
+    );
+  const isUserRestrictedChat =
+    !adminUser &&
+    activeOverlayId === 'chat' &&
+    Boolean(auth?.accountEnforcement?.restrictedFeatures?.chat);
+
+  const restrictedStudioMeta =
+    activeOverlayId && AI_STUDIO_PAGE_IDS.has(activeOverlayId)
+      ? AI_STUDIO_CATALOG_META.find((s) => s.id === activeOverlayId)
+      : null;
 
   return (
     <>
       <Suspense fallback={null}>
         <LazyAdminArchiveWindowHost />
       </Suspense>
-      {loaded && (
+      {loaded && !isAdminPageOpen && !showGlobalMaintenance && <GlobalBroadcastBanner />}
+      {loaded && !showGlobalMaintenance && (
         <>
           <NotchIsland />
           <NowPlayingBridge />
@@ -285,7 +360,33 @@ function AppStageRouter() {
       )}
       <CallEngineHost />
       <LuminousFlashOverlay />
-      {activeDescriptor && ActiveOverlayComponent ? (
+      {showGlobalMaintenance ? (
+        <MaintenanceScreen messageAr={siteControl.maintenanceMessageAr} />
+      ) : isSectionUnderMaintenance ? (
+        <MaintenanceScreen
+          messageAr={siteControl.maintenanceMessageAr}
+          sectionLabelAr={sectionMaintenanceLabel}
+          onGoHome={() => navigateTo('home')}
+        />
+      ) : isStudioGloballyDisabled || isUserRestrictedAiStudio || isUserRestrictedChat ? (
+        <RestrictedStudioScreen
+          titleAr={
+            isUserRestrictedChat
+              ? 'استوديو المحادثة الذكية مقيّد لحسابك'
+              : isUserRestrictedAiStudio
+                ? 'صلاحية استوديوهات الذكاء الاصطناعي مقيّدة لحسابك'
+                : `${restrictedStudioMeta?.titleAr ?? 'هذا الاستوديو'} متوقف مؤقتاً`
+          }
+          reasonAr={
+            isUserRestrictedChat
+              ? 'تم تقييد استخدام استوديو المحادثة على حسابك من قِبل الإدارة.'
+              : isUserRestrictedAiStudio
+                ? 'تم تقييد إمكانية استخدام استوديوهات التوليد بالذكاء الاصطناعي على حسابك من قِبل الإدارة.'
+                : 'تم إيقاف هذا الاستوديو مؤقتاً للصيانة أو التحديث من مركز القيادة الإداري، نعود قريباً.'
+          }
+          onGoHome={() => navigateTo('home')}
+        />
+      ) : activeDescriptor && ActiveOverlayComponent ? (
         <div
           key={activeDescriptor.key}
           data-mode={theme}

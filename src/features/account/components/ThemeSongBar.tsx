@@ -6,11 +6,16 @@ import { audioManager } from '../../../audio/audioManager';
 import { nowPlayingBus, type NowPlayingControls } from '../../../audio/nowPlayingBus';
 import {
   attachUniversalAudioSource,
+  normalizeThemeSongAssetUrl,
   normalizeThemeSongMeta,
   type ThemeSongMeta,
 } from '../themeSongTypes';
 
 const FULL_VOL = 0.85;
+
+function stripTrackIdPrefix(id: string): string {
+  return id.trim().toLowerCase().replace(/^(mysong-|nl-|song-|track-|album-)/i, '');
+}
 
 export function ThemeSongBar({
   songId,
@@ -32,26 +37,56 @@ export function ThemeSongBar({
     [themeSongMeta],
   );
 
-  // Hydrate NL Music tracks on-demand if a legacy songId is referenced before visiting Music page
-  useEffect(() => {
-    if (!normalizedMeta && songId && useMusicStore.getState().tracks.length === 0) {
-      void useMusicStore.getState().hydrateTracks();
-    }
-  }, [normalizedMeta, songId]);
+  const rawMetaObj = useMemo(() => {
+    if (!themeSongMeta || typeof themeSongMeta !== 'object') return null;
+    return themeSongMeta as Record<string, unknown>;
+  }, [themeSongMeta]);
 
-  const legacyTrack =
-    useMusicStore(
-      useCallback(
-        (s) =>
-          !normalizedMeta && songId
-            ? s.tracks.find((t) => t.id === songId) ?? null
-            : null,
-        [normalizedMeta, songId],
-      ),
-    ) ??
-    (!normalizedMeta && songId
-      ? useMusicStore.getState().tracks.find((t) => t.id === songId) ?? null
-      : null);
+  const rawMetaId = typeof rawMetaObj?.id === 'string' ? rawMetaObj.id.trim() : '';
+  const rawMetaTitle = typeof rawMetaObj?.title === 'string' ? rawMetaObj.title.trim() : '';
+
+  const tracks = useMusicStore((s) => s.tracks);
+
+  // Always hydrate NL Music tracks whenever songId is set and store is not yet hydrated
+  useEffect(() => {
+    if ((songId || rawMetaId || rawMetaTitle) && tracks.length === 0) {
+      const store = useMusicStore.getState();
+      if (store.tracks.length === 0 && typeof store.hydrateTracks === 'function') {
+        void store.hydrateTracks();
+      }
+    }
+  }, [songId, rawMetaId, rawMetaTitle, tracks.length]);
+
+  const fallbackTrack = useMemo(() => {
+    if (normalizedMeta?.url) return null;
+    if (!tracks.length) return null;
+
+    const lookupIds = [songId, rawMetaId]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim());
+
+    for (const id of lookupIds) {
+      const exact = tracks.find((t) => t.id === id);
+      if (exact) return exact;
+    }
+
+    for (const id of lookupIds) {
+      const stripped = stripTrackIdPrefix(id);
+      if (!stripped) continue;
+      const prefixMatch = tracks.find(
+        (t) => t.id.toLowerCase() === stripped || stripTrackIdPrefix(t.id) === stripped,
+      );
+      if (prefixMatch) return prefixMatch;
+    }
+
+    const titleCandidate = (normalizedMeta?.title || rawMetaTitle).trim().toLowerCase();
+    if (titleCandidate) {
+      const byTitle = tracks.find((t) => t.title.trim().toLowerCase() === titleCandidate);
+      if (byTitle) return byTitle;
+    }
+
+    return null;
+  }, [normalizedMeta, rawMetaId, rawMetaTitle, songId, tracks]);
 
   const resolvedTrack = useMemo(() => {
     if (normalizedMeta) {
@@ -64,21 +99,26 @@ export function ThemeSongBar({
         src: normalizedMeta.url,
       };
     }
-    if (legacyTrack) {
+    if (fallbackTrack) {
+      const resolvedSrc = normalizeThemeSongAssetUrl(fallbackTrack.src) ?? fallbackTrack.src;
+      const resolvedCover =
+        normalizeThemeSongAssetUrl(fallbackTrack.coverUrl) ?? fallbackTrack.coverUrl;
       return {
-        id: legacyTrack.id,
-        title: legacyTrack.title,
-        artist: legacyTrack.artist ?? '',
-        coverUrl: legacyTrack.coverUrl,
-        coverColor: legacyTrack.coverColor,
-        src: legacyTrack.src,
+        id: fallbackTrack.id,
+        title: fallbackTrack.title,
+        artist: fallbackTrack.artist ?? '',
+        coverUrl: resolvedCover,
+        coverColor: fallbackTrack.coverColor,
+        src: resolvedSrc,
       };
     }
     return null;
-  }, [normalizedMeta, legacyTrack]);
+  }, [normalizedMeta, fallbackTrack]);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const destroyHlsRef = useRef<(() => void) | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [playError, setPlayError] = useState(false);
   const trackRef = useRef(resolvedTrack);
   trackRef.current = resolvedTrack;
 
@@ -92,14 +132,24 @@ export function ThemeSongBar({
   const clipEnd = end && end > clipStart ? end : null;
   const src = resolvedTrack?.src ?? null;
 
+  const publishNowPlaying = useCallback(() => {
+    nowPlayingBus.publish({
+      source: 'profile',
+      title: trackRef.current?.title ?? 'Profile Song',
+      subtitle: trackRef.current?.artist,
+      artworkUrl: trackRef.current?.coverUrl,
+      isPlaying: true,
+      controls: controlsRef.current,
+    });
+  }, []);
+
   useEffect(() => {
     if (!src) return;
 
     let disposed = false;
-    let destroyHls: (() => void) | null = null;
+    setPlayError(false);
     const a = new Audio();
     a.preload = 'metadata';
-    a.crossOrigin = 'anonymous';
     audioRef.current = a;
 
     audioManager.register('profile', a, FULL_VOL);
@@ -117,34 +167,24 @@ export function ThemeSongBar({
       } catch {
         /* noop */
       }
+      audioManager.stopAllExcept('profile');
+      el.muted = audioManager.isMuted();
       el.volume = FULL_VOL;
       const p = el.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
           if (disposed) return;
+          setPlayError(false);
           setPlaying(true);
-          nowPlayingBus.publish({
-            source: 'profile',
-            title: trackRef.current?.title ?? 'Profile Song',
-            subtitle: trackRef.current?.artist,
-            artworkUrl: trackRef.current?.coverUrl,
-            isPlaying: true,
-            controls: controlsRef.current,
-          });
-          audioManager.play('profile').catch(() => {});
+          publishNowPlaying();
+          audioManager.play('profile', { force: true }).catch(() => {});
         }).catch(() => {
           started = false;
         });
       } else {
+        setPlayError(false);
         setPlaying(true);
-        nowPlayingBus.publish({
-          source: 'profile',
-          title: trackRef.current?.title ?? 'Profile Song',
-          subtitle: trackRef.current?.artist,
-          artworkUrl: trackRef.current?.coverUrl,
-          isPlaying: true,
-          controls: controlsRef.current,
-        });
+        publishNowPlaying();
       }
     };
 
@@ -167,10 +207,24 @@ export function ThemeSongBar({
     };
     const onEnded = () => {
       setPlaying(false);
+      nowPlayingBus.clear('profile');
+    };
+    const onPause = () => {
+      if (!disposed) {
+        setPlaying(false);
+      }
+    };
+    const onPlay = () => {
+      if (!disposed) {
+        setPlayError(false);
+        setPlaying(true);
+      }
     };
 
     a.addEventListener('canplay', onCanPlay, { once: true });
     a.addEventListener('ended', onEnded);
+    a.addEventListener('pause', onPause);
+    a.addEventListener('play', onPlay);
     if (onTime) a.addEventListener('timeupdate', onTime);
 
     void attachUniversalAudioSource(a, src).then((cleanup) => {
@@ -178,7 +232,7 @@ export function ThemeSongBar({
         cleanup();
         return;
       }
-      destroyHls = cleanup;
+      destroyHlsRef.current = cleanup;
       startOnce();
     });
 
@@ -191,6 +245,8 @@ export function ThemeSongBar({
       disposed = true;
       a.removeEventListener('canplay', onCanPlay);
       a.removeEventListener('ended', onEnded);
+      a.removeEventListener('pause', onPause);
+      a.removeEventListener('play', onPlay);
       if (onTime) a.removeEventListener('timeupdate', onTime);
       window.removeEventListener('pointerdown', kick);
       window.removeEventListener('touchend', kick);
@@ -200,10 +256,11 @@ export function ThemeSongBar({
       audioManager.releaseExclusive('profile_song');
       nowPlayingBus.clear('profile');
       try {
-        destroyHls?.();
+        destroyHlsRef.current?.();
       } catch {
         /* noop */
       }
+      destroyHlsRef.current = null;
       try {
         a.pause();
       } catch {
@@ -214,33 +271,52 @@ export function ThemeSongBar({
       audioRef.current = null;
       setPlaying(false);
     };
-  }, [src, clipStart, clipEnd]);
+  }, [src, clipStart, clipEnd, publishNowPlaying]);
 
   const togglePlay = useCallback(() => {
     const a = audioRef.current;
-    if (!a) return;
+    if (!a || !src) return;
     if (a.paused) {
+      setPlayError(false);
+      audioManager.stopAllExcept('profile');
+      audioManager.requestExclusive('profile', 'profile_song');
+      a.muted = audioManager.isMuted();
       a.volume = FULL_VOL;
-      a.play()
-        .then(() => {
+      const attemptPlay = async () => {
+        try {
+          if (a.readyState === 0 && !a.src) {
+            destroyHlsRef.current?.();
+            destroyHlsRef.current = await attachUniversalAudioSource(a, src);
+          }
+          await a.play();
           setPlaying(true);
-          nowPlayingBus.publish({
-            source: 'profile',
-            title: trackRef.current?.title ?? 'Profile Song',
-            subtitle: trackRef.current?.artist,
-            artworkUrl: trackRef.current?.coverUrl,
-            isPlaying: true,
-            controls: controlsRef.current,
-          });
-          audioManager.play('profile').catch(() => {});
-        })
-        .catch(() => {});
+          publishNowPlaying();
+          audioManager.play('profile', { force: true }).catch(() => {});
+        } catch (err) {
+          console.warn('[ThemeSongBar] playback failed, retrying source attach:', err);
+          try {
+            destroyHlsRef.current?.();
+            destroyHlsRef.current = await attachUniversalAudioSource(a, src);
+            a.volume = FULL_VOL;
+            await a.play();
+            setPlaying(true);
+            publishNowPlaying();
+            audioManager.play('profile', { force: true }).catch(() => {});
+          } catch (retryErr) {
+            console.warn('[ThemeSongBar] retry playback failed:', retryErr);
+            setPlaying(false);
+            setPlayError(true);
+            nowPlayingBus.clear('profile');
+          }
+        }
+      };
+      void attemptPlay();
     } else {
       audioManager.stop('profile');
       setPlaying(false);
       nowPlayingBus.clear('profile');
     }
-  }, []);
+  }, [src, publishNowPlaying]);
   toggleRef.current = togglePlay;
 
   if (!resolvedTrack) return null;
@@ -270,8 +346,8 @@ export function ThemeSongBar({
         type="button"
         className="nl-theme-song__vol"
         onClick={togglePlay}
-        aria-label={playing ? 'Stop Song' : 'Play Song'}
-        title={playing ? 'Stop' : 'Play'}
+        aria-label={playing ? 'Stop Song' : playError ? 'Retry Song' : 'Play Song'}
+        title={playing ? 'Stop' : playError ? 'Retry' : 'Play'}
       >
         {playing ? <Pause size={16} /> : <Play size={16} />}
       </button>

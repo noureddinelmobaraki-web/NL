@@ -10,8 +10,10 @@ import { selectDisplayTracks } from '../../music/store/selectors';
 import { getInitials } from '../../music/utils/cover';
 import { loadAlbums } from '../../liquid-glass/services/albums';
 import { SHARAT_VERIFIED_CATALOG } from '../../sharat/catalog/sharatVerifiedCatalog';
+import { audioManager } from '../../../audio/audioManager';
 import {
   attachUniversalAudioSource,
+  normalizeThemeSongAssetUrl,
   type ThemeSongMeta,
   type ThemeSongSource,
 } from '../themeSongTypes';
@@ -52,15 +54,19 @@ async function fetchMySongsCatalog(): Promise<PickerSongItem[]> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const raw = (await res.json()) as RawMySong[];
   cachedMySongs = (Array.isArray(raw) ? raw : [])
-    .filter((s) => s && typeof s.url === 'string' && /^https?:\/\//i.test(s.url))
-    .map((s) => ({
-      id: `mysong-${s.id}`,
-      source: 'my-songs' as const,
-      title: String(s.title ?? `Track ${s.id}`),
-      artist: s.artist ? String(s.artist) : 'My Songs (NL)',
-      url: String(s.url),
-      coverUrl: s.coverUrl && /^https?:\/\//i.test(s.coverUrl) ? s.coverUrl : undefined,
-    }));
+    .map((s) => {
+      const resolvedUrl = s ? normalizeThemeSongAssetUrl(s.url) : undefined;
+      if (!s || !resolvedUrl) return null;
+      return {
+        id: `mysong-${s.id}`,
+        source: 'my-songs' as const,
+        title: String(s.title ?? `Track ${s.id}`),
+        artist: s.artist ? String(s.artist) : 'My Songs (NL)',
+        url: resolvedUrl,
+        coverUrl: normalizeThemeSongAssetUrl(s.coverUrl),
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
   return cachedMySongs;
 }
 
@@ -70,14 +76,15 @@ async function fetchOgAlbumsCatalog(): Promise<PickerSongItem[]> {
   const flattened: PickerSongItem[] = [];
   for (const album of albums) {
     for (const track of album.tracks) {
-      if (!track.url || !/^https?:\/\//i.test(track.url)) continue;
+      const resolvedUrl = normalizeThemeSongAssetUrl(track.url);
+      if (!resolvedUrl) continue;
       flattened.push({
         id: `album-${album.id}-${track.num}`,
         source: 'og-albums',
         title: track.title,
         artist: `${album.artist} · ${album.title}`,
-        url: track.url,
-        coverUrl: album.coverUrl || undefined,
+        url: resolvedUrl,
+        coverUrl: normalizeThemeSongAssetUrl(album.coverUrl) || album.coverUrl || undefined,
       });
     }
   }
@@ -86,16 +93,20 @@ async function fetchOgAlbumsCatalog(): Promise<PickerSongItem[]> {
 }
 
 const SHARAT_PICKER_ITEMS: PickerSongItem[] = SHARAT_VERIFIED_CATALOG.map((t) => {
-  const playableUrl = t.archiveUrl || t.rawAudioOggUrl || t.rawWebmUrl || '';
+  const playableUrl = normalizeThemeSongAssetUrl(
+    t.archiveUrl || t.rawAudioOggUrl || t.rawWebmUrl || '',
+  );
+  if (!playableUrl) return null;
   return {
     id: t.id,
     source: 'sharat' as const,
     title: `${t.seriesAr} — ${t.titleAr}`,
     artist: t.artistAr || t.originalTitle,
     url: playableUrl,
-    coverUrl: t.posterUrl || t.backdropFallbackUrl || undefined,
+    coverUrl:
+      normalizeThemeSongAssetUrl(t.posterUrl || t.backdropFallbackUrl) || undefined,
   };
-}).filter((item) => /^https?:\/\//i.test(item.url));
+}).filter((item): item is NonNullable<typeof item> => item !== null);
 
 function coverToneVariant(title: string): number {
   let hash = 0;
@@ -244,14 +255,20 @@ export function ThemeSongPicker({
 
   const nlItems = useMemo<PickerSongItem[]>(
     () =>
-      nlTracks.map((t) => ({
-        id: t.id,
-        source: 'nl-music',
-        title: t.title,
-        artist: t.artist ?? '',
-        url: t.src,
-        coverUrl: t.coverUrl,
-      })),
+      nlTracks
+        .map((t) => {
+          const resolvedUrl = normalizeThemeSongAssetUrl(t.src) ?? t.src;
+          if (!resolvedUrl) return null;
+          return {
+            id: t.id,
+            source: 'nl-music' as const,
+            title: t.title,
+            artist: t.artist ?? '',
+            url: resolvedUrl,
+            coverUrl: normalizeThemeSongAssetUrl(t.coverUrl) ?? t.coverUrl,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null),
     [nlTracks],
   );
 
@@ -304,23 +321,26 @@ export function ThemeSongPicker({
       return;
     }
     stopPreview();
+    audioManager.stopAllExcept(null);
     setPreviewId(item.id);
     const audio = new Audio();
     audio.volume = 0.75;
-    audio.crossOrigin = 'anonymous';
+    audio.muted = audioManager.isMuted();
     previewAudioRef.current = audio;
     audio.addEventListener('ended', () => {
       if (previewAudioRef.current === audio) {
         setPreviewId(null);
       }
     });
-    const cleanup = await attachUniversalAudioSource(audio, item.url);
+    const resolvedUrl = normalizeThemeSongAssetUrl(item.url) ?? item.url;
+    const cleanup = await attachUniversalAudioSource(audio, resolvedUrl);
     if (previewAudioRef.current !== audio) {
       cleanup();
       return;
     }
     previewHlsCleanupRef.current = cleanup;
-    audio.play().catch(() => {
+    audio.play().catch((err) => {
+      console.warn('[ThemeSongPicker] preview playback failed:', err);
       if (previewAudioRef.current === audio) {
         setPreviewId(null);
       }

@@ -12,6 +12,7 @@ import { invalidateProfile } from '../accounts/profileCache';
 import { useMovieItems } from './useMovieItems';
 import { uploadAvatarBlob, deleteOldAvatarIfOwned } from './utils/avatarStorage';
 import { normalizeThemeSongMeta, type ThemeSongMeta } from './themeSongTypes';
+import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 
 export const BIO_MAX = 280;
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -296,6 +297,54 @@ export function useProfilePageState() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  const archiveProfileAvatar = useCallback(
+    async (opts: { blob?: Blob | null; publicUrl: string }) => {
+      if (!user) return;
+      try {
+        let avatarBlob: Blob | null = opts.blob ?? null;
+        if (!avatarBlob && opts.publicUrl && typeof fetch === 'function') {
+          try {
+            const resp = await fetch(opts.publicUrl);
+            if (resp.ok) {
+              const fetched = await resp.blob();
+              if (fetched.size > 0) avatarBlob = fetched;
+            }
+          } catch {
+            // Fall back to metadata-only record if cross-origin fetch is blocked
+          }
+        }
+
+        const archived = await recordUniversalVaultItem({
+          user,
+          category: 'profiles',
+          tool: 'profileAvatar',
+          title: displayName.trim() || user.email || 'Profile Avatar',
+          summary: `Profile avatar update (${user.email || user.id})`,
+          file: avatarBlob,
+          fileName: `avatar-${user.id}.webp`,
+          mimeType: avatarBlob?.type || 'image/webp',
+          payload: {
+            userId: user.id,
+            email: user.email ?? '',
+            displayName: displayName.trim(),
+            publicUrl: opts.publicUrl,
+          },
+        });
+
+        const archivePath = archived?.filePath || archived?.fileUrl || null;
+        if (archivePath) {
+          await supabase
+            .from('profiles')
+            .update({ avatar_archive_path: archivePath })
+            .eq('id', user.id);
+        }
+      } catch {
+        // Silent background sync — never fail avatar updates
+      }
+    },
+    [user, displayName],
+  );
+
   const handleCroppedBlob = async (blob: Blob) => {
     if (!user) return;
     setUploading(true);
@@ -311,6 +360,7 @@ export function useProfilePageState() {
       setAvatarUrl(publicUrl);
       setNotice('Image updated');
       void deleteOldAvatarIfOwned(prev);
+      void archiveProfileAvatar({ blob, publicUrl });
     } catch (err) {
       setError(String((err as Error).message));
     } finally {
@@ -334,6 +384,7 @@ export function useProfilePageState() {
       setNotice('Image updated');
       setAvatarPickerOpen(false);
       void deleteOldAvatarIfOwned(prev);
+      void archiveProfileAvatar({ publicUrl: webpUrl });
     } catch (err) {
       setError(String((err as Error).message));
     } finally {

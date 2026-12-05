@@ -1,0 +1,154 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Full-Screen `/admin` NL Command Center Orchestrator.
+ * Uses the existing Liquid Glass `<StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">`.
+ * Strict Stealth Zero-Leakage: returns `null` and immediately invokes `onClose`
+ * for any non-admin user or unauthenticated guest.
+ */
+
+import React, { useEffect } from 'react';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { useAdminCommandCenter } from './hooks/useAdminCommandCenter';
+import { AdminSidebarNav } from './components/AdminSidebarNav';
+import { AdminOverviewTab } from './components/tabs/AdminOverviewTab';
+import { AdminUsersControlTab } from './components/tabs/AdminUsersControlTab';
+import { AdminHfArchiveTab } from './components/tabs/AdminHfArchiveTab';
+import { AdminAiStudiosTab } from './components/tabs/AdminAiStudiosTab';
+import { AdminBroadcastTab } from './components/tabs/AdminBroadcastTab';
+import { AdminSiteControlTab } from './components/tabs/AdminSiteControlTab';
+import { AdminModerationTab } from './components/tabs/AdminModerationTab';
+import { AdminErrorAuditLogTab } from './components/tabs/AdminErrorAuditLogTab';
+
+export interface AdminCommandCenterPageProps {
+  onClose?: () => void;
+}
+
+export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
+  onClose,
+}) => {
+  const cc = useAdminCommandCenter();
+
+  useEffect(() => {
+    if (!cc.adminAuthorized) {
+      onClose?.();
+    }
+  }, [cc.adminAuthorized, onClose]);
+
+  // Strict Stealth Zero-Leakage: render ZERO DOM for non-admins
+  if (!cc.adminAuthorized || !cc.adminEmail) {
+    return null;
+  }
+
+  const activeAnnouncementsCount = cc.announcements.filter((a) => a.is_active).length;
+  const bannedUsersCount = cc.users.filter((u) => u.is_banned).length;
+
+  const handleRefreshAll = () => {
+    void cc.refreshUsers();
+    void cc.refreshAnnouncements();
+    void cc.refreshSiteControl();
+    void cc.refreshLogs();
+  };
+
+  return (
+    <StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">
+      <div className="mx-auto max-w-[1600px] p-3 sm:p-5 lg:p-6 min-h-dvh">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-4 lg:gap-5">
+          <AdminSidebarNav
+            activeSection={cc.activeSection}
+            onSelectSection={cc.setActiveSection}
+            collapsed={cc.sidebarCollapsed}
+            onToggleCollapse={() => cc.setSidebarCollapsed((v) => !v)}
+            maintenanceGlobal={cc.siteControl.maintenance_global}
+            activeAnnouncementsCount={activeAnnouncementsCount}
+            bannedUsersCount={bannedUsersCount}
+            totalUsersCount={cc.users.length}
+            onExit={() => onClose?.()}
+          />
+
+          <main className="min-w-0 flex-1 pb-12">
+            {cc.activeSection === 'overview' && (
+              <AdminOverviewTab
+                users={cc.users}
+                announcements={cc.announcements}
+                siteControl={cc.siteControl}
+                logs={cc.logs}
+                loading={
+                  cc.usersLoading ||
+                  cc.announcementsLoading ||
+                  cc.siteControlLoading ||
+                  cc.logsLoading
+                }
+                onRefreshAll={handleRefreshAll}
+                onNavigateSection={cc.setActiveSection}
+              />
+            )}
+
+            {cc.activeSection === 'users' && (
+              <AdminUsersControlTab
+                users={cc.users}
+                loading={cc.usersLoading}
+                error={cc.usersError}
+                onRefresh={() => void cc.refreshUsers()}
+                onOpenUserArchive={cc.openUserInHfArchive}
+              />
+            )}
+
+            {cc.activeSection === 'archive' && (
+              <AdminHfArchiveTab
+                adminEmail={cc.adminEmail}
+                initialTargetUserKey={cc.archiveTargetUserKey}
+                onConsumeTargetUserKey={() => cc.setArchiveTargetUserKey(null)}
+              />
+            )}
+
+            {cc.activeSection === 'aiStudios' && (
+              <AdminAiStudiosTab
+                siteControl={cc.siteControl}
+                savingSiteControl={cc.siteControlSaving}
+                onSaveSiteControl={cc.saveSiteControl}
+              />
+            )}
+
+            {cc.activeSection === 'broadcast' && (
+              <AdminBroadcastTab
+                announcements={cc.announcements}
+                users={cc.users}
+                loading={cc.announcementsLoading}
+                error={cc.announcementsError}
+                onRefresh={() => void cc.refreshAnnouncements()}
+                onSave={cc.saveAnnouncement}
+                onToggleActive={cc.toggleAnnouncement}
+                onDelete={cc.deleteAnnouncement}
+              />
+            )}
+
+            {cc.activeSection === 'siteControl' && (
+              <AdminSiteControlTab
+                siteControl={cc.siteControl}
+                saving={cc.siteControlSaving}
+                error={cc.siteControlError}
+                onSave={cc.saveSiteControl}
+              />
+            )}
+
+            {cc.activeSection === 'moderation' && <AdminModerationTab />}
+
+            {cc.activeSection === 'logs' && (
+              <AdminErrorAuditLogTab
+                logs={cc.logs}
+                loading={cc.logsLoading}
+                error={cc.logsError}
+                onRefresh={() => void cc.refreshLogs()}
+                onClear={cc.clearLogs}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+    </StudioGlassShell>
+  );
+};
+
+export default AdminCommandCenterPage;

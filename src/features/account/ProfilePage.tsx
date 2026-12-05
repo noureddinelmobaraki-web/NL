@@ -31,6 +31,7 @@ import { AvatarCropModal } from './components/AvatarCropModal';
 import { ProfileActivityReport } from './components/ProfileActivityReport';
 import { useProfileViewport } from './hooks/useProfileViewport';
 import { useProfilePageState, BIO_MAX, AVATAR_TYPES } from './useProfilePageState';
+import { openAdminCommandCenter } from '../admin/adminCommandCenterBus';
 import '../../styles/components/profile-page.css';
 
 const ProfileUniversalShowcase = lazy(() =>
@@ -57,10 +58,6 @@ const InboxPanel = lazy(() =>
 
 const AvatarPickerModal = lazy(() =>
   import('./components/AvatarPickerModal').then((m) => ({ default: m.AvatarPickerModal })),
-);
-
-const AdminDashboard = lazy(() =>
-  import('../admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })),
 );
 
 const PublicProfilePanel = lazy(() =>
@@ -103,8 +100,6 @@ export default function ProfilePage() {
     setInboxOpen,
     pickerOpen,
     setPickerOpen,
-    adminOpen,
-    setAdminOpen,
     deleteModalOpen,
     setDeleteModalOpen,
     fileRef,
@@ -396,7 +391,10 @@ export default function ProfilePage() {
                     <button
                       type="button"
                       className="btn-accent w-full justify-center"
-                      onClick={() => setAdminOpen(true)}
+                      onClick={() => {
+                        closeProfile();
+                        openAdminCommandCenter();
+                      }}
                     >
                       <ShieldCheck size={16} /> Admin Panel
                     </button>
@@ -468,14 +466,13 @@ export default function ProfilePage() {
           <FeaturedPicker userId={user.id} onClose={() => setPickerOpen(false)} />
         </Suspense>
       )}
-      {adminOpen && (
-        <Suspense fallback={null}>
-          <AdminDashboard onClose={() => setAdminOpen(false)} />
-        </Suspense>
-      )}
       {publicViewOpen && (
         <Suspense fallback={null}>
-          <PublicProfilePanel id={user.id} onClose={() => setPublicViewOpen(false)} />
+          <PublicProfilePanel
+            id={user.id}
+            onClose={() => setPublicViewOpen(false)}
+            onNavigateAway={closeProfile}
+          />
         </Suspense>
       )}
       {deleteModalOpen && (

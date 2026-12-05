@@ -385,6 +385,39 @@ class AudioManager {
     }
   }
 
+  /** Stops all active internal and external audio channels except the specified source. */
+  stopAllExcept(exceptSource?: AudioSource | null): void {
+    for (const [src, entry] of this.registry) {
+      if (src === exceptSource) continue;
+      entry.pendingPlay = false;
+      this.clearFade(entry.element);
+      try {
+        entry.element.pause();
+        entry.element.volume = 0;
+      } catch {
+        /* ignore */
+      }
+      if (src === 'bg') {
+        this.onStateChange?.(false);
+      } else {
+        this.releaseBg(`active_${src}`);
+      }
+    }
+
+    for (const [src, ctrl] of this.externals) {
+      if (src === exceptSource) continue;
+      try {
+        if (ctrl.isPlaying()) ctrl.pause();
+      } catch {
+        /* ignore */
+      }
+    }
+
+    if (this.active && this.active !== exceptSource) {
+      this.setActive(null);
+    }
+  }
+
   unpauseBg() {
     this.bgUserPaused = false;
     this.checkResumeBg();

@@ -47,6 +47,7 @@ import {
   type WedgeArcSpan,
 } from './solarCanvasDraw';
 import { warmLauncherAction } from './launcher.prefetch';
+import { resolveSolarOrbsVisibility } from '../../features/adminCommandCenter/hooks/useSiteControlRuntime';
 
 const TAU = Math.PI * 2;
 const ALL_AUTO_COLLAPSE_MS = 5000;
@@ -57,6 +58,8 @@ export interface MobileSolarLauncherProps {
   viewportW: number;
   viewportH: number;
   paused: boolean;
+  hiddenSolarOrbs?: string[];
+  isAdminUser?: boolean;
   onLaunch: (
     action: SolarDestinationAction,
     animId: CapsuleId,
@@ -65,6 +68,8 @@ export interface MobileSolarLauncherProps {
     originY: number,
   ) => void;
 }
+
+const EMPTY_HIDDEN_ORBS: string[] = [];
 
 const PERMANENT_DOCK_TABS: readonly { id: Exclude<MobileDockTab, 'all'>; label: string }[] = [
   { id: 'watch', label: 'Watch' },
@@ -76,6 +81,8 @@ export function MobileSolarLauncher({
   viewportW,
   viewportH,
   paused,
+  hiddenSolarOrbs = EMPTY_HIDDEN_ORBS,
+  isAdminUser = false,
   onLaunch,
 }: MobileSolarLauncherProps) {
   const rigRef = useRef<HTMLDivElement>(null);
@@ -110,9 +117,19 @@ export function MobileSolarLauncher({
   const burstStartMsRef = useRef<number>(-1);
   const verseFocusBlendRef = useRef(0);
 
+  const activeOrbs = useMemo(
+    () => resolveSolarOrbsVisibility(SOLAR_ORBS, hiddenSolarOrbs, isAdminUser),
+    [hiddenSolarOrbs, isAdminUser],
+  );
+
   const visibleOrbs = useMemo(
-    () => getOrbsForMobileTab(activeDock, activeWedge),
-    [activeDock, activeWedge],
+    () =>
+      resolveSolarOrbsVisibility(
+        getOrbsForMobileTab(activeDock, activeWedge),
+        hiddenSolarOrbs,
+        isAdminUser,
+      ),
+    [activeDock, activeWedge, hiddenSolarOrbs, isAdminUser],
   );
   const visibleOrbsRef = useRef(visibleOrbs);
   visibleOrbsRef.current = visibleOrbs;
@@ -137,10 +154,10 @@ export function MobileSolarLauncher({
   const wedgeSubItemsMap = useMemo(() => {
     const map = new Map<CapsuleId, SolarOrbSpec[]>();
     for (const w of SOLAR_WEDGES) {
-      map.set(w.id, SOLAR_ORBS.filter((orb) => orb.tethers.includes(w.id)));
+      map.set(w.id, activeOrbs.filter((orb) => orb.tethers.includes(w.id)));
     }
     return map;
-  }, []);
+  }, [activeOrbs]);
 
   const wedgeItemCounts = useMemo(
     () => SOLAR_WEDGES.map((w) => wedgeSubItemsMap.get(w.id)?.length ?? 1),
@@ -741,6 +758,7 @@ export function MobileSolarLauncher({
                 draggable={false}
                 onDragStart={(ev) => ev.preventDefault()}
                 data-orb-id={orb.id}
+                data-admin-hidden={orb.isAdminHidden ? 'true' : undefined}
                 className={`mob-lum-orb-hit nl-solar-orb-btn nl-solar-orb-btn--mobile${
                   isCompactAll ? ' is-compact' : ''
                 }${isFocused ? ' is-focused' : ''}`}
@@ -758,6 +776,14 @@ export function MobileSolarLauncher({
                     hovered={isFocused}
                   />
                   <span className="nl-solar-orb-label">{orb.label}</span>
+                  {orb.isAdminHidden ? (
+                    <span
+                      className="mt-0.5 inline-block rounded-full bg-amber-500/25 border border-amber-300/45 px-1.5 py-0 text-[8px] font-bold text-amber-100 leading-tight"
+                      dir="rtl"
+                    >
+                      مخفي
+                    </span>
+                  ) : null}
                 </span>
               </a>
             );

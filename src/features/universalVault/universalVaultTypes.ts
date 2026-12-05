@@ -14,7 +14,8 @@ export type UniversalVaultCategory =
   | 'searches'
   | 'prompts'
   | 'calls'
-  | 'activity';
+  | 'activity'
+  | 'profiles';
 
 export type UniversalVaultTool =
   | 'aiImages'
@@ -48,7 +49,8 @@ export type UniversalVaultTool =
   | 'aiVideo'
   | 'voiceCloning'
   | 'aiMusic'
-  | 'aiStyleLab';
+  | 'aiStyleLab'
+  | 'profileAvatar';
 
 export interface UniversalVaultRecord {
   id: string;
@@ -185,6 +187,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   voiceCloning: 'استوديو استنساخ الصوت',
   aiMusic: 'استوديو التأليف الموسيقي والغناء',
   aiStyleLab: 'مختبر الهوية والأزياء والتجميل',
+  profileAvatar: 'صور البروفايل',
 };
 
 export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategory, string>> = {
@@ -197,4 +200,5 @@ export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategor
   prompts: 'البرومبتات المحفوظة',
   calls: 'تسجيلات المكالمات (أدمن)',
   activity: 'سجل النشاط العام (أدمن)',
+  profiles: 'صور البروفايل',
 };

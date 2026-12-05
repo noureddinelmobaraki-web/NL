@@ -80,6 +80,8 @@ export interface ParsedNlRoute {
   isLegacyQuery?: boolean;
   /** Clean admin archive scope slug when route matches `/admin/archive/:scope`. */
   adminArchiveScope?: string;
+  /** True when the clean route targets the full-screen `/admin` Command Center. */
+  adminCommandCenter?: boolean;
 }
 
 export type NlRouteInput = Partial<Omit<ParsedNlRoute, 'page'>> & {
@@ -501,6 +503,12 @@ export function parseNlLocation(
         adminArchiveScope: segs[2] ? segs[2].toLowerCase() : 'ai-images',
       };
     }
+    if (root === 'admin') {
+      return {
+        page: 'admin',
+        adminCommandCenter: true,
+      };
+    }
   }
 
   // 2. Legacy query-parameter resolution (100% backward compatible)
@@ -643,6 +651,9 @@ export function buildNlUrl(route: NlRouteInput): string {
   if (route.adminArchiveScope) {
     return `${rootPrefix}admin/archive/${encodeURIComponent(String(route.adminArchiveScope))}`;
   }
+  if (route.adminCommandCenter) {
+    return `${rootPrefix}admin`;
+  }
   if (route.page === 'profile' || route.profileOpen) {
     return `${rootPrefix}profile`;
   }
@@ -767,6 +778,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     voiceCloning: 'voice-cloning',
     aiMusic: 'ai-music',
     aiStyleLab: 'ai-style-lab',
+    admin: 'admin',
   };
 
   const slug = directSections[page];

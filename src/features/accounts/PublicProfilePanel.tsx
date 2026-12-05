@@ -43,6 +43,7 @@ interface Pub {
 export function PublicProfilePanel({
   id,
   onClose,
+  onNavigateAway,
   onChanged,
   onResolvedSlug,
   initialListSlug,
@@ -50,6 +51,7 @@ export function PublicProfilePanel({
 }: {
   id: string;
   onClose: () => void;
+  onNavigateAway?: () => void;
   onChanged?: () => void;
   onResolvedSlug?: (slug: string) => void;
   initialListSlug?: string | null;
@@ -388,7 +390,10 @@ export function PublicProfilePanel({
                   profileSlug={p.username_slug ?? p.id}
                   initialListSlug={initialListSlug}
                   onListSlugChange={onListSlugChange}
-                  onCloseParent={handleClose}
+                  onCloseParent={() => {
+                    handleClose();
+                    onNavigateAway?.();
+                  }}
                 />
               </div>
             </>

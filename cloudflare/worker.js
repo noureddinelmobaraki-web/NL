@@ -14192,16 +14192,16 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "leffa_tryon", rank: 31, window: "fashion_tryon", spaceId: "franciszzj/Leffa", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
     { id: "fashn_vton_1_5", rank: 32, window: "fashion_tryon", spaceId: "fashn-ai/fashn-vton-1.5", fallbackSpaceId: "franciszzj/Leffa", outputs: "image/png" },
     { id: "tryoffdiff_extract", rank: 33, window: "fashion_tryon", spaceId: "rizavelioglu/TryOffDiff", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
-    { id: "hairdeck_3d", rank: 34, window: "hair_age_makeup", spaceId: "kadirnar/HairDeck-3D", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "model/gltf-binary" },
+    { id: "hairdeck_3d", rank: 34, window: "hair_age_makeup", spaceId: "hyz317/HairDeck", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "model/gltf-binary" },
     { id: "qwen21_viggle_hair_age", rank: 35, window: "hair_age_makeup", spaceId: "Viggle/Qwen-Image-2.1-viggle-turbo", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "image/png" },
-    { id: "stable_makeup", rank: 36, window: "hair_age_makeup", spaceId: "Xiaojiu-z/Stable-Makeup", fallbackSpaceId: "InstantX/InstantID", outputs: "image/png" },
+    { id: "stable_makeup", rank: 36, window: "hair_age_makeup", spaceId: "sky24h/Stable-Makeup-unofficial", fallbackSpaceId: "Xiaojiu-z/Stable-Makeup", outputs: "image/png" },
     { id: "expression_editor", rank: 37, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "jonathandab/Expression-Editor", outputs: "image/png" },
     { id: "ani_portrait", rank: 38, window: "expressions", spaceId: "ZJYang/AniPortrait_official", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
     { id: "x_portrait", rank: 39, window: "expressions", spaceId: "fffiloni/X-Portrait", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
     { id: "character_forge_pro", rank: 40, window: "character_sheets", spaceId: "cronos3k/CharacterForgePro", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
-    { id: "mv_adapter_sdxl", rank: 41, window: "character_sheets", spaceId: "huanngzh/MV-Adapter", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "mv_adapter_sdxl", rank: 41, window: "character_sheets", spaceId: "VAST-AI/MV-Adapter-I2MV-SDXL", fallbackSpaceId: "huanngzh/MV-Adapter", outputs: "image/png" },
     { id: "easycontrol_ghibli", rank: 42, window: "character_sheets", spaceId: "jamesliu1217/EasyControl_Ghibli", fallbackSpaceId: "jamesliu1217/EasyControl", outputs: "image/png" },
-    { id: "qwen21_clay_sculpture", rank: 43, window: "character_sheets", spaceId: "Qwen/Qwen-Image-2.1-Workflow", fallbackSpaceId: "black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
+    { id: "qwen21_clay_sculpture", rank: 43, window: "character_sheets", spaceId: "prithivMLmods/Qwen-Image-2.1-LoRAs-PnP", fallbackSpaceId: "black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
   ],
   creativeLabsUtility: [
     // Category 1: Sketch & Control (4)
@@ -14232,15 +14232,15 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "normal_map_hd", rank: 21, category: "depth_pbr", spaceId: "Stable-X/Hi3DGen", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/Stable-X/Hi3DGen", outputs: "image/png" },
     // Dec 2026 Expansion — 21 Rare Creative Utility Labs (additive)
     { id: "bw_colorize_text", rank: 22, category: "colorize_art", spaceId: "fffiloni/Text-Guided-Image-Colorization", fallbackSpaceId: "piddnad/DDColor", outputs: "image/png" },
-    { id: "krea2_lineart_color", rank: 23, category: "colorize_art", spaceId: "Cierpliwy/Krea-2-Lineart-Edit", fallbackSpaceId: "huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
-    { id: "chord_pbr_maps", rank: 24, category: "game_pbr_pixel", spaceId: "Ubisoft/ubisoft-laforge-chord", fallbackSpaceId: "gvecchio/MatSynth-PBR", outputs: "image/png" },
+    { id: "krea2_lineart_color", rank: 23, category: "colorize_art", spaceId: "Cierpliwy/krea2-lineart-edit-demo", fallbackSpaceId: "huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
+    { id: "chord_pbr_maps", rank: 24, category: "game_pbr_pixel", spaceId: "ksangk/chord-demo", fallbackSpaceId: "Ubisoft/ubisoft-laforge-chord", outputs: "image/png" },
     { id: "matfuse_pbr", rank: 25, category: "game_pbr_pixel", spaceId: "gvecchio/MatFuse", fallbackSpaceId: "gvecchio/MatSynth-PBR", outputs: "image/png" },
-    { id: "hex_game_maker", rank: 26, category: "game_pbr_pixel", spaceId: "multimodalart/sprite-forge", fallbackSpaceId: "artificialguybr/3D-Icon-Flux", outputs: "image/png" },
-    { id: "face_to_pixel_art", rank: 27, category: "game_pbr_pixel", spaceId: "Pixa/Image-To-Pixel-Art", fallbackSpaceId: "NoCrypt/Pixelization", outputs: "image/png" },
+    { id: "hex_game_maker", rank: 26, category: "game_pbr_pixel", spaceId: "Surn/HexGameMaker", fallbackSpaceId: "multimodalart/sprite-forge", outputs: "image/png" },
+    { id: "face_to_pixel_art", rank: 27, category: "game_pbr_pixel", spaceId: "primerz/face-to-pixel-art", fallbackSpaceId: "NoCrypt/Pixelization", outputs: "image/png" },
     { id: "object_clear_shadows", rank: 28, category: "erase_relight", spaceId: "jixin0101/ObjectClear", fallbackSpaceId: "Sanster/Lama-Cleaner-lama", outputs: "image/png" },
     { id: "lbm_relighting", rank: 29, category: "erase_relight", spaceId: "jasperai/LBM_relighting", fallbackSpaceId: "lllyasviel/IC-Light", outputs: "image/png" },
     { id: "unlimited_svg", rank: 30, category: "svg_360_3d", spaceId: "baidu/Unlimited-SVG", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
-    { id: "omnisvg_3b", rank: 31, category: "svg_360_3d", spaceId: "multimodalart/OmniSVG-3B", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
+    { id: "omnisvg_3b", rank: 31, category: "svg_360_3d", spaceId: "OmniSVG/OmniSVG-3B", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
     { id: "dit360_vr_pano", rank: 32, category: "svg_360_3d", spaceId: "Insta360-Research/DiT360", fallbackSpaceId: "multimodalart/FLUX.1-merged", outputs: "image/png" },
     { id: "pager_360_depth", rank: 33, category: "svg_360_3d", spaceId: "prs-eth/PaGeR", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
     { id: "apple_sharp_3dgs", rank: 34, category: "svg_360_3d", spaceId: "gagndeep/Apple-Sharp-Image-to-3D-View-Synthesis", fallbackSpaceId: "notaneimu/ml-sharp-3d-viewer", outputs: "model/gltf-binary" },
@@ -14248,10 +14248,10 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "map_anything_3d", rank: 36, category: "svg_360_3d", spaceId: "facebook/map-anything", fallbackSpaceId: "prithivMLmods/Map-Anything-v1", outputs: "model/gltf-binary" },
     { id: "stable_design_rooms", rank: 37, category: "svg_360_3d", spaceId: "MykolaL/StableDesign", fallbackSpaceId: "black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
     { id: "magic_quill_sketch", rank: 38, category: "svg_360_3d", spaceId: "AI4Editing/MagicQuillV2", fallbackSpaceId: "AI4Editing/MagicQuill", outputs: "image/png" },
-    { id: "inkling2_ui_code", rank: 39, category: "ocr_code_forensics", spaceId: "thinkingmachines/Inkling-2-Mini", fallbackSpaceId: "lightonai/LightOnOCR-3-Demo", outputs: "text/plain" },
-    { id: "deepseek_ocr_md", rank: 40, category: "ocr_code_forensics", spaceId: "merterbak/DeepSeek-OCR-Demo", fallbackSpaceId: "prithivMLmods/DeepSeek-OCR", outputs: "text/plain" },
+    { id: "inkling2_ui_code", rank: 39, category: "ocr_code_forensics", spaceId: "akhaliq/inkling-2-mini", fallbackSpaceId: "lightonai/LightOnOCR-3-Demo", outputs: "text/plain" },
+    { id: "deepseek_ocr_md", rank: 40, category: "ocr_code_forensics", spaceId: "khang119966/DeepSeek-OCR-DEMO", fallbackSpaceId: "merterbak/DeepSeek-OCR-Demo", outputs: "text/plain" },
     { id: "lighton_ocr_3", rank: 41, category: "ocr_code_forensics", spaceId: "lightonai/LightOnOCR-3-Demo", fallbackSpaceId: "merterbak/DeepSeek-OCR-Demo", outputs: "text/plain" },
-    { id: "remot_ai_detector", rank: 42, category: "ocr_code_forensics", spaceId: "umm-maybe/AI-image-detector", fallbackSpaceId: "Organika/sdxl-detector", outputs: "text/plain" },
+    { id: "remot_ai_detector", rank: 42, category: "ocr_code_forensics", spaceId: "hugging-apps/remot-ai-image-detector", fallbackSpaceId: "umm-maybe/AI-image-detector", outputs: "text/plain" },
   ],
 };
 
@@ -14769,7 +14769,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     throw createProviderError("Disallowed Hugging Face Space URL", 400);
   }
 
-  const cacheKey = `gradio_info:${baseUrl}`;
+  const cacheKey = `gradio_info_v2:${baseUrl}`;
   let info = null;
 
   if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
@@ -14831,7 +14831,14 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     info && info.named_endpoints && typeof info.named_endpoints === "object"
       ? info.named_endpoints
       : {};
-  const namedKeys = Object.keys(namedEndpoints);
+  const IGNORED_GRADIO_UI_ENDPOINT_RE =
+    /^\/?(_|update_|toggle_|clear_|reset_|refresh_|load_example|change_|select_|on_|check_login|show_|hide_|set_visibility|format_|parse_|preview_|validate_|list_|get_status|transcribe_button|lambda)/i;
+
+  const namedKeys = Object.keys(namedEndpoints).filter(
+    (k) => !IGNORED_GRADIO_UI_ENDPOINT_RE.test(k.trim()),
+  );
+  const allNamedKeys = Object.keys(namedEndpoints);
+  const searchPool = namedKeys.length > 0 ? namedKeys : allNamedKeys;
   const candidates = [
     ...(Array.isArray(preferredNames) ? preferredNames : []),
     "/infer",
@@ -14846,7 +14853,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
   for (const pref of candidates) {
     const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
     if (!normPref) continue;
-    const exact = namedKeys.find((k) => k.toLowerCase().replace(/^\/+/, "") === normPref);
+    const exact = searchPool.find((k) => k.toLowerCase().replace(/^\/+/, "") === normPref);
     if (exact) {
       matchedName = exact;
       break;
@@ -14856,15 +14863,46 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     for (const pref of candidates) {
       const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
       if (!normPref) continue;
-      const partial = namedKeys.find((k) => k.toLowerCase().includes(normPref));
+      const partial = searchPool.find((k) => k.toLowerCase().includes(normPref));
       if (partial) {
         matchedName = partial;
         break;
       }
     }
   }
-  if (!matchedName && namedKeys.length > 0) {
-    matchedName = namedKeys[0];
+  if (!matchedName && searchPool.length > 0) {
+    const MEDIA_RETURN_RE = /audio|video|image|file|gallery|model3d|filepath/i;
+    const ACTION_NAME_RE =
+      /generate|infer|predict|synth|clone|upscale|swap|tryon|edit|relight|segment|matte|render|process|create|compose|convert|run/i;
+    let bestKey = searchPool[0];
+    let bestScore = -1;
+    for (const key of searchPool) {
+      const epSpec = namedEndpoints[key] || {};
+      let score = 0;
+      const returnsArr = Array.isArray(epSpec.returns) ? epSpec.returns : [];
+      if (
+        returnsArr.some((ret) => {
+          try {
+            return MEDIA_RETURN_RE.test(JSON.stringify(ret));
+          } catch {
+            return false;
+          }
+        })
+      ) {
+        score += 5;
+      }
+      if (ACTION_NAME_RE.test(key)) {
+        score += 3;
+      }
+      if (Array.isArray(epSpec.parameters) && epSpec.parameters.length >= 1) {
+        score += 1;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestKey = key;
+      }
+    }
+    matchedName = bestKey;
   }
 
   if (!matchedName) {
@@ -16520,36 +16558,11 @@ async function startGenericZeroGpuGradioJob({
           .trim()
           .slice(0, 512);
 
-        // Quick probe for immediate SSE `event: error` (e.g. ZeroGPU token quota exceeded)
-        const quickProbe = await pollGradioCallOnce(
-          spaceBaseUrl,
-          cleanApiName,
-          eventId,
-          tokenToUse,
-          900,
-          undefined,
-          true,
-          {
-            apiPrefix,
-            cookieHeader: safeCookieHeader,
-          },
-        );
-        if (quickProbe.status === "error") {
-          throw createProviderError(
-            quickProbe.detail || "Gradio space returned an error event",
-            quickProbe.httpStatus || (isZeroGpuQuotaError(0, quickProbe.detail) ? 429 : 502),
-          );
-        }
-
         return {
           eventId,
           cookieHeader: safeCookieHeader,
-          apiPrefix: quickProbe.apiPrefix !== undefined ? quickProbe.apiPrefix : apiPrefix,
+          apiPrefix,
           anonSpaceCall: !tokenToUse,
-          preCompletedMediaUrls:
-            quickProbe.status === "complete" && Array.isArray(quickProbe.mediaUrls) && quickProbe.mediaUrls.length > 0
-              ? quickProbe.mediaUrls
-              : undefined,
         };
       };
 
@@ -16569,7 +16582,6 @@ async function startGenericZeroGpuGradioJob({
         cookieHeader: capturedCookieHeader,
         apiPrefix: resolvedApiPrefix,
         anonSpaceCall,
-        preCompletedMediaUrls,
       } = submission;
       const safeCookieHeader = String(capturedCookieHeader || "")
         .replace(/[\r\n\x00-\x1f\x7f]/g, "")
@@ -16593,7 +16605,6 @@ async function startGenericZeroGpuGradioJob({
           eventId,
           seed,
           ...(anonSpaceCall ? { anonSpaceCall: true } : {}),
-          ...(preCompletedMediaUrls ? { preCompletedMediaUrls } : {}),
           exp: Date.now() + 20 * 60 * 1000,
         },
         env,
@@ -27070,6 +27081,7 @@ const UNIVERSAL_VAULT_CATEGORIES = new Set([
   "prompts",
   "calls",
   "activity",
+  "profiles",
 ]);
 const UNIVERSAL_VAULT_TOOLS = new Set([
   "aiImages",
@@ -27104,9 +27116,10 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "retro",
   "xp",
   "navigation",
+  "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)$/;
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)$/;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
@@ -27160,7 +27173,7 @@ function resolveSafeUniversalExt(mimeType, fileName, category) {
   }
   if (category === "tts") return "wav";
   if (category === "calls") return "webm";
-  if (category === "images") return "webp";
+  if (category === "images" || category === "profiles") return "webp";
   if (category === "chat" || category === "activity") return "json";
   return "json";
 }

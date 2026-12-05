@@ -10,6 +10,7 @@ import { buildNlUrl, parseNlLocation, type ParsedNlRoute } from '../utils/nlRout
 import { registerAppNavActions } from './profileDeepLinkBus';
 import { triggerLuminousFlash } from '../transitions/luminousFlash';
 import { trackVaultActivity } from '../features/universalVault/vaultActivityQueue';
+import { subscribeAdminCommandCenter } from '../features/admin/adminCommandCenterBus';
 
 interface AppContextType {
   theme: Theme;
@@ -184,6 +185,10 @@ interface AppContextType {
   isAiStyleLabOpen: boolean;
   openAiStyleLab: () => void;
   closeAiStyleLab: () => void;
+  // ── مركز القيادة الإداري NL Command Center (للمسؤول فقط) ────
+  isAdminPageOpen: boolean;
+  openAdminCommandCenter: () => void;
+  closeAdminCommandCenter: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -220,6 +225,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       (isAutomatedCtx ||
         initialRoute.page !== 'home' ||
         Boolean(initialRoute.profileOpen) ||
+        Boolean(initialRoute.adminCommandCenter) ||
+        Boolean(initialRoute.adminArchiveScope) ||
         hasDirectBootSignal),
   );
   const loadedRef = useRef(loaded);
@@ -313,6 +320,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isVoiceCloningOpen = nav.activePage === 'voiceCloning';
   const isAiMusicOpen = nav.activePage === 'aiMusic';
   const isAiStyleLabOpen = nav.activePage === 'aiStyleLab';
+  const isAdminPageOpen = nav.activePage === 'admin';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -533,6 +541,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'voiceCloning') { try { audioManager.releaseBg('voiceCloning_mode'); } catch {} }
     if (prev === 'aiMusic') { try { audioManager.releaseBg('aiMusic_mode'); } catch {} }
     if (prev === 'aiStyleLab') { try { audioManager.releaseBg('aiStyleLab_mode'); } catch {} }
+    if (prev === 'admin') { try { audioManager.releaseBg('admin_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -785,6 +794,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openAiStyleLab = useCallback(() => navigateWithRoute('aiStyleLab'), [navigateWithRoute]);
   const closeAiStyleLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openAdminCommandCenter = useCallback(() => navigateWithRoute('admin'), [navigateWithRoute]);
+  const closeAdminCommandCenter = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  // Bridge decoupled triggers (e.g. ProfilePage inside AuthProvider) to first-class /admin route
+  useEffect(() => {
+    return subscribeAdminCommandCenter((open) => {
+      if (open) {
+        navigateWithRoute('admin');
+      } else if (activePageRef.current === 'admin') {
+        navigateWithRoute('home');
+      }
+    });
+  }, [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -927,6 +950,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
       isAiMusicOpen, openAiMusic, closeAiMusic,
       isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
+      isAdminPageOpen, openAdminCommandCenter, closeAdminCommandCenter,
     }),
     [
       theme, setTheme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -963,6 +987,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
       isAiMusicOpen, openAiMusic, closeAiMusic,
       isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
+      isAdminPageOpen, openAdminCommandCenter, closeAdminCommandCenter,
     ],
   );
 

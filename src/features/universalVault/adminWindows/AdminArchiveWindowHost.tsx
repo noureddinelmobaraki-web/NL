@@ -67,7 +67,9 @@ const GenericScopedArchiveWindow: React.FC<{ slug: AdminArchiveSlug; onClose: ()
           {items.map((item) => {
             const isImg =
               Boolean(item.fileUrl) &&
-              ((item.mimeType || '').startsWith('image/') || item.category === 'images');
+              ((item.mimeType || '').startsWith('image/') ||
+                item.category === 'images' ||
+                item.category === 'profiles');
             const isAud =
               Boolean(item.fileUrl) &&
               ((item.mimeType || '').startsWith('audio/') || item.category === 'tts');
