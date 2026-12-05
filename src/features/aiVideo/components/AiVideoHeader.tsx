@@ -4,114 +4,134 @@ import {
   Clapperboard,
   Film,
   History,
-  ShieldCheck,
+  Scissors,
   Sparkles,
+  Sun,
   UserCheck,
+  Wand2,
 } from 'lucide-react';
+import { StudioAdminModelToolbar } from '../../studioAdmin/StudioAdminModelToolbar';
+import type { StudioModelManagerHandle } from '../../studioAdmin/useStudioModelManager';
 import { AdminArchiveDrawerButton } from '../../universalVault/components/AdminArchiveDrawerButton';
 import type { AiVideoStudioTab } from '../types/aiVideo.types';
 
 export interface AiVideoHeaderProps {
   activeTab: AiVideoStudioTab;
+  activeWindowKey: string;
   onSelectTab: (tab: AiVideoStudioTab) => void;
   onOpenHistory: () => void;
   onClose: () => void;
+  adminManager: StudioModelManagerHandle;
+  hiddenCount: number;
+  galleryCount: number;
 }
+
+const SUB_WINDOW_TABS: readonly {
+  id: AiVideoStudioTab;
+  labelAr: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'generate', labelAr: 'توليد المشاهد والتحريك', icon: Film },
+  { id: 'upscale_vfi', labelAr: 'ترقية الدقة والفريمات', icon: Wand2 },
+  { id: 'matting_erase', labelAr: 'العزل وإزالة العناصر', icon: Scissors },
+  { id: 'relight_foley', labelAr: 'الإضاءة والمؤثرات الصوتية', icon: Sun },
+  { id: 'avatar_dub_swap', labelAr: 'الأفاتار والدبلجة وتبديل الوجه', icon: UserCheck },
+  { id: 'gallery', labelAr: 'معرض الجلسة', icon: Sparkles },
+];
 
 export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
   activeTab,
+  activeWindowKey,
   onSelectTab,
   onOpenHistory,
   onClose,
+  adminManager,
+  hiddenCount,
+  galleryCount,
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        {/* Brand & Back */}
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ArrowRight className="w-4 h-4" />
-            <span>الرئيسية</span>
-          </button>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Brand & Back */}
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onClose}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4" />
+              <span>الرئيسية</span>
+            </button>
 
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/30 to-rose-500/30 border border-indigo-400/40 flex items-center justify-center text-indigo-200 shrink-0">
-              <Clapperboard className="w-4 h-4" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/30 to-rose-500/30 border border-indigo-400/40 flex items-center justify-center text-indigo-200 shrink-0">
+                <Clapperboard className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
+                  AI Video — استوديو الفيديو السينمائي والمعالجة المتقدمة
+                </h1>
+                <p className="text-[11px] text-white/65 hidden md:block truncate">
+                  5 نوافذ متخصصة · توليد 4K، ترقية 120fps، عزل الخلفية، إعادة الإضاءة والفولي، والأفاتار والدبلجة
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
-                AI Video — استوديو الفيديو السينمائي والتحريك الذكي
-              </h1>
-              <p className="text-[11px] text-white/65 hidden md:block truncate">
-                16 محرك فيديو وتحريك شخصيات ومزامنة شفاه · صوت متزامن · تحكم بالإطار الأول والأخير
-              </p>
-            </div>
+          </div>
+
+          {/* Right Actions */}
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <StudioAdminModelToolbar
+              manager={adminManager}
+              hiddenCount={hiddenCount}
+              activeWindowKey={activeWindowKey}
+            />
+
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>السجل</span>
+            </button>
+
+            <AdminArchiveDrawerButton toolScope={'aiVideo' as any} />
           </div>
         </div>
 
-        {/* Center 3-Tab Switcher */}
-        <div className="nl-studio-glass-surface inline-flex items-center gap-1 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => onSelectTab('generate')}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'generate'
-                ? 'nl-studio-glass-btn-primary text-white'
-                : 'text-white/75 hover:text-white'
-            }`}
-          >
-            <Film className="w-3.5 h-3.5" />
-            <span>توليد وتحريك الفيديو (11 محرك)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('avatar')}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'avatar'
-                ? 'nl-studio-glass-btn-primary text-white'
-                : 'text-white/75 hover:text-white'
-            }`}
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            <span>مزامنة الشفاه والشخصيات الناطقة (5)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('gallery')}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              activeTab === 'gallery'
-                ? 'nl-studio-glass-btn-primary text-white'
-                : 'text-white/75 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>معرض الجلسة</span>
-          </button>
-        </div>
-
-        {/* Right Actions */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden xl:flex items-center gap-1.5 text-xs text-white/75 px-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-            <span>رندرة سينمائية بصوت متزامن</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenHistory}
-            className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>السجل</span>
-          </button>
-
-          <AdminArchiveDrawerButton toolScope={'aiVideo' as any} />
+        {/* 5 Isolated Sub-Windows + Gallery Tab */}
+        <div
+          role="tablist"
+          aria-label="نوافذ استوديو الفيديو الذكي"
+          className="nl-studio-glass-surface flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl"
+        >
+          {SUB_WINDOW_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isSelected =
+              activeTab === tab.id ||
+              (tab.id === 'avatar_dub_swap' && activeTab === 'avatar');
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => onSelectTab(tab.id)}
+                className={`inline-flex flex-1 min-w-[135px] items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'nl-studio-glass-btn-primary text-white shadow-md'
+                    : 'text-white/75 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {tab.labelAr}
+                  {tab.id === 'gallery' && galleryCount > 0 ? ` (${galleryCount})` : ''}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </header>

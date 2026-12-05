@@ -101,5 +101,8 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openAiMusic':
       void import('../../features/aiMusic/AiMusicPage').catch(() => undefined);
       break;
+    case 'openAiStyleLab':
+      void import('../../features/aiStyleLab/AiStyleLabPage').catch(() => undefined);
+      break;
   }
 }

@@ -44,7 +44,8 @@ export type OpenHandler =
   | "openCall"
   | "openAiVideo"
   | "openVoiceCloning"
-  | "openAiMusic";
+  | "openAiMusic"
+  | "openAiStyleLab";
 
 export type NodeAction =
   | { kind: "open"; handler: OpenHandler } // full-screen page (genie transition)
@@ -121,6 +122,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "voiceCloning" });
     case "openAiMusic":
       return buildNlUrl({ page: "aiMusic" });
+    case "openAiStyleLab":
+      return buildNlUrl({ page: "aiStyleLab" });
   }
 }
 
@@ -396,6 +399,12 @@ export const ROOTS: GraphNode[] = [
             label: "AI Music",
             icon: "lucide:music",
             action: { kind: "open", handler: "openAiMusic" },
+          },
+          {
+            id: "ai-style-lab",
+            label: "AI Style Lab",
+            icon: "lucide:sparkles",
+            action: { kind: "open", handler: "openAiStyleLab" },
           },
         ],
       },

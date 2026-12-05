@@ -9,7 +9,13 @@
  *   renaming/description overrides affect UI display ONLY.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import {
+  fetchStudioModelConfig,
+  loadCachedStudioModelConfig,
+  saveCachedStudioModelConfig,
+  saveStudioModelConfig,
+} from '../studioAdmin/studioModelConfigService';
+import type { StudioAdminModelConfig } from '../studioAdmin/studioAdminTypes';
 import {
   AI_IMAGE_EXTENDED_MODELS,
   AI_IMAGE_MODELS,
@@ -93,10 +99,14 @@ export function sanitizeStudioImagesAdminConfig(raw: unknown): StudioImagesAdmin
       ? (raw as Record<string, unknown>)
       : {};
 
-  const allowPublicMultiModel = Boolean(input.allowPublicMultiModel);
-  const primaryOrder = sanitizeIdArray(input.primaryOrder);
-  const extendedOrder = sanitizeIdArray(input.extendedOrder);
-  const hiddenModelIds = sanitizeIdArray(input.hiddenModelIds);
+  const allowPublicMultiModel = Boolean(
+    input.allowPublicMultiModel ?? input.allowPublicEdit ?? input.allow_public_edit,
+  );
+  const primaryOrder = sanitizeIdArray(input.primaryOrder ?? input.primary_order);
+  const extendedOrder = sanitizeIdArray(input.extendedOrder ?? input.extended_order);
+  const hiddenModelIds = sanitizeIdArray(
+    input.hiddenModelIds ?? input.hidden_model_ids,
+  );
 
   const overrides: Partial<Record<AiImageModelId, ModelDisplayOverride>> = {};
   if (
@@ -121,9 +131,15 @@ export function sanitizeStudioImagesAdminConfig(raw: unknown): StudioImagesAdmin
     }
   }
 
-  const rawUpdatedAt = Number(input.updatedAt);
-  const updatedAt =
-    Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? Math.floor(rawUpdatedAt) : 0;
+  const rawUpdatedAt = input.updatedAt ?? input.updated_at;
+  let updatedAt = 0;
+  if (typeof rawUpdatedAt === 'string' && rawUpdatedAt.trim()) {
+    const parsedMs = Date.parse(rawUpdatedAt);
+    updatedAt = Number.isFinite(parsedMs) && parsedMs > 0 ? Math.floor(parsedMs) : 0;
+  } else {
+    const numeric = Number(rawUpdatedAt);
+    updatedAt = Number.isFinite(numeric) && numeric > 0 ? Math.floor(numeric) : 0;
+  }
 
   return {
     allowPublicMultiModel,
@@ -146,14 +162,43 @@ export function createDefaultStudioImagesAdminConfig(): StudioImagesAdminConfig 
   };
 }
 
+function toUnifiedStudioConfig(config: StudioImagesAdminConfig): StudioAdminModelConfig {
+  const sanitized = sanitizeStudioImagesAdminConfig(config);
+  return {
+    studioId: 'aiImages',
+    primaryOrder: sanitized.primaryOrder,
+    extendedOrder: sanitized.extendedOrder,
+    windowOrders: {
+      primary: sanitized.primaryOrder,
+      extended: sanitized.extendedOrder,
+    },
+    hiddenModelIds: sanitized.hiddenModelIds,
+    overrides: sanitized.overrides as Record<string, ModelDisplayOverride>,
+    allowPublicEdit: sanitized.allowPublicMultiModel,
+    updatedAt:
+      sanitized.updatedAt > 0 ? new Date(sanitized.updatedAt).toISOString() : undefined,
+  };
+}
+
 export function loadCachedStudioImagesAdminConfig(): StudioImagesAdminConfig {
   try {
     if (typeof localStorage === 'undefined') {
       return createDefaultStudioImagesAdminConfig();
     }
     const raw = localStorage.getItem(STUDIO_IMAGES_ADMIN_CONFIG_STORAGE_KEY);
-    if (!raw) return createDefaultStudioImagesAdminConfig();
-    return sanitizeStudioImagesAdminConfig(JSON.parse(raw));
+    if (raw) {
+      return sanitizeStudioImagesAdminConfig(JSON.parse(raw));
+    }
+    const unified = loadCachedStudioModelConfig('aiImages');
+    if (
+      unified.primaryOrder.length > 0 ||
+      unified.extendedOrder.length > 0 ||
+      unified.hiddenModelIds.length > 0 ||
+      Object.keys(unified.overrides).length > 0
+    ) {
+      return sanitizeStudioImagesAdminConfig(unified);
+    }
+    return createDefaultStudioImagesAdminConfig();
   } catch {
     return createDefaultStudioImagesAdminConfig();
   }
@@ -162,10 +207,12 @@ export function loadCachedStudioImagesAdminConfig(): StudioImagesAdminConfig {
 export function saveCachedStudioImagesAdminConfig(config: StudioImagesAdminConfig): void {
   try {
     if (typeof localStorage === 'undefined') return;
+    const sanitized = sanitizeStudioImagesAdminConfig(config);
     localStorage.setItem(
       STUDIO_IMAGES_ADMIN_CONFIG_STORAGE_KEY,
-      JSON.stringify(sanitizeStudioImagesAdminConfig(config)),
+      JSON.stringify(sanitized),
     );
+    saveCachedStudioModelConfig('aiImages', toUnifiedStudioConfig(sanitized));
   } catch {
     /* ignore storage quota errors */
   }
@@ -174,20 +221,8 @@ export function saveCachedStudioImagesAdminConfig(config: StudioImagesAdminConfi
 export async function fetchStudioImagesAdminConfig(
   signal?: AbortSignal,
 ): Promise<StudioImagesAdminConfig> {
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/config`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-    },
-    signal,
-  });
-
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as { ok?: boolean; config?: unknown };
-  const sanitized = sanitizeStudioImagesAdminConfig(data?.config);
+  const unified = await fetchStudioModelConfig('aiImages', signal);
+  const sanitized = sanitizeStudioImagesAdminConfig(unified);
   saveCachedStudioImagesAdminConfig(sanitized);
   return sanitized;
 }
@@ -196,28 +231,11 @@ export async function saveStudioImagesAdminConfig(
   config: StudioImagesAdminConfig,
   adminEmail: string,
 ): Promise<StudioImagesAdminConfig> {
-  const sanitizedPayload = sanitizeStudioImagesAdminConfig(config);
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/images/config`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-NL-Admin-Email': adminEmail.trim(),
-    },
-    body: JSON.stringify(sanitizedPayload),
-  });
-
-  if (!res.ok) {
-    throw new Error(`تعذر حفظ إعدادات الموديلات (HTTP ${res.status}).`);
-  }
-
-  const data = (await res.json()) as { ok?: boolean; config?: unknown };
-  if (!data?.ok) {
-    throw new Error('تعذر حفظ إعدادات الموديلات.');
-  }
-
-  const saved = sanitizeStudioImagesAdminConfig(data.config ?? sanitizedPayload);
-  saveCachedStudioImagesAdminConfig(saved);
-  return saved;
+  const unifiedPayload = toUnifiedStudioConfig(config);
+  const savedUnified = await saveStudioModelConfig('aiImages', unifiedPayload, adminEmail);
+  const sanitized = sanitizeStudioImagesAdminConfig(savedUnified);
+  saveCachedStudioImagesAdminConfig(sanitized);
+  return sanitized;
 }
 
 function orderGroupModels(

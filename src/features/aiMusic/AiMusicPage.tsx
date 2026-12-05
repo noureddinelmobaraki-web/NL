@@ -7,6 +7,7 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { useVoiceRecorder } from '../voiceCloning/hooks/useVoiceRecorder';
@@ -69,6 +70,17 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
     );
     window.setTimeout(() => setNoticeBanner(null), 3500);
   });
+
+  const humMicRecorder = useVoiceRecorder((blob, durSec) => {
+    mediaInputs.updateMelodyAudio(
+      blob,
+      `دندنة صوتية حية بالميكروفون (${durSec}ث)`,
+    );
+    setNoticeBanner(
+      `تم تسجيل دندنتك (${durSec} ثانية) وإرفاقها كلحن توجيهي جاهز للتوزيع والغناء.`,
+    );
+    window.setTimeout(() => setNoticeBanner(null), 3500);
+  }, 30);
 
   useOverlayPageFrame({ onClose });
 
@@ -150,6 +162,17 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
     }
 
     if (
+      model.subWindow === 'hum_live' &&
+      !mediaInputs.melodyAudio.file &&
+      !settings.stylePrompt.trim()
+    ) {
+      queueState.setErrorBanner(
+        'يرجى تسجيل دندنتك بالميكروفون أو رفع ملف لحن مرجعي مع وصف التوزيع المطلوب.',
+      );
+      return;
+    }
+
+    if (
       model.controls.includes('stylePrompt') &&
       !settings.stylePrompt.trim() &&
       !settings.lyrics.trim()
@@ -182,6 +205,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
   const completedCount = queueState.jobs.filter(
     (j) => j.status === 'completed',
   ).length;
+  const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
 
   return (
     <StudioGlassShell
@@ -196,11 +220,15 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
       }}
     >
       <AiMusicHeader
+        activeSubWindow={modelsState.activeSubWindow}
+        onSelectSubWindow={modelsState.setActiveSubWindow}
         completedSongsCount={completedCount}
         onOpenVoiceCloning={appCtx.openVoiceCloning}
         onOpenAudioEdit={openAudioEdit}
         onOpenHistory={() => setHistoryOpen(true)}
         onClose={onClose}
+        adminManager={modelsState.adminManager}
+        hiddenCount={modelsState.hiddenModels.length}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
@@ -231,14 +259,28 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Column (4 cols): Ranked 11 Music & Singing Models */}
+          {/* Left Column (4 cols): Ranked Models List */}
           <div className="lg:col-span-4">
             <AiMusicModelSelector
-              models={modelsState.filteredModels}
+              models={modelsState.visibleModels}
               selectedModelId={modelsState.selectedModelId}
-              activeModeFilter={modelsState.activeModeFilter}
-              onChangeModeFilter={modelsState.setActiveModeFilter}
               onSelectModel={handleSelectModel}
+              isAdminEditMode={modelsState.adminManager.isEditMode}
+              onMoveModel={(id, dir) =>
+                modelsState.adminManager.moveModel(
+                  modelsState.activeSubWindow,
+                  id,
+                  dir,
+                  currentWindowOrderedIds,
+                )
+              }
+              onRenameModel={(id, customName, customDescAr) =>
+                modelsState.adminManager.updateModelOverride(id, {
+                  customName,
+                  customDescAr,
+                })
+              }
+              onHideModel={(id) => modelsState.adminManager.hideModelToTrash(id)}
             />
           </div>
 
@@ -280,10 +322,26 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
                 void micRecorder.startRecording()
               }
               onStopRecordingReferenceMic={micRecorder.stopRecording}
+              isRecordingMelodyMic={humMicRecorder.isRecording}
+              melodyRecordingElapsedSec={humMicRecorder.elapsedSec}
+              onStartRecordingMelodyMic={() =>
+                void humMicRecorder.startRecording()
+              }
+              onStopRecordingMelodyMic={humMicRecorder.stopRecording}
             />
           </div>
         </div>
       </main>
+
+      <StudioModelTrashBinModal
+        isOpen={modelsState.adminManager.isTrashBinOpen}
+        onClose={() => modelsState.adminManager.setIsTrashBinOpen(false)}
+        studioLabelAr="استوديو الموسيقى والغناء"
+        hiddenModels={modelsState.hiddenModels}
+        onRestoreModel={(id) => modelsState.adminManager.restoreModelFromTrash(id)}
+        onRestoreAll={() => modelsState.adminManager.restoreAllFromTrash()}
+        isSaving={modelsState.adminManager.isSaving}
+      />
 
       <UserHistoryDrawer
         open={historyOpen}
@@ -296,3 +354,4 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
 }
 
 export default AiMusicPage;
+

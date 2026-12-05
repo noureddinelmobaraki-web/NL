@@ -6,6 +6,8 @@ import {
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
+import { StudioAdminModelToolbar } from '../../studioAdmin/StudioAdminModelToolbar';
+import type { StudioModelManagerHandle } from '../../studioAdmin/useStudioModelManager';
 import { AdminArchiveDrawerButton } from '../../universalVault/components/AdminArchiveDrawerButton';
 
 export interface VoiceCloningHeaderProps {
@@ -13,6 +15,9 @@ export interface VoiceCloningHeaderProps {
   onOpenSaveProfileModal: () => void;
   onOpenHistory: () => void;
   onClose: () => void;
+  adminManager: StudioModelManagerHandle;
+  hiddenCount: number;
+  activeWindowKey?: string;
 }
 
 export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
@@ -20,6 +25,9 @@ export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
   onOpenSaveProfileModal,
   onOpenHistory,
   onClose,
+  adminManager,
+  hiddenCount,
+  activeWindowKey = 'all',
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30 border-b border-rose-500/25">
@@ -43,17 +51,23 @@ export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
                 Voice Cloning — استوديو استنساخ الصوت والشخصيات الصوتية
               </h1>
               <p className="text-[11px] text-rose-200/75 hidden md:block truncate">
-                11 محرك استنساخ فوري (Zero-Shot) · العربية الأصيلة · حفظ الشخصيات الصوتية في المتصفح
+                31 محرك استنساخ فوري (Zero-Shot) · العربية الأصيلة والدارجة · حفظ الشخصيات الصوتية في المتصفح
               </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden lg:flex items-center gap-1.5 text-xs text-rose-100/80 px-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="hidden xl:flex items-center gap-1.5 text-xs text-rose-100/80 px-2">
             <ShieldCheck className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             <span>استنساخ من 3 إلى 15 ثانية فقط</span>
           </div>
+
+          <StudioAdminModelToolbar
+            manager={adminManager}
+            hiddenCount={hiddenCount}
+            activeWindowKey={activeWindowKey}
+          />
 
           <button
             type="button"
@@ -79,3 +93,4 @@ export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
     </header>
   );
 };
+

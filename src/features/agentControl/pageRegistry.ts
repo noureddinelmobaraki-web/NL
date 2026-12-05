@@ -181,7 +181,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'ai_images',
     page: 'aiImages',
-    allowedTabs: ['create', 'edit', 'vision', 'model3d', 'vault', 'explore'],
+    allowedTabs: ['create', 'edit', 'vision', 'model3d', 'creative_labs', 'vault', 'explore'],
     aliases: ['ai_images', 'aiimages', 'images', 'image_gen', 'توليد_الصور', 'صور_الذكاء'],
   },
   {
@@ -245,7 +245,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'ai_music',
     page: 'aiMusic',
-    allowedTabs: ['song_gen', 'singing_vc', 'instrumental', 'stems_mastering'],
+    allowedTabs: ['song_gen', 'hum_live', 'singing_vc', 'midi_analysis', 'sfx_clean_stems', 'instrumental', 'stems_mastering'],
     aliases: [
       'ai_music',
       'aimusic',
@@ -258,6 +258,24 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
       'تأليف_الموسيقى',
       'توليد_الأغاني',
       'استوديو_الغناء',
+    ],
+  },
+  {
+    canonicalId: 'ai_style_lab',
+    page: 'aiStyleLab',
+    allowedTabs: ['face_swap', 'fashion_tryon', 'hair_age_makeup', 'expressions', 'character_sheets'],
+    aliases: [
+      'ai_style_lab',
+      'aistylelab',
+      'ai-style-lab',
+      'style_lab',
+      'style-lab',
+      'face_swap',
+      'virtual_tryon',
+      'مختبر_الهوية',
+      'مختبر_الأزياء',
+      'تبديل_الوجه',
+      'بروفا_ملابس',
     ],
   },
 ];
@@ -318,6 +336,9 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     'تحليل': 'vision',
     model3d: 'model3d',
     '3d': 'model3d',
+    creative_labs: 'creative_labs',
+    creativelabs: 'creative_labs',
+    'مختبرات_الإبداع': 'creative_labs',
     vault: 'vault',
     'صوري': 'vault',
     explore: 'explore',
@@ -362,6 +383,18 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     'موسيقى وآلات': 'instrumental',
     stems_mastering: 'stems_mastering',
     'فصل مسارات وماسترينغ': 'stems_mastering',
+  },
+  aiStyleLab: {
+    face_swap: 'face_swap',
+    'تبديل الوجه': 'face_swap',
+    fashion_tryon: 'fashion_tryon',
+    'البروفا الافتراضية': 'fashion_tryon',
+    hair_age_makeup: 'hair_age_makeup',
+    'الشعر والعمر والمكياج': 'hair_age_makeup',
+    expressions: 'expressions',
+    'التعابير': 'expressions',
+    character_sheets: 'character_sheets',
+    'صحائف الشخصيات': 'character_sheets',
   },
 };
 
@@ -433,6 +466,7 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'ai-video.generate',
   'voice-cloning.generate',
   'ai-music.generate',
+  'ai-style-lab.generate',
 ]);
 
 export function isAllowedClickControlId(id: string | undefined): boolean {

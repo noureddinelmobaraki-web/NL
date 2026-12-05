@@ -27,6 +27,7 @@ export type AdminArchiveSlug =
   | 'ai-video'
   | 'voice-cloning'
   | 'ai-music'
+  | 'ai-style-lab'
   | 'all';
 
 export interface AdminArchiveScopeMeta {
@@ -157,6 +158,13 @@ export const ADMIN_ARCHIVE_SCOPES: readonly AdminArchiveScopeMeta[] = [
     shortLabelAr: 'موسيقى وغناء AI',
     subtitleAr: 'الأغاني المولّدة، كلمات الأغاني المهيكلة، تحويلات صوت المغني، ومسارات الغناء والموسيقى المعزولة',
   },
+  {
+    slug: 'ai-style-lab',
+    tool: 'aiStyleLab',
+    titleAr: 'أرشيف مختبر الهوية والأزياء والتجميل (AI Style Lab)',
+    shortLabelAr: 'مختبر الهوية والأزياء',
+    subtitleAr: 'نتائج تبديل الوجوه، البروفا الافتراضية للأزياء، تسريحات الشعر 2D/3D، التعابير وصحائف الشخصيات',
+  },
 ] as const;
 
 const SLUG_TO_META = new Map<string, AdminArchiveScopeMeta>(
@@ -180,6 +188,7 @@ const TOOL_TO_SLUG: Record<string, AdminArchiveSlug> = {
   aiVideo: 'ai-video',
   voiceCloning: 'voice-cloning',
   aiMusic: 'ai-music',
+  aiStyleLab: 'ai-style-lab',
   all: 'all',
 };
 

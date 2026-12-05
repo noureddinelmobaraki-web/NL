@@ -1,28 +1,64 @@
 import React, { useMemo, useState } from 'react';
-import { Globe, Mic, Sparkles, Drama } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Drama,
+  Globe,
+  Mic,
+  Pencil,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { ResolvedStudioWindowModel } from '../../studioAdmin/studioAdminTypes';
 import type {
   VoiceCloningModelId,
   VoiceCloningModelSpec,
   VoiceCloningTierGroup,
 } from '../types/voiceCloning.types';
 
+export type ResolvedVoiceCloningModel = ResolvedStudioWindowModel<
+  VoiceCloningModelSpec & { name: string }
+>;
+
 export interface VoiceModelSelectorProps {
-  models: readonly VoiceCloningModelSpec[];
+  models: readonly ResolvedVoiceCloningModel[];
   selectedModelId: VoiceCloningModelId;
   onSelectModel: (id: VoiceCloningModelId) => void;
+  tierFilter: 'all' | VoiceCloningTierGroup;
+  onChangeTierFilter: (tier: 'all' | VoiceCloningTierGroup) => void;
+  isAdminEditMode?: boolean;
+  onMoveModel?: (modelId: VoiceCloningModelId, direction: 'up' | 'down') => void;
+  onRenameModel?: (modelId: VoiceCloningModelId, customName: string, customDescAr: string) => void;
+  onHideModel?: (modelId: VoiceCloningModelId) => void;
 }
 
 export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
   models,
   selectedModelId,
   onSelectModel,
+  tierFilter,
+  onChangeTierFilter,
+  isAdminEditMode = false,
+  onMoveModel,
+  onRenameModel,
+  onHideModel,
 }) => {
-  const [tierFilter, setTierFilter] = useState<'all' | VoiceCloningTierGroup>('all');
+  const [editingId, setEditingId] = useState<VoiceCloningModelId | null>(null);
+  const [draftName, setDraftName] = useState<string>('');
+  const [draftDesc, setDraftDesc] = useState<string>('');
 
   const filteredModels = useMemo(() => {
     if (tierFilter === 'all') return models;
     return models.filter((m) => m.tierGroup === tierFilter);
   }, [models, tierFilter]);
+
+  const beginEdit = (m: ResolvedVoiceCloningModel) => {
+    setEditingId(m.id);
+    setDraftName(m.displayName);
+    setDraftDesc(m.displayDescAr);
+  };
 
   return (
     <div className="nl-studio-glass-panel rounded-2xl p-4 border border-rose-500/25 space-y-3">
@@ -38,7 +74,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
       <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/40 border border-white/10">
         <button
           type="button"
-          onClick={() => setTierFilter('all')}
+          onClick={() => onChangeTierFilter('all')}
           className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'all'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
@@ -49,7 +85,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setTierFilter('arabic_darija')}
+          onClick={() => onChangeTierFilter('arabic_darija')}
           className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'arabic_darija'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
@@ -60,7 +96,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setTierFilter('fast_global')}
+          onClick={() => onChangeTierFilter('fast_global')}
           className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'fast_global'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
@@ -72,8 +108,9 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
       </div>
 
       <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
-        {filteredModels.map((m) => {
+        {filteredModels.map((m, idx) => {
           const active = m.id === selectedModelId;
+          const isEditingThis = isAdminEditMode && editingId === m.id;
           const hasStageDirections =
             Boolean(m.supportsStageDirections) ||
             m.controls.includes('stageDirections') ||
@@ -81,10 +118,19 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
             m.controls.includes('paralinguisticTags');
 
           return (
-            <button
+            <div
               key={m.id}
-              type="button"
-              onClick={() => onSelectModel(m.id)}
+              onClick={() => {
+                if (!isEditingThis) onSelectModel(m.id);
+              }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !isEditingThis) {
+                  e.preventDefault();
+                  onSelectModel(m.id);
+                }
+              }}
               className={`w-full text-right p-3 rounded-2xl border transition-all cursor-pointer ${
                 active
                   ? 'border-rose-400 bg-gradient-to-l from-rose-600/30 to-rose-900/20 text-white shadow-[0_0_24px_rgba(225,29,72,0.28)]'
@@ -94,18 +140,61 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-rose-500/20 text-[10px] font-extrabold text-rose-200 shrink-0">
-                    #{m.rank}
+                    #{m.displayRank}
                   </span>
-                  <span className="text-xs font-extrabold truncate">{m.titleAr}</span>
+                  <span className="text-xs font-extrabold truncate">{m.displayName}</span>
                 </div>
                 <span className="text-[10px] px-2 py-0.5 rounded-lg bg-rose-500/25 border border-rose-400/35 text-rose-100 font-bold shrink-0">
                   {m.badgeAr}
                 </span>
               </div>
 
-              <p className="text-[11px] text-white/65 mt-1.5 leading-relaxed">
-                {m.descriptionAr}
-              </p>
+              {isEditingThis ? (
+                <div
+                  className="mt-2.5 space-y-2 rounded-xl border border-white/15 bg-black/65 p-2.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <input
+                    type="text"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    placeholder="الاسم الظاهر للموديل"
+                    className="w-full h-8 rounded-lg border border-white/15 bg-black/75 px-2.5 text-xs text-white focus:border-rose-400 focus:outline-none"
+                  />
+                  <textarea
+                    rows={2}
+                    value={draftDesc}
+                    onChange={(e) => setDraftDesc(e.target.value)}
+                    placeholder="الوصف العربي"
+                    className="w-full rounded-lg border border-white/15 bg-black/75 p-2 text-[11px] text-white focus:border-rose-400 focus:outline-none"
+                  />
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-[11px] text-zinc-300 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                      <span>إلغاء</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRenameModel?.(m.id, draftName, draftDesc);
+                        setEditingId(null);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-black hover:bg-emerald-400"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>تطبيق</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-white/65 mt-1.5 leading-relaxed">
+                  {m.displayDescAr}
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center gap-1.5 mt-2">
                 {m.arabicNative && (
@@ -134,10 +223,59 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
                   </span>
                 )}
               </div>
-            </button>
+
+              {isAdminEditMode && !isEditingThis && (
+                <div
+                  className="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-1.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => onMoveModel?.(m.id, 'up')}
+                      title="تحريك للأعلى"
+                      className="p-1.5 rounded-lg border border-white/15 bg-black/50 text-white/80 hover:text-white disabled:opacity-30"
+                    >
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === filteredModels.length - 1}
+                      onClick={() => onMoveModel?.(m.id, 'down')}
+                      title="تحريك للأسفل"
+                      className="p-1.5 rounded-lg border border-white/15 bg-black/50 text-white/80 hover:text-white disabled:opacity-30"
+                    >
+                      <ArrowDown className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => beginEdit(m)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-white/15 bg-black/50 text-[10px] font-bold text-zinc-200 hover:text-white"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>تعديل الاسم</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={filteredModels.length <= 1}
+                      onClick={() => onHideModel?.(m.id)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-400/30 bg-rose-500/15 text-[10px] font-bold text-rose-200 hover:bg-rose-500/25 disabled:opacity-35"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>سلة</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
     </div>
   );
 };
+

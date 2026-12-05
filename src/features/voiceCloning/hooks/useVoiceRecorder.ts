@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useVoiceRecorder(onRecordedBlob: (blob: Blob, durationSec: number) => void) {
+export function useVoiceRecorder(
+  onRecordedBlob: (blob: Blob, durationSec: number) => void,
+  maxDurationSec = 25,
+) {
   const [isRecording, setIsRecording] = useState<boolean>(false);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -68,7 +71,7 @@ export function useVoiceRecorder(onRecordedBlob: (blob: Blob, durationSec: numbe
       timerRef.current = window.setInterval(() => {
         const sec = Math.floor((Date.now() - startedAtRef.current) / 1000);
         setElapsedSec(sec);
-        if (sec >= 25 && mediaRecorderRef.current?.state === 'recording') {
+        if (sec >= maxDurationSec && mediaRecorderRef.current?.state === 'recording') {
           mediaRecorderRef.current.stop();
         }
       }, 400);
@@ -77,7 +80,7 @@ export function useVoiceRecorder(onRecordedBlob: (blob: Blob, durationSec: numbe
       setIsRecording(false);
       setMicError('تعذر الوصول إلى الميكروفون، يرجى السماح بصلاحية الميكروفون أو رفع ملف صوتي جاهز.');
     }
-  }, [onRecordedBlob, stopCleanup]);
+  }, [maxDurationSec, onRecordedBlob, stopCleanup]);
 
   const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {

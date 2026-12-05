@@ -121,6 +121,12 @@
   --nl-rim-tint: rgba(16, 185, 129, 0.42);
 }
 
+.nl-studio-dna-root[data-studio-tone="aiStyleLab"] {
+  --nl-beam-a: #f472b6; /* Rose Quartz Fashion & Identity Prism */
+  --nl-beam-b: #f59e0b; /* Warm Studio Amber Rim */
+  --nl-rim-tint: rgba(244, 114, 182, 0.38);
+}
+
 /* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
 .nl-studio-backdrop-fixed {
   position: fixed;

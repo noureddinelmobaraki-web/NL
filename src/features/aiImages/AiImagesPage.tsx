@@ -116,6 +116,7 @@ import {
   updateVaultImageItem,
 } from './aiImagesVaultClient';
 import { AdminModerationTab } from './components/AdminModerationTab';
+import { CreativeLabsTab } from './components/CreativeLabsTab';
 import { ExploreGalleryTab } from './components/ExploreGalleryTab';
 import { GenerationProgressCard } from './components/GenerationProgressCard';
 import { GlbOrbitViewer } from './components/GlbOrbitViewer';
@@ -364,6 +365,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       if (
         detail.tab === 'create' ||
         detail.tab === 'edit' ||
+        detail.tab === 'creative_labs' ||
         detail.tab === 'vision' ||
         detail.tab === 'model3d' ||
         detail.tab === 'vault' ||
@@ -977,9 +979,9 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         const saved = await saveStudioImagesAdminConfig(nextConfig, signedInEmail);
         setAdminConfig(saved);
         setAdminSaveStatus('saved');
-        if (successMsg) {
-          showTransientNotice(successMsg);
-        }
+        showTransientNotice(
+          successMsg || 'تم حفظ ترتيب وتخصيص الموديلات في قاعدة البيانات عالمياً.',
+        );
       } catch (err) {
         setAdminSaveStatus('error');
         setErrorMessage(
@@ -2095,6 +2097,21 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             >
               <Layers className="h-3.5 w-3.5" />
               <span>تعديل ودمج الصور</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'creative_labs'}
+              onClick={() => setActiveTab('creative_labs')}
+              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                activeTab === 'creative_labs'
+                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
+                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
+              }`}
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              <span>مختبرات إبداعية</span>
             </button>
 
             <button
@@ -3973,6 +3990,42 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             onTryPrompt={handleReusePromptFromGallery}
             onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
             refreshSignal={vaultRefreshSignal}
+          />
+        )}
+
+        {activeTab === 'creative_labs' && (
+          <CreativeLabsTab
+            adminEmail={signedInEmail}
+            onSendToBgRe={async (imageUrl, name) => {
+              try {
+                const res = await fetch(imageUrl);
+                const blob = await res.blob();
+                const file = new File([blob], name, { type: blob.type || 'image/png' });
+                setPendingBgReHandoff({ file });
+                openBgRe();
+              } catch {
+                setErrorMessage('تعذر إرسال الصورة إلى أداة تفريغ الخلفية.');
+              }
+            }}
+            onSendToAiVideo={async (imageUrl, promptText) => {
+              try {
+                const res = await fetch(imageUrl);
+                const blob = await res.blob();
+                const file = new File([blob], 'creative-lab-frame.png', {
+                  type: blob.type || 'image/png',
+                });
+                setPendingAiVideoHandoff({
+                  file,
+                  sourceImageBlob: blob,
+                  prompt: promptText,
+                  targetMode: 'i2v',
+                  sourceStudio: 'aiImages',
+                });
+                appCtx.openAiVideo?.();
+              } catch {
+                setErrorMessage('تعذر إرسال الصورة إلى استوديو الفيديو.');
+              }
+            }}
           />
         )}
 

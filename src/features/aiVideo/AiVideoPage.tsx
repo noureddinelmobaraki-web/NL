@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Download, Sparkles, ArrowUpRight, Film } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
@@ -7,6 +7,7 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { AiVideoHeader } from './components/AiVideoHeader';
@@ -103,6 +104,9 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
     if (
       (mode === 'video_upscale' ||
         mode === 'upscale' ||
+        mode === 'upscale_vfi' ||
+        mode === 'matting_erase' ||
+        mode === 'relight_foley' ||
         mode === 'video_edit' ||
         spec.requiresSourceVideo) &&
       !mediaInputs.sourceVideoFile
@@ -112,7 +116,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
     }
 
     if (spec.requiresSourceAudio && !mediaInputs.sourceAudioFile) {
-      queueState.setErrorBanner('يرجى رفع الملف الصوتي المراد مزامنة حركة الشفاه معه.');
+      queueState.setErrorBanner('يرجى رفع الملف الصوتي المراد مزامنة حركة الشفاه أو الدبلجة معه.');
       return;
     }
 
@@ -143,6 +147,15 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         seed: parsedSeed,
         syncAudio: modelsState.syncAudio,
         cameraLoraPreset: usesCameraPreset ? modelsState.cameraLoraPreset : null,
+        upscaleFactor: modelsState.upscaleFactor,
+        targetFps: modelsState.targetFps,
+        deblurStrength: modelsState.deblurStrength,
+        colorize: modelsState.colorizeVintage,
+        chunkSize: modelsState.chunkSizeSec,
+        azimuth: modelsState.azimuth,
+        elevation: modelsState.elevation,
+        hardness: modelsState.hardness,
+        relightLook: modelsState.relightLook,
         firstFrameFile: mediaInputs.firstFrameFile,
         lastFrameFile: mediaInputs.lastFrameFile,
         drivingVideoFile: mediaInputs.drivingVideoFile,
@@ -161,19 +174,25 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       const file = new File([blob], `source_${job.id}.mp4`, {
         type: blob.type || 'video/mp4',
       });
-      modelsState.handleSelectModel('kandinsky_6_vsr');
-      modelsState.setSelectedMode('video_upscale');
+      modelsState.setActiveTab('upscale_vfi');
+      modelsState.handleSelectModel('flashvsr_plus_4k');
+      modelsState.setSelectedMode('upscale_vfi');
       mediaInputs.updateSourceVideo(file);
       void queueState.enqueueVideoJob({
-        modelId: 'kandinsky_6_vsr',
-        mode: 'video_upscale',
+        modelId: 'flashvsr_plus_4k',
+        mode: 'upscale_vfi',
         prompt: job.prompt || 'High resolution video upscale',
+        upscaleFactor: modelsState.upscaleFactor,
+        targetFps: modelsState.targetFps,
         sourceVideoFile: file,
       });
     } catch {
       queueState.setErrorBanner('تعذر إرسال الفيديو لمحرك تكبير الدقة.');
     }
   };
+
+  const completedJobs = queueState.jobs.filter((j) => j.status === 'completed' && j.videoUrl);
+  const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
 
   return (
     <StudioGlassShell
@@ -188,9 +207,13 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
     >
       <AiVideoHeader
         activeTab={modelsState.activeTab}
+        activeWindowKey={modelsState.activeWindowKey}
         onSelectTab={modelsState.setActiveTab}
         onOpenHistory={() => setHistoryOpen(true)}
         onClose={onClose}
+        adminManager={modelsState.adminManager}
+        hiddenCount={modelsState.hiddenModels.length}
+        galleryCount={completedJobs.length}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
@@ -220,75 +243,206 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Rail (4 cols): Ranked Models List */}
-          <div className="lg:col-span-4">
-            <AiVideoModelList
-              models={modelsState.visibleModels}
-              selectedModelId={modelsState.selectedModelId}
-              onSelectModel={modelsState.handleSelectModel}
-              isAdminUser={isAdminUser}
-              unconfiguredExternalIds={modelsState.unconfiguredExternalModelIds}
-            />
+        {modelsState.activeTab === 'gallery' ? (
+          <section className="nl-studio-glass-panel rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Film className="w-4 h-4 text-indigo-300" />
+                <h2 className="text-sm font-extrabold text-white">
+                  معرض الفيديوهات المولّدة في الجلسة ({completedJobs.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => modelsState.setActiveTab('generate')}
+                className="nl-studio-glass-btn h-8 px-3 rounded-xl text-xs font-bold text-white cursor-pointer"
+              >
+                العودة إلى نافذة التوليد
+              </button>
+            </div>
+
+            {completedJobs.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-black/35 p-10 text-center text-xs text-white/60">
+                لا توجد فيديوهات مكتملة بعد في هذه الجلسة. قم بتوليد أو معالجة فيديو ليظهر هنا مع خيارات الترقية والتحميل.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {completedJobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="rounded-2xl border border-white/12 bg-black/45 overflow-hidden flex flex-col"
+                  >
+                    <video
+                      src={job.videoUrl || undefined}
+                      controls
+                      playsInline
+                      loop
+                      className="w-full h-52 object-cover bg-black"
+                    />
+                    <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                          <span className="truncate">{job.modelTitleAr}</span>
+                          <span className="text-[10px] text-indigo-200 shrink-0">
+                            {job.aspectRatio} · {job.durationSec}s
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-white/65 line-clamp-2 mt-1">
+                          {job.prompt}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleUpscaleCompletedVideo(job)}
+                          className="nl-studio-glass-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold text-indigo-200 cursor-pointer"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>ترقية 4K</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={openVidEdit}
+                          className="nl-studio-glass-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                        >
+                          <ArrowUpRight className="w-3 h-3" />
+                          <span>المونتاج</span>
+                        </button>
+                        {job.videoUrl && (
+                          <a
+                            href={job.videoUrl}
+                            download={`nl-video-${job.modelId}-${job.id}.mp4`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="nl-studio-glass-btn-primary inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold text-white"
+                          >
+                            <Download className="w-3 h-3" />
+                            <span>MP4</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Rail (4 cols): Ranked Models List */}
+            <div className="lg:col-span-4">
+              <AiVideoModelList
+                models={modelsState.visibleModels}
+                selectedModelId={modelsState.selectedModelId}
+                onSelectModel={modelsState.handleSelectModel}
+                isAdminUser={isAdminUser}
+                unconfiguredExternalIds={modelsState.unconfiguredExternalModelIds}
+                isAdminEditMode={modelsState.adminManager.isEditMode}
+                onMoveModel={(id, dir) =>
+                  modelsState.adminManager.moveModel(
+                    modelsState.activeWindowKey,
+                    id,
+                    dir,
+                    currentWindowOrderedIds,
+                  )
+                }
+                onRenameModel={(id, customName, customDescAr) =>
+                  modelsState.adminManager.updateModelOverride(id, {
+                    customName,
+                    customDescAr,
+                  })
+                }
+                onHideModel={(id) => modelsState.adminManager.hideModelToTrash(id)}
+              />
+            </div>
+
+            {/* Right Workspace (8 cols): Stage Player + Prompt & Media + Settings + Job Tray */}
+            <div className="lg:col-span-8 space-y-4">
+              <AiVideoStagePlayer
+                activeJob={queueState.activeJob}
+                isAdminUser={isAdminUser}
+                onUpscaleVideo={(job) => void handleUpscaleCompletedVideo(job)}
+                onOpenVidEdit={openVidEdit}
+              />
+
+              <AiVideoPromptAndMediaBar
+                selectedModel={modelsState.selectedModel}
+                selectedMode={modelsState.selectedMode}
+                onChangeMode={modelsState.setSelectedMode}
+                prompt={prompt}
+                onChangePrompt={setPrompt}
+                negativePrompt={negativePrompt}
+                onChangeNegativePrompt={setNegativePrompt}
+                firstFramePreviewUrl={mediaInputs.firstFramePreviewUrl}
+                onUpdateFirstFrame={mediaInputs.updateFirstFrame}
+                lastFramePreviewUrl={mediaInputs.lastFramePreviewUrl}
+                onUpdateLastFrame={mediaInputs.updateLastFrame}
+                drivingVideoPreviewUrl={mediaInputs.drivingVideoPreviewUrl}
+                onUpdateDrivingVideo={mediaInputs.updateDrivingVideo}
+                sourceVideoPreviewUrl={mediaInputs.sourceVideoPreviewUrl}
+                onUpdateSourceVideo={mediaInputs.updateSourceVideo}
+                sourceAudioFile={mediaInputs.sourceAudioFile}
+                onUpdateSourceAudio={mediaInputs.updateSourceAudio}
+                onGenerate={handleGenerate}
+              />
+
+              <AiVideoSettingsPanel
+                selectedModel={modelsState.selectedModel}
+                activeWindowKey={modelsState.activeWindowKey}
+                aspectRatio={modelsState.aspectRatio}
+                onChangeAspectRatio={modelsState.setAspectRatio}
+                durationSec={modelsState.durationSec}
+                onChangeDurationSec={modelsState.setDurationSec}
+                steps={modelsState.steps}
+                onChangeSteps={modelsState.setSteps}
+                syncAudio={modelsState.syncAudio}
+                onChangeSyncAudio={modelsState.setSyncAudio}
+                seedInput={modelsState.seedInput}
+                onChangeSeedInput={modelsState.setSeedInput}
+                cameraLoraPreset={modelsState.cameraLoraPreset}
+                onChangeCameraLoraPreset={modelsState.setCameraLoraPreset}
+                upscaleFactor={modelsState.upscaleFactor}
+                onChangeUpscaleFactor={modelsState.setUpscaleFactor}
+                targetFps={modelsState.targetFps}
+                onChangeTargetFps={modelsState.setTargetFps}
+                deblurStrength={modelsState.deblurStrength}
+                onChangeDeblurStrength={modelsState.setDeblurStrength}
+                colorizeVintage={modelsState.colorizeVintage}
+                onChangeColorizeVintage={modelsState.setColorizeVintage}
+                chunkSizeSec={modelsState.chunkSizeSec}
+                onChangeChunkSizeSec={modelsState.setChunkSizeSec}
+                azimuth={modelsState.azimuth}
+                onChangeAzimuth={modelsState.setAzimuth}
+                elevation={modelsState.elevation}
+                onChangeElevation={modelsState.setElevation}
+                hardness={modelsState.hardness}
+                onChangeHardness={modelsState.setHardness}
+                relightLook={modelsState.relightLook}
+                onChangeRelightLook={modelsState.setRelightLook}
+              />
+
+              <AiVideoJobTray
+                jobs={queueState.jobs}
+                activeJobId={queueState.activeJob?.id ?? null}
+                isAdminUser={isAdminUser}
+                onSelectJob={queueState.setActiveJobId}
+                onCancelJob={queueState.cancelJob}
+                onRemoveJob={queueState.removeJob}
+              />
+            </div>
           </div>
-
-          {/* Right Workspace (8 cols): Stage Player + Prompt & Media + Settings + Job Tray */}
-          <div className="lg:col-span-8 space-y-4">
-            <AiVideoStagePlayer
-              activeJob={queueState.activeJob}
-              isAdminUser={isAdminUser}
-              onUpscaleVideo={(job) => void handleUpscaleCompletedVideo(job)}
-              onOpenVidEdit={openVidEdit}
-            />
-
-            <AiVideoPromptAndMediaBar
-              selectedModel={modelsState.selectedModel}
-              selectedMode={modelsState.selectedMode}
-              onChangeMode={modelsState.setSelectedMode}
-              prompt={prompt}
-              onChangePrompt={setPrompt}
-              negativePrompt={negativePrompt}
-              onChangeNegativePrompt={setNegativePrompt}
-              firstFramePreviewUrl={mediaInputs.firstFramePreviewUrl}
-              onUpdateFirstFrame={mediaInputs.updateFirstFrame}
-              lastFramePreviewUrl={mediaInputs.lastFramePreviewUrl}
-              onUpdateLastFrame={mediaInputs.updateLastFrame}
-              drivingVideoPreviewUrl={mediaInputs.drivingVideoPreviewUrl}
-              onUpdateDrivingVideo={mediaInputs.updateDrivingVideo}
-              sourceVideoPreviewUrl={mediaInputs.sourceVideoPreviewUrl}
-              onUpdateSourceVideo={mediaInputs.updateSourceVideo}
-              sourceAudioFile={mediaInputs.sourceAudioFile}
-              onUpdateSourceAudio={mediaInputs.updateSourceAudio}
-              onGenerate={handleGenerate}
-            />
-
-            <AiVideoSettingsPanel
-              selectedModel={modelsState.selectedModel}
-              aspectRatio={modelsState.aspectRatio}
-              onChangeAspectRatio={modelsState.setAspectRatio}
-              durationSec={modelsState.durationSec}
-              onChangeDurationSec={modelsState.setDurationSec}
-              steps={modelsState.steps}
-              onChangeSteps={modelsState.setSteps}
-              syncAudio={modelsState.syncAudio}
-              onChangeSyncAudio={modelsState.setSyncAudio}
-              seedInput={modelsState.seedInput}
-              onChangeSeedInput={modelsState.setSeedInput}
-              cameraLoraPreset={modelsState.cameraLoraPreset}
-              onChangeCameraLoraPreset={modelsState.setCameraLoraPreset}
-            />
-
-            <AiVideoJobTray
-              jobs={queueState.jobs}
-              activeJobId={queueState.activeJob?.id ?? null}
-              isAdminUser={isAdminUser}
-              onSelectJob={queueState.setActiveJobId}
-              onCancelJob={queueState.cancelJob}
-              onRemoveJob={queueState.removeJob}
-            />
-          </div>
-        </div>
+        )}
       </main>
+
+      <StudioModelTrashBinModal
+        isOpen={modelsState.adminManager.isTrashBinOpen}
+        onClose={() => modelsState.adminManager.setIsTrashBinOpen(false)}
+        studioLabelAr="استوديو الفيديو السينمائي"
+        hiddenModels={modelsState.hiddenModels}
+        onRestoreModel={(id) => modelsState.adminManager.restoreModelFromTrash(id)}
+        onRestoreAll={() => modelsState.adminManager.restoreAllFromTrash()}
+        isSaving={modelsState.adminManager.isSaving}
+      />
 
       <UserHistoryDrawer
         open={historyOpen}
@@ -301,3 +455,4 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
 }
 
 export default AiVideoPage;
+

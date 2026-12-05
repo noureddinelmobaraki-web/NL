@@ -8,6 +8,7 @@
 export type AiImageStudioTab =
   | 'create'
   | 'edit'
+  | 'creative_labs'
   | 'vision'
   | 'model3d'
   | 'vault'

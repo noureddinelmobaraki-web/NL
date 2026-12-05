@@ -95,6 +95,15 @@ export interface StartAiVideoJobParams {
   seed?: number | null;
   syncAudio?: boolean;
   cameraLoraPreset?: AiVideoCameraPreset | null;
+  upscaleFactor?: number;
+  targetFps?: number;
+  deblurStrength?: number;
+  colorize?: boolean;
+  chunkSize?: number;
+  azimuth?: number;
+  elevation?: number;
+  hardness?: number;
+  relightLook?: string;
   firstFrameFile?: File | null;
   lastFrameFile?: File | null;
   drivingVideoFile?: File | null;
@@ -171,6 +180,15 @@ export async function startAiVideoJob(
     if (params.seed !== undefined && params.seed !== null) fd.append('seed', String(params.seed));
     if (params.syncAudio !== undefined) fd.append('syncAudio', String(params.syncAudio));
     if (params.cameraLoraPreset) fd.append('cameraLoraPreset', params.cameraLoraPreset);
+    if (params.upscaleFactor !== undefined) fd.append('upscaleFactor', String(params.upscaleFactor));
+    if (params.targetFps !== undefined) fd.append('targetFps', String(params.targetFps));
+    if (params.deblurStrength !== undefined) fd.append('deblurStrength', String(params.deblurStrength));
+    if (params.colorize !== undefined) fd.append('colorize', String(params.colorize));
+    if (params.chunkSize !== undefined) fd.append('chunkSize', String(params.chunkSize));
+    if (params.azimuth !== undefined) fd.append('azimuth', String(params.azimuth));
+    if (params.elevation !== undefined) fd.append('elevation', String(params.elevation));
+    if (params.hardness !== undefined) fd.append('hardness', String(params.hardness));
+    if (params.relightLook) fd.append('relightLook', params.relightLook);
 
     if (params.firstFrameFile) {
       fd.append('firstFrame', params.firstFrameFile, params.firstFrameFile.name || 'first.png');
@@ -212,6 +230,15 @@ export async function startAiVideoJob(
         seed: params.seed ?? null,
         syncAudio: params.syncAudio ?? true,
         cameraLoraPreset: params.cameraLoraPreset || undefined,
+        upscaleFactor: params.upscaleFactor,
+        targetFps: params.targetFps,
+        deblurStrength: params.deblurStrength,
+        colorize: params.colorize,
+        chunkSize: params.chunkSize,
+        azimuth: params.azimuth,
+        elevation: params.elevation,
+        hardness: params.hardness,
+        relightLook: params.relightLook,
       }),
       signal: params.signal,
     });

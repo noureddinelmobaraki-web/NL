@@ -191,6 +191,9 @@ export default function LauncherPage() {
         case 'openAiMusic':
           app.openAiMusic();
           break;
+        case 'openAiStyleLab':
+          app.openAiStyleLab();
+          break;
       }
 
       app.setTheme('midnight');

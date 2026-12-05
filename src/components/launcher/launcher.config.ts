@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' | 'openAiStyleLab' }
   | { kind: 'auth' }
   | { kind: 'home' };
 
@@ -75,6 +75,7 @@ export const LAUNCHER: Category[] = [
           { id: 'ai-video', label: 'AI Video', icon: 'video', action: { kind: 'open', handler: 'openAiVideo' } },
           { id: 'voice-cloning', label: 'Voice Cloning', icon: 'mic', action: { kind: 'open', handler: 'openVoiceCloning' } },
           { id: 'ai-music', label: 'AI Music', icon: 'music', action: { kind: 'open', handler: 'openAiMusic' } },
+          { id: 'ai-style-lab', label: 'AI Style Lab', icon: 'sparkles', action: { kind: 'open', handler: 'openAiStyleLab' } },
         ],
       },
     ],

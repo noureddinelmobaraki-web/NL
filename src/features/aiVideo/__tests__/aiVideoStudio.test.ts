@@ -3,7 +3,9 @@ import {
   AI_VIDEO_MODELS,
   getAiVideoModelById,
   getAiVideoModelsForMode,
+  getAiVideoModelsForSubWindow,
 } from '../constants/aiVideoModels';
+import { VIDEO_RELIGHT_LOOKS } from '../components/AiVideoSettingsPanel';
 import {
   consumeAiVideoHandoff,
   peekAiVideoHandoff,
@@ -13,41 +15,51 @@ import {
 const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
-describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2)', () => {
-  it('registers all 41 verified video, editing, camera control, lip-sync & upscaler models with unique IDs', () => {
-    expect(AI_VIDEO_MODELS).toHaveLength(41);
+describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2 + Part 3)', () => {
+  it('registers all 69 verified video, VSR/120fps, matting/erase, relight/foley & avatar/dub/swap models with unique IDs', () => {
+    expect(AI_VIDEO_MODELS).toHaveLength(69);
 
     const ids = AI_VIDEO_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(41);
+    expect(new Set(ids).size).toBe(69);
 
     for (const model of AI_VIDEO_MODELS) {
       expect(getAiVideoModelById(model.id)?.id).toBe(model.id);
     }
+
+    expect(getAiVideoModelsForSubWindow('generate').length).toBeGreaterThanOrEqual(30);
+    expect(getAiVideoModelsForSubWindow('upscale_vfi')).toHaveLength(17);
+    expect(getAiVideoModelsForSubWindow('matting_erase').length).toBeGreaterThanOrEqual(9);
+    expect(getAiVideoModelsForSubWindow('relight_foley')).toHaveLength(4);
+    expect(getAiVideoModelsForSubWindow('avatar_dub_swap')).toHaveLength(9);
+    expect(VIDEO_RELIGHT_LOOKS).toHaveLength(12);
   });
 
-  it('enforces Stealth Zero-Leakage in all user-facing model titles, badges, and descriptions', () => {
+  it('enforces Stealth Zero-Leakage in all user-facing model titles, badges, descriptions, and relight look presets', () => {
     for (const model of AI_VIDEO_MODELS) {
       expect(model.titleAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
       expect(model.titleEn).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
       expect(model.badgeAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
       expect(model.descriptionAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
     }
+    for (const look of VIDEO_RELIGHT_LOOKS) {
+      expect(look.labelAr).not.toMatch(FORBIDDEN_INFRA_LEAK_RE);
+    }
   });
 
-  it('filters models cleanly across all 7 studio modes (t2v, i2v, first_last, lipsync, video_edit, camera_control, upscale) with LongCat-Video-Avatar 1.6 at top of lipsync', () => {
+  it('filters models cleanly across all studio modes with LongCat-Video-Avatar 1.6 at top of lipsync', () => {
     expect(getAiVideoModelsForMode('t2v').length).toBeGreaterThanOrEqual(20);
     expect(getAiVideoModelsForMode('i2v').length).toBeGreaterThanOrEqual(24);
     expect(getAiVideoModelsForMode('first_last').length).toBeGreaterThanOrEqual(3);
-    expect(getAiVideoModelsForMode('video_edit').length).toBeGreaterThanOrEqual(7);
+    expect(getAiVideoModelsForMode('video_edit').length).toBeGreaterThanOrEqual(13);
     expect(getAiVideoModelsForMode('camera_control').map((m) => m.id)).toContain(
       'ltx_2_camera_dolly',
     );
 
     const lipsyncModels = getAiVideoModelsForMode('lipsync');
-    expect(lipsyncModels).toHaveLength(6);
+    expect(lipsyncModels).toHaveLength(9);
     expect(lipsyncModels[0].id).toBe('longcat_avatar_1_6');
 
-    expect(getAiVideoModelsForMode('upscale')).toHaveLength(1);
+    expect(getAiVideoModelsForMode('upscale')).toHaveLength(17);
   });
 
   it('stages, peeks, and consumes cross-studio media handoff payloads cleanly', () => {

@@ -7,6 +7,8 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
+import { useStudioModelManager } from '../studioAdmin/useStudioModelManager';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import {
@@ -30,6 +32,7 @@ import type {
   EmotionVectorValues,
   SavedVoiceProfile,
   VoiceCloningModelId,
+  VoiceCloningTierGroup,
 } from './types/voiceCloning.types';
 
 export interface VoiceCloningPageProps {
@@ -44,12 +47,24 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
   const auth = useAuthOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
+  const adminManager = useStudioModelManager('voiceCloning');
+  const [tierFilter, setTierFilter] = useState<'all' | VoiceCloningTierGroup>('all');
+
   const [selectedModelId, setSelectedModelId] =
     useState<VoiceCloningModelId>('chatterbox_multilingual');
   const selectedModel = useMemo(
     () => getVoiceCloningModelById(selectedModelId),
     [selectedModelId],
   );
+
+  const { visibleModels, hiddenModels } = useMemo(() => {
+    const decorated = VOICE_CLONING_MODELS.map((m) => ({
+      ...m,
+      name: m.titleAr,
+      descAr: m.descriptionAr,
+    }));
+    return adminManager.resolveModelsForWindow(tierFilter, decorated);
+  }, [adminManager, tierFilter]);
 
   const profilesState = useVoiceProfiles();
   const refAudio = useVoiceAudioTrim();
@@ -237,6 +252,9 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         onOpenSaveProfileModal={() => setShowSaveProfileModal(true)}
         onOpenHistory={() => setHistoryOpen(true)}
         onClose={onClose}
+        adminManager={adminManager}
+        hiddenCount={hiddenModels.length}
+        activeWindowKey={tierFilter}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
@@ -281,9 +299,24 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
           {/* Left Column (4 cols): Ranked Voice Cloning Models */}
           <div className="lg:col-span-4">
             <VoiceModelSelector
-              models={VOICE_CLONING_MODELS}
+              models={visibleModels}
               selectedModelId={selectedModelId}
               onSelectModel={setSelectedModelId}
+              tierFilter={tierFilter}
+              onChangeTierFilter={setTierFilter}
+              isAdminEditMode={adminManager.isEditMode}
+              onMoveModel={(id, dir) =>
+                adminManager.moveModel(
+                  tierFilter,
+                  id,
+                  dir,
+                  visibleModels.map((m) => m.id),
+                )
+              }
+              onRenameModel={(id, customName, customDescAr) =>
+                adminManager.updateModelOverride(id, { customName, customDescAr })
+              }
+              onHideModel={(id) => adminManager.hideModelToTrash(id)}
             />
           </div>
 
@@ -360,6 +393,16 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         defaultTranscript={referenceTranscript}
         onClose={() => setShowSaveProfileModal(false)}
         onSave={handleSaveCurrentProfile}
+      />
+
+      <StudioModelTrashBinModal
+        isOpen={adminManager.isTrashBinOpen}
+        onClose={() => adminManager.setIsTrashBinOpen(false)}
+        studioLabelAr="استوديو استنساخ الصوت"
+        hiddenModels={hiddenModels}
+        onRestoreModel={(id) => adminManager.restoreModelFromTrash(id)}
+        onRestoreAll={() => adminManager.restoreAllFromTrash()}
+        isSaving={adminManager.isSaving}
       />
 
       <UserHistoryDrawer

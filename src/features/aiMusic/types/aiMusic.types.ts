@@ -1,7 +1,17 @@
+export type AiMusicSubWindowId =
+  | 'song_gen'
+  | 'hum_live'
+  | 'singing_vc'
+  | 'midi_analysis'
+  | 'sfx_clean_stems';
+
 export type AiMusicMode =
   | 'song_gen'
+  | 'hum_live'
   | 'singing_vc'
   | 'instrumental'
+  | 'midi_analysis'
+  | 'sfx_clean_stems'
   | 'stems_mastering';
 
 export type AiMusicModelId =
@@ -15,7 +25,22 @@ export type AiMusicModelId =
   | 'stable_audio_open'
   | 'musicgen_stereo'
   | 'bs_roformer_sep'
-  | 'audio_sr';
+  | 'audio_sr'
+  // Part 3 Expansion (14 models)
+  | 'yue_7b_song'
+  | 'song_bloom_gen'
+  | 'inspatio_music'
+  | 'musicgen_melody_hum'
+  | 'hum2song_studio'
+  | 'jam_along_backing'
+  | 'rvc_singing_cover'
+  | 'yingmusic_svc'
+  | 'basic_pitch_midi'
+  | 'yourmt3_multitrack'
+  | 'allin1_bpm_chords'
+  | 'audioldm2_sfx'
+  | 'tangoflux_foley'
+  | 'deepfilternet_denoise';
 
 export type AiMusicControlField =
   | 'stylePrompt'
@@ -51,6 +76,7 @@ export interface AiMusicModelSpec {
   titleEn: string;
   badgeAr: string;
   mode: AiMusicMode;
+  subWindow: AiMusicSubWindowId;
   descriptionAr: string;
   controls: readonly AiMusicControlField[];
   arabicLyricsReady: boolean;
@@ -59,6 +85,7 @@ export interface AiMusicModelSpec {
   maxDurationSec: number;
   supportsCustomVocalReference: boolean;
   outputsLabelAr: string;
+  outputKind?: 'audio' | 'midi' | 'json';
 }
 
 export interface AiMusicSettings {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_MUSIC_MODELS,
   AI_MUSIC_MODE_TABS,
+  AI_MUSIC_SUB_WINDOW_TABS,
   getAiMusicModelById,
+  getAiMusicModelsForSubWindow,
 } from '../constants/aiMusicModels';
 import {
   DEFAULT_SONG_LYRICS_AR,
@@ -20,13 +22,14 @@ const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
 describe('AI Music & Singing Studio Contract (/ai-music)', () => {
-  it('registers all 11 verified music, singing, and stem engines in strict ranked order with zero duplicate IDs', () => {
-    expect(AI_MUSIC_MODELS).toHaveLength(11);
-    expect(AI_MUSIC_MODE_TABS).toHaveLength(5);
+  it('registers all 25 verified music, humming, singing, MIDI/BPM & SFX engines across 5 sub-windows while keeping ranks 1–11 exact', () => {
+    expect(AI_MUSIC_MODELS).toHaveLength(25);
+    expect(AI_MUSIC_SUB_WINDOW_TABS).toHaveLength(5);
+    expect(AI_MUSIC_MODE_TABS).toHaveLength(8);
 
     const ids = AI_MUSIC_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(11);
-    expect(ids).toEqual([
+    expect(new Set(ids).size).toBe(25);
+    expect(ids.slice(0, 11)).toEqual([
       'ace_step_1_5',
       'heartmula',
       'diffrhythm_2',
@@ -46,27 +49,11 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
       expect(getAiMusicModelById(model.id).id).toBe(model.id);
     }
 
-    const fullSongs = AI_MUSIC_MODELS.filter((m) => m.mode === 'song_gen');
-    const singingVc = AI_MUSIC_MODELS.filter((m) => m.mode === 'singing_vc');
-    const instrumentals = AI_MUSIC_MODELS.filter((m) => m.mode === 'instrumental');
-    const stems = AI_MUSIC_MODELS.filter((m) => m.mode === 'stems_mastering');
-
-    expect(fullSongs.map((m) => m.id)).toEqual([
-      'ace_step_1_5',
-      'heartmula',
-      'diffrhythm_2',
-      'diffrhythm',
-    ]);
-    expect(singingVc.map((m) => m.id)).toEqual([
-      'soulx_singer',
-      'omnivoice_singing',
-      'seed_vc',
-    ]);
-    expect(instrumentals.map((m) => m.id)).toEqual([
-      'stable_audio_open',
-      'musicgen_stereo',
-    ]);
-    expect(stems.map((m) => m.id)).toEqual(['bs_roformer_sep', 'audio_sr']);
+    expect(getAiMusicModelsForSubWindow('song_gen')).toHaveLength(9);
+    expect(getAiMusicModelsForSubWindow('hum_live')).toHaveLength(3);
+    expect(getAiMusicModelsForSubWindow('singing_vc')).toHaveLength(5);
+    expect(getAiMusicModelsForSubWindow('midi_analysis')).toHaveLength(3);
+    expect(getAiMusicModelsForSubWindow('sfx_clean_stems')).toHaveLength(5);
   });
 
   it('enforces Stealth Zero-Leakage across all user-facing AI Music model labels, descriptions, and presets', () => {

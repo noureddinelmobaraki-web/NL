@@ -44,6 +44,10 @@ const MODE_LABELS_AR: Record<AiVideoGenerationMode, string> = {
   camera_control: 'تحكم مسار الكاميرا (Camera Control)',
   upscale: 'تكبير دقة فيديو (Video Upscale)',
   video_upscale: 'تكبير دقة فيديو (Video Upscale)',
+  upscale_vfi: 'ترقية الدقة + مضاعفة الفريمات',
+  matting_erase: 'عزل الخلفية ومسح العناصر',
+  relight_foley: 'إعادة إضاءة 3D ومؤثرات فولي',
+  avatar_dub_swap: 'أفاتار ودبلجة وتبديل الوجه',
   driving_video_portrait: 'نقل تعابير الوجه من فيديو قيادة',
   video_lipsync: 'مزامنة شفاه فيديو مع صوت',
   character_animate: 'تحريك شخصية كاملة من فيديو مرجعي',
@@ -103,6 +107,9 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
     selectedMode === 'video_edit' ||
     selectedMode === 'video_upscale' ||
     selectedMode === 'upscale' ||
+    selectedMode === 'upscale_vfi' ||
+    selectedMode === 'matting_erase' ||
+    selectedMode === 'relight_foley' ||
     Boolean(selectedModel.requiresSourceVideo);
   const showSourceAudio = Boolean(selectedModel.requiresSourceAudio);
 

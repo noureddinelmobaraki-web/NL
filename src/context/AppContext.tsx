@@ -180,6 +180,10 @@ interface AppContextType {
   isAiMusicOpen: boolean;
   openAiMusic: () => void;
   closeAiMusic: () => void;
+  // ── مختبر الهوية والأزياء والتجميل AI Style Lab ─────────────
+  isAiStyleLabOpen: boolean;
+  openAiStyleLab: () => void;
+  closeAiStyleLab: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -308,6 +312,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isAiVideoOpen = nav.activePage === 'aiVideo';
   const isVoiceCloningOpen = nav.activePage === 'voiceCloning';
   const isAiMusicOpen = nav.activePage === 'aiMusic';
+  const isAiStyleLabOpen = nav.activePage === 'aiStyleLab';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -527,6 +532,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'aiVideo') { try { audioManager.releaseBg('aiVideo_mode'); } catch {} }
     if (prev === 'voiceCloning') { try { audioManager.releaseBg('voiceCloning_mode'); } catch {} }
     if (prev === 'aiMusic') { try { audioManager.releaseBg('aiMusic_mode'); } catch {} }
+    if (prev === 'aiStyleLab') { try { audioManager.releaseBg('aiStyleLab_mode'); } catch {} }
 
     if (page !== 'home' && page !== 'accounts') {
       try { audioManager.stop('bg'); } catch {}
@@ -776,6 +782,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openAiMusic = useCallback(() => navigateWithRoute('aiMusic'), [navigateWithRoute]);
   const closeAiMusic = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openAiStyleLab = useCallback(() => navigateWithRoute('aiStyleLab'), [navigateWithRoute]);
+  const closeAiStyleLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   useEffect(() => {
     registerAppNavActions({
       openArt,
@@ -917,6 +926,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiVideoOpen, openAiVideo, closeAiVideo,
       isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
       isAiMusicOpen, openAiMusic, closeAiMusic,
+      isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
     }),
     [
       theme, setTheme, audioIntent, ambientColor, activeSong, loaded, currentPage,
@@ -952,6 +962,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiVideoOpen, openAiVideo, closeAiVideo,
       isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
       isAiMusicOpen, openAiMusic, closeAiMusic,
+      isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
     ],
   );
 

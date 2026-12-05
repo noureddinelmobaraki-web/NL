@@ -145,20 +145,67 @@ export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
 
           {activeJob.status === 'completed' && activeJob.audioUrl && (
             <div className="p-4 rounded-2xl border border-emerald-400/35 bg-emerald-950/25 space-y-3">
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-emerald-200">
-                  {activeJob.modelId === 'bs_roformer_sep'
-                    ? 'المسار الأول (الغناء المعزول / Vocals):'
-                    : 'المسار الصوتي الرئيسي:'}
+              {activeJob.modelId === 'basic_pitch_midi' ||
+              activeJob.modelId === 'yourmt3_multitrack' ||
+              /\.mid(i)?($|\?)/i.test(activeJob.audioUrl) ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/25 bg-black/40 p-3.5">
+                  <div className="space-y-1">
+                    <div className="text-xs font-extrabold text-emerald-200">
+                      ملف النوتات الموسيقية MIDI جاهز للتصدير
+                    </div>
+                    <p className="text-[11px] text-white/65">
+                      يمكنك تحميل ملف .mid وفتحه في FL Studio أو Ableton أو Logic Pro.
+                    </p>
+                  </div>
+                  <a
+                    href={activeJob.audioUrl}
+                    download={`nl-ai-music-${activeJob.modelId}-${activeJob.id}.mid`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>تحميل ملف MIDI (.mid)</span>
+                  </a>
                 </div>
-                <audio
-                  key={activeJob.audioUrl}
-                  controls
-                  autoPlay
-                  src={activeJob.audioUrl}
-                  className="w-full h-10"
-                />
-              </div>
+              ) : activeJob.modelId === 'allin1_bpm_chords' ||
+                /\.json($|\?)/i.test(activeJob.audioUrl) ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-400/25 bg-black/40 p-3.5">
+                  <div className="space-y-1">
+                    <div className="text-xs font-extrabold text-emerald-200">
+                      تقرير تحليل المقام والأكوردات والسرعة (BPM) جاهز
+                    </div>
+                    <p className="text-[11px] text-white/65">
+                      يحتوي التقرير على الأكوردات، مواضع النبضات، والمقاطع الزمنية للأغنية.
+                    </p>
+                  </div>
+                  <a
+                    href={activeJob.audioUrl}
+                    download={`nl-ai-music-analysis-${activeJob.id}.json`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>تحميل التحليل (JSON)</span>
+                  </a>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold text-emerald-200">
+                    {activeJob.modelId === 'bs_roformer_sep'
+                      ? 'المسار الأول (الغناء المعزول / Vocals):'
+                      : 'المسار الصوتي الرئيسي:'}
+                  </div>
+                  <audio
+                    key={activeJob.audioUrl}
+                    controls
+                    autoPlay
+                    src={activeJob.audioUrl}
+                    className="w-full h-10"
+                  />
+                </div>
+              )}
 
               {activeJob.secondaryAudioUrl && (
                 <div className="space-y-1.5 pt-2 border-t border-white/10">

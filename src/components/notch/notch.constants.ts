@@ -68,7 +68,8 @@ export type PageKey =
   | "call"
   | "aiVideo"
   | "voiceCloning"
-  | "aiMusic";
+  | "aiMusic"
+  | "aiStyleLab";
 
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
@@ -106,6 +107,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   aiVideo: { icon: Video, accent: "#818cf8" },
   voiceCloning: { icon: Mic, accent: "#e11d48" },
   aiMusic: { icon: Music, accent: "#10b981" },
+  aiStyleLab: { icon: Sparkles, accent: "#f472b6" },
 };
 
 export interface BuildNotchDestinationsArgs {
@@ -200,6 +202,9 @@ export interface BuildNotchDestinationsArgs {
   isAiMusicOpen?: boolean;
   openAiMusic?: () => void;
   closeAiMusic?: () => void;
+  isAiStyleLabOpen?: boolean;
+  openAiStyleLab?: () => void;
+  closeAiStyleLab?: () => void;
 }
 
 export function buildNotchDestinations({
@@ -294,6 +299,9 @@ export function buildNotchDestinations({
   isAiMusicOpen = false,
   openAiMusic = () => {},
   closeAiMusic = () => {},
+  isAiStyleLabOpen = false,
+  openAiStyleLab = () => {},
+  closeAiStyleLab = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -604,13 +612,22 @@ export function buildNotchDestinations({
       isActive: isAiMusicOpen,
       onClick: goto(isAiMusicOpen, openAiMusic, closeAiMusic),
     },
+    {
+      id: "ai-style-lab",
+      label: "AI Style Lab",
+      title: "AI Style, Face & Fashion Lab — Face Swap, Virtual Try-On, Hair & Character Sheets",
+      href: buildNlUrl({ page: "aiStyleLab" }),
+      icon: React.createElement(Sparkles, { size: 16 }),
+      isActive: isAiStyleLabOpen,
+      onClick: goto(isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab),
+    },
   ];
 }
 
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (32)' },
+  { id: 'all', label: 'All (33)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -660,6 +677,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   aiVideo:      { animatedIcon: 'film',                accent: '#818cf8', g1: '#6366f1', g2: '#22d3ee', cat: 'studio' },
   voiceCloning: { animatedIcon: 'audio-lines',         accent: '#e11d48', g1: '#e11d48', g2: '#9f1239', cat: 'studio' },
   aiMusic:      { animatedIcon: 'music',               accent: '#10b981', g1: '#10b981', g2: '#f59e0b', cat: 'studio' },
+  aiStyleLab:   { animatedIcon: 'sparkles',            accent: '#f472b6', g1: '#f472b6', g2: '#f59e0b', cat: 'studio' },
 };
 
 const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
@@ -671,6 +689,7 @@ const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
   'ai-video': 'aiVideo',
   'voice-cloning': 'voiceCloning',
   'ai-music': 'aiMusic',
+  'ai-style-lab': 'aiStyleLab',
 };
 
 export function getNotchVisualMeta(destIdOrPageKey: string): NotchVisualMeta {

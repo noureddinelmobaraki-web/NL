@@ -2,7 +2,40 @@ import type {
   AiMusicMode,
   AiMusicModelId,
   AiMusicModelSpec,
+  AiMusicSubWindowId,
 } from '../types/aiMusic.types';
+
+export const AI_MUSIC_SUB_WINDOW_TABS: readonly {
+  id: AiMusicSubWindowId;
+  labelAr: string;
+  subtitleAr: string;
+}[] = [
+  {
+    id: 'song_gen',
+    labelAr: 'تأليف الأغاني والآلات',
+    subtitleAr: 'توليد أغانٍ كاملة ومقطوعات موسيقية ستيريو',
+  },
+  {
+    id: 'hum_live',
+    labelAr: 'الدندنة واللحن الحي',
+    subtitleAr: 'سجل دندنتك بالميكروفون وحولها إلى أغنية وتوزيع متكامل',
+  },
+  {
+    id: 'singing_vc',
+    labelAr: 'تحويل صوت المغني',
+    subtitleAr: 'استنساخ خامة المغني أو صنع كوفر غنائي بصوت مخصص',
+  },
+  {
+    id: 'midi_analysis',
+    labelAr: 'تحليل المقامات و MIDI',
+    subtitleAr: 'استخراج النوتات الموسيقية والأكوردات والإيقاع BPM',
+  },
+  {
+    id: 'sfx_clean_stems',
+    labelAr: 'عزل المسارات والمؤثرات',
+    subtitleAr: 'فصل الغناء، المؤثرات السينمائية، وتنقية الصوت والماسترينغ',
+  },
+];
 
 export const AI_MUSIC_MODE_TABS: readonly {
   id: 'all' | AiMusicMode;
@@ -11,7 +44,7 @@ export const AI_MUSIC_MODE_TABS: readonly {
 }[] = [
   {
     id: 'all',
-    labelAr: 'الكل (11)',
+    labelAr: 'الكل (25)',
     subtitleAr: 'جميع محركات الغناء والموسيقى والاستوديو الصوتي',
   },
   {
@@ -20,9 +53,24 @@ export const AI_MUSIC_MODE_TABS: readonly {
     subtitleAr: 'توليد أغانٍ كاملة بالكلمات والألحان والإيقاع',
   },
   {
+    id: 'hum_live',
+    labelAr: 'دندنة ولحن حي',
+    subtitleAr: 'تحويل الدندنة المباشرة من الميكروفون إلى توزيع موسيقي',
+  },
+  {
     id: 'singing_vc',
     labelAr: 'تحويل صوت المغني',
     subtitleAr: 'استنساخ خامة المغني أو تعديل كلمات الأغنية',
+  },
+  {
+    id: 'midi_analysis',
+    labelAr: 'تحليل MIDI والمقام',
+    subtitleAr: 'استخراج النوتات والأكوردات والسرعة الإيقاعية',
+  },
+  {
+    id: 'sfx_clean_stems',
+    labelAr: 'مؤثرات وتنقية',
+    subtitleAr: 'صناعة المؤثرات الصوتية وفصل المسارات وتنقية الضوضاء',
   },
   {
     id: 'instrumental',
@@ -44,6 +92,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'ACE-Step v1.5 Full Song & Vocal Generator',
     badgeAr: 'غناء كامل',
     mode: 'song_gen',
+    subWindow: 'song_gen',
     descriptionAr:
       'المحرك الأقوى لتوليد الأغاني الكاملة (غناء + ألحان + توزيع) من الكلمات ووصف الأسلوب مع التحكم في الإيقاع (BPM) والمقام وإعادة التوزيع.',
     controls: [
@@ -70,6 +119,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'HeartMuLa 3B Foundation Song Studio',
     badgeAr: 'غناء كامل',
     mode: 'song_gen',
+    subWindow: 'song_gen',
     descriptionAr:
       'نموذج تأسيسي متقدم لتلحين الكلمات وغنائها بأداء بشري دافئ وتوزيع موسيقي متناغم مع إمكانية الاسترشاد بعينة مرجعية.',
     controls: ['stylePrompt', 'lyrics', 'referenceAudio', 'durationSec'],
@@ -87,6 +137,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'DiffRhythm 2 Full-Length Song Diffusion',
     badgeAr: 'غناء كامل',
     mode: 'song_gen',
+    subWindow: 'song_gen',
     descriptionAr:
       'الجيل الثاني لتوليد الأغاني الكاملة (مقاطع ولازمة وخاتمة) بسرعة فائقة مع وضوح غنائي عالٍ وتناغم إيقاعي دقيق.',
     controls: ['stylePrompt', 'lyrics', 'referenceAudio', 'durationSec'],
@@ -104,6 +155,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'DiffRhythm v1.2 Fast Song Synthesis',
     badgeAr: 'غناء كامل',
     mode: 'song_gen',
+    subWindow: 'song_gen',
     descriptionAr:
       'محرك سريع وخفيف لتحويل الكلمات ووصف النوع الموسيقي إلى أغنية متكاملة الأركان خلال ثوانٍ معدودة.',
     controls: ['stylePrompt', 'lyrics', 'durationSec'],
@@ -121,8 +173,9 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'SoulX-Singer Zero-Shot Singing & Lyric Editor',
     badgeAr: 'تعديل كلمات الغناء',
     mode: 'singing_vc',
+    subWindow: 'singing_vc',
     descriptionAr:
-      'استنساخ صوت المغني من عينة قصيرة (Zero-Shot) لأداء كلمات جديدة أو تعديل كلمات أغنية موجودة مع الحفاظ على اللحن والعرب الصوتية.',
+      'استنساخ صوت المغني من عينة قصيرة لأداء كلمات جديدة أو تعديل كلمات أغنية موجودة مع الحفاظ على اللحن والعرب الصوتية.',
     controls: ['sourceAudio', 'referenceAudio', 'lyrics', 'pitchShift'],
     arabicLyricsReady: true,
     defaultDurationSec: 30,
@@ -138,6 +191,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'OmniVoice Multilingual Singing Synthesis',
     badgeAr: 'غناء كامل',
     mode: 'singing_vc',
+    subWindow: 'singing_vc',
     descriptionAr:
       'تركيب غنائي وإلقاء منغم متعدد اللغات (يدعم العربية والدارجة و600+ لغة) مع مطابقة البصمة الصوتية للعينة المرجعية.',
     controls: ['referenceAudio', 'lyrics', 'stylePrompt'],
@@ -155,8 +209,9 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'Seed-VC Zero-Shot Singing Voice Conversion',
     badgeAr: 'تحويل صوت المغني',
     mode: 'singing_vc',
+    subWindow: 'singing_vc',
     descriptionAr:
-      'تحويل صوت المغني في أي أغنية أو مسار صوتي إلى خامة صوتك أو صوت مرجعي آخر مع ضبط طبقة الصوت (Pitch Shift) ومطابقة النغمات تلقائياً (Auto-F0).',
+      'تحويل صوت المغني في أي أغنية أو مسار صوتي إلى خامة صوتك أو صوت مرجعي آخر مع ضبط طبقة الصوت ومطابقة النغمات تلقائياً (Auto-F0).',
     controls: ['sourceAudio', 'referenceAudio', 'pitchShift', 'autoF0'],
     arabicLyricsReady: true,
     defaultDurationSec: 45,
@@ -172,6 +227,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'Stable Audio Open Stereo Instrumental',
     badgeAr: 'موسيقى وآلات',
     mode: 'instrumental',
+    subWindow: 'song_gen',
     descriptionAr:
       'توليد مقطوعات موسيقية آلية وإيقاعات وعينات صوتية سينمائية بجودة ستيريو 44.1kHz نقية مع التحكم في خطوات التوليد.',
     controls: ['stylePrompt', 'durationSec', 'steps', 'guidanceScale'],
@@ -189,6 +245,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'MusicGen Stereo Melody-Guided Composer',
     badgeAr: 'موسيقى وآلات',
     mode: 'instrumental',
+    subWindow: 'song_gen',
     descriptionAr:
       'تأليف موسيقى تصويرية وآلية مع إمكانية رفع لحن مرجعي (أو دندنة صوتية) لإعادة توزيعه بآلات وأسلوب موسيقي جديد.',
     controls: ['stylePrompt', 'melodyAudio', 'durationSec'],
@@ -206,6 +263,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'BS-RoFormer Studio Vocal & Instrumental Stem Separator',
     badgeAr: 'فصل مسارات',
     mode: 'stems_mastering',
+    subWindow: 'sfx_clean_stems',
     descriptionAr:
       'أعلى معمارية دقة لفصل صوت المغني (Vocals) عن التوزيع الموسيقي (Instrumental) لاستخراج الكاريوكي أو تحضير المسار لتحويل صوت المغني.',
     controls: ['sourceAudio'],
@@ -223,6 +281,7 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     titleEn: 'AudioSR 48kHz Super-Resolution Mastering',
     badgeAr: 'ماسترينغ 48kHz',
     mode: 'stems_mastering',
+    subWindow: 'sfx_clean_stems',
     descriptionAr:
       'ترميم واستعادة الترددات العليا المفقودة ورفع نقاء أي أغنية أو تسجيل صوتي إلى جودة استوديو 48kHz فائقة الوضوح.',
     controls: ['sourceAudio'],
@@ -233,8 +292,272 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     supportsCustomVocalReference: false,
     outputsLabelAr: 'ملف صوتي محسّن بدقة 48kHz (WAV)',
   },
+  // ── Part 3 Expansion (14 models, ranks 12–25) ──
+  {
+    id: 'yue_7b_song',
+    rank: 12,
+    titleAr: 'YuE 7B — تأليف أغنية ملحمية كاملة بأسلوب الاستوديو',
+    titleEn: 'YuE 7B Full-Length Epic Song Composer',
+    badgeAr: 'غناء كامل 7B',
+    mode: 'song_gen',
+    subWindow: 'song_gen',
+    descriptionAr:
+      'نموذج ضخم لتوليد أغانٍ طويلة كاملة بمستوى إنتاجي احترافي مع غناء واضح ومصاحبة أوركسترالية أو إلكترونية غنية.',
+    controls: ['stylePrompt', 'lyrics', 'durationSec'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 60,
+    minDurationSec: 15,
+    maxDurationSec: 180,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'أغنية كاملة عالية الدقة (WAV)',
+  },
+  {
+    id: 'song_bloom_gen',
+    rank: 13,
+    titleAr: 'SongBloom — توليد أغانٍ مترابطة اللحن والمقاطع',
+    titleEn: 'SongBloom Coherent Verse-Chorus Generator',
+    badgeAr: 'غناء متناغم',
+    mode: 'song_gen',
+    subWindow: 'song_gen',
+    descriptionAr:
+      'متخصص في بناء تسلسل لحني متماسك بين الكوبليه واللازمة الغنائية مع حفظ وحدة المقام والإيقاع.',
+    controls: ['stylePrompt', 'lyrics', 'durationSec'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 45,
+    minDurationSec: 15,
+    maxDurationSec: 160,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'أغنية متسلسلة المقاطع (WAV)',
+  },
+  {
+    id: 'inspatio_music',
+    rank: 14,
+    titleAr: 'InspatioMusic — تأليف موسيقي مكاني ثلاثي الأبعاد',
+    titleEn: 'InspatioMusic Spatial Audio Composer',
+    badgeAr: 'صوت محيطي',
+    mode: 'song_gen',
+    subWindow: 'song_gen',
+    descriptionAr:
+      'إنتاج موسيقى تصويرية بتوزيع صوتي مكاني واسع مناسب للأفلام والألعاب والتجارب السمعية الغامرة.',
+    controls: ['stylePrompt', 'durationSec'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 30,
+    minDurationSec: 10,
+    maxDurationSec: 90,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'مقطوعة موسيقية مكانية (WAV)',
+  },
+  {
+    id: 'musicgen_melody_hum',
+    rank: 15,
+    titleAr: 'MusicGen Melody Hum — تحويل الدندنة إلى موسيقى كاملة',
+    titleEn: 'MusicGen Melody Hum-to-Music Arranger',
+    badgeAr: 'دندنة -> موسيقى',
+    mode: 'hum_live',
+    subWindow: 'hum_live',
+    descriptionAr:
+      'سجّل دندنتك بالميكروفون (10–30 ثانية) أو ارفع لحناً بسيطاً ليحوّله فوراً إلى مقطوعة موزعة بالآلات التي تختارها.',
+    controls: ['stylePrompt', 'melodyAudio', 'durationSec'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 30,
+    minDurationSec: 10,
+    maxDurationSec: 60,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'توزيع موسيقي مبني على دندنتك (WAV)',
+  },
+  {
+    id: 'hum2song_studio',
+    rank: 16,
+    titleAr: 'Hum2Song Studio — تحويل الدندنة والكلمات إلى أغنية مغناة',
+    titleEn: 'Hum2Song Live Vocal Melody to Full Song',
+    badgeAr: 'دندنة -> أغنية',
+    mode: 'hum_live',
+    subWindow: 'hum_live',
+    descriptionAr:
+      'يمزج تسجيل الدندنة الصوتي مع كلماتك وأسلوب التوزيع المختار ليصنع أغنية كاملة تتبع لحنك الأصلي بدقة.',
+    controls: ['stylePrompt', 'melodyAudio', 'lyrics', 'durationSec'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 45,
+    minDurationSec: 10,
+    maxDurationSec: 120,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'أغنية مغناة تتبع لحنك (WAV)',
+  },
+  {
+    id: 'jam_along_backing',
+    rank: 17,
+    titleAr: 'Jam-Along Backing — صانع الخلفية الموسيقية المتزامنة مع عزفك',
+    titleEn: 'Jam-Along Interactive Backing Track Generator',
+    badgeAr: 'خلفية عزف',
+    mode: 'hum_live',
+    subWindow: 'hum_live',
+    descriptionAr:
+      'يستمع للحنك أو دندنتك ويولد فرقة موسيقية وإيقاعية متوافقة مع سرعتك الإيقاعية (BPM) للمرافقة الحية.',
+    controls: ['stylePrompt', 'melodyAudio', 'bpm', 'durationSec'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 30,
+    minDurationSec: 10,
+    maxDurationSec: 60,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'مسار مرافقة إيقاعي وموسيقي (WAV)',
+  },
+  {
+    id: 'rvc_singing_cover',
+    rank: 18,
+    titleAr: 'RVC v2 Cover — محرك استبدال صوت المغني بالبصمة الصوتية',
+    titleEn: 'RVC v2 AI Singing Cover Converter',
+    badgeAr: 'كوفر AI',
+    mode: 'singing_vc',
+    subWindow: 'singing_vc',
+    descriptionAr:
+      'أشهر محرك لصناعة أغاني الكوفر بالذكاء الاصطناعي مع الحفاظ على الإحساس والعرب الصوتية وتعديل الطبقة بالسميتون.',
+    controls: ['sourceAudio', 'referenceAudio', 'pitchShift'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 45,
+    minDurationSec: 10,
+    maxDurationSec: 240,
+    supportsCustomVocalReference: true,
+    outputsLabelAr: 'كوفر غنائي بالصوت المستنسخ (WAV)',
+  },
+  {
+    id: 'yingmusic_svc',
+    rank: 19,
+    titleAr: 'YingMusic SVC — تحويل الغناء العالي الدقة مع Auto-F0',
+    titleEn: 'YingMusic High-Fidelity Singing Voice Conversion',
+    badgeAr: 'تحويل غنائي نقي',
+    mode: 'singing_vc',
+    subWindow: 'singing_vc',
+    descriptionAr:
+      'تحويل غنائي نقي خالٍ من التقطيع للأغاني العربية والشرقية والغربية مع ضبط آلي لطبقة النغمة (Auto-F0).',
+    controls: ['sourceAudio', 'referenceAudio', 'pitchShift', 'autoF0'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 45,
+    minDurationSec: 10,
+    maxDurationSec: 180,
+    supportsCustomVocalReference: true,
+    outputsLabelAr: 'أداء غنائي محول بدقة عالية (WAV)',
+  },
+  {
+    id: 'basic_pitch_midi',
+    rank: 20,
+    titleAr: 'Basic Pitch MIDI — تحويل أي عزف أو غناء إلى نوتات MIDI',
+    titleEn: 'Basic Pitch Polyphonic Audio-to-MIDI Extractor',
+    badgeAr: 'استخراج MIDI',
+    mode: 'midi_analysis',
+    subWindow: 'midi_analysis',
+    descriptionAr:
+      'يستخرج ملف MIDI دقيقاً من أي أغنية أو تسجيل آلي أو دندنة لتعديله مباشرة داخل برامج التوزيع الموسيقي.',
+    controls: ['sourceAudio'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 45,
+    minDurationSec: 5,
+    maxDurationSec: 300,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'ملف نوتات موسيقية (.mid)',
+    outputKind: 'midi',
+  },
+  {
+    id: 'yourmt3_multitrack',
+    rank: 21,
+    titleAr: 'YourMT3+ Multitrack — استخراج نوتات MIDI متعددة الآلات',
+    titleEn: 'YourMT3+ Multi-Instrument Polyphonic MIDI Transcriber',
+    badgeAr: 'MIDI متعدد الآلات',
+    mode: 'midi_analysis',
+    subWindow: 'midi_analysis',
+    descriptionAr:
+      'يفرّغ كل آلة موسيقية في الأغنية (بيانو، باص، جيتار، وتريات) إلى مسار MIDI مستقل متعدد القنوات.',
+    controls: ['sourceAudio'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 60,
+    minDurationSec: 5,
+    maxDurationSec: 300,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'ملف MIDI متعدد المسارات (.mid)',
+    outputKind: 'midi',
+  },
+  {
+    id: 'allin1_bpm_chords',
+    rank: 22,
+    titleAr: 'All-In-One Analyzer — تحليل المقام والأكوردات والإيقاع BPM',
+    titleEn: 'All-In-One Music Structure, BPM & Chords Analyzer',
+    badgeAr: 'تحليل المقام والـ BPM',
+    mode: 'midi_analysis',
+    subWindow: 'midi_analysis',
+    descriptionAr:
+      'تحليل شامل لهيكلة الأغنية: استخراج سرعة الإيقاع (BPM)، مواضع النبضات، الأكوردات، وتقسيم المقاطع الزمنية (JSON).',
+    controls: ['sourceAudio'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 60,
+    minDurationSec: 5,
+    maxDurationSec: 300,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'تقرير تحليل موسيقي متكامل (JSON)',
+    outputKind: 'json',
+  },
+  {
+    id: 'audioldm2_sfx',
+    rank: 23,
+    titleAr: 'AudioLDM 2 SFX — صانع المؤثرات الصوتية السينمائية بالوصف',
+    titleEn: 'AudioLDM 2 Text-to-Sound Effects Studio',
+    badgeAr: 'مؤثرات صوتية',
+    mode: 'sfx_clean_stems',
+    subWindow: 'sfx_clean_stems',
+    descriptionAr:
+      'توليد مؤثرات صوتية احترافية للأفلام والمونتاج والألعاب (انفجارات، أمطار، خطوات، محركات، أجواء سينمائية) من الوصف النصي.',
+    controls: ['stylePrompt', 'durationSec', 'steps'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 15,
+    minDurationSec: 5,
+    maxDurationSec: 45,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'مؤثر صوتي سينمائي (WAV)',
+  },
+  {
+    id: 'tangoflux_foley',
+    rank: 24,
+    titleAr: 'TangoFlux Foley — توليد أصوات الفولي والمؤثرات السريعة 44.1kHz',
+    titleEn: 'TangoFlux High-Speed Foley & Ambient Generator',
+    badgeAr: 'فولي 44.1kHz',
+    mode: 'sfx_clean_stems',
+    subWindow: 'sfx_clean_stems',
+    descriptionAr:
+      'محرك فائق السرعة لتوليد المؤثرات الصوتية الواقعية والأجواء البيئية بجودة ستيريو صافية خلال ثوانٍ.',
+    controls: ['stylePrompt', 'durationSec'],
+    arabicLyricsReady: false,
+    defaultDurationSec: 15,
+    minDurationSec: 5,
+    maxDurationSec: 30,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'صوت فولي عالي النقاء (WAV)',
+  },
+  {
+    id: 'deepfilternet_denoise',
+    rank: 25,
+    titleAr: 'DeepFilterNet Denoise — إزالة الضوضاء والصدى وتنقية التسجيلات',
+    titleEn: 'DeepFilterNet Speech & Music Noise Remover',
+    badgeAr: 'إزالة الضوضاء',
+    mode: 'sfx_clean_stems',
+    subWindow: 'sfx_clean_stems',
+    descriptionAr:
+      'تنظيف التسجيلات الصوتية والبودكاست والدندنة من التشويش والهواء وضوضاء الخلفية مع الحفاظ على دفء الصوت الأصلي.',
+    controls: ['sourceAudio'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 60,
+    minDurationSec: 5,
+    maxDurationSec: 300,
+    supportsCustomVocalReference: false,
+    outputsLabelAr: 'ملف صوتي نقي وخالٍ من الضوضاء (WAV)',
+  },
 ];
 
 export function getAiMusicModelById(id: AiMusicModelId): AiMusicModelSpec {
   return AI_MUSIC_MODELS.find((m) => m.id === id) || AI_MUSIC_MODELS[0];
 }
+
+export function getAiMusicModelsForSubWindow(
+  subWindow: AiMusicSubWindowId | 'all',
+): readonly AiMusicModelSpec[] {
+  if (subWindow === 'all') return AI_MUSIC_MODELS;
+  return AI_MUSIC_MODELS.filter((m) => m.subWindow === subWindow);
+}
+

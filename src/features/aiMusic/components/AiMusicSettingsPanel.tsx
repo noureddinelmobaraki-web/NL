@@ -30,6 +30,10 @@ export interface AiMusicSettingsPanelProps {
   recordingElapsedSec?: number;
   onStartRecordingReferenceMic?: () => void;
   onStopRecordingReferenceMic?: () => void;
+  isRecordingMelodyMic?: boolean;
+  melodyRecordingElapsedSec?: number;
+  onStartRecordingMelodyMic?: () => void;
+  onStopRecordingMelodyMic?: () => void;
 }
 
 const ACE_STEP_TASK_TYPES: readonly {
@@ -68,6 +72,10 @@ export const AiMusicSettingsPanel: React.FC<AiMusicSettingsPanelProps> = ({
   recordingElapsedSec = 0,
   onStartRecordingReferenceMic,
   onStopRecordingReferenceMic,
+  isRecordingMelodyMic = false,
+  melodyRecordingElapsedSec = 0,
+  onStartRecordingMelodyMic,
+  onStopRecordingMelodyMic,
 }) => {
   const sourceInputRef = useRef<HTMLInputElement | null>(null);
   const referenceInputRef = useRef<HTMLInputElement | null>(null);
@@ -285,7 +293,7 @@ export const AiMusicSettingsPanel: React.FC<AiMusicSettingsPanelProps> = ({
                 }}
               />
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => melodyInputRef.current?.click()}
@@ -294,6 +302,34 @@ export const AiMusicSettingsPanel: React.FC<AiMusicSettingsPanelProps> = ({
                   <Upload className="w-3.5 h-3.5 text-emerald-300" />
                   <span>رفع لحن مرجعي</span>
                 </button>
+
+                {onStartRecordingMelodyMic && onStopRecordingMelodyMic && (
+                  <button
+                    type="button"
+                    onClick={
+                      isRecordingMelodyMic
+                        ? onStopRecordingMelodyMic
+                        : onStartRecordingMelodyMic
+                    }
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                      isRecordingMelodyMic
+                        ? 'bg-rose-600 text-white animate-pulse'
+                        : 'bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-100'
+                    }`}
+                  >
+                    {isRecordingMelodyMic ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-current" />
+                        <span>إيقاف الدندنة ({melodyRecordingElapsedSec}/30ث)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-3.5 h-3.5" />
+                        <span>سجل دندنتك بالميكروفون (10–30ث)</span>
+                      </>
+                    )}
+                  </button>
+                )}
 
                 {melodyAudio.file && (
                   <button

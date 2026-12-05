@@ -1,12 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AI_VIDEO_MODELS, getAiVideoModelById } from '../constants/aiVideoModels';
+import { useStudioModelManager } from '../../studioAdmin/useStudioModelManager';
+import type { ResolvedStudioWindowModel } from '../../studioAdmin/studioAdminTypes';
+import {
+  AI_VIDEO_MODELS,
+  getAiVideoModelById,
+  getAiVideoModelsForSubWindow,
+} from '../constants/aiVideoModels';
 import { fetchStudioMediaCapabilities } from '../services/aiVideoClient';
 import type {
   AiVideoAspectRatio,
   AiVideoCameraPreset,
   AiVideoGenerationMode,
   AiVideoModelId,
+  AiVideoModelSpec,
+  AiVideoRelightLookId,
   AiVideoStudioTab,
+  AiVideoSubWindowId,
 } from '../types/aiVideo.types';
 
 const DEFAULT_CONFIGURED_EXTERNAL_VIDEO_IDS = new Set<string>(
@@ -15,7 +24,19 @@ const DEFAULT_CONFIGURED_EXTERNAL_VIDEO_IDS = new Set<string>(
   ).map((m) => m.id),
 );
 
+export type ResolvedAiVideoModel = ResolvedStudioWindowModel<
+  AiVideoModelSpec & { name: string }
+>;
+
+function normalizeSubWindow(tab: AiVideoStudioTab): AiVideoSubWindowId {
+  if (tab === 'avatar') return 'avatar_dub_swap';
+  if (tab === 'gallery') return 'generate';
+  return tab;
+}
+
 export function useAiVideoModels(isAdminUser = false) {
+  const adminManager = useStudioModelManager('aiVideo');
+
   const [activeTab, setActiveTab] = useState<AiVideoStudioTab>('generate');
   const [selectedModelId, setSelectedModelId] = useState<AiVideoModelId>('ltx_2_5');
   const [selectedMode, setSelectedMode] = useState<AiVideoGenerationMode>('t2v');
@@ -26,6 +47,18 @@ export function useAiVideoModels(isAdminUser = false) {
   const [seedInput, setSeedInput] = useState<string>('');
   const [cameraLoraPreset, setCameraLoraPreset] =
     useState<AiVideoCameraPreset>('Dolly In');
+
+  // Part 3 specialty controls state
+  const [upscaleFactor, setUpscaleFactor] = useState<2 | 4 | 8>(4);
+  const [targetFps, setTargetFps] = useState<24 | 60 | 120>(60);
+  const [deblurStrength, setDeblurStrength] = useState<number>(0.55);
+  const [colorizeVintage, setColorizeVintage] = useState<boolean>(false);
+  const [chunkSizeSec, setChunkSizeSec] = useState<10 | 20 | 30>(20);
+  const [azimuth, setAzimuth] = useState<number>(45);
+  const [elevation, setElevation] = useState<number>(25);
+  const [hardness, setHardness] = useState<number>(0.65);
+  const [relightLook, setRelightLook] = useState<AiVideoRelightLookId>('golden_hour');
+
   const [externalVideoReadyIds, setExternalVideoReadyIds] = useState<Set<string>>(
     () => new Set(DEFAULT_CONFIGURED_EXTERNAL_VIDEO_IDS),
   );
@@ -56,22 +89,39 @@ export function useAiVideoModels(isAdminUser = false) {
     return set;
   }, [externalVideoReadyIds]);
 
-  const visibleModels = useMemo(() => {
-    const baseList =
-      activeTab === 'avatar'
-        ? AI_VIDEO_MODELS.filter((m) => m.category === 'lipsyncAvatar')
-        : AI_VIDEO_MODELS.filter(
-            (m) => m.category === 'video' || m.category === 'upscale',
-          );
+  const activeWindowKey = normalizeSubWindow(activeTab);
 
-    if (isAdminUser) {
-      return baseList;
-    }
+  const { visibleModels, hiddenModels } = useMemo(() => {
+    const windowList = getAiVideoModelsForSubWindow(activeWindowKey);
+    const filteredList = (
+      isAdminUser
+        ? windowList
+        : windowList.filter(
+            (m) => m.providerKind !== 'external_api' || externalVideoReadyIds.has(m.id),
+          )
+    ).map((m) => ({
+      ...m,
+      name: m.titleAr,
+      descAr: m.descriptionAr,
+    }));
 
-    return baseList.filter(
-      (m) => m.providerKind !== 'external_api' || externalVideoReadyIds.has(m.id),
+    const resolvedWindow = adminManager.resolveModelsForWindow(
+      activeWindowKey,
+      filteredList,
     );
-  }, [activeTab, externalVideoReadyIds, isAdminUser]);
+
+    const allDecorated = AI_VIDEO_MODELS.map((m) => ({
+      ...m,
+      name: m.titleAr,
+      descAr: m.descriptionAr,
+    }));
+    const allResolved = adminManager.resolveModelsForWindow('all', allDecorated);
+
+    return {
+      visibleModels: resolvedWindow.visibleModels,
+      hiddenModels: allResolved.hiddenModels,
+    };
+  }, [activeWindowKey, adminManager, externalVideoReadyIds, isAdminUser]);
 
   const handleSelectModel = useCallback((modelId: AiVideoModelId) => {
     const spec = getAiVideoModelById(modelId);
@@ -87,16 +137,11 @@ export function useAiVideoModels(isAdminUser = false) {
   const handleSwitchTab = useCallback(
     (tab: AiVideoStudioTab) => {
       setActiveTab(tab);
-      if (tab === 'avatar') {
-        const current = getAiVideoModelById(selectedModelId);
-        if (current.category !== 'lipsyncAvatar') {
-          handleSelectModel('longcat_avatar_1_6');
-        }
-      } else if (tab === 'generate') {
-        const current = getAiVideoModelById(selectedModelId);
-        if (current.category === 'lipsyncAvatar') {
-          handleSelectModel('ltx_2_5');
-        }
+      if (tab === 'gallery') return;
+      const windowKey = normalizeSubWindow(tab);
+      const candidates = getAiVideoModelsForSubWindow(windowKey);
+      if (candidates.length > 0 && !candidates.some((m) => m.id === selectedModelId)) {
+        handleSelectModel(candidates[0].id);
       }
     },
     [handleSelectModel, selectedModelId],
@@ -104,10 +149,13 @@ export function useAiVideoModels(isAdminUser = false) {
 
   return {
     activeTab,
+    activeWindowKey,
     setActiveTab: handleSwitchTab,
     selectedModelId,
     selectedModel,
     visibleModels,
+    hiddenModels,
+    adminManager,
     unconfiguredExternalModelIds,
     handleSelectModel,
     selectedMode,
@@ -124,5 +172,23 @@ export function useAiVideoModels(isAdminUser = false) {
     setSeedInput,
     cameraLoraPreset,
     setCameraLoraPreset,
+    upscaleFactor,
+    setUpscaleFactor,
+    targetFps,
+    setTargetFps,
+    deblurStrength,
+    setDeblurStrength,
+    colorizeVintage,
+    setColorizeVintage,
+    chunkSizeSec,
+    setChunkSizeSec,
+    azimuth,
+    setAzimuth,
+    elevation,
+    setElevation,
+    hardness,
+    setHardness,
+    relightLook,
+    setRelightLook,
   };
 }

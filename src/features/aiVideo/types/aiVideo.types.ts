@@ -1,4 +1,11 @@
-export type AiVideoStudioTab = 'generate' | 'avatar' | 'gallery';
+export type AiVideoSubWindowId =
+  | 'generate'
+  | 'upscale_vfi'
+  | 'matting_erase'
+  | 'relight_foley'
+  | 'avatar_dub_swap';
+
+export type AiVideoStudioTab = AiVideoSubWindowId | 'avatar' | 'gallery';
 
 export type AiVideoMode =
   | 't2v'
@@ -12,6 +19,10 @@ export type AiVideoMode =
 export type AiVideoGenerationMode =
   | AiVideoMode
   | 'video_upscale'
+  | 'upscale_vfi'
+  | 'matting_erase'
+  | 'relight_foley'
+  | 'avatar_dub_swap'
   | 'driving_video_portrait'
   | 'video_lipsync'
   | 'character_animate'
@@ -25,6 +36,20 @@ export type AiVideoCameraPreset =
   | 'Pan Right'
   | 'Tilt Up'
   | 'Orbit';
+
+export type AiVideoRelightLookId =
+  | 'golden_hour'
+  | 'cyberpunk_neon'
+  | 'studio_softbox'
+  | 'moonlit_noir'
+  | 'sunset_rim'
+  | 'rainy_street'
+  | 'warm_candle'
+  | 'arctic_frost'
+  | 'desert_noon'
+  | 'emerald_forest'
+  | 'stage_spotlight'
+  | 'film_amber';
 
 export type AiVideoModelId =
   | 'ltx_2_5'
@@ -67,7 +92,37 @@ export type AiVideoModelId =
   | 'api_wavespeed_wan_3_0'
   | 'api_wavespeed_seedance_2_5_flash'
   | 'api_siliconflow_wan2_2'
-  | 'api_vidu_q3_pro';
+  | 'api_vidu_q3_pro'
+  // Part 3 Video Upscalers & VFI
+  | 'flashvsr_plus_4k'
+  | 'seedvr2_7b_video'
+  | 'swift_vr_video'
+  | 'ltx_2_3_spatial_upscaler'
+  | 'ltx_2_3_deblur'
+  | 'seedvr2_long_20s'
+  | 'relay_vsr'
+  | 'star_vsr'
+  | 'svfr_face_colorize'
+  | 'stream_diffvsr'
+  | 'media_upscaler_swinir'
+  | 'realesrgan_video_8x'
+  | 'kramp_video_face_audio'
+  | 'rife_120fps'
+  | 'api_poll_p_video_upscale'
+  | 'api_wavespeed_video_upscaler'
+  // Part 3 Matting, Erase, Relight & Foley, Dubbing/Face-Swap
+  | 'mat_anyone_1080p'
+  | 'sam2_sam3_matting'
+  | 'sam3_video_track'
+  | 'propainter_erase'
+  | 'diffueraser_video'
+  | 'ltx2_video_relight'
+  | 'hunyuan_video_foley'
+  | 'xiaomi_controlfoley'
+  | 'mmaudio_foley'
+  | 'outoflipsync_dub'
+  | 'ltx2_video_faceswap'
+  | 'consis_id_portrait';
 
 export type AiVideoAspectRatio = '16:9' | '9:16' | '1:1';
 
@@ -75,6 +130,8 @@ export interface AiVideoModelSpec {
   id: AiVideoModelId;
   rank: number;
   category: 'video' | 'lipsyncAvatar' | 'upscale';
+  subWindow?: AiVideoSubWindowId;
+  name?: string;
   titleAr: string;
   titleEn: string;
   badgeAr: string;

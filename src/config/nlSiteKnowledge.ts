@@ -70,13 +70,14 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   ].join('\n'),
 
   ai_studio_chat_call_images: [
-    'NL AI Studio — Chat, Live Call, AI Images, AI Video, Voice Cloning & AI Music (`/chat`, `/call`, `/ai-images`, `/ai-video`, `/voice-cloning`, `/ai-music`):',
+    'NL AI Studio — Chat, Live Call, AI Images, AI Video, Voice Cloning, AI Music & AI Style Lab (`/chat`, `/call`, `/ai-images`, `/ai-video`, `/voice-cloning`, `/ai-music`, `/ai-style-lab`):',
     '- `/chat`: Multi-provider racing AI Chat Studio with deduplicated unified models (Auto Smart Router, Nemotron 3 Ultra 550B, DeepSeek V4.1 Flash, Gemini 3.8 Flash, Gemma 4 31B, GLM-4.7/5.3 Flash, Kimi K2/K3.1, GPT-OSS 120B, Qwen 3.8, Llama 4 Scout, Llama 3.3 70B, Mistral Large, Nemotron 3.5 Super VL Vision/OCR), parallel multi-thought streaming, automatic same-model & cross-model failover, custom Skills (`@skill`), Persistent Memory, Vision/OCR, TTS read-aloud, and in-chat image generation/editing.',
     '- `/call`: Minimalist real-time bidirectional Voice & Video Call studio with an audio-reactive 3D Liquid-Glass Orb, camera/screen-share vision, 10 voices, optional live captions & web search, and instant NL site knowledge lookup.',
-    '- `/ai-images`: Multi-model AI image generation & editing studio with 4x super-resolution & face restoration, Explore gallery, personal vault, aspect/tier controls, and 4-engine 3D `.glb` orbit viewer.',
-    '- `/ai-video`: Multi-engine AI Video & Lip-Sync Studio supporting Text-to-Video, Image-to-Video, First-to-Last Frame interpolation, talking avatar lip-sync, and 4K video super-resolution.',
+    '- `/ai-images`: Multi-model AI image generation & editing studio with 4x super-resolution & face restoration, Explore gallery, personal vault, aspect/tier controls, 4-engine 3D `.glb` orbit viewer, and Creative Labs (`sketch`, `outpaint`, `relight`, `SVG`, `depth`).',
+    '- `/ai-video`: Multi-engine AI Video & Lip-Sync Studio supporting Text-to-Video, Image-to-Video, First-to-Last Frame interpolation, talking avatar lip-sync, 4K/120fps video upscaling, matting/inpainting, and spherical relight/foley.',
     '- `/voice-cloning`: Crimson Zero-Shot Neural Voice Cloning Studio with native Arabic & multilingual voice cloning from a 3–10s audio sample, emotion/exaggeration controls, and persistent saved Voice Character Profiles.',
-    '- `/ai-music`: Emerald-Gold AI Music & Singing Studio featuring 11 engines for full-song vocal & instrumental generation, zero-shot singing voice conversion, structured Arabic/Darija lyrics composition, stem separation, and 48kHz super-resolution mastering.',
+    '- `/ai-music`: Emerald-Gold AI Music & Singing Studio featuring 25 engines for full-song vocal & instrumental generation, live hum-to-song capture, zero-shot singing voice conversion, audio-to-MIDI/chords analysis, stem separation, and 48kHz super-resolution mastering.',
+    '- `/ai-style-lab`: Rose-Amber AI Style, Face & Fashion Lab with 23 specialized engines across 5 windows: Face Swap & Portrait Fusion, Virtual Try-On & Fashion, Hair/Age/Makeup (with 3D hair `.glb` export), Facial Expressions & Pose, and Consistent Character Sheets.',
   ].join('\n'),
 
   creative_tools_media_design: [
@@ -180,18 +181,20 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
   },
   {
     id: 'ai_studio_chat_call_images',
-    title: 'AI Studio: Chat, Live Call, AI Images, AI Video, Voice Cloning & AI Music',
-    routes: ['/chat', '/call', '/ai-images', '/ai-video', '/voice-cloning', '/ai-music'],
-    summary: 'Multi-provider racing AI Chat, real-time Voice/Video Call Orb, AI Image studio, AI Video & Lip-Sync studio (/ai-video), Zero-Shot Voice Cloning studio (/voice-cloning), and AI Music & Singing studio (/ai-music).',
+    title: 'AI Studio: Chat, Live Call, AI Images, AI Video, Voice Cloning, AI Music & AI Style Lab',
+    routes: ['/chat', '/call', '/ai-images', '/ai-video', '/voice-cloning', '/ai-music', '/ai-style-lab'],
+    summary: 'Multi-provider racing AI Chat, real-time Voice/Video Call Orb, AI Image studio, AI Video & Lip-Sync studio (/ai-video), Zero-Shot Voice Cloning studio (/voice-cloning), AI Music & Singing studio (/ai-music), and AI Style, Face & Fashion Lab (/ai-style-lab).',
     keywords: [
       'chat', 'ai chat', 'call', 'voice call', 'video call', 'ai images', 'ai-images', 'image generator',
       'ai video', 'ai-video', 'video generator', 'text to video', 'image to video', 'lipsync', 'lip sync', 'avatar',
       'voice cloning', 'voice-cloning', 'clone voice', 'custom voice',
       'ai music', 'ai-music', 'song generator', 'singing ai', 'vocal cover', 'stem separation',
+      'ai style lab', 'ai-style-lab', 'face swap', 'virtual try on', 'fashion tryon', 'hairstyle', 'character sheet',
       'ai tools', 'models', 'nemotron', 'deepseek', 'gemini', 'gemma', 'kimi', 'qwen', 'llama', 'mistral', 'glm',
       'شات', 'دردشة', 'محادثة', 'مكالمة', 'اتصال', 'مكالمة صوتية', 'توليد صور', 'صور بالذكاء الاصطناعي',
       'توليد فيديو', 'فيديو بالذكاء الاصطناعي', 'تحريك الصور', 'مزامنة الشفاه', 'استنساخ الصوت', 'تغيير الصوت', 'بصمة صوتية',
       'تأليف أغاني', 'توليد أغاني', 'توليد موسيقى', 'غناء بالذكاء الاصطناعي', 'فصل الموسيقى عن الغناء',
+      'تبديل الوجه', 'بروفا ملابس', 'أزياء افتراضية', 'تغيير الشعر', 'صحيفة شخصية', 'مختبر الهوية والأزياء',
       'ذكاء اصطناعي', 'أدوات الذكاء', 'النماذج', 'موديلات',
     ],
   },
@@ -274,7 +277,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

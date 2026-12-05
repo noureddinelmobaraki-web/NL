@@ -47,7 +47,8 @@ export type UniversalVaultTool =
   | 'navigation'
   | 'aiVideo'
   | 'voiceCloning'
-  | 'aiMusic';
+  | 'aiMusic'
+  | 'aiStyleLab';
 
 export interface UniversalVaultRecord {
   id: string;
@@ -183,6 +184,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   aiVideo: 'استوديو الفيديو الذكي',
   voiceCloning: 'استوديو استنساخ الصوت',
   aiMusic: 'استوديو التأليف الموسيقي والغناء',
+  aiStyleLab: 'مختبر الهوية والأزياء والتجميل',
 };
 
 export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategory, string>> = {

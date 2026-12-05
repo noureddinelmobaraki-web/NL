@@ -179,6 +179,13 @@ export const AiMusicPage = lazyWithRetry(
     })),
   'AiMusicPage',
 );
+export const AiStyleLabPage = lazyWithRetry(
+  () =>
+    import('../features/aiStyleLab/AiStyleLabPage').then((m) => ({
+      default: m.AiStyleLabPage,
+    })),
+  'AiStyleLabPage',
+);
 
 export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
   games: {
@@ -420,5 +427,13 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: AiMusicPage,
+  },
+  aiStyleLab: {
+    id: 'aiStyleLab',
+    key: 'ai-style-lab-screen',
+    sectionName: 'aiStyleLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: AiStyleLabPage,
   },
 };

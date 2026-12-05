@@ -373,6 +373,15 @@ export default {
         }
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
       }
+      if (path === "/studio/models/config") {
+        if (request.method === "GET" || request.method === "HEAD") {
+          return await handleStudioModelsConfigGet(request, reqUrl, env);
+        }
+        if (request.method === "PUT") {
+          return await handleStudioModelsConfigPut(request, reqUrl, env);
+        }
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
       if (path === "/studio/images/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -450,6 +459,30 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioImageEnhancePoll(request, env);
+      }
+      if (path === "/studio/style-lab/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioStyleLabStart(request, env);
+      }
+      if (path === "/studio/style-lab/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioStyleLabPoll(request, env);
+      }
+      if (path === "/studio/creative-lab/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioCreativeLabStart(request, env);
+      }
+      if (path === "/studio/creative-lab/poll") {
+        if (request.method !== "GET" && request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioCreativeLabPoll(request, env);
       }
       if (path === "/studio/zerogpu/proxy-media") {
         if (request.method !== "GET") {
@@ -14041,7 +14074,119 @@ const EXTERNAL_CARDLESS_VIDEO_MODELS = [
 
   // 5. Vidu Open Platform — Profile Promo Credits (env.VIDU_API_KEY)
   { id: "api_vidu_q3_pro", provider: "vidu", apiModel: "viduq3-pro", envKey: "VIDU_API_KEY", modes: ["t2v", "i2v"], syncAudio: false },
+
+  // 6. Part 3 External Cardless Video Upscalers
+  { id: "api_poll_p_video_upscale", provider: "pollinations", apiModel: "prunaai/p-video-upscale", envKey: "POLLINATIONS_API_KEY", modes: ["upscale", "video_upscale", "upscale_vfi"], syncAudio: true },
+  { id: "api_wavespeed_video_upscaler", provider: "wavespeed", apiModel: "wavespeed-ai/video-upscaler", envKey: "WAVESPEED_API_KEY", modes: ["upscale", "video_upscale", "upscale_vfi"], syncAudio: true },
 ];
+
+// APPEND inside HF_ZEROGPU_REGISTRY in cloudflare/worker.js
+const HF_ZEROGPU_PART3_EXPANSION = {
+  videoUpscale: [
+    { id: "flashvsr_plus_4k", rank: 1, spaceId: "hugging-apps/flashvsr-plus", fallbackSpaceId: "Juaisfy2783684/flashvsr-opti", repoUrl: "https://huggingface.co/spaces/hugging-apps/flashvsr-plus", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "seedvr2_7b_video", rank: 2, spaceId: "multimodalart/SeedVR2-7B", repoUrl: "https://huggingface.co/spaces/multimodalart/SeedVR2-7B", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "swift_vr_video", rank: 3, spaceId: "hugging-apps/swift-vr", repoUrl: "https://huggingface.co/spaces/hugging-apps/swift-vr", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "ltx_2_3_spatial_upscaler", rank: 4, spaceId: "Lightricks/ltx-2-3-spatial-upscaler", fallbackSpaceId: "ltx-community/ltx-2.3-upscaler", repoUrl: "https://huggingface.co/spaces/Lightricks/ltx-2-3-spatial-upscaler", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "ltx_2_3_deblur", rank: 5, spaceId: "ltx-community/ltx-2.3-deblur", repoUrl: "https://huggingface.co/spaces/ltx-community/ltx-2.3-deblur", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "seedvr2_long_20s", rank: 6, spaceId: "ymo2017/seedvr2-upscale", repoUrl: "https://huggingface.co/spaces/ymo2017/seedvr2-upscale", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "relay_vsr", rank: 7, spaceId: "Upsampler/relayvsr", repoUrl: "https://huggingface.co/spaces/Upsampler/relayvsr", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "star_vsr", rank: 8, spaceId: "SherryX/STAR", repoUrl: "https://huggingface.co/spaces/SherryX/STAR", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "svfr_face_colorize", rank: 9, spaceId: "fffiloni/SVFR-demo", repoUrl: "https://huggingface.co/spaces/fffiloni/SVFR-demo", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "stream_diffvsr", rank: 10, spaceId: "hugging-apps/stream-diffvsr-demo", repoUrl: "https://huggingface.co/spaces/hugging-apps/stream-diffvsr-demo", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "media_upscaler_swinir", rank: 11, spaceId: "Upsampler/media-upscaler", repoUrl: "https://huggingface.co/spaces/Upsampler/media-upscaler", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "realesrgan_video_8x", rank: 12, spaceId: "Nick088/Real-ESRGAN_Pytorch", fallbackSpaceId: "ibyteohdear/Real-ESRGAN-AI-Upscaler", repoUrl: "https://huggingface.co/spaces/Nick088/Real-ESRGAN_Pytorch", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "kramp_video_face_audio", rank: 13, spaceId: "kramp/video-upscaler", repoUrl: "https://huggingface.co/spaces/kramp/video-upscaler", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "rife_120fps", rank: 14, spaceId: "1inkusFace/RIFE", fallbackSpaceId: "Upsampler/rife-frame-interpolation", repoUrl: "https://huggingface.co/spaces/1inkusFace/RIFE", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+  ],
+  videoMattingAndFx: [
+    { id: "mat_anyone_1080p", rank: 1, spaceId: "PeiqingYang/MatAnyone", repoUrl: "https://huggingface.co/spaces/PeiqingYang/MatAnyone", modes: ["matting_erase", "video_edit"], outputs: "video/mp4" },
+    { id: "sam2_sam3_matting", rank: 2, spaceId: "FudanCVL/sam2matting", repoUrl: "https://huggingface.co/spaces/FudanCVL/sam2matting", modes: ["matting_erase", "video_edit"], outputs: "video/mp4" },
+    { id: "sam3_video_track", rank: 3, spaceId: "merve/SAM3-video-segmentation", repoUrl: "https://huggingface.co/spaces/merve/SAM3-video-segmentation", modes: ["matting_erase", "video_edit"], outputs: "video/mp4" },
+    { id: "propainter_erase", rank: 4, spaceId: "multimodalart/ProPainter", repoUrl: "https://huggingface.co/spaces/multimodalart/ProPainter", modes: ["matting_erase", "video_edit"], outputs: "video/mp4" },
+    { id: "diffueraser_video", rank: 5, spaceId: "fffiloni/DiffuEraser-demo", repoUrl: "https://huggingface.co/spaces/fffiloni/DiffuEraser-demo", modes: ["matting_erase", "video_edit"], outputs: "video/mp4" },
+    { id: "ltx2_video_relight", rank: 6, spaceId: "Lightricks/ltx2-relight-lora-demo", repoUrl: "https://huggingface.co/spaces/Lightricks/ltx2-relight-lora-demo", modes: ["relight_foley", "video_edit"], outputs: "video/mp4" },
+    { id: "hunyuan_video_foley", rank: 7, spaceId: "tencent/HunyuanVideo-Foley", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanVideo-Foley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
+    { id: "xiaomi_controlfoley", rank: 8, spaceId: "YJX-Xiaomi/controlfoley", repoUrl: "https://huggingface.co/spaces/YJX-Xiaomi/controlfoley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
+    { id: "mmaudio_foley", rank: 9, spaceId: "hkchengrex/MMAudio", repoUrl: "https://huggingface.co/spaces/hkchengrex/MMAudio", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
+    { id: "outoflipsync_dub", rank: 10, spaceId: "fffiloni/OutofLipSync", fallbackSpaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/OutofLipSync", modes: ["avatar_dub_swap", "lipsync", "video_lipsync"], syncAudio: true, outputs: "video/mp4" },
+    { id: "ltx2_video_faceswap", rank: 11, spaceId: "alexnasa/LTX-2-FaceSwap", fallbackSpaceId: "tonyassi/video-face-swap", repoUrl: "https://huggingface.co/spaces/alexnasa/LTX-2-FaceSwap", modes: ["avatar_dub_swap", "lipsync"], outputs: "video/mp4" },
+    { id: "consis_id_portrait", rank: 12, spaceId: "PKU-YuanGroup/ConsisID", repoUrl: "https://huggingface.co/spaces/PKU-YuanGroup/ConsisID", modes: ["avatar_dub_swap", "i2v"], outputs: "video/mp4" },
+  ],
+  musicAudioPart2: [
+    { id: "yue_7b_song", rank: 12, spaceId: "multimodalart/YuE", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/multimodalart/YuE", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec"], outputs: "audio/wav" },
+    { id: "song_bloom_gen", rank: 13, spaceId: "CypressYang/SongBloom", fallbackSpaceId: "ASLP-lab/DiffRhythm2", repoUrl: "https://huggingface.co/spaces/CypressYang/SongBloom", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec"], outputs: "audio/wav" },
+    { id: "inspatio_music", rank: 14, spaceId: "jadechoghari/InspatioMusic", fallbackSpaceId: "facebook/MusicGen", repoUrl: "https://huggingface.co/spaces/jadechoghari/InspatioMusic", mode: "song_gen", controls: ["stylePrompt", "durationSec"], outputs: "audio/wav" },
+    { id: "musicgen_melody_hum", rank: 15, spaceId: "facebook/MusicGen", fallbackSpaceId: "multimodalart/MusicGen", repoUrl: "https://huggingface.co/spaces/facebook/MusicGen", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "durationSec"], outputs: "audio/wav" },
+    { id: "hum2song_studio", rank: 16, spaceId: "ASLP-lab/DiffRhythm2", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm2", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "lyrics", "durationSec"], outputs: "audio/wav" },
+    { id: "jam_along_backing", rank: 17, spaceId: "artificialguybr/Stable-Audio-Open-Zero", fallbackSpaceId: "facebook/MusicGen", repoUrl: "https://huggingface.co/spaces/artificialguybr/Stable-Audio-Open-Zero", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "bpm", "durationSec"], outputs: "audio/wav" },
+    { id: "rvc_singing_cover", rank: 18, spaceId: "lj1995/RVC-v2-Demo", fallbackSpaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/lj1995/RVC-v2-Demo", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift"], outputs: "audio/wav" },
+    { id: "yingmusic_svc", rank: 19, spaceId: "ASLP-lab/YingMusic-SVC", fallbackSpaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/ASLP-lab/YingMusic-SVC", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift", "autoF0"], outputs: "audio/wav" },
+    { id: "basic_pitch_midi", rank: 20, spaceId: "spotify/basic-pitch", fallbackSpaceId: "mimbres/YourMT3", repoUrl: "https://huggingface.co/spaces/spotify/basic-pitch", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "audio/midi" },
+    { id: "yourmt3_multitrack", rank: 21, spaceId: "mimbres/YourMT3", repoUrl: "https://huggingface.co/spaces/mimbres/YourMT3", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "audio/midi" },
+    { id: "allin1_bpm_chords", rank: 22, spaceId: "taejunkim/allin1", repoUrl: "https://huggingface.co/spaces/taejunkim/allin1", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "application/json" },
+    { id: "audioldm2_sfx", rank: 23, spaceId: "haoheliu/audioldm2", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", repoUrl: "https://huggingface.co/spaces/haoheliu/audioldm2", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec", "steps"], outputs: "audio/wav" },
+    { id: "tangoflux_foley", rank: 24, spaceId: "declare-lab/TangoFlux", fallbackSpaceId: "haoheliu/audioldm2", repoUrl: "https://huggingface.co/spaces/declare-lab/TangoFlux", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec"], outputs: "audio/wav" },
+    { id: "deepfilternet_denoise", rank: 25, spaceId: "hshr/DeepFilterNet", fallbackSpaceId: "kgout/asr", repoUrl: "https://huggingface.co/spaces/hshr/DeepFilterNet", mode: "sfx_clean_stems", controls: ["sourceAudio"], outputs: "audio/wav" },
+  ],
+  styleLab: [
+    // Window 1: Face Swap & Portrait Fusion (5)
+    { id: "inswapper_pro", rank: 1, window: "face_swap", spaceId: "tonyassi/face-swap", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/tonyassi/face-swap", outputs: "image/png" },
+    { id: "facefusion_zero", rank: 2, window: "face_swap", spaceId: "facefusion/facefusion-demo", fallbackSpaceId: "tonyassi/face-swap", repoUrl: "https://huggingface.co/spaces/facefusion/facefusion-demo", outputs: "image/png" },
+    { id: "roop_unleashed", rank: 3, window: "face_swap", spaceId: "InstantX/InstantID", fallbackSpaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/InstantX/InstantID", outputs: "image/png" },
+    { id: "photomaker_v2_id", rank: 4, window: "face_swap", spaceId: "TencentARC/PhotoMaker-V2", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/TencentARC/PhotoMaker-V2", outputs: "image/png" },
+    { id: "pulid_flux_id", rank: 5, window: "face_swap", spaceId: "yanze/PuLID-FLUX", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/yanze/PuLID-FLUX", outputs: "image/png" },
+    // Window 2: Virtual Try-On & Fashion (5)
+    { id: "catvton_flux_tryon", rank: 6, window: "fashion_tryon", spaceId: "zhengchong/CatVTON", fallbackSpaceId: "yisol/IDM-VTON", repoUrl: "https://huggingface.co/spaces/zhengchong/CatVTON", outputs: "image/png" },
+    { id: "idm_vton_hd", rank: 7, window: "fashion_tryon", spaceId: "yisol/IDM-VTON", fallbackSpaceId: "zhengchong/CatVTON", repoUrl: "https://huggingface.co/spaces/yisol/IDM-VTON", outputs: "image/png" },
+    { id: "ootdiffusion_outfit", rank: 8, window: "fashion_tryon", spaceId: "levihsu/OOTDiffusion", fallbackSpaceId: "yisol/IDM-VTON", repoUrl: "https://huggingface.co/spaces/levihsu/OOTDiffusion", outputs: "image/png" },
+    { id: "kolors_virtual_tryon", rank: 9, window: "fashion_tryon", spaceId: "Kwai-Kolors/Kolors-Virtual-Try-On", fallbackSpaceId: "zhengchong/CatVTON", repoUrl: "https://huggingface.co/spaces/Kwai-Kolors/Kolors-Virtual-Try-On", outputs: "image/png" },
+    { id: "fitdit_fashion", rank: 10, window: "fashion_tryon", spaceId: "BoyuanJiang/FitDiT", fallbackSpaceId: "levihsu/OOTDiffusion", repoUrl: "https://huggingface.co/spaces/BoyuanJiang/FitDiT", outputs: "image/png" },
+    // Window 3: Hair, Age & Makeup (5)
+    { id: "hairfast_gan_pro", rank: 11, window: "hair_age_makeup", spaceId: "AIRI-Institute/HairFastGAN", fallbackSpaceId: "multimodalart/FLUX.1-merged", repoUrl: "https://huggingface.co/spaces/AIRI-Institute/HairFastGAN", outputs: "image/png" },
+    { id: "hairdeck_3d_hair", rank: 12, window: "hair_age_makeup", spaceId: "kadirnar/HairDeck-3D", fallbackSpaceId: "AIRI-Institute/HairFastGAN", repoUrl: "https://huggingface.co/spaces/kadirnar/HairDeck-3D", outputs: "model/gltf-binary" },
+    { id: "barbershop_hair", rank: 13, window: "hair_age_makeup", spaceId: "wty-ustc/HairCLIPv2", fallbackSpaceId: "AIRI-Institute/HairFastGAN", repoUrl: "https://huggingface.co/spaces/wty-ustc/HairCLIPv2", outputs: "image/png" },
+    { id: "sam_age_transform", rank: 14, window: "hair_age_makeup", spaceId: "yuval-alaluf/SAM", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/yuval-alaluf/SAM", outputs: "image/png" },
+    { id: "stable_makeup_pro", rank: 15, window: "hair_age_makeup", spaceId: "Xiaojiu-z/Stable-Makeup", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/Xiaojiu-z/Stable-Makeup", outputs: "image/png" },
+    // Window 4: Facial Expressions & Pose (4)
+    { id: "liveportrait_image_expr", rank: 16, window: "expressions", spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", outputs: "image/png" },
+    { id: "expression_editor_3d", rank: 17, window: "expressions", spaceId: "jonathandab/Expression-Editor", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/jonathandab/Expression-Editor", outputs: "image/png" },
+    { id: "arc2face_portrait", rank: 18, window: "expressions", spaceId: "FoivosPar/Arc2Face", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/FoivosPar/Arc2Face", outputs: "image/png" },
+    { id: "emoportrait_studio", rank: 19, window: "expressions", spaceId: "multimodalart/EmoPortrait", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/multimodalart/EmoPortrait", outputs: "image/png" },
+    // Window 5: Character Sheets & Consistency (4)
+    { id: "instant_character_sheet", rank: 20, window: "character_sheets", spaceId: "InstantX/InstantCharacter", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "consistent_character_multi", rank: 21, window: "character_sheets", spaceId: "fofr/consistent-character", fallbackSpaceId: "InstantX/InstantID", repoUrl: "https://huggingface.co/spaces/fofr/consistent-character", outputs: "image/png" },
+    { id: "hunyuan_custom_id", rank: 22, window: "character_sheets", spaceId: "tencent/HunyuanCustom", fallbackSpaceId: "yanze/PuLID-FLUX", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanCustom", outputs: "image/png" },
+    { id: "flux_kontext_portrait_sheet", rank: 23, window: "character_sheets", spaceId: "black-forest-labs/FLUX.1-Kontext-dev", fallbackSpaceId: "InstantX/InstantCharacter", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
+  ],
+  creativeLabsUtility: [
+    // Category 1: Sketch & Control (4)
+    { id: "flux_canny_depth", rank: 1, category: "sketch_control", spaceId: "InstantX/FLUX.1-dev-Controlnet-Union", fallbackSpaceId: "black-forest-labs/FLUX.1-dev", repoUrl: "https://huggingface.co/spaces/InstantX/FLUX.1-dev-Controlnet-Union", outputs: "image/png" },
+    { id: "scribble_to_cinema", rank: 2, category: "sketch_control", spaceId: "lllyasviel/ControlNet-v1-1", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/lllyasviel/ControlNet-v1-1", outputs: "image/png" },
+    { id: "lineart_anime_pro", rank: 3, category: "sketch_control", spaceId: "huggingface-projects/ControlNet-Lineart", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
+    { id: "pose_skeleton_studio", rank: 4, category: "sketch_control", spaceId: "hysts/ControlNet-OpenPose", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/hysts/ControlNet-OpenPose", outputs: "image/png" },
+    // Category 2: Outpaint & Fill (4)
+    { id: "flux_fill_inpaint", rank: 5, category: "outpaint_fill", spaceId: "black-forest-labs/FLUX.1-Fill-dev", fallbackSpaceId: "diffusers/Flux-Inpainting", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
+    { id: "diffusers_outpaint_hd", rank: 6, category: "outpaint_fill", spaceId: "fffiloni/diffusers-image-outpaint", fallbackSpaceId: "black-forest-labs/FLUX.1-Fill-dev", repoUrl: "https://huggingface.co/spaces/fffiloni/diffusers-image-outpaint", outputs: "image/png" },
+    { id: "magic_eraser_object", rank: 7, category: "outpaint_fill", spaceId: "Sanster/Lama-Cleaner-lama", fallbackSpaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/Sanster/Lama-Cleaner-lama", outputs: "image/png" },
+    { id: "lama_cleaner_pro", rank: 8, category: "outpaint_fill", spaceId: "akhaliq/lama", fallbackSpaceId: "Sanster/Lama-Cleaner-lama", repoUrl: "https://huggingface.co/spaces/akhaliq/lama", outputs: "image/png" },
+    // Category 3: Relight & Color (4)
+    { id: "ic_light_relight", rank: 9, category: "relight_color", spaceId: "lllyasviel/IC-Light", fallbackSpaceId: "finegrain/finegrain-image-enhancer", repoUrl: "https://huggingface.co/spaces/lllyasviel/IC-Light", outputs: "image/png" },
+    { id: "ddcolor_colorizer", rank: 10, category: "relight_color", spaceId: "piddnad/DDColor", fallbackSpaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/piddnad/DDColor", outputs: "image/png" },
+    { id: "deoldify_photo_restore", rank: 11, category: "relight_color", spaceId: "sczhou/CodeFormer", fallbackSpaceId: "piddnad/DDColor", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", outputs: "image/png" },
+    { id: "hdr_tone_studio", rank: 12, category: "relight_color", spaceId: "finegrain/finegrain-image-enhancer", fallbackSpaceId: "lllyasviel/IC-Light", repoUrl: "https://huggingface.co/spaces/finegrain/finegrain-image-enhancer", outputs: "image/png" },
+    // Category 4: Stickers, Icons & SVG (4)
+    { id: "flux_sticker_maker", rank: 13, category: "stickers_svg", spaceId: "multimodalart/flux-lora-sticker-maker", fallbackSpaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/multimodalart/flux-lora-sticker-maker", outputs: "image/png" },
+    { id: "starvector_svg_maker", rank: 14, category: "stickers_svg", spaceId: "starvector/starvector-1b-im2svg", fallbackSpaceId: "multimodalart/flux-lora-sticker-maker", repoUrl: "https://huggingface.co/spaces/starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
+    { id: "icon_craft_3d", rank: 15, category: "stickers_svg", spaceId: "artificialguybr/3D-Icon-Flux", fallbackSpaceId: "multimodalart/flux-lora-sticker-maker", repoUrl: "https://huggingface.co/spaces/artificialguybr/3D-Icon-Flux", outputs: "image/png" },
+    { id: "arabic_calligraphy_art", rank: 16, category: "stickers_svg", spaceId: "multimodalart/FLUX.1-merged", fallbackSpaceId: "black-forest-labs/FLUX.1-dev", repoUrl: "https://huggingface.co/spaces/multimodalart/FLUX.1-merged", outputs: "image/png" },
+    // Category 5: Depth, PBR & Normals (5)
+    { id: "depth_anything_v2_pro", rank: 17, category: "depth_pbr", spaceId: "depth-anything/Depth-Anything-V2", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/depth-anything/Depth-Anything-V2", outputs: "image/png" },
+    { id: "marigold_normals_pbr", rank: 18, category: "depth_pbr", spaceId: "prs-eth/marigold-lcm", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/prs-eth/marigold-lcm", outputs: "image/png" },
+    { id: "chord_pbr_materials", rank: 19, category: "depth_pbr", spaceId: "gvecchio/MatSynth-PBR", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/gvecchio/MatSynth-PBR", outputs: "image/png" },
+    { id: "lotus_depth_studio", rank: 20, category: "depth_pbr", spaceId: "haodong2000/Lotus", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/haodong2000/Lotus", outputs: "image/png" },
+    { id: "normal_map_hd", rank: 21, category: "depth_pbr", spaceId: "Stable-X/Hi3DGen", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/Stable-X/Hi3DGen", outputs: "image/png" },
+  ],
+};
 
 // Verified 10-Space Music & Singing Registry in cloudflare/worker.js
 const VERIFIED_MUSIC_AUDIO_SPACES = [
@@ -14070,16 +14215,18 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "wan_2_2_preview2", rank: 8, spaceId: "r3gm/wan2-2-fp8da-aoti-preview2", repoUrl: "https://huggingface.co/spaces/r3gm/wan2-2-fp8da-aoti-preview2", modes: ["i2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 6, outputs: "video/mp4" },
     { id: "hunyuan_video_1_5", rank: 9, spaceId: "multimodalart/Hunyuan-Video-1-5", repoUrl: "https://huggingface.co/spaces/multimodalart/Hunyuan-Video-1-5", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
     { id: "framepack_f1", rank: 10, spaceId: "linoyts/FramePack-F1", repoUrl: "https://huggingface.co/spaces/linoyts/FramePack-F1", modes: ["i2v", "t2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 20, outputs: "video/mp4" },
-    { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale"], syncAudio: false, outputs: "video/mp4" },
+    { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale", "upscale_vfi"], syncAudio: false, outputs: "video/mp4" },
     ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id !== "longcat_avatar_1_6"),
   ],
+  videoUpscale: HF_ZEROGPU_PART3_EXPANSION.videoUpscale,
+  videoMattingAndFx: HF_ZEROGPU_PART3_EXPANSION.videoMattingAndFx,
   lipsyncAvatar: [
     ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id === "longcat_avatar_1_6"),
-    { id: "live_portrait", rank: 1, spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", modes: ["driving_video_portrait"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
-    { id: "latent_sync", rank: 2, spaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/LatentSync", fallbackSpaceId: "Tech03/LatentSync-1.6", modes: ["video_lipsync"], requiredInputs: ["sourceVideo", "sourceAudio"], outputs: "video/mp4" },
-    { id: "wan_2_2_animate", rank: 3, spaceId: "alexnasa/Wan2.2-Animate-ZEROGPU", repoUrl: "https://huggingface.co/spaces/alexnasa/Wan2.2-Animate-ZEROGPU", modes: ["character_animate"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
-    { id: "omni_avatar", rank: 4, spaceId: "alexnasa/OmniAvatar", repoUrl: "https://huggingface.co/spaces/alexnasa/OmniAvatar", modes: ["audio_avatar"], requiredInputs: ["sourceImage", "sourceAudio", "prompt"], outputs: "video/mp4" },
-    { id: "echo_mimic", rank: 5, spaceId: "fffiloni/EchoMimic", repoUrl: "https://huggingface.co/spaces/fffiloni/EchoMimic", modes: ["audio_portrait"], requiredInputs: ["sourceImage", "sourceAudio"], outputs: "video/mp4" },
+    { id: "live_portrait", rank: 1, spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", modes: ["driving_video_portrait", "avatar_dub_swap"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
+    { id: "latent_sync", rank: 2, spaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/fffiloni/LatentSync", fallbackSpaceId: "Tech03/LatentSync-1.6", modes: ["video_lipsync", "avatar_dub_swap"], requiredInputs: ["sourceVideo", "sourceAudio"], outputs: "video/mp4" },
+    { id: "wan_2_2_animate", rank: 3, spaceId: "alexnasa/Wan2.2-Animate-ZEROGPU", repoUrl: "https://huggingface.co/spaces/alexnasa/Wan2.2-Animate-ZEROGPU", modes: ["character_animate", "avatar_dub_swap"], requiredInputs: ["sourceImage", "drivingVideo"], outputs: "video/mp4" },
+    { id: "omni_avatar", rank: 4, spaceId: "alexnasa/OmniAvatar", repoUrl: "https://huggingface.co/spaces/alexnasa/OmniAvatar", modes: ["audio_avatar", "avatar_dub_swap"], requiredInputs: ["sourceImage", "sourceAudio", "prompt"], outputs: "video/mp4" },
+    { id: "echo_mimic", rank: 5, spaceId: "fffiloni/EchoMimic", repoUrl: "https://huggingface.co/spaces/fffiloni/EchoMimic", modes: ["audio_portrait", "avatar_dub_swap"], requiredInputs: ["sourceImage", "sourceAudio"], outputs: "video/mp4" },
   ],
   voiceCloning: [
     { id: "chatterbox_multilingual", rank: 1, spaceId: "ResembleAI/Chatterbox-Multilingual-TTS", repoUrl: "https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS", arabicNative: true, zeroShotClone: true, controls: ["language", "exaggeration", "cfgWeight", "temperature"], license: "MIT" },
@@ -14096,7 +14243,12 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "chatterbox_turbo", rank: 12, spaceId: "ResembleAI/chatterbox-turbo-demo", fallbackSpaceId: "ResembleAI/Chatterbox", repoUrl: "https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo", arabicNative: false, zeroShotClone: true, controls: ["exaggeration", "cfgWeight", "paralinguisticTags"], license: "MIT" },
     ...HF_ZEROGPU_VOICE_CLONING_PART2,
   ],
-  musicAudio: VERIFIED_MUSIC_AUDIO_SPACES,
+  musicAudio: [
+    ...VERIFIED_MUSIC_AUDIO_SPACES,
+    ...HF_ZEROGPU_PART3_EXPANSION.musicAudioPart2,
+  ],
+  styleLab: HF_ZEROGPU_PART3_EXPANSION.styleLab,
+  creativeLabsUtility: HF_ZEROGPU_PART3_EXPANSION.creativeLabsUtility,
   threeD: [
     { id: "trellis_2", rank: 1, spaceId: "microsoft/TRELLIS.2", repoUrl: "https://huggingface.co/spaces/microsoft/TRELLIS.2", outputs: "model/gltf-binary" },
     { id: "hunyuan3d_2_1", rank: 2, spaceId: "tencent/Hunyuan3D-2.1", repoUrl: "https://huggingface.co/spaces/tencent/Hunyuan3D-2.1", outputs: "model/gltf-binary" },
@@ -14370,16 +14522,80 @@ async function uploadBlobToGradioSpace(spaceBaseUrl, bytes, filename, mimeType, 
 }
 
 /**
- * Submits an async Gradio 5 call (`POST /gradio_api/call/${cleanApiName}`) and returns `{ eventId }`.
+ * Extracts `name=value` cookie pairs (e.g. sticky replica cookies) from HTTP `Set-Cookie`
+ * response headers and truncates safely to `maxLen` characters.
  */
-async function submitGradioCall(spaceBaseUrl, apiName, dataArray, hfToken, signal) {
+function extractCookieHeaderFromResponse(res, maxLen = 512) {
+  if (!res || !res.headers) return "";
+  let rawHeaders = [];
+  if (typeof res.headers.getSetCookie === "function") {
+    try {
+      rawHeaders = res.headers.getSetCookie() || [];
+    } catch {
+      rawHeaders = [];
+    }
+  }
+  if (rawHeaders.length === 0) {
+    const single = res.headers.get("set-cookie");
+    if (single) {
+      rawHeaders = single.split(/,(?=\s*[^;=,\s]+=[^;,]*)/);
+    }
+  }
+  const seenNames = new Set();
+  const pairs = [];
+  for (const raw of rawHeaders) {
+    const firstPart = String(raw || "").split(";")[0].trim();
+    if (!firstPart) continue;
+    const safePair = firstPart.replace(/[\r\n\x00-\x1f\x7f]/g, "");
+    const eqIdx = safePair.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const name = safePair.slice(0, eqIdx).trim();
+    const value = safePair.slice(eqIdx + 1).trim();
+    if (!name || seenNames.has(name)) continue;
+    if (/^(?:path|domain|expires|max-age|samesite|secure|httponly|partitioned|priority)$/i.test(name)) {
+      continue;
+    }
+    seenNames.add(name);
+    pairs.push(`${name}=${value}`);
+  }
+  if (pairs.length === 0) return "";
+  let out = "";
+  for (const pair of pairs) {
+    const next = out ? `${out}; ${pair}` : pair;
+    if (next.length <= maxLen) {
+      out = next;
+    } else if (!out) {
+      out = pair.slice(0, maxLen);
+      break;
+    } else {
+      break;
+    }
+  }
+  return out.slice(0, maxLen);
+}
+
+/**
+ * Submits an async Gradio 5 call (`POST ${prefix}/call/${cleanApiName}`) and returns `{ eventId, cookieHeader }`.
+ */
+async function submitGradioCall(
+  spaceBaseUrl,
+  apiName,
+  dataArray,
+  hfToken,
+  signal,
+  apiPrefix = "/gradio_api",
+) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
-  const cleanApiName = String(apiName || "").trim().replace(/^\/+/, "");
-  if (!cleanApiName || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
+  const cleanApiName = String(apiName || "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\/{2,}/g, "/");
+  if (!cleanApiName || cleanApiName.includes("..") || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
     throw createProviderError("Invalid Gradio endpoint name", 400);
   }
 
-  const targetUrl = `${baseUrl}/gradio_api/call/${cleanApiName}`;
+  const prefix = apiPrefix === "" ? "" : "/gradio_api";
+  const targetUrl = `${baseUrl}${prefix}/call/${cleanApiName}`;
   const headers = {
     "Content-Type": "application/json",
     Accept: "application/json",
@@ -14400,12 +14616,13 @@ async function submitGradioCall(spaceBaseUrl, apiName, dataArray, hfToken, signa
   if (!res.ok) {
     throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU submit"), res.status);
   }
+  const cookieHeader = extractCookieHeaderFromResponse(res, 512);
   const json = await res.json();
   const eventId = String(json?.event_id || "").trim();
   if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(eventId)) {
     throw createProviderError("HF ZeroGPU did not return a valid event_id", 502);
   }
-  return { eventId };
+  return { eventId, cookieHeader };
 }
 
 function resolveGradioFileUrl(spaceBaseUrl, rawPathOrUrl) {
@@ -14508,20 +14725,38 @@ async function pollGradioCallOnce(
   maxWaitMs = 18000,
   externalSignal,
   skipAnonRetry = false,
+  options = {},
 ) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
-  const cleanApiName = String(apiName || "").trim().replace(/^\/+/, "");
-  if (!cleanApiName || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
+  const cleanApiName = String(apiName || "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\/{2,}/g, "/");
+  if (!cleanApiName || cleanApiName.includes("..") || !GRADIO_SAFE_API_NAME_RE.test(cleanApiName)) {
     throw createProviderError("Invalid Gradio endpoint name", 400);
   }
   if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(String(eventId))) {
     throw createProviderError("Invalid Gradio event_id", 400);
   }
 
+  const apiPrefix =
+    options && options.apiPrefix !== undefined && options.apiPrefix !== null
+      ? options.apiPrefix
+      : "/gradio_api";
+  const prefix = apiPrefix === "" ? "" : "/gradio_api";
+  const hasRetriedPrefix = Boolean(options && options._retriedPrefix);
+  const firstAttemptedUrl =
+    options && typeof options._firstAttemptedUrl === "string" ? options._firstAttemptedUrl : "";
+  const safeCookieHeader =
+    options && typeof options.cookieHeader === "string"
+      ? options.cookieHeader.replace(/[\r\n\x00-\x1f\x7f]/g, "").trim().slice(0, 512)
+      : "";
+
   const canRetryAnonymously =
     !skipAnonRetry && Boolean(hfToken) && isPublicHfSpaceUrl(baseUrl);
 
-  const sseUrl = `${baseUrl}/gradio_api/call/${cleanApiName}/${encodeURIComponent(eventId)}`;
+  const sseUrl = `${baseUrl}${prefix}/call/${cleanApiName}/${encodeURIComponent(eventId)}`;
+  const attemptedUrls = firstAttemptedUrl ? [firstAttemptedUrl, sseUrl] : [sseUrl];
   const controller = new AbortController();
   let timedOut = false;
 
@@ -14541,6 +14776,7 @@ async function pollGradioCallOnce(
 
   let reader = null;
   let shouldRetryWithoutAuth = false;
+  let shouldRetryAlternatePrefix = false;
   try {
     const res = await fetch(sseUrl, {
       method: "GET",
@@ -14548,19 +14784,35 @@ async function pollGradioCallOnce(
         Accept: "text/event-stream",
         "User-Agent": UA,
         ...buildHfTokenHeaderIfSafe(sseUrl, hfToken, baseUrl),
+        ...(safeCookieHeader ? { Cookie: safeCookieHeader } : {}),
       },
       signal: controller.signal,
     });
 
     if (!res.ok) {
       const reason = await readShortErrorReason(res, "HF ZeroGPU poll");
-      if (canRetryAnonymously && isZeroGpuQuotaError(res.status, reason)) {
+      if (res.status === 404 && !hasRetriedPrefix) {
+        shouldRetryAlternatePrefix = true;
+      } else if (canRetryAnonymously && isZeroGpuQuotaError(res.status, reason)) {
         shouldRetryWithoutAuth = true;
       } else {
-        return { status: "error", detail: reason, httpStatus: res.status };
+        return {
+          status: "error",
+          detail: reason,
+          httpStatus: res.status,
+          attemptedUrl: sseUrl,
+          attemptedUrls,
+          apiPrefix: prefix,
+        };
       }
     } else if (!res.body || typeof res.body.getReader !== "function") {
-      return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+      return {
+        status: "pending",
+        spaceBaseUrl: baseUrl,
+        apiName: cleanApiName,
+        apiPrefix: prefix,
+        eventId,
+      };
     } else {
       reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -14589,6 +14841,9 @@ async function pollGradioCallOnce(
             status: "error",
             detail: sanitizeErrorSnippet(String(detail).slice(0, 260)),
             rawDetail: String(detail || rawData || ""),
+            attemptedUrl: sseUrl,
+            attemptedUrls,
+            apiPrefix: prefix,
           };
         }
 
@@ -14607,6 +14862,7 @@ async function pollGradioCallOnce(
             data: parsedData,
             spaceBaseUrl: baseUrl,
             apiName: cleanApiName,
+            apiPrefix: prefix,
             eventId,
           };
         }
@@ -14670,8 +14926,14 @@ async function pollGradioCallOnce(
         if (shouldRetryWithoutAuth) break;
       }
 
-      if (!shouldRetryWithoutAuth) {
-        return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+      if (!shouldRetryWithoutAuth && !shouldRetryAlternatePrefix) {
+        return {
+          status: "pending",
+          spaceBaseUrl: baseUrl,
+          apiName: cleanApiName,
+          apiPrefix: prefix,
+          eventId,
+        };
       }
     }
   } catch (err) {
@@ -14679,7 +14941,13 @@ async function pollGradioCallOnce(
       throw createProviderError("Aborted", 499);
     }
     if (timedOut) {
-      return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+      return {
+        status: "pending",
+        spaceBaseUrl: baseUrl,
+        apiName: cleanApiName,
+        apiPrefix: prefix,
+        eventId,
+      };
     }
     if (canRetryAnonymously && isZeroGpuQuotaError(err, err?.message)) {
       shouldRetryWithoutAuth = true;
@@ -14687,6 +14955,9 @@ async function pollGradioCallOnce(
       return {
         status: "error",
         detail: sanitizeErrorSnippet(String((err && err.message) || err)) || "Gradio stream failed",
+        attemptedUrl: sseUrl,
+        attemptedUrls,
+        apiPrefix: prefix,
       };
     }
   } finally {
@@ -14701,19 +14972,50 @@ async function pollGradioCallOnce(
     }
   }
 
+  if (shouldRetryAlternatePrefix) {
+    const altPrefix = prefix === "/gradio_api" ? "" : "/gradio_api";
+    return pollGradioCallOnce(
+      spaceBaseUrl,
+      cleanApiName,
+      eventId,
+      hfToken,
+      maxWaitMs,
+      externalSignal,
+      skipAnonRetry,
+      {
+        ...options,
+        apiPrefix: altPrefix,
+        cookieHeader: safeCookieHeader,
+        _retriedPrefix: true,
+        _firstAttemptedUrl: sseUrl,
+      },
+    );
+  }
+
   if (shouldRetryWithoutAuth) {
     return pollGradioCallOnce(
       spaceBaseUrl,
-      apiName,
+      cleanApiName,
       eventId,
       "",
       maxWaitMs,
       externalSignal,
       true,
+      {
+        ...options,
+        apiPrefix: prefix,
+        cookieHeader: safeCookieHeader,
+      },
     );
   }
 
-  return { status: "pending", spaceBaseUrl: baseUrl, apiName: cleanApiName, eventId };
+  return {
+    status: "pending",
+    spaceBaseUrl: baseUrl,
+    apiName: cleanApiName,
+    apiPrefix: prefix,
+    eventId,
+  };
 }
 
 /**
@@ -14848,8 +15150,10 @@ async function callHfSpaceImage(
     imageFileData,
   });
 
-  const { eventId } = await submitGradioCall(baseUrl, apiName, dataArray, hfToken, signal);
-  const pollRes = await pollGradioCallOnce(baseUrl, apiName, eventId, hfToken, 22000, signal);
+  const { eventId, cookieHeader } = await submitGradioCall(baseUrl, apiName, dataArray, hfToken, signal);
+  const pollRes = await pollGradioCallOnce(baseUrl, apiName, eventId, hfToken, 22000, signal, false, {
+    cookieHeader,
+  });
 
   if (pollRes.status === "error") {
     throw createProviderError(pollRes.detail || "HF ZeroGPU space returned an error", pollRes.httpStatus || 502);
@@ -15121,7 +15425,7 @@ async function startStudio3dJob(body, env) {
 
   for (const spaceBaseUrl of candidates) {
     try {
-      const { apiName, parameters } = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, [
+      const discovery = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, [
         "/image_to_3d",
         "/extract_glb",
         "/shape_generation",
@@ -15131,6 +15435,11 @@ async function startStudio3dJob(body, env) {
         "/infer",
         "/predict",
       ]);
+      const cleanApiName = String(discovery.apiName || "")
+        .trim()
+        .replace(/^\/+|\/+$/g, "")
+        .replace(/\/{2,}/g, "/");
+      const apiPrefix = discovery.apiPrefix ?? "/gradio_api";
 
       const imageFileData = await uploadBlobToGradioSpace(
         spaceBaseUrl,
@@ -15140,7 +15449,7 @@ async function startStudio3dJob(body, env) {
         hfToken,
       );
 
-      const dataArray = buildGradioDataArrayFromSchema(parameters, {
+      const dataArray = buildGradioDataArrayFromSchema(discovery.parameters, {
         imageFileData,
         prompt: rawPrompt || undefined,
         seed: safeSeed,
@@ -15148,10 +15457,23 @@ async function startStudio3dJob(body, env) {
         slCfgScale: Number.isFinite(slCfg) && slCfg > 0 ? Math.max(1, Math.min(15, slCfg)) : 3.0,
       });
 
-      const { eventId } = await submitGradioCall(spaceBaseUrl, apiName, dataArray, hfToken);
+      const { eventId, cookieHeader } = await submitGradioCall(
+        spaceBaseUrl,
+        cleanApiName,
+        dataArray,
+        hfToken,
+        undefined,
+        apiPrefix,
+      );
+      const safeCookieHeader = String(cookieHeader || "")
+        .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+        .trim()
+        .slice(0, 512);
       const jobPayload = {
         spaceBaseUrl,
-        apiName,
+        apiName: cleanApiName,
+        apiPrefix,
+        ...(safeCookieHeader ? { cookieHeader: safeCookieHeader } : {}),
         eventId,
         seed: safeSeed,
         exp: Date.now() + 15 * 60 * 1000,
@@ -15166,7 +15488,7 @@ async function startStudio3dJob(body, env) {
         seed: safeSeed,
         previewImageDataUrl,
         spaceBaseUrl,
-        apiName,
+        apiName: cleanApiName,
         eventId,
       };
     } catch (err) {
@@ -15191,8 +15513,20 @@ async function startStudio3dJob(body, env) {
 
 async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
   const hfToken = getHfReadToken(env);
-  const { spaceBaseUrl, apiName, eventId, seed } = jobPayload;
-  const pollRes = await pollGradioCallOnce(spaceBaseUrl, apiName, eventId, hfToken, maxWaitMs);
+  const { spaceBaseUrl, apiName, apiPrefix, cookieHeader, eventId, seed } = jobPayload;
+  const pollRes = await pollGradioCallOnce(
+    spaceBaseUrl,
+    apiName,
+    eventId,
+    hfToken,
+    maxWaitMs,
+    undefined,
+    false,
+    {
+      apiPrefix: apiPrefix ?? "/gradio_api",
+      cookieHeader: cookieHeader || "",
+    },
+  );
 
   if (pollRes.status === "pending") {
     return { status: "pending" };
@@ -15201,6 +15535,8 @@ async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
     return {
       status: "error",
       detail: pollRes.detail || "3D space failed to generate mesh.",
+      attemptedUrl: pollRes.attemptedUrl || "",
+      attemptedUrls: pollRes.attemptedUrls || [],
     };
   }
 
@@ -15313,10 +15649,25 @@ async function handleStudio3dPoll(request, reqUrl, env) {
     });
   }
 
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const baseDetail = sanitizeErrorSnippet(result.detail) || "Failed to generate 3D model.";
+  const attemptedUrlInfo =
+    Array.isArray(result.attemptedUrls) && result.attemptedUrls.length > 0
+      ? result.attemptedUrls.join(" -> ")
+      : result.attemptedUrl || "";
   return jsonResponse(
     {
       error: "3d_generation_failed",
-      detail: sanitizeErrorSnippet(result.detail) || "Failed to generate 3D model.",
+      detail: baseDetail,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceBaseUrl: jobPayload.spaceBaseUrl,
+              apiName: jobPayload.apiName,
+              detail: attemptedUrlInfo ? `${baseDetail} [sseUrl: ${attemptedUrlInfo}]` : baseDetail,
+            },
+          }
+        : {}),
     },
     502,
     0,
@@ -15457,8 +15808,8 @@ function buildGenericGradioArguments(parameters, values) {
     const defaultVal = hasDefault ? p.parameter_default : null;
 
     if (
-      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody/.test(combined) &&
-      !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps/.test(pName)
+      /image|video|audio|file|wav|mp3|mp4|portrait|source|driving|reference_audio|ref_audio|speaker|vocal|melody|garment|cloth|outfit|apparel|person|human|model_img|hair|face/.test(combined) &&
+      !/prompt|text|transcript|caption|mode|checkbox|bool|slider|number|scale|step|seed|duration|fps|azimuth|elevation|hardness/.test(pName)
     ) {
       if (
         values.melodyAudioFileData &&
@@ -15491,6 +15842,16 @@ function buildGenericGradioArguments(parameters, values) {
         return values.videoFileData;
       }
       if (
+        (values.garmentImageFileData || values.targetImageFileData || values.secondaryFileData) &&
+        /garment|cloth|outfit|apparel|upper|dress|target_face|target_img|target_image|swap_face|dest|hair_ref|makeup_ref|last|end|second/.test(combined)
+      ) {
+        return (
+          values.garmentImageFileData ||
+          values.targetImageFileData ||
+          values.secondaryFileData
+        );
+      }
+      if (
         values.endImageFileData &&
         /last|end|target_image|second/.test(combined)
       ) {
@@ -15498,7 +15859,7 @@ function buildGenericGradioArguments(parameters, values) {
       }
       if (
         values.imageFileData &&
-        /image|img|frame|first|portrait|face|source/.test(combined)
+        /image|img|frame|first|portrait|face|person|human|model_img|source/.test(combined)
       ) {
         return values.imageFileData;
       }
@@ -15533,6 +15894,13 @@ function buildGenericGradioArguments(parameters, values) {
       /instruct|style|emotion_prompt|voice_design|description/.test(combined)
     ) {
       return values.voiceStylePrompt;
+    }
+    if (
+      typeof values.garmentCategory === "string" &&
+      values.garmentCategory &&
+      /category|garment_type|cloth_type/.test(combined)
+    ) {
+      return values.garmentCategory;
     }
     if (
       typeof values.textPrompt === "string" &&
@@ -15606,6 +15974,30 @@ function buildGenericGradioArguments(parameters, values) {
     if (typeof values.upscaleFactor === "number" && /upscale|scale_factor|res/.test(combined) && typeof defaultVal === "number") {
       return values.upscaleFactor;
     }
+    if (typeof values.deblurStrength === "number" && /deblur|denoise|strength/.test(combined) && typeof defaultVal === "number") {
+      return values.deblurStrength;
+    }
+    if (typeof values.colorize === "boolean" && /colorize|restore_color/.test(combined)) {
+      return values.colorize;
+    }
+    if (typeof values.azimuth === "number" && /azimuth/.test(combined)) {
+      return values.azimuth;
+    }
+    if (typeof values.elevation === "number" && /elevation/.test(combined)) {
+      return values.elevation;
+    }
+    if (typeof values.hardness === "number" && /hardness|light_sharpness/.test(combined)) {
+      return values.hardness;
+    }
+    if (typeof values.smileRatio === "number" && /smile/.test(combined)) {
+      return values.smileRatio;
+    }
+    if (typeof values.eyeOpenRatio === "number" && /eye|blink|wink/.test(combined)) {
+      return values.eyeOpenRatio;
+    }
+    if (typeof values.ageShift === "number" && /\bage\b/.test(combined)) {
+      return values.ageShift;
+    }
     if (typeof values.fidelityWeight === "number" && /fidelity|codeformer_fidelity|weight/.test(combined) && typeof defaultVal === "number") {
       return values.fidelityWeight;
     }
@@ -15668,6 +16060,11 @@ async function startGenericZeroGpuGradioJob({
         env,
         preferredApiNames,
       );
+      const cleanApiName = String(discovery.apiName || "")
+        .trim()
+        .replace(/^\/+|\/+$/g, "")
+        .replace(/\/{2,}/g, "/");
+      const apiPrefix = discovery.apiPrefix ?? "/gradio_api";
 
       const submitWithToken = async (tokenToUse) => {
         const resolvedUploads = {};
@@ -15695,6 +16092,8 @@ async function startGenericZeroGpuGradioJob({
             null,
           secondaryFileData:
             resolvedUploads.secondaryFileData ||
+            resolvedUploads.garmentImageFileData ||
+            resolvedUploads.targetImageFileData ||
             resolvedUploads.referenceAudioFileData ||
             resolvedUploads.emotionAudioFileData ||
             resolvedUploads.endImageFileData ||
@@ -15708,22 +16107,32 @@ async function startGenericZeroGpuGradioJob({
         };
 
         const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
-        const { eventId } = await submitGradioCall(
+        const { eventId, cookieHeader } = await submitGradioCall(
           spaceBaseUrl,
-          discovery.apiName,
+          cleanApiName,
           dataArray,
           tokenToUse,
+          undefined,
+          apiPrefix,
         );
+        const safeCookieHeader = String(cookieHeader || "")
+          .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+          .trim()
+          .slice(0, 512);
 
         // Quick probe for immediate SSE `event: error` (e.g. ZeroGPU token quota exceeded)
         const quickProbe = await pollGradioCallOnce(
           spaceBaseUrl,
-          discovery.apiName,
+          cleanApiName,
           eventId,
           tokenToUse,
           900,
           undefined,
           true,
+          {
+            apiPrefix,
+            cookieHeader: safeCookieHeader,
+          },
         );
         if (quickProbe.status === "error") {
           throw createProviderError(
@@ -15734,6 +16143,8 @@ async function startGenericZeroGpuGradioJob({
 
         return {
           eventId,
+          cookieHeader: safeCookieHeader,
+          apiPrefix: quickProbe.apiPrefix !== undefined ? quickProbe.apiPrefix : apiPrefix,
           anonSpaceCall: !tokenToUse,
           preCompletedMediaUrls:
             quickProbe.status === "complete" && Array.isArray(quickProbe.mediaUrls) && quickProbe.mediaUrls.length > 0
@@ -15753,7 +16164,17 @@ async function startGenericZeroGpuGradioJob({
         }
       }
 
-      const { eventId, anonSpaceCall, preCompletedMediaUrls } = submission;
+      const {
+        eventId,
+        cookieHeader: capturedCookieHeader,
+        apiPrefix: resolvedApiPrefix,
+        anonSpaceCall,
+        preCompletedMediaUrls,
+      } = submission;
+      const safeCookieHeader = String(capturedCookieHeader || "")
+        .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+        .trim()
+        .slice(0, 512);
 
       const seed =
         typeof schemaValues?.seed === "number" && schemaValues.seed > 0
@@ -15766,7 +16187,9 @@ async function startGenericZeroGpuGradioJob({
           modelId: candidate.id || modelId,
           spaceId: spaceId || spaceBaseUrl,
           spaceBaseUrl,
-          apiName: discovery.apiName,
+          apiName: cleanApiName,
+          apiPrefix: resolvedApiPrefix ?? "/gradio_api",
+          ...(safeCookieHeader ? { cookieHeader: safeCookieHeader } : {}),
           eventId,
           seed,
           ...(anonSpaceCall ? { anonSpaceCall: true } : {}),
@@ -15782,7 +16205,8 @@ async function startGenericZeroGpuGradioJob({
         modelId: candidate.id || modelId,
         spaceId: spaceId || spaceBaseUrl,
         spaceBaseUrl,
-        apiName: discovery.apiName,
+        apiName: cleanApiName,
+        apiPrefix: resolvedApiPrefix ?? "/gradio_api",
         eventId,
         seed,
       };
@@ -15841,6 +16265,12 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
           jobPayload.eventId,
           hfToken,
           13500,
+          undefined,
+          false,
+          {
+            apiPrefix: jobPayload.apiPrefix ?? "/gradio_api",
+            cookieHeader: jobPayload.cookieHeader || "",
+          },
         );
   const latencyMs = Date.now() - startedAt;
 
@@ -15945,6 +16375,15 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     );
   }
 
+  const baseErrorDetail = sanitizeErrorSnippet(pollRes.detail || "Unknown error");
+  const attemptedSseUrlInfo =
+    Array.isArray(pollRes.attemptedUrls) && pollRes.attemptedUrls.length > 0
+      ? pollRes.attemptedUrls.join(" -> ")
+      : pollRes.attemptedUrl || "";
+  const adminErrorDetail = attemptedSseUrlInfo
+    ? `${baseErrorDetail} [sseUrl: ${attemptedSseUrlInfo}]`
+    : baseErrorDetail;
+
   return jsonResponse(
     {
       ok: false,
@@ -15957,7 +16396,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
               spaceId: jobPayload.spaceId,
               spaceBaseUrl: jobPayload.spaceBaseUrl,
               apiName: jobPayload.apiName,
-              detail: sanitizeErrorSnippet(pollRes.detail || "Unknown error"),
+              detail: adminErrorDetail,
               latencyMs,
             },
           }
@@ -16692,7 +17131,7 @@ async function startExternalVideoAdapter(extSpec, body, env) {
       return { ok: true, jobToken, modelId: extSpec.id };
     }
 
-    // 2. Pollinations Async Video
+    // 2. Pollinations Async Video (including prunaai/p-video-upscale)
     if (extSpec.provider === "pollinations") {
       const targetUrl = `https://gen.pollinations.ai/video/${encodeURIComponent(prompt)}?model=${encodeURIComponent(extSpec.apiModel)}&duration=${durationSec}`;
       const res = await fetchWithSignalTimeout(
@@ -16753,8 +17192,22 @@ async function startExternalVideoAdapter(extSpec, body, env) {
       return { ok: false, code: "UNEXPECTED_POLLINATIONS_RESPONSE" };
     }
 
-    // 3. WaveSpeedAI Video
+    // 3. WaveSpeedAI Video (including wavespeed-ai/video-upscaler)
     if (extSpec.provider === "wavespeed") {
+      const sourceVideoPayload = String(body?.sourceVideoBase64 || body?.videoUrl || "").trim();
+      const requestBody =
+        extSpec.id === "api_wavespeed_video_upscaler" && sourceVideoPayload
+          ? {
+              video: sourceVideoPayload,
+              target_resolution: Number(body?.upscaleFactor) >= 4 ? "4k" : "1080p",
+              ...(Number(body?.targetFps) > 0 ? { target_fps: Number(body.targetFps) } : {}),
+            }
+          : {
+              prompt,
+              duration: durationSec,
+              ...(imageDataUrl ? { image: imageDataUrl } : {}),
+              ...(sourceVideoPayload ? { video: sourceVideoPayload } : {}),
+            };
       const res = await fetchWithSignalTimeout(
         `https://api.wavespeed.ai/api/v3/${extSpec.apiModel}`,
         {
@@ -16763,11 +17216,7 @@ async function startExternalVideoAdapter(extSpec, body, env) {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            prompt,
-            duration: durationSec,
-            ...(imageDataUrl ? { image: imageDataUrl } : {}),
-          }),
+          body: JSON.stringify(requestBody),
         },
         15000,
       );
@@ -17229,6 +17678,8 @@ async function handleStudioVideoStart(request, env) {
   const allVideoModels = [
     ...HF_ZEROGPU_REGISTRY.video,
     ...HF_ZEROGPU_REGISTRY.lipsyncAvatar,
+    ...HF_ZEROGPU_REGISTRY.videoUpscale,
+    ...HF_ZEROGPU_REGISTRY.videoMattingAndFx,
   ];
   const primarySpec =
     allVideoModels.find((m) => m.id === requestedModelId) ||
@@ -17291,25 +17742,38 @@ async function handleStudioVideoStart(request, env) {
   }
 
   const preferredApiNames =
-    mode === "lipsync" || mode === "driving_video_portrait" || mode === "video_lipsync"
+    mode === "lipsync" || mode === "driving_video_portrait" || mode === "video_lipsync" || mode === "avatar_dub_swap"
       ? ["/execute", "/inference", "/process", "/generate", "/predict", "/run"]
-      : mode === "video_upscale" || mode === "upscale"
-        ? ["/upscale", "/enhance", "/process", "/generate", "/predict", "/run"]
-        : mode === "video_edit"
-          ? ["/edit", "/process", "/inpaint", "/outpaint", "/generate", "/predict", "/run"]
+      : mode === "video_upscale" || mode === "upscale" || mode === "upscale_vfi"
+        ? ["/upscale", "/interpolate", "/enhance", "/process", "/generate", "/predict", "/run"]
+        : mode === "matting_erase" || mode === "relight_foley" || mode === "video_edit"
+          ? ["/edit", "/relight", "/matting", "/remove", "/foley", "/process", "/inpaint", "/outpaint", "/generate", "/predict", "/run"]
           : ["/generate", "/t2v", "/i2v", "/infer", "/predict", "/run"];
+
+  const relightDirective =
+    fields.azimuth !== undefined || fields.relightLook
+      ? ` [Relight: look=${String(fields.relightLook || "custom")}, azimuth=${Number(fields.azimuth) || 45}deg, elevation=${Number(fields.elevation) || 25}deg, hardness=${Number(fields.hardness) || 0.6}]`
+      : "";
+  const composedPrompt = `${prompt || "Cinematic high-definition motion scene, smooth natural camera movement"}${relightDirective}`.trim();
 
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
     preferredApiNames,
     uploads,
     schemaValues: {
-      textPrompt: prompt || "Cinematic high-definition motion scene, smooth natural camera movement",
+      textPrompt: composedPrompt,
       negativePrompt,
       durationSec,
       steps: Math.max(4, Math.min(30, steps || primarySpec.defaultSteps || 8)),
       guidance: Number(fields.guidance) || 3.5,
       syncAudio,
+      upscaleFactor: Number(fields.upscaleFactor) || 2,
+      fps: Number(fields.targetFps || fields.fps) || 24,
+      deblurStrength: Number.isFinite(Number(fields.deblurStrength)) ? Number(fields.deblurStrength) : 0.5,
+      colorize: fields.colorize === "true" || fields.colorize === true,
+      azimuth: Number.isFinite(Number(fields.azimuth)) ? Number(fields.azimuth) : 45,
+      elevation: Number.isFinite(Number(fields.elevation)) ? Number(fields.elevation) : 25,
+      hardness: Number.isFinite(Number(fields.hardness)) ? Number(fields.hardness) : 0.6,
       seed: seed > 0 ? seed : Math.floor(Math.random() * 2147483647),
       randomizeSeed: !(seed > 0),
     },
@@ -17648,6 +18112,9 @@ async function handleStudioAudioAiStart(request, env) {
 
   if (melodyAudioFile) {
     uploads.melodyAudioFileData = melodyAudioFile;
+  } else if (fields.melodyAudioBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.melodyAudioBase64, "audio");
+    if (parsed) uploads.melodyAudioFileData = { ...parsed, mimeType: parsed.mime, fileName: `melody.${parsed.ext}` };
   }
 
   const promptText = String(fields.prompt || fields.stylePrompt || "").trim().slice(0, 1500);
@@ -17671,6 +18138,8 @@ async function handleStudioAudioAiStart(request, env) {
       "/separate",
       "/convert",
       "/enhance",
+      "/analyze",
+      "/transcribe",
       "/infer",
       "/predict",
       "/run",
@@ -17736,7 +18205,7 @@ async function handleStudioAudioAiPoll(request, env) {
     request,
     env,
     "audio_ai",
-    /\.(?:wav|mp3|ogg|flac|m4a|aac)(?:\?|$)/i,
+    /\.(?:wav|mp3|ogg|flac|m4a|aac|mid|midi|json|txt)(?:\?|$)/i,
   );
 }
 
@@ -17833,6 +18302,266 @@ async function handleStudioImageEnhanceStart(request, env) {
     },
     202,
     0,
+  );
+}
+
+async function handleStudioStyleLabStart(request, env) {
+  let parsedReq;
+  try {
+    parsedReq = await parseStudioRequestPayload(request);
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+  const { fields, files } = parsedReq;
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const requestedModelId = String(fields.modelId || "inswapper_pro").trim();
+  const windowKey = String(fields.window || "").trim();
+
+  const allStyleModels = HF_ZEROGPU_REGISTRY.styleLab || [];
+  const primarySpec =
+    allStyleModels.find((m) => m.id === requestedModelId) ||
+    allStyleModels.find((m) => m.window === windowKey) ||
+    allStyleModels[0];
+
+  const candidateSpaces = [primarySpec];
+  if (primarySpec.fallbackSpaceId) {
+    candidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
+  }
+  for (const fallback of allStyleModels) {
+    if (
+      fallback.id !== primarySpec.id &&
+      fallback.window === primarySpec.window &&
+      candidateSpaces.length < 4
+    ) {
+      candidateSpaces.push(fallback);
+    }
+  }
+
+  const uploads = {};
+  const primaryImage = files.primaryImage || files.sourceImage || files.image || files.personImage || null;
+  const secondaryImage = files.secondaryImage || files.targetImage || files.garmentImage || files.styleImage || null;
+  const drivingVideo = files.drivingVideo || null;
+
+  if (primaryImage) {
+    uploads.imageFileData = primaryImage;
+  } else if (fields.primaryImageBase64 || fields.sourceImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.primaryImageBase64 || fields.sourceImageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, mimeType: parsed.mime, fileName: `primary.${parsed.ext}` };
+  }
+
+  if (secondaryImage) {
+    uploads.garmentImageFileData = secondaryImage;
+    uploads.targetImageFileData = secondaryImage;
+    uploads.secondaryFileData = secondaryImage;
+  } else if (fields.secondaryImageBase64 || fields.garmentImageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.secondaryImageBase64 || fields.garmentImageBase64, "image");
+    if (parsed) {
+      const desc = { ...parsed, mimeType: parsed.mime, fileName: `secondary.${parsed.ext}` };
+      uploads.garmentImageFileData = desc;
+      uploads.targetImageFileData = desc;
+      uploads.secondaryFileData = desc;
+    }
+  }
+
+  if (drivingVideo) {
+    uploads.videoFileData = drivingVideo;
+  }
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames: [
+      "/process",
+      "/swap",
+      "/tryon",
+      "/generate",
+      "/inference",
+      "/infer",
+      "/edit",
+      "/predict",
+      "/run",
+    ],
+    uploads,
+    schemaValues: {
+      textPrompt: String(fields.prompt || fields.hairStylePrompt || fields.posePrompt || fields.makeupPrompt || "Studio quality portrait, sharp identity preservation").trim().slice(0, 1200),
+      negativePrompt: String(fields.negativePrompt || "").trim().slice(0, 600),
+      garmentCategory: String(fields.garmentCategory || "upper_body").trim(),
+      smileRatio: Number.isFinite(Number(fields.smileRatio)) ? Number(fields.smileRatio) : 0,
+      eyeOpenRatio: Number.isFinite(Number(fields.eyeOpenRatio)) ? Number(fields.eyeOpenRatio) : 0,
+      ageShift: Number.isFinite(Number(fields.ageShift)) ? Number(fields.ageShift) : 0,
+      steps: Math.max(4, Math.min(40, Number(fields.steps) || 20)),
+      guidance: Number.isFinite(Number(fields.guidance)) ? Number(fields.guidance) : 3.5,
+      seed: Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647),
+      randomizeSeed: !(Number(fields.seed) > 0),
+    },
+    domain: "style_lab",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "مختبر الهوية والأناقة مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار محرك بديل.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_style_lab",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioStyleLabPoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "style_lab",
+    /\.(?:png|webp|jpg|jpeg|glb|vrm|mp4)(?:\?|$)/i,
+  );
+}
+
+async function handleStudioCreativeLabStart(request, env) {
+  let parsedReq;
+  try {
+    parsedReq = await parseStudioRequestPayload(request);
+  } catch {
+    return jsonResponse({ error: "invalid_json" }, 400, 0);
+  }
+  const { fields, files } = parsedReq;
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const requestedModelId = String(fields.modelId || "flux_canny_depth").trim();
+  const categoryKey = String(fields.category || "").trim();
+
+  const allLabModels = HF_ZEROGPU_REGISTRY.creativeLabsUtility || [];
+  const primarySpec =
+    allLabModels.find((m) => m.id === requestedModelId) ||
+    allLabModels.find((m) => m.category === categoryKey) ||
+    allLabModels[0];
+
+  const candidateSpaces = [primarySpec];
+  if (primarySpec.fallbackSpaceId) {
+    candidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
+  }
+  for (const fallback of allLabModels) {
+    if (
+      fallback.id !== primarySpec.id &&
+      fallback.category === primarySpec.category &&
+      candidateSpaces.length < 4
+    ) {
+      candidateSpaces.push(fallback);
+    }
+  }
+
+  const uploads = {};
+  const imageFile = files.image || files.file || files.sourceImage || null;
+  const maskOrGuideFile = files.maskImage || files.secondaryImage || null;
+  if (imageFile) {
+    uploads.imageFileData = imageFile;
+  } else if (fields.imageBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.imageBase64, "image");
+    if (parsed) uploads.imageFileData = { ...parsed, mimeType: parsed.mime, fileName: `input.${parsed.ext}` };
+  }
+  if (maskOrGuideFile) {
+    uploads.secondaryFileData = maskOrGuideFile;
+  } else if (fields.maskBase64) {
+    const parsed = detectMediaMimeAndExtFromDataUrlOrBytes(fields.maskBase64, "image");
+    if (parsed) uploads.secondaryFileData = { ...parsed, mimeType: parsed.mime, fileName: `mask.${parsed.ext}` };
+  }
+
+  const started = await startGenericZeroGpuGradioJob({
+    candidateSpaces,
+    preferredApiNames: [
+      "/process",
+      "/generate",
+      "/relight",
+      "/inpaint",
+      "/outpaint",
+      "/infer",
+      "/predict",
+      "/run",
+    ],
+    uploads,
+    schemaValues: {
+      textPrompt: String(fields.prompt || "High quality detailed studio output").trim().slice(0, 1200),
+      negativePrompt: String(fields.negativePrompt || "").trim().slice(0, 600),
+      steps: Math.max(4, Math.min(40, Number(fields.steps) || 20)),
+      guidance: Number.isFinite(Number(fields.guidance)) ? Number(fields.guidance) : 3.5,
+      azimuth: Number.isFinite(Number(fields.azimuth)) ? Number(fields.azimuth) : 45,
+      elevation: Number.isFinite(Number(fields.elevation)) ? Number(fields.elevation) : 25,
+      hardness: Number.isFinite(Number(fields.hardness)) ? Number(fields.hardness) : 0.6,
+      seed: Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647),
+      randomizeSeed: !(Number(fields.seed) > 0),
+    },
+    domain: "creative_lab",
+    modelId: primarySpec.id,
+    env,
+  });
+
+  if (!started.ok) {
+    return jsonResponse(
+      {
+        error: started.error,
+        message: "المختبر الإبداعي مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار أداة بديلة.",
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+      },
+      started.status || 502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      jobToken: started.jobToken,
+      stage: "processing_creative_lab",
+      modelId: started.modelId,
+      seed: started.seed,
+      ...(isAdminReq
+        ? {
+            adminDiagnostics: {
+              spaceId: started.spaceId,
+              spaceBaseUrl: started.spaceBaseUrl,
+              apiName: started.apiName,
+              eventId: started.eventId,
+            },
+          }
+        : {}),
+    },
+    202,
+    0,
+  );
+}
+
+async function handleStudioCreativeLabPoll(request, env) {
+  return handleGenericZeroGpuPoll(
+    request,
+    env,
+    "creative_lab",
+    /\.(?:png|webp|jpg|jpeg|svg)(?:\?|$)/i,
   );
 }
 
@@ -25622,7 +26351,7 @@ async function handleStudioImagesConfigGet(request, env) {
     }
   }
 
-  return jsonResponse({ ok: true, config }, 200, 30);
+  return jsonResponse({ ok: true, config }, 200, 0);
 }
 
 async function handleStudioImagesConfigPut(request, env) {
@@ -25643,15 +26372,162 @@ async function handleStudioImagesConfigPut(request, env) {
 
   const sanitized = sanitizeStudioImagesAdminConfig(body, Date.now());
 
-  if (env && env.NL_CACHE && typeof env.NL_CACHE.put === "function") {
-    try {
-      await env.NL_CACHE.put(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, JSON.stringify(sanitized));
-    } catch {
-      return jsonResponse({ ok: false, error: "kv_write_failed" }, 500, 0);
+  if (!env || !env.NL_CACHE || typeof env.NL_CACHE.put !== "function") {
+    return jsonResponse(
+      { ok: false, kvMirrored: false, error: "kv_unbound", config: sanitized },
+      503,
+      0,
+    );
+  }
+
+  try {
+    await env.NL_CACHE.put(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, JSON.stringify(sanitized));
+  } catch {
+    return jsonResponse(
+      { ok: false, kvMirrored: false, error: "kv_write_failed" },
+      500,
+      0,
+    );
+  }
+
+  return jsonResponse({ ok: true, kvMirrored: true, config: sanitized }, 200, 0);
+}
+
+const VALID_GENERIC_STUDIO_CONFIG_IDS = new Set([
+  "aiImages",
+  "aiVideo",
+  "voiceCloning",
+  "aiMusic",
+  "aiStyleLab",
+]);
+
+function getGenericStudioConfigKvKey(studioId) {
+  return `studio_models_admin_config_v1:${studioId}`;
+}
+
+function sanitizeGenericStudioModelConfig(studioId, raw) {
+  const input = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const cleanIdList = (arr) =>
+    Array.isArray(arr)
+      ? Array.from(
+          new Set(
+            arr
+              .filter((v) => typeof v === "string")
+              .map((v) => v.trim())
+              .filter(Boolean),
+          ),
+        ).slice(0, 128)
+      : [];
+
+  const windowOrders = {};
+  if (input.windowOrders && typeof input.windowOrders === "object" && !Array.isArray(input.windowOrders)) {
+    for (const key of Object.keys(input.windowOrders)) {
+      const cleanKey = String(key || "").trim().slice(0, 64);
+      if (!cleanKey) continue;
+      const list = cleanIdList(input.windowOrders[key]);
+      if (list.length > 0) windowOrders[cleanKey] = list;
     }
   }
 
-  return jsonResponse({ ok: true, config: sanitized }, 200, 0);
+  const overrides = {};
+  if (input.overrides && typeof input.overrides === "object" && !Array.isArray(input.overrides)) {
+    for (const key of Object.keys(input.overrides)) {
+      const cleanKey = String(key || "").trim().slice(0, 80);
+      if (!cleanKey) continue;
+      const entry = input.overrides[key];
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const customName = sanitizeStudioAdminText(entry.customName, 80);
+      const customDescAr = sanitizeStudioAdminText(entry.customDescAr, 220);
+      if (customName || customDescAr) {
+        overrides[cleanKey] = {
+          ...(customName ? { customName } : {}),
+          ...(customDescAr ? { customDescAr } : {}),
+        };
+      }
+    }
+  }
+
+  return {
+    studioId,
+    primaryOrder: cleanIdList(input.primaryOrder),
+    extendedOrder: cleanIdList(input.extendedOrder),
+    windowOrders,
+    hiddenModelIds: cleanIdList(input.hiddenModelIds),
+    overrides,
+    allowPublicEdit: Boolean(input.allowPublicEdit ?? input.allowPublicMultiModel),
+    updatedAt: typeof input.updatedAt === "string" && input.updatedAt.trim() ? input.updatedAt.trim() : new Date().toISOString(),
+  };
+}
+
+async function handleStudioModelsConfigGet(request, reqUrl, env) {
+  const studioId = String(reqUrl.searchParams.get("studio") || "").trim();
+  if (!VALID_GENERIC_STUDIO_CONFIG_IDS.has(studioId)) {
+    return jsonResponse({ ok: false, error: "invalid_studio_id" }, 400, 0);
+  }
+
+  let config = sanitizeGenericStudioModelConfig(studioId, {});
+  if (env && env.NL_CACHE && typeof env.NL_CACHE.get === "function") {
+    try {
+      const raw = await env.NL_CACHE.get(getGenericStudioConfigKvKey(studioId), "text");
+      if (raw) {
+        config = sanitizeGenericStudioModelConfig(studioId, JSON.parse(raw));
+      } else if (studioId === "aiImages") {
+        const legacyRaw = await env.NL_CACHE.get(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, "text");
+        if (legacyRaw) {
+          config = sanitizeGenericStudioModelConfig(studioId, JSON.parse(legacyRaw));
+        }
+      }
+    } catch {}
+  }
+
+  return jsonResponse({ ok: true, config }, 200, 0);
+}
+
+async function handleStudioModelsConfigPut(request, reqUrl, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  const studioId = String(reqUrl.searchParams.get("studio") || "").trim();
+  if (!VALID_GENERIC_STUDIO_CONFIG_IDS.has(studioId)) {
+    return jsonResponse({ ok: false, error: "invalid_studio_id" }, 400, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const sanitized = sanitizeGenericStudioModelConfig(studioId, {
+    ...(body && typeof body === "object" ? body : {}),
+    updatedAt: new Date().toISOString(),
+  });
+
+  if (!env || !env.NL_CACHE || typeof env.NL_CACHE.put !== "function") {
+    return jsonResponse(
+      { ok: false, kvMirrored: false, error: "kv_unbound", config: sanitized },
+      503,
+      0,
+    );
+  }
+
+  try {
+    await env.NL_CACHE.put(getGenericStudioConfigKvKey(studioId), JSON.stringify(sanitized));
+    if (studioId === "aiImages") {
+      const legacy = sanitizeStudioImagesAdminConfig(sanitized, Date.now());
+      await env.NL_CACHE.put(STUDIO_IMAGES_ADMIN_CONFIG_KV_KEY, JSON.stringify(legacy));
+    }
+  } catch {
+    return jsonResponse(
+      { ok: false, kvMirrored: false, error: "kv_write_failed" },
+      500,
+      0,
+    );
+  }
+
+  return jsonResponse({ ok: true, kvMirrored: true, config: sanitized }, 200, 0);
 }
 
 async function handleStudioImagesFile(request, env, ctx) {
@@ -25762,6 +26638,10 @@ const UNIVERSAL_VAULT_CATEGORIES = new Set([
 ]);
 const UNIVERSAL_VAULT_TOOLS = new Set([
   "aiImages",
+  "aiVideo",
+  "aiMusic",
+  "voiceCloning",
+  "aiStyleLab",
   "txtToAudio",
   "chat",
   "bgRe",
@@ -25791,7 +26671,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "navigation",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|wav|mp3|ogg|webm|mp4|m4a|opus|json|srt|ass|vtt|txt|pdf)$/;
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)$/;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
@@ -27191,7 +28071,7 @@ async function runZeroGpuBgRemovalSpace(spaceId, binaryBytes, mimeType, env) {
     imageFileData,
     primaryFileData: imageFileData,
   });
-  const { eventId } = await submitGradioCall(
+  const { eventId, cookieHeader } = await submitGradioCall(
     spaceBaseUrl,
     discovery.apiName,
     dataArray,
@@ -27203,6 +28083,9 @@ async function runZeroGpuBgRemovalSpace(spaceId, binaryBytes, mimeType, env) {
     eventId,
     hfToken,
     22000,
+    undefined,
+    false,
+    { cookieHeader },
   );
   if (pollRes.status !== "complete") {
     throw new Error(pollRes.detail || "ZeroGPU background removal timed out");

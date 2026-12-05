@@ -34,6 +34,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-video',
   'voice-cloning',
   'ai-music',
+  'ai-style-lab',
   'music',
   'albums',
   'movies',
@@ -147,6 +148,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'ai-music',
     'استوديو التأليف الموسيقي والغناء بالذكاء الاصطناعي مجاناً | Free AI Music & Singing Studio — NL',
     'ألّف أغانٍ كاملة بالكلمات والألحان، حوّل صوت المغني، واعزل مسارات الغناء والموسيقى بدقة 48kHz مجاناً في المتصفح. Free AI song generator, singing voice conversion, and stem mastering studio.',
+  ),
+  'ai-style-lab': routeEntry(
+    'ai-style-lab',
+    'مختبر الهوية والأزياء والتجميل بالذكاء الاصطناعي مجاناً | Free AI Style, Face & Fashion Lab — NL',
+    'تبديل الوجوه بدقة فوتوغرافية، البروفا الافتراضية للملابس، نقل تسريحات الشعر 2D/3D، تحويل العمر، المكياج الرقمي، وصحائف الشخصيات المتماسكة مجاناً في المتصفح.',
   ),
   music: routeEntry(
     'music',
@@ -287,6 +293,8 @@ export function resolveActiveSeoKey(params: {
       return 'voice-cloning';
     case 'aiMusic':
       return 'ai-music';
+    case 'aiStyleLab':
+      return 'ai-style-lab';
     case 'music':
       return 'music';
     case 'cinema':

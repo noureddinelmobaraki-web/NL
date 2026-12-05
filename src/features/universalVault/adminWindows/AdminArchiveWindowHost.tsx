@@ -39,6 +39,7 @@ import { AudioEditArchiveWindow } from './AudioEditArchiveWindow';
 import { AiVideoArchiveWindow } from './AiVideoArchiveWindow';
 import { VoiceCloningArchiveWindow } from './VoiceCloningArchiveWindow';
 import { AiMusicArchiveWindow } from './AiMusicArchiveWindow';
+import { AiStyleLabArchiveWindow } from './AiStyleLabArchiveWindow';
 
 const GenericScopedArchiveWindow: React.FC<{ slug: AdminArchiveSlug; onClose: () => void }> = ({
   slug,
@@ -189,6 +190,8 @@ export const AdminArchiveWindowHost: React.FC = () => {
       return <VoiceCloningArchiveWindow onClose={handleClose} />;
     case 'ai-music':
       return <AiMusicArchiveWindow onClose={handleClose} />;
+    case 'ai-style-lab':
+      return <AiStyleLabArchiveWindow onClose={handleClose} />;
     default:
       return <GenericScopedArchiveWindow slug={slug} onClose={handleClose} />;
   }

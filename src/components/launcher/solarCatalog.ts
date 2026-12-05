@@ -442,6 +442,19 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     warpStyle: 'sonic',
     action: { kind: 'open', handler: 'openAiMusic' },
   },
+  {
+    id: 'ai-style-lab',
+    label: 'AI Style Lab',
+    icon: 'sparkles',
+    animId: 'ai-tools',
+    primaryWedge: 'ai-tools',
+    tethers: ['ai-tools'],
+    orbitRing: 2,
+    baseAngleDeg: -52,
+    orbitSpeed: 0.011,
+    warpStyle: 'prism',
+    action: { kind: 'open', handler: 'openAiStyleLab' },
+  },
 
   // ── Orbit 3 (Outer Ring: Browser Tools + Nostalgia — 6 orbs) ──
   {
