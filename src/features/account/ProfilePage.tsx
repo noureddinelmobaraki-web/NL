@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { AvatarFrame } from './components/AvatarFrame';
 import { ProfileBackdrop } from './components/ProfileBackdrop';
+import { ProfileCoverMedia } from './components/ProfileCoverMedia';
 import { RoleBadgeChips } from './roleBadge';
 import { ThemeSongBar } from './components/ThemeSongBar';
 import { AvatarCropModal } from './components/AvatarCropModal';
@@ -214,15 +215,10 @@ export default function ProfilePage() {
                 <div className="nl-glass-pane relative overflow-hidden p-5 flex flex-col items-center text-center gap-3">
                   {coverUrl && (
                     <>
-                      <img
-                        src={coverUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-                      />
+                      <ProfileCoverMedia url={coverUrl} />
                       <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
                       />
                     </>
                   )}
@@ -253,7 +249,7 @@ export default function ProfilePage() {
                       <input
                         ref={coverFileRef}
                         type="file"
-                        accept="image/webp,image/png,image/jpeg,image/avif,image/gif"
+                        accept="image/webp,image/png,image/jpeg,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
                         hidden
                         onChange={(e) => void handleCoverChange(e)}
                       />

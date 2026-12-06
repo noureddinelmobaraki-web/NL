@@ -60,6 +60,9 @@ function normalizeFullUser(row: Record<string, unknown>): FullAdminUser {
     avatar_url: typeof row.avatar_url === 'string' ? row.avatar_url : null,
     avatar_archive_path:
       typeof row.avatar_archive_path === 'string' ? row.avatar_archive_path : null,
+    cover_url: typeof row.cover_url === 'string' ? row.cover_url : null,
+    cover_archive_path:
+      typeof row.cover_archive_path === 'string' ? row.cover_archive_path : null,
     bio: typeof row.bio === 'string' ? row.bio : null,
     frame: typeof row.frame === 'string' ? row.frame : 'none',
     role: typeof row.role === 'string' ? row.role : null,
@@ -173,7 +176,32 @@ function normalizeLogRow(row: Record<string, unknown>): LiveErrorLog {
 export async function listUsersFull(): Promise<FullAdminUser[]> {
   const { data, error } = await supabase.rpc('admin_list_users_full');
   if (!error && Array.isArray(data)) {
-    return (data as Record<string, unknown>[]).map(normalizeFullUser);
+    const rawRows = data as Record<string, unknown>[];
+    const missingCover = rawRows.length > 0 && rawRows.some((r) => !('cover_url' in r));
+    if (missingCover) {
+      const userIds = rawRows.map((r) => String(r.id ?? '')).filter(Boolean);
+      if (userIds.length > 0) {
+        try {
+          const { data: coverRows } = await supabase
+            .from('profiles')
+            .select('id, cover_url, cover_archive_path')
+            .in('id', userIds);
+          if (Array.isArray(coverRows) && coverRows.length > 0) {
+            const coverById = new Map<string, Record<string, unknown>>();
+            for (const row of coverRows as Record<string, unknown>[]) {
+              coverById.set(String(row.id), row);
+            }
+            return rawRows.map((r) => {
+              const extra = coverById.get(String(r.id ?? ''));
+              return normalizeFullUser(extra ? { ...r, ...extra } : r);
+            });
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+    }
+    return rawRows.map(normalizeFullUser);
   }
 
   // Graceful fallback to legacy view + profiles columns if SQL migration is partially applied
@@ -182,7 +210,7 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
     supabase
       .from('profiles')
       .select(
-        'id,display_name,avatar_url,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
+        'id,display_name,avatar_url,cover_url,cover_archive_path,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
       ),
   ]);
 

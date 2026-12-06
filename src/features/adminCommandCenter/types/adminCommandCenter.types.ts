@@ -42,6 +42,8 @@ export interface FullAdminUser {
   display_name: string | null;
   avatar_url: string | null;
   avatar_archive_path?: string | null;
+  cover_url?: string | null;
+  cover_archive_path?: string | null;
   bio: string | null;
   frame: string | null;
   role: string | null;

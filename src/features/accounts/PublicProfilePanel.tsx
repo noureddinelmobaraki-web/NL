@@ -13,6 +13,7 @@ import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
 import { uploadProfileCoverFile, clearProfileCover } from '../account/utils/avatarStorage';
+import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import '../../styles/components/profile-page.css';
 
@@ -284,15 +285,10 @@ export function PublicProfilePanel({
               <div className="nl-glass-pane relative overflow-hidden p-5 sm:p-6">
                 {p.cover_url && (
                   <>
-                    <img
-                      src={p.cover_url}
-                      alt=""
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-                    />
+                    <ProfileCoverMedia url={p.cover_url} />
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
                     />
                   </>
                 )}
@@ -323,7 +319,7 @@ export function PublicProfilePanel({
                     <input
                       ref={coverFileRef}
                       type="file"
-                      accept="image/webp,image/png,image/jpeg,image/avif,image/gif"
+                      accept="image/webp,image/png,image/jpeg,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
                       hidden
                       onChange={(e) => void handleAdminCoverChange(e)}
                     />

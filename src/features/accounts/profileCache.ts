@@ -70,6 +70,20 @@ export async function fetchPublicProfile(id: string, opts?: { force?: boolean })
     const { data, error } = await supabase.rpc('get_public_profile', { target: id });
     if (error) throw error;
     const normalized = normalizePublicProfile(data);
+    if (normalized.profile && !normalized.profile.cover_url) {
+      try {
+        const { data: coverRow } = await supabase
+          .from('profiles')
+          .select('cover_url')
+          .eq('id', id)
+          .maybeSingle();
+        if (coverRow?.cover_url) {
+          normalized.profile = { ...normalized.profile, cover_url: coverRow.cover_url };
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
     const e: Entry = { data: normalized, ts: Date.now() };
     mem.set(id, e);
     writeSession(id, e);

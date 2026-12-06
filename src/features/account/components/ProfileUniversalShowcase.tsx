@@ -51,7 +51,8 @@ import { useLetterboxdProfile } from '../useLetterboxdProfile';
 import { useShowcaseFiltering, type ShowcaseCardModel } from '../hooks/useShowcaseFiltering';
 import { ProfileDiaryTab, ProfileListsTab } from './ProfileLetterboxdViews';
 import { PinnedTopFourGrid } from './showcase/PinnedTopFourGrid';
-import { TasteStatsCard } from './showcase/TasteStatsCard';
+import { SectionAquaBackdrop } from './showcase/SectionAquaBackdrop';
+import { TasteStatsCard, type TasteMediaBreakdownItem } from './showcase/TasteStatsCard';
 import { ArtifactCard } from './artifacts/ArtifactCard';
 import { PoetryManuscriptCard } from './artifacts/PoetryManuscriptCard';
 
@@ -762,13 +763,52 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
 
   const showPinned = visiblePinnedList.length > 0 || isOwnerEditMode;
   const stats = letterboxd?.stats;
+  const resolvedStats = stats ?? {
+    total_diary: 0,
+    total_lists: 0,
+    total_reviews: 0,
+    avg_rating: 0,
+    histogram: {},
+  };
+
+  const tasteBreakdown: TasteMediaBreakdownItem[] = useMemo(
+    () =>
+      [
+        { id: 'cinema', label: 'Movies & Series', count: counts.cinema },
+        { id: 'audio', label: 'Music & Sharat', count: counts.audio },
+        { id: 'animation', label: 'Anime & Cartoon', count: counts.animation },
+        { id: 'art', label: 'Art & Paintings', count: counts.art },
+        { id: 'reading', label: 'Books & Reading', count: counts.reading },
+        { id: 'poetry', label: 'Poetry', count: counts.poetry },
+        { id: 'arcade', label: 'Games & TV', count: counts.arcade },
+      ]
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 4),
+    [counts],
+  );
+
+  const totalVisibleShowcaseCount =
+    counts.cinema +
+    counts.audio +
+    counts.animation +
+    counts.art +
+    counts.reading +
+    counts.poetry +
+    counts.arcade;
+
+  const statsBackdropUrl =
+    visiblePinnedList.map((p) => resolveCoverUrl(p.cover_url)).find(Boolean) ||
+    filteredCards.map((c) => c.coverUrl).find(Boolean) ||
+    null;
+
   const hasStats = Boolean(
-    stats &&
-      (stats.total_diary > 0 ||
-        stats.total_lists > 0 ||
-        Math.max(stats.total_reviews, data?.reviews.length ?? 0) > 0 ||
-        Object.keys(stats.histogram).length > 0 ||
-        watchedMoviesCount > 0),
+    totalVisibleShowcaseCount > 0 ||
+      resolvedStats.total_diary > 0 ||
+      resolvedStats.total_lists > 0 ||
+      Math.max(resolvedStats.total_reviews, data?.reviews.length ?? 0) > 0 ||
+      Object.keys(resolvedStats.histogram).length > 0 ||
+      watchedMoviesCount > 0,
   );
 
   return (
@@ -790,11 +830,14 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               onUnpin={handleUnpinEntry}
             />
           )}
-          {hasStats && stats && (
+          {hasStats && (
             <TasteStatsCard
-              stats={stats}
+              stats={resolvedStats}
               reviewCountFallback={data?.reviews.length ?? 0}
               watchedCount={watchedMoviesCount}
+              totalSavedItems={totalVisibleShowcaseCount}
+              mediaBreakdown={tasteBreakdown}
+              backdropUrl={statsBackdropUrl}
             />
           )}
         </div>
@@ -915,22 +958,9 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               return (
                 <section
                   key={shelf.id}
-                  className="nl-glass-pane relative overflow-hidden p-4"
+                  className="nl-aqua-glass-pane p-4"
                 >
-                  {sectionBackdropUrl && (
-                    <>
-                      <img
-                        src={sectionBackdropUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl saturate-125"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75"
-                      />
-                    </>
-                  )}
+                  <SectionAquaBackdrop imageUrl={sectionBackdropUrl} />
                   <div className="relative z-10 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/95">
@@ -1104,21 +1134,8 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
           const activeBackdropUrl =
             visibleCards.map((item) => item.coverUrl).find(Boolean) || null;
           return (
-            <section className="nl-glass-pane relative overflow-hidden p-4">
-              {activeBackdropUrl && (
-                <>
-                  <img
-                    src={activeBackdropUrl}
-                    alt=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl saturate-125"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75"
-                  />
-                </>
-              )}
+            <section className="nl-aqua-glass-pane p-4">
+              <SectionAquaBackdrop imageUrl={activeBackdropUrl} />
               <div className="relative z-10">
                 {renderCardCollection(visibleCards, activeTab, false)}
               </div>

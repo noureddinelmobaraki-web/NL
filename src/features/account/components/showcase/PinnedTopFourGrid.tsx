@@ -19,6 +19,7 @@ import type { ProfileDeepLinkCategory } from '../../../../context/profileDeepLin
 import { buildShowcaseItemKey, type PinnedFavoriteEntry } from '../../useProfileShowcase';
 import type { ShowcaseCardModel } from '../../hooks/useShowcaseFiltering';
 import { PoetryManuscriptCard } from '../artifacts/PoetryManuscriptCard';
+import { SectionAquaBackdrop } from './SectionAquaBackdrop';
 
 interface Props {
   pinned: PinnedFavoriteEntry[];
@@ -123,21 +124,8 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
     visiblePinned.map((p) => resolveCover(p.cover_url)).find(Boolean) || null;
 
   return (
-    <section className="nl-glass-pane relative overflow-hidden p-4">
-      {sectionBackdropUrl && (
-        <>
-          <img
-            src={sectionBackdropUrl}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl saturate-125"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75"
-          />
-        </>
-      )}
+    <section className="nl-aqua-glass-pane p-4">
+      <SectionAquaBackdrop imageUrl={sectionBackdropUrl} />
       <div className="relative z-10 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">

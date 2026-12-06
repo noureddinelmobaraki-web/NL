@@ -16,7 +16,9 @@ import {
   Ban,
   Camera,
   CheckCircle2,
+  Film,
   History,
+  Image as ImageIcon,
   Loader2,
   Mail,
   RefreshCw,
@@ -42,11 +44,17 @@ import {
 } from '../../../account/roleBadge';
 import {
   uploadAvatarBlob,
+  uploadProfileCoverFile,
+  clearProfileCover,
   deleteOldAvatarIfOwned,
   fetchAdminAvatarHistory,
   deleteAdminAvatarFile,
   type AvatarHistoryEntry,
 } from '../../../account/utils/avatarStorage';
+import {
+  ProfileCoverMedia,
+  isVideoCoverUrl,
+} from '../../../account/components/ProfileCoverMedia';
 import { centerCropToWebp } from '../../../account/utils/imageResize';
 import {
   clearAdminUserThemeSong,
@@ -125,6 +133,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [frame, setFrame] = useState('none');
   const [role, setRole] = useState('');
   const [badgeList, setBadgeList] = useState<string[]>([]);
@@ -138,6 +147,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   const [savingIdentity, setSavingIdentity] = useState(false);
   const [savingRestrictions, setSavingRestrictions] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [clearingSong, setClearingSong] = useState(false);
   const [deletingUser, setDeletingUser] = useState(false);
   const [deleteStep, setDeleteStep] = useState<0 | 1 | 2>(0);
@@ -152,6 +162,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   const [avatarActionPath, setAvatarActionPath] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedUser = useMemo(
     () => users.find((u) => u.id === selectedUserId) ?? null,
@@ -194,6 +205,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setBio(u.bio ?? '');
     setAvatarUrl(u.avatar_url ?? null);
     setAvatarArchivePath(u.avatar_archive_path ?? null);
+    setCoverUrl(u.cover_url ?? null);
     setFrame(u.frame || 'none');
     setRole(u.role ?? '');
     setBadgeList(parseBadges(u.badge));
@@ -288,6 +300,42 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
       setDrawerError(err instanceof Error ? err.message : 'تعذر رفع صورة البروفايل.');
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedUser || !adminEmail) return;
+    setUploadingCover(true);
+    setDrawerError(null);
+    setDrawerNotice(null);
+    try {
+      const { publicUrl } = await uploadProfileCoverFile(selectedUser.id, file, adminEmail);
+      setCoverUrl(publicUrl);
+      setDrawerNotice('تم رفع وتحديث غلاف البروفايل بنجاح (Hugging Face).');
+      onRefresh();
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : 'تعذر رفع غلاف البروفايل.');
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!selectedUser || uploadingCover) return;
+    setUploadingCover(true);
+    setDrawerError(null);
+    setDrawerNotice(null);
+    try {
+      await clearProfileCover(selectedUser.id);
+      setCoverUrl(null);
+      setDrawerNotice('تمت إزالة غلاف البروفايل.');
+      onRefresh();
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : 'تعذر إزالة غلاف البروفايل.');
+    } finally {
+      setUploadingCover(false);
     }
   };
 
@@ -914,6 +962,78 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
                       })}
                     </div>
                   )}
+                </div>
+
+                {/* Admin-Only Profile Cover Manager (Sharp Images, Animated GIF/WebP/APNG & Video MP4/WebM/MOV via HF) */}
+                <div className="rounded-xl border border-white/10 bg-black/35 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-200">
+                      {coverUrl && isVideoCoverUrl(coverUrl) ? (
+                        <Film className="h-3.5 w-3.5 text-[#85ced1]" />
+                      ) : (
+                        <ImageIcon className="h-3.5 w-3.5 text-[#85ced1]" />
+                      )}
+                      <span>غلاف البروفايل (للأدمن فقط — Hugging Face)</span>
+                    </div>
+                    {coverUrl && (
+                      <span className="rounded-md border border-[#85ced1]/40 bg-[#85ced1]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#d4f6f7]">
+                        {isVideoCoverUrl(coverUrl) ? 'فيديو' : 'صورة'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="h-32 w-full rounded-2xl relative overflow-hidden border border-white/15 bg-slate-950/70">
+                    {coverUrl ? (
+                      <>
+                        <ProfileCoverMedia url={coverUrl} />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15"
+                        />
+                      </>
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center px-3">
+                        <ImageIcon className="h-5 w-5 text-zinc-500" />
+                        <span className="text-[11px] text-zinc-400">
+                          لا يوجد غلاف مخصص لهذا المستخدم حالياً
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={uploadingCover || !adminEmail}
+                      onClick={() => coverInputRef.current?.click()}
+                      className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingCover ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Camera className="h-3.5 w-3.5 text-[#85ced1]" />
+                      )}
+                      <span>رفع / تغيير الغلاف (صورة / GIF / فيديو)</span>
+                    </button>
+                    {coverUrl && (
+                      <button
+                        type="button"
+                        disabled={uploadingCover}
+                        onClick={() => void handleRemoveCover()}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/30 cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>إزالة الغلاف</span>
+                      </button>
+                    )}
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/webp,image/png,image/jpeg,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
+                      hidden
+                      onChange={(e) => void handleCoverUpload(e)}
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

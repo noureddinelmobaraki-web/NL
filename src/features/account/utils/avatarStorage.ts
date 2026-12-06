@@ -16,8 +16,11 @@ export const COVER_TYPES = [
   'image/jpeg',
   'image/avif',
   'image/gif',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
 ] as const;
-export const COVER_MAX_BYTES = 5 * 1024 * 1024;
+export const COVER_MAX_BYTES = 20 * 1024 * 1024;
 
 export interface AvatarHistoryEntry {
   path: string;
@@ -109,10 +112,10 @@ export async function uploadProfileCoverFile(
   adminEmail: string,
 ): Promise<{ publicUrl: string; archivePath: string }> {
   if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
-    throw new Error('صيغة الصورة غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF).');
+    throw new Error('صيغة الملف غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF أو فيديو MP4, WebM, MOV).');
   }
   if (file.size > COVER_MAX_BYTES) {
-    throw new Error('الحد الأقصى لحجم الغلاف 5 ميجابايت.');
+    throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
   }
 
   const form = new FormData();

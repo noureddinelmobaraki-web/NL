@@ -27588,9 +27588,9 @@ const STUDIO_AVATAR_UUID_RE = /^[0-9a-f-]{36}$/i;
 const STUDIO_AVATAR_ONLY_FILE_PATH_RE =
   /^profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg)$/i;
 const STUDIO_AVATAR_SAFE_FILE_PATH_RE =
-  /^profiles\/[0-9a-f-]{36}\/(avatars|covers)\/[0-9]+\.(webp|png|jpg|jpeg|avif|gif)$/i;
+  /^profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov))$/i;
 const STUDIO_AVATAR_MAX_BYTES = 3 * 1024 * 1024;
-const STUDIO_COVER_MAX_BYTES = 5 * 1024 * 1024;
+const STUDIO_COVER_MAX_BYTES = 20 * 1024 * 1024;
 const STUDIO_AVATAR_HISTORY_MAX = 60;
 
 function isTrustedAvatarOrigin(originStr, workerOrigin, env) {
@@ -27677,7 +27677,16 @@ function detectStrictAvatarImageMime(bytes, allowExtended = false) {
     ) {
       return "image/gif";
     }
-    // AVIF: ISO BMFF ftyp box containing avif/avis
+    // WebM (EBML header: 1A 45 DF A3)
+    if (
+      bytes[0] === 0x1a &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0xdf &&
+      bytes[3] === 0xa3
+    ) {
+      return "video/webm";
+    }
+    // ISO BMFF ftyp box (AVIF, MP4, QuickTime MOV)
     if (
       bytes[4] === 0x66 &&
       bytes[5] === 0x74 &&
@@ -27694,6 +27703,39 @@ function detectStrictAvatarImageMime(bytes, allowExtended = false) {
         ) {
           return "image/avif";
         }
+      }
+      const readBrand = (offset) =>
+        String.fromCharCode(
+          bytes[offset],
+          bytes[offset + 1],
+          bytes[offset + 2],
+          bytes[offset + 3],
+        );
+      const majorBrand = readBrand(8);
+      if (majorBrand === "qt  ") {
+        return "video/quicktime";
+      }
+      const mp4Brands = new Set([
+        "isom",
+        "iso2",
+        "iso5",
+        "iso6",
+        "mp41",
+        "mp42",
+        "avc1",
+        "M4V ",
+        "M4VH",
+        "M4VP",
+        "MSNV",
+        "f4v ",
+      ]);
+      if (mp4Brands.has(majorBrand)) {
+        return "video/mp4";
+      }
+      for (let i = 16; i + 3 < boxLimit; i += 4) {
+        const compatBrand = readBrand(i);
+        if (compatBrand === "qt  ") return "video/quicktime";
+        if (mp4Brands.has(compatBrand)) return "video/mp4";
       }
     }
   }
@@ -27810,12 +27852,20 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
           ? "avif"
           : safeMime === "image/gif"
             ? "gif"
-            : "webp";
+            : safeMime === "video/mp4"
+              ? "mp4"
+              : safeMime === "video/webm"
+                ? "webm"
+                : safeMime === "video/quicktime"
+                  ? "mov"
+                  : "webp";
   const now = Date.now();
   const dataset = getHfUserVaultDataset(env);
 
   if (isCoverKind) {
-    const coverPath = `profiles/${safeUserId}/covers/${now}.${ext}`;
+    const isVideoCover = safeMime.startsWith("video/");
+    const coverSubfolder = isVideoCover ? "videos" : "images";
+    const coverPath = `profiles/${safeUserId}/covers/${coverSubfolder}/${now}.${ext}`;
     const publicUrl = buildAvatarPublicUrl(workerOrigin, coverPath);
     const coverCommitRes = await commitFilesToHfArchive(
       [{ path: coverPath, bytes, isBinary: true }],
@@ -27832,11 +27882,13 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
       );
     }
 
-    const warmPromise = warmUniversalVaultEdgeCache(workerOrigin, coverPath, bytes, safeMime);
-    if (ctx && typeof ctx.waitUntil === "function") {
-      ctx.waitUntil(warmPromise.catch(() => {}));
-    } else {
-      await warmPromise;
+    if (!isVideoCover || bytes.byteLength <= 4 * 1024 * 1024) {
+      const warmPromise = warmUniversalVaultEdgeCache(workerOrigin, coverPath, bytes, safeMime);
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(warmPromise.catch(() => {}));
+      } else {
+        await warmPromise;
+      }
     }
 
     return avatarAuthedJsonResponse(
@@ -27845,6 +27897,7 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
       {
         ok: true,
         kind: "cover",
+        mediaType: isVideoCover ? "video" : "image",
         archivePath: coverPath,
         publicUrl,
         uploadedAt: now,
@@ -28044,12 +28097,22 @@ async function handleStudioAvatarsFile(request, env, ctx) {
     });
   }
 
+  const isVideoPath = /\.(mp4|webm|mov)$/i.test(rawPath);
+  const rawRangeHeader = request.headers.get("Range");
+  const safeRangeHeader =
+    rawRangeHeader && /^bytes=\d*-\d*(?:,\s*\d*-\d*)*$/i.test(rawRangeHeader.trim())
+      ? rawRangeHeader.trim()
+      : null;
+
   const cacheKey = new Request(
     `${url.origin}/studio/avatars/file?path=${encodeURIComponent(rawPath)}`,
     { method: "GET" },
   );
   const canUseEdgeCache =
-    typeof caches !== "undefined" && caches.default && request.method === "GET";
+    typeof caches !== "undefined" &&
+    caches.default &&
+    request.method === "GET" &&
+    !safeRangeHeader;
   if (canUseEdgeCache && !isRetryBypass) {
     try {
       const cached = await caches.default.match(cacheKey);
@@ -28058,6 +28121,54 @@ async function handleStudioAvatarsFile(request, env, ctx) {
   }
 
   const dataset = getHfUserVaultDataset(env);
+
+  if (isVideoPath) {
+    const upstreamRes = await readFromHfArchive(
+      rawPath,
+      env,
+      true,
+      safeRangeHeader,
+      15000,
+      dataset,
+      isRetryBypass,
+    );
+    if (!upstreamRes || (upstreamRes.status !== 200 && upstreamRes.status !== 206)) {
+      return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
+        status: 404,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store, no-cache",
+        },
+      });
+    }
+
+    const lowerPath = rawPath.toLowerCase();
+    const videoMime = lowerPath.endsWith(".webm")
+      ? "video/webm"
+      : lowerPath.endsWith(".mov")
+        ? "video/quicktime"
+        : "video/mp4";
+
+    const responseHeaders = {
+      ...CORS,
+      "Access-Control-Allow-Origin": "*",
+      "Content-Type": videoMime,
+      "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    };
+    const contentRange = upstreamRes.headers.get("Content-Range");
+    if (contentRange) responseHeaders["Content-Range"] = contentRange;
+    const contentLength = upstreamRes.headers.get("Content-Length");
+    if (contentLength) responseHeaders["Content-Length"] = contentLength;
+
+    return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+      status: upstreamRes.status,
+      headers: responseHeaders,
+    });
+  }
+
   const upstreamRes = await readFromHfArchive(
     rawPath,
     env,
@@ -28282,7 +28393,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/(avatars|covers)\/[0-9]+\.(webp|png|jpg|jpeg|avif|gif))$/i;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov)))$/i;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
