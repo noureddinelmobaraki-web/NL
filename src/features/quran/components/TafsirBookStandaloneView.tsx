@@ -167,7 +167,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
               <button
                 type="button"
                 onClick={() => onPlayAyah(allSurahAyahs[0], allSurahAyahs)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-400 px-4 py-2 text-xs font-bold text-stone-950 shadow-md transition hover:brightness-110"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs"
               >
                 <Volume2 className="h-3.5 w-3.5" />
                 <span>استمع لسورة {surahMeta.arabicName} كاملة</span>
@@ -177,7 +177,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
             <button
               type="button"
               onClick={() => onOpenMushafAtPage(surahMeta.startPage)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/35 bg-black/40 px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-black/60"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
             >
               <BookOpen className="h-3.5 w-3.5 text-amber-300" />
               <span>فتح المصحف الشريف (ص {toArabicIndicDigits(surahMeta.startPage)})</span>
@@ -191,7 +191,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
             <button
               type="button"
               onClick={onOpenSurahMatrix}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300/40 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
             >
               <Grid2x2 className="h-3.5 w-3.5 text-amber-300" />
               <span>فهرس السور</span>
@@ -338,10 +338,8 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                       <button
                         type="button"
                         onClick={() => onPlayAyah(ayah, allSurahAyahs)}
-                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-bold transition ${
-                          isRecitingThis
-                            ? 'bg-[#0f4733] text-amber-100'
-                            : 'border border-[#0f4733]/35 bg-[#0f4733]/10 text-[#0f4733] hover:bg-[#0f4733] hover:text-amber-50'
+                        className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs ${
+                          isRecitingThis ? 'is-active' : ''
                         }`}
                       >
                         {isRecitingThis ? (
@@ -355,10 +353,10 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                       <button
                         type="button"
                         onClick={() => onOpenMushafAtPage(ayah.page)}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#b58a2d]/50 bg-[#f2e0b6] px-3 py-1 text-xs font-semibold text-[#4a371c] transition hover:bg-[#e5cd96]"
+                        className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap text-xs"
                         title="فتح موضع الآية في المصحف الشريف"
                       >
-                        <BookOpen className="h-3 w-3" />
+                        <BookOpen className="h-3 w-3 text-amber-300" />
                         <span>في المصحف</span>
                       </button>
                     </div>
@@ -401,7 +399,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
           <button
             type="button"
             onClick={onReturnToShelf}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:border-amber-300/45 hover:bg-white/15"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm shrink-0 whitespace-nowrap text-xs"
           >
             <Library className="h-3.5 w-3.5 text-amber-300" />
             <span>المكتبة</span>
@@ -410,7 +408,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
           <button
             type="button"
             onClick={() => onOpenMushafAtPage(surahMeta.startPage)}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300/50 bg-gradient-to-b from-amber-400 to-amber-500 px-3.5 py-1.5 text-xs font-bold text-stone-950 shadow-sm transition hover:brightness-110"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary shrink-0 whitespace-nowrap text-xs"
           >
             <BookOpen className="h-3.5 w-3.5" />
             <span>فتح المصحف الشريف</span>
@@ -425,10 +423,8 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                 key={book.id}
                 type="button"
                 onClick={() => onSelectBook(book.id)}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                  isActive
-                    ? 'border-amber-300 bg-amber-400/25 text-amber-200 shadow-[0_0_14px_rgba(236,208,132,0.3)]'
-                    : 'border-amber-200/20 bg-white/[0.06] text-amber-100 hover:border-amber-300/50 hover:bg-amber-400/15'
+                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm shrink-0 whitespace-nowrap text-xs ${
+                  isActive ? 'is-active' : ''
                 }`}
               >
                 <span

@@ -183,10 +183,10 @@ const ParchmentSingleLeaf: React.FC<{
             <button
               type="button"
               onClick={() => onPlayPageFirst(pageData.ayahs)}
-              className="inline-flex items-center gap-1 rounded-full border border-[#0f4733]/25 bg-[#0f4733]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#0f4733] transition hover:bg-[#0f4733] hover:text-amber-50"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary"
               title="تشغيل تلاوة هذه الصفحة"
             >
-              <Volume2 className="h-3 w-3" />
+              <Volume2 className="h-3 w-3 text-amber-100" />
               <span>تلاوة</span>
             </button>
           ) : null}
@@ -357,7 +357,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
           <button
             type="button"
             onClick={onOpenSurahMatrix}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-amber-300/45 bg-amber-500/20 px-3.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-400/30"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
           >
             <Grid2x2 className="h-3.5 w-3.5 text-amber-300" />
             <span>فهرس السور (١١٤)</span>
@@ -376,7 +376,9 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
             <button
               type="button"
               onClick={() => onPlayAyah(selectedAyah)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-stone-950 transition hover:brightness-110"
+              className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary whitespace-nowrap ${
+                isAudioPlaying && activeRecitingAyahKey === selectedKey ? 'is-active' : ''
+              }`}
             >
               <Play className="h-3 w-3" />
               <span>{isAudioPlaying && activeRecitingAyahKey === selectedKey ? 'يعرض الآن' : 'تلاوة'}</span>
@@ -384,7 +386,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
             <button
               type="button"
               onClick={() => onOpenTafsirForAyah(selectedAyah)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-amber-100 transition hover:bg-white/20"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap"
             >
               <BookOpenText className="h-3 w-3 text-amber-300" />
               <span>التفسير</span>
@@ -392,7 +394,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
             <button
               type="button"
               onClick={() => onRepeatAyah(selectedAyah)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-amber-100 transition hover:bg-white/20"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap"
             >
               <Repeat className="h-3 w-3 text-amber-300" />
               <span>تكرار ٣×</span>
@@ -400,18 +402,16 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
             <button
               type="button"
               onClick={() => onPinAyah(selectedAyah)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-amber-100 transition hover:bg-white/20"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap"
             >
-              <Pin className="h-3 w-3 text-emerald-300" />
+              <Pin className="h-3 w-3 text-amber-300" />
               <span>تثبيت</span>
             </button>
             <button
               type="button"
               onClick={() => onToggleBookmark(selectedAyah)}
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] transition ${
-                isSelectedBookmarked
-                  ? 'bg-emerald-500/30 text-emerald-200'
-                  : 'bg-white/10 text-amber-100 hover:bg-white/20'
+              className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap ${
+                isSelectedBookmarked ? 'is-active' : ''
               }`}
             >
               <Bookmark className="h-3 w-3" />
@@ -420,7 +420,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
             <button
               type="button"
               onClick={() => handleCopyAyah(selectedAyah)}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] text-amber-100 transition hover:bg-white/20"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap"
             >
               {copiedKey === selectedKey ? (
                 <Check className="h-3 w-3 text-emerald-300" />
@@ -451,7 +451,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
           onClick={onPrevSpread}
           disabled={rightPageNumber <= 1}
           aria-label="الصفحة السابقة"
-          className="absolute -right-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-amber-300/45 bg-[#19120a]/95 text-amber-200 shadow-xl transition hover:scale-105 hover:bg-amber-500 hover:text-stone-950 disabled:pointer-events-none disabled:opacity-30"
+          className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon !absolute -right-4 top-1/2 z-20 h-11 w-11 -translate-y-1/2"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
@@ -500,7 +500,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
           onClick={onNextSpread}
           disabled={leftPageNumber >= TOTAL_MUSHAF_PAGES}
           aria-label="الصفحة التالية"
-          className="absolute -left-4 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-amber-300/45 bg-[#19120a]/95 text-amber-200 shadow-xl transition hover:scale-105 hover:bg-amber-500 hover:text-stone-950 disabled:pointer-events-none disabled:opacity-30"
+          className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon !absolute -left-4 top-1/2 z-20 h-11 w-11 -translate-y-1/2"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>

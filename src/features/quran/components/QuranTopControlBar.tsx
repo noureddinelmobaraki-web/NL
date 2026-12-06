@@ -178,10 +178,10 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
           <button
             type="button"
             onClick={onExitPage}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-white/15"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
             title="العودة إلى الرئيسية"
           >
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 text-amber-200" />
             <span>خروج</span>
           </button>
 
@@ -189,7 +189,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onBackToShelf}
-              className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-amber-300/30 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs"
             >
               <span>المكتبة</span>
             </button>
@@ -258,21 +258,23 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
         {/* Audio Recitation + Display Controls */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Play / Pause / Stop + Recitation Mode Popover */}
-          <div className="relative flex items-center gap-1 rounded-xl border border-amber-200/20 bg-black/45 p-1">
+          <div className="relative flex items-center gap-1 rounded-full border border-amber-300/25 bg-black/45 p-1">
             {/* Split Golden Recitation Button + Mode Menu Trigger */}
-            <div className="inline-flex items-center overflow-hidden rounded-lg bg-amber-400 text-stone-950 shadow-sm">
+            <div className="inline-flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={onTogglePlayPause}
-                className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap px-2.5 text-xs font-bold transition hover:brightness-105"
+                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary h-7 whitespace-nowrap text-xs ${
+                  isPlaying ? 'is-active' : ''
+                }`}
                 title={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
               >
                 {isLoadingAudio ? (
-                  <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-stone-950 border-t-transparent" />
+                  <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-amber-100 border-t-transparent" />
                 ) : isPlaying ? (
-                  <Pause className="h-3.5 w-3.5" />
+                  <Pause className="h-3.5 w-3.5 text-amber-100" />
                 ) : (
-                  <Play className="h-3.5 w-3.5" />
+                  <Play className="h-3.5 w-3.5 text-amber-100" />
                 )}
                 <span>{isPlaying ? 'إيقاف' : 'تلاوة'}</span>
               </button>
@@ -281,12 +283,14 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                 onClick={() =>
                   setOpenDropdown((cur) => (cur === 'recitation' ? null : 'recitation'))
                 }
-                className="inline-flex h-7 items-center border-r border-stone-950/20 px-1.5 text-stone-950 transition hover:bg-black/10"
+                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7 ${
+                  openDropdown === 'recitation' ? 'is-active' : ''
+                }`}
                 title="خيارات التلاوة والتكرار والحفظ"
                 aria-label="خيارات التلاوة والتكرار والحفظ"
                 aria-expanded={openDropdown === 'recitation'}
               >
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5 text-amber-200" />
               </button>
             </div>
 
@@ -294,11 +298,11 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
               <button
                 type="button"
                 onClick={onStopAudio}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-amber-100 hover:bg-white/20"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
                 title="إنهاء التلاوة"
                 aria-label="إنهاء التلاوة"
               >
-                <Square className="h-3 w-3" />
+                <Square className="h-3 w-3 text-amber-100" />
               </button>
             ) : null}
 
@@ -306,7 +310,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onCycleRepeatMode}
-              className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium text-amber-100 hover:bg-white/10"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs h-7 whitespace-nowrap"
               title="تبديل نمط التكرار"
             >
               <Repeat className="h-3 w-3 text-amber-300" />
@@ -321,7 +325,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                 const next = speedOptions[(idx + 1) % speedOptions.length];
                 onChangePlaybackRate(next);
               }}
-              className="h-7 whitespace-nowrap rounded-lg px-2 text-[11px] font-semibold text-amber-200 hover:bg-white/10"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs h-7 whitespace-nowrap"
               title="سرعة التلاوة"
             >
               {playbackRate}x
@@ -338,7 +342,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpenDropdown(null)}
-                    className="rounded-lg p-1 text-amber-200/70 hover:bg-white/10 hover:text-amber-100"
+                    className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
                     aria-label="إغلاق القائمة"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -354,17 +358,17 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                       onStartContinuousSurah();
                       setOpenDropdown(null);
                     }}
-                    className={`flex w-full flex-col gap-0.5 rounded-xl border px-3 py-2 text-right transition ${
+                    className={`nl-quran-gold-glass-btn flex w-full flex-col !items-start gap-0.5 !rounded-2xl px-3 py-2 text-right ${
                       repeatMode === 'continuous_surah' || repeatMode === 'continuous_page_turn'
-                        ? 'border-amber-300 bg-amber-400/20 text-amber-100'
-                        : 'border-amber-200/15 bg-black/40 text-amber-100/90 hover:border-amber-300/40 hover:bg-white/5'
+                        ? 'is-active'
+                        : ''
                     }`}
                   >
-                    <span className="text-xs font-bold text-amber-200">
+                    <span className="text-xs font-bold text-amber-100">
                       استماع متواصل للسورة كاملة (ربط فوري بلا توقف)
                     </span>
-                    <span className="text-[10px] text-amber-100/65">
-                      تحميل مسبق مزدوج للآية التالية دون أي فاصل زمني بين الآيات
+                    <span className="text-[10px] text-amber-100/75">
+                      محرك Web Audio بدقة صفر مللي ثانية مع تحميل مسبق للآيات
                     </span>
                   </button>
                 </div>
@@ -384,10 +388,8 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                           onClick={() => {
                             onSelectRepeatMode(opt.mode);
                           }}
-                          className={`rounded-xl border py-1.5 text-center text-xs font-bold transition ${
-                            active
-                              ? 'border-amber-300 bg-amber-400 text-stone-950'
-                              : 'border-amber-200/20 bg-black/40 text-amber-100 hover:border-amber-300/50'
+                          className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm justify-center text-xs ${
+                            active ? 'is-active' : ''
                           }`}
                         >
                           {opt.label}
@@ -444,7 +446,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                         onStartRangeRepeat(startVal, Math.max(startVal, endVal));
                         setOpenDropdown(null);
                       }}
-                      className="mt-4 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-stone-950 transition hover:brightness-110"
+                      className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary mt-4 whitespace-nowrap text-xs"
                     >
                       بدء النطاق
                     </button>
@@ -464,10 +466,8 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                           key={spd}
                           type="button"
                           onClick={() => onChangePlaybackRate(spd)}
-                          className={`rounded-xl border py-1.5 text-center text-xs font-bold transition ${
-                            active
-                              ? 'border-amber-300 bg-amber-400 text-stone-950'
-                              : 'border-amber-200/20 bg-black/40 text-amber-100 hover:border-amber-300/50'
+                          className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm justify-center text-xs ${
+                            active ? 'is-active' : ''
                           }`}
                         >
                           {spd}x
@@ -485,7 +485,9 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === 'reciter' ? null : 'reciter'))}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-200/20 bg-black/45 px-3 py-1.5 text-xs text-amber-100 transition hover:border-amber-300/45"
+              className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs ${
+                openDropdown === 'reciter' ? 'is-active' : ''
+              }`}
             >
               <Mic className="h-3.5 w-3.5 text-amber-300" />
               <span className="max-w-[115px] truncate">{activeReciter?.nameAr ?? 'العفاسي'}</span>
@@ -529,7 +531,9 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={() => setOpenDropdown((cur) => (cur === 'lang' ? null : 'lang'))}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-200/20 bg-black/45 px-2.5 py-1.5 text-xs text-amber-100 transition hover:border-amber-300/45"
+              className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs ${
+                openDropdown === 'lang' ? 'is-active' : ''
+              }`}
               title="لغة القرآن / الترجمة"
             >
               <Globe className="h-3.5 w-3.5 text-amber-300" />
@@ -573,23 +577,21 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
           <button
             type="button"
             onClick={onToggleTajweed}
-            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium transition ${
-              tajweed
-                ? 'border-emerald-400/60 bg-emerald-500/25 text-emerald-200'
-                : 'border-amber-200/20 bg-black/45 text-amber-100 hover:border-amber-300/45'
+            className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs ${
+              tajweed ? 'is-active' : ''
             }`}
             title="تلوين أحكام التجويد"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
             <span>التجويد</span>
           </button>
 
           {/* Font Scale A- / A+ */}
-          <div className="flex items-center overflow-hidden rounded-xl border border-amber-200/20 bg-black/45">
+          <div className="flex items-center gap-0.5 rounded-full border border-amber-300/30 bg-black/45 p-0.5">
             <button
               type="button"
               onClick={onDecreaseFont}
-              className="px-2 py-1.5 text-amber-100 hover:bg-white/10"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
               aria-label="تصغير الخط"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -598,7 +600,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onIncreaseFont}
-              className="px-2 py-1.5 text-amber-100 hover:bg-white/10"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
               aria-label="تكبير الخط"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -609,7 +611,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
           <button
             type="button"
             onClick={onOpenProgressDrawer}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300/40 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
           >
             <Compass className="h-3.5 w-3.5 text-amber-300" />
             <span>الختمة ({completionPct}%)</span>

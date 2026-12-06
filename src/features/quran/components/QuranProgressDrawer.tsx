@@ -81,7 +81,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-amber-100 hover:bg-white/15"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-9 w-9"
                 aria-label="إغلاق لوحة الختمة"
               >
                 <X className="h-4 w-4" />
@@ -139,7 +139,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
                     <button
                       type="button"
                       onClick={onPinCurrentPage}
-                      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-stone-950 shadow-md transition hover:brightness-110"
+                      className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs"
                     >
                       <Pin className="h-3.5 w-3.5" />
                       <span>تثبيت مكان الوصول (ص {toArabicIndicDigits(activePage)})</span>
@@ -152,7 +152,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
                           onJumpToPage(khatmahState.pinnedPage, khatmahState.pinnedSurah, khatmahState.pinnedAyah);
                           onClose();
                         }}
-                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-amber-300/35 bg-white/5 px-3 py-2 text-xs text-amber-100 hover:bg-white/15"
+                        className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
                       >
                         <span>الذهاب للعلامة</span>
                       </button>
@@ -175,10 +175,8 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`flex-1 whitespace-nowrap rounded-xl py-2 text-xs font-semibold transition ${
-                    tab === item.id
-                      ? 'bg-amber-400 text-stone-950'
-                      : 'bg-white/5 text-amber-100/75 hover:bg-white/10'
+                  className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm flex-1 whitespace-nowrap text-xs ${
+                    tab === item.id ? 'is-active' : ''
                   }`}
                 >
                   {item.label}

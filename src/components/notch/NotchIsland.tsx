@@ -66,7 +66,6 @@ import { useIdleCollapse } from './hooks/useIdleCollapse';
 import { useBackdropDim } from './hooks/useBackdropDim';
 import { useAudioConflict } from './hooks/useAudioConflict';
 import { useNotchNavigationActions } from './hooks/useNotchNavigationActions';
-import { useFullscreenAutoHide } from './hooks/useFullscreenAutoHide';
 import { useIslandSpring } from './hooks/useIslandSpring';
 import { useNotchCollisionAvoidance } from './hooks/useNotchCollisionAvoidance';
 
@@ -97,11 +96,12 @@ function formatDuration(sec: number): string {
   return `${m}:${r < 10 ? '0' : ''}${r}`;
 }
 
-function hasRealOpenModal(): boolean {
+function checkTrueOsFullscreen(): boolean {
   if (typeof document === 'undefined') return false;
-  return (
-    document.documentElement.classList.contains('nl-modal-open') &&
-    Boolean(document.querySelector('[aria-modal="true"], [role="dialog"]'))
+  return Boolean(
+    document.fullscreenElement ||
+      (document as Document & { webkitFullscreenElement?: Element | null })
+        .webkitFullscreenElement,
   );
 }
 
@@ -116,9 +116,8 @@ function NotchIslandInner() {
   const hasSong = Boolean(transport && transport.title);
   useNotchMode({ hasSong });
   const onSongSurface = useSongSurface();
-  const isFullscreenHidden = useFullscreenAutoHide();
 
-  const [isModalClassOpen, setIsModalClassOpen] = useState<boolean>(() => hasRealOpenModal());
+  const [isTrueOsFullscreen, setIsTrueOsFullscreen] = useState<boolean>(() => checkTrueOsFullscreen());
   const [cat, setCat] = useState<NotchCategoryId>('all');
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -213,36 +212,25 @@ function NotchIslandInner() {
     };
   }, []);
 
-  // Track nl-modal-open class on <html> only when a real modal dialog is mounted
-  useEffect(() => {
-    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
-    const obs = new MutationObserver(() => {
-      setIsModalClassOpen(hasRealOpenModal());
-    });
-    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
-
-  // Clean up stale overlay/fullscreen classes after route navigation or history popstate
+  // Track true browser OS fullscreen changes reactively (never hide on arbitrary drawers/dialogs)
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const cleanupStaleOverlays = () => {
-      if (!document.querySelector('[aria-modal="true"], [role="dialog"]')) {
-        document.documentElement.classList.remove('nl-modal-open');
-        setIsModalClassOpen(false);
-      }
-      if (!document.fullscreenElement) {
-        document.body.classList.remove('drawings-fullscreen-active', 'nlav-open');
-      }
+    const onFullscreenChange = () => {
+      setIsTrueOsFullscreen(checkTrueOsFullscreen());
     };
-    cleanupStaleOverlays();
-    window.addEventListener('popstate', cleanupStaleOverlays);
-    return () => window.removeEventListener('popstate', cleanupStaleOverlays);
-  }, [pageKey]);
+    onFullscreenChange();
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+    };
+  }, []);
 
-  // Never suppress the Dynamic Island while a live AI voice call is hosted inside it!
+  // Only hide Dynamic Island during TRUE browser OS fullscreen video or when the user's Profile modal is open.
+  // NEVER hide on arbitrary dialogs/drawers/classes so the Island NEVER vanishes unexpectedly!
   const hiddenByOverlay =
-    !showLiveCallInIsland && (isFullscreenHidden || Boolean(auth?.isProfileOpen) || isModalClassOpen);
+    !showLiveCallInIsland && (isTrueOsFullscreen || Boolean(auth?.isProfileOpen));
 
   useEffect(() => {
     if (hiddenByOverlay && open) {

@@ -271,7 +271,9 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         targetUserId: selectedUser.id,
         display_name: displayName || null,
         bio: bio || null,
-        avatar_url: '',
+        avatar_url: null,
+        avatar_archive_path: null,
+        clear_avatar: true,
         frame,
         role: role || null,
         badge: badgeList.length > 0 ? badgeList.join(',') : null,
@@ -281,6 +283,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         await deleteOldAvatarIfOwned(prevUrl);
       }
       setAvatarUrl(null);
+      setAvatarArchivePath(null);
       setDrawerNotice('تمت إزالة صورة البروفايل بنجاح.');
       onRefresh();
     } catch (err) {
@@ -300,8 +303,9 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         targetUserId: selectedUser.id,
         display_name: displayName.trim() || null,
         bio: bio.trim() || null,
-        avatar_url: avatarUrl ?? '',
+        avatar_url: avatarUrl ?? null,
         avatar_archive_path: avatarArchivePath,
+        clear_avatar: !avatarUrl,
         frame,
         role: role || null,
         badge: badgeList.length > 0 ? badgeList.join(',') : null,

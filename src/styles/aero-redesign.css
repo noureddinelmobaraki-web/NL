@@ -2787,3 +2787,85 @@ button.di-foot-btn {
   border-radius: 15px !important;
 }
 
+/* Dynamic Island — Precision Millimeter Alignment & Restored Luxury Glass Geometry */
+.di-anchor {
+  z-index: 2147483620 !important;
+}
+
+.di-shell[data-state="expanded"] {
+  border-radius: 34px !important;
+  overflow: hidden !important;
+}
+
+.di-exp-inner {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 16px 18px 15px !important;
+  gap: 12px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.di-shell[data-device="mobile"] .di-exp-inner {
+  padding: 14px 15px 14px !important;
+  gap: 10px !important;
+}
+
+.di-exp-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 2px 2px 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.di-prism-orb {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 2px !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.di-prism-orb__core {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 50% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
+}
+
+.di-prism-orb__core > svg {
+  display: block !important;
+  margin: auto !important;
+}
+
+.di-cats {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 4px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-sizing: border-box !important;
+}
+
+.di-footer {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+}

@@ -134,3 +134,84 @@
 .nl-quran-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(185, 145, 62, 0.72);
 }
+
+/* Luminous Golden Liquid Glass Button System — Exclusively for /quran */
+.nl-quran-gold-glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  color: #fef3c7;
+  font-weight: 700;
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgba(251, 211, 108, 0.28) 0%, rgba(180, 130, 32, 0.14) 55%, rgba(20, 15, 8, 0.52) 100%);
+  border: 1px solid rgba(246, 209, 118, 0.48);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 204, 0.65),
+    inset 0 -1px 0 rgba(146, 98, 16, 0.35),
+    0 6px 22px rgba(217, 164, 48, 0.22),
+    0 0 14px rgba(245, 197, 84, 0.14);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease, background 220ms ease;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.nl-quran-gold-glass-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 15%, rgba(255, 244, 198, 0.26) 48%, transparent 80%);
+  transform: translateX(-120%);
+  transition: transform 520ms ease;
+  pointer-events: none;
+}
+
+.nl-quran-gold-glass-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 138, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.85),
+    0 10px 30px rgba(217, 164, 48, 0.36),
+    0 0 22px rgba(250, 204, 88, 0.28);
+}
+
+.nl-quran-gold-glass-btn:hover:not(:disabled)::before {
+  transform: translateX(120%);
+}
+
+.nl-quran-gold-glass-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.nl-quran-gold-glass-btn.is-active,
+.nl-quran-gold-glass-btn--primary {
+  background:
+    radial-gradient(130% 150% at 50% 0%, rgba(253, 224, 138, 0.45) 0%, rgba(217, 155, 38, 0.28) 60%, rgba(40, 26, 8, 0.58) 100%);
+  border-color: rgba(254, 232, 156, 0.85);
+  color: #fffbeb;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 252, 230, 0.85),
+    0 0 26px rgba(245, 191, 66, 0.42),
+    0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.nl-quran-gold-glass-btn--sm {
+  padding: 0.32rem 0.72rem;
+  font-size: 0.75rem;
+}
+
+.nl-quran-gold-glass-btn--xs {
+  padding: 0.22rem 0.62rem;
+  font-size: 0.6875rem;
+}
+
+.nl-quran-gold-glass-btn--icon {
+  padding: 0;
+}
+

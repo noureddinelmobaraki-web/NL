@@ -65,6 +65,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
           layoutId={MUSHAF_HERO_SPEC.layoutId}
           titleAr={MUSHAF_HERO_SPEC.titleAr}
           subtitleAr={MUSHAF_HERO_SPEC.subtitleAr}
+          coverImageFile={MUSHAF_HERO_SPEC.coverImageFile}
           coverPrimary={MUSHAF_HERO_SPEC.coverPrimary}
           coverSecondary={MUSHAF_HERO_SPEC.coverSecondary}
           accentGold={MUSHAF_HERO_SPEC.accentGold}
@@ -77,9 +78,9 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
           <button
             type="button"
             onClick={() => onOpenMushaf(resumePage)}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-amber-300/45 bg-gradient-to-b from-amber-500/90 to-amber-700/90 px-5 py-2.5 text-sm font-semibold text-stone-950 shadow-[0_8px_24px_rgba(201,158,60,0.35)] transition hover:brightness-110 active:scale-95"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--primary whitespace-nowrap text-sm"
           >
-            <BookOpen className="h-4 w-4" />
+            <BookOpen className="h-4 w-4 text-amber-200" />
             <span>
               {resumePage > 1
                 ? `متابعة القراءة · سورة ${resumeSurah.arabicName} (ص ${resumePage})`
@@ -90,7 +91,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
           <button
             type="button"
             onClick={onOpenProgress}
-            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-white/20 bg-black/50 px-4 py-2.5 text-xs font-medium text-amber-100 backdrop-blur-md transition hover:border-amber-300/45 hover:bg-black/70"
+            className="nl-quran-gold-glass-btn whitespace-nowrap text-xs"
           >
             <Compass className="h-4 w-4 text-amber-300" />
             <span>الختمة ({completionPct}%)</span>
@@ -114,6 +115,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
             key={book.id}
             layoutId={book.layoutId}
             titleAr={book.titleAr}
+            coverImageFile={book.coverImageFile}
             coverPrimary={book.coverPrimary}
             coverSecondary={book.coverSecondary}
             accentGold={book.accentGold}

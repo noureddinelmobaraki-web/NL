@@ -77,7 +77,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-amber-100 transition hover:bg-white/15"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon"
                 aria-label="إغلاق الفهرس"
               >
                 <X className="h-4 w-4" />
@@ -97,7 +97,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 rounded-xl border border-amber-200/15 bg-black/40 p-1">
+              <div className="flex items-center gap-1.5 rounded-full border border-amber-200/15 bg-black/40 p-1">
                 {(
                   [
                     { id: 'all', label: 'الكل (١١٤)' },
@@ -109,10 +109,8 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setRevelationFilter(tab.id)}
-                    className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                      revelationFilter === tab.id
-                        ? 'bg-amber-400/90 text-stone-950'
-                        : 'text-amber-100/75 hover:bg-white/10'
+                    className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap ${
+                      revelationFilter === tab.id ? 'is-active' : ''
                     }`}
                   >
                     {tab.label}

@@ -5,8 +5,10 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  MUSHAF_COVER_FILE,
   MUSHAF_HERO_LAYOUT_ID,
   TAFSIR_BOOKS_CATALOG,
+  getBookCoverUrls,
 } from '../constants/quranBooksCatalog';
 import {
   QURAN_HIZB_META,
@@ -22,7 +24,7 @@ import {
   getSurahForPage,
   toArabicIndicDigits,
 } from '../constants/quranSurahMeta';
-import { PlayTokenLock } from '../hooks/useQuranAudioEngine';
+import { PlayTokenLock, trimSilenceEnd } from '../hooks/useQuranAudioEngine';
 import { calculateKhatmahPercentage } from '../hooks/useQuranKhatmahProgress';
 import { parseTajweedText } from '../services/quranApiClient';
 import { buildNlUrl, parseNlLocation } from '../../../utils/nlRouter';
@@ -52,6 +54,24 @@ describe('Quran Mushaf Feature Suite', () => {
     lock.invalidateAll();
     expect(third.signal.aborted).toBe(true);
     expect(lock.isCurrent(third.token, third.signal)).toBe(false);
+  });
+
+  it('trims trailing silence from AudioBuffer while preserving 25ms natural breath tail', () => {
+    const sampleRate = 1000;
+    const samples = new Float32Array(1000); // 1.0s total
+    for (let i = 0; i < 600; i += 1) {
+      samples[i] = 0.25; // audible until 0.6s, trailing silence from 0.6s..1.0s
+    }
+    const mockBuffer = {
+      length: samples.length,
+      sampleRate,
+      duration: 1.0,
+      getChannelData: () => samples,
+    } as unknown as AudioBuffer;
+
+    const trimmed = trimSilenceEnd(mockBuffer);
+    expect(trimmed).toBeCloseTo(0.625, 3);
+    expect(trimmed).toBeLessThan(mockBuffer.duration);
   });
 
   it('computes 604-page Madani spread pairs and clamps page bounds accurately', () => {
@@ -116,14 +136,33 @@ describe('Quran Mushaf Feature Suite', () => {
     expect(rules).toContain('normal');
   });
 
-  it('defines Mushaf hero layoutId and all 5 Classical Tafsir books with unique layoutIds', () => {
+  it('defines Mushaf hero layoutId and all 5 Classical Tafsir books with real CDN covers', () => {
     expect(MUSHAF_HERO_LAYOUT_ID).toBe('nl-quran-book-mushaf');
+    expect(MUSHAF_COVER_FILE).toBe('quran.webp');
     expect(TAFSIR_BOOKS_CATALOG).toHaveLength(5);
     const layoutIds = new Set([
       MUSHAF_HERO_LAYOUT_ID,
       ...TAFSIR_BOOKS_CATALOG.map((b) => b.layoutId),
     ]);
     expect(layoutIds.size).toBe(6);
+
+    const expectedFiles = new Set([
+      'bn_katir.webp',
+      'almaysir.webp',
+      'asa3di.webp',
+      'jalalin.webp',
+      'tabari.webp',
+    ]);
+    for (const book of TAFSIR_BOOKS_CATALOG) {
+      expect(expectedFiles.has(book.coverImageFile)).toBe(true);
+      const urls = getBookCoverUrls(book.coverImageFile);
+      expect(urls.primary).toBe(
+        `https://noureddinelmobaraki-web.github.io/nl-audio-cdn/${book.coverImageFile}`,
+      );
+      expect(urls.fallback).toBe(
+        `https://raw.githubusercontent.com/noureddinelmobaraki-web/nl-audio-cdn/main/${book.coverImageFile}`,
+      );
+    }
   });
 
   it('resolves /quran routing bidirectionally in nlRouter', () => {

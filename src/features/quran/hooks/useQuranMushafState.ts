@@ -32,6 +32,38 @@ import type {
 } from '../types/quran.types';
 
 const PREFS_KEY = 'nl:quran:prefs:v1';
+const MAX_PAGE_RAM_CACHE = 14;
+
+function makePageCacheKey(pageNo: number, tajweed: boolean, translationKey?: string): string {
+  return `${pageNo}:${tajweed ? 'tj' : 'plain'}:${translationKey || 'ar'}`;
+}
+
+function putPageInRamCache(
+  cache: Map<string, MushafPageData>,
+  key: string,
+  data: MushafPageData,
+  anchorPage: number,
+) {
+  if (cache.has(key)) {
+    cache.delete(key);
+  }
+  cache.set(key, data);
+
+  while (cache.size > MAX_PAGE_RAM_CACHE) {
+    let farthestKey: string | null = null;
+    let farthestDist = -1;
+    for (const [k, cachedPage] of cache.entries()) {
+      if (k === key) continue;
+      const dist = Math.abs(cachedPage.pageNumber - anchorPage);
+      if (dist > farthestDist) {
+        farthestDist = dist;
+        farthestKey = k;
+      }
+    }
+    if (!farthestKey) break;
+    cache.delete(farthestKey);
+  }
+}
 
 interface SavedPrefs {
   tajweed: boolean;
@@ -93,6 +125,8 @@ export function useQuranMushafState(initialPage = 1) {
   const [isLoadingPages, setIsLoadingPages] = useState<boolean>(false);
   const [pageError, setPageError] = useState<string | null>(null);
 
+  const pageRamCacheRef = useRef<Map<string, MushafPageData>>(new Map());
+
   const [reciters, setReciters] = useState<ReciterOption[]>(() => getDefaultReciters());
   const [languages, setLanguages] = useState<QuranLanguageEdition[]>([
     {
@@ -141,45 +175,104 @@ export function useQuranMushafState(initialPage = 1) {
     return () => controller.abort();
   }, []);
 
-  // Load active dual-page spread whenever spread or display mode changes
+  // Load active dual-page spread with synchronous 0ms RAM cache lookup + sliding-window background prefetch
   useEffect(() => {
     const controller = new AbortController();
-    setIsLoadingPages(true);
-    setPageError(null);
-
     const translationKey =
       languageEdition && languageEdition !== 'arabic-uthmani' ? languageEdition : undefined;
 
+    const cache = pageRamCacheRef.current;
+    const rightKey = makePageCacheKey(spread.rightPage, tajweed, translationKey);
+    const hasLeft = spread.leftPage !== spread.rightPage;
+    const leftKey = hasLeft
+      ? makePageCacheKey(spread.leftPage, tajweed, translationKey)
+      : null;
+
+    const cachedRight = cache.get(rightKey) ?? null;
+    const cachedLeft = leftKey ? (cache.get(leftKey) ?? null) : null;
+    const fullyCached = Boolean(cachedRight) && (!hasLeft || Boolean(cachedLeft));
+
+    setPageError(null);
+
+    if (fullyCached) {
+      // Instant 0ms synchronous turn with zero spinner flicker
+      setRightPageData(cachedRight);
+      setLeftPageData(hasLeft ? cachedLeft : null);
+      setIsLoadingPages(false);
+    } else {
+      if (cachedRight) setRightPageData(cachedRight);
+      if (hasLeft && cachedLeft) setLeftPageData(cachedLeft);
+      setIsLoadingPages(true);
+    }
+
+    const prefetchSlidingWindow = (anchorPage: number) => {
+      const offsets = [1, 2, 3, -1, -2];
+      const targets = Array.from(
+        new Set(
+          offsets
+            .map((offset) => clampMushafPage(anchorPage + offset))
+            .filter(
+              (pageNo) =>
+                pageNo >= 1 &&
+                pageNo <= TOTAL_MUSHAF_PAGES &&
+                pageNo !== spread.rightPage &&
+                pageNo !== spread.leftPage,
+            ),
+        ),
+      );
+
+      if (targets.length === 0) return;
+
+      void Promise.allSettled(
+        targets.map(async (pageNo) => {
+          const targetKey = makePageCacheKey(pageNo, tajweed, translationKey);
+          if (cache.has(targetKey) || controller.signal.aborted) return;
+          const data = await fetchMushafPage(pageNo, {
+            tajweed,
+            translationEdition: translationKey,
+            signal: controller.signal,
+          });
+          if (!controller.signal.aborted) {
+            putPageInRamCache(cache, targetKey, data, anchorPage);
+          }
+        }),
+      );
+    };
+
     const loadSpread = async () => {
       try {
-        const rightPromise = fetchMushafPage(spread.rightPage, {
-          tajweed,
-          translationEdition: translationKey,
-          signal: controller.signal,
-        });
-        const leftPromise =
-          spread.leftPage !== spread.rightPage
-            ? fetchMushafPage(spread.leftPage, {
+        if (!fullyCached) {
+          const rightPromise = cachedRight
+            ? Promise.resolve(cachedRight)
+            : fetchMushafPage(spread.rightPage, {
                 tajweed,
                 translationEdition: translationKey,
                 signal: controller.signal,
-              })
+              });
+          const leftPromise = hasLeft
+            ? cachedLeft
+              ? Promise.resolve(cachedLeft)
+              : fetchMushafPage(spread.leftPage, {
+                  tajweed,
+                  translationEdition: translationKey,
+                  signal: controller.signal,
+                })
             : Promise.resolve(null);
 
-        const [rightRes, leftRes] = await Promise.all([rightPromise, leftPromise]);
-        if (controller.signal.aborted) return;
+          const [rightRes, leftRes] = await Promise.all([rightPromise, leftPromise]);
+          if (controller.signal.aborted) return;
 
-        setRightPageData(rightRes);
-        setLeftPageData(leftRes);
-        setIsLoadingPages(false);
+          putPageInRamCache(cache, rightKey, rightRes, currentPage);
+          if (leftRes && leftKey) {
+            putPageInRamCache(cache, leftKey, leftRes, currentPage);
+          }
 
-        // Pre-warm next spread softly in background
-        const nextRight = spread.rightPage + 2;
-        if (nextRight <= TOTAL_MUSHAF_PAGES) {
-          void fetchMushafPage(nextRight, { tajweed, translationEdition: translationKey }).catch(
-            () => undefined,
-          );
+          setRightPageData(rightRes);
+          setLeftPageData(leftRes);
+          setIsLoadingPages(false);
         }
+
+        prefetchSlidingWindow(currentPage);
       } catch {
         if (controller.signal.aborted) return;
         setIsLoadingPages(false);
@@ -189,7 +282,7 @@ export function useQuranMushafState(initialPage = 1) {
 
     void loadSpread();
     return () => controller.abort();
-  }, [spread.rightPage, spread.leftPage, tajweed, languageEdition]);
+  }, [currentPage, spread.rightPage, spread.leftPage, tajweed, languageEdition]);
 
   // Global search debounced runner
   const searchAbortRef = useRef<AbortController | null>(null);

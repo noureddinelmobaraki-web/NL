@@ -112,7 +112,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                   type="button"
                   onClick={() => onStepTafsirAyah(-1)}
                   disabled={ayahNumber <= 1 && surahNumber <= 1}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 bg-black/35 px-2.5 py-1.5 text-xs text-amber-100 transition hover:bg-white/15 disabled:opacity-35"
+                  className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                   <span>الآية السابقة</span>
@@ -120,7 +120,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onStepTafsirAyah(1)}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-white/15 bg-black/35 px-2.5 py-1.5 text-xs text-amber-100 transition hover:bg-white/15"
+                  className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
                 >
                   <span>الآية التالية</span>
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -128,7 +128,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTafsirBook(null)}
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/40 text-amber-100 transition hover:bg-white/20"
+                  className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-8 w-8"
                   aria-label="إغلاق التفسير"
                 >
                   <X className="h-4 w-4" />
@@ -181,7 +181,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
         <button
           type="button"
           onClick={onReturnToShelf}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:border-amber-300/45 hover:bg-white/15"
+          className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm shrink-0 whitespace-nowrap text-xs"
           title="العودة إلى رف المصحف والتفاسير"
         >
           <Library className="h-3.5 w-3.5 text-amber-300" />
@@ -199,10 +199,8 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
               layoutId={isActive ? undefined : book.layoutId}
               transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
               onClick={() => onSelectTafsirBook(isActive ? null : book.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                isActive
-                  ? 'border-amber-300 bg-amber-400 text-stone-950 shadow-[0_0_16px_rgba(236,208,132,0.45)]'
-                  : 'border-amber-200/20 bg-white/[0.06] text-amber-100 hover:border-amber-300/50 hover:bg-amber-400/15'
+              className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm shrink-0 whitespace-nowrap text-xs ${
+                isActive ? 'is-active' : ''
               }`}
             >
               <span

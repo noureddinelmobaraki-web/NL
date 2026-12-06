@@ -204,26 +204,22 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
 }
 
 export async function updateAdminUserProfile(input: AdminProfileUpdateInput): Promise<void> {
+  const shouldClearAvatar = Boolean(input.clear_avatar ?? input.avatar_url === '');
   const { error } = await supabase.rpc('admin_update_profile', {
     target: input.targetUserId,
     p_display_name: input.display_name ?? null,
     p_bio: input.bio ?? null,
-    p_avatar_url: input.avatar_url ?? null,
+    p_avatar_url: shouldClearAvatar ? null : (input.avatar_url ?? null),
     p_frame: input.frame ?? null,
     p_role: input.role ?? null,
     p_badge: input.badge ?? null,
     p_admin_note: input.admin_note ?? null,
+    p_avatar_archive_path: shouldClearAvatar ? null : (input.avatar_archive_path ?? null),
+    p_clear_avatar: shouldClearAvatar,
   });
 
   if (error) {
     throw new Error(error.message);
-  }
-
-  if (input.avatar_archive_path !== undefined) {
-    await supabase
-      .from('profiles')
-      .update({ avatar_archive_path: input.avatar_archive_path })
-      .eq('id', input.targetUserId);
   }
 
   invalidateProfile(input.targetUserId);

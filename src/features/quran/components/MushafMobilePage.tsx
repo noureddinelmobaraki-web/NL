@@ -102,7 +102,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
         <button
           type="button"
           onClick={onOpenSurahMatrix}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300/40 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100"
+          className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
         >
           <Grid2x2 className="h-3.5 w-3.5 text-amber-300" />
           <span>السور</span>
@@ -116,7 +116,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <button
             type="button"
             onClick={() => onPlayAyah(pageData.ayahs[0])}
-            className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-stone-950"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs"
           >
             <Volume2 className="h-3.5 w-3.5" />
             <span>تلاوة</span>
@@ -130,7 +130,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <button
             type="button"
             onClick={() => onPlayAyah(selectedAyah)}
-            className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-stone-950"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary text-xs"
           >
             <Play className="h-3 w-3" />
             <span>تلاوة ({toArabicIndicDigits(selectedAyah.ayahInSurah)})</span>
@@ -138,7 +138,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <button
             type="button"
             onClick={() => onOpenTafsirForAyah(selectedAyah)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs text-amber-100"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs text-xs"
           >
             <BookOpenText className="h-3 w-3 text-amber-300" />
             <span>التفسير</span>
@@ -146,24 +146,24 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <button
             type="button"
             onClick={() => onRepeatAyah(selectedAyah)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs text-amber-100"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs text-xs"
           >
-            <Repeat className="h-3 w-3" />
+            <Repeat className="h-3 w-3 text-amber-300" />
             <span>٣×</span>
           </button>
           <button
             type="button"
             onClick={() => onPinAyah(selectedAyah)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs text-amber-100"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs text-xs"
           >
-            <Pin className="h-3 w-3 text-emerald-300" />
+            <Pin className="h-3 w-3 text-amber-300" />
             <span>تثبيت</span>
           </button>
           <button
             type="button"
             onClick={() => onToggleBookmark(selectedAyah)}
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs ${
-              isSelectedBookmarked ? 'bg-emerald-500/30 text-emerald-200' : 'bg-white/10 text-amber-100'
+            className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs text-xs ${
+              isSelectedBookmarked ? 'is-active' : ''
             }`}
           >
             <Bookmark className="h-3 w-3" />
@@ -171,9 +171,9 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <button
             type="button"
             onClick={() => handleCopy(selectedAyah)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs text-amber-100"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs text-xs"
           >
-            {copiedKey === selectedKey ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+            {copiedKey === selectedKey ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3 text-amber-300" />}
           </button>
         </div>
       ) : null}
@@ -300,7 +300,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
             type="button"
             onClick={onPrevPage}
             disabled={pageNumber <= 1}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#0f4733]/30 bg-[#0f4733]/10 px-3.5 py-2 text-xs font-bold text-[#0f4733] disabled:opacity-35"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm text-xs"
           >
             <ChevronRight className="h-4 w-4" />
             <span>السابقة</span>
@@ -312,7 +312,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
             type="button"
             onClick={onNextPage}
             disabled={pageNumber >= TOTAL_MUSHAF_PAGES}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#0f4733]/30 bg-[#0f4733]/10 px-3.5 py-2 text-xs font-bold text-[#0f4733] disabled:opacity-35"
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm text-xs"
           >
             <span>التالية</span>
             <ChevronLeft className="h-4 w-4" />

@@ -43,12 +43,34 @@ export function useAdminUser(targetId: string | null) {
     call('admin_set_frame', { target: targetId, p_frame: frame, p_role: role, p_badge: badge });
   const setNote = (note: string) =>
     call('admin_set_note', { target: targetId, p_note: note });
-  const updateProfile = (p: { display_name?: string; bio?: string; avatar_url?: string; frame?: string; role?: string; badge?: string; admin_note?: string }) =>
-    call('admin_update_profile', {
+  const updateProfile = async (p: {
+    display_name?: string;
+    bio?: string;
+    avatar_url?: string;
+    avatar_archive_path?: string | null;
+    clear_avatar?: boolean;
+    frame?: string;
+    role?: string;
+    badge?: string;
+    admin_note?: string;
+  }) => {
+    const shouldClearAvatar = Boolean(p.clear_avatar ?? p.avatar_url === '');
+    await call('admin_update_profile', {
       target: targetId,
-      p_display_name: p.display_name ?? null, p_bio: p.bio ?? null, p_avatar_url: p.avatar_url ?? null,
-      p_frame: p.frame ?? null, p_role: p.role ?? null, p_badge: p.badge ?? null, p_admin_note: p.admin_note ?? null,
+      p_display_name: p.display_name ?? null,
+      p_bio: p.bio ?? null,
+      p_avatar_url: shouldClearAvatar ? null : (p.avatar_url ?? null),
+      p_frame: p.frame ?? null,
+      p_role: p.role ?? null,
+      p_badge: p.badge ?? null,
+      p_admin_note: p.admin_note ?? null,
+      p_avatar_archive_path: shouldClearAvatar ? null : (p.avatar_archive_path ?? null),
+      p_clear_avatar: shouldClearAvatar,
     });
+    if (targetId) {
+      invalidateProfile(targetId);
+    }
+  };
   const clearThemeSong = async () => {
     if (!targetId) return;
     const { error: rpcErr } = await supabase.rpc('admin_clear_user_theme_song', {
