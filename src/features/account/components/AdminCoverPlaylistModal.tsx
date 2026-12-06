@@ -271,12 +271,13 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10060] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[10600] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       dir="rtl"
       role="dialog"
       aria-modal="true"
       aria-label="إدارة أغلفة البروفايل"
-      onMouseDown={() => {
+      onMouseDown={(e) => {
+        e.stopPropagation();
         if (!isBusy) onClose();
       }}
     >
