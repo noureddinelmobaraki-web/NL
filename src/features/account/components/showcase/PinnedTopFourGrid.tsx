@@ -16,14 +16,16 @@ import {
   Tv,
 } from 'lucide-react';
 import type { ProfileDeepLinkCategory } from '../../../../context/profileDeepLinkBus';
-import type { PinnedFavoriteEntry } from '../../useProfileShowcase';
+import { buildShowcaseItemKey, type PinnedFavoriteEntry } from '../../useProfileShowcase';
 import type { ShowcaseCardModel } from '../../hooks/useShowcaseFiltering';
 import { PoetryManuscriptCard } from '../artifacts/PoetryManuscriptCard';
 
 interface Props {
   pinned: PinnedFavoriteEntry[];
+  hiddenItemKeys?: string[];
   isOwner: boolean;
   isAdminViewer: boolean;
+  isPublicView?: boolean;
   hasLibraryItems: boolean;
   editingPinned: boolean;
   onToggleEditPinned: () => void;
@@ -93,27 +95,59 @@ function FallbackIcon({ category }: { category: ProfileDeepLinkCategory }) {
 
 export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
   pinned,
+  hiddenItemKeys = [],
   isOwner,
   isAdminViewer,
+  isPublicView = false,
   hasLibraryItems,
   editingPinned,
   onToggleEditPinned,
   onInspect,
   onUnpin,
 }: Props) {
-  if (pinned.length === 0 && !isOwner) return null;
+  const hiddenSet = new Set(hiddenItemKeys);
+  const isOwnerEditMode = isOwner && !isPublicView;
+  const visiblePinned = isOwnerEditMode
+    ? pinned
+    : pinned.filter((pin) => {
+        const mediaType =
+          pin.metadata?.media_type === 'movie' || pin.metadata?.media_type === 'tv'
+            ? pin.metadata.media_type
+            : undefined;
+        return !hiddenSet.has(buildShowcaseItemKey(pin.category, pin.item_id, mediaType));
+      });
+
+  if (visiblePinned.length === 0 && !isOwnerEditMode) return null;
+
+  const sectionBackdropUrl =
+    visiblePinned.map((p) => resolveCover(p.cover_url)).find(Boolean) || null;
 
   return (
-    <section className="nl-glass-pane p-4 space-y-3">
+    <section className="nl-glass-pane relative overflow-hidden p-4">
+      {sectionBackdropUrl && (
+        <>
+          <img
+            src={sectionBackdropUrl}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-xl saturate-125"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75"
+          />
+        </>
+      )}
+      <div className="relative z-10 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
           <Pin className="w-3.5 h-3.5" />
           <span>Pinned Top 4</span>
           <span className="text-[11px] font-bold text-white/55 tabular-nums">
-            {pinned.length}/4
+            {visiblePinned.length}/4
           </span>
         </div>
-        {isOwner && hasLibraryItems && (
+        {isOwnerEditMode && hasLibraryItems && (
           <button
             type="button"
             onClick={onToggleEditPinned}
@@ -129,12 +163,18 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
         )}
       </div>
 
-      {pinned.length > 0 ? (
+      {visiblePinned.length > 0 ? (
         <div className="nl-pinned-grid">
-          {pinned.map((pin) => {
+          {visiblePinned.map((pin) => {
             const cover = resolveCover(pin.cover_url);
+            const mediaType =
+              pin.metadata?.media_type === 'movie' || pin.metadata?.media_type === 'tv'
+                ? pin.metadata.media_type
+                : undefined;
+            const visibilityKey = buildShowcaseItemKey(pin.category, pin.item_id, mediaType);
             const cardModel: ShowcaseCardModel = {
               key: `pin-${pin.category}-${pin.item_id}`,
+              visibilityKey,
               tabGroup: pin.category,
               category: pin.category,
               itemId: pin.item_id,
@@ -145,7 +185,7 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
               metadata: pin.metadata as ShowcaseCardModel['metadata'],
             };
 
-            const showUnpin = (isOwner && editingPinned) || (isAdminViewer && !isOwner);
+            const showUnpin = (isOwnerEditMode && editingPinned) || (isAdminViewer && !isOwner);
             const unpinBtn = showUnpin ? (
               <button
                 type="button"
@@ -309,6 +349,7 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
             : 'Save movies, art, books, albums, games, or live channels anywhere across NL to build your personal showcase.'}
         </p>
       )}
+      </div>
     </section>
   );
 });

@@ -27585,9 +27585,12 @@ async function handleStudioImagesFile(request, env, ctx) {
  * ============================================================================ */
 
 const STUDIO_AVATAR_UUID_RE = /^[0-9a-f-]{36}$/i;
-const STUDIO_AVATAR_SAFE_FILE_PATH_RE =
+const STUDIO_AVATAR_ONLY_FILE_PATH_RE =
   /^profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg)$/i;
+const STUDIO_AVATAR_SAFE_FILE_PATH_RE =
+  /^profiles\/[0-9a-f-]{36}\/(avatars|covers)\/[0-9]+\.(webp|png|jpg|jpeg|avif|gif)$/i;
 const STUDIO_AVATAR_MAX_BYTES = 3 * 1024 * 1024;
+const STUDIO_COVER_MAX_BYTES = 5 * 1024 * 1024;
 const STUDIO_AVATAR_HISTORY_MAX = 60;
 
 function isTrustedAvatarOrigin(originStr, workerOrigin, env) {
@@ -27630,7 +27633,7 @@ function avatarAuthedJsonResponse(request, env, data, status = 200) {
   });
 }
 
-function detectStrictAvatarImageMime(bytes) {
+function detectStrictAvatarImageMime(bytes, allowExtended = false) {
   if (!bytes || bytes.byteLength < 12) return null;
   // WebP: RIFF....WEBP
   if (
@@ -27662,6 +27665,38 @@ function detectStrictAvatarImageMime(bytes) {
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
+  if (allowExtended) {
+    // GIF: GIF87a / GIF89a
+    if (
+      bytes[0] === 0x47 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x38 &&
+      (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+      bytes[5] === 0x61
+    ) {
+      return "image/gif";
+    }
+    // AVIF: ISO BMFF ftyp box containing avif/avis
+    if (
+      bytes[4] === 0x66 &&
+      bytes[5] === 0x74 &&
+      bytes[6] === 0x79 &&
+      bytes[7] === 0x70
+    ) {
+      const boxLimit = Math.min(bytes.byteLength, 64);
+      for (let i = 8; i + 3 < boxLimit; i += 4) {
+        if (
+          bytes[i] === 0x61 &&
+          bytes[i + 1] === 0x76 &&
+          bytes[i + 2] === 0x69 &&
+          (bytes[i + 3] === 0x66 || bytes[i + 3] === 0x73)
+        ) {
+          return "image/avif";
+        }
+      }
+    }
+  }
   return null;
 }
 
@@ -27686,7 +27721,7 @@ function normalizeAvatarHistoryDoc(raw, safeUserId, workerOrigin) {
       !path ||
       path.includes("..") ||
       path.includes("\\") ||
-      !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(path) ||
+      !STUDIO_AVATAR_ONLY_FILE_PATH_RE.test(path) ||
       !path.toLowerCase().startsWith(expectedPrefix)
     ) {
       continue;
@@ -27706,7 +27741,7 @@ function normalizeAvatarHistoryDoc(raw, safeUserId, workerOrigin) {
   const rawCurrent = typeof raw?.currentPath === "string" ? raw.currentPath.trim() : "";
   const currentPath =
     rawCurrent &&
-    STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(rawCurrent) &&
+    STUDIO_AVATAR_ONLY_FILE_PATH_RE.test(rawCurrent) &&
     rawCurrent.toLowerCase().startsWith(expectedPrefix)
       ? rawCurrent
       : history.find((h) => h.status === "active")?.path || history[0]?.path || null;
@@ -27729,7 +27764,17 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
   }
   const safeUserId = rawTargetUserId.toLowerCase();
 
+  const rawKind = String(form.get("kind") || "avatar").trim().toLowerCase();
+  if (rawKind !== "avatar" && rawKind !== "cover") {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_kind" }, 400);
+  }
+  const isCoverKind = rawKind === "cover";
+
   const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  if (isCoverKind && !isAdminCaller) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
   const callerUserId = String(request.headers.get("X-NL-User-Id") || "").trim().toLowerCase();
   if (!isAdminCaller && (!callerUserId || callerUserId !== safeUserId)) {
     return avatarAuthedJsonResponse(request, env, { ok: false, error: "forbidden" }, 403);
@@ -27746,25 +27791,75 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
   if (bytes.byteLength < 32) {
     return avatarAuthedJsonResponse(request, env, { ok: false, error: "empty_file" }, 400);
   }
-  if (bytes.byteLength > STUDIO_AVATAR_MAX_BYTES) {
+  const maxBytes = isCoverKind ? STUDIO_COVER_MAX_BYTES : STUDIO_AVATAR_MAX_BYTES;
+  if (bytes.byteLength > maxBytes) {
     return avatarAuthedJsonResponse(request, env, { ok: false, error: "file_too_large" }, 413);
   }
 
-  const safeMime = detectStrictAvatarImageMime(bytes);
+  const safeMime = detectStrictAvatarImageMime(bytes, isCoverKind);
   if (!safeMime) {
     return avatarAuthedJsonResponse(request, env, { ok: false, error: "unsupported_image_format" }, 415);
   }
 
-  const ext = safeMime === "image/png" ? "png" : safeMime === "image/jpeg" ? "jpg" : "webp";
+  const ext =
+    safeMime === "image/png"
+      ? "png"
+      : safeMime === "image/jpeg"
+        ? "jpg"
+        : safeMime === "image/avif"
+          ? "avif"
+          : safeMime === "image/gif"
+            ? "gif"
+            : "webp";
   const now = Date.now();
+  const dataset = getHfUserVaultDataset(env);
+
+  if (isCoverKind) {
+    const coverPath = `profiles/${safeUserId}/covers/${now}.${ext}`;
+    const publicUrl = buildAvatarPublicUrl(workerOrigin, coverPath);
+    const coverCommitRes = await commitFilesToHfArchive(
+      [{ path: coverPath, bytes, isBinary: true }],
+      `NL Admin Profile Cover (${safeUserId.slice(0, 8)})`,
+      env,
+      dataset,
+    );
+    if (!coverCommitRes || coverCommitRes.ok === false) {
+      return avatarAuthedJsonResponse(
+        request,
+        env,
+        { ok: false, error: "hf_cover_commit_failed", status: coverCommitRes?.status || 502 },
+        502,
+      );
+    }
+
+    const warmPromise = warmUniversalVaultEdgeCache(workerOrigin, coverPath, bytes, safeMime);
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(warmPromise.catch(() => {}));
+    } else {
+      await warmPromise;
+    }
+
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      {
+        ok: true,
+        kind: "cover",
+        archivePath: coverPath,
+        publicUrl,
+        uploadedAt: now,
+        uploadedBy: "admin",
+      },
+      200,
+    );
+  }
+
   const archivePath = `profiles/${safeUserId}/avatars/${now}.${ext}`;
   const publicUrl = buildAvatarPublicUrl(workerOrigin, archivePath);
   const historyPath = getAvatarHistoryPath(safeUserId);
   const previousArchivePath = String(form.get("previousArchivePath") || "").trim();
   const displayName = String(form.get("displayName") || "").trim().slice(0, 80);
   const email = String(form.get("email") || "").trim().slice(0, 120);
-
-  const dataset = getHfUserVaultDataset(env);
   const existingHistoryRaw = await readFromHfArchive(
     historyPath,
     env,
@@ -27784,7 +27879,7 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
   const expectedPrefix = `profiles/${safeUserId}/avatars/`;
   if (
     previousArchivePath &&
-    STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(previousArchivePath) &&
+    STUDIO_AVATAR_ONLY_FILE_PATH_RE.test(previousArchivePath) &&
     previousArchivePath.toLowerCase().startsWith(expectedPrefix) &&
     !archivedPrior.some((entry) => entry.path.toLowerCase() === previousArchivePath.toLowerCase())
   ) {
@@ -27985,7 +28080,7 @@ async function handleStudioAvatarsFile(request, env, ctx) {
 
   const buf = await upstreamRes.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  const safeMime = detectStrictAvatarImageMime(bytes);
+  const safeMime = detectStrictAvatarImageMime(bytes, rawPath.toLowerCase().includes("/covers/"));
   if (bytes.byteLength < 32 || !safeMime) {
     return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
       status: 404,
@@ -28069,7 +28164,7 @@ async function handleStudioAdminAvatarsDelete(request, env) {
     !rawArchivePath ||
     rawArchivePath.includes("..") ||
     rawArchivePath.includes("\\") ||
-    !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(rawArchivePath) ||
+    !STUDIO_AVATAR_ONLY_FILE_PATH_RE.test(rawArchivePath) ||
     !rawArchivePath.toLowerCase().startsWith(expectedPrefix)
   ) {
     return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_archive_path" }, 400);
@@ -28187,7 +28282,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg))$/i;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/(avatars|covers)\/[0-9]+\.(webp|png|jpg|jpeg|avif|gif))$/i;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =

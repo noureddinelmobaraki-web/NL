@@ -10,7 +10,12 @@ import { isAdmin } from '../../config/admin';
 import { useMusicStore } from '../music/store/musicStore';
 import { invalidateProfile } from '../accounts/profileCache';
 import { useMovieItems } from './useMovieItems';
-import { uploadAvatarBlob, deleteOldAvatarIfOwned } from './utils/avatarStorage';
+import {
+  uploadAvatarBlob,
+  deleteOldAvatarIfOwned,
+  uploadProfileCoverFile,
+  clearProfileCover,
+} from './utils/avatarStorage';
 import { normalizeThemeSongMeta, type ThemeSongMeta } from './themeSongTypes';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 
@@ -22,6 +27,7 @@ export interface ProfileRow {
   display_name: string | null;
   avatar_url: string | null;
   avatar_archive_path?: string | null;
+  cover_url?: string | null;
   bio: string | null;
   frame: string | null;
   role: string | null;
@@ -45,6 +51,8 @@ export function useProfilePageState() {
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverUploading, setCoverUploading] = useState(false);
   const [frame, setFrame] = useState<string>('none');
   const [role, setRole] = useState<string | null>(null);
   const [badge, setBadge] = useState<string | null>(null);
@@ -78,6 +86,7 @@ export function useProfilePageState() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const coverFileRef = useRef<HTMLInputElement | null>(null);
 
   const [listeningReport, setListeningReport] = useState<any>(null);
 
@@ -161,7 +170,7 @@ export function useProfilePageState() {
     const { data, error } = await supabase
       .from('profiles')
       .select(
-        'display_name, avatar_url, avatar_archive_path, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+        'display_name, avatar_url, avatar_archive_path, cover_url, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
       )
       .eq('id', user.id)
       .single<ProfileRow>();
@@ -173,6 +182,7 @@ export function useProfilePageState() {
       setBio(data.bio ?? '');
       setAvatarUrl(data.avatar_url);
       setAvatarArchivePath(data.avatar_archive_path ?? null);
+      setCoverUrl(data.cover_url ?? null);
       setFrame(data.frame ?? 'none');
       setRole(data.role);
       setBadge(data.badge);
@@ -401,6 +411,40 @@ export function useProfilePageState() {
     }
   };
 
+  const handleCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (coverFileRef.current) coverFileRef.current.value = '';
+    if (!file || !user || !admin || !user.email) return;
+    setCoverUploading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { publicUrl } = await uploadProfileCoverFile(user.id, file, user.email);
+      setCoverUrl(publicUrl);
+      setNotice('تم تحديث غلاف البروفايل');
+    } catch (err) {
+      setError(String((err as Error).message));
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!user || !admin) return;
+    setCoverUploading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await clearProfileCover(user.id);
+      setCoverUrl(null);
+      setNotice('تمت إزالة غلاف البروفايل');
+    } catch (err) {
+      setError(String((err as Error).message));
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
   return {
     user,
     closeProfile,
@@ -412,6 +456,9 @@ export function useProfilePageState() {
     bio,
     setBio,
     avatarUrl,
+    coverUrl,
+    coverUploading,
+    coverFileRef,
     frame,
     role,
     badge,
@@ -454,5 +501,7 @@ export function useProfilePageState() {
     handleAvatarChange,
     handleCroppedBlob,
     applyDefaultAvatar,
+    handleCoverChange,
+    handleRemoveCover,
   };
 }

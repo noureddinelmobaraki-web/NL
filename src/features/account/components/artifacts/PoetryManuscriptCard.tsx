@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Feather, Pin, ScrollText, Star, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Feather, Pin, ScrollText, Star, Trash2 } from 'lucide-react';
 import type { ShowcaseCardModel } from '../../hooks/useShowcaseFiltering';
 
 interface Props {
@@ -9,9 +9,11 @@ interface Props {
   isOwner: boolean;
   canModerate: boolean;
   editingPinned?: boolean;
+  isHiddenFromPublic?: boolean;
   onInspect: (card: ShowcaseCardModel) => void;
   onToggleFeature?: (card: ShowcaseCardModel) => void;
   onTogglePin?: (card: ShowcaseCardModel) => void;
+  onToggleVisibility?: (card: ShowcaseCardModel) => void;
   onRemove?: (card: ShowcaseCardModel) => void;
 }
 
@@ -22,9 +24,11 @@ export const PoetryManuscriptCard = memo(function PoetryManuscriptCard({
   isOwner,
   canModerate,
   editingPinned = false,
+  isHiddenFromPublic = false,
   onInspect,
   onToggleFeature,
   onTogglePin,
+  onToggleVisibility,
   onRemove,
 }: Props) {
   const rawExcerpt = typeof card.metadata?.excerpt === 'string' ? card.metadata.excerpt : '';
@@ -83,7 +87,7 @@ export const PoetryManuscriptCard = memo(function PoetryManuscriptCard({
       dir="rtl"
       lang="ar"
       onClick={() => onInspect(card)}
-      className="nl-artifact-wrap group nl-art-manuscript flex flex-col justify-between gap-2 text-right"
+      className={`nl-artifact-wrap group nl-art-manuscript flex flex-col justify-between gap-2 text-right${isHiddenFromPublic ? ' opacity-55 transition-opacity' : ''}`}
     >
       <span className="nl-ms-corner nl-ms-corner--tr" aria-hidden="true">❖</span>
       <span className="nl-ms-corner nl-ms-corner--tl" aria-hidden="true">❖</span>
@@ -92,10 +96,18 @@ export const PoetryManuscriptCard = memo(function PoetryManuscriptCard({
 
       <div className="flex items-start justify-between gap-2 relative z-10">
         <div className="min-w-0 flex-1 space-y-1">
-          <span className="nl-ms-cartouche">
-            <Feather className="w-3 h-3 text-amber-300 shrink-0" />
-            <span className="truncate">{poetName}</span>
-          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="nl-ms-cartouche">
+              <Feather className="w-3 h-3 text-amber-300 shrink-0" />
+              <span className="truncate">{poetName}</span>
+            </span>
+            {isHiddenFromPublic && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/85 border border-rose-400/45 text-[9px] font-bold text-rose-100 whitespace-nowrap">
+                <EyeOff className="w-2.5 h-2.5 shrink-0" />
+                <span>مخفي عن العامة</span>
+              </span>
+            )}
+          </div>
           <h4 className="text-lg font-bold text-amber-50 leading-snug m-0 pt-0.5 line-clamp-2">
             {card.title}
           </h4>
@@ -104,12 +116,31 @@ export const PoetryManuscriptCard = memo(function PoetryManuscriptCard({
           <div
             dir="ltr"
             className={`flex items-center gap-1 shrink-0 transition-opacity ${
-              editingPinned || isPinned || card.isFeatured
+              editingPinned || isPinned || card.isFeatured || isHiddenFromPublic
                 ? 'opacity-100'
                 : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
+            {isOwner && onToggleVisibility && (
+              <button
+                type="button"
+                onClick={() => onToggleVisibility(card)}
+                title={isHiddenFromPublic ? 'إظهار للعامة' : 'إخفاء عن العامة'}
+                aria-label={isHiddenFromPublic ? `إظهار ${card.title} للعامة` : `إخفاء ${card.title} عن العامة`}
+                className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer ${
+                  isHiddenFromPublic
+                    ? 'bg-rose-600/90 text-white border-rose-300/70'
+                    : 'bg-black/75 text-white border-white/25 hover:bg-black/90'
+                }`}
+              >
+                {isHiddenFromPublic ? (
+                  <EyeOff className="w-2.5 h-2.5" />
+                ) : (
+                  <Eye className="w-2.5 h-2.5" />
+                )}
+              </button>
+            )}
             {isOwner && card.libraryCategory && onToggleFeature && (
               <button
                 type="button"

@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check } from 'lucide-react';
+import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check, Camera, Trash2 } from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
@@ -12,6 +12,7 @@ import { useProfileRating } from './useProfileRating';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
+import { uploadProfileCoverFile, clearProfileCover } from '../account/utils/avatarStorage';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import '../../styles/components/profile-page.css';
 
@@ -20,6 +21,7 @@ interface PubProfile {
   username_slug?: string | null;
   display_name: string | null;
   avatar_url: string | null;
+  cover_url?: string | null;
   bio: string | null;
   frame: string | null;
   role: string | null;
@@ -68,6 +70,9 @@ export function PublicProfilePanel({
   const [copiedShare, setCopiedShare] = useState(false);
   const [confirmClearAvatar, setConfirmClearAvatar] = useState(false);
   const [clearingAvatar, setClearingAvatar] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const coverFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
@@ -147,6 +152,38 @@ export function PublicProfilePanel({
       onChanged?.();
     } finally {
       setClearingAvatar(false);
+    }
+  };
+
+  const handleAdminCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (coverFileRef.current) coverFileRef.current.value = '';
+    if (!file || !admin || !user?.email) return;
+    setCoverUploading(true);
+    setCoverError(null);
+    try {
+      await uploadProfileCoverFile(id, file, user.email);
+      await fetchProfile(true);
+      onChanged?.();
+    } catch (err) {
+      setCoverError(String((err as Error).message));
+    } finally {
+      setCoverUploading(false);
+    }
+  };
+
+  const handleAdminRemoveCover = async () => {
+    if (!admin || coverUploading) return;
+    setCoverUploading(true);
+    setCoverError(null);
+    try {
+      await clearProfileCover(id);
+      await fetchProfile(true);
+      onChanged?.();
+    } catch (err) {
+      setCoverError(String((err as Error).message));
+    } finally {
+      setCoverUploading(false);
     }
   };
 
@@ -244,7 +281,60 @@ export function PublicProfilePanel({
           ) : (
             <>
               {/* Wide Cinematic Horizontal Hero */}
-              <div className="nl-glass-pane p-5 sm:p-6">
+              <div className="nl-glass-pane relative overflow-hidden p-5 sm:p-6">
+                {p.cover_url && (
+                  <>
+                    <img
+                      src={p.cover_url}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20"
+                    />
+                  </>
+                )}
+                {admin && (
+                  <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => coverFileRef.current?.click()}
+                      disabled={coverUploading}
+                      title="تغيير غلاف البروفايل"
+                      aria-label="تغيير غلاف البروفايل"
+                      className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                    >
+                      {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
+                    </button>
+                    {p.cover_url && (
+                      <button
+                        type="button"
+                        onClick={() => void handleAdminRemoveCover()}
+                        disabled={coverUploading}
+                        title="إزالة الغلاف"
+                        aria-label="إزالة الغلاف"
+                        className="h-8 w-8 rounded-full bg-black/55 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                    <input
+                      ref={coverFileRef}
+                      type="file"
+                      accept="image/webp,image/png,image/jpeg,image/avif,image/gif"
+                      hidden
+                      onChange={(e) => void handleAdminCoverChange(e)}
+                    />
+                  </div>
+                )}
+                <div className="relative z-10">
+                {coverError && (
+                  <p className="mb-3 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-400/35 rounded-xl px-3 py-1.5">
+                    {coverError}
+                  </p>
+                )}
                 <div className="nl-pub-hero-grid">
                   {/* Identity + Serif Bio Quote */}
                   <div className="nl-pub-identity-row flex items-center gap-5 min-w-0">
@@ -379,6 +469,7 @@ export function PublicProfilePanel({
                     )}
                   </div>
                 </div>
+                </div>
               </div>
 
               {/* Full-Width Universal Showcase */}
@@ -387,6 +478,7 @@ export function PublicProfilePanel({
                   userId={p.id}
                   isOwner={isOwner}
                   isAdminViewer={admin}
+                  isPublicView={true}
                   profileSlug={p.username_slug ?? p.id}
                   initialListSlug={initialListSlug}
                   onListSlugChange={onListSlugChange}

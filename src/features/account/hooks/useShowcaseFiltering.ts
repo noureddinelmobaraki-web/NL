@@ -5,6 +5,7 @@ import type { LibraryCategory } from '../useUserLibrary';
 
 export interface ShowcaseCardModel {
   key: string;
+  visibilityKey?: string;
   tabGroup: string;
   category: ProfileDeepLinkCategory;
   libraryCategory?: LibraryCategory;
@@ -29,9 +30,11 @@ interface FilterOptions {
   items: ShowcaseCardModel[];
   pinned: PinnedFavoriteEntry[];
   hiddenCategories: string[];
+  hiddenItemKeys?: string[];
   useCuratedOnly: boolean;
   isOwner: boolean;
   isAdminViewer: boolean;
+  isPublicView?: boolean;
   activeTab: string;
   mediaSub: 'favorite' | 'watchlist' | 'watched';
   diaryCount: number;
@@ -43,9 +46,11 @@ export function useShowcaseFiltering({
   items,
   pinned,
   hiddenCategories,
+  hiddenItemKeys = [],
   useCuratedOnly,
   isOwner,
-  isAdminViewer,
+  isAdminViewer: _isAdminViewer,
+  isPublicView = false,
   activeTab,
   mediaSub,
   diaryCount,
@@ -53,22 +58,30 @@ export function useShowcaseFiltering({
   reviewsCount,
 }: FilterOptions) {
   const hiddenSet = useMemo(() => new Set(hiddenCategories), [hiddenCategories]);
+  const hiddenItemKeySet = useMemo(() => new Set(hiddenItemKeys), [hiddenItemKeys]);
+  const isOwnerEditMode = isOwner && !isPublicView;
 
   const pinnedKeys = useMemo(
     () => new Set(pinned.map((p) => `${p.category}::${p.item_id}`)),
     [pinned],
   );
 
-  const filteredCards = useMemo(() => {
-    if (isOwner || isAdminViewer) return items;
+  const visiblePublicCards = useMemo(() => {
     return items.filter((card) => {
       if (hiddenSet.has(card.tabGroup)) return false;
+      const vKey = card.visibilityKey ?? card.key;
+      if (hiddenItemKeySet.has(vKey)) return false;
       if (useCuratedOnly) {
         return Boolean(card.isFeatured || pinnedKeys.has(`${card.category}::${card.itemId}`));
       }
       return true;
     });
-  }, [items, isOwner, isAdminViewer, hiddenSet, useCuratedOnly, pinnedKeys]);
+  }, [items, hiddenSet, hiddenItemKeySet, useCuratedOnly, pinnedKeys]);
+
+  const filteredCards = useMemo(() => {
+    if (isOwnerEditMode) return items;
+    return visiblePublicCards;
+  }, [items, isOwnerEditMode, visiblePublicCards]);
 
   const counts = useMemo(() => {
     const map: Record<string, number> = {
@@ -82,13 +95,33 @@ export function useShowcaseFiltering({
       reading: 0,
       audio: 0,
       arcade: 0,
-      reviews: !isOwner && !isAdminViewer && hiddenSet.has('reviews') ? 0 : reviewsCount,
+      reviews: !isOwnerEditMode && hiddenSet.has('reviews') ? 0 : reviewsCount,
     };
     for (const c of filteredCards) {
       map[c.tabGroup] = (map[c.tabGroup] || 0) + 1;
     }
     return map;
-  }, [filteredCards, diaryCount, visibleListsCount, reviewsCount, isOwner, isAdminViewer, hiddenSet]);
+  }, [filteredCards, diaryCount, visibleListsCount, reviewsCount, isOwnerEditMode, hiddenSet]);
+
+  const publicCounts = useMemo(() => {
+    const map: Record<string, number> = {
+      overview: visiblePublicCards.length,
+      diary: diaryCount,
+      lists: visibleListsCount,
+      cinema: 0,
+      animation: 0,
+      art: 0,
+      poetry: 0,
+      reading: 0,
+      audio: 0,
+      arcade: 0,
+      reviews: hiddenSet.has('reviews') ? 0 : reviewsCount,
+    };
+    for (const c of visiblePublicCards) {
+      map[c.tabGroup] = (map[c.tabGroup] || 0) + 1;
+    }
+    return map;
+  }, [visiblePublicCards, diaryCount, visibleListsCount, reviewsCount, hiddenSet]);
 
   const subFilterCounts = useMemo(() => {
     if (activeTab !== 'cinema' && activeTab !== 'animation') {
@@ -113,5 +146,15 @@ export function useShowcaseFiltering({
     return group;
   }, [filteredCards, activeTab, mediaSub]);
 
-  return { hiddenSet, pinnedKeys, filteredCards, counts, subFilterCounts, activeGroupCards };
+  return {
+    hiddenSet,
+    hiddenItemKeySet,
+    pinnedKeys,
+    visiblePublicCards,
+    filteredCards,
+    counts,
+    publicCounts,
+    subFilterCounts,
+    activeGroupCards,
+  };
 }

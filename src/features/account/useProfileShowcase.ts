@@ -25,14 +25,32 @@ export type ShowcaseMaxPerCategory = 4 | 5 | 8 | 10;
 export interface ShowcaseConfig {
   maxPerCategory: ShowcaseMaxPerCategory;
   hiddenCategories: string[];
+  hiddenItemKeys: string[];
   useCuratedOnly: boolean;
 }
 
 export const DEFAULT_SHOWCASE_CONFIG: ShowcaseConfig = {
   maxPerCategory: 5,
   hiddenCategories: [],
+  hiddenItemKeys: [],
   useCuratedOnly: false,
 };
+
+export function buildShowcaseItemKey(
+  category: ProfileDeepLinkCategory | string,
+  itemId: string,
+  mediaType?: 'movie' | 'tv',
+): string {
+  const cleanCat = String(category || '').trim();
+  const cleanId = String(itemId || '').trim();
+  if (cleanCat === 'movies' || cleanCat === 'series' || cleanCat === 'noir') {
+    const resolvedType = mediaType || (cleanCat === 'series' ? 'tv' : 'movie');
+    return `movie:${resolvedType}:${cleanId}`;
+  }
+  if (cleanCat === 'songs') return `song:${cleanId}`;
+  if (cleanCat === 'poetry') return `poem:${cleanId}`;
+  return `${cleanCat}:${cleanId}`;
+}
 
 export interface PinnedFavoriteEntry {
   category: ProfileDeepLinkCategory;
@@ -162,8 +180,19 @@ export function normalizeShowcaseConfig(raw: unknown): ShowcaseConfig {
       )
     : [];
 
+  const rawHiddenItems = r.hiddenItemKeys ?? r.hidden_item_keys;
+  const hiddenItemKeys = Array.isArray(rawHiddenItems)
+    ? Array.from(
+        new Set(
+          rawHiddenItems
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((x) => x.trim()),
+        ),
+      )
+    : [];
+
   const useCuratedOnly = Boolean(r.useCuratedOnly ?? r.use_curated_only ?? false);
-  return { maxPerCategory, hiddenCategories, useCuratedOnly };
+  return { maxPerCategory, hiddenCategories, hiddenItemKeys, useCuratedOnly };
 }
 
 function normalizeLibraryCounts(raw: unknown): Record<string, number> {
@@ -683,12 +712,55 @@ export function useProfileShowcase(userId: string | null | undefined) {
     [userId],
   );
 
+  const toggleItemPublicVisibility = useCallback(
+    async (itemKey: string) => {
+      if (!userId || !itemKey) return;
+      const baseConfig =
+        data?.showcase_config ??
+        showcaseCache.get(userId)?.data.showcase_config ??
+        DEFAULT_SHOWCASE_CONFIG;
+      const exists = baseConfig.hiddenItemKeys.includes(itemKey);
+      const nextHiddenKeys = exists
+        ? baseConfig.hiddenItemKeys.filter((k) => k !== itemKey)
+        : [...baseConfig.hiddenItemKeys, itemKey];
+      const nextConfig: ShowcaseConfig = {
+        ...baseConfig,
+        hiddenItemKeys: nextHiddenKeys,
+      };
+
+      setData((prev) => {
+        if (!prev) return prev;
+        const updated: ProfileShowcaseBundle = {
+          ...prev,
+          showcase_config: nextConfig,
+        };
+        showcaseCache.set(userId, { data: updated, fetchedAt: Date.now() });
+        return updated;
+      });
+      emitCacheChange(userId);
+
+      try {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ showcase_config: nextConfig })
+          .eq('id', userId);
+        if (error) {
+          invalidateProfileShowcase(userId);
+        }
+      } catch {
+        invalidateProfileShowcase(userId);
+      }
+    },
+    [userId, data?.showcase_config],
+  );
+
   return {
     data,
     loading,
     refresh,
     updatePinnedFavorites,
     toggleFeaturedShowcaseItem,
+    toggleItemPublicVisibility,
     removeShowcaseItem,
   };
 }

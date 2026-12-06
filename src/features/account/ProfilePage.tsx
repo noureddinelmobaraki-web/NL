@@ -76,6 +76,9 @@ export default function ProfilePage() {
     bio,
     setBio,
     avatarUrl,
+    coverUrl,
+    coverUploading,
+    coverFileRef,
     frame,
     role,
     badge,
@@ -116,6 +119,8 @@ export default function ProfilePage() {
     handleAvatarChange,
     handleCroppedBlob,
     applyDefaultAvatar,
+    handleCoverChange,
+    handleRemoveCover,
   } = useProfilePageState();
 
   const { isMobile } = useProfileViewport();
@@ -206,84 +211,133 @@ export default function ProfilePage() {
               {/* Sticky Editorial Rail */}
               <aside className="nl-owner-rail">
                 {/* Identity & Theme Song Card */}
-                <div className="nl-glass-pane p-5 flex flex-col items-center text-center gap-3">
-                  <div className="profile-avatar-wrap">
-                    <AvatarFrame frame={frame} size={104} withMist>
-                      {avatarUrl ? (
-                        <img src={avatarUrl} alt="" referrerPolicy="no-referrer" />
-                      ) : (
-                        <span className="profile-noavatar">
-                          {(displayName || 'NL').slice(0, 2).toUpperCase()}
-                        </span>
+                <div className="nl-glass-pane relative overflow-hidden p-5 flex flex-col items-center text-center gap-3">
+                  {coverUrl && (
+                    <>
+                      <img
+                        src={coverUrl}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/20"
+                      />
+                    </>
+                  )}
+                  {admin && (
+                    <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => coverFileRef.current?.click()}
+                        disabled={coverUploading}
+                        title="تغيير غلاف البروفايل"
+                        aria-label="تغيير غلاف البروفايل"
+                        className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                      >
+                        {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
+                      </button>
+                      {coverUrl && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveCover()}
+                          disabled={coverUploading}
+                          title="إزالة الغلاف"
+                          aria-label="إزالة الغلاف"
+                          className="h-8 w-8 rounded-full bg-black/55 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       )}
-                    </AvatarFrame>
-                    <button
-                      type="button"
-                      className="profile-cam"
-                      onClick={() => setAvatarPickerOpen(true)}
-                      disabled={uploading}
-                      aria-label="Change picture"
-                    >
-                      {uploading ? <Loader2 className="spin" size={16} /> : <Camera size={16} />}
-                    </button>
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept={AVATAR_TYPES.join(',')}
-                      className="profile-avatar__input"
-                      hidden
-                      onChange={handleAvatarChange}
-                    />
-                  </div>
-
-                  <div className="space-y-1 min-w-0 w-full">
-                    <h2 className="text-lg font-extrabold text-white m-0 truncate">
-                      {displayName || 'NL Member'}
-                    </h2>
-                    <RoleBadgeChips role={role} badge={badge} />
-                    <p className="profile-email text-xs text-zinc-300/80 m-0 truncate">
-                      {user.email}
-                    </p>
-                  </div>
-
-                  {(themeSong || themeSongMeta?.url) && (
-                    <div className="w-full pt-1">
-                      <ThemeSongBar
-                        songId={themeSong}
-                        themeSongMeta={themeSongMeta}
-                        start={themeSongStart}
-                        end={themeSongEnd}
-                        canRemove={true}
-                        onRemove={handleRemoveThemeSong}
+                      <input
+                        ref={coverFileRef}
+                        type="file"
+                        accept="image/webp,image/png,image/jpeg,image/avif,image/gif"
+                        hidden
+                        onChange={(e) => void handleCoverChange(e)}
                       />
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    className="profile-theme-edit !m-0"
-                    onClick={() => setSongPickerOpen(true)}
-                  >
-                    <Music2 size={14} />
-                    <span>
-                      {themeSong || themeSongMeta?.url
-                        ? 'Change profile song'
-                        : 'Choose a song for your profile'}
-                    </span>
-                  </button>
-
-                  {adminNote && (
-                    <div className="profile-admin-msg w-full text-left">
-                      <ShieldCheck size={15} className="shrink-0 mt-0.5" />
-                      <div>
-                        <strong>Message from Admin</strong>
-                        <p>{adminNote}</p>
-                        {adminNoteAt && (
-                          <time>{new Date(adminNoteAt).toLocaleDateString()}</time>
+                  <div className="relative z-10 flex flex-col items-center text-center gap-3 w-full">
+                    <div className="profile-avatar-wrap">
+                      <AvatarFrame frame={frame} size={104} withMist>
+                        {avatarUrl ? (
+                          <img src={avatarUrl} alt="" referrerPolicy="no-referrer" />
+                        ) : (
+                          <span className="profile-noavatar">
+                            {(displayName || 'NL').slice(0, 2).toUpperCase()}
+                          </span>
                         )}
-                      </div>
+                      </AvatarFrame>
+                      <button
+                        type="button"
+                        className="profile-cam"
+                        onClick={() => setAvatarPickerOpen(true)}
+                        disabled={uploading}
+                        aria-label="Change picture"
+                      >
+                        {uploading ? <Loader2 className="spin" size={16} /> : <Camera size={16} />}
+                      </button>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept={AVATAR_TYPES.join(',')}
+                        className="profile-avatar__input"
+                        hidden
+                        onChange={handleAvatarChange}
+                      />
                     </div>
-                  )}
+
+                    <div className="space-y-1 min-w-0 w-full">
+                      <h2 className="text-lg font-extrabold text-white m-0 truncate">
+                        {displayName || 'NL Member'}
+                      </h2>
+                      <RoleBadgeChips role={role} badge={badge} />
+                      <p className="profile-email text-xs text-zinc-300/80 m-0 truncate">
+                        {user.email}
+                      </p>
+                    </div>
+
+                    {(themeSong || themeSongMeta?.url) && (
+                      <div className="w-full pt-1">
+                        <ThemeSongBar
+                          songId={themeSong}
+                          themeSongMeta={themeSongMeta}
+                          start={themeSongStart}
+                          end={themeSongEnd}
+                          canRemove={true}
+                          onRemove={handleRemoveThemeSong}
+                        />
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      className="profile-theme-edit !m-0"
+                      onClick={() => setSongPickerOpen(true)}
+                    >
+                      <Music2 size={14} />
+                      <span>
+                        {themeSong || themeSongMeta?.url
+                          ? 'Change profile song'
+                          : 'Choose a song for your profile'}
+                      </span>
+                    </button>
+
+                    {adminNote && (
+                      <div className="profile-admin-msg w-full text-left">
+                        <ShieldCheck size={15} className="shrink-0 mt-0.5" />
+                        <div>
+                          <strong>Message from Admin</strong>
+                          <p>{adminNote}</p>
+                          {adminNoteAt && (
+                            <time>{new Date(adminNoteAt).toLocaleDateString()}</time>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* 3-Stat Soft-Glow Ribbon */}
@@ -472,6 +526,9 @@ export default function ProfilePage() {
             id={user.id}
             onClose={() => setPublicViewOpen(false)}
             onNavigateAway={closeProfile}
+            onChanged={() => {
+              void fetchProfile();
+            }}
           />
         </Suspense>
       )}

@@ -116,7 +116,12 @@ export function FeaturedPicker({ userId, onClose, onSaved }: Props) {
     setSaving(true);
     setError(null);
     try {
-      await saveShowcaseConfig(userId, config);
+      const mergedConfig: ShowcaseConfig = {
+        ...config,
+        hiddenItemKeys:
+          showcaseData?.showcase_config?.hiddenItemKeys ?? config.hiddenItemKeys ?? [],
+      };
+      await saveShowcaseConfig(userId, mergedConfig);
 
       if (rows) {
         for (const r of rows) {

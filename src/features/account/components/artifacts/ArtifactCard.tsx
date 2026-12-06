@@ -3,6 +3,8 @@ import {
   Bookmark,
   BookOpen,
   Disc,
+  Eye,
+  EyeOff,
   Feather,
   Film,
   Gamepad2,
@@ -25,9 +27,11 @@ interface Props {
   isOwner: boolean;
   canModerate: boolean;
   editingPinned: boolean;
+  isHiddenFromPublic?: boolean;
   onInspect: (card: ShowcaseCardModel) => void;
   onToggleFeature?: (card: ShowcaseCardModel) => void;
   onTogglePin?: (card: ShowcaseCardModel) => void;
+  onToggleVisibility?: (card: ShowcaseCardModel) => void;
   onRemove?: (card: ShowcaseCardModel) => void;
 }
 
@@ -82,22 +86,51 @@ export const ArtifactCard = memo(function ArtifactCard({
   isOwner,
   canModerate,
   editingPinned,
+  isHiddenFromPublic = false,
   onInspect,
   onToggleFeature,
   onTogglePin,
+  onToggleVisibility,
   onRemove,
 }: Props) {
   const cat = card.category;
+  const wrapClass = `nl-artifact-wrap group flex flex-col${isHiddenFromPublic ? ' opacity-55 transition-opacity' : ''}`;
+
+  const hiddenBadge = isHiddenFromPublic ? (
+    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/85 border border-rose-400/45 text-[9px] font-bold text-rose-100 whitespace-nowrap">
+      <EyeOff className="w-2.5 h-2.5 shrink-0" />
+      <span>مخفي عن العامة</span>
+    </span>
+  ) : null;
 
   const controls = canModerate ? (
     <div
       onClick={(e) => e.stopPropagation()}
       className={`absolute top-2 right-2 flex items-center gap-1 z-30 transition-opacity ${
-        editingPinned || isPinned || card.isFeatured
+        editingPinned || isPinned || card.isFeatured || isHiddenFromPublic
           ? 'opacity-100'
           : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
       }`}
     >
+      {isOwner && onToggleVisibility && (
+        <button
+          type="button"
+          onClick={() => onToggleVisibility(card)}
+          title={isHiddenFromPublic ? 'إظهار للعامة' : 'إخفاء عن العامة'}
+          aria-label={isHiddenFromPublic ? `إظهار ${card.title} للعامة` : `إخفاء ${card.title} عن العامة`}
+          className={`h-6 w-6 rounded-full border flex items-center justify-center cursor-pointer ${
+            isHiddenFromPublic
+              ? 'bg-rose-600/90 text-white border-rose-300/70'
+              : 'bg-black/75 text-white border-white/25 hover:bg-black/90'
+          }`}
+        >
+          {isHiddenFromPublic ? (
+            <EyeOff className="w-2.5 h-2.5" />
+          ) : (
+            <Eye className="w-2.5 h-2.5" />
+          )}
+        </button>
+      )}
       {isOwner && card.libraryCategory && onToggleFeature && (
         <button
           type="button"
@@ -158,8 +191,8 @@ export const ArtifactCard = memo(function ArtifactCard({
   /* 1. Museum Gallery Frame (Art & Paintings) */
   if (cat === 'art') {
     return (
-      <div className="nl-artifact-wrap group flex flex-col" onClick={() => onInspect(card)}>
-        <div className="nl-art-gallery-frame">
+      <div className={wrapClass} onClick={() => onInspect(card)}>
+        <div className="nl-art-gallery-frame relative">
           {controls}
           <div className="nl-art-gallery-mat">
             <div className="nl-art-gallery-canvas aspect-[4/3]">{mediaImg}</div>
@@ -168,6 +201,7 @@ export const ArtifactCard = memo(function ArtifactCard({
         <div className="nl-art-placard">
           <span className="nl-art-placard-title">{card.title}</span>
           <span className="nl-art-placard-sub">{card.subtitle || 'Fine Art'}</span>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -177,7 +211,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   if (cat === 'songs' || cat === 'albums' || cat === 'sharat') {
     const sticker = cat === 'sharat' ? 'SHARA' : cat === 'albums' ? 'LP · CD' : 'HI-FI';
     return (
-      <div className="nl-artifact-wrap group flex flex-col gap-2" onClick={() => onInspect(card)}>
+      <div className={`${wrapClass} gap-2`} onClick={() => onInspect(card)}>
         <div className="nl-jewel-stage">
           <div className="nl-jewel-disc" aria-hidden="true" />
           <div className="nl-art-jewel">
@@ -189,9 +223,10 @@ export const ArtifactCard = memo(function ArtifactCard({
             </div>
           </div>
         </div>
-        <div className="px-0.5 min-w-0">
+        <div className="px-0.5 min-w-0 space-y-0.5">
           <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
           <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -201,7 +236,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   if (cat === 'books' || cat === 'audiobooks') {
     const isAudio = cat === 'audiobooks';
     return (
-      <div className="nl-artifact-wrap group flex flex-col gap-2.5" onClick={() => onInspect(card)}>
+      <div className={`${wrapClass} gap-2.5`} onClick={() => onInspect(card)}>
         <div className="nl-art-book aspect-[2/3]">
           <div className="nl-book-cover">
             {mediaImg}
@@ -215,9 +250,10 @@ export const ArtifactCard = memo(function ArtifactCard({
           </div>
           {!isAudio && <span className="nl-book-ribbon" aria-hidden="true" />}
         </div>
-        <div className="px-0.5 min-w-0">
+        <div className="px-0.5 min-w-0 space-y-0.5">
           <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
           <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -227,7 +263,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   if (cat === 'anime' || cat === 'cartoon') {
     const isCartoon = cat === 'cartoon';
     return (
-      <div className="nl-artifact-wrap group flex flex-col gap-1.5" onClick={() => onInspect(card)}>
+      <div className={`${wrapClass} gap-1.5`} onClick={() => onInspect(card)}>
         <div className={`nl-art-anime ${isCartoon ? 'nl-art-anime--cartoon' : ''} aspect-[2/3]`}>
           <div className="nl-anime-header">
             <span>{isCartoon ? 'CARTOON' : 'BLU-RAY'}</span>
@@ -238,9 +274,10 @@ export const ArtifactCard = memo(function ArtifactCard({
             {controls}
           </div>
         </div>
-        <div className="px-0.5 min-w-0">
+        <div className="px-0.5 min-w-0 space-y-0.5">
           <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
           <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -249,7 +286,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   /* 5. Retro Arcade / Console Game Case */
   if (cat === 'games') {
     return (
-      <div className="nl-artifact-wrap group flex flex-col gap-1.5" onClick={() => onInspect(card)}>
+      <div className={`${wrapClass} gap-1.5`} onClick={() => onInspect(card)}>
         <div className="nl-art-game aspect-square">
           <div className="nl-game-banner">
             <span>{card.badgeLabel || 'ARCADE'}</span>
@@ -261,9 +298,10 @@ export const ArtifactCard = memo(function ArtifactCard({
             {controls}
           </div>
         </div>
-        <div className="px-0.5 min-w-0">
+        <div className="px-0.5 min-w-0 space-y-0.5">
           <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
           <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -272,7 +310,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   /* 6. Retro Broadcast CRT Monitor (Live TV & Commercials) */
   if (cat === 'tv' || cat === 'commercials') {
     return (
-      <div className="nl-artifact-wrap group flex flex-col gap-1.5" onClick={() => onInspect(card)}>
+      <div className={`${wrapClass} gap-1.5`} onClick={() => onInspect(card)}>
         <div className="nl-art-crt aspect-square flex flex-col">
           <div className="nl-crt-screen flex-1 min-h-0">
             {mediaImg}
@@ -285,9 +323,10 @@ export const ArtifactCard = memo(function ArtifactCard({
             <span className="nl-crt-grille" aria-hidden="true" />
           </div>
         </div>
-        <div className="px-0.5 min-w-0">
+        <div className="px-0.5 min-w-0 space-y-0.5">
           <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
           <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+          {hiddenBadge}
         </div>
       </div>
     );
@@ -295,7 +334,7 @@ export const ArtifactCard = memo(function ArtifactCard({
 
   /* 7. Cinema One-Sheet Theatrical Poster (Movies, Series, Classic Noir, Magazines) */
   return (
-    <div className="nl-artifact-wrap group flex flex-col gap-1.5" onClick={() => onInspect(card)}>
+    <div className={`${wrapClass} gap-1.5`} onClick={() => onInspect(card)}>
       <div className={`nl-art-cinema ${cat === 'noir' ? 'nl-art-cinema--noir' : ''} aspect-[2/3]`}>
         {mediaImg}
         <span className="absolute bottom-2 left-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/75 border border-white/18 text-[9px] font-extrabold uppercase tracking-wider text-amber-200">
@@ -304,9 +343,10 @@ export const ArtifactCard = memo(function ArtifactCard({
         </span>
         {controls}
       </div>
-      <div className="px-0.5 min-w-0">
+      <div className="px-0.5 min-w-0 space-y-0.5">
         <p className="text-xs font-bold text-white/95 truncate m-0">{card.title}</p>
         <p className="text-[10.5px] text-zinc-300/80 truncate m-0">{card.subtitle || ''}</p>
+        {hiddenBadge}
       </div>
     </div>
   );

@@ -2,11 +2,22 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Profile Avatars storage client backed 100% by Hugging Face Archive Dataset
+ * Profile Avatars & Covers storage client backed 100% by Hugging Face Archive Dataset
  * via Cloudflare Worker Edge Cache (zero Supabase Storage usage).
  */
 
+import { supabase } from '../../../config/supabase';
+import { invalidateProfile } from '../../accounts/profileCache';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+
+export const COVER_TYPES = [
+  'image/webp',
+  'image/png',
+  'image/jpeg',
+  'image/avif',
+  'image/gif',
+] as const;
+export const COVER_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface AvatarHistoryEntry {
   path: string;
@@ -86,6 +97,80 @@ export async function uploadAvatarBlob(
     uploadedAt: data.uploadedAt,
     uploadedBy: data.uploadedBy,
   };
+}
+
+/**
+ * Admin-only: uploads a sharp full-bleed profile cover to Hugging Face
+ * (`profiles/{targetUserId}/covers/{ts}.{ext}`) and saves metadata via `admin_set_profile_cover`.
+ */
+export async function uploadProfileCoverFile(
+  targetUserId: string,
+  file: File,
+  adminEmail: string,
+): Promise<{ publicUrl: string; archivePath: string }> {
+  if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
+    throw new Error('صيغة الصورة غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF).');
+  }
+  if (file.size > COVER_MAX_BYTES) {
+    throw new Error('الحد الأقصى لحجم الغلاف 5 ميجابايت.');
+  }
+
+  const form = new FormData();
+  form.append('file', file, file.name || 'cover');
+  form.append('targetUserId', targetUserId);
+  form.append('kind', 'cover');
+
+  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
+    method: 'POST',
+    headers: {
+      'X-NL-Admin-Email': adminEmail,
+    },
+    body: form,
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+    publicUrl?: string;
+    archivePath?: string;
+  } | null;
+
+  if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
+    throw new Error(data?.error || `Cover upload failed (${res.status})`);
+  }
+
+  const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
+    target: targetUserId,
+    p_cover_url: data.publicUrl,
+    p_cover_archive_path: data.archivePath,
+    p_clear_cover: false,
+  });
+  if (rpcError) {
+    throw new Error(rpcError.message || 'Failed to save profile cover metadata');
+  }
+
+  invalidateProfile(targetUserId);
+
+  return {
+    publicUrl: data.publicUrl,
+    archivePath: data.archivePath,
+  };
+}
+
+/**
+ * Admin-only: clears a user's profile cover metadata in Supabase.
+ */
+export async function clearProfileCover(targetUserId: string): Promise<void> {
+  const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
+    target: targetUserId,
+    p_cover_url: null,
+    p_cover_archive_path: null,
+    p_clear_cover: true,
+  });
+  if (rpcError) {
+    throw new Error(rpcError.message || 'Failed to clear profile cover');
+  }
+  invalidateProfile(targetUserId);
 }
 
 /**
