@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  CheckCircle2,
   Clock,
   Film,
   Image as ImageIcon,
@@ -18,16 +19,18 @@ import {
   PinOff,
   Play,
   Plus,
+  RotateCcw,
   Shuffle,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import {
-  COVER_MAX_BYTES,
-  COVER_TYPES,
+  deleteAdminCoverFilesBatch,
+  extractCoverArchivePath,
   saveProfileCoverPlaylist,
-  uploadProfileCoverAssetOnly,
+  uploadProfileCoversBatch,
+  type BatchUploadProgress,
 } from '../utils/avatarStorage';
 import {
   clampCoverIntervalSec,
@@ -75,6 +78,13 @@ function toSeconds(value: number, unit: TimerUnit): number {
   return clampCoverIntervalSec(value * mult, 15);
 }
 
+function formatSavedBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = ({
   open,
   targetUserId,
@@ -91,13 +101,22 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
   const [timerValue, setTimerValue] = useState<number>(() => decomposeTimer(draft.defaultIntervalSec).value);
   const [timerUnit, setTimerUnit] = useState<TimerUnit>(() => decomposeTimer(draft.defaultIntervalSec).unit);
 
-  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<BatchUploadProgress | null>(null);
+  const [savedBytes, setSavedBytes] = useState<number>(0);
+  const [failedUploads, setFailedUploads] = useState<{ file: File; reason: string }[]>([]);
+  const [pendingDeletePaths, setPendingDeletePaths] = useState<string[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const multiInputRef = useRef<HTMLInputElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (!open) return;
     const base = normalizeCoverPlaylist(initialPlaylist) ?? createEmptyCoverPlaylist(initialCoverUrl);
     setDraft(base);
@@ -105,12 +124,24 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
     setTimerValue(decomposed.value);
     setTimerUnit(decomposed.unit);
     setError(null);
-    setUploadProgress(null);
+    setStatusMessage(null);
+    setBatchProgress(null);
+    setSavedBytes(0);
+    setFailedUploads([]);
+    setPendingDeletePaths([]);
   }, [open, initialPlaylist, initialCoverUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!open) return null;
 
-  const isBusy = Boolean(uploadProgress) || saving;
+  const isBusy = Boolean(batchProgress) || saving;
 
   const handleTimerChange = (nextVal: number, nextUnit: TimerUnit) => {
     const cleanVal = Number.isFinite(nextVal) ? Math.max(1, nextVal) : 1;
@@ -127,56 +158,76 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
     setDraft((prev) => ({ ...prev, defaultIntervalSec: sec }));
   };
 
+  const runBatchUpload = async (files: File[]) => {
+    if (files.length === 0 || !adminEmail) return;
+    setError(null);
+    setStatusMessage(null);
+    setFailedUploads([]);
+    setBatchProgress({
+      phase: 'compressing',
+      batchIndex: 0,
+      totalBatches: 1,
+      uploadedCount: 0,
+      totalCount: files.length,
+      savedBytes: 0,
+    });
+
+    try {
+      const result = await uploadProfileCoversBatch(targetUserId, files, adminEmail, (prog) => {
+        setBatchProgress(prog);
+      });
+
+      if (result.totalSavedBytes > 0) {
+        setSavedBytes((prev) => prev + result.totalSavedBytes);
+      }
+
+      if (result.uploadedItems.length > 0) {
+        const now = Date.now();
+        const uploaded: ProfileCoverPlaylistItem[] = result.uploadedItems.map((item, idx) => ({
+          id: `cov_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+          url: item.publicUrl,
+          archivePath: item.archivePath,
+          mediaType: item.mediaType,
+          durationSec: null,
+          label: item.originalName.replace(/\.[^.]+$/, '').slice(0, 40) || null,
+          addedAt: now,
+        }));
+
+        setDraft((prev) => {
+          const merged = [...prev.items, ...uploaded];
+          return {
+            ...prev,
+            enabled: merged.length > 1 ? true : prev.enabled,
+            epochMs: Date.now(),
+            items: merged,
+          };
+        });
+      }
+
+      if (result.failedFiles.length > 0) {
+        setFailedUploads(result.failedFiles);
+        const firstReason = result.failedFiles[0]?.reason || 'خطأ غير متوقع';
+        setError(
+          `تعذر رفع ${result.failedFiles.length} ملف(ات): ${firstReason}`,
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر رفع دفعة الأغلفة.');
+    } finally {
+      setBatchProgress(null);
+    }
+  };
+
   const handleMultiUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = '';
-    if (files.length === 0 || !adminEmail) return;
+    await runBatchUpload(files);
+  };
 
-    for (const file of files) {
-      if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
-        setError(`صيغة غير مدعومة (${file.name}). يُسمح بالصور وGIF والفيديوهات فقط.`);
-        return;
-      }
-      if (file.size > COVER_MAX_BYTES) {
-        setError(`حجم الملف "${file.name}" يتجاوز الحد الأقصى 20 ميجابايت.`);
-        return;
-      }
-    }
-
-    setError(null);
-    const uploaded: ProfileCoverPlaylistItem[] = [];
-    for (let i = 0; i < files.length; i++) {
-      setUploadProgress({ current: i + 1, total: files.length });
-      try {
-        const res = await uploadProfileCoverAssetOnly(targetUserId, files[i], adminEmail);
-        const now = Date.now();
-        uploaded.push({
-          id: `cov_${now}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-          url: res.publicUrl,
-          archivePath: res.archivePath,
-          mediaType: res.mediaType,
-          durationSec: null,
-          label: files[i].name.replace(/\.[^.]+$/, '').slice(0, 40) || null,
-          addedAt: now,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : `تعذر رفع الملف رقم ${i + 1}`);
-        break;
-      }
-    }
-    setUploadProgress(null);
-
-    if (uploaded.length > 0) {
-      setDraft((prev) => {
-        const merged = [...prev.items, ...uploaded];
-        return {
-          ...prev,
-          enabled: merged.length > 1 ? true : prev.enabled,
-          epochMs: Date.now(),
-          items: merged,
-        };
-      });
-    }
+  const handleRetryFailed = async () => {
+    if (isBusy || failedUploads.length === 0) return;
+    const retryFiles = failedUploads.map((f) => f.file);
+    await runBatchUpload(retryFiles);
   };
 
   const handleShuffleOrder = () => {
@@ -216,6 +267,14 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
   };
 
   const handleRemoveItem = (itemId: string) => {
+    const removedItem = draft.items.find((i) => i.id === itemId);
+    const removedPath = extractCoverArchivePath(removedItem);
+    if (removedPath) {
+      setPendingDeletePaths((prev) =>
+        prev.includes(removedPath) ? prev : [...prev, removedPath],
+      );
+    }
+
     setDraft((prev) => {
       const nextItems = prev.items.filter((i) => i.id !== itemId);
       const nextPinned = prev.pinnedItemId === itemId ? null : prev.pinnedItemId;
@@ -235,10 +294,36 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
     if (isBusy) return;
     setSaving(true);
     setError(null);
+    setStatusMessage(null);
     try {
+      const allPaths = Array.from(
+        new Set(
+          [
+            ...draft.items.map((item) => extractCoverArchivePath(item)),
+            extractCoverArchivePath(initialCoverUrl),
+            ...pendingDeletePaths,
+          ].filter((p): p is string => Boolean(p)),
+        ),
+      );
+
       const { activeCoverUrl } = await saveProfileCoverPlaylist(targetUserId, null);
+
+      let deletedCount = 0;
+      if (allPaths.length > 0 && adminEmail) {
+        const delRes = await deleteAdminCoverFilesBatch(targetUserId, allPaths, adminEmail);
+        deletedCount = delRes.deletedCount;
+      }
+
+      setPendingDeletePaths([]);
+      setDraft(createEmptyCoverPlaylist(null));
       onSaved(null, activeCoverUrl);
-      onClose();
+
+      if (deletedCount > 0) {
+        setStatusMessage('تم الحذف نهائياً من Hugging Face وتفريغ المساحة');
+        closeTimerRef.current = window.setTimeout(() => onClose(), 900);
+      } else {
+        onClose();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حذف مجموعة الأغلفة.');
     } finally {
@@ -250,6 +335,7 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
     if (isBusy) return;
     setSaving(true);
     setError(null);
+    setStatusMessage(null);
     try {
       const payload: ProfileCoverPlaylist | null =
         draft.items.length === 0
@@ -260,8 +346,29 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
               defaultIntervalSec: clampCoverIntervalSec(draft.defaultIntervalSec, 15),
             };
       const { activeCoverUrl } = await saveProfileCoverPlaylist(targetUserId, payload);
+
+      const stillActivePaths = new Set(
+        (payload?.items ?? [])
+          .map((item) => extractCoverArchivePath(item))
+          .filter((p): p is string => Boolean(p)),
+      );
+      const pathsToDelete = pendingDeletePaths.filter((p) => !stillActivePaths.has(p));
+
+      let deletedCount = 0;
+      if (pathsToDelete.length > 0 && adminEmail) {
+        const delRes = await deleteAdminCoverFilesBatch(targetUserId, pathsToDelete, adminEmail);
+        deletedCount = delRes.deletedCount;
+      }
+
+      setPendingDeletePaths([]);
       onSaved(payload, activeCoverUrl);
-      onClose();
+
+      if (deletedCount > 0) {
+        setStatusMessage('تم الحذف نهائياً من Hugging Face وتفريغ المساحة');
+        closeTimerRef.current = window.setTimeout(() => onClose(), 900);
+      } else {
+        onClose();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حفظ مجموعة الأغلفة.');
     } finally {
@@ -317,10 +424,27 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
         </header>
 
         <div className="p-5 space-y-4">
-          {error && (
-            <p className="m-0 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
-              {error}
+          {statusMessage && (
+            <p className="m-0 flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200">
+              <CheckCircle2 size={14} className="shrink-0" />
+              <span>{statusMessage}</span>
             </p>
+          )}
+          {error && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200">
+              <span>{error}</span>
+              {failedUploads.length > 0 && (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleRetryFailed()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300/45 bg-rose-500/25 hover:bg-rose-500/40 px-2.5 py-1 text-[11px] font-bold text-white transition cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw size={12} />
+                  <span>إعادة محاولة الملفات الفاشلة ({failedUploads.length})</span>
+                </button>
+              )}
+            </div>
           )}
 
           {/* Top Control Strip */}
@@ -438,18 +562,20 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
           </div>
 
           {/* Multi-File Upload Action */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="space-y-2">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => multiInputRef.current?.click()}
               className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-dashed border-[#85ced1]/50 bg-[#85ced1]/10 hover:bg-[#85ced1]/18 px-4 py-2.5 text-xs font-extrabold text-[#dcf8f9] transition cursor-pointer disabled:opacity-50"
             >
-              {uploadProgress ? (
+              {batchProgress ? (
                 <>
                   <Loader2 size={15} className="animate-spin" />
                   <span>
-                    جاري رفع {uploadProgress.current} من {uploadProgress.total}...
+                    {batchProgress.phase === 'compressing'
+                      ? `جاري ضغط وتجهيز ${batchProgress.totalCount} ملف...`
+                      : `جاري ضغط ورفع الدفعة ${batchProgress.batchIndex} من ${batchProgress.totalBatches} (تم رفع ${batchProgress.uploadedCount} من ${batchProgress.totalCount} ملف)...`}
                   </span>
                 </>
               ) : (
@@ -459,6 +585,14 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
                 </>
               )}
             </button>
+            {savedBytes > 0 && (
+              <div className="flex items-center justify-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#85ced1]/40 bg-[#85ced1]/15 px-3 py-0.5 text-[11px] font-bold text-[#d7f7f8] tabular-nums">
+                  <Sparkles size={11} className="text-[#85ced1]" />
+                  <span>تم توفير {formatSavedBytes(savedBytes)} عبر ضغط WebP</span>
+                </span>
+              </div>
+            )}
             <input
               ref={multiInputRef}
               type="file"

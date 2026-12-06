@@ -9,6 +9,7 @@
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { compressCoverImageToWebp } from './coverImageCompress';
 import {
   inferCoverMediaType,
   type CoverMediaType,
@@ -26,6 +27,9 @@ export const COVER_TYPES = [
   'video/quicktime',
 ] as const;
 export const COVER_MAX_BYTES = 20 * 1024 * 1024;
+const COVER_BATCH_MAX_FILES = 6;
+const COVER_BATCH_MAX_BYTES = 10 * 1024 * 1024;
+const COVER_RETRY_DELAYS_MS = [1500, 3500, 7000] as const;
 
 export interface AvatarHistoryEntry {
   path: string;
@@ -47,6 +51,82 @@ export interface UploadAvatarOptions {
   previousArchivePath?: string | null;
   displayName?: string | null;
   email?: string | null;
+}
+
+export interface BatchUploadedCoverItem {
+  publicUrl: string;
+  archivePath: string;
+  mediaType: CoverMediaType;
+  sizeBytes: number;
+  originalName: string;
+}
+
+export interface BatchUploadProgress {
+  phase: 'compressing' | 'uploading';
+  batchIndex: number;
+  totalBatches: number;
+  uploadedCount: number;
+  totalCount: number;
+  savedBytes: number;
+}
+
+export interface BatchUploadCoversResult {
+  uploadedItems: BatchUploadedCoverItem[];
+  failedFiles: { file: File; reason: string }[];
+  totalSavedBytes: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+export function extractCoverArchivePath(
+  itemOrUrl:
+    | { archivePath?: string | null; url?: string | null }
+    | string
+    | null
+    | undefined,
+): string | null {
+  if (!itemOrUrl) return null;
+  if (typeof itemOrUrl !== 'string') {
+    const rawArchive = typeof itemOrUrl.archivePath === 'string' ? itemOrUrl.archivePath.trim() : '';
+    if (
+      rawArchive &&
+      !rawArchive.includes('..') &&
+      !rawArchive.includes('\\') &&
+      rawArchive.startsWith('profiles/') &&
+      rawArchive.includes('/covers/')
+    ) {
+      return rawArchive;
+    }
+    return extractCoverArchivePath(itemOrUrl.url);
+  }
+
+  const trimmed = itemOrUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed, 'https://nl.local');
+    const pathParam = parsed.searchParams.get('path');
+    if (pathParam) {
+      const decoded = decodeURIComponent(pathParam).trim();
+      if (
+        decoded &&
+        !decoded.includes('..') &&
+        !decoded.includes('\\') &&
+        decoded.startsWith('profiles/') &&
+        decoded.includes('/covers/')
+      ) {
+        return decoded;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 /**
@@ -230,6 +310,306 @@ export async function uploadProfileCoverAssetOnly(
     publicUrl: data.publicUrl,
     archivePath: data.archivePath,
     mediaType,
+  };
+}
+
+/**
+ * Admin-only: compresses static cover images to WebP, packs files into <=6-file / <=10 MB chunks,
+ * commits each chunk in one HF Git commit with exponential-backoff retry (and 404 fallback),
+ * and preserves partial successes cleanly.
+ */
+export async function uploadProfileCoversBatch(
+  targetUserId: string,
+  files: File[],
+  adminEmail: string,
+  onProgress?: (progress: BatchUploadProgress) => void,
+): Promise<BatchUploadCoversResult> {
+  const uploadedItems: BatchUploadedCoverItem[] = [];
+  const failedFiles: { file: File; reason: string }[] = [];
+  let totalSavedBytes = 0;
+
+  if (files.length === 0) {
+    return { uploadedItems, failedFiles, totalSavedBytes };
+  }
+
+  const prepared: { original: File; uploadFile: File }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
+      failedFiles.push({
+        file,
+        reason: `صيغة غير مدعومة (${file.name}).`,
+      });
+      continue;
+    }
+    if (file.size > COVER_MAX_BYTES) {
+      failedFiles.push({
+        file,
+        reason: `حجم الملف "${file.name}" يتجاوز 20 ميجابايت.`,
+      });
+      continue;
+    }
+
+    onProgress?.({
+      phase: 'compressing',
+      batchIndex: 0,
+      totalBatches: 1,
+      uploadedCount: 0,
+      totalCount: files.length,
+      savedBytes: totalSavedBytes,
+    });
+
+    const compressed = await compressCoverImageToWebp(file);
+    totalSavedBytes += compressed.savedBytes;
+    prepared.push({ original: file, uploadFile: compressed.file });
+  }
+
+  if (prepared.length === 0) {
+    return { uploadedItems, failedFiles, totalSavedBytes };
+  }
+
+  // Pack into smart chunks: <= 6 files & <= 10 MB per chunk (single >10 MB video gets 1-file chunk)
+  const chunks: { original: File; uploadFile: File }[][] = [];
+  let currentChunk: { original: File; uploadFile: File }[] = [];
+  let currentBytes = 0;
+
+  for (const entry of prepared) {
+    const fileBytes = entry.uploadFile.size;
+    const wouldExceedCount = currentChunk.length >= COVER_BATCH_MAX_FILES;
+    const wouldExceedBytes =
+      currentChunk.length > 0 && currentBytes + fileBytes > COVER_BATCH_MAX_BYTES;
+
+    if (wouldExceedCount || wouldExceedBytes) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentBytes = 0;
+    }
+    currentChunk.push(entry);
+    currentBytes += fileBytes;
+  }
+  if (currentChunk.length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  let fallbackSingleMode = false;
+
+  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
+    const chunk = chunks[chunkIdx];
+    onProgress?.({
+      phase: 'uploading',
+      batchIndex: chunkIdx + 1,
+      totalBatches: chunks.length,
+      uploadedCount: uploadedItems.length,
+      totalCount: prepared.length,
+      savedBytes: totalSavedBytes,
+    });
+
+    if (!fallbackSingleMode) {
+      let chunkDone = false;
+      let lastError = 'تعذر رفع الدفعة';
+
+      for (let attempt = 0; attempt <= COVER_RETRY_DELAYS_MS.length; attempt++) {
+        if (attempt > 0) {
+          await sleep(COVER_RETRY_DELAYS_MS[attempt - 1]);
+        }
+
+        const form = new FormData();
+        form.append('targetUserId', targetUserId);
+        for (const entry of chunk) {
+          form.append('file', entry.uploadFile, entry.uploadFile.name || 'cover');
+        }
+
+        try {
+          const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload-batch`, {
+            method: 'POST',
+            headers: {
+              'X-NL-Admin-Email': adminEmail,
+            },
+            body: form,
+          });
+
+          if (res.status === 404) {
+            fallbackSingleMode = true;
+            break;
+          }
+
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            error?: string;
+            items?: {
+              archivePath: string;
+              publicUrl: string;
+              mediaType?: CoverMediaType;
+              sizeBytes?: number;
+              originalName?: string;
+            }[];
+            skipped?: { originalName?: string; reason?: string }[];
+          } | null;
+
+          if (res.ok && data?.ok && Array.isArray(data.items)) {
+            for (let k = 0; k < data.items.length; k++) {
+              const item = data.items[k];
+              const fallbackMime = chunk[k]?.uploadFile.type;
+              uploadedItems.push({
+                archivePath: item.archivePath,
+                publicUrl: item.publicUrl,
+                mediaType: item.mediaType ?? inferCoverMediaType(item.publicUrl, fallbackMime),
+                sizeBytes: item.sizeBytes ?? chunk[k]?.uploadFile.size ?? 0,
+                originalName: item.originalName ?? chunk[k]?.original.name ?? 'cover',
+              });
+            }
+            if (Array.isArray(data.skipped)) {
+              for (const sk of data.skipped) {
+                const matched = chunk.find(
+                  (c) =>
+                    c.uploadFile.name === sk.originalName || c.original.name === sk.originalName,
+                );
+                if (matched) {
+                  failedFiles.push({
+                    file: matched.original,
+                    reason: sk.reason || 'skipped_by_worker',
+                  });
+                }
+              }
+            }
+            chunkDone = true;
+            break;
+          }
+
+          lastError = data?.error || `Batch upload failed (${res.status})`;
+          if (!isRetryableStatus(res.status)) {
+            break;
+          }
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : 'Failed to fetch';
+        }
+      }
+
+      if (fallbackSingleMode) {
+        // Fall through to single-file fallback for this chunk and remaining chunks
+      } else if (chunkDone) {
+        if (chunkIdx < chunks.length - 1) {
+          await sleep(600);
+        }
+        continue;
+      } else {
+        for (const entry of chunk) {
+          failedFiles.push({ file: entry.original, reason: lastError });
+        }
+        continue;
+      }
+    }
+
+    // Graceful single-file fallback if /studio/avatars/upload-batch returned 404
+    for (let fIdx = 0; fIdx < chunk.length; fIdx++) {
+      const entry = chunk[fIdx];
+      let done = false;
+      let errMsg = 'تعذر رفع الملف';
+
+      for (let attempt = 0; attempt <= 2; attempt++) {
+        if (attempt > 0) {
+          await sleep(COVER_RETRY_DELAYS_MS[attempt - 1]);
+        }
+        try {
+          const singleRes = await uploadProfileCoverAssetOnly(
+            targetUserId,
+            entry.uploadFile,
+            adminEmail,
+          );
+          uploadedItems.push({
+            archivePath: singleRes.archivePath,
+            publicUrl: singleRes.publicUrl,
+            mediaType: singleRes.mediaType,
+            sizeBytes: entry.uploadFile.size,
+            originalName: entry.original.name,
+          });
+          done = true;
+          break;
+        } catch (err) {
+          errMsg = err instanceof Error ? err.message : 'Upload failed';
+        }
+      }
+
+      if (!done) {
+        failedFiles.push({ file: entry.original, reason: errMsg });
+      }
+      onProgress?.({
+        phase: 'uploading',
+        batchIndex: chunkIdx + 1,
+        totalBatches: chunks.length,
+        uploadedCount: uploadedItems.length,
+        totalCount: prepared.length,
+        savedBytes: totalSavedBytes,
+      });
+      if (fIdx < chunk.length - 1 || chunkIdx < chunks.length - 1) {
+        await sleep(1200);
+      }
+    }
+  }
+
+  onProgress?.({
+    phase: 'uploading',
+    batchIndex: chunks.length,
+    totalBatches: chunks.length,
+    uploadedCount: uploadedItems.length,
+    totalCount: prepared.length,
+    savedBytes: totalSavedBytes,
+  });
+
+  return { uploadedItems, failedFiles, totalSavedBytes };
+}
+
+/**
+ * Admin-only: permanently deletes profile cover files from Hugging Face and purges edge cache.
+ */
+export async function deleteAdminCoverFilesBatch(
+  targetUserId: string,
+  archivePaths: string[],
+  adminEmail: string,
+): Promise<{ deletedCount: number; deletedPaths: string[] }> {
+  const safePrefix = `profiles/${targetUserId.toLowerCase()}/covers/`;
+  const cleanPaths = Array.from(
+    new Set(
+      archivePaths
+        .map((p) => (typeof p === 'string' ? p.trim() : ''))
+        .filter((p) => p.length > 0 && p.toLowerCase().startsWith(safePrefix)),
+    ),
+  );
+
+  if (cleanPaths.length === 0) {
+    return { deletedCount: 0, deletedPaths: [] };
+  }
+
+  const deletedPaths: string[] = [];
+  for (let i = 0; i < cleanPaths.length; i += 60) {
+    const slice = cleanPaths.slice(i, i + 60);
+    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/admin/covers/delete-batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-NL-Admin-Email': adminEmail,
+      },
+      body: JSON.stringify({ userId: targetUserId, archivePaths: slice }),
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      deletedCount?: number;
+      deletedPaths?: string[];
+    } | null;
+
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || `Failed to delete covers from Hugging Face (${res.status})`);
+    }
+    if (Array.isArray(data.deletedPaths)) {
+      deletedPaths.push(...data.deletedPaths);
+    }
+  }
+
+  return {
+    deletedCount: deletedPaths.length,
+    deletedPaths,
   };
 }
 

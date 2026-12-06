@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 
 const VIDEO_EXT_RE = /\.(mp4|webm|mov)(?:$|[?#])/i;
 
@@ -45,13 +45,32 @@ export const ProfileCoverMedia: React.FC<ProfileCoverMediaProps> = memo(function
   mediaType,
   className = 'absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none',
 }) {
-  if (!url || !isSafeMediaUrl(url)) return null;
-  const isVideo = mediaType ? mediaType === 'video' : isVideoCoverUrl(url);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const isSafe = Boolean(url && isSafeMediaUrl(url));
+  const isVideo = isSafe && (mediaType ? mediaType === 'video' : isVideoCoverUrl(url));
+
+  useEffect(() => {
+    if (!isVideo) return undefined;
+    const el = videoRef.current;
+    return () => {
+      if (!el) return;
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        // Ignore cleanup errors in non-DOM/jsdom environments
+      }
+    };
+  }, [url, isVideo]);
+
+  if (!isSafe || !url) return null;
   const mergedClassName = `${className} nl-cover-swap-enter`.trim();
 
   if (isVideo) {
     return (
       <video
+        ref={videoRef}
         key={url}
         src={url}
         autoPlay

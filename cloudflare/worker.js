@@ -86,8 +86,10 @@ export default {
       }
       if (
         path === "/studio/avatars/upload" ||
+        path === "/studio/avatars/upload-batch" ||
         path === "/studio/admin/avatars/history" ||
-        path === "/studio/admin/avatars/file"
+        path === "/studio/admin/avatars/file" ||
+        path === "/studio/admin/covers/delete-batch"
       ) {
         return new Response(null, {
           status: 204,
@@ -420,6 +422,12 @@ export default {
         }
         return await handleStudioAvatarsUpload(request, env, ctx);
       }
+      if (path === "/studio/avatars/upload-batch") {
+        if (request.method !== "POST") {
+          return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioCoversUploadBatch(request, env, ctx);
+      }
       if (path === "/studio/avatars/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -437,6 +445,12 @@ export default {
           return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
         }
         return await handleStudioAdminAvatarsDelete(request, env);
+      }
+      if (path === "/studio/admin/covers/delete-batch") {
+        if (request.method !== "POST") {
+          return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioAdminCoversDeleteBatch(request, env, ctx);
       }
       if (path === "/studio/vision") {
         if (request.method !== "POST") {
@@ -27588,9 +27602,11 @@ const STUDIO_AVATAR_UUID_RE = /^[0-9a-f-]{36}$/i;
 const STUDIO_AVATAR_ONLY_FILE_PATH_RE =
   /^profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg)$/i;
 const STUDIO_AVATAR_SAFE_FILE_PATH_RE =
-  /^profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov))$/i;
+  /^profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+(?:_[0-9]+)?\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov))$/i;
 const STUDIO_AVATAR_MAX_BYTES = 3 * 1024 * 1024;
 const STUDIO_COVER_MAX_BYTES = 20 * 1024 * 1024;
+const STUDIO_COVER_BATCH_MAX_FILES = 10;
+const STUDIO_COVER_BATCH_MAX_BYTES = 14 * 1024 * 1024;
 const STUDIO_AVATAR_HISTORY_MAX = 60;
 
 function isTrustedAvatarOrigin(originStr, workerOrigin, env) {
@@ -28329,6 +28345,264 @@ async function handleStudioAdminAvatarsDelete(request, env) {
       deletedPath: rawArchivePath,
       currentPath: nextCurrentPath,
       history: nextHistory,
+    },
+    200,
+  );
+}
+
+function getCoverExtFromMime(safeMime) {
+  switch (safeMime) {
+    case "image/png":
+      return "png";
+    case "image/jpeg":
+      return "jpg";
+    case "image/avif":
+      return "avif";
+    case "image/gif":
+      return "gif";
+    case "video/mp4":
+      return "mp4";
+    case "video/webm":
+      return "webm";
+    case "video/quicktime":
+      return "mov";
+    default:
+      return "webp";
+  }
+}
+
+async function handleStudioCoversUploadBatch(request, env, ctx) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
+  const workerOrigin = new URL(request.url).origin;
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_multipart_body" }, 400);
+  }
+
+  const rawTargetUserId = String(form.get("targetUserId") || "").trim();
+  if (!STUDIO_AVATAR_UUID_RE.test(rawTargetUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_target_user_id" }, 400);
+  }
+  const safeUserId = rawTargetUserId.toLowerCase();
+
+  const rawFiles = form
+    .getAll("file")
+    .filter((entry) => entry && typeof entry.arrayBuffer === "function");
+  if (rawFiles.length === 0) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "missing_files" }, 400);
+  }
+  if (rawFiles.length > STUDIO_COVER_BATCH_MAX_FILES) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "too_many_files", maxFiles: STUDIO_COVER_BATCH_MAX_FILES },
+      400,
+    );
+  }
+
+  const now = Date.now();
+  const filesToCommit = [];
+  const uploadedMeta = [];
+  const skipped = [];
+  let totalBatchBytes = 0;
+
+  for (let idx = 0; idx < rawFiles.length; idx++) {
+    const file = rawFiles[idx];
+    const originalName = typeof file.name === "string" && file.name ? file.name : `cover_${idx}`;
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+
+    if (bytes.byteLength < 32) {
+      skipped.push({ originalName, reason: "empty_file" });
+      continue;
+    }
+    if (bytes.byteLength > STUDIO_COVER_MAX_BYTES) {
+      skipped.push({ originalName, reason: "file_too_large" });
+      continue;
+    }
+    if (rawFiles.length > 1 && totalBatchBytes + bytes.byteLength > STUDIO_COVER_BATCH_MAX_BYTES) {
+      skipped.push({ originalName, reason: "batch_payload_limit_exceeded" });
+      continue;
+    }
+
+    const safeMime = detectStrictAvatarImageMime(bytes, true);
+    if (!safeMime) {
+      skipped.push({ originalName, reason: "unsupported_image_format" });
+      continue;
+    }
+
+    totalBatchBytes += bytes.byteLength;
+    const ext = getCoverExtFromMime(safeMime);
+    const isVideoCover = safeMime.startsWith("video/");
+    const mediaType = isVideoCover ? "video" : safeMime === "image/gif" ? "gif" : "image";
+    const coverSubfolder = isVideoCover ? "videos" : "images";
+    const archivePath = `profiles/${safeUserId}/covers/${coverSubfolder}/${now}_${idx}.${ext}`;
+    const publicUrl = buildAvatarPublicUrl(workerOrigin, archivePath);
+
+    filesToCommit.push({ path: archivePath, bytes, isBinary: true });
+    uploadedMeta.push({
+      archivePath,
+      publicUrl,
+      mediaType,
+      sizeBytes: bytes.byteLength,
+      originalName,
+      mimeType: safeMime,
+      bytes,
+      isVideoCover,
+    });
+  }
+
+  if (filesToCommit.length === 0) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "no_valid_files_in_batch", skipped },
+      400,
+    );
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const commitRes = await commitFilesToHfArchive(
+    filesToCommit,
+    `NL Admin Profile Covers Batch (${filesToCommit.length} files, ${safeUserId.slice(0, 8)})`,
+    env,
+    dataset,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "hf_cover_batch_commit_failed", status: commitRes?.status || 502 },
+      502,
+    );
+  }
+
+  const cacheWarmTasks = [];
+  for (const item of uploadedMeta) {
+    if (!item.isVideoCover && item.sizeBytes < 4 * 1024 * 1024) {
+      cacheWarmTasks.push(
+        warmUniversalVaultEdgeCache(workerOrigin, item.archivePath, item.bytes, item.mimeType),
+      );
+    }
+  }
+  if (cacheWarmTasks.length > 0) {
+    const warmAll = Promise.allSettled(cacheWarmTasks);
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(warmAll);
+    } else {
+      await warmAll;
+    }
+  }
+
+  return avatarAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      items: uploadedMeta.map(({ archivePath, publicUrl, mediaType, sizeBytes, originalName }) => ({
+        archivePath,
+        publicUrl,
+        mediaType,
+        sizeBytes,
+        originalName,
+      })),
+      skipped,
+    },
+    200,
+  );
+}
+
+async function handleStudioAdminCoversDeleteBatch(request, env, ctx) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_json_body" }, 400);
+  }
+
+  const rawUserId = String(body?.userId || "").trim();
+  if (!STUDIO_AVATAR_UUID_RE.test(rawUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_user_id" }, 400);
+  }
+  const safeUserId = rawUserId.toLowerCase();
+  const expectedPrefix = `profiles/${safeUserId}/covers/`;
+
+  const rawPaths = Array.isArray(body?.archivePaths) ? body.archivePaths.slice(0, 60) : [];
+  const seen = new Set();
+  const validPaths = [];
+  for (const entry of rawPaths) {
+    const trimmed = typeof entry === "string" ? entry.trim() : "";
+    if (
+      !trimmed ||
+      trimmed.includes("..") ||
+      trimmed.includes("\\") ||
+      !trimmed.toLowerCase().startsWith(expectedPrefix) ||
+      !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(trimmed)
+    ) {
+      continue;
+    }
+    const lower = trimmed.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    validPaths.push(trimmed);
+  }
+
+  if (validPaths.length === 0) {
+    if (rawPaths.length > 0) {
+      return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_archive_paths" }, 400);
+    }
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: true, deletedCount: 0, deletedPaths: [] },
+      200,
+    );
+  }
+
+  const workerOrigin = new URL(request.url).origin;
+  const dataset = getHfUserVaultDataset(env);
+  const delRes = await deleteFilesFromHfDataset(
+    validPaths,
+    `NL Admin delete profile covers batch (${validPaths.length} files, ${safeUserId.slice(0, 8)})`,
+    env,
+    dataset,
+    [],
+  );
+
+  if (!delRes || delRes.ok === false) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "hf_cover_batch_delete_failed", status: delRes?.status || 502 },
+      502,
+    );
+  }
+
+  const purgeAll = Promise.allSettled(
+    validPaths.map((p) => purgeUniversalVaultFileEdgeCache(workerOrigin, p)),
+  );
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(purgeAll);
+  } else {
+    await purgeAll;
+  }
+
+  return avatarAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      deletedCount: validPaths.length,
+      deletedPaths: validPaths,
     },
     200,
   );
