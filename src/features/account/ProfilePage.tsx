@@ -246,7 +246,7 @@ export default function ProfilePage() {
                         disabled={coverUploading}
                         title="تغيير غلاف البروفايل"
                         aria-label="تغيير غلاف البروفايل"
-                        className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                       >
                         {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
                       </button>
@@ -256,7 +256,7 @@ export default function ProfilePage() {
                         disabled={coverUploading}
                         title="إدارة مجموعة الأغلفة والتوقيت"
                         aria-label="إدارة مجموعة الأغلفة والتوقيت"
-                        className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-[#85ced1] flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-[#85ced1] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                       >
                         <Layers size={14} />
                       </button>
@@ -267,7 +267,7 @@ export default function ProfilePage() {
                           disabled={coverUploading}
                           title="إزالة الغلاف"
                           aria-label="إزالة الغلاف"
-                          className="h-8 w-8 rounded-full bg-black/55 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                          className="h-8 w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                         >
                           <Trash2 size={14} />
                         </button>

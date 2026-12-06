@@ -17,14 +17,6 @@
   --nl-serif: 'Amiri', Georgia, serif;
 }
 
-@keyframes nlPoolDriftA {
-  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(-2.5%, 2%, 0) scale(1.04); }
-}
-@keyframes nlPoolDriftB {
-  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(2.5%, -2.2%, 0) scale(1.05); }
-}
 @keyframes nlGpuSpin {
   to { transform: rotate(360deg); }
 }
@@ -64,26 +56,6 @@
     radial-gradient(48% 44% at 50% 46%, rgba(133, 206, 209, 0.38) 0%, rgba(187, 38, 73, 0.24) 48%, transparent 76%),
     linear-gradient(135deg, #4b9da4 0%, #5c7d8f 28%, #7f3557 62%, #478d94 100%);
 }
-.nl-profile-pantone-bg::before,
-.nl-profile-pantone-bg::after {
-  content: '';
-  position: absolute;
-  inset: -8%;
-  pointer-events: none;
-  will-change: transform;
-}
-.nl-profile-pantone-bg::before {
-  background:
-    radial-gradient(42% 38% at 74% 26%, rgba(155, 222, 225, 0.68) 0%, rgba(133, 206, 209, 0.26) 44%, transparent 72%),
-    radial-gradient(38% 36% at 32% 72%, rgba(133, 206, 209, 0.56) 0%, transparent 68%);
-  animation: nlPoolDriftA 18s ease-in-out infinite;
-}
-.nl-profile-pantone-bg::after {
-  background:
-    radial-gradient(44% 40% at 24% 30%, rgba(190, 52, 85, 0.66) 0%, rgba(187, 38, 73, 0.24) 44%, transparent 72%),
-    radial-gradient(40% 38% at 78% 76%, rgba(187, 38, 73, 0.58) 0%, transparent 68%);
-  animation: nlPoolDriftB 22s ease-in-out infinite;
-}
 
 /* Full-Page Fluid Crystal Glass Shell */
 .nl-crystal-shell {
@@ -95,18 +67,15 @@
   margin: 0 auto;
   border-radius: clamp(20px, 2vw, 30px);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 32%, transparent 58%),
-    radial-gradient(58% 44% at 88% 8%, rgba(133, 206, 209, 0.28) 0%, rgba(133, 206, 209, 0.06) 44%, transparent 70%),
-    radial-gradient(56% 44% at 12% 92%, rgba(187, 38, 73, 0.28) 0%, rgba(190, 52, 85, 0.06) 44%, transparent 70%),
-    linear-gradient(180deg, rgba(16, 26, 34, 0.26) 0%, rgba(18, 16, 28, 0.34) 55%, rgba(12, 18, 26, 0.40) 100%);
-  backdrop-filter: blur(22px) saturate(210%) brightness(1.06);
-  -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.06);
+    linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 30%, transparent 56%),
+    radial-gradient(58% 44% at 88% 8%, rgba(133, 206, 209, 0.22) 0%, rgba(133, 206, 209, 0.05) 44%, transparent 70%),
+    radial-gradient(56% 44% at 12% 92%, rgba(187, 38, 73, 0.22) 0%, rgba(190, 52, 85, 0.05) 44%, transparent 70%),
+    linear-gradient(180deg, rgba(14, 24, 34, 0.42) 0%, rgba(16, 16, 28, 0.48) 55%, rgba(12, 18, 28, 0.54) 100%);
   box-shadow:
-    inset 0 1.25px 0 0 rgba(255, 255, 255, 0.44),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.20),
+    inset 0 1.25px 0 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
     inset 0 -1px 0 0 rgba(255, 255, 255, 0.10),
-    0 28px 72px -14px rgba(0, 0, 0, 0.48),
-    0 6px 20px rgba(0, 0, 0, 0.24);
+    0 24px 60px -14px rgba(0, 0, 0, 0.46);
   overflow-x: hidden;
   isolation: isolate;
   contain: layout style;
@@ -321,14 +290,10 @@
 
 /* Mobile Breakpoint (<= 767px) — Performance Caps & Snap Shelves */
 @media (max-width: 767px) {
-  .nl-profile-pantone-bg::before,
-  .nl-profile-pantone-bg::after { animation: none; }
   .nl-crystal-shell {
     max-width: 100%;
     min-height: calc(100dvh - 20px);
     border-radius: 24px;
-    backdrop-filter: blur(14px) saturate(180%);
-    -webkit-backdrop-filter: blur(14px) saturate(180%);
   }
   .nl-crystal-shell input,
   .nl-crystal-shell textarea,
@@ -362,46 +327,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar-frame-spin,
-  .nl-avatar-mist,
-  .nl-profile-pantone-bg::before,
-  .nl-profile-pantone-bg::after { animation: none !important; }
-}
-
-/* =========================================================================
-   PANTONE 14-4812 TCX (#85CED1 | RGB 133, 206, 209)
-   LUMINOUS AQUAMARINE POOL-WATER CAUSTIC GLASS OVER BLURRED MEDIA BACKDROPS
-   - Ultra-lightweight: 100% GPU-composited (transform + opacity only)
-   - Zero SVG feTurbulence, zero JS loops, zero nested backdrop-filter
-   ========================================================================= */
-
-@keyframes nlAquaCausticWaveA {
-  0% {
-    transform: translate3d(-4%, -3%, 0) scale(1.02) rotate(0deg);
-    opacity: 0.56;
-  }
-  50% {
-    transform: translate3d(4%, 3%, 0) scale(1.07) rotate(1.8deg);
-    opacity: 0.78;
-  }
-  100% {
-    transform: translate3d(-4%, -3%, 0) scale(1.02) rotate(0deg);
-    opacity: 0.56;
-  }
-}
-
-@keyframes nlAquaCausticWaveB {
-  0% {
-    transform: translate3d(5%, -4%, 0) scale(1.06) rotate(0deg);
-    opacity: 0.44;
-  }
-  50% {
-    transform: translate3d(-4%, 4%, 0) scale(1.01) rotate(-2deg);
-    opacity: 0.68;
-  }
-  100% {
-    transform: translate3d(5%, -4%, 0) scale(1.06) rotate(0deg);
-    opacity: 0.44;
-  }
+  .nl-avatar-mist { animation: none !important; }
 }
 
 /* Lighter, airier default glass pane so profile cards never look heavy/pitch-black */
@@ -418,26 +344,34 @@
     0 12px 32px rgba(6, 22, 28, 0.24);
 }
 
-/* Aquamarine Pool-Water Glass Card (for sections with auto-blurred artwork backdrops) */
+/* =========================================================================
+   PANTONE 14-4812 TCX (#85CED1 | RGB 133, 206, 209)
+   ULTRA-LIGHT STATIC TRANSLUCENT AQUAMARINE GLASS OVER BLURRED BACKDROPS
+   - Zero animations, zero mix-blend-mode, zero nested backdrop-filter
+   - content-visibility: auto skips off-screen shelf paints during scroll
+   ========================================================================= */
+
 .nl-aqua-glass-pane {
   position: relative;
   overflow: hidden;
-  border-radius: 22px;
   isolation: isolate;
+  border-radius: 22px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
   background: linear-gradient(
     145deg,
-    rgba(133, 206, 209, 0.24) 0%,
-    rgba(64, 138, 146, 0.16) 46%,
-    rgba(16, 40, 48, 0.34) 100%
+    rgba(133, 206, 209, 0.13) 0%,
+    rgba(16, 38, 46, 0.24) 55%,
+    rgba(10, 24, 32, 0.30) 100%
   );
-  border: 1px solid rgba(133, 206, 209, 0.42);
+  border: 1px solid rgba(133, 206, 209, 0.34);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    inset 0 -1px 0 rgba(133, 206, 209, 0.18),
-    0 14px 36px rgba(10, 42, 48, 0.28);
+    inset 0 1.25px 0 rgba(224, 252, 253, 0.42),
+    inset 0 -1px 0 rgba(133, 206, 209, 0.16),
+    0 12px 28px -12px rgba(5, 22, 28, 0.40);
 }
 
-/* Blurred artwork backdrop — clearly visible, colorful, never drowned out */
+/* Light blurred artwork backdrop (GPU-friendly, low radius) */
 .nl-aqua-backdrop-img {
   position: absolute;
   inset: 0;
@@ -445,76 +379,35 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  transform: scale(1.12);
-  filter: blur(11px) saturate(1.38) brightness(1.06);
-  opacity: 0.58;
+  transform: scale(1.08);
+  filter: blur(7px) saturate(1.28) brightness(1.04);
+  opacity: 0.54;
   pointer-events: none;
-  user-select: none;
   z-index: 0;
 }
 
-/* Sunlit pool-water caustic refraction shimmer layer */
-.nl-aqua-caustics {
+/* When pre-blurred on a tiny 48x48 offscreen canvas, skip CSS filter: blur() completely! */
+.nl-aqua-backdrop-img.is-preblurred {
+  filter: saturate(1.28) brightness(1.04);
+  transform: scale(1.04);
+}
+
+/* Single static Pantone #85CED1 luminous aquamarine glass glaze + gentle legibility veil */
+.nl-aqua-glaze {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  overflow: hidden;
-  contain: strict;
   z-index: 1;
-}
-
-.nl-aqua-caustics::before,
-.nl-aqua-caustics::after {
-  content: '';
-  position: absolute;
-  inset: -32%;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-
-.nl-aqua-caustics::before {
   background:
-    radial-gradient(ellipse 36% 24% at 22% 24%, rgba(224, 250, 252, 0.42) 0%, rgba(133, 206, 209, 0.2) 42%, transparent 72%),
-    radial-gradient(ellipse 32% 22% at 76% 32%, rgba(255, 255, 255, 0.3) 0%, rgba(133, 206, 209, 0.18) 46%, transparent 74%),
-    radial-gradient(ellipse 40% 26% at 52% 78%, rgba(184, 240, 242, 0.34) 0%, rgba(133, 206, 209, 0.14) 48%, transparent 74%);
-  mix-blend-mode: screen;
-  animation: nlAquaCausticWaveA 15s ease-in-out infinite;
-}
-
-.nl-aqua-caustics::after {
-  background:
-    repeating-linear-gradient(
-      118deg,
-      rgba(255, 255, 255, 0) 0%,
-      rgba(208, 248, 250, 0.16) 8%,
-      rgba(133, 206, 209, 0.22) 14%,
-      rgba(255, 255, 255, 0) 24%
-    ),
-    radial-gradient(ellipse 34% 26% at 30% 66%, rgba(133, 206, 209, 0.3) 0%, transparent 70%),
-    radial-gradient(ellipse 30% 22% at 78% 72%, rgba(235, 253, 255, 0.26) 0%, transparent 70%);
-  mix-blend-mode: soft-light;
-  animation: nlAquaCausticWaveB 20s ease-in-out infinite;
-}
-
-/* Light transparent readability scrim — preserves glassiness, never turns black */
-.nl-aqua-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  background: linear-gradient(
-    180deg,
-    rgba(133, 206, 209, 0.18) 0%,
-    rgba(18, 48, 56, 0.24) 48%,
-    rgba(10, 28, 34, 0.42) 100%
-  );
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nl-aqua-caustics::before,
-  .nl-aqua-caustics::after {
-    animation: none !important;
-  }
+    radial-gradient(56% 42% at 18% 16%, rgba(188, 244, 246, 0.22) 0%, rgba(133, 206, 209, 0.08) 46%, transparent 74%),
+    radial-gradient(50% 38% at 84% 22%, rgba(133, 206, 209, 0.20) 0%, transparent 72%),
+    radial-gradient(54% 38% at 52% 88%, rgba(133, 206, 209, 0.14) 0%, transparent 72%),
+    linear-gradient(
+      180deg,
+      rgba(10, 28, 34, 0.16) 0%,
+      rgba(8, 22, 28, 0.22) 52%,
+      rgba(8, 18, 26, 0.38) 100%
+    );
 }
 
 @keyframes nlCoverSwapFadeIn {
