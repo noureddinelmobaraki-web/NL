@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, Star, Users } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
@@ -6,13 +6,65 @@ import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { SmartLink } from '../../components/common/SmartLink';
 import { AvatarFrame } from '../account/components/AvatarFrame';
+import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
+import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
 import { RoleBadgeChips } from '../account/roleBadge';
-import { useAccountsDirectory } from './useAccountsDirectory';
+import { useAccountsDirectory, type DirectoryRow } from './useAccountsDirectory';
 import { PublicProfilePanel } from './PublicProfilePanel';
 import { AccountsBackgroundVideo } from './AccountsBackgroundVideo';
 import { isUuid, resolveProfileIdentifier } from './profileCache';
 import '../../styles/components/accounts.css';
 import './accounts-aero.css';
+
+const AccountDirectoryCard = memo(function AccountDirectoryCard({
+  user: u,
+  onSelect,
+}: {
+  user: DirectoryRow;
+  onSelect: (slugOrId: string, id: string) => void;
+}) {
+  const slugOrId = u.username_slug?.trim() || u.id;
+  const rotator = useCoverPlaylistRotator(u.cover_url, u.cover_playlist);
+  const hasCover = Boolean(rotator.activeUrl);
+
+  return (
+    <SmartLink
+      href={buildNlUrl({ page: 'accounts', itemId: slugOrId })}
+      className={`nl-acc-card nl-acct-card no-underline${hasCover ? ' has-cover' : ''}`}
+      onNavigate={() => onSelect(slugOrId, u.id)}
+    >
+      {rotator.activeUrl && (
+        <>
+          <ProfileCoverMedia
+            url={rotator.activeUrl}
+            mediaType={rotator.activeItem?.mediaType}
+            className="nl-acc-card__cover-media"
+          />
+          <div aria-hidden="true" className="nl-acc-card__cover-scrim" />
+        </>
+      )}
+
+      <div className="nl-acc-card__content">
+        <AvatarFrame frame={u.frame} size={72}>
+          {u.avatar_url ? (
+            <img src={u.avatar_url} alt="" />
+          ) : (
+            <span className="nl-acc-card__ph">
+              {(u.display_name || 'NL').slice(0, 2).toUpperCase()}
+            </span>
+          )}
+        </AvatarFrame>
+        <span className="nl-acc-card__name" title={u.display_name || 'User'}>
+          {u.display_name || 'User'}
+        </span>
+        <RoleBadgeChips role={u.role} badge={u.badge} />
+        <span className={`nl-acc-card__stars${u.starred_by_me ? ' is-on' : ''}`}>
+          <Star size={13} fill={u.starred_by_me ? 'currentColor' : 'none'} /> {u.star_count}
+        </span>
+      </div>
+    </SmartLink>
+  );
+});
 
 export default function AccountsPage({ onClose }: { onClose: () => void }) {
   const { rows, loading, error, search, setSearch, reload } = useAccountsDirectory();
@@ -129,31 +181,16 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
         <p className="nl-accounts__hint">No matching accounts.</p>
       ) : (
         <div className="nl-accounts__grid">
-          {rows.map((u) => {
-            const slugOrId = u.username_slug?.trim() || u.id;
-            return (
-              <SmartLink
-                key={u.id}
-                href={buildNlUrl({ page: 'accounts', itemId: slugOrId })}
-                className="nl-acc-card nl-acct-card no-underline"
-                onNavigate={() => {
-                  setOpenIdentifier(slugOrId);
-                  setResolvedId(u.id);
-                }}
-              >
-                <AvatarFrame frame={u.frame} size={72}>
-                  {u.avatar_url
-                    ? <img src={u.avatar_url} alt="" />
-                    : <span className="nl-acc-card__ph">{(u.display_name || 'NL').slice(0, 2).toUpperCase()}</span>}
-                </AvatarFrame>
-                <span className="nl-acc-card__name">{u.display_name || 'User'}</span>
-                <RoleBadgeChips role={u.role} badge={u.badge} />
-                <span className={`nl-acc-card__stars${u.starred_by_me ? ' is-on' : ''}`}>
-                  <Star size={13} fill={u.starred_by_me ? 'currentColor' : 'none'} /> {u.star_count}
-                </span>
-              </SmartLink>
-            );
-          })}
+          {rows.map((u) => (
+            <AccountDirectoryCard
+              key={u.id}
+              user={u}
+              onSelect={(slugOrId, id) => {
+                setOpenIdentifier(slugOrId);
+                setResolvedId(id);
+              }}
+            />
+          ))}
         </div>
       )}
 

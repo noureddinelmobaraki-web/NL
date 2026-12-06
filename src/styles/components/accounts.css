@@ -116,6 +116,8 @@
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
 
 .nl-acc-card:hover {
@@ -125,11 +127,55 @@
   box-shadow: 0 8px 24px rgba(0,0,0,0.3);
 }
 
-.nl-acc-card img {
+.nl-acc-card img:not(.nl-acc-card__cover-media) {
   width: 100%;
   height: 100%;
   object-fit: cover;
   border-radius: 50%;
+}
+
+.nl-acc-card__cover-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 0 !important;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nl-acc-card__cover-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 12, 20, 0.28) 0%,
+    rgba(8, 12, 20, 0.42) 52%,
+    rgba(8, 12, 20, 0.72) 100%
+  );
+}
+
+.nl-acc-card__content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.nl-acc-card.has-cover .nl-acc-card__name {
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+
+.nl-acc-card.has-cover .nl-acc-card__stars {
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
 }
 
 .nl-acc-card__ph {
@@ -149,11 +195,17 @@
   margin-top: 0.85rem;
   font-weight: 600;
   font-size: 1rem;
+  line-height: 1.3;
   color: var(--text-primary, #ffffff);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   width: 100%;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: center;
 }
 
 .nl-acc-card__stars {

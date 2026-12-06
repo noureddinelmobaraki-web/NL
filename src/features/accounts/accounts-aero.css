@@ -347,9 +347,18 @@
   border-radius: inherit;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.04) 46%, transparent 47%);
 }
-.nl-accounts .nl-acct-card > * {
+.nl-accounts .nl-acct-card > *:not(.nl-acc-card__cover-media):not(.nl-acc-card__cover-scrim) {
   position: relative;
-  z-index: 1;
+  z-index: 2;
+}
+.nl-accounts .nl-acct-card.has-cover,
+.nl-accounts .nl-acct-card.has-cover:hover {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.nl-accounts .nl-acct-card.has-cover::before {
+  display: none;
 }
 /* توهّج أزرق/أخضر Aero عند المرور (يدمج مع القاعدة الموجودة) */
 .nl-accounts .nl-acct-card:hover {
