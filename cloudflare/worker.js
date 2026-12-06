@@ -24,7 +24,8 @@ const PLAYERJS_SUB_RE = /\[([^\]]{1,40})\](https?:\/\/[^\s"',\]]+\.(?:vtt|srt)(?
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "*",
+  "Access-Control-Allow-Headers":
+    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-WaveSpeed-Key, *",
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
@@ -15868,8 +15869,9 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
 
 async function callHfSpaceImage(
   env,
-  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, signal },
+  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, signal },
 ) {
+  const effectivePollMs = Math.max(22000, Math.min(80000, Number(pollTimeoutMs) || 75000));
   const baseUrl = normalizeSpaceBaseUrl(spaceUrl);
   if (!isAllowedHfSpaceUrl(baseUrl, env)) {
     throw createProviderError("Invalid HF Space URL", 400);
@@ -15914,7 +15916,7 @@ async function callHfSpaceImage(
   });
 
   const { eventId, cookieHeader } = await submitGradioCall(baseUrl, apiName, dataArray, hfToken, signal);
-  const pollRes = await pollGradioCallOnce(baseUrl, apiName, eventId, hfToken, 22000, signal, false, {
+  const pollRes = await pollGradioCallOnce(baseUrl, apiName, eventId, hfToken, effectivePollMs, signal, false, {
     cookieHeader,
   });
 
@@ -15922,7 +15924,7 @@ async function callHfSpaceImage(
     throw createProviderError(pollRes.detail || "HF ZeroGPU space returned an error", pollRes.httpStatus || 502);
   }
   if (pollRes.status !== "complete") {
-    throw createProviderError("HF ZeroGPU space queued beyond 22s", 504);
+    throw createProviderError(`HF ZeroGPU space queued beyond ${Math.round(effectivePollMs / 1000)}s`, 504);
   }
 
   const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
@@ -19954,9 +19956,16 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 8, default: 20, max: 40 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "minimax-h3-image", wave: 1 },
-      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "minimax/h3-image/text-to-image", wave: 1 },
-      { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "MiniMaxAI/MiniMax-H3-Image", spaceUrl: "https://minimaxai-minimax-h3-image.hf.space", wave: 2 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "MiniMaxAI/MiniMax-H3-Image",
+        spaceUrl: "https://minimaxai-minimax-h3-image.hf.space",
+        wave: 1,
+        pollTimeoutMs: 75000,
+      },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "minimax/h3-image/text-to-image", wave: 2 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "minimax-h3-image", wave: 2 },
     ],
   },
   seedream_5_5: {
@@ -20777,9 +20786,12 @@ async function callSiliconflowImage(
 
 async function callWavespeedImage(
   env,
-  { prompt, width, height, steps, seed, model, endpointPath, referenceBase64List, signal },
+  { prompt, width, height, steps, seed, model, endpointPath, referenceBase64List, apiKeyOverride, signal },
 ) {
-  const keys = getRotatedProviderKeys("wavespeed", getWavespeedApiKeys(env));
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("wavespeed", getWavespeedApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("WAVESPEED_API_KEY not configured", 503);
   }
@@ -21353,6 +21365,7 @@ async function handleStudioImageGenerate(request, env) {
   let guidance = 3.5;
   let seed = null;
   let enhancePrompt = false;
+  let forceProviderBody = "";
   const referenceBase64List = [];
 
   if (ct.includes("multipart/form-data")) {
@@ -21381,6 +21394,7 @@ async function handleStudioImageGenerate(request, env) {
       seed = Number(formData.get("seed"));
     }
     enhancePrompt = String(formData.get("enhancePrompt") || "") === "true";
+    forceProviderBody = String(formData.get("forceProvider") || "").trim().toLowerCase();
 
     for (let i = 0; i < 4; i++) {
       const f = formData.get(`image_${i}`) || (i === 0 ? formData.get("image") : null);
@@ -21418,6 +21432,7 @@ async function handleStudioImageGenerate(request, env) {
       seed = Number(body.seed);
     }
     enhancePrompt = Boolean(body?.enhancePrompt);
+    forceProviderBody = String(body?.forceProvider || "").trim().toLowerCase();
 
     if (Array.isArray(body?.referenceImages)) {
       for (const ref of body.referenceImages.slice(0, 4)) {
@@ -21484,9 +21499,22 @@ async function handleStudioImageGenerate(request, env) {
     : "";
 
   const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
-  const configuredProviders = modelSpec.providers.filter(
-    (p) => isImageProviderConfigured(env, p) && !(hasReferences && p.textOnlyFallback),
+  const rawAdminWsKey = isAdminCaller
+    ? String(request.headers.get("X-NL-Admin-WaveSpeed-Key") || "").trim()
+    : "";
+  const rawForceProvider =
+    isAdminCaller && (forceProviderBody === "hf_space" || forceProviderBody === "wavespeed")
+      ? forceProviderBody
+      : "";
+  let configuredProviders = modelSpec.providers.filter(
+    (p) =>
+      (isImageProviderConfigured(env, p) ||
+        (p.kind === "wavespeed" && Boolean(rawAdminWsKey))) &&
+      !(hasReferences && p.textOnlyFallback),
   );
+  if (rawForceProvider) {
+    configuredProviders = configuredProviders.filter((p) => p.kind === rawForceProvider);
+  }
   const allAttempts = [];
 
   if (configuredProviders.length === 0) {
@@ -21615,6 +21643,7 @@ async function handleStudioImageGenerate(request, env) {
               model: provSpec.model,
               endpointPath: provSpec.endpointPath,
               referenceBase64List: activeRefs,
+              apiKeyOverride: rawAdminWsKey || undefined,
               signal,
             });
           case "ai_horde":
@@ -21647,6 +21676,7 @@ async function handleStudioImageGenerate(request, env) {
               guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
               seed: resolvedSeed,
               referenceBase64List: activeRefs,
+              pollTimeoutMs: provSpec.pollTimeoutMs || 75000,
               signal,
             });
           }
@@ -21666,9 +21696,9 @@ async function handleStudioImageGenerate(request, env) {
       },
     }));
 
-    const waveTimeoutMs = waveSpecs.some((p) => p.kind === "ai_horde" || p.kind === "hf_space")
-      ? 26000
-      : 25000;
+    const hasHfSpace = waveSpecs.some((p) => p.kind === "hf_space");
+    const hasAiHorde = waveSpecs.some((p) => p.kind === "ai_horde");
+    const waveTimeoutMs = hasHfSpace ? 82000 : hasAiHorde ? 30000 : 25000;
     const { winner, attempts } = await raceProviderWave(waveTasks, waveTimeoutMs);
     if (attempts.length > 0) {
       allAttempts.push(...attempts);

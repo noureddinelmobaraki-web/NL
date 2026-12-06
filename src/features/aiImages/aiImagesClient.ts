@@ -101,6 +101,8 @@ export interface GenerateStudioImageParams {
   enhancePrompt?: boolean;
   referenceImages?: string[];
   adminEmail?: string | null;
+  forceProvider?: 'hf_space' | 'wavespeed';
+  adminWaveSpeedKey?: string;
   signal?: AbortSignal;
 }
 
@@ -171,117 +173,162 @@ export async function generateStudioImage(
   };
   if (params.adminEmail && params.adminEmail.trim()) {
     reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
+    if (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) {
+      reqHeaders['X-NL-Admin-WaveSpeed-Key'] = params.adminWaveSpeedKey.trim();
+    }
   }
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/image`, {
-    method: 'POST',
-    headers: reqHeaders,
-    body: JSON.stringify({
-      prompt: cleanPrompt,
-      negativePrompt: params.negativePrompt ? params.negativePrompt.trim() : '',
-      tier: params.tier,
-      width: params.width,
-      height: params.height,
-      steps: params.steps,
-      guidance: params.guidance,
-      ...(typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
-        ? { seed: Math.round(params.seed) }
-        : {}),
-      enhancePrompt: Boolean(params.enhancePrompt),
-      ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
-        ? { referenceImages: params.referenceImages.slice(0, 4) }
-        : {}),
-    }),
-    signal: params.signal,
-  });
+  const STUDIO_IMAGE_FETCH_TIMEOUT_MS = 95_000;
+  const internalController = new AbortController();
+  let timedOut = false;
+  const timeoutHandle = setTimeout(() => {
+    timedOut = true;
+    internalController.abort();
+  }, STUDIO_IMAGE_FETCH_TIMEOUT_MS);
 
-  if (!res.ok) {
-    let errCode = '';
-    let errDetail = '';
-    let modelId: string | undefined;
-    let attempts: ProviderAttemptDiagnostic[] = [];
+  const onExternalAbort = () => internalController.abort();
+  if (params.signal) {
+    if (params.signal.aborted) {
+      clearTimeout(timeoutHandle);
+      internalController.abort();
+    } else {
+      params.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
 
-    try {
-      const errJson = (await res.json()) as {
-        error?: string;
-        modelId?: string;
-        detail?: string;
-        attempts?: Array<{
-          provider?: string;
-          model?: string;
-          status?: number;
-          reason?: string;
-          elapsedMs?: number;
-        }>;
-      };
-      errCode = String(errJson.error || '').trim();
-      errDetail = String(errJson.detail || '').trim();
-      modelId = errJson.modelId ? String(errJson.modelId).trim() : undefined;
-      if (Array.isArray(errJson.attempts)) {
-        attempts = errJson.attempts.map((a) => ({
-          provider: String(a.provider || a.model || 'Unknown Provider').trim(),
-          model: a.model ? String(a.model).trim() : undefined,
-          status:
-            typeof a.status === 'number' && Number.isFinite(a.status)
-              ? a.status
-              : undefined,
-          reason: String(a.reason || 'Failed').trim(),
-          elapsedMs:
-            typeof a.elapsedMs === 'number' && Number.isFinite(a.elapsedMs)
-              ? Math.round(a.elapsedMs)
-              : undefined,
-        }));
-      }
-    } catch {
+  let res!: Response;
+  let blob!: Blob;
+  try {
+    res = await fetch(`${WORKER_STUDIO_BASE}/studio/image`, {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({
+        prompt: cleanPrompt,
+        negativePrompt: params.negativePrompt ? params.negativePrompt.trim() : '',
+        tier: params.tier,
+        width: params.width,
+        height: params.height,
+        steps: params.steps,
+        guidance: params.guidance,
+        ...(typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
+          ? { seed: Math.round(params.seed) }
+          : {}),
+        enhancePrompt: Boolean(params.enhancePrompt),
+        ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
+          ? { referenceImages: params.referenceImages.slice(0, 4) }
+          : {}),
+        ...(params.forceProvider === 'hf_space' || params.forceProvider === 'wavespeed'
+          ? { forceProvider: params.forceProvider }
+          : {}),
+      }),
+      signal: internalController.signal,
+    });
+
+    if (!res.ok) {
+      let errCode = '';
+      let errDetail = '';
+      let modelId: string | undefined;
+      let attempts: ProviderAttemptDiagnostic[] = [];
+
       try {
-        errDetail = (await res.text()).slice(0, 300).trim();
+        const errJson = (await res.json()) as {
+          error?: string;
+          modelId?: string;
+          detail?: string;
+          attempts?: Array<{
+            provider?: string;
+            model?: string;
+            status?: number;
+            reason?: string;
+            elapsedMs?: number;
+          }>;
+        };
+        errCode = String(errJson.error || '').trim();
+        errDetail = String(errJson.detail || '').trim();
+        modelId = errJson.modelId ? String(errJson.modelId).trim() : undefined;
+        if (Array.isArray(errJson.attempts)) {
+          attempts = errJson.attempts.map((a) => ({
+            provider: String(a.provider || a.model || 'Unknown Provider').trim(),
+            model: a.model ? String(a.model).trim() : undefined,
+            status:
+              typeof a.status === 'number' && Number.isFinite(a.status)
+                ? a.status
+                : undefined,
+            reason: String(a.reason || 'Failed').trim(),
+            elapsedMs:
+              typeof a.elapsedMs === 'number' && Number.isFinite(a.elapsedMs)
+                ? Math.round(a.elapsedMs)
+                : undefined,
+          }));
+        }
       } catch {
-        /* ignore */
+        try {
+          errDetail = (await res.text()).slice(0, 300).trim();
+        } catch {
+          /* ignore */
+        }
       }
+
+      const userMessage =
+        errCode === 'prompt_too_long' || res.status === 413
+          ? 'وصف الصورة طويل جداً، يرجى اختصاره قليلاً.'
+          : FRIENDLY_TRY_ANOTHER_MODEL_ERROR;
+
+      const diagnosticParts = [
+        `HTTP ${res.status}`,
+        errCode,
+        errDetail,
+        attempts.length > 0
+          ? attempts
+              .map(
+                (a) =>
+                  `${a.provider}${a.status ? ` (${a.status})` : ''}: ${a.reason}`,
+              )
+              .join(' | ')
+          : '',
+      ].filter(Boolean);
+
+      throw new StudioImageError({
+        userMessage,
+        adminDetail: diagnosticParts.join(' — '),
+        attempts,
+        httpStatus: res.status,
+        errorCode: errCode || `http_${res.status}`,
+        modelId,
+      });
     }
 
-    const userMessage =
-      errCode === 'prompt_too_long' || res.status === 413
-        ? 'وصف الصورة طويل جداً، يرجى اختصاره قليلاً.'
-        : FRIENDLY_TRY_ANOTHER_MODEL_ERROR;
-
-    const diagnosticParts = [
-      `HTTP ${res.status}`,
-      errCode,
-      errDetail,
-      attempts.length > 0
-        ? attempts
-            .map(
-              (a) =>
-                `${a.provider}${a.status ? ` (${a.status})` : ''}: ${a.reason}`,
-            )
-            .join(' | ')
-        : '',
-    ].filter(Boolean);
-
-    throw new StudioImageError({
-      userMessage,
-      adminDetail: diagnosticParts.join(' — '),
-      attempts,
-      httpStatus: res.status,
-      errorCode: errCode || `http_${res.status}`,
-      modelId,
-    });
-  }
-
-  const rawContentType = (res.headers.get('Content-Type') || '').toLowerCase();
-  const rawBlob = await res.blob();
-  const blob =
-    rawContentType.includes('image/svg+xml') && rawBlob.type !== 'image/svg+xml'
-      ? new Blob([rawBlob], { type: 'image/svg+xml' })
-      : rawBlob;
-  if (!blob || blob.size < 64) {
-    throw new StudioImageError({
-      userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
-      adminDetail: 'Received incomplete or empty image binary payload (< 64 bytes).',
-      httpStatus: 502,
-      errorCode: 'empty_image_blob',
-    });
+    const rawContentType = (res.headers.get('Content-Type') || '').toLowerCase();
+    const rawBlob = await res.blob();
+    blob =
+      rawContentType.includes('image/svg+xml') && rawBlob.type !== 'image/svg+xml'
+        ? new Blob([rawBlob], { type: 'image/svg+xml' })
+        : rawBlob;
+    if (!blob || blob.size < 64) {
+      throw new StudioImageError({
+        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+        adminDetail: 'Received incomplete or empty image binary payload (< 64 bytes).',
+        httpStatus: 502,
+        errorCode: 'empty_image_blob',
+      });
+    }
+  } catch (err) {
+    if (
+      timedOut &&
+      !params.signal?.aborted &&
+      (err as Error)?.name === 'AbortError'
+    ) {
+      throw new StudioImageError({
+        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+        adminDetail: 'Worker image request timed out after 95s.',
+        httpStatus: 504,
+        errorCode: 'client_timeout',
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutHandle);
+    params.signal?.removeEventListener('abort', onExternalAbort);
   }
 
   const rawTierHeader = (res.headers.get('X-Studio-Image-Tier') || params.tier).trim();

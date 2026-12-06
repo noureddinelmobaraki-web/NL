@@ -485,13 +485,13 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     labelAr: 'MiniMax H3-Image 4K',
     badge: 'تفاصيل فائقة 4K',
     badgeAr: 'تفاصيل فائقة 4K',
-    providerBadge: 'Pollinations + WaveSpeed + ZeroGPU',
+    providerBadge: 'HF ZeroGPU + WaveSpeedAI + Pollinations',
     providerCountLabel: '3 مزودين (موجتان)',
     descAr:
       'توليد بصري فائق الوضوح بتفاصيل إضاءة وخامات دقيقة يدعم التوليد والتعديل المرجعي.',
-    etaLabelAr: '6–16 ثانية',
-    etaMinSec: 6,
-    etaMaxSec: 16,
+    etaLabelAr: '12–65 ثانية',
+    etaMinSec: 12,
+    etaMaxSec: 65,
     supportsNegativePrompt: false,
     maxReferenceImages: 2,
     supportsGuidance: true,
@@ -929,6 +929,8 @@ export interface ImageGenerationJobRetryPayload {
   referenceImages?: string[];
   beforePreviewUrl?: string;
   mode: AiImageStudioMode;
+  forceProvider?: 'hf_space' | 'wavespeed';
+  displayLabelOverride?: string;
 }
 
 export interface ImageGenerationJob {
