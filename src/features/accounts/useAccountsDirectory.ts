@@ -36,22 +36,27 @@ export function useAccountsDirectory() {
       const ids = baseRows.map((r) => r.id).filter(Boolean);
       if (ids.length > 0) {
         try {
-          const { data: coverRows } = await supabase
-            .from('profiles')
-            .select('id, cover_url, cover_playlist')
-            .in('id', ids);
-          if (Array.isArray(coverRows) && coverRows.length > 0) {
-            type CoverRow = {
-              id: string;
-              cover_url?: string | null;
-              cover_playlist?: ProfileCoverPlaylist | null;
-            };
-            const byId = new Map(
-              (coverRows as CoverRow[]).map((c) => [
+          type CoverRow = { id: string; cover_url: string | null; cover_playlist: unknown };
+          let coverRows: CoverRow[] | null = null;
+          const rpcRes = await supabase.rpc('get_profiles_covers', { p_ids: ids });
+          if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+            coverRows = rpcRes.data as CoverRow[];
+          } else {
+            const fb = await supabase
+              .from('profiles')
+              .select('id, cover_url, cover_playlist')
+              .in('id', ids);
+            if (!fb.error && Array.isArray(fb.data)) {
+              coverRows = fb.data as CoverRow[];
+            }
+          }
+          if (coverRows && coverRows.length > 0) {
+            const byId = new Map<string, { cover_url: string | null; cover_playlist: ProfileCoverPlaylist | null }>(
+              coverRows.map((c) => [
                 String(c.id),
                 {
                   cover_url: c.cover_url ?? null,
-                  cover_playlist: c.cover_playlist ?? null,
+                  cover_playlist: (c.cover_playlist as ProfileCoverPlaylist | null) ?? null,
                 },
               ]),
             );

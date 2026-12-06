@@ -19,6 +19,7 @@ import {
 } from '../account/utils/avatarStorage';
 import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
 import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
+import { acquireProfileFullscreenLock } from '../account/utils/fullscreenLayerLock';
 import type { ProfileCoverPlaylist } from '../account/utils/coverPlaylistTypes';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import '../../styles/components/profile-page.css';
@@ -95,8 +96,10 @@ export function PublicProfilePanel({
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
+    const releaseLock = acquireProfileFullscreenLock();
     return () => {
       document.documentElement.classList.remove('nl-modal-open');
+      releaseLock();
     };
   }, []);
 
@@ -317,8 +320,19 @@ export function PublicProfilePanel({
                     />
                   </>
                 )}
+                {(p.theme_song_id || p.theme_song_meta?.url) && (
+                  <ThemeSongBar
+                    variant="dock"
+                    songId={p.theme_song_id}
+                    themeSongMeta={p.theme_song_meta}
+                    start={p.theme_song_start}
+                    end={p.theme_song_end}
+                    canRemove={admin}
+                    onRemove={admin ? handleAdminClearThemeSong : undefined}
+                  />
+                )}
                 {admin && (
-                  <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                  <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => coverFileRef.current?.click()}
@@ -360,15 +374,15 @@ export function PublicProfilePanel({
                     />
                   </div>
                 )}
-                <div className="relative z-10">
+                <div className="relative z-10 pointer-events-none">
                 {coverError && (
-                  <p className="mb-3 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-400/35 rounded-xl px-3 py-1.5">
+                  <p className="mb-3 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-400/35 rounded-xl px-3 py-1.5 pointer-events-auto">
                     {coverError}
                   </p>
                 )}
                 <div className="nl-pub-hero-grid">
                   {/* Identity + Serif Bio Quote */}
-                  <div className="nl-pub-identity-row flex items-center gap-5 min-w-0">
+                  <div className="nl-pub-identity-row flex items-center gap-5 min-w-0 pointer-events-auto">
                     <AvatarFrame frame={p.frame} size={112} withMist>
                       {p.avatar_url ? (
                         <img
@@ -402,20 +416,9 @@ export function PublicProfilePanel({
                     </div>
                   </div>
 
-                  {/* Theme Song + Star / Share / Admin Actions */}
-                  <div className="flex flex-col gap-3 min-w-0" dir="ltr">
-                    {(p.theme_song_id || p.theme_song_meta?.url) && (
-                      <ThemeSongBar
-                        songId={p.theme_song_id}
-                        themeSongMeta={p.theme_song_meta}
-                        start={p.theme_song_start}
-                        end={p.theme_song_end}
-                        canRemove={admin}
-                        onRemove={admin ? handleAdminClearThemeSong : undefined}
-                      />
-                    )}
-
-                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5">
+                  {/* Star / Share / Admin Actions */}
+                  <div className="flex flex-col gap-3 min-w-0 pointer-events-none" dir="ltr">
+                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5 pointer-events-auto">
                       <button
                         type="button"
                         onClick={onStar}
@@ -450,7 +453,7 @@ export function PublicProfilePanel({
                     </div>
 
                     {admin && (
-                      <div className="rounded-2xl bg-rose-500/12 border border-rose-400/30 p-3 flex flex-wrap items-center gap-2 text-xs text-rose-200">
+                      <div className="rounded-2xl bg-rose-500/12 border border-rose-400/30 p-3 flex flex-wrap items-center gap-2 text-xs text-rose-200 pointer-events-auto">
                         <span className="inline-flex items-center gap-1.5 font-bold">
                           <ShieldCheck size={14} />
                           <span>Manage Stars</span>

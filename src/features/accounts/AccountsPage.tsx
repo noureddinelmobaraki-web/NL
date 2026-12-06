@@ -163,8 +163,8 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
   }, []);
 
   return createPortal(
-    <div className="nl-accounts" dir="rtl">
-      <AccountsBackgroundVideo />
+    <div className={`nl-accounts${resolvedId ? ' is-profile-open' : ''}`} dir="rtl">
+      <AccountsBackgroundVideo paused={Boolean(resolvedId)} />
       <header className="nl-accounts__bar">
         <div className="nl-accounts__title"><Users size={20} /> Accounts</div>
         <label className="nl-accounts__search">

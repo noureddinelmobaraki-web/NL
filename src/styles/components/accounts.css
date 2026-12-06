@@ -14,6 +14,14 @@
   padding: env(safe-area-inset-top, 0) 1rem env(safe-area-inset-bottom, 0) 1rem;
 }
 
+.nl-accounts.is-profile-open .nl-accounts__bar,
+.nl-accounts.is-profile-open .nl-accounts__grid,
+.nl-accounts.is-profile-open .nl-accounts__bg {
+  content-visibility: hidden !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .nl-accounts__bar {
   display: flex;
   align-items: center;

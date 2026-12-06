@@ -34,6 +34,7 @@ import { ProfileActivityReport } from './components/ProfileActivityReport';
 import { useProfileViewport } from './hooks/useProfileViewport';
 import { useCoverPlaylistRotator } from './hooks/useCoverPlaylistRotator';
 import { useProfilePageState, BIO_MAX, AVATAR_TYPES } from './useProfilePageState';
+import { acquireProfileFullscreenLock } from './utils/fullscreenLayerLock';
 import { openAdminCommandCenter } from '../admin/adminCommandCenterBus';
 import '../../styles/components/profile-page.css';
 
@@ -143,8 +144,10 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!user) return undefined;
     document.documentElement.classList.add('nl-modal-open');
+    const releaseLock = acquireProfileFullscreenLock();
     return () => {
       document.documentElement.classList.remove('nl-modal-open');
+      releaseLock();
     };
   }, [user]);
 
@@ -238,8 +241,19 @@ export default function ProfilePage() {
                       />
                     </>
                   )}
+                  {(themeSong || themeSongMeta?.url) && (
+                    <ThemeSongBar
+                      variant="dock"
+                      songId={themeSong}
+                      themeSongMeta={themeSongMeta}
+                      start={themeSongStart}
+                      end={themeSongEnd}
+                      canRemove={true}
+                      onRemove={handleRemoveThemeSong}
+                    />
+                  )}
                   {admin && (
-                    <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5">
+                    <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => coverFileRef.current?.click()}
@@ -281,8 +295,8 @@ export default function ProfilePage() {
                       />
                     </div>
                   )}
-                  <div className="relative z-10 flex flex-col items-center text-center gap-3 w-full">
-                    <div className="profile-avatar-wrap">
+                  <div className="relative z-10 pointer-events-none flex flex-col items-center text-center gap-3 w-full">
+                    <div className="profile-avatar-wrap pointer-events-auto">
                       <AvatarFrame frame={frame} size={104} withMist>
                         {avatarUrl ? (
                           <img src={avatarUrl} alt="" referrerPolicy="no-referrer" />
@@ -321,22 +335,9 @@ export default function ProfilePage() {
                       </p>
                     </div>
 
-                    {(themeSong || themeSongMeta?.url) && (
-                      <div className="w-full pt-1">
-                        <ThemeSongBar
-                          songId={themeSong}
-                          themeSongMeta={themeSongMeta}
-                          start={themeSongStart}
-                          end={themeSongEnd}
-                          canRemove={true}
-                          onRemove={handleRemoveThemeSong}
-                        />
-                      </div>
-                    )}
-
                     <button
                       type="button"
-                      className="profile-theme-edit !m-0"
+                      className="profile-theme-edit !m-0 pointer-events-auto"
                       onClick={() => setSongPickerOpen(true)}
                     >
                       <Music2 size={14} />
@@ -348,7 +349,7 @@ export default function ProfilePage() {
                     </button>
 
                     {adminNote && (
-                      <div className="profile-admin-msg w-full text-left">
+                      <div className="profile-admin-msg w-full text-left pointer-events-auto">
                         <ShieldCheck size={15} className="shrink-0 mt-0.5" />
                         <div>
                           <strong>Message from Admin</strong>

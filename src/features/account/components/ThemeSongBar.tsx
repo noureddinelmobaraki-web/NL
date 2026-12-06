@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { Play, Pause, X } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, X } from 'lucide-react';
 import { useMusicStore } from '../../music/store/musicStore';
 import { getInitials } from '../../music/utils/cover';
 import { audioManager } from '../../../audio/audioManager';
@@ -24,6 +24,7 @@ export function ThemeSongBar({
   end,
   canRemove = false,
   onRemove,
+  variant = 'dock',
 }: {
   songId: string | null | undefined;
   themeSongMeta?: ThemeSongMeta | Record<string, unknown> | null;
@@ -31,6 +32,7 @@ export function ThemeSongBar({
   end?: number | null;
   canRemove?: boolean;
   onRemove?: () => void;
+  variant?: 'dock' | 'bar';
 }) {
   const normalizedMeta = useMemo(
     () => normalizeThemeSongMeta(themeSongMeta),
@@ -118,9 +120,20 @@ export function ThemeSongBar({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const destroyHlsRef = useRef<(() => void) | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(() => audioManager.isMuted());
   const [playError, setPlayError] = useState(false);
   const trackRef = useRef(resolvedTrack);
   trackRef.current = resolvedTrack;
+
+  useEffect(() => {
+    return audioManager.subscribeMuted(() => {
+      const next = audioManager.isMuted();
+      setMuted(next);
+      if (audioRef.current) {
+        audioRef.current.muted = next;
+      }
+    });
+  }, []);
 
   const toggleRef = useRef<() => void>(() => {});
   const controlsRef = useRef<NowPlayingControls>({
@@ -319,7 +332,82 @@ export function ThemeSongBar({
   }, [src, publishNowPlaying]);
   toggleRef.current = togglePlay;
 
+  const toggleMute = useCallback(() => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    audioManager.setMuted(nextMuted);
+    if (audioRef.current) {
+      audioRef.current.muted = nextMuted;
+    }
+  }, [muted]);
+
   if (!resolvedTrack) return null;
+
+  if (variant === 'dock') {
+    return (
+      <div className="nl-song-dock" dir="ltr">
+        {resolvedTrack.coverUrl ? (
+          <img
+            src={resolvedTrack.coverUrl}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className="nl-song-dock__art"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="nl-song-dock__art"
+            style={{ background: resolvedTrack.coverColor }}
+          />
+        )}
+        <div aria-hidden="true" className="nl-song-dock__scrim" />
+        <div className="nl-song-dock__overlay">
+          <div className="nl-song-dock__title" title={resolvedTrack.title}>
+            {resolvedTrack.title}
+          </div>
+          {resolvedTrack.artist && (
+            <div className="nl-song-dock__artist" title={resolvedTrack.artist}>
+              {resolvedTrack.artist}
+            </div>
+          )}
+          <div className="nl-song-dock__controls">
+            <button
+              type="button"
+              className="nl-song-dock__icon-btn"
+              onClick={togglePlay}
+              aria-label={playing ? 'Pause Song' : playError ? 'Retry Song' : 'Play Song'}
+              title={playing ? 'Pause' : playError ? 'Retry' : 'Play'}
+            >
+              {playing ? <Pause size={16} /> : <Play size={16} />}
+            </button>
+            <button
+              type="button"
+              className="nl-song-dock__icon-btn"
+              onClick={toggleMute}
+              aria-label={muted ? 'Unmute Song' : 'Mute Song'}
+              title={muted ? 'Unmute' : 'Mute'}
+            >
+              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            </button>
+            {canRemove && onRemove && (
+              <button
+                type="button"
+                className="nl-song-dock__icon-btn"
+                onClick={onRemove}
+                aria-label="Remove Song"
+                title="Remove"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="nl-theme-song" dir="rtl">

@@ -17,12 +17,9 @@
   --nl-serif: 'Amiri', Georgia, serif;
 }
 
+/* Static crisp GPU-friendly tokens */
 @keyframes nlGpuSpin {
   to { transform: rotate(360deg); }
-}
-@keyframes nlHaloPulse {
-  0%, 100% { opacity: 0.55; transform: scale(0.97); }
-  50% { opacity: 0.92; transform: scale(1.04); }
 }
 
 /* Full-Viewport Overlay & Luminous Multi-Spot Pantone Backdrop */
@@ -216,11 +213,10 @@
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
+  opacity: 0.75;
   background:
     radial-gradient(circle at 38% 36%, color-mix(in srgb, var(--av-g1, #85ced1) 36%, transparent) 0%, color-mix(in srgb, var(--av-g1, #85ced1) 12%, transparent) 38%, transparent 68%),
     radial-gradient(circle at 66% 64%, color-mix(in srgb, var(--av-g2, #bb2649) 30%, transparent) 0%, transparent 66%);
-  will-change: transform, opacity;
-  animation: nlHaloPulse 4.6s ease-in-out infinite;
 }
 .avatar-frame {
   position: relative;
@@ -240,17 +236,13 @@
   inset: -25%;
   border-radius: 50%;
   background: conic-gradient(from 0deg, var(--c1, #888), var(--c2, #fff), var(--c3, #555), var(--c1, #888));
-  will-change: transform;
-  animation: nlGpuSpin 6s linear infinite;
   pointer-events: none;
 }
 .frame-rainbow .avatar-frame-spin {
   background: conic-gradient(from 0deg, #ff7a1a, #ffd34d, #3cdc82, #37b6ff, #a06bff, #ff7a1a);
-  animation-duration: 4s;
 }
 .frame-neon .avatar-frame-spin {
   background: conic-gradient(from 0deg, #3cdc82, #7dffb0, #37ffd1, #3cdc82);
-  animation-duration: 3s;
 }
 .frame-none .avatar-frame-spin { display: none; }
 .avatar-frame-inner {
@@ -326,8 +318,7 @@
   .nl-artifact-wrap:hover .nl-jewel-disc { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .avatar-frame-spin,
-  .nl-avatar-mist { animation: none !important; }
+  .nl-cover-swap-enter { animation: none !important; }
 }
 
 /* Lighter, airier default glass pane so profile cards never look heavy/pitch-black */
@@ -371,7 +362,7 @@
     0 12px 28px -12px rgba(5, 22, 28, 0.40);
 }
 
-/* Light blurred artwork backdrop (GPU-friendly, low radius) */
+/* Pure 50% dim + 50% desaturation static backdrop (zero blur) */
 .nl-aqua-backdrop-img {
   position: absolute;
   inset: 0;
@@ -379,35 +370,19 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
-  transform: scale(1.08);
-  filter: blur(7px) saturate(1.28) brightness(1.04);
-  opacity: 0.54;
+  filter: brightness(0.5) saturate(0.5);
+  opacity: 0.55;
   pointer-events: none;
   z-index: 0;
 }
 
-/* When pre-blurred on a tiny 48x48 offscreen canvas, skip CSS filter: blur() completely! */
-.nl-aqua-backdrop-img.is-preblurred {
-  filter: saturate(1.28) brightness(1.04);
-  transform: scale(1.04);
-}
-
-/* Single static Pantone #85CED1 luminous aquamarine glass glaze + gentle legibility veil */
+/* Single ultra-light static darkening scrim — zero gradients spam, zero animations */
 .nl-aqua-glaze {
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  background:
-    radial-gradient(56% 42% at 18% 16%, rgba(188, 244, 246, 0.22) 0%, rgba(133, 206, 209, 0.08) 46%, transparent 74%),
-    radial-gradient(50% 38% at 84% 22%, rgba(133, 206, 209, 0.20) 0%, transparent 72%),
-    radial-gradient(54% 38% at 52% 88%, rgba(133, 206, 209, 0.14) 0%, transparent 72%),
-    linear-gradient(
-      180deg,
-      rgba(10, 28, 34, 0.16) 0%,
-      rgba(8, 22, 28, 0.22) 52%,
-      rgba(8, 18, 26, 0.38) 100%
-    );
+  background: rgba(10, 14, 22, 0.32);
 }
 
 @keyframes nlCoverSwapFadeIn {

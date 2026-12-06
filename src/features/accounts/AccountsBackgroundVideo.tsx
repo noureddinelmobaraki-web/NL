@@ -13,9 +13,11 @@ function shouldSkipVideo(): boolean {
   return !!(rm || saveData || slowNet || weak);
 }
 
-export function AccountsBackgroundVideo() {
+export function AccountsBackgroundVideo({ paused = false }: { paused?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [enabled] = useState(() => !shouldSkipVideo());
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
     if (!enabled) return;
@@ -27,7 +29,7 @@ export function AccountsBackgroundVideo() {
 
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = url;
-      video.play().catch(() => {});
+      if (!pausedRef.current) video.play().catch(() => {});
     } else {
       void import('hls.js').then(({ default: HlsCtor }) => {
         if (cancelled) return;
@@ -42,7 +44,7 @@ export function AccountsBackgroundVideo() {
             }
           });
         }
-        video.play().catch(() => {});
+        if (!pausedRef.current) video.play().catch(() => {});
       });
     }
 
@@ -55,6 +57,16 @@ export function AccountsBackgroundVideo() {
       }
     };
   }, [enabled]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !enabled) return;
+    if (paused) {
+      try { video.pause(); } catch {}
+    } else {
+      video.play().catch(() => {});
+    }
+  }, [paused, enabled]);
 
   return (
     <div className="nl-accounts__bg" aria-hidden>
