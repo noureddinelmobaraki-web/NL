@@ -71,6 +71,39 @@ describe('NL Agent Control Engine', () => {
     expect(resolveCanonicalPageTarget('set_theme')).toBeNull();
     expect(resolveCanonicalPageTarget('admin_ban')).toBeNull();
     expect(resolveTabForPage('poetry', 'القصائد')).toBe('poems');
+
+    // Verify all 5 new pages & Arabic/English synonyms
+    expect(resolveCanonicalPageTarget('ai_video')?.page).toBe('aiVideo');
+    expect(resolveCanonicalPageTarget('ai-video')?.page).toBe('aiVideo');
+    expect(resolveCanonicalPageTarget('فيديو')?.page).toBe('aiVideo');
+    expect(resolveCanonicalPageTarget('توليد الفيديو')?.page).toBe('aiVideo');
+
+    expect(resolveCanonicalPageTarget('voice_cloning')?.page).toBe('voiceCloning');
+    expect(resolveCanonicalPageTarget('voice-cloning')?.page).toBe('voiceCloning');
+    expect(resolveCanonicalPageTarget('استنساخ الصوت')?.page).toBe('voiceCloning');
+
+    expect(resolveCanonicalPageTarget('ai_music')?.page).toBe('aiMusic');
+    expect(resolveCanonicalPageTarget('ai-music')?.page).toBe('aiMusic');
+    expect(resolveCanonicalPageTarget('تأليف الموسيقى')?.page).toBe('aiMusic');
+    expect(resolveCanonicalPageTarget('موسيقى ذكاء اصطناعي')?.page).toBe('aiMusic');
+
+    expect(resolveCanonicalPageTarget('ai_style_lab')?.page).toBe('aiStyleLab');
+    expect(resolveCanonicalPageTarget('ai-style-lab')?.page).toBe('aiStyleLab');
+    expect(resolveCanonicalPageTarget('الأزياء')?.page).toBe('aiStyleLab');
+    expect(resolveCanonicalPageTarget('تبديل الوجه')?.page).toBe('aiStyleLab');
+    expect(resolveCanonicalPageTarget('الملابس')?.page).toBe('aiStyleLab');
+
+    expect(resolveCanonicalPageTarget('quran')?.page).toBe('quran');
+    expect(resolveCanonicalPageTarget('القرآن')?.page).toBe('quran');
+    expect(resolveCanonicalPageTarget('القرآن الكريم')?.page).toBe('quran');
+    expect(resolveCanonicalPageTarget('المصحف')?.page).toBe('quran');
+    expect(resolveCanonicalPageTarget('التفسير')?.page).toBe('quran');
+
+    expect(isAllowedClickControlId('quran.open-mushaf')).toBe(true);
+    expect(isAllowedClickControlId('quran.play-recitation')).toBe(true);
+    expect(resolveTabForPage('quran', 'mushaf')).toBe('mushaf');
+    expect(resolveTabForPage('aiVideo', 'upscale_vfi')).toBe('upscale_vfi');
+    expect(resolveTabForPage('aiMusic', 'hum_live')).toBe('hum_live');
   });
 
   it('auto-minimizes active call when navigating away from /call', async () => {

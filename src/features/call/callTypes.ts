@@ -178,11 +178,12 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               target: {
                 type: 'STRING',
                 description:
-                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), allowlisted control ID (cinema.play-primary, cinema.watch-trailer, cinema.back, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove), or cinema_play command (open_movie, play_movie, play_trailer, select_server, close_detail).',
+                  'Page ID (movies, series, anime, cartoon, sharat, noir, commercials, tv, games, music, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, ai_music, ai_style_lab, quran, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), allowlisted control ID (cinema.play-primary, cinema.watch-trailer, cinema.back, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove, quran.open-mushaf, quran.play-recitation), or cinema_play command (open_movie, play_movie, play_trailer, select_server, close_detail).',
               },
               tab: {
                 type: 'STRING',
-                description: 'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export).',
+                description:
+                  'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export; ai_video: generate/upscale_vfi/matting_erase/relight_foley/avatar_dub_swap; ai_music: song_gen/hum_live/singing_vc/midi_analysis/sfx_clean_stems; ai_style_lab: face_swap/fashion_tryon/hair_age_makeup/expressions/character_sheets; quran: shelf/mushaf/tafsir_book).',
               },
               query: {
                 type: 'STRING',

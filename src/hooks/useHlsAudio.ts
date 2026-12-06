@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type Hls from 'hls.js';
 import type { ErrorData, Events } from 'hls.js';
-import { getOrCreateHls, getHlsClass } from '../audio/hlsPool';
+import { getOrCreateHls, getHlsClass, evictHlsFromPool } from '../audio/hlsPool';
 
 // ─── Preload exports (unchanged behavior) ─────────────────────────────────
 const MAX_PRELOADED_URLS = 12;
@@ -121,7 +121,7 @@ export function useHlsAudio(
       if (isStale()) return;
       if (!HlsClass.isSupported()) return;
 
-      const hls = await getOrCreateHls(url);
+      const pooledHls = await getOrCreateHls(url);
       if (isStale()) {
         // bail BEFORE attaching anything
         return;
@@ -134,33 +134,144 @@ export function useHlsAudio(
         safeFireReady();
       };
 
-      const onManifestParsed = () => fireReady();
-      const errHandler = (_e: Events.ERROR, data: ErrorData) => {
-        if (isStale() || !data.fatal) return;
-        if (data.type === HlsClass.ErrorTypes.NETWORK_ERROR) {
-          console.warn('[HLS] Network error, retrying...', data);
-          hls.startLoad();
-        } else if (data.type === HlsClass.ErrorTypes.MEDIA_ERROR) {
-          console.warn('[HLS] Media error, recovering...', data);
-          hls.recoverMediaError();
+      const onCanPlay = () => fireReady();
+      audio.addEventListener('canplay', onCanPlay, { once: true });
+
+      let activeHls: Hls = pooledHls;
+      let isFallbackInstance = false;
+      let networkRetries = 0;
+      let mediaRetries = 0;
+      let didFallbackFresh = false;
+      let detachActiveListeners: (() => void) | null = null;
+
+      const bindAndAttach = (hls: Hls, fallback: boolean) => {
+        detachActiveListeners?.();
+        activeHls = hls;
+        isFallbackInstance = fallback;
+
+        const onMediaAttached = () => {
+          if (isStale()) return;
+          try {
+            if (hls.levels && hls.levels.length > 0) {
+              hls.startLoad(-1);
+              fireReady();
+            } else {
+              hls.loadSource(url);
+            }
+          } catch {
+            try {
+              hls.loadSource(url);
+            } catch {}
+          }
+        };
+
+        const onManifestParsed = () => {
+          if (isStale()) return;
+          try {
+            hls.startLoad(-1);
+          } catch {}
+          fireReady();
+        };
+
+        const rebuildFresh = () => {
+          if (didFallbackFresh || isStale()) return;
+          didFallbackFresh = true;
+          detachActiveListeners?.();
+          detachActiveListeners = null;
+          evictHlsFromPool(url);
+          if (typeof HlsClass !== 'function') return;
+          try {
+            const freshHls = new HlsClass({
+              enableWorker: true,
+              lowLatencyMode: false,
+              maxBufferLength: 30,
+              maxMaxBufferLength: 60,
+              backBufferLength: 15,
+              startLevel: -1,
+              startFragPrefetch: true,
+              abrEwmaDefaultEstimate: 2_000_000,
+              progressive: true,
+            });
+            networkRetries = 0;
+            mediaRetries = 0;
+            bindAndAttach(freshHls, true);
+          } catch (err) {
+            console.warn('[HLS] Fresh fallback instance creation failed:', err);
+          }
+        };
+
+        const errHandler = (_e: Events.ERROR, data: ErrorData) => {
+          if (isStale() || !data.fatal) return;
+          if (data.type === HlsClass.ErrorTypes.NETWORK_ERROR) {
+            if (networkRetries < 1) {
+              networkRetries += 1;
+              console.warn('[HLS] Network error, retrying...', data);
+              try {
+                hls.startLoad();
+              } catch {
+                rebuildFresh();
+              }
+            } else {
+              console.warn('[HLS] Network error persisted after retry, rebuilding fresh HLS instance...', data);
+              rebuildFresh();
+            }
+          } else if (data.type === HlsClass.ErrorTypes.MEDIA_ERROR) {
+            if (mediaRetries < 1) {
+              mediaRetries += 1;
+              console.warn('[HLS] Media error, recovering...', data);
+              try {
+                hls.recoverMediaError();
+              } catch {
+                rebuildFresh();
+              }
+            } else {
+              console.warn('[HLS] Media error persisted after retry, rebuilding fresh HLS instance...', data);
+              rebuildFresh();
+            }
+          } else {
+            rebuildFresh();
+          }
+        };
+
+        if (HlsClass.Events.MEDIA_ATTACHED) {
+          hls.on(HlsClass.Events.MEDIA_ATTACHED, onMediaAttached);
         }
+        hls.on(HlsClass.Events.MANIFEST_PARSED, onManifestParsed);
+        hls.on(HlsClass.Events.ERROR, errHandler);
+
+        detachActiveListeners = () => {
+          if (HlsClass.Events.MEDIA_ATTACHED) {
+            hls.off(HlsClass.Events.MEDIA_ATTACHED, onMediaAttached);
+          }
+          hls.off(HlsClass.Events.MANIFEST_PARSED, onManifestParsed);
+          hls.off(HlsClass.Events.ERROR, errHandler);
+        };
+
+        try {
+          if (hls.media && hls.media !== audio) {
+            hls.detachMedia();
+          }
+        } catch {}
+
+        hls.attachMedia(audio);
+        currentHlsRef.current = hls;
       };
 
-      if (hls.levels && hls.levels.length > 0) {
-        // already parsed — defer to next microtask so cleanup wiring is set
-        queueMicrotask(fireReady);
-      } else {
-        hls.on(HlsClass.Events.MANIFEST_PARSED, onManifestParsed);
-      }
-      hls.on(HlsClass.Events.ERROR, errHandler);
-
-      hls.attachMedia(audio);
-      currentHlsRef.current = hls;
+      bindAndAttach(pooledHls, false);
 
       cleanupFn = () => {
-        hls.off(HlsClass.Events.MANIFEST_PARSED, onManifestParsed);
-        hls.off(HlsClass.Events.ERROR, errHandler);
-        try { hls.detachMedia(); } catch {}
+        audio.removeEventListener('canplay', onCanPlay);
+        detachActiveListeners?.();
+        detachActiveListeners = null;
+        try {
+          activeHls.detachMedia();
+        } catch {}
+        if (isFallbackInstance) {
+          try {
+            activeHls.stopLoad();
+            activeHls.destroy();
+          } catch {}
+        }
       };
     };
 

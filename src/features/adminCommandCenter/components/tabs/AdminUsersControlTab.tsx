@@ -9,16 +9,18 @@
  * 2-step permanent account deletion).
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
   Ban,
   Camera,
   CheckCircle2,
+  History,
   Loader2,
   Mail,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   ShieldCheck,
@@ -28,6 +30,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { useAuth } from '../../../../context/AuthContext';
 import { AvatarFrame, FRAME_IDS, FRAME_LABELS, type FrameId } from '../../../account/components/AvatarFrame';
 import {
   BADGE_DEFS,
@@ -37,9 +40,14 @@ import {
   RoleBadgeChips,
   parseBadges,
 } from '../../../account/roleBadge';
-import { uploadAvatarBlob, deleteOldAvatarIfOwned } from '../../../account/utils/avatarStorage';
+import {
+  uploadAvatarBlob,
+  deleteOldAvatarIfOwned,
+  fetchAdminAvatarHistory,
+  deleteAdminAvatarFile,
+  type AvatarHistoryEntry,
+} from '../../../account/utils/avatarStorage';
 import { centerCropToWebp } from '../../../account/utils/imageResize';
-import { recordUniversalVaultItem } from '../../../universalVault/universalVaultClient';
 import {
   clearAdminUserThemeSong,
   deleteAdminUserPermanent,
@@ -105,6 +113,9 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   onRefresh,
   onOpenUserArchive,
 }) => {
+  const { user: authUser } = useAuth();
+  const adminEmail = authUser?.email?.trim() || '';
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -134,12 +145,48 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
   const [drawerError, setDrawerError] = useState<string | null>(null);
 
+  // Admin-only old avatar archive state (from Hugging Face)
+  const [avatarHistory, setAvatarHistory] = useState<AvatarHistoryEntry[]>([]);
+  const [avatarHistoryLoading, setAvatarHistoryLoading] = useState(false);
+  const [avatarHistoryError, setAvatarHistoryError] = useState<string | null>(null);
+  const [avatarActionPath, setAvatarActionPath] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedUser = useMemo(
     () => users.find((u) => u.id === selectedUserId) ?? null,
     [selectedUserId, users],
   );
+
+  const loadAvatarHistory = useCallback(
+    async (userId: string) => {
+      if (!adminEmail) return;
+      setAvatarHistoryLoading(true);
+      setAvatarHistoryError(null);
+      try {
+        const res = await fetchAdminAvatarHistory(userId, adminEmail);
+        setAvatarHistory(res.history);
+      } catch (err) {
+        setAvatarHistory([]);
+        setAvatarHistoryError(
+          err instanceof Error ? err.message : 'تعذر تحميل أرشيف صور البروفايل القديمة.',
+        );
+      } finally {
+        setAvatarHistoryLoading(false);
+      }
+    },
+    [adminEmail],
+  );
+
+  useEffect(() => {
+    if (!selectedUserId) {
+      setAvatarHistory([]);
+      setAvatarHistoryError(null);
+      setAvatarActionPath(null);
+      return;
+    }
+    void loadAvatarHistory(selectedUserId);
+  }, [selectedUserId, loadAvatarHistory]);
 
   const openEditor = (u: FullAdminUser) => {
     setSelectedUserId(u.id);
@@ -209,36 +256,19 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     try {
       const resizedBlob = await centerCropToWebp(file);
       const prevUrl = avatarUrl;
-      const publicUrl = await uploadAvatarBlob(selectedUser.id, resizedBlob);
-
-      // Archive to Hugging Face Universal Vault automatically
-      const archived = await recordUniversalVaultItem({
-        user: {
-          id: selectedUser.id,
-          email: selectedUser.email,
-          user_metadata: { full_name: displayName || selectedUser.display_name || '' },
-        },
-        category: 'profiles',
-        tool: 'profileAvatar',
-        title: `صورة بروفايل (تحديث إداري) — ${displayName || selectedUser.email}`,
-        summary: `تحديث صورة البروفايل عبر مركز القيادة الإداري`,
-        file: resizedBlob,
-        fileName: `avatar-admin-${Date.now()}.webp`,
-        mimeType: 'image/webp',
-        payload: {
-          source: 'admin_command_center',
-          targetUserId: selectedUser.id,
-          publicAvatarUrl: publicUrl,
-        },
+      const { publicUrl, archivePath } = await uploadAvatarBlob(selectedUser.id, resizedBlob, {
+        adminEmail: adminEmail || null,
+        previousArchivePath: avatarArchivePath,
+        displayName: displayName || selectedUser.display_name || null,
+        email: selectedUser.email,
       });
 
-      const nextArchivePath = archived?.filePath ?? avatarArchivePath;
       await updateAdminUserProfile({
         targetUserId: selectedUser.id,
         display_name: displayName || null,
         bio: bio || null,
         avatar_url: publicUrl,
-        avatar_archive_path: nextArchivePath,
+        avatar_archive_path: archivePath,
         frame,
         role: role || null,
         badge: badgeList.length > 0 ? badgeList.join(',') : null,
@@ -250,13 +280,81 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
       }
 
       setAvatarUrl(publicUrl);
-      setAvatarArchivePath(nextArchivePath);
-      setDrawerNotice('تم رفع الصورة الجديدة وأرشفتها تلقائياً في Hugging Face.');
+      setAvatarArchivePath(archivePath);
+      setDrawerNotice('تم رفع الصورة الجديدة وحفظ السابقة في أرشيف Hugging Face (للأدمن فقط).');
+      void loadAvatarHistory(selectedUser.id);
       onRefresh();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'تعذر رفع صورة البروفايل.');
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  const handleRestoreArchivedAvatar = async (entry: AvatarHistoryEntry) => {
+    if (!selectedUser) return;
+    setAvatarActionPath(entry.path);
+    setDrawerError(null);
+    setDrawerNotice(null);
+    try {
+      await updateAdminUserProfile({
+        targetUserId: selectedUser.id,
+        display_name: displayName || null,
+        bio: bio || null,
+        avatar_url: entry.publicUrl,
+        avatar_archive_path: entry.path,
+        clear_avatar: false,
+        frame,
+        role: role || null,
+        badge: badgeList.length > 0 ? badgeList.join(',') : null,
+        admin_note: adminNote || null,
+      });
+      setAvatarUrl(entry.publicUrl);
+      setAvatarArchivePath(entry.path);
+      setDrawerNotice('تمت استعادة الصورة المؤرشفة وتعيينها كصورة حالية للبروفايل.');
+      onRefresh();
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : 'تعذر تعيين الصورة المؤرشفة.');
+    } finally {
+      setAvatarActionPath(null);
+    }
+  };
+
+  const handlePermanentDeleteArchivedAvatar = async (entry: AvatarHistoryEntry) => {
+    if (!selectedUser || !adminEmail) return;
+    setAvatarActionPath(entry.path);
+    setDrawerError(null);
+    setDrawerNotice(null);
+    try {
+      const res = await deleteAdminAvatarFile(selectedUser.id, entry.path, adminEmail);
+      setAvatarHistory(res.history);
+
+      const wasActive =
+        avatarArchivePath === entry.path || avatarUrl === entry.publicUrl;
+      if (wasActive) {
+        const fallback = res.history[0] ?? null;
+        await updateAdminUserProfile({
+          targetUserId: selectedUser.id,
+          display_name: displayName || null,
+          bio: bio || null,
+          avatar_url: fallback ? fallback.publicUrl : null,
+          avatar_archive_path: fallback ? fallback.path : null,
+          clear_avatar: !fallback,
+          frame,
+          role: role || null,
+          badge: badgeList.length > 0 ? badgeList.join(',') : null,
+          admin_note: adminNote || null,
+        });
+        setAvatarUrl(fallback ? fallback.publicUrl : null);
+        setAvatarArchivePath(fallback ? fallback.path : null);
+      }
+
+      setDrawerNotice('تم الحذف النهائي للصورة من Hugging Face وتنظيف الكاش بنجاح.');
+      onRefresh();
+    } catch (err) {
+      setDrawerError(err instanceof Error ? err.message : 'تعذر حذف الصورة نهائياً من HF.');
+    } finally {
+      setAvatarActionPath(null);
     }
   };
 
@@ -698,6 +796,124 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
                       />
                     </div>
                   </div>
+                </div>
+
+                {/* Admin-Only Old Profile Avatars Archive Strip (Hugging Face) */}
+                <div className="rounded-xl border border-white/10 bg-black/35 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-200">
+                      <History className="h-3.5 w-3.5 text-purple-300" />
+                      <span>أرشيف صور البروفايل القديمة (للأدمن فقط)</span>
+                      {avatarHistory.length > 0 && (
+                        <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {avatarHistory.length}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={avatarHistoryLoading}
+                      onClick={() => void loadAvatarHistory(selectedUser.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-bold text-zinc-300 hover:bg-white/10 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${avatarHistoryLoading ? 'animate-spin' : ''}`}
+                      />
+                      <span>تحديث</span>
+                    </button>
+                  </div>
+
+                  {avatarHistoryError && (
+                    <p className="text-[11px] text-rose-300 m-0">{avatarHistoryError}</p>
+                  )}
+
+                  {avatarHistoryLoading && avatarHistory.length === 0 ? (
+                    <div className="flex items-center gap-2 py-2 text-[11px] text-zinc-400">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-300" />
+                      <span>جاري تحميل سجل صور البروفايل من Hugging Face...</span>
+                    </div>
+                  ) : avatarHistory.length === 0 ? (
+                    <p className="text-[11px] text-zinc-500 m-0">
+                      لا توجد صور مؤرشفة لهذا المستخدم في Hugging Face بعد.
+                    </p>
+                  ) : (
+                    <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+                      {avatarHistory.map((entry) => {
+                        const isActive =
+                          avatarArchivePath === entry.path ||
+                          avatarUrl === entry.publicUrl ||
+                          (!avatarArchivePath && !avatarUrl && entry.status === 'active');
+                        const isBusy = avatarActionPath === entry.path;
+
+                        return (
+                          <div
+                            key={entry.path}
+                            className={`w-32 shrink-0 rounded-xl border p-2 flex flex-col gap-1.5 transition ${
+                              isActive
+                                ? 'border-emerald-400/50 bg-emerald-500/10'
+                                : 'border-white/10 bg-white/[0.03]'
+                            }`}
+                          >
+                            <div className="relative h-20 w-full overflow-hidden rounded-lg bg-black/50">
+                              <img
+                                src={entry.publicUrl}
+                                alt=""
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                              <span
+                                className={`absolute top-1 right-1 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${
+                                  isActive
+                                    ? 'bg-emerald-500/85 text-white'
+                                    : 'bg-black/75 text-zinc-200 border border-white/15'
+                                }`}
+                              >
+                                {isActive ? 'نشط' : 'أرشيف'}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[9px] text-zinc-400 font-mono">
+                              <span>
+                                {new Date(entry.uploadedAt).toLocaleDateString('ar-MA')}
+                              </span>
+                              <span>{entry.uploadedBy === 'admin' ? 'أدمن' : 'مستخدم'}</span>
+                            </div>
+
+                            <div className="flex flex-col gap-1 mt-auto">
+                              {!isActive && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy || uploadingAvatar}
+                                  onClick={() => void handleRestoreArchivedAvatar(entry)}
+                                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/20 px-2 py-1 text-[10px] font-bold text-sky-100 hover:bg-sky-500/35 disabled:opacity-50 cursor-pointer transition"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <RotateCcw className="h-3 w-3" />
+                                  )}
+                                  <span>تعيين كحالية</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={isBusy || uploadingAvatar}
+                                onClick={() => void handlePermanentDeleteArchivedAvatar(entry)}
+                                className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-400/35 bg-rose-500/15 px-2 py-1 text-[10px] font-bold text-rose-200 hover:bg-rose-500/30 disabled:opacity-50 cursor-pointer transition"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3 w-3" />
+                                )}
+                                <span>حذف نهائي من HF</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

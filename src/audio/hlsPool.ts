@@ -118,6 +118,13 @@ export function destroyHls(url: string): void {
 }
 
 /**
+ * Stops, detaches, destroys, and removes a broken Hls instance from the pool & LRU order.
+ */
+export function evictHlsFromPool(url: string): void {
+  destroyHls(url);
+}
+
+/**
  * Destroys all instances and clears the pool.
  * Call on app unmount / page unload if needed.
  */

@@ -133,7 +133,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'liquidGlass',
     liquidGlassMode: 'video',
     allowedTabs: ['orbs', 'books', 'audiobooks', 'sun', 'video'],
-    aliases: ['videos', 'video', 'reels', 'الفيديوهات', 'فيديو'],
+    aliases: ['videos', 'video', 'reels', 'الفيديوهات'],
   },
   {
     canonicalId: 'art',
@@ -156,7 +156,8 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'quran',
     page: 'quran',
-    aliases: ['quran', 'mushaf', 'tafsir', 'القرآن', 'القران', 'القرآن_الكريم', 'المصحف', 'تفسير'],
+    allowedTabs: ['shelf', 'mushaf', 'tafsir_book'],
+    aliases: ['quran', 'mushaf', 'tafsir', 'القرآن', 'القران', 'القرآن_الكريم', 'المصحف', 'التفسير', 'تفسير'],
   },
   {
     canonicalId: 'retro',
@@ -239,8 +240,29 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'ai_video',
     page: 'aiVideo',
-    allowedTabs: ['t2v', 'i2v', 'first_last', 'lipsync', 'upscale'],
-    aliases: ['ai_video', 'aivideo', 'ai-video', 'video_gen', 'video_studio', 'توليد_الفيديو', 'فيديو_الذكاء', 'تحريك_الصور'],
+    allowedTabs: [
+      'generate',
+      'upscale_vfi',
+      'matting_erase',
+      'relight_foley',
+      'avatar_dub_swap',
+      't2v',
+      'i2v',
+      'first_last',
+      'lipsync',
+      'upscale',
+    ],
+    aliases: [
+      'ai_video',
+      'aivideo',
+      'ai-video',
+      'video_gen',
+      'video_studio',
+      'فيديو',
+      'توليد_الفيديو',
+      'فيديو_الذكاء',
+      'تحريك_الصور',
+    ],
   },
   {
     canonicalId: 'voice_cloning',
@@ -261,6 +283,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
       'singing_studio',
       'استوديو_الأغاني',
       'تأليف_الموسيقى',
+      'موسيقى_ذكاء_اصطناعي',
       'توليد_الأغاني',
       'استوديو_الغناء',
     ],
@@ -277,6 +300,8 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
       'style-lab',
       'face_swap',
       'virtual_tryon',
+      'الأزياء',
+      'الملابس',
       'مختبر_الهوية',
       'مختبر_الأزياء',
       'تبديل_الوجه',
@@ -368,6 +393,11 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     export: 'export',
   },
   aiVideo: {
+    generate: 'generate',
+    upscale_vfi: 'upscale_vfi',
+    matting_erase: 'matting_erase',
+    relight_foley: 'relight_foley',
+    avatar_dub_swap: 'avatar_dub_swap',
     t2v: 't2v',
     'نص إلى فيديو': 't2v',
     i2v: 'i2v',
@@ -382,8 +412,14 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
   aiMusic: {
     song_gen: 'song_gen',
     'تأليف وغناء كامل': 'song_gen',
+    hum_live: 'hum_live',
+    'الهمهمة لأغنية': 'hum_live',
     singing_vc: 'singing_vc',
     'تحويل صوت المغني': 'singing_vc',
+    midi_analysis: 'midi_analysis',
+    'تحليل MIDI': 'midi_analysis',
+    sfx_clean_stems: 'sfx_clean_stems',
+    'فصل المسارات والمؤثرات': 'sfx_clean_stems',
     instrumental: 'instrumental',
     'موسيقى وآلات': 'instrumental',
     stems_mastering: 'stems_mastering',
@@ -400,6 +436,15 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     'التعابير': 'expressions',
     character_sheets: 'character_sheets',
     'صحائف الشخصيات': 'character_sheets',
+  },
+  quran: {
+    shelf: 'shelf',
+    'الرف': 'shelf',
+    'المكتبة': 'shelf',
+    mushaf: 'mushaf',
+    'المصحف': 'mushaf',
+    tafsir_book: 'tafsir_book',
+    'التفسير': 'tafsir_book',
   },
 };
 
@@ -472,6 +517,8 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'voice-cloning.generate',
   'ai-music.generate',
   'ai-style-lab.generate',
+  'quran.open-mushaf',
+  'quran.play-recitation',
 ]);
 
 export function isAllowedClickControlId(id: string | undefined): boolean {

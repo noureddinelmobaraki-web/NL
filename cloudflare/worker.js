@@ -84,6 +84,19 @@ export default {
           },
         });
       }
+      if (
+        path === "/studio/avatars/upload" ||
+        path === "/studio/admin/avatars/history" ||
+        path === "/studio/admin/avatars/file"
+      ) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...buildAvatarAuthedCors(request, env),
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
       return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
     }
     if (path === "/health") {
@@ -400,6 +413,30 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioImagesFile(request, env, ctx);
+      }
+      if (path === "/studio/avatars/upload") {
+        if (request.method !== "POST") {
+          return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioAvatarsUpload(request, env, ctx);
+      }
+      if (path === "/studio/avatars/file") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioAvatarsFile(request, env, ctx);
+      }
+      if (path === "/studio/admin/avatars/history") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioAdminAvatarsHistory(request, env);
+      }
+      if (path === "/studio/admin/avatars/file") {
+        if (request.method !== "DELETE") {
+          return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleStudioAdminAvatarsDelete(request, env);
       }
       if (path === "/studio/vision") {
         if (request.method !== "POST") {
@@ -27541,6 +27578,557 @@ async function handleStudioImagesFile(request, env, ctx) {
 }
 
 /* ============================================================================
+ * PROFILE AVATARS — HUGGING FACE STORAGE + CLOUDFLARE EDGE CACHE + ADMIN ARCHIVE
+ * Folder layout:
+ *   profiles/{safeUserId}/avatars/{timestamp}.webp
+ *   profiles/{safeUserId}/avatar-history.json
+ * ============================================================================ */
+
+const STUDIO_AVATAR_UUID_RE = /^[0-9a-f-]{36}$/i;
+const STUDIO_AVATAR_SAFE_FILE_PATH_RE =
+  /^profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg)$/i;
+const STUDIO_AVATAR_MAX_BYTES = 3 * 1024 * 1024;
+const STUDIO_AVATAR_HISTORY_MAX = 60;
+
+function isTrustedAvatarOrigin(originStr, workerOrigin, env) {
+  if (!originStr) return false;
+  if (isAllowedOriginUrl(originStr, workerOrigin, getAllowedOriginsList(env))) return true;
+  try {
+    const parsed = new URL(originStr);
+    if (
+      parsed.protocol === "https:" &&
+      (parsed.hostname.endsWith(".pages.dev") || parsed.hostname.endsWith(".run.app"))
+    ) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function buildAvatarAuthedCors(request, env) {
+  const origin = (request && request.headers && request.headers.get("Origin")) || "";
+  const workerOrigin = request ? new URL(request.url).origin : "";
+  const allowOrigin = isTrustedAvatarOrigin(origin, workerOrigin, env)
+    ? origin
+    : DEFAULT_ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token",
+    "Vary": "Origin",
+  };
+}
+
+function avatarAuthedJsonResponse(request, env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store, no-cache",
+      ...buildAvatarAuthedCors(request, env),
+    },
+  });
+}
+
+function detectStrictAvatarImageMime(bytes) {
+  if (!bytes || bytes.byteLength < 12) return null;
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  return null;
+}
+
+function getAvatarHistoryPath(safeUserId) {
+  return `profiles/${safeUserId}/avatar-history.json`;
+}
+
+function buildAvatarPublicUrl(workerOrigin, archivePath) {
+  return `${workerOrigin}/studio/avatars/file?path=${encodeURIComponent(archivePath)}`;
+}
+
+function normalizeAvatarHistoryDoc(raw, safeUserId, workerOrigin) {
+  const expectedPrefix = `profiles/${safeUserId}/avatars/`;
+  const rawList = Array.isArray(raw?.history) ? raw.history : [];
+  const seen = new Set();
+  const history = [];
+
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const path = String(item.path || "").trim();
+    if (
+      !path ||
+      path.includes("..") ||
+      path.includes("\\") ||
+      !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(path) ||
+      !path.toLowerCase().startsWith(expectedPrefix)
+    ) {
+      continue;
+    }
+    const lowerPath = path.toLowerCase();
+    if (seen.has(lowerPath)) continue;
+    seen.add(lowerPath);
+    history.push({
+      path,
+      publicUrl: buildAvatarPublicUrl(workerOrigin, path),
+      uploadedAt: Number.isFinite(Number(item.uploadedAt)) ? Number(item.uploadedAt) : Date.now(),
+      uploadedBy: item.uploadedBy === "admin" ? "admin" : "user",
+      status: item.status === "active" ? "active" : "archived",
+    });
+  }
+
+  const rawCurrent = typeof raw?.currentPath === "string" ? raw.currentPath.trim() : "";
+  const currentPath =
+    rawCurrent &&
+    STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(rawCurrent) &&
+    rawCurrent.toLowerCase().startsWith(expectedPrefix)
+      ? rawCurrent
+      : history.find((h) => h.status === "active")?.path || history[0]?.path || null;
+
+  return { currentPath, history };
+}
+
+async function handleStudioAvatarsUpload(request, env, ctx) {
+  const workerOrigin = new URL(request.url).origin;
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_multipart_body" }, 400);
+  }
+
+  const rawTargetUserId = String(form.get("targetUserId") || "").trim();
+  if (!STUDIO_AVATAR_UUID_RE.test(rawTargetUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_target_user_id" }, 400);
+  }
+  const safeUserId = rawTargetUserId.toLowerCase();
+
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  const callerUserId = String(request.headers.get("X-NL-User-Id") || "").trim().toLowerCase();
+  if (!isAdminCaller && (!callerUserId || callerUserId !== safeUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "forbidden" }, 403);
+  }
+  const uploadedBy = isAdminCaller ? "admin" : "user";
+
+  const file = form.get("file");
+  if (!file || typeof file.arrayBuffer !== "function") {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "missing_file" }, 400);
+  }
+
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  if (bytes.byteLength < 32) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "empty_file" }, 400);
+  }
+  if (bytes.byteLength > STUDIO_AVATAR_MAX_BYTES) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "file_too_large" }, 413);
+  }
+
+  const safeMime = detectStrictAvatarImageMime(bytes);
+  if (!safeMime) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "unsupported_image_format" }, 415);
+  }
+
+  const ext = safeMime === "image/png" ? "png" : safeMime === "image/jpeg" ? "jpg" : "webp";
+  const now = Date.now();
+  const archivePath = `profiles/${safeUserId}/avatars/${now}.${ext}`;
+  const publicUrl = buildAvatarPublicUrl(workerOrigin, archivePath);
+  const historyPath = getAvatarHistoryPath(safeUserId);
+  const previousArchivePath = String(form.get("previousArchivePath") || "").trim();
+  const displayName = String(form.get("displayName") || "").trim().slice(0, 80);
+  const email = String(form.get("email") || "").trim().slice(0, 120);
+
+  const dataset = getHfUserVaultDataset(env);
+  const existingHistoryRaw = await readFromHfArchive(
+    historyPath,
+    env,
+    false,
+    null,
+    5500,
+    dataset,
+    true,
+  );
+  const existingDoc = normalizeAvatarHistoryDoc(existingHistoryRaw, safeUserId, workerOrigin);
+
+  const archivedPrior = existingDoc.history.map((entry) => ({
+    ...entry,
+    status: "archived",
+  }));
+
+  const expectedPrefix = `profiles/${safeUserId}/avatars/`;
+  if (
+    previousArchivePath &&
+    STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(previousArchivePath) &&
+    previousArchivePath.toLowerCase().startsWith(expectedPrefix) &&
+    !archivedPrior.some((entry) => entry.path.toLowerCase() === previousArchivePath.toLowerCase())
+  ) {
+    archivedPrior.unshift({
+      path: previousArchivePath,
+      publicUrl: buildAvatarPublicUrl(workerOrigin, previousArchivePath),
+      uploadedAt: Math.max(0, now - 1000),
+      uploadedBy: "user",
+      status: "archived",
+    });
+  }
+
+  const nextHistory = [
+    {
+      path: archivePath,
+      publicUrl,
+      uploadedAt: now,
+      uploadedBy,
+      status: "active",
+    },
+    ...archivedPrior,
+  ].slice(0, STUDIO_AVATAR_HISTORY_MAX);
+
+  const nextHistoryDoc = {
+    currentPath: archivePath,
+    history: nextHistory,
+  };
+
+  const enc = new TextEncoder();
+  const filesToCommit = [
+    { path: archivePath, bytes, isBinary: true },
+    { path: historyPath, bytes: enc.encode(JSON.stringify(nextHistoryDoc)), isBinary: false },
+  ];
+
+  // Also log lightweight metadata entry in Universal Vault (category: 'profiles', tool: 'profileAvatar')
+  try {
+    const userKey = await deriveSafeVaultUserKey(safeUserId);
+    if (userKey && STUDIO_USER_KEY_RE.test(userKey)) {
+      const categoryIndexPath = `user_vault/${userKey}/profiles/index.json`;
+      const existingProfilesIdx = await readUniversalCategoryIndex(
+        userKey,
+        "profiles",
+        env,
+        dataset,
+        true,
+      );
+      const vaultId = generateSafeStudioId("avatar");
+      const vaultRecord = sanitizeUniversalVaultRecord({
+        id: vaultId,
+        userKey,
+        isGuest: false,
+        authorName: displayName || email || "مستخدم NL",
+        authorEmail: email,
+        category: "profiles",
+        tool: "profileAvatar",
+        title:
+          uploadedBy === "admin"
+            ? `صورة بروفايل (تحديث إداري) — ${displayName || email || safeUserId}`
+            : `صورة بروفايل — ${displayName || email || safeUserId}`,
+        summary:
+          uploadedBy === "admin"
+            ? "تحديث صورة البروفايل عبر مركز القيادة الإداري"
+            : "تحديث صورة البروفايل عبر أرشيف Hugging Face",
+        filePath: archivePath,
+        mimeType: safeMime,
+        fileSizeBytes: bytes.byteLength,
+        payload: {
+          targetUserId: safeUserId,
+          uploadedBy,
+          archivePath,
+          publicUrl,
+        },
+        createdAt: now,
+        updatedAt: now,
+        deletedByUser: false,
+        deletedAt: null,
+      });
+
+      if (vaultRecord) {
+        const nextCategoryItems = [vaultRecord, ...existingProfilesIdx].slice(
+          0,
+          UNIVERSAL_CATEGORY_INDEX_MAX,
+        );
+        filesToCommit.push({
+          path: categoryIndexPath,
+          bytes: enc.encode(JSON.stringify(nextCategoryItems)),
+          isBinary: false,
+        });
+        await appendUniversalMasterUpdates(
+          filesToCommit,
+          {
+            record: vaultRecord,
+            userId: safeUserId,
+            displayName: displayName || email || "مستخدم NL",
+            email,
+            locale: "ar",
+          },
+          env,
+          dataset,
+        );
+      }
+    }
+  } catch {
+    // Non-fatal universal vault log error — avatar upload + avatar-history.json still proceed cleanly
+  }
+
+  const commitRes = await commitFilesToHfArchive(
+    filesToCommit,
+    `NL Profile Avatar (${safeUserId.slice(0, 8)}, ${uploadedBy})`,
+    env,
+    dataset,
+  );
+  if (!commitRes || commitRes.ok === false) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "hf_avatar_commit_failed", status: commitRes?.status || 502 },
+      502,
+    );
+  }
+
+  const warmPromise = warmUniversalVaultEdgeCache(workerOrigin, archivePath, bytes, safeMime);
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(warmPromise.catch(() => {}));
+  } else {
+    await warmPromise;
+  }
+
+  return avatarAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      archivePath,
+      publicUrl,
+      uploadedAt: now,
+      uploadedBy,
+    },
+    200,
+  );
+}
+
+async function handleStudioAvatarsFile(request, env, ctx) {
+  const url = new URL(request.url);
+  const rawPath = String(url.searchParams.get("path") || "").trim();
+  const isRetryBypass = Boolean(url.searchParams.get("_r"));
+
+  if (
+    !rawPath ||
+    rawPath.includes("..") ||
+    rawPath.includes("\\") ||
+    !rawPath.startsWith("profiles/") ||
+    !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(rawPath)
+  ) {
+    return new Response(JSON.stringify({ ok: false, error: "invalid_file_path" }), {
+      status: 400,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const cacheKey = new Request(
+    `${url.origin}/studio/avatars/file?path=${encodeURIComponent(rawPath)}`,
+    { method: "GET" },
+  );
+  const canUseEdgeCache =
+    typeof caches !== "undefined" && caches.default && request.method === "GET";
+  if (canUseEdgeCache && !isRetryBypass) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached && cached.status === 200) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const upstreamRes = await readFromHfArchive(
+    rawPath,
+    env,
+    true,
+    null,
+    8500,
+    dataset,
+    isRetryBypass,
+  );
+  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+    return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
+
+  const buf = await upstreamRes.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const safeMime = detectStrictAvatarImageMime(bytes);
+  if (bytes.byteLength < 32 || !safeMime) {
+    return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
+
+  const response = new Response(bytes, {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Access-Control-Allow-Origin": "*",
+      "Content-Type": safeMime,
+      "Content-Length": String(bytes.byteLength),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+  });
+
+  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  }
+
+  return response;
+}
+
+async function handleStudioAdminAvatarsHistory(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
+  const url = new URL(request.url);
+  const rawUserId = String(url.searchParams.get("userId") || "").trim();
+  if (!STUDIO_AVATAR_UUID_RE.test(rawUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_user_id" }, 400);
+  }
+  const safeUserId = rawUserId.toLowerCase();
+  const dataset = getHfUserVaultDataset(env);
+  const historyPath = getAvatarHistoryPath(safeUserId);
+
+  const rawDoc = await readFromHfArchive(historyPath, env, false, null, 6000, dataset, true);
+  const normalized = normalizeAvatarHistoryDoc(rawDoc, safeUserId, url.origin);
+
+  return avatarAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      userId: safeUserId,
+      currentPath: normalized.currentPath,
+      history: normalized.history,
+    },
+    200,
+  );
+}
+
+async function handleStudioAdminAvatarsDelete(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_json_body" }, 400);
+  }
+
+  const rawUserId = String(body?.userId || "").trim();
+  const rawArchivePath = String(body?.archivePath || "").trim();
+  if (!STUDIO_AVATAR_UUID_RE.test(rawUserId)) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_user_id" }, 400);
+  }
+  const safeUserId = rawUserId.toLowerCase();
+  const expectedPrefix = `profiles/${safeUserId}/avatars/`;
+  if (
+    !rawArchivePath ||
+    rawArchivePath.includes("..") ||
+    rawArchivePath.includes("\\") ||
+    !STUDIO_AVATAR_SAFE_FILE_PATH_RE.test(rawArchivePath) ||
+    !rawArchivePath.toLowerCase().startsWith(expectedPrefix)
+  ) {
+    return avatarAuthedJsonResponse(request, env, { ok: false, error: "invalid_archive_path" }, 400);
+  }
+
+  const workerOrigin = new URL(request.url).origin;
+  const dataset = getHfUserVaultDataset(env);
+  const historyPath = getAvatarHistoryPath(safeUserId);
+
+  const rawDoc = await readFromHfArchive(historyPath, env, false, null, 6000, dataset, true);
+  const existingDoc = normalizeAvatarHistoryDoc(rawDoc, safeUserId, workerOrigin);
+  const nextHistory = existingDoc.history.filter(
+    (entry) => entry.path.toLowerCase() !== rawArchivePath.toLowerCase(),
+  );
+  const nextCurrentPath =
+    existingDoc.currentPath &&
+    existingDoc.currentPath.toLowerCase() === rawArchivePath.toLowerCase()
+      ? nextHistory[0]?.path || null
+      : existingDoc.currentPath;
+
+  const nextDoc = {
+    currentPath: nextCurrentPath,
+    history: nextHistory,
+  };
+
+  const enc = new TextEncoder();
+  const delRes = await deleteFilesFromHfDataset(
+    [rawArchivePath],
+    `NL Admin delete profile avatar (${safeUserId.slice(0, 8)})`,
+    env,
+    dataset,
+    [{ path: historyPath, bytes: enc.encode(JSON.stringify(nextDoc)) }],
+  );
+
+  if (!delRes || delRes.ok === false) {
+    return avatarAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "hf_avatar_delete_failed", status: delRes?.status || 502 },
+      502,
+    );
+  }
+
+  await purgeUniversalVaultFileEdgeCache(workerOrigin, rawArchivePath);
+
+  return avatarAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      deletedPath: rawArchivePath,
+      currentPath: nextCurrentPath,
+      history: nextHistory,
+    },
+    200,
+  );
+}
+
+/* ============================================================================
  * UNIVERSAL HUGGING FACE ARCHIVE SYSTEM (Soft-Delete + Admin Hard-Delete),
  * PRE-STAGED CLOUD BGRE ENDPOINT & DAILY QUOTA-AWARE POETRY TTS AUTOMATION
  * ============================================================================ */
@@ -27599,7 +28187,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)$/;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/avatars\/[0-9]+\.(webp|png|jpg|jpeg))$/i;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
@@ -27830,20 +28418,32 @@ async function warmUniversalVaultEdgeCache(workerOrigin, repoPath, bytes, mimeTy
   if (!repoPath || !bytes || bytes.byteLength === 0) return;
   if (typeof caches === "undefined" || !caches.default) return;
   try {
-    const cacheKey = new Request(`${workerOrigin}/studio/vault/file?path=${encodeURIComponent(repoPath)}`, {
-      method: "GET",
-    });
-    const res = new Response(bytes, {
-      status: 200,
-      headers: {
-        ...CORS,
-        "Content-Type": mimeType || getMimeForUniversalVaultPath(repoPath),
-        "Content-Length": String(bytes.byteLength),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
-    await caches.default.put(cacheKey, res);
+    const headers = {
+      ...CORS,
+      "Content-Type": mimeType || getMimeForUniversalVaultPath(repoPath),
+      "Content-Length": String(bytes.byteLength),
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    };
+    const puts = [
+      caches.default.put(
+        new Request(`${workerOrigin}/studio/vault/file?path=${encodeURIComponent(repoPath)}`, {
+          method: "GET",
+        }),
+        new Response(bytes, { status: 200, headers }),
+      ),
+    ];
+    if (repoPath.startsWith("profiles/")) {
+      puts.push(
+        caches.default.put(
+          new Request(`${workerOrigin}/studio/avatars/file?path=${encodeURIComponent(repoPath)}`, {
+            method: "GET",
+          }),
+          new Response(bytes, { status: 200, headers }),
+        ),
+      );
+    }
+    await Promise.all(puts);
   } catch {
     // Non-fatal edge cache warm failure
   }
@@ -27860,6 +28460,11 @@ async function purgeUniversalVaultFileEdgeCache(workerOrigin, repoPath) {
       ),
       caches.default.delete(
         new Request(`${workerOrigin}/studio/images/file?path=${encodeURIComponent(repoPath)}`, {
+          method: "GET",
+        }),
+      ),
+      caches.default.delete(
+        new Request(`${workerOrigin}/studio/avatars/file?path=${encodeURIComponent(repoPath)}`, {
           method: "GET",
         }),
       ),

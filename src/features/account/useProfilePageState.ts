@@ -21,6 +21,7 @@ export const AVATAR_MAX = 2 * 1024 * 1024;
 export interface ProfileRow {
   display_name: string | null;
   avatar_url: string | null;
+  avatar_archive_path?: string | null;
   bio: string | null;
   frame: string | null;
   role: string | null;
@@ -43,6 +44,7 @@ export function useProfilePageState() {
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
   const [frame, setFrame] = useState<string>('none');
   const [role, setRole] = useState<string | null>(null);
   const [badge, setBadge] = useState<string | null>(null);
@@ -159,7 +161,7 @@ export function useProfilePageState() {
     const { data, error } = await supabase
       .from('profiles')
       .select(
-        'display_name, avatar_url, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+        'display_name, avatar_url, avatar_archive_path, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
       )
       .eq('id', user.id)
       .single<ProfileRow>();
@@ -170,6 +172,7 @@ export function useProfilePageState() {
       setDisplayName(data.display_name ?? '');
       setBio(data.bio ?? '');
       setAvatarUrl(data.avatar_url);
+      setAvatarArchivePath(data.avatar_archive_path ?? null);
       setFrame(data.frame ?? 'none');
       setRole(data.role);
       setBadge(data.badge);
@@ -351,16 +354,22 @@ export function useProfilePageState() {
     setError(null);
     try {
       const prev = avatarUrl;
-      const publicUrl = await uploadAvatarBlob(user.id, blob);
+      const { publicUrl, archivePath } = await uploadAvatarBlob(user.id, blob, {
+        adminEmail: admin ? user.email ?? null : null,
+        previousArchivePath: avatarArchivePath,
+        displayName: displayName.trim() || null,
+        email: user.email ?? null,
+      });
       const { error: updErr } = await supabase
         .from('profiles')
-        .update({ avatar_url: publicUrl })
+        .update({ avatar_url: publicUrl, avatar_archive_path: archivePath })
         .eq('id', user.id);
       if (updErr) throw new Error(updErr.message);
+      invalidateProfile(user.id);
       setAvatarUrl(publicUrl);
+      setAvatarArchivePath(archivePath);
       setNotice('Image updated');
       void deleteOldAvatarIfOwned(prev);
-      void archiveProfileAvatar({ blob, publicUrl });
     } catch (err) {
       setError(String((err as Error).message));
     } finally {

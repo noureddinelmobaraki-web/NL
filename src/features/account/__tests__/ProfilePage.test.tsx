@@ -101,17 +101,37 @@ describe('features/account/ProfilePage', () => {
   })
 
   it('رفع صورة يحدّث avatar_url', async () => {
-    await renderProfile()
-    await waitFor(() => expect(mockSingle).toHaveBeenCalled())
-    const file = new File(['x'], 'pic.png', { type: 'image/png' })
-    const input = document.querySelector('.profile-avatar__input') as HTMLInputElement
-    fireEvent.change(input, { target: { files: [file] } })
-    await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(1))
-    await waitFor(() =>
-      expect(mockUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ avatar_url: expect.any(String) }),
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          archivePath: 'profiles/u1/avatars/1700000000000.webp',
+          publicUrl:
+            'https://broad-block-7bd7.nordinegb2018.workers.dev/studio/avatars/file?path=profiles%2Fu1%2Favatars%2F1700000000000.webp',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
       ),
     )
+    try {
+      await renderProfile()
+      await waitFor(() => expect(mockSingle).toHaveBeenCalled())
+      const file = new File(['x'], 'pic.png', { type: 'image/png' })
+      const input = document.querySelector('.profile-avatar__input') as HTMLInputElement
+      fireEvent.change(input, { target: { files: [file] } })
+      await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1))
+      expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/studio/avatars/upload')
+      expect(mockUpload).not.toHaveBeenCalled()
+      await waitFor(() =>
+        expect(mockUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            avatar_url: expect.stringContaining('/studio/avatars/file'),
+            avatar_archive_path: 'profiles/u1/avatars/1700000000000.webp',
+          }),
+        ),
+      )
+    } finally {
+      fetchSpy.mockRestore()
+    }
   })
 
   it('تسجيل الخروج يستدعي signOut ثم يغلق', async () => {
