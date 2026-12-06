@@ -9,6 +9,11 @@
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import {
+  inferCoverMediaType,
+  type CoverMediaType,
+  type ProfileCoverPlaylist,
+} from './coverPlaylistTypes';
 
 export const COVER_TYPES = [
   'image/webp',
@@ -174,6 +179,86 @@ export async function clearProfileCover(targetUserId: string): Promise<void> {
     throw new Error(rpcError.message || 'Failed to clear profile cover');
   }
   invalidateProfile(targetUserId);
+}
+
+/**
+ * Admin-only: uploads a single image, animated GIF/WebP/APNG, or MP4/WebM/MOV video cover asset
+ * to Hugging Face without overwriting `cover_playlist` metadata.
+ */
+export async function uploadProfileCoverAssetOnly(
+  targetUserId: string,
+  file: File,
+  adminEmail: string,
+): Promise<{ publicUrl: string; archivePath: string; mediaType: CoverMediaType }> {
+  if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
+    throw new Error(
+      'صيغة الملف غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF أو فيديو MP4, WebM, MOV).',
+    );
+  }
+  if (file.size > COVER_MAX_BYTES) {
+    throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
+  }
+
+  const form = new FormData();
+  form.append('file', file, file.name || 'cover');
+  form.append('targetUserId', targetUserId);
+  form.append('kind', 'cover');
+
+  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
+    method: 'POST',
+    headers: {
+      'X-NL-Admin-Email': adminEmail,
+    },
+    body: form,
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+    publicUrl?: string;
+    archivePath?: string;
+    mediaType?: string;
+  } | null;
+
+  if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
+    throw new Error(data?.error || `Cover upload failed (${res.status})`);
+  }
+
+  const mediaType = inferCoverMediaType(data.publicUrl, file.type);
+
+  return {
+    publicUrl: data.publicUrl,
+    archivePath: data.archivePath,
+    mediaType,
+  };
+}
+
+/**
+ * Admin-only: saves the rotating multi-media cover playlist and active fallback URL via RPC.
+ */
+export async function saveProfileCoverPlaylist(
+  targetUserId: string,
+  playlist: ProfileCoverPlaylist | null,
+): Promise<{ activeCoverUrl: string | null }> {
+  let activeCoverUrl: string | null = null;
+  if (playlist && playlist.items.length > 0) {
+    const pinned = playlist.pinnedItemId
+      ? playlist.items.find((i) => i.id === playlist.pinnedItemId)
+      : undefined;
+    activeCoverUrl = pinned?.url ?? playlist.items[0].url;
+  }
+
+  const { error: rpcError } = await supabase.rpc('admin_set_profile_cover_playlist', {
+    target: targetUserId,
+    p_playlist: playlist,
+    p_active_cover_url: activeCoverUrl,
+  });
+  if (rpcError) {
+    throw new Error(rpcError.message || 'Failed to save cover playlist');
+  }
+
+  invalidateProfile(targetUserId);
+  return { activeCoverUrl };
 }
 
 /**

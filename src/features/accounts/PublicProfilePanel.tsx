@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check, Camera, Trash2 } from 'lucide-react';
+import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check, Camera, Trash2, Layers } from 'lucide-react';
 import { supabase } from '../../config/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
@@ -12,10 +12,22 @@ import { useProfileRating } from './useProfileRating';
 import { ThemeSongBar } from '../account/components/ThemeSongBar';
 import { ProfileUniversalShowcase } from '../account/components/ProfileUniversalShowcase';
 import { fetchPublicProfile, invalidateProfile } from './profileCache';
-import { uploadProfileCoverFile, clearProfileCover } from '../account/utils/avatarStorage';
+import {
+  uploadProfileCoverFile,
+  clearProfileCover,
+  saveProfileCoverPlaylist,
+} from '../account/utils/avatarStorage';
 import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
+import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
+import type { ProfileCoverPlaylist } from '../account/utils/coverPlaylistTypes';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import '../../styles/components/profile-page.css';
+
+const AdminCoverPlaylistModal = lazy(() =>
+  import('../account/components/AdminCoverPlaylistModal').then((m) => ({
+    default: m.AdminCoverPlaylistModal,
+  })),
+);
 
 interface PubProfile {
   id: string;
@@ -23,6 +35,7 @@ interface PubProfile {
   display_name: string | null;
   avatar_url: string | null;
   cover_url?: string | null;
+  cover_playlist?: ProfileCoverPlaylist | null;
   bio: string | null;
   frame: string | null;
   role: string | null;
@@ -73,7 +86,12 @@ export function PublicProfilePanel({
   const [clearingAvatar, setClearingAvatar] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [coverPlaylistOpen, setCoverPlaylistOpen] = useState(false);
   const coverFileRef = useRef<HTMLInputElement | null>(null);
+  const coverRotator = useCoverPlaylistRotator(
+    data?.profile?.cover_url,
+    data?.profile?.cover_playlist,
+  );
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
@@ -178,7 +196,11 @@ export function PublicProfilePanel({
     setCoverUploading(true);
     setCoverError(null);
     try {
-      await clearProfileCover(id);
+      if (data?.profile?.cover_playlist) {
+        await saveProfileCoverPlaylist(id, null);
+      } else {
+        await clearProfileCover(id);
+      }
       await fetchProfile(true);
       onChanged?.();
     } catch (err) {
@@ -283,9 +305,12 @@ export function PublicProfilePanel({
             <>
               {/* Wide Cinematic Horizontal Hero */}
               <div className="nl-glass-pane relative overflow-hidden p-5 sm:p-6">
-                {p.cover_url && (
+                {coverRotator.activeUrl && (
                   <>
-                    <ProfileCoverMedia url={p.cover_url} />
+                    <ProfileCoverMedia
+                      url={coverRotator.activeUrl}
+                      mediaType={coverRotator.activeItem?.mediaType}
+                    />
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
@@ -304,7 +329,17 @@ export function PublicProfilePanel({
                     >
                       {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
                     </button>
-                    {p.cover_url && (
+                    <button
+                      type="button"
+                      onClick={() => setCoverPlaylistOpen(true)}
+                      disabled={coverUploading}
+                      title="إدارة مجموعة الأغلفة والتوقيت"
+                      aria-label="إدارة مجموعة الأغلفة والتوقيت"
+                      className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-[#85ced1] flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Layers size={14} />
+                    </button>
+                    {coverRotator.activeUrl && (
                       <button
                         type="button"
                         onClick={() => void handleAdminRemoveCover()}
@@ -488,6 +523,24 @@ export function PublicProfilePanel({
           )}
         </div>
       </section>
+
+      {admin && coverPlaylistOpen && p && user?.email && (
+        <Suspense fallback={null}>
+          <AdminCoverPlaylistModal
+            open={coverPlaylistOpen}
+            targetUserId={p.id}
+            targetLabel={p.display_name || p.username_slug || p.id}
+            adminEmail={user.email}
+            initialPlaylist={p.cover_playlist}
+            initialCoverUrl={p.cover_url}
+            onClose={() => setCoverPlaylistOpen(false)}
+            onSaved={() => {
+              void fetchProfile(true);
+              onChanged?.();
+            }}
+          />
+        </Suspense>
+      )}
     </div>,
     document.body,
   );

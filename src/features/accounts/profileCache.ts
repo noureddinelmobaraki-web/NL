@@ -70,15 +70,24 @@ export async function fetchPublicProfile(id: string, opts?: { force?: boolean })
     const { data, error } = await supabase.rpc('get_public_profile', { target: id });
     if (error) throw error;
     const normalized = normalizePublicProfile(data);
-    if (normalized.profile && !normalized.profile.cover_url) {
+    if (
+      normalized.profile &&
+      (!normalized.profile.cover_url || !normalized.profile.cover_playlist)
+    ) {
       try {
         const { data: coverRow } = await supabase
           .from('profiles')
-          .select('cover_url')
+          .select('cover_url, cover_playlist')
           .eq('id', id)
           .maybeSingle();
-        if (coverRow?.cover_url) {
-          normalized.profile = { ...normalized.profile, cover_url: coverRow.cover_url };
+        if (coverRow) {
+          normalized.profile = {
+            ...normalized.profile,
+            ...(normalized.profile.cover_url ? {} : { cover_url: coverRow.cover_url ?? null }),
+            ...(normalized.profile.cover_playlist
+              ? {}
+              : { cover_playlist: coverRow.cover_playlist ?? null }),
+          };
         }
       } catch {
         // Non-fatal fallback

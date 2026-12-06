@@ -15,7 +15,12 @@ import {
   deleteOldAvatarIfOwned,
   uploadProfileCoverFile,
   clearProfileCover,
+  saveProfileCoverPlaylist,
 } from './utils/avatarStorage';
+import {
+  normalizeCoverPlaylist,
+  type ProfileCoverPlaylist,
+} from './utils/coverPlaylistTypes';
 import { normalizeThemeSongMeta, type ThemeSongMeta } from './themeSongTypes';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 
@@ -28,6 +33,7 @@ export interface ProfileRow {
   avatar_url: string | null;
   avatar_archive_path?: string | null;
   cover_url?: string | null;
+  cover_playlist?: ProfileCoverPlaylist | null;
   bio: string | null;
   frame: string | null;
   role: string | null;
@@ -52,6 +58,7 @@ export function useProfilePageState() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverPlaylist, setCoverPlaylist] = useState<ProfileCoverPlaylist | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [frame, setFrame] = useState<string>('none');
   const [role, setRole] = useState<string | null>(null);
@@ -170,7 +177,7 @@ export function useProfilePageState() {
     const { data, error } = await supabase
       .from('profiles')
       .select(
-        'display_name, avatar_url, avatar_archive_path, cover_url, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+        'display_name, avatar_url, avatar_archive_path, cover_url, cover_playlist, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
       )
       .eq('id', user.id)
       .single<ProfileRow>();
@@ -183,6 +190,7 @@ export function useProfilePageState() {
       setAvatarUrl(data.avatar_url);
       setAvatarArchivePath(data.avatar_archive_path ?? null);
       setCoverUrl(data.cover_url ?? null);
+      setCoverPlaylist(normalizeCoverPlaylist(data.cover_playlist));
       setFrame(data.frame ?? 'none');
       setRole(data.role);
       setBadge(data.badge);
@@ -421,6 +429,7 @@ export function useProfilePageState() {
     try {
       const { publicUrl } = await uploadProfileCoverFile(user.id, file, user.email);
       setCoverUrl(publicUrl);
+      setCoverPlaylist(null);
       setNotice('تم تحديث غلاف البروفايل');
     } catch (err) {
       setError(String((err as Error).message));
@@ -435,8 +444,13 @@ export function useProfilePageState() {
     setError(null);
     setNotice(null);
     try {
-      await clearProfileCover(user.id);
+      if (coverPlaylist) {
+        await saveProfileCoverPlaylist(user.id, null);
+      } else {
+        await clearProfileCover(user.id);
+      }
       setCoverUrl(null);
+      setCoverPlaylist(null);
       setNotice('تمت إزالة غلاف البروفايل');
     } catch (err) {
       setError(String((err as Error).message));
@@ -457,6 +471,9 @@ export function useProfilePageState() {
     setBio,
     avatarUrl,
     coverUrl,
+    setCoverUrl,
+    coverPlaylist,
+    setCoverPlaylist,
     coverUploading,
     coverFileRef,
     frame,

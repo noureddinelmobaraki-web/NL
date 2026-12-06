@@ -12,6 +12,7 @@ import type {
   UniversalVaultTool,
   UniversalVaultUserProfile,
 } from '../../universalVault/universalVaultTypes';
+import type { ProfileCoverPlaylist } from '../../account/utils/coverPlaylistTypes';
 
 export type AdminSectionId =
   | 'overview'
@@ -44,6 +45,7 @@ export interface FullAdminUser {
   avatar_archive_path?: string | null;
   cover_url?: string | null;
   cover_archive_path?: string | null;
+  cover_playlist?: ProfileCoverPlaylist | null;
   bio: string | null;
   frame: string | null;
   role: string | null;

@@ -19,6 +19,7 @@ import {
   Bell,
   Bookmark,
   Film,
+  Layers,
   ListMusic,
   Eye,
   Sparkles,
@@ -31,6 +32,7 @@ import { ThemeSongBar } from './components/ThemeSongBar';
 import { AvatarCropModal } from './components/AvatarCropModal';
 import { ProfileActivityReport } from './components/ProfileActivityReport';
 import { useProfileViewport } from './hooks/useProfileViewport';
+import { useCoverPlaylistRotator } from './hooks/useCoverPlaylistRotator';
 import { useProfilePageState, BIO_MAX, AVATAR_TYPES } from './useProfilePageState';
 import { openAdminCommandCenter } from '../admin/adminCommandCenterBus';
 import '../../styles/components/profile-page.css';
@@ -65,6 +67,12 @@ const PublicProfilePanel = lazy(() =>
   import('../accounts/PublicProfilePanel').then((m) => ({ default: m.PublicProfilePanel })),
 );
 
+const AdminCoverPlaylistModal = lazy(() =>
+  import('./components/AdminCoverPlaylistModal').then((m) => ({
+    default: m.AdminCoverPlaylistModal,
+  })),
+);
+
 export default function ProfilePage() {
   const {
     user,
@@ -78,6 +86,9 @@ export default function ProfilePage() {
     setBio,
     avatarUrl,
     coverUrl,
+    setCoverUrl,
+    coverPlaylist,
+    setCoverPlaylist,
     coverUploading,
     coverFileRef,
     frame,
@@ -126,6 +137,8 @@ export default function ProfilePage() {
 
   const { isMobile } = useProfileViewport();
   const [publicViewOpen, setPublicViewOpen] = useState(false);
+  const [coverPlaylistOpen, setCoverPlaylistOpen] = useState(false);
+  const coverRotator = useCoverPlaylistRotator(coverUrl, coverPlaylist);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -213,9 +226,12 @@ export default function ProfilePage() {
               <aside className="nl-owner-rail">
                 {/* Identity & Theme Song Card */}
                 <div className="nl-glass-pane relative overflow-hidden p-5 flex flex-col items-center text-center gap-3">
-                  {coverUrl && (
+                  {coverRotator.activeUrl && (
                     <>
-                      <ProfileCoverMedia url={coverUrl} />
+                      <ProfileCoverMedia
+                        url={coverRotator.activeUrl}
+                        mediaType={coverRotator.activeItem?.mediaType}
+                      />
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
@@ -234,7 +250,17 @@ export default function ProfilePage() {
                       >
                         {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
                       </button>
-                      {coverUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverPlaylistOpen(true)}
+                        disabled={coverUploading}
+                        title="إدارة مجموعة الأغلفة والتوقيت"
+                        aria-label="إدارة مجموعة الأغلفة والتوقيت"
+                        className="h-8 w-8 rounded-full bg-black/55 hover:bg-black/75 border border-white/25 text-[#85ced1] flex items-center justify-center backdrop-blur-md transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Layers size={14} />
+                      </button>
+                      {coverRotator.activeUrl && (
                         <button
                           type="button"
                           onClick={() => void handleRemoveCover()}
@@ -556,6 +582,24 @@ export default function ProfilePage() {
             onUploadClick={() => {
               setAvatarPickerOpen(false);
               fileRef.current?.click();
+            }}
+          />
+        </Suspense>
+      )}
+
+      {admin && coverPlaylistOpen && user.email && (
+        <Suspense fallback={null}>
+          <AdminCoverPlaylistModal
+            open={coverPlaylistOpen}
+            targetUserId={user.id}
+            targetLabel={displayName || user.email}
+            adminEmail={user.email}
+            initialPlaylist={coverPlaylist}
+            initialCoverUrl={coverUrl}
+            onClose={() => setCoverPlaylistOpen(false)}
+            onSaved={(savedPlaylist, activeUrl) => {
+              setCoverPlaylist(savedPlaylist);
+              setCoverUrl(activeUrl);
             }}
           />
         </Suspense>

@@ -741,6 +741,24 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     });
   }, [pinnedList, isOwnerEditMode, hiddenItemKeySet]);
 
+  // MUST stay ABOVE `if (loading && !data)` to satisfy React Rules of Hooks
+  const tasteBreakdown: TasteMediaBreakdownItem[] = useMemo(
+    () =>
+      [
+        { id: 'cinema', label: 'Movies & Series', count: counts.cinema },
+        { id: 'audio', label: 'Music & Sharat', count: counts.audio },
+        { id: 'animation', label: 'Anime & Cartoon', count: counts.animation },
+        { id: 'art', label: 'Art & Paintings', count: counts.art },
+        { id: 'reading', label: 'Books & Reading', count: counts.reading },
+        { id: 'poetry', label: 'Poetry', count: counts.poetry },
+        { id: 'arcade', label: 'Games & TV', count: counts.arcade },
+      ]
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 4),
+    [counts],
+  );
+
   if (loading && !data) {
     return (
       <div
@@ -770,23 +788,6 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     avg_rating: 0,
     histogram: {},
   };
-
-  const tasteBreakdown: TasteMediaBreakdownItem[] = useMemo(
-    () =>
-      [
-        { id: 'cinema', label: 'Movies & Series', count: counts.cinema },
-        { id: 'audio', label: 'Music & Sharat', count: counts.audio },
-        { id: 'animation', label: 'Anime & Cartoon', count: counts.animation },
-        { id: 'art', label: 'Art & Paintings', count: counts.art },
-        { id: 'reading', label: 'Books & Reading', count: counts.reading },
-        { id: 'poetry', label: 'Poetry', count: counts.poetry },
-        { id: 'arcade', label: 'Games & TV', count: counts.arcade },
-      ]
-        .filter((item) => item.count > 0)
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 4),
-    [counts],
-  );
 
   const totalVisibleShowcaseCount =
     counts.cinema +

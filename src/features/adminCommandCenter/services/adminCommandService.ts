@@ -8,6 +8,7 @@
 
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
+import { normalizeCoverPlaylist } from '../../account/utils/coverPlaylistTypes';
 import type { StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
@@ -63,6 +64,7 @@ function normalizeFullUser(row: Record<string, unknown>): FullAdminUser {
     cover_url: typeof row.cover_url === 'string' ? row.cover_url : null,
     cover_archive_path:
       typeof row.cover_archive_path === 'string' ? row.cover_archive_path : null,
+    cover_playlist: normalizeCoverPlaylist(row.cover_playlist),
     bio: typeof row.bio === 'string' ? row.bio : null,
     frame: typeof row.frame === 'string' ? row.frame : 'none',
     role: typeof row.role === 'string' ? row.role : null,
@@ -177,14 +179,16 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
   const { data, error } = await supabase.rpc('admin_list_users_full');
   if (!error && Array.isArray(data)) {
     const rawRows = data as Record<string, unknown>[];
-    const missingCover = rawRows.length > 0 && rawRows.some((r) => !('cover_url' in r));
+    const missingCover =
+      rawRows.length > 0 &&
+      rawRows.some((r) => !('cover_url' in r) || !('cover_playlist' in r));
     if (missingCover) {
       const userIds = rawRows.map((r) => String(r.id ?? '')).filter(Boolean);
       if (userIds.length > 0) {
         try {
           const { data: coverRows } = await supabase
             .from('profiles')
-            .select('id, cover_url, cover_archive_path')
+            .select('id, cover_url, cover_archive_path, cover_playlist')
             .in('id', userIds);
           if (Array.isArray(coverRows) && coverRows.length > 0) {
             const coverById = new Map<string, Record<string, unknown>>();
@@ -210,7 +214,7 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
     supabase
       .from('profiles')
       .select(
-        'id,display_name,avatar_url,cover_url,cover_archive_path,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
+        'id,display_name,avatar_url,cover_url,cover_archive_path,cover_playlist,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
       ),
   ]);
 

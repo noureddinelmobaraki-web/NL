@@ -19,6 +19,7 @@ import {
   Film,
   History,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Mail,
   RefreshCw,
@@ -46,11 +47,18 @@ import {
   uploadAvatarBlob,
   uploadProfileCoverFile,
   clearProfileCover,
+  saveProfileCoverPlaylist,
   deleteOldAvatarIfOwned,
   fetchAdminAvatarHistory,
   deleteAdminAvatarFile,
   type AvatarHistoryEntry,
 } from '../../../account/utils/avatarStorage';
+import {
+  normalizeCoverPlaylist,
+  type ProfileCoverPlaylist,
+} from '../../../account/utils/coverPlaylistTypes';
+import { useCoverPlaylistRotator } from '../../../account/hooks/useCoverPlaylistRotator';
+import { AdminCoverPlaylistModal } from '../../../account/components/AdminCoverPlaylistModal';
 import {
   ProfileCoverMedia,
   isVideoCoverUrl,
@@ -134,6 +142,8 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverPlaylist, setCoverPlaylist] = useState<ProfileCoverPlaylist | null>(null);
+  const [coverPlaylistModalOpen, setCoverPlaylistModalOpen] = useState(false);
   const [frame, setFrame] = useState('none');
   const [role, setRole] = useState('');
   const [badgeList, setBadgeList] = useState<string[]>([]);
@@ -168,6 +178,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     () => users.find((u) => u.id === selectedUserId) ?? null,
     [selectedUserId, users],
   );
+  const coverRotator = useCoverPlaylistRotator(coverUrl, coverPlaylist);
 
   const loadAvatarHistory = useCallback(
     async (userId: string) => {
@@ -206,6 +217,8 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setAvatarUrl(u.avatar_url ?? null);
     setAvatarArchivePath(u.avatar_archive_path ?? null);
     setCoverUrl(u.cover_url ?? null);
+    setCoverPlaylist(normalizeCoverPlaylist(u.cover_playlist));
+    setCoverPlaylistModalOpen(false);
     setFrame(u.frame || 'none');
     setRole(u.role ?? '');
     setBadgeList(parseBadges(u.badge));
@@ -313,6 +326,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     try {
       const { publicUrl } = await uploadProfileCoverFile(selectedUser.id, file, adminEmail);
       setCoverUrl(publicUrl);
+      setCoverPlaylist(null);
       setDrawerNotice('تم رفع وتحديث غلاف البروفايل بنجاح (Hugging Face).');
       onRefresh();
     } catch (err) {
@@ -328,8 +342,13 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setDrawerError(null);
     setDrawerNotice(null);
     try {
-      await clearProfileCover(selectedUser.id);
+      if (coverPlaylist) {
+        await saveProfileCoverPlaylist(selectedUser.id, null);
+      } else {
+        await clearProfileCover(selectedUser.id);
+      }
       setCoverUrl(null);
+      setCoverPlaylist(null);
       setDrawerNotice('تمت إزالة غلاف البروفايل.');
       onRefresh();
     } catch (err) {
@@ -968,24 +987,39 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
                 <div className="rounded-xl border border-white/10 bg-black/35 p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-200">
-                      {coverUrl && isVideoCoverUrl(coverUrl) ? (
+                      {coverRotator.activeUrl &&
+                      (coverRotator.activeItem?.mediaType === 'video' ||
+                        isVideoCoverUrl(coverRotator.activeUrl)) ? (
                         <Film className="h-3.5 w-3.5 text-[#85ced1]" />
                       ) : (
                         <ImageIcon className="h-3.5 w-3.5 text-[#85ced1]" />
                       )}
                       <span>غلاف البروفايل (للأدمن فقط — Hugging Face)</span>
                     </div>
-                    {coverUrl && (
-                      <span className="rounded-md border border-[#85ced1]/40 bg-[#85ced1]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#d4f6f7]">
-                        {isVideoCoverUrl(coverUrl) ? 'فيديو' : 'صورة'}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1.5">
+                      {coverPlaylist && coverPlaylist.items.length > 0 && (
+                        <span className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-zinc-200 tabular-nums">
+                          مجموعة: {coverPlaylist.items.length}
+                        </span>
+                      )}
+                      {coverRotator.activeUrl && (
+                        <span className="rounded-md border border-[#85ced1]/40 bg-[#85ced1]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#d4f6f7]">
+                          {coverRotator.activeItem?.mediaType === 'video' ||
+                          isVideoCoverUrl(coverRotator.activeUrl)
+                            ? 'فيديو'
+                            : 'صورة'}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="h-32 w-full rounded-2xl relative overflow-hidden border border-white/15 bg-slate-950/70">
-                    {coverUrl ? (
+                    {coverRotator.activeUrl ? (
                       <>
-                        <ProfileCoverMedia url={coverUrl} />
+                        <ProfileCoverMedia
+                          url={coverRotator.activeUrl}
+                          mediaType={coverRotator.activeItem?.mediaType}
+                        />
                         <div
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15"
@@ -1015,7 +1049,16 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
                       )}
                       <span>رفع / تغيير الغلاف (صورة / GIF / فيديو)</span>
                     </button>
-                    {coverUrl && (
+                    <button
+                      type="button"
+                      disabled={uploadingCover || !adminEmail}
+                      onClick={() => setCoverPlaylistModalOpen(true)}
+                      className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl border border-[#85ced1]/40 bg-[#85ced1]/12 px-3 py-1.5 text-xs font-bold text-[#d4f6f7] hover:bg-[#85ced1]/22 cursor-pointer disabled:opacity-50"
+                    >
+                      <Layers className="h-3.5 w-3.5 text-[#85ced1]" />
+                      <span>إدارة مجموعة الأغلفة والمؤقت</span>
+                    </button>
+                    {coverRotator.activeUrl && (
                       <button
                         type="button"
                         disabled={uploadingCover}
@@ -1355,6 +1398,24 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
             </div>
           </aside>
         </div>
+      )}
+
+      {selectedUser && coverPlaylistModalOpen && adminEmail && (
+        <AdminCoverPlaylistModal
+          open={coverPlaylistModalOpen}
+          targetUserId={selectedUser.id}
+          targetLabel={displayName || selectedUser.email}
+          adminEmail={adminEmail}
+          initialPlaylist={coverPlaylist}
+          initialCoverUrl={coverUrl}
+          onClose={() => setCoverPlaylistModalOpen(false)}
+          onSaved={(savedPlaylist, activeUrl) => {
+            setCoverPlaylist(savedPlaylist);
+            setCoverUrl(activeUrl);
+            setDrawerNotice('تم حفظ وتطبيق مجموعة أغلفة البروفايل بنجاح.');
+            onRefresh();
+          }}
+        />
       )}
     </div>
   );

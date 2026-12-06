@@ -36,19 +36,23 @@ export function isVideoCoverUrl(url?: string | null): boolean {
 
 interface ProfileCoverMediaProps {
   url?: string | null;
+  mediaType?: 'image' | 'gif' | 'video';
   className?: string;
 }
 
 export const ProfileCoverMedia: React.FC<ProfileCoverMediaProps> = memo(function ProfileCoverMedia({
   url,
+  mediaType,
   className = 'absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none',
 }) {
   if (!url || !isSafeMediaUrl(url)) return null;
-  const isVideo = isVideoCoverUrl(url);
+  const isVideo = mediaType ? mediaType === 'video' : isVideoCoverUrl(url);
+  const mergedClassName = `${className} nl-cover-swap-enter`.trim();
 
   if (isVideo) {
     return (
       <video
+        key={url}
         src={url}
         autoPlay
         loop
@@ -56,18 +60,19 @@ export const ProfileCoverMedia: React.FC<ProfileCoverMediaProps> = memo(function
         playsInline
         preload="metadata"
         aria-hidden="true"
-        className={className}
+        className={mergedClassName}
       />
     );
   }
 
   return (
     <img
+      key={url}
       src={url}
       alt=""
       aria-hidden="true"
       decoding="async"
-      className={className}
+      className={mergedClassName}
     />
   );
 });
