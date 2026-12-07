@@ -87,6 +87,10 @@ export const MagazinesPage = lazyWithRetry(
   () => import('../features/magazines/MagazinesPage').then((m) => ({ default: m.MagazinesPage })),
   'MagazinesPage',
 );
+export const MangaPage = lazyWithRetry(
+  () => import('../features/manga/MangaPage').then((m) => ({ default: m.MangaPage || m.default })),
+  'MangaPage',
+);
 export const PoetryPage = lazyWithRetry(
   () => import('../features/poetry/PoetryPage').then((m) => ({ default: m.PoetryPage || m.default })),
   'PoetryPage',
@@ -278,6 +282,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: MagazinesPage,
+  },
+  manga: {
+    id: 'manga',
+    key: 'manga-screen',
+    sectionName: 'manga',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: MangaPage,
   },
   poetry: {
     id: 'poetry',

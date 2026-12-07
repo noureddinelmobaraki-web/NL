@@ -913,6 +913,18 @@ export type ImageGenerationJobStatus =
   | 'error'
   | 'cancelled';
 
+export type AdminTempProviderKind =
+  | 'pollinations'
+  | 'wavespeed'
+  | 'siliconflow'
+  | 'nvidia'
+  | 'hf_space'
+  | 'deapi'
+  | 'zhipu'
+  | 'ai_horde';
+
+export type AdminTempApiKeysMap = Partial<Record<AdminTempProviderKind, string>>;
+
 export interface ImageGenerationJobRetryPayload {
   prompt: string;
   negativePrompt: string;
@@ -929,7 +941,8 @@ export interface ImageGenerationJobRetryPayload {
   referenceImages?: string[];
   beforePreviewUrl?: string;
   mode: AiImageStudioMode;
-  forceProvider?: 'hf_space' | 'wavespeed';
+  forceProvider?: AdminTempProviderKind | 'workers_ai';
+  adminTempProvider?: AdminTempProviderKind;
   displayLabelOverride?: string;
 }
 

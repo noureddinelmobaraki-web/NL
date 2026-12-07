@@ -50,6 +50,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'books',
   'audiobooks',
   'magazines',
+  'manga',
   'art',
   'games',
   'retro',
@@ -230,6 +231,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'المجلات الرقمية والأرشيف الصحفي — NL Magazines | Digital Magazines',
     'تصفح أرشيف المجلات الرقمية والثقافية والفنية في قسم NL Magazines. Digital magazines and editorial archives inside NL.',
   ),
+  manga: routeEntry(
+    'manga',
+    'مكتبة المانجا والمانهوا — NL Manga | Free Arabic & Global Manga Reader',
+    'اقرأ آلاف المانجا والمانهوا والويب-تون بالعربية والإنجليزية والفرنسية مع قارئ احترافي (عمودي وصفحة بصفحة) وحفظ التقدم والربط بالأنمي في NL Manga.',
+  ),
   art: routeEntry(
     'art',
     'معرض الفنون والصور والرسومات — NL Art Hub | Fine Art & Drawings',
@@ -323,6 +329,8 @@ export function resolveActiveSeoKey(params: {
       return 'quran';
     case 'magazines':
       return 'magazines';
+    case 'manga':
+      return 'manga';
     case 'art':
       return 'art';
     case 'games':

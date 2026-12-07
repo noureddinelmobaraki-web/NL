@@ -246,6 +246,7 @@ export const MAINTENANCE_SECTION_OPTIONS: readonly { id: string; labelAr: string
   { id: 'games', labelAr: 'الألعاب' },
   { id: 'tv', labelAr: 'التلفزيون NL TV' },
   { id: 'quran', labelAr: 'القرآن الكريم' },
+  { id: 'manga', labelAr: 'المانجا والويب-تون' },
   { id: 'poetry', labelAr: 'الشعر والقصائد' },
   { id: 'art', labelAr: 'منظومة الفنون' },
   { id: 'chat', labelAr: 'المحادثة الذكية' },

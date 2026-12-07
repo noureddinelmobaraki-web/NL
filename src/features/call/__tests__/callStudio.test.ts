@@ -595,7 +595,7 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     const { routeSiteKnowledgeByQuery, getSiteSectionById, VALID_SITE_SECTION_IDS } = await import(
       '../../../config/nlSiteKnowledge'
     );
-    expect(VALID_SITE_SECTION_IDS).toHaveLength(10);
+    expect(VALID_SITE_SECTION_IDS).toHaveLength(11);
 
     // Casual greetings must return [] (zero extra tokens)
     expect(routeSiteKnowledgeByQuery('السلام')).toEqual([]);
@@ -613,6 +613,14 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
 
     const chatShards = routeSiteKnowledgeByQuery('شنو النماذج اللي كاينين ف /chat؟');
     expect(chatShards.some((s) => s.id === 'ai_studio_chat_call_images')).toBe(true);
+
+    const mangaShards = routeSiteKnowledgeByQuery('فين نلقى المانجا والمانهوا ف /manga؟');
+    expect(mangaShards.some((s) => s.id === 'manga')).toBe(true);
+    expect(mangaShards[0].content).toContain('مكتبة المانجا والمانهوا الكاملة');
+
+    const exactManga = getSiteSectionById('manga');
+    expect(exactManga.found).toBe(true);
+    expect(exactManga.content).toContain('/manga');
 
     const exact = getSiteSectionById('anime_cartoon_sharat');
     expect(exact.found).toBe(true);

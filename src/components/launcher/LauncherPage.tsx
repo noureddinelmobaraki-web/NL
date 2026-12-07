@@ -138,6 +138,9 @@ export default function LauncherPage() {
         case 'openMagazines':
           app.openMagazines();
           break;
+        case 'openManga':
+          app.openManga();
+          break;
         case 'openArtPhotos':
           app.openArt('photos');
           break;

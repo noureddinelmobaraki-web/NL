@@ -87,6 +87,53 @@ for (const relPath of htmlTargets) {
       `✅ CSP frame-src verified in ${relPath} (${extractedOrigins.size} server origins present).`,
     );
   }
+
+  const requiredImgOrigins = [
+    'https://uploads.mangadex.org',
+    'https://*.mangadex.network',
+    WORKER_FRAME_ORIGIN,
+  ];
+  const imgSrcMatch = cspContent.match(/img-src\s+([^;]+);/);
+  if (!imgSrcMatch) {
+    console.error(`❌ Error: Missing img-src directive in ${relPath}`);
+    hasFailure = true;
+  } else {
+    const imgTokens = imgSrcMatch[1].trim().split(/\s+/).map((t) => t.trim()).filter(Boolean);
+    const missingImg = requiredImgOrigins.filter((origin) => !imgTokens.includes(origin));
+    if (missingImg.length > 0) {
+      console.error(
+        `❌ CSP Mismatch in ${relPath}: Missing img-src manga origins: ${missingImg.join(', ')}`,
+      );
+      hasFailure = true;
+    } else {
+      console.log(`✅ CSP img-src verified in ${relPath} (MangaDex & Worker origins present).`);
+    }
+  }
+
+  const requiredConnectOrigins = [
+    'https://api.mangadex.org',
+    'https://uploads.mangadex.org',
+    'https://*.mangadex.network',
+    'https://graphql.anilist.co',
+    'https://api.jikan.moe',
+    WORKER_FRAME_ORIGIN,
+  ];
+  const connectSrcMatch = cspContent.match(/connect-src\s+([^;]+);/);
+  if (!connectSrcMatch) {
+    console.error(`❌ Error: Missing connect-src directive in ${relPath}`);
+    hasFailure = true;
+  } else {
+    const connectTokens = connectSrcMatch[1].trim().split(/\s+/).map((t) => t.trim()).filter(Boolean);
+    const missingConnect = requiredConnectOrigins.filter((origin) => !connectTokens.includes(origin));
+    if (missingConnect.length > 0) {
+      console.error(
+        `❌ CSP Mismatch in ${relPath}: Missing connect-src manga origins: ${missingConnect.join(', ')}`,
+      );
+      hasFailure = true;
+    } else {
+      console.log(`✅ CSP connect-src verified in ${relPath} (MangaDex, AniList, Jikan & Worker origins present).`);
+    }
+  }
 }
 
 if (hasFailure) {

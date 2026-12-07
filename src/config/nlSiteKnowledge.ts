@@ -17,7 +17,8 @@ export type SiteSectionId =
   | 'ai_studio_chat_call_images'
   | 'creative_tools_media_design'
   | 'nostalgia_xp_retro_noir'
-  | 'culture_poetry_art_accounts';
+  | 'culture_poetry_art_accounts'
+  | 'manga';
 
 export interface SiteMapIndexEntry {
   id: SiteSectionId;
@@ -107,6 +108,11 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
     '- `/magazines`: Curated digital magazines reader with bookmarks.',
     '- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.',
     '- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.',
+  ].join('\n'),
+
+  manga: [
+    'Manga & Manhwa Library (`/manga`):',
+    '- مكتبة المانجا والمانهوا الكاملة (`/manga`): قراءة آلاف المانجا والويب-تون بالعربية والإنجليزية مع قارئ احترافي (عمودي وصفحة بصفحة)، حفظ التقدم والمفضلة، والربط بالأنمي.',
   ].join('\n'),
 };
 
@@ -241,6 +247,17 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
       'كتب', 'كتاب', 'مانغا', 'مانجا', 'مخطوطات', 'كتب صوتية', 'قراءة', 'حساب', 'حسابات', 'بروفايل', 'الملف الشخصي',
     ],
   },
+  {
+    id: 'manga',
+    title: 'Manga, Manhwa & Webtoon Library',
+    routes: ['/manga'],
+    summary:
+      'مكتبة المانجا والمانهوا الكاملة (`/manga`): قراءة آلاف المانجا والويب-تون بالعربية والإنجليزية مع قارئ احترافي (عمودي وصفحة بصفحة)، حفظ التقدم والمفضلة، والربط بالأنمي.',
+    keywords: [
+      'manga', 'manhwa', 'webtoon', 'comics', 'mangadex', 'chapter', 'chapters',
+      'مانجا', 'مانغا', 'مانهوا', 'ويب تون', 'ويب-تون', 'كوميكس', 'فصول', 'قراءة مانجا',
+    ],
+  },
 ] as const;
 
 export const VALID_SITE_SECTION_IDS: readonly SiteSectionId[] = NL_SITE_MAP_INDEX.map(
@@ -279,7 +296,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

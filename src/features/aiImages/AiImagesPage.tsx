@@ -26,7 +26,6 @@ import {
   Copy,
   Download,
   Eye,
-  EyeOff,
   FolderOpen,
   Globe,
   Image as ImageIcon,
@@ -80,6 +79,8 @@ import {
   AI_IMAGE_MODELS,
   AI_IMAGE_STYLE_CHIPS,
   resolveUnifiedModelSpec,
+  type AdminTempApiKeysMap,
+  type AdminTempProviderKind,
   type AiImageAspectId,
   type AiImageEditTierId,
   type AiImageModelId,
@@ -132,6 +133,7 @@ import {
   type SavedPromptRestoreData,
 } from './components/SavedPromptsDrawer';
 import { ImageEnhanceModal } from './components/ImageEnhanceModal';
+import { AdminTempApiKeysModal } from './components/AdminTempApiKeysModal';
 import { setPendingAiVideoHandoff } from '../aiVideo/services/aiVideoHandoffStore';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import {
@@ -145,13 +147,123 @@ import {
   type DispatchAgentEventDetail,
 } from '../agentControl/types';
 
-const WAVESPEED_CAPABLE_MODEL_IDS = new Set<AiImageModelId>([
-  'minimax_h3_image',
-  'flux_1_schnell',
-  'flux_1_dev',
-  'flux_kontext_edit',
-  'seedream_5_5',
-]);
+const ADMIN_TEMP_KEYS_SESSION_KEY = 'nl_admin_temp_img_keys_v1';
+const ADMIN_TEMP_MULTI_OUTPUT_SESSION_KEY = 'nl_admin_temp_multi_output_v1';
+
+const ADMIN_TEMP_PROVIDER_IDS: readonly AdminTempProviderKind[] = [
+  'pollinations',
+  'wavespeed',
+  'hf_space',
+  'siliconflow',
+  'nvidia',
+  'zhipu',
+  'deapi',
+  'ai_horde',
+];
+
+const PROVIDER_DISPLAY_LABELS: Record<AdminTempProviderKind | 'workers_ai', string> = {
+  pollinations: 'Pollinations.ai',
+  wavespeed: 'WaveSpeedAI',
+  hf_space: 'HF ZeroGPU',
+  siliconflow: 'SiliconFlow',
+  nvidia: 'NVIDIA NIM',
+  zhipu: 'Zhipu BigModel',
+  deapi: 'DeAPI',
+  ai_horde: 'AI Horde',
+  workers_ai: 'Cloudflare Workers AI',
+};
+
+const MODEL_TEMP_PROVIDERS_MAP: Record<AiImageModelId, readonly AdminTempProviderKind[]> = {
+  flux_1_schnell: ['pollinations', 'deapi', 'siliconflow', 'wavespeed', 'ai_horde'],
+  flux_2_klein: ['pollinations'],
+  flux_2_dev: ['pollinations'],
+  flux_1_dev: ['nvidia', 'pollinations', 'deapi', 'wavespeed'],
+  sd35_large: ['nvidia', 'siliconflow', 'pollinations'],
+  leonardo_lucid: ['pollinations'],
+  leonardo_phoenix: ['pollinations'],
+  sdxl_horde: ['ai_horde'],
+  flux_2_klein_9b: [],
+  flux_3_klein: ['pollinations'],
+  z_image_turbo: ['pollinations', 'deapi', 'siliconflow'],
+  qwen_image_2_1: ['hf_space', 'pollinations', 'siliconflow'],
+  flux_kontext_edit: ['pollinations', 'wavespeed', 'siliconflow'],
+  ming_image_02: ['hf_space'],
+  minimax_h3_image: ['hf_space', 'wavespeed', 'pollinations'],
+  seedream_5_5: ['pollinations', 'wavespeed'],
+  recraft_v4_vector: ['pollinations'],
+  gpt_image_2_5: ['pollinations'],
+  grok_imagine: ['pollinations'],
+  ernie_image_turbo: ['hf_space'],
+  hidream_o1: ['hf_space'],
+  juggernaut_xl_horde: ['ai_horde'],
+  prefect_pony_horde: ['ai_horde'],
+  cogview_3_flash: ['zhipu'],
+};
+
+function loadSessionAdminTempKeys(): AdminTempApiKeysMap {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.sessionStorage.getItem(ADMIN_TEMP_KEYS_SESSION_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: AdminTempApiKeysMap = {};
+    for (const id of ADMIN_TEMP_PROVIDER_IDS) {
+      const val = parsed[id];
+      if (typeof val === 'string' && val.trim().length > 0) {
+        out[id] = val.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveSessionAdminTempKeys(keys: AdminTempApiKeysMap): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const cleaned: AdminTempApiKeysMap = {};
+    let hasAny = false;
+    for (const id of ADMIN_TEMP_PROVIDER_IDS) {
+      const val = keys[id]?.trim();
+      if (val) {
+        cleaned[id] = val;
+        hasAny = true;
+      }
+    }
+    if (!hasAny) {
+      window.sessionStorage.removeItem(ADMIN_TEMP_KEYS_SESSION_KEY);
+    } else {
+      window.sessionStorage.setItem(ADMIN_TEMP_KEYS_SESSION_KEY, JSON.stringify(cleaned));
+    }
+  } catch {
+    // Ignore storage quota/security errors
+  }
+}
+
+function loadSessionMultiOutputFlag(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.sessionStorage.getItem(ADMIN_TEMP_MULTI_OUTPUT_SESSION_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function saveSessionMultiOutputFlag(value: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      ADMIN_TEMP_MULTI_OUTPUT_SESSION_KEY,
+      value ? 'true' : 'false',
+    );
+  } catch {
+    // Ignore storage quota/security errors
+  }
+}
 
 export interface AiImagesPageProps {
   onClose: () => void;
@@ -190,9 +302,27 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   >('idle');
   const [enhanceTargetImage, setEnhanceTargetImage] =
     useState<GeneratedSessionImage | null>(null);
-  // Ephemeral Admin-only WaveSpeed API key (React state ONLY — never saved or persisted)
-  const [adminTempWaveSpeedKey, setAdminTempWaveSpeedKey] = useState<string>('');
-  const [showAdminTempKey, setShowAdminTempKey] = useState<boolean>(false);
+  // Ephemeral Admin-only Multi-Provider API Keys Vault (sessionStorage + React state ONLY; never Supabase)
+  const [adminTempKeys, setAdminTempKeys] = useState<AdminTempApiKeysMap>(() =>
+    loadSessionAdminTempKeys(),
+  );
+  const [multiOutputWithDefault, setMultiOutputWithDefault] = useState<boolean>(() =>
+    loadSessionMultiOutputFlag(),
+  );
+  const [isTempKeysModalOpen, setIsTempKeysModalOpen] = useState<boolean>(false);
+
+  const activeTempKeyCount = useMemo(
+    () =>
+      ADMIN_TEMP_PROVIDER_IDS.filter(
+        (id) => typeof adminTempKeys[id] === 'string' && adminTempKeys[id]!.trim().length > 0,
+      ).length,
+    [adminTempKeys],
+  );
+
+  const clearAllAdminTempKeys = useCallback(() => {
+    setAdminTempKeys({});
+    saveSessionAdminTempKeys({});
+  }, []);
 
   // Multi-Model Selection & Collapsible Settings Drawer & Mobile Model Tab
   const [isMultiModelMode, setIsMultiModelMode] = useState<boolean>(false);
@@ -362,16 +492,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
   }, [activeTab]);
 
-  // Force Admin-only edit UI off and wipe ephemeral key if user loses admin privileges
+  // Force Admin-only edit UI off and wipe ephemeral keys if user is confirmed non-admin
   useEffect(() => {
     if (!isAdminUser) {
       setIsAdminEditMode(false);
       setShowTrashBinModal(false);
       setEditingModelId(null);
-      setAdminTempWaveSpeedKey('');
-      setShowAdminTempKey(false);
+      setIsTempKeysModalOpen(false);
+      if (!auth?.loading) {
+        setAdminTempKeys({});
+        saveSessionAdminTempKeys({});
+      }
     }
-  }, [isAdminUser]);
+  }, [auth?.loading, isAdminUser]);
 
   useEffect(() => {
     const onAgentTab = (ev: Event) => {
@@ -555,6 +688,11 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     }
     return effectiveSelectedMultiIds.map((id) => resolveUnifiedModelSpec(id));
   }, [currentTierSpec, effectiveMultiModelMode, effectiveSelectedMultiIds]);
+
+  const activeModelSupportedProviders = useMemo<Set<AdminTempProviderKind>>(() => {
+    const supported = MODEL_TEMP_PROVIDERS_MAP[currentTierSpec.id] || [];
+    return new Set(supported);
+  }, [currentTierSpec.id]);
 
   const anySelectedSupportsNegativePrompt = useMemo(
     () => selectedModelSpecsForCapabilities.some((m) => m.supportsNegativePrompt),
@@ -1206,14 +1344,16 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   }, [activeTab, canUseMultiModel, selectedEditTier, selectedTextTier]);
 
   const executeImageJob = useCallback(
-    (payload: ImageGenerationJobRetryPayload, transientAdminWsKey?: string) => {
+    (payload: ImageGenerationJobRetryPayload, transientAdminTempKey?: string) => {
       const modelSpec = resolveUnifiedModelSpec(payload.modelId);
       const baseDisplayName =
         resolvedCatalog.byId[modelSpec.id]?.displayName || modelSpec.name;
       const displayModelName = payload.displayLabelOverride || baseDisplayName;
       const schedulerLaneId = (
         payload.forceProvider
-          ? `${modelSpec.id}:${payload.forceProvider}`
+          ? payload.adminTempProvider
+            ? `${modelSpec.id}:${payload.forceProvider}:temp`
+            : `${modelSpec.id}:${payload.forceProvider}`
           : modelSpec.id
       ) as AiImageModelId;
       const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1331,7 +1471,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               referenceImages: effectiveRefs,
               adminEmail: isAdminUser ? signedInEmail : null,
               forceProvider: isAdminUser ? payload.forceProvider : undefined,
-              adminWaveSpeedKey: isAdminUser ? transientAdminWsKey : undefined,
+              adminTempKey: isAdminUser ? transientAdminTempKey : undefined,
               signal: controller.signal,
             });
 
@@ -1549,14 +1689,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         ? Math.max(0, Math.floor(Number(seedInput.trim())))
         : null;
 
-    const tempWsKey = isAdminUser ? adminTempWaveSpeedKey.trim() : '';
-
     const targetModelIds: AiImageModelId[] =
       effectiveMultiModelMode && effectiveSelectedMultiIds.length > 0
         ? effectiveSelectedMultiIds
         : [isEditMode ? selectedEditTier : selectedTextTier];
 
     let totalJobsEnqueued = 0;
+    let totalTempJobsEnqueued = 0;
 
     for (const targetModelId of targetModelIds) {
       const modelSpec = resolveUnifiedModelSpec(targetModelId);
@@ -1593,43 +1732,47 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         mode: activeRefs.length > 0 ? 'image_edit' : 'text_to_image',
       };
 
-      const shouldDualRunMinimax =
-        Boolean(tempWsKey) &&
-        !effectiveMultiModelMode &&
-        modelSpec.id === 'minimax_h3_image';
+      const supportedTempProviders = MODEL_TEMP_PROVIDERS_MAP[modelSpec.id] || [];
+      const matchingTempEntries = isAdminUser
+        ? supportedTempProviders
+            .map((prov) => ({
+              provider: prov,
+              key: (adminTempKeys[prov] || '').trim(),
+            }))
+            .filter((entry) => entry.key.length > 0)
+        : [];
 
-      if (shouldDualRunMinimax) {
-        executeImageJob({
-          ...basePayload,
-          forceProvider: 'hf_space',
-          displayLabelOverride: `${baseDisplayName} · HF ZeroGPU`,
-        });
-        executeImageJob(
-          {
+      if (matchingTempEntries.length > 0) {
+        if (multiOutputWithDefault) {
+          executeImageJob({
             ...basePayload,
-            forceProvider: 'wavespeed',
-            displayLabelOverride: `${baseDisplayName} · WaveSpeedAI`,
-          },
-          tempWsKey,
-        );
-        totalJobsEnqueued += 2;
+            displayLabelOverride: `${baseDisplayName} · المسار المجاني`,
+          });
+          totalJobsEnqueued += 1;
+        }
+        for (const entry of matchingTempEntries) {
+          executeImageJob(
+            {
+              ...basePayload,
+              forceProvider: entry.provider,
+              adminTempProvider: entry.provider,
+              displayLabelOverride: `${baseDisplayName} · ${PROVIDER_DISPLAY_LABELS[entry.provider]}`,
+            },
+            entry.key,
+          );
+          totalJobsEnqueued += 1;
+          totalTempJobsEnqueued += 1;
+        }
       } else {
-        executeImageJob(
-          basePayload,
-          tempWsKey && WAVESPEED_CAPABLE_MODEL_IDS.has(modelSpec.id)
-            ? tempWsKey
-            : undefined,
-        );
+        executeImageJob(basePayload);
         totalJobsEnqueued += 1;
       }
     }
 
     if (totalJobsEnqueued > 1) {
       showTransientNotice(
-        targetModelIds.length === 1 &&
-          Boolean(tempWsKey) &&
-          targetModelIds[0] === 'minimax_h3_image'
-          ? 'تمت جدولة إخراج مزدوج متوازٍ: HF ZeroGPU + WaveSpeedAI.'
+        totalTempJobsEnqueued > 0
+          ? `تمت جدولة ${totalJobsEnqueued} مخرجات متوازية (بما فيها ${totalTempJobsEnqueued} بمفاتيح التجربة المؤقتة).`
           : `تمت جدولة التوليد المتوازي عبر ${targetModelIds.length} موديلات.`,
       );
     }
@@ -1637,38 +1780,31 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   const handleRetryJob = useCallback(
     (job: ImageGenerationJob) => {
-      const transientKey =
-        isAdminUser &&
-        adminTempWaveSpeedKey.trim() &&
-        WAVESPEED_CAPABLE_MODEL_IDS.has(job.modelId)
-          ? adminTempWaveSpeedKey.trim()
-          : undefined;
-
       if (job.retryPayload) {
+        const tempProv = job.retryPayload.adminTempProvider;
+        const transientKey =
+          isAdminUser && tempProv ? adminTempKeys[tempProv]?.trim() || undefined : undefined;
         executeImageJob(job.retryPayload, transientKey);
         return;
       }
       const spec = resolveUnifiedModelSpec(job.modelId);
-      executeImageJob(
-        {
-          prompt: job.prompt,
-          negativePrompt: job.negativePrompt || '',
-          modelId: spec.id,
-          aspectId: job.aspectId,
-          width: job.width,
-          height: job.height,
-          steps: spec.steps.default,
-          guidance: spec.defaultGuidance,
-          seed: null,
-          enhancePrompt: autoEnhancePrompt,
-          transparentBg: job.transparentBg,
-          styleChipIds: [],
-          mode: 'text_to_image',
-        },
-        transientKey,
-      );
+      executeImageJob({
+        prompt: job.prompt,
+        negativePrompt: job.negativePrompt || '',
+        modelId: spec.id,
+        aspectId: job.aspectId,
+        width: job.width,
+        height: job.height,
+        steps: spec.steps.default,
+        guidance: spec.defaultGuidance,
+        seed: null,
+        enhancePrompt: autoEnhancePrompt,
+        transparentBg: job.transparentBg,
+        styleChipIds: [],
+        mode: 'text_to_image',
+      });
     },
-    [adminTempWaveSpeedKey, autoEnhancePrompt, executeImageJob, isAdminUser],
+    [adminTempKeys, autoEnhancePrompt, executeImageJob, isAdminUser],
   );
 
   const handleOpenJobInViewer = useCallback(
@@ -2944,81 +3080,46 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                           </span>
                         ))
                       ) : (
-                        <>
-                          <span
-                            dir="auto"
-                            className="rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
-                          >
-                            {tierLabelById(currentTierSpec.id)}
-                          </span>
+                        <span
+                          dir="auto"
+                          className="rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
+                        >
+                          {tierLabelById(currentTierSpec.id)}
+                        </span>
+                      )}
 
-                          {isAdminUser &&
-                            WAVESPEED_CAPABLE_MODEL_IDS.has(currentTierSpec.id) && (
-                              <div className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-0.5 backdrop-blur-md">
-                                <KeyRound className="h-3 w-3 shrink-0 text-zinc-300" />
-                                <input
-                                  type={showAdminTempKey ? 'text' : 'password'}
-                                  name="nl-ephemeral-wavespeed-key"
-                                  autoComplete="off"
-                                  spellCheck={false}
-                                  data-lpignore="true"
-                                  data-form-type="other"
-                                  dir="ltr"
-                                  value={adminTempWaveSpeedKey}
-                                  onChange={(e) =>
-                                    setAdminTempWaveSpeedKey(e.target.value)
-                                  }
-                                  placeholder="WaveSpeed Key (مؤقت)"
-                                  aria-label="مفتاح WaveSpeed المؤقت للأدمن"
-                                  className="w-36 bg-transparent text-[10px] text-white placeholder:text-zinc-500 focus:outline-none sm:w-44"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setShowAdminTempKey((prev) => !prev)
-                                  }
-                                  title={
-                                    showAdminTempKey
-                                      ? 'إخفاء المفتاح'
-                                      : 'إظهار المفتاح'
-                                  }
-                                  aria-label={
-                                    showAdminTempKey
-                                      ? 'إخفاء المفتاح'
-                                      : 'إظهار المفتاح'
-                                  }
-                                  className="flex h-4 w-4 items-center justify-center rounded-full text-zinc-400 transition hover:text-white"
-                                >
-                                  {showAdminTempKey ? (
-                                    <EyeOff className="h-3 w-3" />
-                                  ) : (
-                                    <Eye className="h-3 w-3" />
-                                  )}
-                                </button>
-                                {adminTempWaveSpeedKey.trim().length > 0 && (
-                                  <>
-                                    <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">
-                                      {currentTierSpec.id === 'minimax_h3_image'
-                                        ? 'إخراج مزدوج (HF + WS)'
-                                        : 'WS مفعّل'}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setAdminTempWaveSpeedKey('');
-                                        setShowAdminTempKey(false);
-                                      }}
-                                      title="مسح المفتاح المؤقت"
-                                      aria-label="مسح المفتاح المؤقت"
-                                      className="flex h-4 w-4 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white"
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  </>
-                                )}
-                              </div>
+                      {isAdminUser && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setIsTempKeysModalOpen(true)}
+                            title="إدارة مفاتيح التجربة المؤقتة للمزودين (للأدمن فقط)"
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md transition ${
+                              activeTempKeyCount > 0
+                                ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100 hover:border-emerald-300/70 hover:bg-emerald-500/25'
+                                : 'border-white/20 bg-white/[0.05] text-zinc-200 hover:border-white/40 hover:bg-white/[0.12] hover:text-white'
+                            }`}
+                          >
+                            <KeyRound className="h-3 w-3 shrink-0" />
+                            <span>مفاتيح مؤقتة</span>
+                            {activeTempKeyCount > 0 && (
+                              <span className="rounded-full bg-emerald-400/25 px-1.5 py-0.2 font-mono text-[9px] text-emerald-100">
+                                {activeTempKeyCount}
+                              </span>
                             )}
-                        </>
+                          </button>
+                          {activeTempKeyCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={clearAllAdminTempKeys}
+                              aria-label="مسح جميع المفاتيح المؤقتة"
+                              title="مسح جميع المفاتيح المؤقتة"
+                              className="flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-white"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
@@ -4241,6 +4342,25 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
           void handleSaveEnhancedToHistory(url, label)
         }
       />
+
+      {/* Admin-Only Multi-Provider Ephemeral API Keys Vault Modal */}
+      {isAdminUser && (
+        <AdminTempApiKeysModal
+          open={isTempKeysModalOpen}
+          keys={adminTempKeys}
+          multiOutputWithDefault={multiOutputWithDefault}
+          activeModelName={tierLabelById(currentTierSpec.id)}
+          activeModelSupportedProviders={activeModelSupportedProviders}
+          onSave={({ keys: nextKeys, multiOutputWithDefault: nextMulti }) => {
+            setAdminTempKeys(nextKeys);
+            saveSessionAdminTempKeys(nextKeys);
+            setMultiOutputWithDefault(nextMulti);
+            saveSessionMultiOutputFlag(nextMulti);
+          }}
+          onClearAll={clearAllAdminTempKeys}
+          onClose={() => setIsTempKeysModalOpen(false)}
+        />
+      )}
 
       {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
       {(lightboxImage || remoteLightbox) && (

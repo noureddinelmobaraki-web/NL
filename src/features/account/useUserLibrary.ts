@@ -16,6 +16,7 @@ import { useAuthOptional } from '../../context/AuthContext';
 export type LibraryCategory =
   | 'art'
   | 'books'
+  | 'manga'
   | 'audiobooks'
   | 'magazines'
   | 'poetry'
@@ -51,6 +52,7 @@ interface LibrarySnapshot {
 const ALL_CATEGORIES: LibraryCategory[] = [
   'art',
   'books',
+  'manga',
   'audiobooks',
   'magazines',
   'poetry',
@@ -74,6 +76,7 @@ function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
   return {
     art: [],
     books: [],
+    manga: [],
     audiobooks: [],
     magazines: [],
     poetry: [],

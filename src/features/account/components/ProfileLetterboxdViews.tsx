@@ -85,6 +85,7 @@ function formatCategoryLabel(cat: ProfileDeepLinkCategory): string {
     case 'noir': return 'Noir';
     case 'art': return 'Art';
     case 'books': return 'Book';
+    case 'manga': return 'Manga';
     case 'audiobooks': return 'Audiobook';
     case 'magazines': return 'Magazine';
     case 'poetry': return 'Poetry';

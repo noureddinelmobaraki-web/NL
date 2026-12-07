@@ -1,0 +1,1033 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Standalone `/manga` Page:
+ * - Liquid Glass catalog matching /books & /quran aesthetic
+ * - Featured Hero Banner with Anime cross-link (/anime) & Direct Read CTA
+ * - Curated horizontal shelves + Continue Reading + Bookmarks Drawer + Favorites Tab
+ * - Pro Fullscreen Reader + Supabase User Library & Hugging Face Archive sync
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Bookmark,
+  BookOpen,
+  Film,
+  Flame,
+  History,
+  Search,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useAppContext } from '../../context/AppContext';
+import { useAuthOptional } from '../../context/AuthContext';
+import {
+  consumePendingDeepLink,
+  setPendingDeepLink,
+  subscribeDeepLink,
+} from '../../context/profileDeepLinkBus';
+import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { useUserLibrary, type UserLibraryItem } from '../account/useUserLibrary';
+import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
+import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
+import {
+  MANGA_GENRE_OPTIONS,
+  fetchMangaChapters,
+  fetchMangaShelves,
+  fetchMangaWorkById,
+  resolveAnimeAdaptationForManga,
+  searchMangaCatalog,
+} from './services/mangaCatalogService';
+import {
+  removeMangaBookmarkById,
+  removeMangaReadingProgress,
+  syncMangaProgressFromHfArchive,
+  updateMangaReaderSettings,
+  useMangaProgressStore,
+} from './services/mangaProgressAndArchiveService';
+import { MangaCoverArtwork } from './components/MangaCoverArtwork';
+import { MangaDetailModal } from './components/MangaDetailModal';
+import { MangaFullscreenReader } from './components/MangaFullscreenReader';
+import type {
+  MangaAnimeAdaptation,
+  MangaChapter,
+  MangaShelf,
+  MangaWork,
+} from './types/manga.types';
+import './manga.css';
+
+export interface MangaPageProps {
+  onClose?: () => void;
+}
+
+const LANGUAGE_PILLS: ReadonlyArray<{ id: 'all' | 'ar' | 'en' | 'fr'; label: string }> = [
+  { id: 'all', label: 'الكل' },
+  { id: 'ar', label: 'عربي' },
+  { id: 'en', label: 'English' },
+  { id: 'fr', label: 'Français' },
+];
+
+export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
+  const { openAnime } = useAppContext();
+  const auth = useAuthOptional();
+  const user = auth?.user ?? null;
+
+  const {
+    getByCategory,
+    has: hasLibraryItem,
+    toggle: toggleLibraryItem,
+    toggleFeaturedOnProfile,
+  } = useUserLibrary();
+
+  const favoriteMangaItems = getByCategory('manga');
+  const {
+    progressMap,
+    continueReadingList,
+    bookmarks,
+    readChaptersByManga,
+  } = useMangaProgressStore();
+
+  const [shelves, setShelves] = useState<MangaShelf[]>([]);
+  const [loadingShelves, setLoadingShelves] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [languageFilter, setLanguageFilter] = useState<'all' | 'ar' | 'en' | 'fr'>('all');
+  const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [searchResults, setSearchResults] = useState<MangaWork[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const [activeView, setActiveView] = useState<'catalog' | 'favorites'>('catalog');
+  const [continueDrawerOpen, setContinueDrawerOpen] = useState(false);
+  const [selectedWork, setSelectedWork] = useState<MangaWork | null>(null);
+  const [heroAnimeAdaptation, setHeroAnimeAdaptation] =
+    useState<MangaAnimeAdaptation | null>(null);
+
+  const [readerState, setReaderState] = useState<{
+    work: MangaWork;
+    chapter: MangaChapter;
+    chapters: MangaChapter[];
+    initialPageIndex: number;
+  } | null>(null);
+
+  const deepLinkHydratedRef = useRef(false);
+
+  // Sync progress snapshot from Hugging Face Archive once per session/user
+  useEffect(() => {
+    void syncMangaProgressFromHfArchive(user);
+  }, [user]);
+
+  // Debounce live search query
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Initial load of 4 curated shelves
+  useEffect(() => {
+    let active = true;
+    setLoadingShelves(true);
+    fetchMangaShelves()
+      .then((res) => {
+        if (active) setShelves(res);
+      })
+      .finally(() => {
+        if (active) setLoadingShelves(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Build quick lookup map across shelves + search results
+  const workLookupMap = useMemo(() => {
+    const map = new Map<string, MangaWork>();
+    for (const s of shelves) {
+      for (const item of s.items) {
+        map.set(item.mangadexId, item);
+      }
+    }
+    for (const item of searchResults) {
+      map.set(item.mangadexId, item);
+    }
+    return map;
+  }, [shelves, searchResults]);
+
+  // Execute search / filter mode when user searches or picks a language/genre filter
+  const isFilterMode =
+    Boolean(debouncedQuery) || languageFilter !== 'all' || genreFilter !== 'all';
+
+  useEffect(() => {
+    if (!isFilterMode) {
+      setSearchResults([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    setSearching(true);
+    searchMangaCatalog(
+      debouncedQuery,
+      { language: languageFilter, genre: genreFilter },
+      ctrl.signal,
+    )
+      .then((res) => {
+        if (!ctrl.signal.aborted) {
+          setSearchResults(res);
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) {
+          setSearching(false);
+        }
+      });
+
+    if (debouncedQuery.length >= 2) {
+      trackVaultActivity({
+        domain: 'music_books',
+        tool: 'manga',
+        action: 'search_manga',
+        title: debouncedQuery,
+        itemId: debouncedQuery.slice(0, 40),
+        user,
+      });
+    }
+    return () => ctrl.abort();
+  }, [isFilterMode, debouncedQuery, languageFilter, genreFilter, user]);
+
+  // Featured Hero Work: pick trending work with anime adaptation or rich artwork
+  const heroWork = useMemo<MangaWork | null>(() => {
+    const trending = shelves.find((s) => s.id === 'global-trending')?.items || [];
+    const arPopular = shelves.find((s) => s.id === 'arabic-top')?.items || [];
+    return (
+      trending.find((w) => w.animeAdaptation?.anilistId && w.coverUrl) ||
+      arPopular.find((w) => w.coverUrl) ||
+      trending[0] ||
+      arPopular[0] ||
+      null
+    );
+  }, [shelves]);
+
+  useEffect(() => {
+    if (!heroWork) {
+      setHeroAnimeAdaptation(null);
+      return;
+    }
+    if (heroWork.animeAdaptation !== undefined) {
+      setHeroAnimeAdaptation(heroWork.animeAdaptation);
+      return;
+    }
+    const ctrl = new AbortController();
+    resolveAnimeAdaptationForManga(heroWork, ctrl.signal).then((found) => {
+      if (!ctrl.signal.aborted) {
+        setHeroAnimeAdaptation(found);
+      }
+    });
+    return () => ctrl.abort();
+  }, [heroWork]);
+
+  const openMangaDetailById = useCallback(
+    async (rawId: string, fallbackTitle?: string, fallbackCover?: string) => {
+      const cleanId = rawId.replace(/^mangadex:/, '').trim();
+      if (!cleanId) return;
+      const existing = workLookupMap.get(cleanId);
+      if (existing) {
+        setSelectedWork(existing);
+        return;
+      }
+      if (fallbackTitle) {
+        setSelectedWork({
+          id: cleanId,
+          mangadexId: cleanId,
+          title: fallbackTitle,
+          altTitles: [],
+          coverUrl: fallbackCover || '',
+          description: 'جاري تحميل تفاصيل المانجا...',
+          author: 'NL Manga',
+          status: 'ongoing',
+          genres: [],
+          availableLanguages: ['ar', 'en'],
+        });
+      }
+      const fetched = await fetchMangaWorkById(cleanId);
+      if (fetched) {
+        setSelectedWork(fetched);
+      }
+    },
+    [workLookupMap],
+  );
+
+  // Sync URL `/manga/:mangaId` & Profile Deep Links
+  useEffect(() => {
+    if (deepLinkHydratedRef.current) return;
+    deepLinkHydratedRef.current = true;
+
+    const pending = consumePendingDeepLink('manga');
+    if (pending?.itemId) {
+      void openMangaDetailById(pending.itemId, pending.title, pending.coverUrl);
+      return;
+    }
+    const parsed = parseNlLocation();
+    if (parsed.page === 'manga' && parsed.itemId) {
+      void openMangaDetailById(parsed.itemId);
+    }
+  }, [openMangaDetailById]);
+
+  useEffect(() => {
+    return subscribeDeepLink((target) => {
+      if (target.category !== 'manga') return;
+      consumePendingDeepLink('manga');
+      void openMangaDetailById(target.itemId, target.title, target.coverUrl);
+    });
+  }, [openMangaDetailById]);
+
+  useEffect(() => {
+    if (selectedWork) {
+      syncCleanUrl({ page: 'manga', itemId: selectedWork.mangadexId });
+    }
+  }, [selectedWork]);
+
+  useOverlayPageFrame({
+    onClose,
+    isInnerLayerOpen: () =>
+      Boolean(readerState || selectedWork || continueDrawerOpen),
+  });
+
+  const handleToggleFavorite = useCallback(
+    (work: MangaWork) => {
+      void toggleLibraryItem({
+        category: 'manga',
+        item_id: work.mangadexId,
+        title: work.arabicTitle || work.title,
+        subtitle: work.author,
+        cover_url: work.coverUrl,
+        route_url: `/manga/${work.mangadexId}`,
+        metadata: {
+          rating: work.rating,
+          year: work.year,
+          genres: work.genres,
+          status: work.status,
+          anilistId: work.anilistId,
+          malId: work.malId,
+        },
+      });
+    },
+    [toggleLibraryItem],
+  );
+
+  const handleTogglePinToProfile = useCallback(
+    async (work: MangaWork) => {
+      const existing = favoriteMangaItems.find(
+        (i: UserLibraryItem) => i.item_id === work.mangadexId,
+      );
+      if (!existing) {
+        const added = await toggleLibraryItem({
+          category: 'manga',
+          item_id: work.mangadexId,
+          title: work.arabicTitle || work.title,
+          subtitle: work.author,
+          cover_url: work.coverUrl,
+          route_url: `/manga/${work.mangadexId}`,
+          is_featured_on_profile: true,
+          metadata: {
+            rating: work.rating,
+            year: work.year,
+            genres: work.genres,
+            status: work.status,
+          },
+        });
+        if (added) {
+          await toggleFeaturedOnProfile('manga', work.mangadexId, true);
+        }
+        return;
+      }
+      await toggleFeaturedOnProfile(
+        'manga',
+        work.mangadexId,
+        !existing.is_featured_on_profile,
+      );
+    },
+    [favoriteMangaItems, toggleLibraryItem, toggleFeaturedOnProfile],
+  );
+
+  const launchReader = useCallback(
+    (
+      work: MangaWork,
+      chapter: MangaChapter,
+      chapters: MangaChapter[],
+      initialPageIndex = 0,
+    ) => {
+      // Auto-select smart default mode on first open if appropriate
+      if (work.originalLanguage === 'ko') {
+        updateMangaReaderSettings({ mode: 'webtoon' });
+      }
+      trackVaultActivity({
+        domain: 'music_books',
+        tool: 'manga',
+        action: 'read_manga',
+        title: `${work.arabicTitle || work.title} - Ch.${chapter.chapter}`,
+        itemId: work.mangadexId,
+        meta: { chapterId: chapter.id, language: chapter.language },
+        user,
+      });
+      setReaderState({ work, chapter, chapters, initialPageIndex });
+    },
+    [user],
+  );
+
+  const handleQuickStartWork = useCallback(
+    async (work: MangaWork) => {
+      const chapters = await fetchMangaChapters(work.mangadexId, 'all');
+      if (chapters.length === 0) {
+        setSelectedWork(work);
+        return;
+      }
+      const saved = progressMap[work.mangadexId];
+      const matchedSaved = saved
+        ? chapters.find((c) => c.id === saved.chapterId)
+        : undefined;
+      const firstAr = chapters.find((c) => c.language === 'ar');
+      const targetChap = matchedSaved || firstAr || chapters[0];
+      launchReader(work, targetChap, chapters, matchedSaved ? saved.pageIndex : 0);
+    },
+    [progressMap, launchReader],
+  );
+
+  const handleOpenAnimeAdaptation = useCallback(
+    (adaptation: MangaAnimeAdaptation) => {
+      if (!adaptation.anilistId) return;
+      const cinemaNumericId = String(10_000_000 + adaptation.anilistId);
+      setSelectedWork(null);
+      setPendingDeepLink({
+        category: 'anime',
+        itemId: cinemaNumericId,
+        title: adaptation.title,
+        coverUrl: adaptation.coverUrl,
+        metadata: { anilistId: adaptation.anilistId, malId: adaptation.malId },
+      });
+      openAnime();
+      syncCleanUrl({ page: 'anime', itemId: cinemaNumericId });
+    },
+    [openAnime],
+  );
+
+  const renderMangaCard = (work: MangaWork) => {
+    const title = work.arabicTitle || work.title;
+    const prog = progressMap[work.mangadexId];
+    const pct =
+      prog && prog.totalPages > 0
+        ? Math.min(100, Math.round(((prog.pageIndex + 1) / prog.totalPages) * 100))
+        : 0;
+    const subParts = [
+      work.rating ? `★ ${work.rating}` : '',
+      work.latestChapter ? `ف ${work.latestChapter}` : '',
+      work.availableLanguages.includes('ar') ? 'عربي' : 'EN',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    return (
+      <button
+        key={work.mangadexId}
+        type="button"
+        onClick={() => setSelectedWork(work)}
+        className="nl-manga-card group focus:outline-none"
+      >
+        <div className="nl-manga-card-cover-wrap">
+          <MangaCoverArtwork src={work.coverUrl} alt={title} title={title} />
+          {pct > 0 && (
+            <div className="absolute bottom-0 inset-x-0 h-1 bg-slate-900/75">
+              <div
+                className="h-full bg-sky-400"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+        </div>
+        <div className="p-2.5 space-y-1 text-right">
+          <h3 className="text-xs sm:text-[13px] font-bold text-white line-clamp-2 leading-snug">
+            {title}
+          </h3>
+          <p className="text-[11px] text-slate-300/80 truncate">{subParts}</p>
+        </div>
+      </button>
+    );
+  };
+
+  const pageNode = (
+    <div
+      className="fixed inset-0 z-[10050] w-full h-[100dvh] text-white overflow-hidden select-none bg-transparent"
+      dir="rtl"
+    >
+      <LiquidGlassBooksBackdrop dimmerOpacity={0.56} />
+
+      <div
+        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
+        {/* Sticky Liquid Glass Top Bar */}
+        <header className="sticky top-0 z-30 px-4 sm:px-8 py-3 bg-slate-950/60 backdrop-blur-2xl border-b border-white/14">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="إغلاق المكتبة والمانجا"
+                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+              >
+                <X size={18} />
+              </button>
+              <div>
+                <h1 className="text-base sm:text-xl font-black tracking-tight">
+                  المكتبة والمانجا
+                </h1>
+                <p className="text-[11px] text-slate-300 hidden sm:block">
+                  مانجا، مانهوا، وويب-تون بالعربية والعالمية
+                </p>
+              </div>
+            </div>
+
+            {/* Live Search */}
+            <div className="relative flex-1 min-w-[200px] max-w-md">
+              <Search
+                size={15}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activeView === 'favorites') setActiveView('catalog');
+                }}
+                placeholder="ابحث عن مانجا، مانهوا، أو مؤلف..."
+                className="w-full pr-10 pl-9 py-2 rounded-full bg-white/10 border border-white/20 text-sm text-white placeholder:text-slate-300/75 focus:outline-none focus:border-sky-400/70"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="مسح البحث"
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Interactive Controls Cluster */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/8 border border-white/15">
+                {LANGUAGE_PILLS.map((pill) => {
+                  const active = languageFilter === pill.id;
+                  return (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        setLanguageFilter(pill.id);
+                        setActiveView('catalog');
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                        active
+                          ? 'bg-sky-500 text-slate-950 shadow'
+                          : 'text-slate-200 hover:text-white'
+                      }`}
+                    >
+                      {pill.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setContinueDrawerOpen(true)}
+                className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/18 border border-white/18 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <History size={14} className="text-sky-300" />
+                <span>متابعة القراءة</span>
+                {continueReadingList.length > 0 && (
+                  <span className="text-sky-300">({continueReadingList.length})</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveView((v) => (v === 'favorites' ? 'catalog' : 'favorites'))
+                }
+                className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                  activeView === 'favorites'
+                    ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
+                    : 'bg-white/10 hover:bg-white/18 border-white/18 text-white'
+                }`}
+              >
+                <Star
+                  size={14}
+                  className={activeView === 'favorites' ? 'fill-amber-300 text-amber-300' : ''}
+                />
+                <span>المفضلة ({favoriteMangaItems.length})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Genre Strip */}
+          {activeView === 'catalog' && (
+            <div className="max-w-7xl mx-auto mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+              {MANGA_GENRE_OPTIONS.map((g) => {
+                const active = genreFilter === g.id;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setGenreFilter(g.id)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition cursor-pointer ${
+                      active
+                        ? 'bg-white/22 border-white/45 text-white'
+                        : 'bg-white/6 border-white/10 text-slate-300 hover:bg-white/12'
+                    }`}
+                  >
+                    {g.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </header>
+
+        <main className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 space-y-8">
+          {activeView === 'favorites' ? (
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg sm:text-xl font-black">قائمة المفضلة</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('catalog')}
+                  className="text-xs font-bold text-sky-300 hover:text-sky-200 cursor-pointer"
+                >
+                  العودة للتصفح
+                </button>
+              </div>
+              {favoriteMangaItems.length === 0 ? (
+                <div className="py-16 text-center rounded-3xl bg-white/[0.05] border border-white/12 text-slate-300 text-sm">
+                  لم تقم بإضافة أي مانجا إلى المفضلة بعد. استكشف الرفوف واضغط على نجمة الإعجاب.
+                </div>
+              ) : (
+                <div className="nl-manga-grid">
+                  {favoriteMangaItems.map((fav) => (
+                    <button
+                      key={fav.item_id}
+                      type="button"
+                      onClick={() =>
+                        void openMangaDetailById(
+                          fav.item_id,
+                          fav.title,
+                          fav.cover_url || undefined,
+                        )
+                      }
+                      className="nl-manga-card"
+                    >
+                      <div className="nl-manga-card-cover-wrap">
+                        <MangaCoverArtwork
+                          src={fav.cover_url || ''}
+                          alt={fav.title}
+                          title={fav.title}
+                        />
+                      </div>
+                      <div className="p-2.5 space-y-1 text-right">
+                        <h3 className="text-xs sm:text-[13px] font-bold text-white line-clamp-2">
+                          {fav.title}
+                        </h3>
+                        <p className="text-[11px] text-slate-300/80 truncate">
+                          {fav.subtitle || 'مفضلة محفوظة'}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : isFilterMode ? (
+            <section className="space-y-4">
+              <h2 className="text-lg sm:text-xl font-black">
+                {debouncedQuery
+                  ? `نتائج البحث عن "${debouncedQuery}"`
+                  : 'تصفية مكتبة المانجا'}
+              </h2>
+              {searching ? (
+                <div className="nl-manga-grid">
+                  {Array.from({ length: 12 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="aspect-[2/3] rounded-2xl bg-white/10 border border-white/15"
+                    />
+                  ))}
+                </div>
+              ) : searchResults.length === 0 ? (
+                <div className="py-14 text-center rounded-3xl bg-white/[0.05] border border-white/12 text-slate-300 text-sm">
+                  لم يتم العثور على نتائج مطابقة. جرّب البحث باسم آخر أو اختيار لغة مختلفة.
+                </div>
+              ) : (
+                <div className="nl-manga-grid">{searchResults.map(renderMangaCard)}</div>
+              )}
+            </section>
+          ) : (
+            <>
+              {/* Hero Showcase Banner */}
+              {heroWork && (
+                <section className="relative rounded-3xl overflow-hidden border border-white/20 bg-slate-950/65 backdrop-blur-xl shadow-2xl p-5 sm:p-8">
+                  <div className="flex flex-col md:flex-row items-center md:items-stretch gap-6">
+                    <div className="w-40 sm:w-48 shrink-0 aspect-[2/3] rounded-2xl overflow-hidden border border-white/25 shadow-2xl">
+                      <MangaCoverArtwork
+                        src={heroWork.coverUrl}
+                        alt={heroWork.arabicTitle || heroWork.title}
+                        title={heroWork.arabicTitle || heroWork.title}
+                        priority
+                      />
+                    </div>
+
+                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-4 text-center md:text-right">
+                      <div className="space-y-2.5">
+                        <p className="text-xs font-black tracking-wide text-amber-300 flex items-center justify-center md:justify-start gap-1.5">
+                          <Flame size={14} />
+                          <span>اختيار اليوم للمانجا</span>
+                        </p>
+                        <h2 className="text-2xl sm:text-3xl font-black leading-tight">
+                          {heroWork.arabicTitle || heroWork.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm text-sky-200/90 font-semibold">
+                          {[
+                            heroWork.author,
+                            heroWork.rating ? `★ ${heroWork.rating}` : '',
+                            heroWork.year ? String(heroWork.year) : '',
+                            heroWork.genres.slice(0, 3).join(' · '),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        <p className="text-sm text-slate-200/90 leading-relaxed line-clamp-3 max-w-2xl">
+                          {heroWork.description}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickStartWork(heroWork)}
+                          className="px-5 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm flex items-center gap-2 shadow-lg shadow-sky-500/25 cursor-pointer"
+                        >
+                          <BookOpen size={17} />
+                          <span>ابدأ القراءة الآن</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFavorite(heroWork)}
+                          className={`px-4 py-2.5 rounded-2xl border text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer ${
+                            hasLibraryItem('manga', heroWork.mangadexId)
+                              ? 'bg-amber-400/20 border-amber-300/60 text-amber-100'
+                              : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
+                          }`}
+                        >
+                          <Star
+                            size={15}
+                            className={
+                              hasLibraryItem('manga', heroWork.mangadexId)
+                                ? 'fill-amber-300 text-amber-300'
+                                : ''
+                            }
+                          />
+                          <span>
+                            {hasLibraryItem('manga', heroWork.mangadexId)
+                              ? 'في المفضلة'
+                              : 'إضافة للمفضلة'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedWork(heroWork)}
+                          className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/18 border border-white/20 text-xs sm:text-sm font-bold cursor-pointer"
+                        >
+                          قائمة الفصول
+                        </button>
+
+                        {heroAnimeAdaptation?.anilistId && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAnimeAdaptation(heroAnimeAdaptation)}
+                            className="px-4 py-2.5 rounded-2xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-300/40 text-indigo-100 text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Film size={15} />
+                            <span>شاهد الأنمي المقابل</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Continue Reading Horizontal Shelf */}
+              {continueReadingList.length > 0 && (
+                <section className="nl-manga-shelf-section space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <div>
+                      <h2 className="text-lg font-black">متابعة القراءة</h2>
+                      <p className="text-xs text-slate-300">
+                        استكمل رحلتك من نفس الصفحة والفصل عبر جميع أجهزتك
+                      </p>
+                    </div>
+                  </div>
+                  <div className="nl-manga-shelf-track">
+                    {continueReadingList.map((prog) => {
+                      const pct =
+                        prog.totalPages > 0
+                          ? Math.min(100, Math.round(((prog.pageIndex + 1) / prog.totalPages) * 100))
+                          : 0;
+                      return (
+                        <div key={prog.mangaId} className="relative group shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void openMangaDetailById(prog.mangaId, prog.title, prog.coverUrl)
+                            }
+                            className="nl-manga-card"
+                          >
+                            <div className="nl-manga-card-cover-wrap">
+                              <MangaCoverArtwork
+                                src={prog.coverUrl}
+                                alt={prog.title}
+                                title={prog.title}
+                              />
+                              <div className="absolute bottom-0 inset-x-0 h-1.5 bg-slate-900/80">
+                                <div
+                                  className="h-full bg-sky-400"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="p-2.5 space-y-1 text-right">
+                              <h3 className="text-xs font-bold text-white line-clamp-2">
+                                {prog.title}
+                              </h3>
+                              <p className="text-[11px] text-sky-300 font-semibold">
+                                فصل {prog.chapterNumber} · {pct}%
+                              </p>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeMangaReadingProgress(prog.mangaId, user)}
+                            aria-label="إزالة من متابعة القراءة"
+                            className="absolute top-2 left-2 w-7 h-7 rounded-full bg-slate-950/75 hover:bg-rose-600/85 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {/* Curated 4 Horizontal Glass Shelves */}
+              {loadingShelves ? (
+                <div className="space-y-6">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div key={idx} className="space-y-3">
+                      <div className="h-6 w-48 rounded-lg bg-white/10" />
+                      <div className="flex gap-3.5 overflow-hidden">
+                        {Array.from({ length: 6 }).map((__, cIdx) => (
+                          <div
+                            key={cIdx}
+                            className="w-40 shrink-0 aspect-[2/3] rounded-2xl bg-white/10 border border-white/12"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                shelves.map((shelf) => (
+                  <section key={shelf.id} className="nl-manga-shelf-section space-y-2.5">
+                    <div className="px-1">
+                      <h2 className="text-lg sm:text-xl font-black">{shelf.titleAr}</h2>
+                      <p className="text-xs text-slate-300/85">{shelf.subtitleAr}</p>
+                    </div>
+                    <div className="nl-manga-shelf-track">
+                      {shelf.items.map(renderMangaCard)}
+                    </div>
+                  </section>
+                ))
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Continue Reading & Bookmarks Quick Drawer */}
+      {continueDrawerOpen && (
+        <div
+          className="fixed inset-0 z-[10085] bg-slate-950/65 backdrop-blur-sm flex justify-end"
+          onClick={() => setContinueDrawerOpen(false)}
+          dir="rtl"
+        >
+          <aside
+            className="w-full max-w-md h-full bg-slate-950/92 backdrop-blur-2xl border-r border-white/18 p-5 flex flex-col gap-5 overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/12 pb-3">
+              <div className="flex items-center gap-2 font-black text-base">
+                <History size={18} className="text-sky-300" />
+                <span>سجل المتابعة والإشارات</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContinueDrawerOpen(false)}
+                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-xs font-black text-slate-300 uppercase">
+                متابعة القراءة ({continueReadingList.length})
+              </h3>
+              {continueReadingList.length === 0 ? (
+                <p className="text-xs text-slate-400">لا يوجد تقدم قراءة محفوظ بعد.</p>
+              ) : (
+                continueReadingList.map((p) => (
+                  <div
+                    key={p.mangaId}
+                    className="p-3 rounded-2xl bg-white/6 border border-white/12 flex items-center gap-3"
+                  >
+                    <div className="w-12 h-16 rounded-xl overflow-hidden shrink-0">
+                      <MangaCoverArtwork src={p.coverUrl} alt={p.title} title={p.title} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContinueDrawerOpen(false);
+                        void openMangaDetailById(p.mangaId, p.title, p.coverUrl);
+                      }}
+                      className="flex-1 min-w-0 text-right cursor-pointer"
+                    >
+                      <p className="text-sm font-bold truncate">{p.title}</p>
+                      <p className="text-xs text-sky-300">
+                        الفصل {p.chapterNumber} · صفحة {p.pageIndex + 1} / {p.totalPages}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeMangaReadingProgress(p.mangaId, user)}
+                      aria-label="حذف"
+                      className="w-8 h-8 rounded-full bg-white/8 hover:bg-rose-500/30 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-white/12 pt-4">
+              <h3 className="text-xs font-black text-slate-300 flex items-center gap-1.5">
+                <Bookmark size={14} className="text-amber-300" />
+                <span>الصفحات المثبتة ({bookmarks.length})</span>
+              </h3>
+              {bookmarks.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  يمكنك تثبيت أي صفحة داخل القارئ للوصول السريع إليها.
+                </p>
+              ) : (
+                bookmarks.map((bm) => (
+                  <div
+                    key={bm.id}
+                    className="p-3 rounded-2xl bg-white/6 border border-white/12 flex items-center justify-between gap-3"
+                  >
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setContinueDrawerOpen(false);
+                        const w =
+                          workLookupMap.get(bm.mangaId) ||
+                          (await fetchMangaWorkById(bm.mangaId));
+                        if (!w) return;
+                        const chaps = await fetchMangaChapters(w.mangadexId, 'all');
+                        const targetChap =
+                          chaps.find((c) => c.id === bm.chapterId) || chaps[0];
+                        if (targetChap) {
+                          launchReader(w, targetChap, chaps, bm.pageIndex);
+                        } else {
+                          setSelectedWork(w);
+                        }
+                      }}
+                      className="flex-1 min-w-0 text-right cursor-pointer"
+                    >
+                      <p className="text-sm font-bold truncate">{bm.title}</p>
+                      <p className="text-xs text-amber-200">
+                        فصل {bm.chapterNumber} · صفحة {bm.pageIndex + 1}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeMangaBookmarkById(bm.id, user)}
+                      aria-label="إزالة الإشارة"
+                      className="w-8 h-8 rounded-full bg-white/8 hover:bg-rose-500/30 flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Detail Modal */}
+      {selectedWork && (
+        <MangaDetailModal
+          work={selectedWork}
+          progress={progressMap[selectedWork.mangadexId] || null}
+          readChapterIds={readChaptersByManga[selectedWork.mangadexId] || []}
+          isFavorited={hasLibraryItem('manga', selectedWork.mangadexId)}
+          isPinnedToProfile={Boolean(
+            favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
+              ?.is_featured_on_profile,
+          )}
+          onClose={() => {
+            setSelectedWork(null);
+            syncCleanUrl({ page: 'manga' });
+          }}
+          onToggleFavorite={handleToggleFavorite}
+          onTogglePinToProfile={(w) => void handleTogglePinToProfile(w)}
+          onStartReading={(w, ch, list, idx = 0) => launchReader(w, ch, list, idx)}
+          onOpenAnimeAdaptation={handleOpenAnimeAdaptation}
+        />
+      )}
+
+      {/* Fullscreen Reader */}
+      {readerState && (
+        <MangaFullscreenReader
+          work={readerState.work}
+          initialChapter={readerState.chapter}
+          chapters={readerState.chapters}
+          initialPageIndex={readerState.initialPageIndex}
+          user={user}
+          onClose={() => setReaderState(null)}
+        />
+      )}
+    </div>
+  );
+
+  return typeof document !== 'undefined' ? createPortal(pageNode, document.body) : pageNode;
+};
+
+export default MangaPage;

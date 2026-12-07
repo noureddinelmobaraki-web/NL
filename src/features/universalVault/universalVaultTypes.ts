@@ -32,6 +32,7 @@ export type UniversalVaultTool =
   | 'quran'
   | 'cinema'
   | 'books'
+  | 'manga'
   | 'call'
   | 'anime'
   | 'cartoon'
@@ -170,6 +171,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   quran: 'القرآن الكريم',
   cinema: 'السينما',
   books: 'المكتبة والكتب',
+  manga: 'المانجا والويب-تون',
   call: 'المكالمات الصوتية الذكية',
   anime: 'الأنمي',
   cartoon: 'الكرتون',

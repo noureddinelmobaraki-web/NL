@@ -125,6 +125,10 @@ interface AppContextType {
   isMagazinesOpen: boolean;
   openMagazines: () => void;
   closeMagazines: () => void;
+  // ── المانجا والمانهوا Manga ──────────────────────────────
+  isMangaOpen: boolean;
+  openManga: () => void;
+  closeManga: () => void;
   // ── الشعر والقصائد Poetry ──────────────────────────────
   isPoetryOpen: boolean;
   openPoetry: () => void;
@@ -302,6 +306,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isCommercialsOpen = nav.activePage === 'commercials';
   const isArtOpen = nav.activePage === 'art';
   const isMagazinesOpen = nav.activePage === 'magazines';
+  const isMangaOpen = nav.activePage === 'manga';
   const isPoetryOpen = nav.activePage === 'poetry';
   const isQuranOpen = nav.activePage === 'quran';
   const isTvOpen = nav.activePage === 'tv';
@@ -531,6 +536,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
+    if (prev === 'manga') { try { audioManager.releaseBg('manga_mode'); } catch {} }
     if (prev === 'poetry') { try { audioManager.releaseBg('poetry_mode'); } catch {} }
     if (prev === 'quran') { try { audioManager.releaseBg('quran_mode'); audioManager.releaseBg('quran_reading'); audioManager.stop('quran'); } catch {} }
     if (prev === 'sub') { try { audioManager.releaseBg('sub_mode'); } catch {} }
@@ -755,6 +761,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openMagazines = useCallback(() => navigateWithRoute('magazines'), [navigateWithRoute]);
   const closeMagazines = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openManga = useCallback(() => navigateWithRoute('manga'), [navigateWithRoute]);
+  const closeManga = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -822,6 +831,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openArt,
       openLiquidGlass,
       openMagazines,
+      openManga,
       openPoetry,
       openMovies,
       openSeries,
@@ -839,6 +849,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openArt,
     openLiquidGlass,
     openMagazines,
+    openManga,
     openPoetry,
     openMovies,
     openSeries,
@@ -944,6 +955,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
+      isMangaOpen, openManga, closeManga,
       isPoetryOpen, openPoetry, closePoetry,
       isQuranOpen, openQuran, closeQuran,
       isSubOpen, openSub, closeSub,
@@ -982,6 +994,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
       isArtOpen, artTab, setArtTab, openArt, closeArt,
       isMagazinesOpen, openMagazines, closeMagazines,
+      isMangaOpen, openManga, closeManga,
       isPoetryOpen, openPoetry, closePoetry,
       isQuranOpen, openQuran, closeQuran,
       isSubOpen, openSub, closeSub,

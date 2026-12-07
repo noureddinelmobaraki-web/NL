@@ -100,6 +100,7 @@ function categoryBadgeText(category: ProfileDeepLinkCategory): string {
     case 'noir': return 'Noir';
     case 'art': return 'Art';
     case 'books': return 'Book';
+    case 'manga': return 'Manga';
     case 'audiobooks': return 'Audio';
     case 'magazines': return 'Magazine';
     case 'poetry': return 'قصيدة';
@@ -256,6 +257,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       else if (item.category === 'poetry') tabGroup = 'poetry';
       else if (
         item.category === 'books' ||
+        item.category === 'manga' ||
         item.category === 'audiobooks' ||
         item.category === 'magazines'
       ) {
@@ -400,7 +402,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       },
       {
         id: 'reading',
-        label: 'Books & Reading',
+        label: 'Books & Manga',
         count: counts.reading,
         hidden: hiddenSet.has('reading'),
         icon: <BookOpen size={13} />,
@@ -506,7 +508,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       },
       {
         id: 'reading',
-        title: 'Books & Reading',
+        title: 'Books & Manga',
         icon: <BookOpen size={14} className="text-indigo-300" />,
         items: readingAll.slice(0, limit),
         visiblePublicCount: publicCounts.reading ?? readingAll.length,
@@ -749,7 +751,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         { id: 'audio', label: 'Music & Sharat', count: counts.audio },
         { id: 'animation', label: 'Anime & Cartoon', count: counts.animation },
         { id: 'art', label: 'Art & Paintings', count: counts.art },
-        { id: 'reading', label: 'Books & Reading', count: counts.reading },
+        { id: 'reading', label: 'Books & Manga', count: counts.reading },
         { id: 'poetry', label: 'Poetry', count: counts.poetry },
         { id: 'arcade', label: 'Games & TV', count: counts.arcade },
       ]

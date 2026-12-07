@@ -52,6 +52,7 @@ export type PageKey =
   | "liquidGlass"
   | "books"
   | "magazines"
+  | "manga"
   | "poetry"
   | "quran"
   | "audiobooks"
@@ -91,6 +92,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   liquidGlass: { icon: Globe, accent: "#7fd0ff" },
   books: { icon: BookOpen, accent: "#34d399" },
   magazines: { icon: Newspaper, accent: "#38bdf8" },
+  manga: { icon: BookOpen, accent: "#f59e0b" },
   poetry: { icon: Feather, accent: "#fbbf24" },
   quran: { icon: BookOpen, accent: "#d4af37" },
   audiobooks: { icon: Headphones, accent: "#c084fc" },
@@ -143,6 +145,9 @@ export interface BuildNotchDestinationsArgs {
   isMagazinesOpen?: boolean;
   openMagazines?: () => void;
   closeMagazines?: () => void;
+  isMangaOpen?: boolean;
+  openManga?: () => void;
+  closeManga?: () => void;
   isPoetryOpen?: boolean;
   openPoetry?: () => void;
   closePoetry?: () => void;
@@ -243,6 +248,9 @@ export function buildNotchDestinations({
   isMagazinesOpen = false,
   openMagazines = () => {},
   closeMagazines = () => {},
+  isMangaOpen = false,
+  openManga = () => {},
+  closeManga = () => {},
   isPoetryOpen = false,
   openPoetry = () => {},
   closePoetry = () => {},
@@ -457,6 +465,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Newspaper, { size: 16 }),
       isActive: isMagazinesOpen,
       onClick: goto(isMagazinesOpen, openMagazines, closeMagazines),
+    },
+    {
+      id: "manga",
+      label: "Manga",
+      title: "المانجا والويب-تون · Manga Library",
+      href: buildNlUrl({ page: "manga" }),
+      icon: React.createElement(BookOpen, { size: 16 }),
+      isActive: isMangaOpen,
+      onClick: goto(isMangaOpen, openManga, closeManga),
     },
     {
       id: "poetry",
@@ -676,6 +693,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   liquidGlass: { animatedIcon: 'sparkles',            accent: '#64d2ff', g1: '#2563eb', g2: '#a855f7', cat: 'watch'  },
   books:       { animatedIcon: 'book-open',           accent: '#30d158', g1: '#10b981', g2: '#34d399', cat: 'listen' },
   magazines:   { animatedIcon: 'newspaper',           accent: '#38bdf8', g1: '#0284c7', g2: '#818cf8', cat: 'listen' },
+  manga:       { animatedIcon: 'book-open',           accent: '#f59e0b', g1: '#f59e0b', g2: '#ec4899', cat: 'listen' },
   poetry:      { animatedIcon: 'feather',             accent: '#ffd60a', g1: '#d97706', g2: '#fde047', cat: 'listen' },
   quran:       { animatedIcon: 'book-open',           accent: '#d4af37', g1: '#0f4733', g2: '#d4af37', cat: 'listen' },
   art:         { animatedIcon: 'palette',             accent: '#64d2ff', g1: '#38bdf8', g2: '#f472b6', cat: 'listen' },

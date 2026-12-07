@@ -95,6 +95,8 @@ function AppStageRouter() {
     closeArt,
     isMagazinesOpen,
     closeMagazines,
+    isMangaOpen,
+    closeManga,
     isPoetryOpen,
     closePoetry,
     isQuranOpen,
@@ -177,10 +179,12 @@ function AppStageRouter() {
                 ? 'art'
                 : isMagazinesOpen
                   ? 'magazines'
-                  : isPoetryOpen
-                    ? 'poetry'
-                    : isQuranOpen
-                      ? 'quran'
+                  : isMangaOpen
+                    ? 'manga'
+                    : isPoetryOpen
+                      ? 'poetry'
+                      : isQuranOpen
+                        ? 'quran'
                       : isRetroOpen
                     ? 'retro'
                     : isXpOpen
@@ -270,10 +274,12 @@ function AppStageRouter() {
                   ? { onClose: closeArt, initialTab: artTab }
                   : activeOverlayId === 'magazines'
                     ? { onClose: closeMagazines }
-                    : activeOverlayId === 'poetry'
-                      ? { onClose: closePoetry }
-                      : activeOverlayId === 'quran'
-                        ? { onClose: closeQuran }
+                    : activeOverlayId === 'manga'
+                      ? { onClose: closeManga }
+                      : activeOverlayId === 'poetry'
+                        ? { onClose: closePoetry }
+                        : activeOverlayId === 'quran'
+                          ? { onClose: closeQuran }
                         : activeOverlayId === 'retro'
                       ? { onClose: closeRetro }
                       : activeOverlayId === 'xp'

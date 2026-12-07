@@ -111,6 +111,7 @@ const cacheListeners = new Set<(userId: string) => void>();
 const VALID_LIBRARY_CATS = new Set<string>([
   'art',
   'books',
+  'manga',
   'audiobooks',
   'magazines',
   'poetry',
@@ -129,6 +130,7 @@ const VALID_DEEP_LINK_CATS = new Set<string>([
   'cartoon',
   'art',
   'books',
+  'manga',
   'audiobooks',
   'magazines',
   'poetry',

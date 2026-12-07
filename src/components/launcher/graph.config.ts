@@ -31,6 +31,7 @@ export type OpenHandler =
   | "openArtDrawings"
   | "openArtAvatars"
   | "openMagazines"
+  | "openManga"
   | "openPoetry"
   | "openQuran"
   | "openSub"
@@ -95,6 +96,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "art", artTab: "avatars" });
     case "openMagazines":
       return buildNlUrl({ page: "magazines" });
+    case "openManga":
+      return buildNlUrl({ page: "manga" });
     case "openPoetry":
       return buildNlUrl({ page: "poetry" });
     case "openQuran":
@@ -228,6 +231,12 @@ export const ROOTS: GraphNode[] = [
             iconMobile: `${CDN}/mobile/magazines.webp`,
             bgVideo: `${CDN}/video/magazines.mp4`,
             action: { kind: "open", handler: "openMagazines" },
+          },
+          {
+            id: "manga",
+            label: "Manga",
+            icon: "lucide:book-open",
+            action: { kind: "open", handler: "openManga" },
           },
           {
             id: "poetry",

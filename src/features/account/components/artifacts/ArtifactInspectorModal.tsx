@@ -132,7 +132,7 @@ export default function ArtifactInspectorModal({ item, onClose, onOpenDeepLink }
               <span className="nl-art-placard-sub">{item.subtitle || 'Fine Art'}</span>
             </div>
           </div>
-        ) : cat === 'books' || cat === 'audiobooks' ? (
+        ) : cat === 'books' || cat === 'audiobooks' || cat === 'manga' ? (
           <div className="w-48 mx-auto pb-2">
             <div className="nl-art-book aspect-[2/3]">
               <div className="nl-book-cover">
@@ -143,8 +143,13 @@ export default function ArtifactInspectorModal({ item, onClose, onOpenDeepLink }
                     <span>AUDIOBOOK</span>
                   </span>
                 )}
+                {cat === 'manga' && (
+                  <span className="absolute bottom-2 left-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/90 text-white text-[9px] font-black shadow">
+                    <span>MANGA</span>
+                  </span>
+                )}
               </div>
-              {cat === 'books' && <span className="nl-book-ribbon" aria-hidden="true" />}
+              {(cat === 'books' || cat === 'manga') && <span className="nl-book-ribbon" aria-hidden="true" />}
             </div>
           </div>
         ) : cat === 'anime' || cat === 'cartoon' ? (

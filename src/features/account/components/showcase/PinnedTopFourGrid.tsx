@@ -49,6 +49,7 @@ function badgeForCategory(category: ProfileDeepLinkCategory): string {
     case 'noir': return 'Noir';
     case 'art': return 'Art';
     case 'books': return 'Book';
+    case 'manga': return 'Manga';
     case 'audiobooks': return 'Audio';
     case 'magazines': return 'Magazine';
     case 'poetry': return 'قصيدة';
@@ -74,6 +75,7 @@ function FallbackIcon({ category }: { category: ProfileDeepLinkCategory }) {
     case 'art':
       return <Palette className="w-5 h-5" />;
     case 'books':
+    case 'manga':
       return <BookOpen className="w-5 h-5" />;
     case 'audiobooks':
       return <Headphones className="w-5 h-5" />;
@@ -245,7 +247,7 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
                   </div>
                 );
               }
-              if (pin.category === 'books' || pin.category === 'audiobooks') {
+              if (pin.category === 'books' || pin.category === 'audiobooks' || pin.category === 'manga') {
                 return (
                   <div className="nl-art-book aspect-[2/3] relative">
                     <div className="nl-book-cover">

@@ -168,6 +168,7 @@ export function CallEngineHost() {
       if (cur.isGamesOpen) return 'games';
       if (cur.isMoviesOpen || cur.isSeriesOpen) return 'cinema';
       if (cur.isAnimeOpen) return 'anime';
+      if (cur.isMangaOpen) return 'manga';
       if (cur.isCartoonOpen) return 'cartoon';
       if (cur.isSharatOpen) return 'sharat';
       if (cur.isNoirOpen) return 'noir';
@@ -321,6 +322,7 @@ export function CallEngineHost() {
     if (!isCallActive) return;
     if (app.isMoviesOpen || app.isSeriesOpen) appendCallArchivePageVisit('cinema');
     else if (app.isAnimeOpen) appendCallArchivePageVisit('anime');
+    else if (app.isMangaOpen) appendCallArchivePageVisit('manga');
     else if (app.isCartoonOpen) appendCallArchivePageVisit('cartoon');
     else if (app.isSharatOpen) appendCallArchivePageVisit('sharat');
     else if (app.isNoirOpen) appendCallArchivePageVisit('noir');
@@ -342,6 +344,7 @@ export function CallEngineHost() {
     app.isMoviesOpen,
     app.isSeriesOpen,
     app.isAnimeOpen,
+    app.isMangaOpen,
     app.isCartoonOpen,
     app.isSharatOpen,
     app.isNoirOpen,

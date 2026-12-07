@@ -13,6 +13,7 @@
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 import {
   normalizeUnifiedModelId,
+  type AdminTempProviderKind,
   type AiImageAspectId,
   type AiImageModelId,
   type AiImageTierId,
@@ -101,7 +102,8 @@ export interface GenerateStudioImageParams {
   enhancePrompt?: boolean;
   referenceImages?: string[];
   adminEmail?: string | null;
-  forceProvider?: 'hf_space' | 'wavespeed';
+  forceProvider?: AdminTempProviderKind | 'workers_ai';
+  adminTempKey?: string;
   adminWaveSpeedKey?: string;
   signal?: AbortSignal;
 }
@@ -171,8 +173,15 @@ export async function generateStudioImage(
   const reqHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  const resolvedAdminTempKey =
+    (params.adminTempKey && params.adminTempKey.trim()) ||
+    (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) ||
+    '';
   if (params.adminEmail && params.adminEmail.trim()) {
     reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
+    if (resolvedAdminTempKey) {
+      reqHeaders['X-NL-Admin-Temp-Key'] = resolvedAdminTempKey;
+    }
     if (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) {
       reqHeaders['X-NL-Admin-WaveSpeed-Key'] = params.adminWaveSpeedKey.trim();
     }
@@ -217,8 +226,8 @@ export async function generateStudioImage(
         ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
           ? { referenceImages: params.referenceImages.slice(0, 4) }
           : {}),
-        ...(params.forceProvider === 'hf_space' || params.forceProvider === 'wavespeed'
-          ? { forceProvider: params.forceProvider }
+        ...(params.forceProvider && params.forceProvider.trim()
+          ? { forceProvider: params.forceProvider.trim() }
           : {}),
       }),
       signal: internalController.signal,

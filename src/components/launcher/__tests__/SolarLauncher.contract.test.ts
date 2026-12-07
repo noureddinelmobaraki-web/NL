@@ -11,15 +11,16 @@ import { VerseManuscriptCore } from '../VerseManuscriptCore';
 const read = (filePath: string) => fs.readFileSync(filePath, 'utf8');
 
 describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
-  it('registers all 8 central worlds and 32 deduplicated orbital destinations with zero duplicate IDs', () => {
+  it('registers all 8 central worlds and 33 deduplicated orbital destinations with zero duplicate IDs', () => {
     expect(SOLAR_WEDGES).toHaveLength(8);
-    expect(SOLAR_ORBS).toHaveLength(32);
+    expect(SOLAR_ORBS).toHaveLength(33);
 
     const orbIds = SOLAR_ORBS.map((o) => o.id);
-    expect(new Set(orbIds).size).toBe(32);
+    expect(new Set(orbIds).size).toBe(33);
 
     const audiobooks = SOLAR_ORBS.find((o) => o.id === 'audiobooks');
     const quran = SOLAR_ORBS.find((o) => o.id === 'quran');
+    const manga = SOLAR_ORBS.find((o) => o.id === 'manga');
     const noir = SOLAR_ORBS.find((o) => o.id === 'noir');
     const commercials = SOLAR_ORBS.find((o) => o.id === 'commercials');
     const styleLab = SOLAR_ORBS.find((o) => o.id === 'ai-style-lab');
@@ -27,6 +28,10 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     expect(audiobooks?.tethers).toEqual(['listen', 'read']);
     expect(quran?.tethers).toEqual(['read']);
     expect(quran?.primaryWedge).toBe('read');
+    expect(manga?.tethers).toEqual(['read', 'watch']);
+    expect(manga?.primaryWedge).toBe('read');
+    expect(manga?.orbitRing).toBe(1);
+    expect(manga?.baseAngleDeg).toBe(110);
     expect(noir?.tethers).toEqual(['watch', 'nostalgia']);
     expect(commercials?.tethers).toEqual(['watch', 'nostalgia']);
     expect(styleLab?.primaryWedge).toBe('ai-tools');
@@ -135,7 +140,7 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     expect(mobile).not.toContain("label: 'Tools'");
 
     // Mobile tab filtering works cleanly
-    expect(getOrbsForMobileTab('all', null)).toHaveLength(32);
+    expect(getOrbsForMobileTab('all', null)).toHaveLength(33);
     expect(getOrbsForMobileTab('watch', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('listen', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('read-art', null).length).toBeGreaterThan(0);

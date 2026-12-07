@@ -66,6 +66,11 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['anime', 'الأنمي', 'أنمي', 'انمي'],
   },
   {
+    canonicalId: 'manga',
+    page: 'manga',
+    aliases: ['manga', 'manhwa', 'webtoon', 'comics', 'مانجا', 'مانغا', 'مانهوا', 'ويب_تون', 'ويب تون'],
+  },
+  {
     canonicalId: 'cartoon',
     page: 'cartoon',
     aliases: ['cartoon', 'cartoons', 'الكرتون', 'كرتون'],

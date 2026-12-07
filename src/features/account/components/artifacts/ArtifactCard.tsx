@@ -48,6 +48,7 @@ function FallbackCover({ category, title }: { category: ProfileDeepLinkCategory;
       case 'art':
         return <Palette className="w-6 h-6" />;
       case 'books':
+      case 'manga':
         return <BookOpen className="w-6 h-6" />;
       case 'audiobooks':
         return <Headphones className="w-6 h-6" />;
@@ -232,9 +233,10 @@ export const ArtifactCard = memo(function ArtifactCard({
     );
   }
 
-  /* 3. 3D Hardcover Book & Audiobook */
-  if (cat === 'books' || cat === 'audiobooks') {
+  /* 3. 3D Hardcover Book, Manga Volume & Audiobook */
+  if (cat === 'books' || cat === 'audiobooks' || cat === 'manga') {
     const isAudio = cat === 'audiobooks';
+    const isManga = cat === 'manga';
     return (
       <div className={`${wrapClass} gap-2.5`} onClick={() => onInspect(card)}>
         <div className="nl-art-book aspect-[2/3]">
@@ -244,6 +246,12 @@ export const ArtifactCard = memo(function ArtifactCard({
               <span className="absolute bottom-2 left-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/90 text-slate-950 text-[9px] font-black shadow">
                 <Headphones className="w-2.5 h-2.5" />
                 <span>AUDIOBOOK</span>
+              </span>
+            )}
+            {isManga && (
+              <span className="absolute bottom-2 left-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/90 text-slate-950 text-[9px] font-black shadow">
+                <BookOpen className="w-2.5 h-2.5" />
+                <span>MANGA</span>
               </span>
             )}
             {controls}

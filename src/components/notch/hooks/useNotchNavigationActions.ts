@@ -49,6 +49,9 @@ export function useNotchNavigationActions({
     isMagazinesOpen,
     openMagazines,
     closeMagazines,
+    isMangaOpen,
+    openManga,
+    closeManga,
     isPoetryOpen,
     openPoetry,
     closePoetry,
@@ -146,7 +149,9 @@ export function useNotchNavigationActions({
               ? 'art'
               : isMagazinesOpen
                 ? 'magazines'
-                : isPoetryOpen
+                : isMangaOpen
+                  ? 'manga'
+                  : isPoetryOpen
                   ? 'poetry'
                   : isQuranOpen
                     ? 'quran'
@@ -247,6 +252,9 @@ export function useNotchNavigationActions({
     isMagazinesOpen,
     openMagazines,
     closeMagazines,
+    isMangaOpen,
+    openManga,
+    closeManga,
     isPoetryOpen,
     openPoetry,
     closePoetry,

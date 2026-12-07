@@ -320,7 +320,7 @@ describe('showcaseVisibilityAndCover', () => {
     expect(container.querySelector('.nl-aqua-backdrop-img')?.getAttribute('src')).toBe(
       'https://cdn.example/poster.jpg',
     );
-    expect(container.querySelector('.nl-aqua-caustics')).toBeTruthy();
+    expect(container.querySelector('.nl-aqua-glaze')).toBeTruthy();
     expect(screen.getByText('Taste DNA')).toBeTruthy();
     expect(screen.getByText('Movies & Series')).toBeTruthy();
     expect(screen.getByText('Rating Spread')).toBeTruthy();

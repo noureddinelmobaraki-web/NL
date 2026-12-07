@@ -59,6 +59,9 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openMagazines':
       void import('../../features/magazines/MagazinesPage').catch(() => undefined);
       break;
+    case 'openManga':
+      void import('../../features/manga/MangaPage').catch(() => undefined);
+      break;
     case 'openPoetry':
       void import('../../features/poetry/PoetryPage').catch(() => undefined);
       break;

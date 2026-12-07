@@ -99,6 +99,14 @@ describe('NL Agent Control Engine', () => {
     expect(resolveCanonicalPageTarget('المصحف')?.page).toBe('quran');
     expect(resolveCanonicalPageTarget('التفسير')?.page).toBe('quran');
 
+    expect(resolveCanonicalPageTarget('manga')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('manhwa')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('مانجا')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('مانغا')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('مانهوا')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('ويب تون')?.page).toBe('manga');
+    expect(resolveCanonicalPageTarget('comics')?.page).toBe('manga');
+
     expect(isAllowedClickControlId('quran.open-mushaf')).toBe(true);
     expect(isAllowedClickControlId('quran.play-recitation')).toBe(true);
     expect(resolveTabForPage('quran', 'mushaf')).toBe('mushaf');

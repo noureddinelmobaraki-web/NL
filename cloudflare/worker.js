@@ -25,7 +25,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-WaveSpeed-Key, *",
+    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, *",
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
@@ -820,6 +820,12 @@ export default {
         }
         return await handleCloudRunnerWarmStatus(cloudRunnerWarmStatusMatch[1], request, env);
       }
+      if (path === "/api/manga/proxy") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withCache(request, env, ctx, 600, () => handleMangaProxy(reqUrl));
+      }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
         return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
@@ -914,6 +920,48 @@ function safeTarget(raw) {
   if (h === "localhost" || h === "[::1]" || h.endsWith(".local") || h.endsWith(".internal") ||
       /^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return null;
   return u;
+}
+
+const MANGA_PROXY_HOST_RE = /^(?:api\.mangadex\.org|uploads\.mangadex\.org|[a-z0-9-]{1,64}\.mangadex\.network)$/i;
+
+function isAllowedMangaProxyUrl(raw) {
+  const u = safeTarget(raw);
+  if (!u || u.protocol !== "https:") return null;
+  if (u.username || u.password) return null;
+  const host = u.hostname.toLowerCase();
+  if (!MANGA_PROXY_HOST_RE.test(host)) return null;
+  return u;
+}
+
+async function handleMangaProxy(reqUrl) {
+  const rawTarget = reqUrl.searchParams.get("url") || "";
+  const target = isAllowedMangaProxyUrl(rawTarget);
+  if (!target) {
+    return jsonResponse({ ok: false, error: "forbidden_manga_host" }, 403, 0);
+  }
+  try {
+    const upstream = await fetch(target.toString(), {
+      headers: {
+        "User-Agent": UA,
+        Accept: target.hostname === "api.mangadex.org"
+          ? "application/json"
+          : "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+      },
+      redirect: "follow",
+    });
+    const outHeaders = new Headers({
+      ...CORS,
+      "Content-Type": upstream.headers.get("Content-Type") || "application/octet-stream",
+      "Cache-Control": upstream.ok ? "public, max-age=600" : "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: outHeaders,
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "manga_upstream_unreachable" }, 502, 0);
+  }
 }
 
 /* ---------------- كاش (KV إن وُجد، وإلا Cache API) ---------------- */
@@ -15869,14 +15917,17 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
 
 async function callHfSpaceImage(
   env,
-  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, signal },
+  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, apiKeyOverride, signal },
 ) {
   const effectivePollMs = Math.max(22000, Math.min(80000, Number(pollTimeoutMs) || 75000));
   const baseUrl = normalizeSpaceBaseUrl(spaceUrl);
   if (!isAllowedHfSpaceUrl(baseUrl, env)) {
     throw createProviderError("Invalid HF Space URL", 400);
   }
-  const hfToken = getHfReadToken(env);
+  const hfToken =
+    typeof apiKeyOverride === "string" && apiKeyOverride.trim()
+      ? apiKeyOverride.trim()
+      : getHfReadToken(env);
   const hasReferenceImages = Array.isArray(referenceBase64List) && referenceBase64List.length > 0;
   const preferredNames = hasReferenceImages
     ? ["/edit_image", "/image_to_image", "/infer", "/generate", "/predict", "/run"]
@@ -20436,10 +20487,14 @@ async function callNvidiaImageEndpoint(
     includeSamples,
     supportsNegativePrompt,
     nvidiaSchema,
+    apiKeyOverride,
     signal,
   },
 ) {
-  const keys = getRotatedProviderKeys("nvidia_img", getNvidiaApiKeys(env));
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("nvidia_img", getNvidiaApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("NVIDIA_API_KEY not configured", 503);
   }
@@ -20553,9 +20608,12 @@ async function callNvidiaImageEndpoint(
 
 async function callPollinationsImage(
   env,
-  { prompt, width, height, seed, model, signal },
+  { prompt, width, height, seed, model, apiKeyOverride, signal },
 ) {
-  const keys = getRotatedProviderKeys("pollinations", getPollinationsApiKeys(env));
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("pollinations", getPollinationsApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("POLLINATIONS_API_KEY not configured", 503);
   }
@@ -20624,8 +20682,11 @@ async function callPollinationsImage(
   throw createProviderError(lastReason, lastStatus);
 }
 
-async function callDeapiImage(env, { prompt, width, height, seed, model, signal }) {
-  const keys = getRotatedProviderKeys("deapi", getDeapiApiKeys(env));
+async function callDeapiImage(env, { prompt, width, height, seed, model, apiKeyOverride, signal }) {
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("deapi", getDeapiApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("DEAPI_API_KEY not configured", 503);
   }
@@ -20698,9 +20759,12 @@ async function callDeapiImage(env, { prompt, width, height, seed, model, signal 
 
 async function callSiliconflowImage(
   env,
-  { prompt, width, height, steps, seed, model, referenceBase64List, signal },
+  { prompt, width, height, steps, seed, model, referenceBase64List, apiKeyOverride, signal },
 ) {
-  const keys = getRotatedProviderKeys("siliconflow", getSiliconflowApiKeys(env));
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("siliconflow", getSiliconflowApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("SILICONFLOW_API_KEY not configured", 503);
   }
@@ -20930,8 +20994,11 @@ async function callWavespeedImage(
   throw createProviderError(lastReason, lastStatus);
 }
 
-async function callZhipuImageProvider({ prompt, width, height, signal }, env) {
-  const keys = getRotatedProviderKeys("zhipu", getZhipuApiKeys(env));
+async function callZhipuImageProvider({ prompt, width, height, apiKeyOverride, signal }, env) {
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("zhipu", getZhipuApiKeys(env));
   if (keys.length === 0) {
     throw createProviderError("ZHIPU_API_KEY not configured", 503);
   }
@@ -21007,9 +21074,12 @@ async function callZhipuImageProvider({ prompt, width, height, signal }, env) {
 
 async function callAiHordeImage(
   env,
-  { prompt, negativePrompt, width, height, steps, guidance, seed, hordeModels, signal },
+  { prompt, negativePrompt, width, height, steps, guidance, seed, hordeModels, apiKeyOverride, signal },
 ) {
-  const keys = getRotatedProviderKeys("ai_horde", getAiHordeApiKeys(env));
+  const trimmedOverride = typeof apiKeyOverride === "string" ? apiKeyOverride.trim() : "";
+  const keys = trimmedOverride
+    ? [trimmedOverride]
+    : getRotatedProviderKeys("ai_horde", getAiHordeApiKeys(env));
   const apiKey = keys[0] || "0000000000";
   const hordeHeaders = {
     apikey: apiKey,
@@ -21352,6 +21422,18 @@ function isImageProviderConfigured(env, providerSpec) {
   }
 }
 
+const ADMIN_FORCEABLE_IMAGE_PROVIDERS = new Set([
+  "pollinations",
+  "wavespeed",
+  "siliconflow",
+  "nvidia",
+  "deapi",
+  "zhipu",
+  "hf_space",
+  "ai_horde",
+  "workers_ai",
+]);
+
 async function handleStudioImageGenerate(request, env) {
   const startedAt = Date.now();
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -21499,22 +21581,47 @@ async function handleStudioImageGenerate(request, env) {
     : "";
 
   const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
-  const rawAdminWsKey = isAdminCaller
-    ? String(request.headers.get("X-NL-Admin-WaveSpeed-Key") || "").trim()
+  const rawAdminTempHeader = request.headers.get("X-NL-Admin-Temp-Key");
+  const rawAdminWaveSpeedHeader = request.headers.get("X-NL-Admin-WaveSpeed-Key");
+  const adminTempKey = isAdminCaller
+    ? String(rawAdminTempHeader || rawAdminWaveSpeedHeader || "").trim()
     : "";
-  const rawForceProvider =
-    isAdminCaller && (forceProviderBody === "hf_space" || forceProviderBody === "wavespeed")
-      ? forceProviderBody
-      : "";
-  let configuredProviders = modelSpec.providers.filter(
-    (p) =>
-      (isImageProviderConfigured(env, p) ||
-        (p.kind === "wavespeed" && Boolean(rawAdminWsKey))) &&
-      !(hasReferences && p.textOnlyFallback),
-  );
-  if (rawForceProvider) {
-    configuredProviders = configuredProviders.filter((p) => p.kind === rawForceProvider);
+  const rawForceProvider = isAdminCaller ? forceProviderBody : "";
+  const adminForceProvider = ADMIN_FORCEABLE_IMAGE_PROVIDERS.has(rawForceProvider)
+    ? rawForceProvider
+    : "";
+
+  if (adminForceProvider) {
+    const hasMatchingProviderInModel = modelSpec.providers.some(
+      (p) => p.kind === adminForceProvider,
+    );
+    if (!hasMatchingProviderInModel) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "provider_not_supported_for_model",
+          modelId: modelSpec.id,
+          provider: adminForceProvider,
+        },
+        400,
+        0,
+      );
+    }
   }
+
+  let configuredProviders = modelSpec.providers.filter((p) => {
+    if (adminForceProvider && p.kind !== adminForceProvider) {
+      return false;
+    }
+    const matchesKeyOverride =
+      Boolean(adminTempKey) &&
+      (adminForceProvider ? p.kind === adminForceProvider : p.kind === "wavespeed");
+    const isAvailable = isImageProviderConfigured(env, p) || matchesKeyOverride;
+    if (!isAvailable) return false;
+    if (hasReferences && p.textOnlyFallback && !adminForceProvider) return false;
+    return true;
+  });
+
   const allAttempts = [];
 
   if (configuredProviders.length === 0) {
@@ -21544,12 +21651,14 @@ async function handleStudioImageGenerate(request, env) {
     );
   }
 
-  // Group configured providers into waves (respecting explicit `wave` numbers on new models,
-  // while preserving exact original WAVE_SIZE=3 batching for the 8 legacy models).
+  // Group configured providers into waves.
+  // When adminForceProvider is active, run matching specs directly as Wave 1 without falling over to other providers.
   const WAVE_SIZE = 3;
   const hasExplicitWaves = configuredProviders.some((p) => Number.isFinite(Number(p.wave)));
   const providerWaves = [];
-  if (hasExplicitWaves) {
+  if (adminForceProvider) {
+    providerWaves.push(configuredProviders.slice(0, WAVE_SIZE));
+  } else if (hasExplicitWaves) {
     const waveMap = new Map();
     for (const prov of configuredProviders) {
       const wNum = Number.isFinite(Number(prov.wave)) ? Number(prov.wave) : 99;
@@ -21578,6 +21687,14 @@ async function handleStudioImageGenerate(request, env) {
           modelSpec.maxReferenceImages > 0
             ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
             : [];
+        const resolvedOverrideKey =
+          adminForceProvider === provSpec.kind
+            ? adminTempKey || undefined
+            : !adminForceProvider &&
+                adminTempKey &&
+                (Boolean(rawAdminTempHeader) || provSpec.kind === "wavespeed")
+              ? adminTempKey
+              : undefined;
         switch (provSpec.kind) {
           case "workers_ai":
             return callWorkersAiImageModel(env, provSpec.model, {
@@ -21602,6 +21719,7 @@ async function handleStudioImageGenerate(request, env) {
               includeSamples: provSpec.supportsSamples,
               supportsNegativePrompt: provSpec.supportsNegativePrompt,
               nvidiaSchema: provSpec.nvidiaSchema,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "pollinations":
@@ -21611,6 +21729,7 @@ async function handleStudioImageGenerate(request, env) {
               height,
               seed: resolvedSeed,
               model: provSpec.model,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "deapi":
@@ -21620,6 +21739,7 @@ async function handleStudioImageGenerate(request, env) {
               height,
               seed: resolvedSeed,
               model: provSpec.model,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "siliconflow":
@@ -21631,6 +21751,7 @@ async function handleStudioImageGenerate(request, env) {
               seed: resolvedSeed,
               model: provSpec.model,
               referenceBase64List: activeRefs,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "wavespeed":
@@ -21643,7 +21764,7 @@ async function handleStudioImageGenerate(request, env) {
               model: provSpec.model,
               endpointPath: provSpec.endpointPath,
               referenceBase64List: activeRefs,
-              apiKeyOverride: rawAdminWsKey || undefined,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "ai_horde":
@@ -21656,6 +21777,7 @@ async function handleStudioImageGenerate(request, env) {
               guidance: safeGuidance,
               seed: resolvedSeed,
               hordeModels: provSpec.hordeModels,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           case "hf_space": {
@@ -21677,6 +21799,7 @@ async function handleStudioImageGenerate(request, env) {
               seed: resolvedSeed,
               referenceBase64List: activeRefs,
               pollTimeoutMs: provSpec.pollTimeoutMs || 75000,
+              apiKeyOverride: resolvedOverrideKey,
               signal,
             });
           }
@@ -21686,6 +21809,7 @@ async function handleStudioImageGenerate(request, env) {
                 prompt: effectivePrompt,
                 width,
                 height,
+                apiKeyOverride: resolvedOverrideKey,
                 signal,
               },
               env,
@@ -22126,6 +22250,10 @@ const NL_SITE_SECTIONS = {
     "- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.",
     "- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.",
   ].join("\n"),
+  manga: [
+    "Manga & Manhwa Library (`/manga`):",
+    "- مكتبة المانجا والمانهوا الكاملة (`/manga`): قراءة آلاف المانجا والويب-تون بالعربية والإنجليزية مع قارئ احترافي (عمودي وصفحة بصفحة)، حفظ التقدم والمفضلة، والربط بالأنمي.",
+  ].join("\n"),
 };
 
 const NL_SITE_MAP_INDEX = [
@@ -22229,13 +22357,21 @@ const NL_SITE_MAP_INDEX = [
       "كتب", "كتاب", "مانغا", "مانجا", "مخطوطات", "كتب صوتية", "قراءة", "حساب", "حسابات", "بروفايل", "الملف الشخصي",
     ],
   },
+  {
+    id: "manga",
+    routes: ["/manga"],
+    keywords: [
+      "manga", "manhwa", "webtoon", "comics", "mangadex", "chapter", "chapters",
+      "مانجا", "مانغا", "مانهوا", "ويب تون", "ويب-تون", "كوميكس", "فصول", "قراءة مانجا",
+    ],
+  },
 ];
 
 const NL_CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const NL_SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeKnowledgeQueryText(raw) {
   return String(raw || "")
@@ -28679,6 +28815,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "quran",
   "cinema",
   "books",
+  "manga",
   "call",
   "anime",
   "cartoon",

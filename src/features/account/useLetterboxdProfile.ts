@@ -115,6 +115,7 @@ const VALID_CATS = new Set<string>([
   'cartoon',
   'art',
   'books',
+  'manga',
   'audiobooks',
   'magazines',
   'poetry',
@@ -132,6 +133,7 @@ function normalizeCat(raw: unknown): ProfileDeepLinkCategory {
   if (VALID_CATS.has(s)) return s as ProfileDeepLinkCategory;
   if (s === 'movie') return 'movies';
   if (s === 'book') return 'books';
+  if (s === 'manhwa') return 'manga';
   if (s === 'game') return 'games';
   return 'movies';
 }

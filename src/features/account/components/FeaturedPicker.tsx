@@ -49,7 +49,7 @@ const CATEGORY_VISIBILITY_OPTIONS: Array<{
   { id: 'cinema', label: 'Movies & Series', icon: Film },
   { id: 'animation', label: 'Anime & Cartoon', icon: Sparkles },
   { id: 'art', label: 'Art & Paintings', icon: Palette },
-  { id: 'reading', label: 'Books & Reading', icon: BookOpen },
+  { id: 'reading', label: 'Books, Manga & Reading', icon: BookOpen },
   { id: 'poetry', label: 'الشعر والقصائد', icon: Feather },
   { id: 'audio', label: 'Music & Sharat', icon: Music2 },
   { id: 'arcade', label: 'Games & TV', icon: Gamepad2 },
