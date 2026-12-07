@@ -16,6 +16,7 @@ export interface ShowcaseCardModel {
   listType?: 'favorite' | 'watchlist' | 'watched';
   isFeatured?: boolean;
   coverUrl?: string;
+  routeUrl?: string;
   metadata?: {
     poetName?: string;
     eraName?: string;
@@ -93,7 +94,9 @@ export function useShowcaseFiltering({
       art: 0,
       poetry: 0,
       reading: 0,
+      manga: 0,
       audio: 0,
+      radio: 0,
       arcade: 0,
       reviews: !isOwnerEditMode && hiddenSet.has('reviews') ? 0 : reviewsCount,
     };
@@ -113,7 +116,9 @@ export function useShowcaseFiltering({
       art: 0,
       poetry: 0,
       reading: 0,
+      manga: 0,
       audio: 0,
+      radio: 0,
       arcade: 0,
       reviews: hiddenSet.has('reviews') ? 0 : reviewsCount,
     };

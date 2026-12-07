@@ -33,6 +33,7 @@ export interface AiVideoPromptAndMediaBarProps {
   sourceAudioFile: File | null;
   onUpdateSourceAudio: (file: File | null) => void;
   onGenerate: () => void;
+  batchJobCount?: number;
 }
 
 const MODE_LABELS_AR: Record<AiVideoGenerationMode, string> = {
@@ -95,6 +96,7 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
   sourceAudioFile,
   onUpdateSourceAudio,
   onGenerate,
+  batchJobCount = 0,
 }) => {
   const showFirstFrame =
     selectedMode === 'i2v' ||
@@ -411,7 +413,11 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
           className="nl-studio-glass-btn-primary h-11 px-6 rounded-2xl text-xs sm:text-sm font-extrabold text-white inline-flex items-center justify-center gap-2 shadow-lg cursor-pointer shrink-0"
         >
           <Wand2 className="w-4 h-4" />
-          <span>توليد المشهد السينمائي الآن</span>
+          <span>
+            {batchJobCount > 0
+              ? `توليد متوازي (${batchJobCount} مهمة)`
+              : 'توليد المشهد السينمائي الآن'}
+          </span>
           <Sparkles className="w-3.5 h-3.5 text-indigo-200" />
         </button>
       </div>

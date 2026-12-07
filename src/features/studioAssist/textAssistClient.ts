@@ -38,6 +38,8 @@ export interface TextAssistRequest {
   supportedTags?: string[];
   genre?: string;
   mood?: string;
+  topic?: string;
+  modelId?: string;
   speakersCount?: number;
   signal?: AbortSignal;
 }
@@ -97,6 +99,8 @@ export async function runStudioTextAssist(
         : {}),
       ...(req.genre ? { genre: req.genre } : {}),
       ...(req.mood ? { mood: req.mood } : {}),
+      ...(req.topic ? { topic: req.topic } : {}),
+      ...(req.modelId ? { modelId: req.modelId } : {}),
       ...(typeof req.speakersCount === 'number'
         ? { speakersCount: req.speakersCount }
         : {}),

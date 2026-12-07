@@ -106,5 +106,8 @@ export interface StyleLabJob {
   outputUrl?: string;
   outputFormat: StyleLabOutputFormat;
   errorMessage?: string;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   adminDiagnostics?: StyleLabDiagnostic;
 }

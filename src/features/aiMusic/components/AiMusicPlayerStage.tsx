@@ -6,6 +6,7 @@ import {
   Download,
   Loader2,
   Music,
+  Route,
   Trash2,
   Video,
 } from 'lucide-react';
@@ -20,6 +21,15 @@ export interface AiMusicPlayerStageProps {
   onOpenAudioEdit?: () => void;
   onOpenAiVideo?: () => void;
   onUseResultAsSourceAudio?: (audioUrl: string, label: string) => void;
+}
+
+function resolveMusicRouteBadge(job: AiMusicJob): string {
+  return (
+    job.routeLabel ||
+    job.spaceId ||
+    job.diagnostics?.spaceId ||
+    'المسار الافتراضي'
+  );
 }
 
 export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
@@ -38,21 +48,31 @@ export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
 
   const isRunning =
     activeJob?.status === 'starting' || activeJob?.status === 'polling';
+  const activeRouteBadge = activeJob ? resolveMusicRouteBadge(activeJob) : '';
 
   return (
     <div className="nl-studio-glass-panel rounded-2xl p-4 sm:p-5 border border-emerald-500/35 space-y-4">
       {activeJob && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/30 to-amber-500/25 border border-emerald-400/45 flex items-center justify-center text-emerald-200">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/30 to-amber-500/25 border border-emerald-400/45 flex items-center justify-center text-emerald-200 shrink-0">
                 <Music className="w-4 h-4" />
               </div>
-              <div>
-                <div className="text-xs sm:text-sm font-extrabold text-white">
-                  {activeJob.modelTitleAr}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs sm:text-sm font-extrabold text-white">
+                    {activeJob.modelTitleAr}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-[260px] truncate"
+                    title={activeRouteBadge}
+                  >
+                    <Route className="w-3 h-3 shrink-0 text-indigo-300" />
+                    <span className="truncate">{activeRouteBadge}</span>
+                  </span>
                 </div>
-                <div className="text-[11px] text-emerald-200/80">
+                <div className="text-[11px] text-emerald-200/80 mt-0.5">
                   {activeJob.statusMessageAr}
                 </div>
               </div>
@@ -251,57 +271,107 @@ export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
         </div>
       )}
 
-      {/* Session Songs History */}
-      {jobs.length > 1 && (
-        <div className="pt-3 border-t border-white/10 space-y-2">
-          <div className="text-xs font-bold text-white/75">
+      {/* Session Songs History Cards */}
+      {jobs.length > 0 && (
+        <div className="pt-3 border-t border-white/10 space-y-2.5">
+          <div className="text-xs font-bold text-white/80">
             الأغاني والمقاطع المولدة في هذه الجلسة ({jobs.length}):
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {jobs.map((job) => {
               const isCurrent = job.id === activeJob?.id;
               const adminDetail = job.diagnostics?.detail || job.diagnostics?.errorDetail;
+              const routeBadgeText = resolveMusicRouteBadge(job);
+              const isAudioPlayable =
+                job.status === 'completed' &&
+                Boolean(job.audioUrl) &&
+                !/\.(mid|midi|json)($|\?)/i.test(job.audioUrl || '');
+
               return (
                 <div
                   key={job.id}
                   onClick={() => onSelectJob(job.id)}
-                  className={`p-2.5 rounded-xl border transition-all cursor-pointer space-y-1.5 ${
+                  className={`p-3 rounded-xl border transition-all cursor-pointer space-y-2 ${
                     isCurrent
-                      ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                      : 'border-white/10 bg-white/[0.03] text-white/80'
+                      ? 'border-emerald-400 bg-emerald-500/20 text-white shadow-[0_0_18px_rgba(16,185,129,0.2)]'
+                      : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06] text-white/85'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {job.status === 'completed' ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      ) : job.status === 'failed' ? (
-                        <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                      ) : (
-                        <Loader2 className="w-4 h-4 animate-spin text-emerald-400 shrink-0" />
-                      )}
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">
-                          {job.modelTitleAr}
-                        </div>
-                        <div className="text-[10px] text-white/60 truncate">
-                          {job.lyrics
-                            ? job.lyrics.replace(/\[[^\]]+\]/g, '').trim().slice(0, 42)
-                            : job.stylePrompt.slice(0, 42)}
-                        </div>
-                      </div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/25 border border-emerald-400/40 text-[11px] font-extrabold text-emerald-100 max-w-full truncate"
+                        title={job.modelTitleAr}
+                      >
+                        {job.status === 'completed' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : job.status === 'failed' ? (
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        ) : (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-300 shrink-0" />
+                        )}
+                        <span className="truncate">{job.modelTitleAr}</span>
+                      </span>
+
+                      <span
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-bold text-indigo-100 max-w-[210px] truncate"
+                        title={routeBadgeText}
+                      >
+                        <Route className="w-3 h-3 text-indigo-300 shrink-0" />
+                        <span className="truncate">{routeBadgeText}</span>
+                      </span>
                     </div>
+
                     <button
                       type="button"
+                      aria-label="حذف المقطع"
                       onClick={(e) => {
                         e.stopPropagation();
                         onRemoveJob(job.id);
                       }}
-                      className="p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer"
+                      className="p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+
+                  <p className="text-[11px] text-white/75 line-clamp-2 leading-relaxed">
+                    {job.lyrics
+                      ? job.lyrics.replace(/\[[^\]]+\]/g, '').trim().slice(0, 90)
+                      : job.stylePrompt.slice(0, 90)}
+                  </p>
+
+                  {job.status !== 'completed' && (
+                    <div
+                      className={`text-[10px] font-semibold ${
+                        job.status === 'failed' ? 'text-rose-300' : 'text-emerald-200/80'
+                      }`}
+                    >
+                      {job.statusMessageAr}
+                    </div>
+                  )}
+
+                  {isAudioPlayable && job.audioUrl && (
+                    <div
+                      className="pt-1.5 border-t border-white/10 space-y-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <audio controls preload="metadata" src={job.audioUrl} className="w-full h-8" />
+                      <div className="flex items-center justify-end">
+                        <a
+                          href={job.audioUrl}
+                          download={`nl-ai-music-${job.modelId}-${job.id}.wav`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-500/90 hover:bg-emerald-400 text-slate-950 text-[10px] font-extrabold"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>تحميل WAV</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
                   {isAdminUser && job.status === 'failed' && adminDetail && (
                     <details
                       onClick={(e) => e.stopPropagation()}

@@ -27,6 +27,7 @@ import {
   Loader2,
   Music2,
   Palette,
+  Radio,
   Sparkles,
   Star,
   Trash2,
@@ -76,8 +77,10 @@ type ShowcaseTabId =
   | 'animation'
   | 'art'
   | 'reading'
+  | 'manga'
   | 'poetry'
   | 'audio'
+  | 'radio'
   | 'arcade'
   | 'reviews';
 
@@ -124,7 +127,7 @@ function reviewToDeepLinkCategory(review: ShowcaseReviewItem): ProfileDeepLinkCa
 
 function gridClassForGroup(tabGroup: string, isOverviewShelf: boolean): string {
   if (tabGroup === 'art') return 'nl-art-grid';
-  if (tabGroup === 'audio' || tabGroup === 'arcade') return 'nl-jewel-grid';
+  if (tabGroup === 'audio' || tabGroup === 'radio' || tabGroup === 'arcade') return 'nl-jewel-grid';
   if (tabGroup === 'poetry') return 'nl-poetry-grid';
   return isOverviewShelf ? 'nl-shelf-row' : 'nl-poster-grid';
 }
@@ -256,18 +259,15 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       let tabGroup = 'art';
       if (item.category === 'art') tabGroup = 'art';
       else if (item.category === 'poetry') tabGroup = 'poetry';
+      else if (item.category === 'manga') tabGroup = 'manga';
+      else if (item.category === 'radio') tabGroup = 'radio';
       else if (
         item.category === 'books' ||
-        item.category === 'manga' ||
         item.category === 'audiobooks' ||
         item.category === 'magazines'
       ) {
         tabGroup = 'reading';
-      } else if (
-        item.category === 'albums' ||
-        item.category === 'sharat' ||
-        item.category === 'radio'
-      ) {
+      } else if (item.category === 'albums' || item.category === 'sharat') {
         tabGroup = 'audio';
       } else if (item.category === 'noir') {
         tabGroup = 'cinema';
@@ -292,6 +292,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         title: item.title,
         subtitle: item.subtitle,
         coverUrl: resolveCoverUrl(item.cover_url),
+        routeUrl: item.route_url,
         badgeLabel: rawPlatformBadge || categoryBadgeText(item.category),
         listType: item.category === 'noir' ? 'favorite' : undefined,
         isFeatured: Boolean(item.is_featured_on_profile),
@@ -407,9 +408,16 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       },
       {
         id: 'reading',
-        label: 'Books & Manga',
+        label: 'Books',
         count: counts.reading,
         hidden: hiddenSet.has('reading'),
+        icon: <BookOpen size={13} />,
+      },
+      {
+        id: 'manga',
+        label: 'المانغا',
+        count: counts.manga,
+        hidden: hiddenSet.has('manga'),
         icon: <BookOpen size={13} />,
       },
       {
@@ -418,6 +426,13 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         count: counts.audio,
         hidden: hiddenSet.has('audio'),
         icon: <Music2 size={13} />,
+      },
+      {
+        id: 'radio',
+        label: 'الراديو',
+        count: counts.radio,
+        hidden: hiddenSet.has('radio'),
+        icon: <Radio size={13} />,
       },
       {
         id: 'arcade',
@@ -466,7 +481,9 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
     const artAll = filteredCards.filter((c) => c.tabGroup === 'art');
     const poetryAll = filteredCards.filter((c) => c.tabGroup === 'poetry');
     const readingAll = filteredCards.filter((c) => c.tabGroup === 'reading');
+    const mangaAll = filteredCards.filter((c) => c.tabGroup === 'manga');
     const audioAll = filteredCards.filter((c) => c.tabGroup === 'audio');
+    const radioAll = filteredCards.filter((c) => c.tabGroup === 'radio');
     const arcadeAll = filteredCards.filter((c) => c.tabGroup === 'arcade');
 
     const shelves: Array<{
@@ -513,11 +530,19 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       },
       {
         id: 'reading',
-        title: 'Books & Manga',
+        title: 'Books',
         icon: <BookOpen size={14} className="text-indigo-300" />,
         items: readingAll.slice(0, limit),
         visiblePublicCount: publicCounts.reading ?? readingAll.length,
         totalCount: readingAll.length,
+      },
+      {
+        id: 'manga',
+        title: 'المانغا',
+        icon: <BookOpen size={14} className="text-sky-300" />,
+        items: mangaAll.slice(0, limit),
+        visiblePublicCount: publicCounts.manga ?? mangaAll.length,
+        totalCount: mangaAll.length,
       },
       {
         id: 'audio',
@@ -526,6 +551,14 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         items: audioAll.slice(0, limit),
         visiblePublicCount: publicCounts.audio ?? audioAll.length,
         totalCount: audioAll.length,
+      },
+      {
+        id: 'radio',
+        title: 'الراديو',
+        icon: <Radio size={14} className="text-emerald-300" />,
+        items: radioAll.slice(0, limit),
+        visiblePublicCount: publicCounts.radio ?? radioAll.length,
+        totalCount: radioAll.length,
       },
       {
         id: 'arcade',
@@ -754,9 +787,11 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
       [
         { id: 'cinema', label: 'Movies & Series', count: counts.cinema },
         { id: 'audio', label: 'Music & Sharat', count: counts.audio },
+        { id: 'radio', label: 'الراديو', count: counts.radio },
         { id: 'animation', label: 'Anime & Cartoon', count: counts.animation },
+        { id: 'manga', label: 'المانغا', count: counts.manga },
         { id: 'art', label: 'Art & Paintings', count: counts.art },
-        { id: 'reading', label: 'Books & Manga', count: counts.reading },
+        { id: 'reading', label: 'Books', count: counts.reading },
         { id: 'poetry', label: 'Poetry', count: counts.poetry },
         { id: 'arcade', label: 'Games & TV', count: counts.arcade },
       ]
@@ -799,7 +834,9 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
   const totalVisibleShowcaseCount =
     counts.cinema +
     counts.audio +
+    counts.radio +
     counts.animation +
+    counts.manga +
     counts.art +
     counts.reading +
     counts.poetry +

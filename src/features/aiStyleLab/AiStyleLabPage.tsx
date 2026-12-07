@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -16,10 +16,11 @@ import { StyleLabHeader } from './components/StyleLabHeader';
 import { StyleLabModelGrid } from './components/StyleLabModelGrid';
 import { StyleLabResultStage } from './components/StyleLabResultStage';
 import { StyleLabWorkspacePanel } from './components/StyleLabWorkspacePanel';
+import { getStyleLabModelById } from './constants/styleLabModels';
 import { useStyleLabMediaInputs } from './hooks/useStyleLabMediaInputs';
 import { useStyleLabModels } from './hooks/useStyleLabModels';
-import { useStyleLabQueue } from './hooks/useStyleLabQueue';
-import type { StyleLabJob, StyleLabWindowId } from './types/aiStyleLab.types';
+import { useStyleLabQueue, type BatchStyleLabJobRequest } from './hooks/useStyleLabQueue';
+import type { StyleLabJob, StyleLabModelId, StyleLabWindowId } from './types/aiStyleLab.types';
 
 export interface AiStyleLabPageProps {
   onClose: () => void;
@@ -40,6 +41,60 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
   const [negativePrompt, setNegativePrompt] = useState<string>('');
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+
+  // Admin-only multi-select, Route Fan-Out, and session-only backup token state
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  const [selectedModelIds, setSelectedModelIds] = useState<StyleLabModelId[]>([]);
+  const [fanOutAllRoutes, setFanOutAllRoutes] = useState<boolean>(false);
+  const [adminTempHfKey, setAdminTempHfKey] = useState<string>('');
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setMultiSelectMode(false);
+      setSelectedModelIds([]);
+      setFanOutAllRoutes(false);
+      setAdminTempHfKey('');
+    }
+  }, [isAdminUser]);
+
+  const plannedBatchJobCount = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode || selectedModelIds.length === 0) return 0;
+    if (!fanOutAllRoutes) return selectedModelIds.length;
+    return selectedModelIds.reduce((sum, mId) => {
+      const routes = modelsState.adminManager.adminRoutesByModel[mId];
+      return sum + (Array.isArray(routes) && routes.length > 0 ? routes.length : 1);
+    }, 0);
+  }, [
+    fanOutAllRoutes,
+    isAdminUser,
+    modelsState.adminManager.adminRoutesByModel,
+    multiSelectMode,
+    selectedModelIds,
+  ]);
+
+  const handleToggleMultiSelectMode = (enabled: boolean) => {
+    if (!isAdminUser) return;
+    setMultiSelectMode(enabled);
+    if (enabled && selectedModelIds.length === 0) {
+      setSelectedModelIds([modelsState.selectedModelId]);
+    }
+  };
+
+  const handleToggleModelSelection = (id: StyleLabModelId) => {
+    if (!isAdminUser) return;
+    setSelectedModelIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleSelectAllVisible = () => {
+    if (!isAdminUser) return;
+    setSelectedModelIds(modelsState.visibleModels.map((m) => m.id));
+  };
+
+  const handleClearSelection = () => {
+    setSelectedModelIds([]);
+  };
 
   useOverlayPageFrame({ onClose });
 
@@ -88,6 +143,81 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
   }, [modelsState]);
 
   const handleSubmit = () => {
+    const parsedSeed =
+      modelsState.seedInput.trim() !== '' && Number.isFinite(Number(modelsState.seedInput.trim()))
+        ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
+        : null;
+    const tempHfKey = isAdminUser && adminTempHfKey.trim() ? adminTempHfKey.trim() : undefined;
+
+    if (isAdminUser && multiSelectMode) {
+      if (selectedModelIds.length === 0) {
+        queueState.setErrorBanner('يرجى تحديد موديل واحد على الأقل للتوليد المتوازي.');
+        return;
+      }
+
+      const selectedSpecs = selectedModelIds.map((mId) => getStyleLabModelById(mId));
+      if (
+        selectedSpecs.some((s) => s.requiresPrimaryImage) &&
+        !mediaInputs.primaryImageFile
+      ) {
+        queueState.setErrorBanner(
+          'يرجى رفع الصورة الأساسية أولاً لأن بعض المحركات المحددة تتطلب صورة مرجعية.',
+        );
+        return;
+      }
+
+      const batchRequests: BatchStyleLabJobRequest[] = [];
+      for (const mSpec of selectedSpecs) {
+        const pinnedRouteKey = modelsState.adminManager.getPinnedRouteKey(mSpec.id);
+        const modelRoutes = modelsState.adminManager.adminRoutesByModel[mSpec.id] || [];
+        const baseParams = {
+          modelId: mSpec.id,
+          window: mSpec.window,
+          prompt: prompt.trim(),
+          negativePrompt: negativePrompt.trim(),
+          garmentCategory: mSpec.supportsGarmentCategory ? modelsState.garmentCategory : undefined,
+          ageShift: mSpec.supportsAgeSlider ? modelsState.ageShift : undefined,
+          smileRatio: mSpec.supportsExpressionSliders ? modelsState.smileRatio : undefined,
+          eyeOpenRatio: mSpec.supportsExpressionSliders ? modelsState.eyeOpenRatio : undefined,
+          hairStylePrompt: mSpec.supportsHairControls ? modelsState.hairStylePrompt : undefined,
+          makeupPrompt: mSpec.supportsMakeupControls ? modelsState.makeupPrompt : undefined,
+          steps: modelsState.steps,
+          seed: parsedSeed,
+          primaryImageFile: mediaInputs.primaryImageFile,
+          secondaryImageFile: mediaInputs.secondaryImageFile,
+          drivingVideoFile: mediaInputs.drivingVideoFile,
+          adminTempHfKey: tempHfKey,
+        };
+
+        if (fanOutAllRoutes && modelRoutes.length > 0) {
+          for (const route of modelRoutes) {
+            batchRequests.push({
+              params: {
+                ...baseParams,
+                forceRouteKey: route.key,
+              },
+              beforePreviewUrl: mediaInputs.primaryPreviewUrl,
+              routeKey: route.key,
+              routeLabel: route.label || route.spaceId || route.key,
+              spaceId: route.spaceId || null,
+            });
+          }
+        } else {
+          batchRequests.push({
+            params: {
+              ...baseParams,
+              pinnedRouteKey,
+            },
+            beforePreviewUrl: mediaInputs.primaryPreviewUrl,
+            routeKey: pinnedRouteKey || null,
+          });
+        }
+      }
+
+      void queueState.enqueueMultiStyleLabJobs(batchRequests, 3);
+      return;
+    }
+
     const spec = modelsState.selectedModel;
 
     if (spec.requiresPrimaryImage && !mediaInputs.primaryImageFile) {
@@ -101,11 +231,6 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
       );
       return;
     }
-
-    const parsedSeed =
-      modelsState.seedInput.trim() !== '' && Number.isFinite(Number(modelsState.seedInput.trim()))
-        ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
-        : null;
 
     const pinnedRouteKey = modelsState.adminManager.getPinnedRouteKey(spec.id);
     const activeTest =
@@ -134,6 +259,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         pinnedRouteKey,
         adminTestRouteKey: activeTest?.routeKey,
         adminTestSpaceId: activeTest?.customSpaceId,
+        adminTempHfKey: tempHfKey,
       },
       mediaInputs.primaryPreviewUrl,
     );
@@ -255,6 +381,17 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
                 modelsState.adminManager.updateModelOverride(id, { customName, customDescAr })
               }
               onHideModel={(id) => modelsState.adminManager.hideModelToTrash(id)}
+              multiSelectMode={isAdminUser ? multiSelectMode : false}
+              onToggleMultiSelectMode={isAdminUser ? handleToggleMultiSelectMode : undefined}
+              selectedModelIds={isAdminUser ? selectedModelIds : undefined}
+              onToggleModelSelection={isAdminUser ? handleToggleModelSelection : undefined}
+              onSelectAllVisible={isAdminUser ? handleSelectAllVisible : undefined}
+              onClearSelection={isAdminUser ? handleClearSelection : undefined}
+              fanOutAllRoutes={isAdminUser ? fanOutAllRoutes : false}
+              onToggleFanOutAllRoutes={isAdminUser ? setFanOutAllRoutes : undefined}
+              plannedBatchJobCount={plannedBatchJobCount}
+              adminTempHfKey={isAdminUser ? adminTempHfKey : ''}
+              onChangeAdminTempHfKey={isAdminUser ? setAdminTempHfKey : undefined}
             />
           </div>
 
@@ -291,6 +428,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
               seedInput={modelsState.seedInput}
               onChangeSeedInput={modelsState.setSeedInput}
               activeInFlightCount={queueState.activeInFlightCount}
+              batchJobCount={plannedBatchJobCount}
               onSubmit={handleSubmit}
             />
 

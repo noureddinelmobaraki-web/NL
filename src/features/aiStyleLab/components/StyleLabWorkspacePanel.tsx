@@ -44,6 +44,7 @@ export interface StyleLabWorkspacePanelProps {
   seedInput: string;
   onChangeSeedInput: (val: string) => void;
   activeInFlightCount: number;
+  batchJobCount?: number;
   onSubmit: () => void;
 }
 
@@ -79,6 +80,7 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
   seedInput,
   onChangeSeedInput,
   activeInFlightCount,
+  batchJobCount = 0,
   onSubmit,
 }) => {
   const showSecondarySlot = Boolean(selectedModel.secondaryLabelAr);
@@ -386,13 +388,19 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
       <button
         type="button"
         onClick={onSubmit}
-        disabled={activeInFlightCount >= 2}
+        disabled={batchJobCount > 0 ? activeInFlightCount >= 3 : activeInFlightCount >= 2}
         className="nl-studio-glass-btn-primary w-full h-11 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
       >
         {activeInFlightCount > 0 ? (
           <>
             <Loader2 className="w-4 h-4 animate-spin" />
             <span>تشغيل معالجة المختبر ({activeInFlightCount} قيد التنفيذ)</span>
+          </>
+        ) : batchJobCount > 0 ? (
+          <>
+            <Wand2 className="w-4 h-4" />
+            <span>توليد متوازي ({batchJobCount} مهمة)</span>
+            <Sparkles className="w-3.5 h-3.5" />
           </>
         ) : (
           <>

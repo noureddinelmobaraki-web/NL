@@ -22,6 +22,7 @@ export function useVoiceScriptAssist(
 ) {
   const [selectedDialect, setSelectedDialect] =
     useState<VoiceScriptDialectOption['id']>('ar_msa');
+  const [sampleTopic, setSampleTopic] = useState<string>('');
   const [activeOp, setActiveOp] = useState<VoiceAssistOperation | null>(null);
   const [assistError, setAssistError] = useState<string | null>(null);
   const [lastScriptSnapshot, setLastScriptSnapshot] = useState<string | null>(
@@ -51,6 +52,7 @@ export function useVoiceScriptAssist(
       const res = await runStudioTextAssist({
         action: 'diacritize',
         text: clean,
+        modelId: selectedModelId,
       });
       if (res.result) {
         setLastScriptSnapshot(script);
@@ -61,7 +63,7 @@ export function useVoiceScriptAssist(
     } finally {
       setActiveOp(null);
     }
-  }, [script, onChangeScript]);
+  }, [script, selectedModelId, onChangeScript]);
 
   const runMatchDialect = useCallback(async () => {
     const clean = script.trim();
@@ -77,6 +79,7 @@ export function useVoiceScriptAssist(
         text: clean,
         dialect: selectedDialect,
         targetLang: selectedDialect,
+        modelId: selectedModelId,
       });
       if (res.result) {
         setLastScriptSnapshot(script);
@@ -87,15 +90,18 @@ export function useVoiceScriptAssist(
     } finally {
       setActiveOp(null);
     }
-  }, [script, selectedDialect, onChangeScript]);
+  }, [script, selectedDialect, selectedModelId, onChangeScript]);
 
   const runGenerateSample = useCallback(async () => {
     setAssistError(null);
     setActiveOp('generate_sample');
     try {
+      const cleanTopic = sampleTopic.trim();
       const res = await runStudioTextAssist({
         action: 'voice_clone_generate_sample',
-        text: script.trim() || 'نص تجريبي معبر لاختبار استنساخ الصوت',
+        text: cleanTopic || script.trim() || 'نص تجريبي معبر لاختبار استنساخ الصوت',
+        topic: cleanTopic || undefined,
+        modelId: selectedModelId,
         dialect: selectedDialect,
         targetLang: selectedDialect,
       });
@@ -108,15 +114,18 @@ export function useVoiceScriptAssist(
     } finally {
       setActiveOp(null);
     }
-  }, [script, selectedDialect, onChangeScript]);
+  }, [sampleTopic, script, selectedDialect, selectedModelId, onChangeScript]);
 
   const runGenerateDialogue = useCallback(async () => {
     setAssistError(null);
     setActiveOp('generate_dialogue');
     try {
+      const cleanTopic = sampleTopic.trim();
       const res = await runStudioTextAssist({
         action: 'voice_clone_generate_dialogue',
-        text: script.trim() || 'حوار شيق وطبيعي بين شخصين',
+        text: cleanTopic || script.trim() || 'حوار شيق وطبيعي بين شخصين',
+        topic: cleanTopic || undefined,
+        modelId: selectedModelId,
         dialect: selectedDialect,
         targetLang: selectedDialect,
         speakersCount: 2,
@@ -130,7 +139,7 @@ export function useVoiceScriptAssist(
     } finally {
       setActiveOp(null);
     }
-  }, [script, selectedDialect, onChangeScript]);
+  }, [sampleTopic, script, selectedDialect, selectedModelId, onChangeScript]);
 
   const runAddSmartFxTags = useCallback(async () => {
     const clean = script.trim();
@@ -147,6 +156,7 @@ export function useVoiceScriptAssist(
         text: clean,
         dialect: selectedDialect,
         supportedTags,
+        modelId: selectedModelId,
       });
       if (res.result) {
         setLastScriptSnapshot(script);
@@ -169,6 +179,8 @@ export function useVoiceScriptAssist(
   return {
     selectedDialect,
     handleSelectDialect,
+    sampleTopic,
+    setSampleTopic,
     activeOp,
     isBusy: activeOp !== null,
     assistError,

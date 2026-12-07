@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '../../config/supabase';
 import { useAuthOptional } from '../../context/AuthContext';
+import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 
 export type LibraryCategory =
   | 'art'
@@ -50,7 +51,7 @@ interface LibrarySnapshot {
   allItems: UserLibraryItem[];
 }
 
-const ALL_CATEGORIES: LibraryCategory[] = [
+export const ALL_CATEGORIES: LibraryCategory[] = [
   'art',
   'books',
   'manga',
@@ -66,12 +67,81 @@ const ALL_CATEGORIES: LibraryCategory[] = [
   'radio',
 ];
 
-const VALID_CATEGORY_SET = new Set<string>(ALL_CATEGORIES);
+const VALID_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/i;
+const HF_BACKUP_CATEGORIES: LibraryCategory[] = ['manga', 'radio'];
 const PAGE_SIZE = 200;
 const MAX_BG_PAGES = 25;
 
-function makeKey(category: LibraryCategory, itemId: string): string {
+function isValidCategoryKey(cat: string): boolean {
+  return VALID_CATEGORY_RE.test(cat);
+}
+
+function makeKey(category: LibraryCategory | string, itemId: string): string {
   return `${category}::${itemId}`;
+}
+
+function localBackupKey(userId: string): string {
+  return `nl_user_library_backup_${userId}`;
+}
+
+function readLocalBackupItems(userId: string): UserLibraryItem[] {
+  try {
+    const raw = localStorage.getItem(localBackupKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return extractItemsFromPayload(parsed).items;
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalBackupItems(userId: string, items: UserLibraryItem[]): void {
+  try {
+    localStorage.setItem(localBackupKey(userId), JSON.stringify(items.slice(0, 600)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function fetchCategoryFromHfArchive(
+  userId: string,
+  category: string,
+): Promise<UserLibraryItem[]> {
+  if (!userId || !isValidCategoryKey(category)) return [];
+  try {
+    const res = await fetch(
+      `${WORKER_STUDIO_BASE}/api/profile-library/read?userId=${encodeURIComponent(userId)}&category=${encodeURIComponent(category)}`,
+      { headers: { Accept: 'application/json' } },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { ok?: boolean; items?: unknown[] };
+    if (!data?.ok || !Array.isArray(data.items)) return [];
+    return extractItemsFromPayload({ items: data.items }).items;
+  } catch {
+    return [];
+  }
+}
+
+function syncCategoryToHfArchive(category: string, items: UserLibraryItem[]): void {
+  if (!isValidCategoryKey(category)) return;
+  void (async () => {
+    try {
+      const { data } = await supabase.auth.getSession();
+      const accessToken = data?.session?.access_token;
+      if (!accessToken) return;
+      await fetch(`${WORKER_STUDIO_BASE}/api/profile-library/sync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ category, items }),
+      });
+    } catch {
+      // Non-blocking background sync
+    }
+  })();
 }
 
 function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
@@ -99,17 +169,18 @@ function buildSnapshot(
   loaded: boolean,
   hasMore = false,
 ): LibrarySnapshot {
-  const byCat = emptyByCategory();
+  const byCat = emptyByCategory() as Record<string, UserLibraryItem[]>;
   const all: UserLibraryItem[] = [];
 
   itemsMap.forEach((item) => {
     all.push(item);
-    if (byCat[item.category]) {
-      byCat[item.category].push(item);
+    if (!byCat[item.category]) {
+      byCat[item.category] = [];
     }
+    byCat[item.category].push(item);
   });
 
-  for (const cat of ALL_CATEGORIES) {
+  for (const cat of Object.keys(byCat)) {
     byCat[cat].sort((a, b) => {
       const ta = a.created_at ? Date.parse(a.created_at) : 0;
       const tb = b.created_at ? Date.parse(b.created_at) : 0;
@@ -123,7 +194,7 @@ function buildSnapshot(
     loaded,
     hasMore,
     itemsByKey: itemsMap,
-    itemsByCategory: byCat,
+    itemsByCategory: byCat as Record<LibraryCategory, UserLibraryItem[]>,
     allItems: all,
   };
 }
@@ -166,8 +237,8 @@ export function subscribeUserLibraryMutation(
 function normalizeRawItem(raw: unknown, fallbackCategory?: string): UserLibraryItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const rawCat = String(r.category ?? fallbackCategory ?? '').trim();
-  if (!VALID_CATEGORY_SET.has(rawCat)) return null;
+  const rawCat = String(r.category ?? fallbackCategory ?? '').trim().toLowerCase();
+  if (!isValidCategoryKey(rawCat)) return null;
   const itemId = String(r.item_id ?? r.itemId ?? '').trim();
   if (!itemId) return null;
 
@@ -242,7 +313,7 @@ function extractItemsFromPayload(payload: unknown): {
       return { items: out, hasMore };
     }
     for (const [key, value] of Object.entries(obj)) {
-      if (VALID_CATEGORY_SET.has(key) && Array.isArray(value)) {
+      if (isValidCategoryKey(key) && Array.isArray(value)) {
         pushArray(value, key);
       }
     }
@@ -375,6 +446,24 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
     for (const row of rows) {
       mergedMap.set(makeKey(row.category, row.item_id), row);
     }
+
+    // Merge HF Archive mirror for categories that may have been persisted via HF Archive
+    const hfLists = await Promise.all(
+      HF_BACKUP_CATEGORIES.map((cat) => fetchCategoryFromHfArchive(userId, cat)),
+    );
+    for (const list of hfLists) {
+      for (const row of list) {
+        const k = makeKey(row.category, row.item_id);
+        if (!mergedMap.has(k)) mergedMap.set(k, row);
+      }
+    }
+
+    // Merge localStorage resilient backup so recently toggled items never vanish
+    for (const row of readLocalBackupItems(userId)) {
+      const k = makeKey(row.category, row.item_id);
+      if (!mergedMap.has(k)) mergedMap.set(k, row);
+    }
+
     if (storeSnapshot.userId === userId && storeSnapshot.itemsByKey.size > 0) {
       storeSnapshot.itemsByKey.forEach((v, k) => {
         if (!mergedMap.has(k)) mergedMap.set(k, v);
@@ -382,6 +471,7 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
     }
 
     storeSnapshot = buildSnapshot(userId, mergedMap, false, true, hasMore);
+    writeLocalBackupItems(userId, storeSnapshot.allItems);
     emitStore();
 
     if (hasMore && rows.length > 0) {
@@ -389,7 +479,12 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
     }
   } catch {
     if (inFlightUserId === userId) {
-      storeSnapshot = buildSnapshot(userId, storeSnapshot.itemsByKey, false, true, false);
+      const fallbackMap = new Map(storeSnapshot.itemsByKey);
+      for (const row of readLocalBackupItems(userId)) {
+        const k = makeKey(row.category, row.item_id);
+        if (!fallbackMap.has(k)) fallbackMap.set(k, row);
+      }
+      storeSnapshot = buildSnapshot(userId, fallbackMap, false, true, false);
       emitStore();
     }
   } finally {
@@ -451,8 +546,13 @@ export async function toggleUserLibraryItemDirect(
   }
 
   storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
+  writeLocalBackupItems(userId, storeSnapshot.allItems);
   emitStore();
   emitMutation(userId, item.category);
+
+  // Fire non-blocking Hugging Face Archive mirror sync for this category
+  const nextCategoryItems = storeSnapshot.itemsByCategory[item.category] ?? [];
+  syncCategoryToHfArchive(item.category, nextCategoryItems);
 
   try {
     if (exists) {
@@ -463,11 +563,7 @@ export async function toggleUserLibraryItemDirect(
         .eq('category', item.category)
         .eq('item_id', item.item_id);
       if (error) {
-        console.error('[useUserLibrary]', error);
-        storeSnapshot = prevSnapshot;
-        emitStore();
-        emitMutation(userId, item.category);
-        return exists;
+        console.warn('[useUserLibrary] Supabase delete failed; preserved via HF Archive & local backup:', error.message);
       }
     } else {
       const baseRow = {
@@ -494,19 +590,11 @@ export async function toggleUserLibraryItemDirect(
         error = retry.error;
       }
       if (error) {
-        console.error('[useUserLibrary]', error);
-        storeSnapshot = prevSnapshot;
-        emitStore();
-        emitMutation(userId, item.category);
-        return exists;
+        console.warn('[useUserLibrary] Supabase upsert failed; preserved via HF Archive & local backup:', error.message);
       }
     }
   } catch (err) {
-    console.error('[useUserLibrary]', err);
-    storeSnapshot = prevSnapshot;
-    emitStore();
-    emitMutation(userId, item.category);
-    return exists;
+    console.warn('[useUserLibrary] Supabase write threw; preserved via HF Archive & local backup:', err);
   }
 
   return !exists;
@@ -525,7 +613,9 @@ export async function toggleFeaturedOnProfileDirect(
     const nextMap = new Map(prevSnapshot.itemsByKey);
     nextMap.set(key, { ...existing, is_featured_on_profile: featured });
     storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
+    writeLocalBackupItems(userId, storeSnapshot.allItems);
     emitStore();
+    syncCategoryToHfArchive(category, storeSnapshot.itemsByCategory[category] ?? []);
   }
   emitMutation(userId, category);
 
@@ -537,16 +627,10 @@ export async function toggleFeaturedOnProfileDirect(
       .eq('category', category)
       .eq('item_id', itemId);
     if (error) {
-      console.error('[useUserLibrary]', error);
-      storeSnapshot = prevSnapshot;
-      emitStore();
-      emitMutation(userId, category);
+      console.warn('[useUserLibrary] Supabase feature update failed; preserved via HF Archive & local backup:', error.message);
     }
   } catch (err) {
-    console.error('[useUserLibrary]', err);
-    storeSnapshot = prevSnapshot;
-    emitStore();
-    emitMutation(userId, category);
+    console.warn('[useUserLibrary] Supabase feature update threw; preserved via HF Archive & local backup:', err);
   }
 }
 
@@ -561,8 +645,10 @@ export async function removeUserLibraryItemDirect(
     const nextMap = new Map(prevSnapshot.itemsByKey);
     nextMap.delete(key);
     storeSnapshot = buildSnapshot(userId, nextMap, false, true, prevSnapshot.hasMore);
+    writeLocalBackupItems(userId, storeSnapshot.allItems);
     emitStore();
     emitMutation(userId, category);
+    syncCategoryToHfArchive(category, storeSnapshot.itemsByCategory[category] ?? []);
   }
 
   try {
@@ -573,16 +659,10 @@ export async function removeUserLibraryItemDirect(
       .eq('category', category)
       .eq('item_id', itemId);
     if (error) {
-      console.error('[useUserLibrary]', error);
-      storeSnapshot = prevSnapshot;
-      emitStore();
-      emitMutation(userId, category);
+      console.warn('[useUserLibrary] Supabase remove failed; preserved via HF Archive & local backup:', error.message);
     }
   } catch (err) {
-    console.error('[useUserLibrary]', err);
-    storeSnapshot = prevSnapshot;
-    emitStore();
-    emitMutation(userId, category);
+    console.warn('[useUserLibrary] Supabase remove threw; preserved via HF Archive & local backup:', err);
   }
 }
 

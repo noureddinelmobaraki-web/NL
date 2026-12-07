@@ -25,7 +25,17 @@ import {
 } from '../utils/songFuzzySearch';
 import '../../../styles/components/theme-song-picker.css';
 
-type PickerSourceTab = 'nl' | 'itunes' | 'open-music';
+type PickerSourceTab = 'all' | 'nl' | 'itunes' | 'open-music';
+
+function getSourceBadge(source: ThemeSongSource): { label: string; cls: string } {
+  if (source === 'itunes') {
+    return { label: 'iTunes · 30s Loop', cls: 'nl-tsp__badge nl-tsp__badge--itunes' };
+  }
+  if (source === 'open-music') {
+    return { label: 'Open Music', cls: 'nl-tsp__badge nl-tsp__badge--open' };
+  }
+  return { label: 'NL', cls: 'nl-tsp__badge nl-tsp__badge--nl' };
+}
 
 interface ItunesSearchResult {
   trackId?: number;
@@ -64,7 +74,7 @@ async function searchItunesSongs(
         id: `itunes-${item.trackId ?? encodeURIComponent(title)}`,
         source: 'itunes',
         title,
-        artist: item.artistName ? `${item.artistName} · iTunes 30s` : 'iTunes 30s Preview',
+        artist: item.artistName?.trim() || 'iTunes',
         url: previewUrl,
         coverUrl: normalizeThemeSongAssetUrl(upgradedArt),
       };
@@ -177,7 +187,7 @@ export function ThemeSongPicker({
   const rawTrackCount = useMusicStore((s) => s.tracks.length);
   const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
   const { user } = useAuth();
-  const [sourceTab, setSourceTab] = useState<PickerSourceTab>('nl');
+  const [sourceTab, setSourceTab] = useState<PickerSourceTab>('all');
   const [q, setQ] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -190,6 +200,9 @@ export function ThemeSongPicker({
   const [isLoadingItunes, setIsLoadingItunes] = useState(false);
   const [openMusicResults, setOpenMusicResults] = useState<PickerSongItem[]>([]);
   const [isLoadingOpenMusic, setIsLoadingOpenMusic] = useState(false);
+
+  const itunesCacheRef = useRef<Map<string, PickerSongItem[]>>(new Map());
+  const openMusicCacheRef = useRef<Map<string, PickerSongItem[]>>(new Map());
 
   // Track broken cover URLs so we never render broken <img> icons
   const [failedCovers, setFailedCovers] = useState<Set<string>>(() => new Set());
@@ -307,15 +320,24 @@ export function ThemeSongPicker({
     setScrollTop(0);
   }, [q, sourceTab]);
 
-  // Live debounced search for iTunes (30s permanent preview)
+  // Live debounced search for iTunes (30s permanent preview) — runs in parallel for 'all' and 'itunes'
   useEffect(() => {
-    if (!open || sourceTab !== 'itunes') return;
+    if (!open || (sourceTab !== 'all' && sourceTab !== 'itunes')) return;
+    const cacheKey = q.trim().toLowerCase() || '__default__';
+    const cached = itunesCacheRef.current.get(cacheKey);
+    if (cached) {
+      setItunesResults(cached);
+      setIsLoadingItunes(false);
+      return;
+    }
+
     const ctrl = new AbortController();
     setIsLoadingItunes(true);
     const timer = window.setTimeout(() => {
       searchItunesSongs(q, ctrl.signal)
         .then((items) => {
           if (!ctrl.signal.aborted) {
+            itunesCacheRef.current.set(cacheKey, items);
             setItunesResults(items);
           }
         })
@@ -329,7 +351,7 @@ export function ThemeSongPicker({
             setIsLoadingItunes(false);
           }
         });
-    }, q.trim() ? 350 : 60);
+    }, q.trim() ? 280 : 60);
 
     return () => {
       window.clearTimeout(timer);
@@ -337,9 +359,17 @@ export function ThemeSongPicker({
     };
   }, [open, sourceTab, q]);
 
-  // Live debounced search for Openverse / Jamendo (free full Creative Commons tracks)
+  // Live debounced search for Open Music (Openverse / Jamendo) — runs in parallel for 'all' and 'open-music'
   useEffect(() => {
-    if (!open || sourceTab !== 'open-music') return;
+    if (!open || (sourceTab !== 'all' && sourceTab !== 'open-music')) return;
+    const cacheKey = q.trim().toLowerCase() || '__default__';
+    const cached = openMusicCacheRef.current.get(cacheKey);
+    if (cached) {
+      setOpenMusicResults(cached);
+      setIsLoadingOpenMusic(false);
+      return;
+    }
+
     let cancelled = false;
     setIsLoadingOpenMusic(true);
     const timer = window.setTimeout(() => {
@@ -354,12 +384,13 @@ export function ThemeSongPicker({
                 id: t.id,
                 source: 'open-music',
                 title: t.title,
-                artist: t.artist || t.album || 'Openverse / Jamendo',
+                artist: t.artist || t.album || 'Open Music',
                 url: resolvedUrl,
                 coverUrl: normalizeThemeSongAssetUrl(t.coverUrl),
               };
             })
             .filter((item): item is PickerSongItem => item !== null);
+          openMusicCacheRef.current.set(cacheKey, mapped);
           setOpenMusicResults(mapped);
         })
         .catch(() => {
@@ -372,7 +403,7 @@ export function ThemeSongPicker({
             setIsLoadingOpenMusic(false);
           }
         });
-    }, q.trim() ? 400 : 80);
+    }, q.trim() ? 280 : 80);
 
     return () => {
       cancelled = true;
@@ -431,18 +462,60 @@ export function ThemeSongPicker({
 
   const songIndex = useMemo(() => buildSongIndex(allSongs), [allSongs]);
   const localFiltered = useMemo(() => searchSongIndex(songIndex, q), [songIndex, q]);
+
+  // Unified combined list: NL Library first (zero-latency), seamlessly followed by deduplicated iTunes + Open Music
+  const unifiedAllItems = useMemo<PickerSongItem[]>(() => {
+    const merged: PickerSongItem[] = [];
+    const seenUrls = new Set<string>();
+    const seenSignatures = new Set<string>();
+
+    const append = (items: readonly PickerSongItem[]) => {
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        const urlKey = item.url.trim().toLowerCase();
+        if (!urlKey || seenUrls.has(urlKey)) continue;
+
+        const titleNorm = normalizeMusicText(item.title);
+        const artistNorm = normalizeMusicText(item.artist);
+        const sigKey = titleNorm ? `${titleNorm}::${artistNorm}` : '';
+        if (sigKey && seenSignatures.has(sigKey)) continue;
+
+        seenUrls.add(urlKey);
+        if (sigKey) seenSignatures.add(sigKey);
+        merged.push(item);
+      }
+    };
+
+    const hasQuery = q.trim().length > 0;
+    append(hasQuery ? localFiltered : localFiltered.slice(0, 32));
+    append(itunesResults);
+    append(openMusicResults);
+    if (!hasQuery && localFiltered.length > 32) {
+      append(localFiltered.slice(32));
+    }
+    return merged;
+  }, [localFiltered, itunesResults, openMusicResults, q]);
+
   const activeItems =
-    sourceTab === 'nl'
-      ? localFiltered
-      : sourceTab === 'itunes'
-        ? itunesResults
-        : openMusicResults;
+    sourceTab === 'all'
+      ? unifiedAllItems
+      : sourceTab === 'nl'
+        ? localFiltered
+        : sourceTab === 'itunes'
+          ? itunesResults
+          : openMusicResults;
   const isActiveTabLoading =
-    sourceTab === 'nl'
-      ? isLoadingCatalogs
-      : sourceTab === 'itunes'
-        ? isLoadingItunes
-        : isLoadingOpenMusic;
+    sourceTab === 'all'
+      ? isLoadingCatalogs || isLoadingItunes || isLoadingOpenMusic
+      : sourceTab === 'nl'
+        ? isLoadingCatalogs
+        : sourceTab === 'itunes'
+          ? isLoadingItunes
+          : isLoadingOpenMusic;
+  const isAppendingRemote =
+    sourceTab === 'all' &&
+    activeItems.length > 0 &&
+    (isLoadingItunes || isLoadingOpenMusic);
 
   if (!open) return null;
 
@@ -500,24 +573,26 @@ export function ThemeSongPicker({
       coverUrl: item.coverUrl,
     };
     try {
-      const { error: rpcError } = await supabase.rpc('set_theme_song_universal', {
-        p_song_id: item.id,
-        p_meta: meta,
-        p_start: 0,
-        p_end: 0,
-      });
-      if (rpcError) {
-        const { error: updErr } = await supabase
-          .from('profiles')
-          .update({
-            theme_song_id: item.id,
-            theme_song_meta: meta,
-            theme_song_start: 0,
-            theme_song_end: 0,
-            theme_song_autoplay: true,
-          })
-          .eq('id', user.id);
-        if (updErr) throw updErr;
+      // Always persist the full normalized ThemeSongMeta + id/autoplay/start/end columns
+      const { error: updErr } = await supabase
+        .from('profiles')
+        .update({
+          theme_song_id: item.id,
+          theme_song_meta: meta,
+          theme_song_start: 0,
+          theme_song_end: 0,
+          theme_song_autoplay: true,
+        })
+        .eq('id', user.id);
+
+      if (updErr) {
+        const { error: rpcError } = await supabase.rpc('set_theme_song_universal', {
+          p_song_id: item.id,
+          p_meta: meta,
+          p_start: 0,
+          p_end: 0,
+        });
+        if (rpcError) throw updErr;
       }
       invalidateProfile(user.id);
       onSaved?.();
@@ -539,11 +614,13 @@ export function ThemeSongPicker({
   const visibleSlice = activeItems.slice(startIdx, endIdx);
 
   const searchPlaceholder =
-    sourceTab === 'itunes'
-      ? 'ابحث في iTunes باسم الأغنية أو الفنان (معاينة 30ث)...'
-      : sourceTab === 'open-music'
-        ? 'ابحث عن أغاني كاملة مجانية (Openverse / Jamendo)...'
-        : 'ابحث في مكتبة NL باسم الأغنية أو الفنان...';
+    sourceTab === 'all'
+      ? 'ابحث في مكتبة NL و iTunes و Open Music باسم الأغنية أو الفنان...'
+      : sourceTab === 'itunes'
+        ? 'ابحث في iTunes باسم الأغنية أو الفنان (معاينة 30ث)...'
+        : sourceTab === 'open-music'
+          ? 'ابحث في Open Music عن أغاني كاملة مجانية...'
+          : 'ابحث في مكتبة NL باسم الأغنية أو الفنان...';
 
   return createPortal(
     <div className="nl-tsp-overlay" onMouseDown={close}>
@@ -566,6 +643,18 @@ export function ThemeSongPicker({
           <button
             type="button"
             role="tab"
+            aria-selected={sourceTab === 'all'}
+            className={`nl-tsp__tab${sourceTab === 'all' ? ' is-active' : ''}`}
+            onClick={() => {
+              stopPreview();
+              setSourceTab('all');
+            }}
+          >
+            الكل
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={sourceTab === 'nl'}
             className={`nl-tsp__tab${sourceTab === 'nl' ? ' is-active' : ''}`}
             onClick={() => {
@@ -585,7 +674,7 @@ export function ThemeSongPicker({
               setSourceTab('itunes');
             }}
           >
-            iTunes (معاينة 30ث)
+            iTunes
           </button>
           <button
             type="button"
@@ -597,7 +686,7 @@ export function ThemeSongPicker({
               setSourceTab('open-music');
             }}
           >
-            أغاني كاملة (Openverse / Jamendo)
+            Open Music
           </button>
         </div>
 
@@ -629,6 +718,13 @@ export function ThemeSongPicker({
           <p className="text-xs text-rose-300 px-1 m-0">{saveError}</p>
         )}
 
+        {isAppendingRemote && (
+          <div className="nl-tsp__remote-status" role="status" aria-live="polite">
+            <Loader2 size={12} className="animate-spin" />
+            <span>جاري دمج نتائج iTunes و Open Music...</span>
+          </div>
+        )}
+
         <div
           ref={listRef}
           className="nl-tsp__list"
@@ -649,6 +745,7 @@ export function ThemeSongPicker({
                 const isSaving = savingId === t.id;
                 const showImg = Boolean(t.coverUrl && !failedCovers.has(t.coverUrl));
                 const tone = coverToneVariant(t.title);
+                const badge = getSourceBadge(t.source);
 
                 return (
                   <div
@@ -686,10 +783,15 @@ export function ThemeSongPicker({
                       )}
                     </span>
                     <span className="nl-tsp__meta">
-                      <span className="nl-tsp__title">{t.title}</span>
-                      {t.artist && (
-                        <span className="nl-tsp__artist">{t.artist}</span>
-                      )}
+                      <span className="nl-tsp__title-row">
+                        <span className="nl-tsp__title">{t.title}</span>
+                      </span>
+                      <span className="nl-tsp__sub-row">
+                        <span className={badge.cls}>{badge.label}</span>
+                        {t.artist && (
+                          <span className="nl-tsp__artist">{t.artist}</span>
+                        )}
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -702,7 +804,7 @@ export function ThemeSongPicker({
                         <Loader2 size={14} className="animate-spin" />
                       ) : (
                         <>
-                          <span>تعيين كأغنية البروفايل</span>
+                          <span>تعيين</span>
                           <Check size={14} />
                         </>
                       )}

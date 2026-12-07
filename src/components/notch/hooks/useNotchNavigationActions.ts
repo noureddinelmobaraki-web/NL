@@ -5,6 +5,8 @@
 
 import { useCallback } from 'react';
 import { useAppContext } from '../../../context/AppContext';
+import { useSiteControlRuntime } from '../../../features/adminCommandCenter/hooks/useSiteControlRuntime';
+import { isPageBlockedByHiddenOrbs } from '../../../features/adminCommandCenter/utils/hiddenOrbRouteMap';
 import {
   PAGE_META,
   buildNotchDestinations,
@@ -21,6 +23,9 @@ export function useNotchNavigationActions({
   const {
     returnToWelcome,
     navigateTo,
+    isEarthOpen,
+    openEarth,
+    closeEarth,
     openGames,
     closeGames,
     isGamesOpen,
@@ -134,8 +139,17 @@ export function useNotchNavigationActions({
     }
   }, [isTouch]);
 
-  const pageKey: PageKey = isGamesOpen
-    ? 'games'
+  const { hiddenSolarOrbs } = useSiteControlRuntime();
+
+  const openEarthSafe = useCallback(() => {
+    if (isPageBlockedByHiddenOrbs('earth', hiddenSolarOrbs)) return;
+    openEarth();
+  }, [hiddenSolarOrbs, openEarth]);
+
+  const pageKey: PageKey = isEarthOpen
+    ? 'earth'
+    : isGamesOpen
+      ? 'games'
     : isMoviesOpen || isSeriesOpen
       ? 'cinema'
       : isAnimeOpen
@@ -230,6 +244,9 @@ export function useNotchNavigationActions({
     pageKey,
     goHome,
     goto,
+    isEarthOpen,
+    openEarth: openEarthSafe,
+    closeEarth,
     isGamesOpen,
     openGames,
     closeGames,

@@ -13,6 +13,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../config/supabase';
 import type { ProfileDeepLinkCategory } from '../../context/profileDeepLinkBus';
 import {
+  fetchCategoryFromHfArchive,
+  getUserLibrarySnapshot,
   removeUserLibraryItemDirect,
   subscribeUserLibraryMutation,
   toggleFeaturedOnProfileDirect,
@@ -246,9 +248,9 @@ function normalizeLibraryList(raw: unknown): UserLibraryItem[] {
   const pushRow = (row: unknown, fallbackCat?: string) => {
     if (!row || typeof row !== 'object') return;
     const r = row as Record<string, unknown>;
-    const cat = String(r.category ?? fallbackCat ?? '').trim();
+    const cat = String(r.category ?? fallbackCat ?? '').trim().toLowerCase();
     const itemId = String(r.item_id ?? r.itemId ?? '').trim();
-    if (!VALID_LIBRARY_CATS.has(cat) || !itemId) return;
+    if (!/^[a-z0-9_-]{1,32}$/i.test(cat) || !itemId) return;
     out.push({
       category: cat as LibraryCategory,
       item_id: itemId,
@@ -488,6 +490,41 @@ async function loadShowcaseForUser(
         }
       } else {
         bundle = await fetchShowcaseFallback(userId);
+      }
+
+      // Merge HF Archive mirror for manga & radio (and active user's in-memory store if viewing own profile)
+      const [hfManga, hfRadio] = await Promise.all([
+        fetchCategoryFromHfArchive(userId, 'manga'),
+        fetchCategoryFromHfArchive(userId, 'radio'),
+      ]);
+      const extraItems: UserLibraryItem[] = [...hfManga, ...hfRadio];
+      const liveSnap = getUserLibrarySnapshot();
+      if (liveSnap.userId === userId && liveSnap.allItems.length > 0) {
+        extraItems.push(...liveSnap.allItems);
+      }
+
+      if (extraItems.length > 0) {
+        const mergedByKey = new Map<string, UserLibraryItem>();
+        for (const item of bundle.library_items) {
+          mergedByKey.set(`${item.category}::${item.item_id}`, item);
+        }
+        for (const item of extraItems) {
+          const key = `${item.category}::${item.item_id}`;
+          if (!mergedByKey.has(key)) {
+            mergedByKey.set(key, item);
+          }
+        }
+        const mergedList = Array.from(mergedByKey.values());
+        const nextCounts = { ...bundle.library_counts };
+        for (const item of mergedList) {
+          const catCount = mergedList.filter((x) => x.category === item.category).length;
+          nextCounts[item.category] = Math.max(nextCounts[item.category] ?? 0, catCount);
+        }
+        bundle = {
+          ...bundle,
+          library_items: mergedList,
+          library_counts: nextCounts,
+        };
       }
 
       showcaseCache.set(userId, { data: bundle, fetchedAt: Date.now() });

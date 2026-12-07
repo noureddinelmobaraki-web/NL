@@ -318,8 +318,9 @@ export const ArtifactCard = memo(function ArtifactCard({
     );
   }
 
-  /* 6. Retro Broadcast CRT Monitor (Live TV & Commercials) */
-  if (cat === 'tv' || cat === 'commercials') {
+  /* 6. Retro Broadcast CRT Monitor & Radio Receiver (Live TV, Commercials, Radio) */
+  if (cat === 'tv' || cat === 'commercials' || cat === 'radio') {
+    const isRadio = cat === 'radio';
     return (
       <div className={`${wrapClass} gap-1.5`} onClick={() => onInspect(card)}>
         <div className="nl-art-crt aspect-square flex flex-col">
@@ -329,7 +330,8 @@ export const ArtifactCard = memo(function ArtifactCard({
           </div>
           <div className="nl-crt-chin">
             <span className="inline-flex items-center gap-1">
-              <span className="nl-crt-led" />LIVE
+              <span className="nl-crt-led" />
+              {isRadio ? 'RADIO · FM' : 'LIVE'}
             </span>
             <span className="nl-crt-grille" aria-hidden="true" />
           </div>

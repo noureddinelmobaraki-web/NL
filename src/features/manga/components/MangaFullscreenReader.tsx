@@ -2,23 +2,25 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Pro-Grade Fullscreen Manga & Webtoon Reader:
- * - 3 modes: Vertical Webtoon, RTL Page-by-Page, LTR Page-by-Page
- * - Auto-hide top & bottom HUD on tap/click
- * - Interactive page scrubber, chapter selector dropdown, zoom (75%-200%), brightness (40%-100%),
- *   Fit Width/Height/Original toggle, Data-Saver toggle, Fullscreen toggle, Page Bookmark pin
- * - Smart rolling preloader strictly prefetching the next 2 pages ahead
- * - Keyboard (ArrowLeft/Right, Space, F, Escape) + Touch Swipe navigation
+ * Pro Clean Edge-to-Edge Fullscreen Manga & Webtoon Reader:
+ * - Rendered via React Portal into document.body (`fixed inset-0 z-[10600] w-screen h-[100dvh]`)
+ *   with body scroll lock so no parent layout, sticky header, or notch wrapper can clip pages.
+ * - Defaults to `fit-height` full-page view in single-page modes (RTL/LTR) so 100% of every
+ *   page fits cleanly top-to-bottom on desktop and mobile with zero cutoff or scrolling.
+ * - Floating translucent Left/Right arrows, 3-zone canvas tap, keyboard shortcuts, mobile swipe,
+ *   Webtoon IntersectionObserver tracking, auto-hiding zero-layout-shift glass HUD,
+ *   per-page load/retry fallback, and smart rolling next-pages preloader.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   ChevronLeft,
   ChevronRight,
   Maximize2,
   Minimize2,
-  Settings2,
+  RotateCw,
   SlidersHorizontal,
   Wifi,
   X,
@@ -50,6 +52,8 @@ export interface MangaFullscreenReaderProps {
   onClose: () => void;
 }
 
+type ReaderFitMode = 'fit-height' | 'fit-width';
+
 export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
   work,
   initialChapter,
@@ -59,6 +63,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
   onClose,
 }) => {
   const { bookmarks, readerSettings } = useMangaProgressStore();
+
   const [activeChapter, setActiveChapter] = useState<MangaChapter>(initialChapter);
   const [pages, setPages] = useState<string[]>([]);
   const [loadingPages, setLoadingPages] = useState(true);
@@ -67,13 +72,44 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
   const [hudVisible, setHudVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Default single-page fitMode to 'fit-height' so 100% of every page is visible with zero cutoff
+  const [fitMode, setFitMode] = useState<ReaderFitMode>('fit-height');
+  const lastSinglePageDirRef = useRef<'rtl' | 'ltr'>(
+    readerSettings.mode === 'ltr' ? 'ltr' : 'rtl',
+  );
+
+  // Per-page proxy fallback, load state, and manual retry state
   const [proxiedUrls, setProxiedUrls] = useState<Record<number, string>>({});
+  const [loadedSrcs, setLoadedSrcs] = useState<Record<string, boolean>>({});
+  const [failedPages, setFailedPages] = useState<Record<number, boolean>>({});
+  const [retryCounts, setRetryCounts] = useState<Record<number, number>>({});
+  const [chapterReloadNonce, setChapterReloadNonce] = useState(0);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const webtoonImgRefs = useRef<Array<HTMLImageElement | null>>([]);
+  const webtoonPanelRefs = useRef<Array<HTMLDivElement | null>>([]);
   const preloadedSetRef = useRef<Set<string>>(new Set());
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const effectiveMode = readerSettings.mode;
+  const zoom = readerSettings.zoom || 100;
+  const brightness = readerSettings.brightness || 100;
+
+  useEffect(() => {
+    if (effectiveMode === 'rtl' || effectiveMode === 'ltr') {
+      lastSinglePageDirRef.current = effectiveMode;
+    }
+  }, [effectiveMode]);
+
+  // Lock body scroll while reader is mounted and restore cleanly on unmount
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
 
   // Order same-language chapters cleanly for Prev/Next chapter stepping
   const siblingChapters = useMemo(() => {
@@ -91,16 +127,16 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       ? siblingChapters[currentChapterIdx + 1]
       : null;
 
-  // Smart default reader mode for Korean webtoons vs Japanese/Arabic manga when user has not overridden explicitly
-  const effectiveMode = readerSettings.mode;
-
-  // Fetch chapter pages whenever chapter or dataSaver changes
+  // Fetch chapter pages whenever chapter, dataSaver, or manual retry changes
   useEffect(() => {
     const ctrl = new AbortController();
     setLoadingPages(true);
     setPagesError('');
     setProxiedUrls({});
+    setFailedPages({});
+    setRetryCounts({});
     preloadedSetRef.current.clear();
+    webtoonPanelRefs.current = [];
 
     fetchChapterPages(activeChapter.id, readerSettings.dataSaver, ctrl.signal)
       .then((res) => {
@@ -126,13 +162,13 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       });
 
     return () => ctrl.abort();
-  }, [activeChapter.id, readerSettings.dataSaver]);
+  }, [activeChapter.id, readerSettings.dataSaver, chapterReloadNonce]);
 
   // Smart Rolling Preloader: strictly preloads next 2 pages (or 3 if chosen) ahead of current page
   useEffect(() => {
     if (pages.length === 0) return;
     const ahead = readerSettings.preloadAhead || 2;
-    for (let offset = 1; offset <= ahead; offset++) {
+    for (let offset = 1; offset <= ahead; offset += 1) {
       const targetIdx = pageIndex + offset;
       if (targetIdx >= pages.length) break;
       const targetUrl = proxiedUrls[targetIdx] || pages[targetIdx];
@@ -142,6 +178,9 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       const img = new Image();
       img.referrerPolicy = 'no-referrer';
       img.decoding = 'async';
+      img.onload = () => {
+        setLoadedSrcs((prev) => (prev[targetUrl] ? prev : { ...prev, [targetUrl]: true }));
+      };
       img.onerror = () => {
         const fallback = resolveSafeMangaImageFallback(targetUrl);
         if (fallback && fallback !== targetUrl && !preloadedSetRef.current.has(fallback)) {
@@ -183,14 +222,19 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     user,
   ]);
 
-  const selectChapter = useCallback((chap: MangaChapter, startAtPage = 0) => {
-    markChapterAsRead(work.mangadexId, activeChapter.id);
-    setActiveChapter(chap);
-    setPageIndex(startAtPage);
-    if (viewportRef.current) {
-      viewportRef.current.scrollTop = 0;
-    }
-  }, [work.mangadexId, activeChapter.id]);
+  const selectChapter = useCallback(
+    (chap: MangaChapter, startAtPage = 0) => {
+      markChapterAsRead(work.mangadexId, activeChapter.id);
+      setActiveChapter(chap);
+      setPageIndex(startAtPage);
+      setSettingsOpen(false);
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = 0;
+        viewportRef.current.scrollLeft = 0;
+      }
+    },
+    [work.mangadexId, activeChapter.id],
+  );
 
   const goNextPage = useCallback(() => {
     if (pages.length === 0) return;
@@ -198,9 +242,10 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       const next = pageIndex + 1;
       setPageIndex(next);
       if (effectiveMode === 'webtoon') {
-        webtoonImgRefs.current[next]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        webtoonPanelRefs.current[next]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (viewportRef.current) {
         viewportRef.current.scrollTop = 0;
+        viewportRef.current.scrollLeft = 0;
       }
     } else if (nextChapter) {
       selectChapter(nextChapter, 0);
@@ -213,9 +258,10 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       const prev = pageIndex - 1;
       setPageIndex(prev);
       if (effectiveMode === 'webtoon') {
-        webtoonImgRefs.current[prev]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        webtoonPanelRefs.current[prev]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (viewportRef.current) {
         viewportRef.current.scrollTop = 0;
+        viewportRef.current.scrollLeft = 0;
       }
     } else if (prevChapter) {
       selectChapter(prevChapter, 0);
@@ -240,7 +286,22 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
 
-  // Keyboard shortcuts: Arrows, Space, F, Escape
+  const updateSettings = useCallback((patch: Partial<MangaReaderSettings>) => {
+    if (patch.fitMode === 'height') setFitMode('fit-height');
+    else if (patch.fitMode === 'width' || patch.fitMode === 'original') setFitMode('fit-width');
+    updateMangaReaderSettings(patch);
+  }, []);
+
+  const applyFitMode = useCallback((nextFit: ReaderFitMode, resetZoom = false) => {
+    setFitMode(nextFit);
+    const patch: Partial<MangaReaderSettings> = {
+      fitMode: nextFit === 'fit-height' ? 'height' : 'width',
+    };
+    if (resetZoom) patch.zoom = 100;
+    updateMangaReaderSettings(patch);
+  }, []);
+
+  // Keyboard shortcuts: Arrows (RTL/LTR), Space, F, Escape, +/- zoom
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -258,6 +319,16 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         void toggleFullscreen();
+        return;
+      }
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        updateMangaReaderSettings({ zoom: Math.min(200, zoom + 10) });
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        updateMangaReaderSettings({ zoom: Math.max(75, zoom - 10) });
         return;
       }
       if (e.key === ' ') {
@@ -292,35 +363,56 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [effectiveMode, goNextPage, goPrevPage, onClose, settingsOpen, toggleFullscreen]);
+  }, [effectiveMode, goNextPage, goPrevPage, onClose, settingsOpen, toggleFullscreen, zoom]);
 
-  // Track visible page in Webtoon scroll mode
+  // Webtoon IntersectionObserver updating pageIndex as user scrolls
   useEffect(() => {
     if (effectiveMode !== 'webtoon' || pages.length === 0) return;
-    const container = viewportRef.current;
-    if (!container) return;
+    const rootEl = viewportRef.current;
+    if (!rootEl || typeof IntersectionObserver === 'undefined') return;
 
-    const handleScroll = () => {
-      const midY = container.scrollTop + container.clientHeight * 0.38;
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < webtoonImgRefs.current.length; i++) {
-        const el = webtoonImgRefs.current[i];
-        if (!el) continue;
-        const center = el.offsetTop + el.offsetHeight / 2;
-        const dist = Math.abs(center - midY);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
+    const ratios = new Map<number, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const idxAttr = (entry.target as HTMLElement).dataset.pageIdx;
+          const idx = idxAttr !== undefined ? Number(idxAttr) : -1;
+          if (idx >= 0) {
+            if (entry.isIntersecting) {
+              ratios.set(idx, entry.intersectionRatio);
+            } else {
+              ratios.delete(idx);
+            }
+          }
         }
-      }
-      setPageIndex(bestIdx);
-    };
+        if (ratios.size === 0) return;
+        let bestIdx = -1;
+        let bestRatio = -1;
+        ratios.forEach((ratio, idx) => {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestIdx = idx;
+          }
+        });
+        if (bestIdx >= 0) {
+          setPageIndex(bestIdx);
+        }
+      },
+      {
+        root: rootEl,
+        rootMargin: '-12% 0px -38% 0px',
+        threshold: [0.05, 0.25, 0.5, 0.75, 1],
+      },
+    );
 
-    container.addEventListener('scroll', handleScroll, { passive: true });
-    return () => container.removeEventListener('scroll', handleScroll);
-  }, [effectiveMode, pages.length]);
+    webtoonPanelRefs.current.forEach((panel) => {
+      if (panel) observer.observe(panel);
+    });
 
+    return () => observer.disconnect();
+  }, [effectiveMode, pages.length, activeChapter.id]);
+
+  // 3-zone tap / click on canvas (single-page modes) & HUD toggle (webtoon)
   const handleViewportTap = (e: React.MouseEvent<HTMLDivElement>) => {
     if (settingsOpen) {
       setSettingsOpen(false);
@@ -343,8 +435,9 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     }
   };
 
+  // Horizontal touch swipe (> 48px deltaX with |deltaX| > |deltaY| * 1.3)
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1 || effectiveMode === 'webtoon') return;
+    if (e.touches.length !== 1 || effectiveMode === 'webtoon' || zoom > 100) return;
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
 
@@ -356,7 +449,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
     const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
     touchStartRef.current = null;
-    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
+    if (Math.abs(dx) <= 48 || Math.abs(dx) <= Math.abs(dy) * 1.3) return;
     if (dx < 0) {
       if (effectiveMode === 'rtl') goPrevPage();
       else goNextPage();
@@ -366,116 +459,417 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     }
   };
 
-  const handleImgError = (idx: number, failedUrl: string) => {
-    if (proxiedUrls[idx]) return;
-    const fallback = resolveSafeMangaImageFallback(failedUrl);
-    if (fallback && fallback !== failedUrl) {
-      setProxiedUrls((prev) => ({ ...prev, [idx]: fallback }));
-    }
-  };
+  const getPageSrc = useCallback(
+    (idx: number): string => {
+      const base = proxiedUrls[idx] || pages[idx] || '';
+      const retry = retryCounts[idx] || 0;
+      if (!base || retry === 0) return base;
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}_nl_retry=${retry}`;
+    },
+    [proxiedUrls, pages, retryCounts],
+  );
 
-  const updateSettings = (patch: Partial<MangaReaderSettings>) => {
-    updateMangaReaderSettings(patch);
-  };
+  const handleImgLoad = useCallback((src: string, idx: number) => {
+    setLoadedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
+    setFailedPages((prev) => {
+      if (!prev[idx]) return prev;
+      const next = { ...prev };
+      delete next[idx];
+      return next;
+    });
+  }, []);
+
+  const handleImgError = useCallback(
+    (idx: number, rawUrl: string) => {
+      if (!proxiedUrls[idx]) {
+        const fallback = resolveSafeMangaImageFallback(rawUrl);
+        if (fallback && fallback !== rawUrl) {
+          setProxiedUrls((prev) => ({ ...prev, [idx]: fallback }));
+          return;
+        }
+      }
+      setFailedPages((prev) => ({ ...prev, [idx]: true }));
+    },
+    [proxiedUrls],
+  );
+
+  const retrySinglePage = useCallback(
+    (idx: number, rawUrl: string) => {
+      setFailedPages((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
+      if (!proxiedUrls[idx]) {
+        const fallback = resolveSafeMangaImageFallback(rawUrl);
+        if (fallback && fallback !== rawUrl) {
+          setProxiedUrls((prev) => ({ ...prev, [idx]: fallback }));
+        }
+      }
+      setRetryCounts((prev) => ({ ...prev, [idx]: (prev[idx] || 0) + 1 }));
+    },
+    [proxiedUrls],
+  );
 
   const currentBookmarkId = `${work.mangadexId}::${activeChapter.id}::${pageIndex}`;
   const isPageBookmarked = bookmarks.some((b) => b.id === currentBookmarkId);
 
-  const fitStyle: React.CSSProperties = useMemo(() => {
-    const scaleFactor = (readerSettings.zoom || 100) / 100;
-    if (readerSettings.fitMode === 'height') {
-      return {
-        height: `${Math.round(88 * scaleFactor)}dvh`,
-        width: 'auto',
-        maxWidth: 'none',
-      };
-    }
-    if (readerSettings.fitMode === 'original') {
-      return {
-        width: 'auto',
-        maxWidth: scaleFactor === 1 ? 'none' : `${Math.round(100 * scaleFactor)}%`,
-      };
-    }
-    return {
-      width: `${Math.min(100, Math.round(100 * scaleFactor))}%`,
-      maxWidth: `${Math.round(920 * scaleFactor)}px`,
-      height: 'auto',
-    };
-  }, [readerSettings.fitMode, readerSettings.zoom]);
+  const isSinglePage = effectiveMode !== 'webtoon';
+  const isPureFitHeight = isSinglePage && fitMode === 'fit-height' && zoom === 100;
+  const isScaledFitHeight = isSinglePage && fitMode === 'fit-height' && zoom < 100;
+  const isScrollableSinglePage = isSinglePage && (zoom > 100 || fitMode === 'fit-width');
 
-  const currentPageSrc = proxiedUrls[pageIndex] || pages[pageIndex] || '';
+  const currentPageSrc = getPageSrc(pageIndex);
+  const currentPageLoaded = Boolean(currentPageSrc && loadedSrcs[currentPageSrc]);
+  const currentPageFailed = Boolean(failedPages[pageIndex]);
 
-  return (
+  const canStepPrev = pageIndex > 0 || Boolean(prevChapter);
+  const canStepNext = pageIndex < pages.length - 1 || Boolean(nextChapter);
+
+  // Physical Left/Right arrow action mapping respecting RTL vs LTR
+  const leftArrowIsNext = effectiveMode === 'rtl';
+  const leftArrowDisabled = leftArrowIsNext ? !canStepNext : !canStepPrev;
+  const rightArrowDisabled = leftArrowIsNext ? !canStepPrev : !canStepNext;
+  const leftArrowLabel = leftArrowIsNext ? 'الصفحة التالية' : 'الصفحة السابقة';
+  const rightArrowLabel = leftArrowIsNext ? 'الصفحة السابقة' : 'الصفحة التالية';
+
+  const isOnFinalPageWithNextChapter =
+    isSinglePage && !loadingPages && !pagesError && pages.length > 0 && pageIndex === pages.length - 1 && Boolean(nextChapter);
+
+  const readerTree = (
     <div
       ref={rootRef}
-      className="fixed inset-0 z-[10120] bg-[#05070d] text-white flex flex-col select-none overflow-hidden"
       dir="rtl"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`قارئ المانغا — ${work.arabicTitle || work.title}`}
+      className="fixed inset-0 z-[10600] w-screen h-[100dvh] overflow-hidden bg-[#080a0f] text-white select-none"
     >
-      {/* Top Auto-Hide HUD */}
+      {/* ==================== IMAGE STAGE (BRIGHTNESS ONLY HERE) ==================== */}
+      <div
+        ref={viewportRef}
+        onClick={handleViewportTap}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        style={{ filter: `brightness(${brightness}%)` }}
+        className={
+          effectiveMode === 'webtoon'
+            ? 'w-full h-[100dvh] overflow-y-auto overflow-x-auto scroll-smooth'
+            : isScrollableSinglePage
+              ? 'w-full h-[100dvh] overflow-auto'
+              : 'w-full h-[100dvh] flex items-center justify-center p-0 overflow-hidden'
+        }
+      >
+        {loadingPages ? (
+          <div className="w-full h-[100dvh] flex flex-col items-center justify-center gap-3 text-slate-300">
+            <div className="w-10 h-10 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
+            <p className="text-sm font-bold">جاري تجهيز صفحات الفصل {activeChapter.chapter}...</p>
+          </div>
+        ) : pagesError ? (
+          <div className="w-full h-[100dvh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+            <p className="text-sm text-rose-200 font-bold max-w-md">{pagesError}</p>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setChapterReloadNonce((n) => n + 1);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer transition"
+              >
+                <RotateCw size={14} />
+                <span>إعادة المحاولة</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-white/12 hover:bg-white/20 text-xs font-bold cursor-pointer transition"
+              >
+                العودة لقائمة الفصول
+              </button>
+            </div>
+          </div>
+        ) : effectiveMode === 'webtoon' ? (
+          <div
+            className="mx-auto w-full flex flex-col items-center gap-0"
+            style={{
+              maxWidth: zoom > 100 ? 'none' : '48rem',
+            }}
+          >
+            {pages.map((rawUrl, idx) => {
+              const src = getPageSrc(idx);
+              const failed = Boolean(failedPages[idx]);
+              return (
+                <div
+                  key={`${activeChapter.id}-${idx}`}
+                  ref={(el) => {
+                    webtoonPanelRefs.current[idx] = el;
+                  }}
+                  data-page-idx={idx}
+                  className="w-full flex items-center justify-center"
+                >
+                  {failed ? (
+                    <div className="w-full min-h-[240px] flex flex-col items-center justify-center gap-3 bg-white/[0.03] border-y border-white/10 px-4 py-8 text-center">
+                      <p className="text-xs font-bold text-slate-300">
+                        تعذر تحميل الصفحة {idx + 1}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          retrySinglePage(idx, rawUrl);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 text-xs font-bold cursor-pointer"
+                      >
+                        <RotateCw size={13} />
+                        <span>إعادة المحاولة</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <img
+                      src={src}
+                      alt={`صفحة ${idx + 1} من ${pages.length}`}
+                      loading={idx < 3 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onLoad={() => handleImgLoad(src, idx)}
+                      onError={() => handleImgError(idx, rawUrl)}
+                      style={
+                        zoom !== 100
+                          ? { width: `${zoom}%`, maxWidth: 'none', height: 'auto' }
+                          : undefined
+                      }
+                      className="block w-full h-auto mx-auto select-none"
+                      draggable={false}
+                    />
+                  )}
+                </div>
+              );
+            })}
+
+            {nextChapter && (
+              <div className="py-10">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectChapter(nextChapter, 0);
+                  }}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-white/12 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white font-black text-sm cursor-pointer transition shadow-xl"
+                >
+                  <span>الفصل التالي ({nextChapter.chapter})</span>
+                  <ChevronLeft size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Single-Page Stage (RTL / LTR) */
+          <div
+            className={
+              isScrollableSinglePage
+                ? 'min-h-[100dvh] min-w-full w-max flex items-center justify-center p-0 mx-auto'
+                : 'w-full h-[100dvh] flex items-center justify-center p-0 overflow-hidden relative'
+            }
+          >
+            {currentPageFailed ? (
+              <div className="flex flex-col items-center justify-center gap-3 px-6 py-8 rounded-2xl bg-white/[0.04] border border-white/12 text-center">
+                <p className="text-sm font-bold text-slate-200">
+                  تعذر تحميل الصفحة {pageIndex + 1}
+                </p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    retrySinglePage(pageIndex, pages[pageIndex]);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black cursor-pointer transition"
+                >
+                  <RotateCw size={14} />
+                  <span>إعادة تحميل الصفحة</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                {!currentPageLoaded && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  >
+                    <div className="w-8 h-8 rounded-full border-2 border-white/25 border-t-white/90 animate-spin" />
+                  </div>
+                )}
+                {currentPageSrc && (
+                  <img
+                    key={`${activeChapter.id}-p-${pageIndex}-${retryCounts[pageIndex] || 0}`}
+                    src={currentPageSrc}
+                    alt={`صفحة ${pageIndex + 1} من ${pages.length}`}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onLoad={() => handleImgLoad(currentPageSrc, pageIndex)}
+                    onError={() => handleImgError(pageIndex, pages[pageIndex])}
+                    style={
+                      isPureFitHeight
+                        ? undefined
+                        : isScaledFitHeight
+                          ? {
+                              maxHeight: `${zoom}dvh`,
+                              maxWidth: `${zoom}vw`,
+                              width: 'auto',
+                              height: 'auto',
+                            }
+                          : zoom > 100
+                            ? {
+                                width: `${zoom}%`,
+                                maxWidth: 'none',
+                                height: 'auto',
+                              }
+                            : undefined
+                    }
+                    className={
+                      isPureFitHeight
+                        ? `max-h-[100dvh] max-w-[100vw] w-auto h-auto object-contain block mx-auto transition-opacity duration-200 ${
+                            currentPageLoaded ? 'opacity-100' : 'opacity-0'
+                          }`
+                        : isScaledFitHeight
+                          ? `object-contain block mx-auto transition-opacity duration-200 ${
+                              currentPageLoaded ? 'opacity-100' : 'opacity-0'
+                            }`
+                          : zoom > 100
+                            ? `block mx-auto transition-opacity duration-200 ${
+                                currentPageLoaded ? 'opacity-100' : 'opacity-0'
+                              }`
+                            : `w-full max-w-4xl h-auto block mx-auto transition-opacity duration-200 ${
+                                currentPageLoaded ? 'opacity-100' : 'opacity-0'
+                              }`
+                    }
+                    draggable={false}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ==================== FLOATING SIDE PREV / NEXT ARROWS (DESKTOP & TABLET) ==================== */}
+      {isSinglePage && !loadingPages && !pagesError && pages.length > 0 && (
+        <>
+          <button
+            type="button"
+            disabled={leftArrowDisabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (leftArrowIsNext) goNextPage();
+              else goPrevPage();
+            }}
+            aria-label={leftArrowLabel}
+            title={leftArrowLabel}
+            className={`hidden sm:flex items-center justify-center absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/15 hover:bg-black/75 text-white transition-all duration-200 cursor-pointer disabled:opacity-15 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              hudVisible ? 'opacity-100' : 'opacity-20 hover:opacity-100'
+            }`}
+          >
+            <ChevronLeft size={20} />
+          </button>
+
+          <button
+            type="button"
+            disabled={rightArrowDisabled}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (leftArrowIsNext) goPrevPage();
+              else goNextPage();
+            }}
+            aria-label={rightArrowLabel}
+            title={rightArrowLabel}
+            className={`hidden sm:flex items-center justify-center absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/50 backdrop-blur-md border border-white/15 hover:bg-black/75 text-white transition-all duration-200 cursor-pointer disabled:opacity-15 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              hudVisible ? 'opacity-100' : 'opacity-20 hover:opacity-100'
+            }`}
+          >
+            <ChevronRight size={20} />
+          </button>
+        </>
+      )}
+
+      {/* ==================== END-OF-CHAPTER FLOATING NEXT CHAPTER PILL ==================== */}
+      {isOnFinalPageWithNextChapter && nextChapter && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            selectChapter(nextChapter, 0);
+          }}
+          className={`absolute left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-black/70 hover:bg-black/85 backdrop-blur-md border border-white/20 text-white text-xs sm:text-sm font-black shadow-2xl cursor-pointer transition-all duration-200 whitespace-nowrap ${
+            hudVisible ? 'bottom-20' : 'bottom-12'
+          }`}
+        >
+          <span>الفصل التالي ({nextChapter.chapter})</span>
+          <ChevronLeft size={15} />
+        </button>
+      )}
+
+      {/* ==================== MINIMAL PAGE COUNTER WHEN HUD IS HIDDEN ==================== */}
+      {!hudVisible && readerSettings.showPageNumbers && pages.length > 0 && (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/55 backdrop-blur-sm text-[11px] font-bold tabular-nums text-white/80">
+          {pageIndex + 1} / {pages.length}
+        </div>
+      )}
+
+      {/* ==================== TOP AUTO-HIDING GLASS HUD ==================== */}
       <header
-        className={`nl-manga-reader-hud-bar fixed top-0 inset-x-0 z-30 border-b px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 ${
-          hudVisible ? '' : 'nl-manga-reader-hud-bar--hidden-top'
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute top-0 inset-x-0 z-30 bg-gradient-to-b from-black/88 via-black/68 to-black/35 backdrop-blur-md border-b border-white/10 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 transition-all duration-200 ease-out ${
+          hudVisible
+            ? 'opacity-100 translate-y-0'
+            : 'opacity-0 -translate-y-full pointer-events-none'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        {/* Close + Manga Title & Chapter */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onClose}
             aria-label="إغلاق القارئ"
-            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition cursor-pointer shrink-0"
+            title="إغلاق (Esc)"
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/12 flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
           <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-black truncate">
+            <h2 className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">
               {work.arabicTitle || work.title}
             </h2>
-            <p className="text-[11px] text-slate-300 truncate">
-              الفصل {activeChapter.chapter} · {activeChapter.scanlationGroup}
+            <p className="text-[11px] text-slate-300/90 truncate leading-tight mt-0.5">
+              الفصل {activeChapter.chapter}
+              {activeChapter.scanlationGroup ? ` · ${activeChapter.scanlationGroup}` : ''}
             </p>
           </div>
         </div>
 
-        {/* Center Chapter Selector + Prev/Next */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={!prevChapter}
-            onClick={() => prevChapter && selectChapter(prevChapter)}
-            title="الفصل السابق"
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-          >
-            <ChevronRight size={17} />
-          </button>
-
+        {/* Quick Chapter Dropdown */}
+        <div className="shrink-0">
           <select
             aria-label="اختر الفصل"
             value={activeChapter.id}
             onChange={(e) => {
               const found = siblingChapters.find((c) => c.id === e.target.value);
-              if (found) selectChapter(found);
+              if (found) selectChapter(found, 0);
             }}
-            className="h-9 max-w-[140px] sm:max-w-[200px] px-2.5 rounded-xl bg-slate-900/90 border border-white/20 text-xs font-bold text-white focus:outline-none cursor-pointer"
+            className="h-9 max-w-[130px] sm:max-w-[190px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-pointer"
           >
             {siblingChapters.map((c) => (
-              <option key={c.id} value={c.id}>
+              <option key={c.id} value={c.id} className="bg-[#0e131d] text-white">
                 فصل {c.chapter} ({c.language.toUpperCase()})
               </option>
             ))}
           </select>
-
-          <button
-            type="button"
-            disabled={!nextChapter}
-            onClick={() => nextChapter && selectChapter(nextChapter)}
-            title="الفصل التالي"
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center cursor-pointer"
-          >
-            <ChevronLeft size={17} />
-          </button>
         </div>
 
-        {/* Right Bookmark & Settings */}
+        {/* Bookmark + Fullscreen + Settings */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -492,11 +886,12 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
                 user,
               )
             }
-            aria-label="تثبيت إشارة مرجعية للصفحة"
+            aria-label="حفظ إشارة مرجعية للصفحة"
+            title={isPageBookmarked ? 'إزالة الإشارة المرجعية' : 'حفظ إشارة مرجعية'}
             className={`w-10 h-10 rounded-full flex items-center justify-center border transition cursor-pointer ${
               isPageBookmarked
                 ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
-                : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+                : 'bg-white/10 hover:bg-white/20 border-white/12 text-white'
             }`}
           >
             <Bookmark size={16} className={isPageBookmarked ? 'fill-amber-300' : ''} />
@@ -504,151 +899,71 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
 
           <button
             type="button"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? 'الخروج من ملء الشاشة' : 'ملء الشاشة'}
+            title={isFullscreen ? 'الخروج من ملء الشاشة (F)' : 'ملء الشاشة (F)'}
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/12 flex items-center justify-center transition cursor-pointer"
+          >
+            {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSettingsOpen((v) => !v)}
             aria-label="إعدادات القراءة"
+            aria-expanded={settingsOpen}
+            title="إعدادات القراءة"
             className={`w-10 h-10 rounded-full flex items-center justify-center border transition cursor-pointer ${
               settingsOpen
                 ? 'bg-sky-500/30 border-sky-400 text-sky-100'
-                : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
+                : 'bg-white/10 hover:bg-white/20 border-white/12 text-white'
             }`}
           >
-            <Settings2 size={17} />
+            <SlidersHorizontal size={16} />
           </button>
         </div>
       </header>
 
-      {/* Main Page Canvas */}
-      <div
-        ref={viewportRef}
-        onClick={handleViewportTap}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className="nl-manga-reader-viewport"
-        style={{
-          filter: `brightness(${readerSettings.brightness}%)`,
-        }}
-      >
-        {loadingPages ? (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-slate-300">
-            <div className="w-10 h-10 rounded-full border-2 border-sky-400 border-t-transparent animate-spin" />
-            <p className="text-sm font-bold">جاري تجهيز صفحات الفصل {activeChapter.chapter}...</p>
-          </div>
-        ) : pagesError ? (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-4 px-6 text-center">
-            <p className="text-sm text-rose-200 font-bold">{pagesError}</p>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose();
-              }}
-              className="px-5 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 text-sm font-bold cursor-pointer"
-            >
-              العودة لقائمة الفصول
-            </button>
-          </div>
-        ) : effectiveMode === 'webtoon' ? (
-          <div className="w-full flex flex-col items-center pt-14 pb-24">
-            {pages.map((rawUrl, idx) => {
-              const src = proxiedUrls[idx] || rawUrl;
-              return (
-                <img
-                  key={`${activeChapter.id}-${idx}`}
-                  ref={(el) => {
-                    webtoonImgRefs.current[idx] = el;
-                  }}
-                  src={src}
-                  alt={`صفحة ${idx + 1}`}
-                  loading={idx < 3 ? 'eager' : 'lazy'}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={() => handleImgError(idx, rawUrl)}
-                  style={fitStyle}
-                  className="block select-none"
-                  draggable={false}
-                />
-              );
-            })}
-
-            {nextChapter && (
-              <div className="py-8">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    selectChapter(nextChapter);
-                  }}
-                  className="px-6 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg"
-                >
-                  انتقل إلى الفصل التالي ({nextChapter.chapter})
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="w-full min-h-full flex items-center justify-center p-2 sm:p-6 pt-16 pb-24">
-            {currentPageSrc && (
-              <img
-                key={`${activeChapter.id}-page-${pageIndex}`}
-                src={currentPageSrc}
-                alt={`صفحة ${pageIndex + 1} من ${pages.length}`}
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={() => handleImgError(pageIndex, pages[pageIndex])}
-                style={fitStyle}
-                className="block mx-auto select-none shadow-2xl"
-                draggable={false}
-              />
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Floating Page Counter when HUD hidden */}
-      {!hudVisible && readerSettings.showPageNumbers && pages.length > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-slate-950/75 border border-white/15 text-xs font-bold text-slate-200 pointer-events-none">
-          {pageIndex + 1} / {pages.length}
-        </div>
-      )}
-
-      {/* Reader Settings Drawer Popover */}
+      {/* ==================== SETTINGS GLASS POPOVER ==================== */}
       {settingsOpen && (
         <div
-          className="fixed top-16 left-3 sm:left-6 z-40 w-[min(92vw,340px)] rounded-3xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-4 shadow-2xl space-y-4"
           onClick={(e) => e.stopPropagation()}
+          className="absolute top-16 left-3 sm:left-5 z-40 w-[min(92vw,340px)] rounded-2xl bg-[#0c1018]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-2xl space-y-4"
         >
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-black">
-              <SlidersHorizontal size={16} className="text-sky-300" />
+            <div className="flex items-center gap-2 text-sm font-extrabold text-white">
+              <SlidersHorizontal size={15} className="text-sky-300" />
               <span>إعدادات القارئ</span>
             </div>
             <button
               type="button"
               onClick={() => setSettingsOpen(false)}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              aria-label="إغلاق الإعدادات"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
             >
               <X size={14} />
             </button>
           </div>
 
+          {/* Reading Direction */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-300 block">وضع القراءة</label>
+            <span className="text-xs font-bold text-slate-300 block">اتجاه القراءة</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(
                 [
-                  { id: 'webtoon', label: 'عمودي' },
-                  { id: 'rtl', label: 'صفحة RTL' },
-                  { id: 'ltr', label: 'صفحة LTR' },
+                  { id: 'rtl', label: 'RTL يمين-يسار' },
+                  { id: 'ltr', label: 'LTR يسار-يمين' },
+                  { id: 'webtoon', label: 'Webtoon عمودي' },
                 ] as const
               ).map((m) => (
                 <button
                   key={m.id}
                   type="button"
                   onClick={() => updateSettings({ mode: m.id })}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                    readerSettings.mode === m.id
+                  className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition whitespace-nowrap ${
+                    effectiveMode === m.id
                       ? 'bg-sky-500 text-slate-950 border-sky-400'
-                      : 'bg-white/8 text-slate-200 border-white/12'
+                      : 'bg-white/[0.06] hover:bg-white/12 text-slate-200 border-white/10'
                   }`}
                 >
                   {m.label}
@@ -657,76 +972,95 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
             </div>
           </div>
 
+          {/* Fit Mode */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-300 block">ملائمة الصفحة</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'width', label: 'ملائمة العرض' },
-                  { id: 'height', label: 'ملائمة الطول' },
-                  { id: 'original', label: 'الحجم الأصلي' },
-                ] as const
-              ).map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => updateSettings({ fitMode: f.id })}
-                  className={`py-2 px-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
-                    readerSettings.fitMode === f.id
-                      ? 'bg-white/22 text-white border-white/45'
-                      : 'bg-white/8 text-slate-300 border-white/12'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+            <span className="text-xs font-bold text-slate-300 block">ملائمة الصفحة</span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyFitMode('fit-height', true)}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer transition whitespace-nowrap ${
+                  fitMode === 'fit-height'
+                    ? 'bg-white/20 text-white border-white/40'
+                    : 'bg-white/[0.06] hover:bg-white/12 text-slate-300 border-white/10'
+                }`}
+              >
+                ملء الارتفاع
+              </button>
+              <button
+                type="button"
+                onClick={() => applyFitMode('fit-width')}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border cursor-pointer transition whitespace-nowrap ${
+                  fitMode === 'fit-width'
+                    ? 'bg-white/20 text-white border-white/40'
+                    : 'bg-white/[0.06] hover:bg-white/12 text-slate-300 border-white/10'
+                }`}
+              >
+                ملء العرض
+              </button>
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs font-bold text-slate-300">
+          {/* Zoom Slider */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-300">
               <span>التكبير</span>
-              <span>{readerSettings.zoom}%</span>
+              <div className="flex items-center gap-2">
+                {zoom !== 100 && (
+                  <button
+                    type="button"
+                    onClick={() => updateSettings({ zoom: 100 })}
+                    className="text-[11px] font-bold text-sky-300 hover:text-sky-200 cursor-pointer"
+                  >
+                    إعادة 100%
+                  </button>
+                )}
+                <span className="tabular-nums text-white">{zoom}%</span>
+              </div>
             </div>
             <input
               type="range"
               min={75}
               max={200}
               step={5}
-              value={readerSettings.zoom}
+              value={zoom}
               onChange={(e) => updateSettings({ zoom: Number(e.target.value) })}
+              aria-label="نسبة التكبير"
               className="w-full accent-sky-400 cursor-pointer"
             />
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs font-bold text-slate-300">
+          {/* Brightness Slider */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-300">
               <span>السطوع</span>
-              <span>{readerSettings.brightness}%</span>
+              <span className="tabular-nums text-white">{brightness}%</span>
             </div>
             <input
               type="range"
               min={40}
               max={100}
               step={5}
-              value={readerSettings.brightness}
+              value={brightness}
               onChange={(e) => updateSettings({ brightness: Number(e.target.value) })}
+              aria-label="مستوى السطوع"
               className="w-full accent-amber-400 cursor-pointer"
             />
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+          {/* Data-Saver Toggle */}
+          <div className="flex items-center justify-between pt-1 border-t border-white/10">
+            <span className="text-xs font-bold text-slate-200 inline-flex items-center gap-1.5">
               <Wifi size={14} className="text-emerald-300" />
-              توفير البيانات (Data-Saver)
+              <span>توفير البيانات (Data-Saver)</span>
             </span>
             <button
               type="button"
               onClick={() => updateSettings({ dataSaver: !readerSettings.dataSaver })}
-              className={`px-3 py-1.5 rounded-full text-xs font-black border cursor-pointer ${
+              className={`px-3 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer transition ${
                 readerSettings.dataSaver
                   ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                  : 'bg-white/10 border-white/15 text-slate-300'
+                  : 'bg-white/10 border-white/15 text-slate-300 hover:bg-white/15'
               }`}
             >
               {readerSettings.dataSaver ? 'مفعّل' : 'متوقف'}
@@ -735,33 +1069,44 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
         </div>
       )}
 
-      {/* Bottom Auto-Hide HUD */}
+      {/* ==================== BOTTOM AUTO-HIDING GLASS HUD ==================== */}
       <footer
-        className={`nl-manga-reader-hud-bar fixed bottom-0 inset-x-0 z-30 border-t px-3 sm:px-6 py-2.5 flex items-center gap-3 ${
-          hudVisible ? '' : 'nl-manga-reader-hud-bar--hidden-bottom'
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-black/90 via-black/72 to-black/35 backdrop-blur-md border-t border-white/10 px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 transition-all duration-200 ease-out ${
+          hudVisible
+            ? 'opacity-100 translate-y-0'
+            : 'opacity-0 translate-y-full pointer-events-none'
         }`}
       >
-        {effectiveMode !== 'webtoon' && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={goPrevPage}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer"
-            >
-              السابق
-            </button>
-            <button
-              type="button"
-              onClick={goNextPage}
-              className="px-2.5 py-1.5 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/40 text-xs font-bold cursor-pointer"
-            >
-              التالي
-            </button>
-          </div>
-        )}
+        {/* Compact Prev / Next Chapter Buttons */}
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            disabled={!prevChapter}
+            onClick={() => prevChapter && selectChapter(prevChapter, 0)}
+            aria-label="الفصل السابق"
+            title="الفصل السابق"
+            className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+          >
+            <ChevronRight size={15} />
+            <span className="hidden md:inline">السابق</span>
+          </button>
+          <button
+            type="button"
+            disabled={!nextChapter}
+            onClick={() => nextChapter && selectChapter(nextChapter, 0)}
+            aria-label="الفصل التالي"
+            title="الفصل التالي"
+            className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+          >
+            <span className="hidden md:inline">التالي</span>
+            <ChevronLeft size={15} />
+          </button>
+        </div>
 
-        <div className="flex-1 flex items-center gap-3 min-w-0">
-          <span className="text-xs font-black tabular-nums shrink-0 text-sky-200">
+        {/* Interactive Page Scrubber + Tabular Page Counter */}
+        <div className="flex-1 flex items-center gap-2.5 min-w-[140px]">
+          <span className="text-xs font-extrabold tabular-nums shrink-0 text-sky-200 min-w-[46px] text-center">
             {pages.length > 0 ? `${pageIndex + 1} / ${pages.length}` : '0 / 0'}
           </span>
           <input
@@ -774,12 +1119,13 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
               const target = Number(e.target.value);
               setPageIndex(target);
               if (effectiveMode === 'webtoon') {
-                webtoonImgRefs.current[target]?.scrollIntoView({
+                webtoonPanelRefs.current[target]?.scrollIntoView({
                   behavior: 'auto',
                   block: 'start',
                 });
               } else if (viewportRef.current) {
                 viewportRef.current.scrollTop = 0;
+                viewportRef.current.scrollLeft = 0;
               }
             }}
             aria-label="شريط التنقل بين الصفحات"
@@ -787,28 +1133,63 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => updateSettings({ dataSaver: !readerSettings.dataSaver })}
-          className={`hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer shrink-0 ${
-            readerSettings.dataSaver
-              ? 'bg-emerald-500/25 border-emerald-400/60 text-emerald-200'
-              : 'bg-white/10 border-white/15 text-slate-200'
-          }`}
+        {/* Quick 1-Click Mode Switcher */}
+        <div
+          className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.07] border border-white/10 shrink-0"
+          role="group"
+          aria-label="أوضاع العرض السريعة"
         >
-          <Wifi size={13} />
-          <span>توفير البيانات</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => void toggleFullscreen()}
-          aria-label="ملء الشاشة"
-          className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
-        >
-          {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              updateSettings({
+                mode: lastSinglePageDirRef.current,
+                fitMode: 'height',
+                zoom: 100,
+              });
+              setFitMode('fit-height');
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              isSinglePage && fitMode === 'fit-height'
+                ? 'bg-sky-500 text-slate-950 shadow-sm'
+                : 'text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            صفحة كاملة
+          </button>
+          <button
+            type="button"
+            onClick={() => updateSettings({ mode: 'webtoon' })}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              effectiveMode === 'webtoon'
+                ? 'bg-sky-500 text-slate-950 shadow-sm'
+                : 'text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            عمودي
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              updateSettings({
+                mode: lastSinglePageDirRef.current,
+                fitMode: 'width',
+              });
+              setFitMode('fit-width');
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              isSinglePage && fitMode === 'fit-width'
+                ? 'bg-sky-500 text-slate-950 shadow-sm'
+                : 'text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            ملء العرض
+          </button>
+        </div>
       </footer>
     </div>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(readerTree, document.body);
 };

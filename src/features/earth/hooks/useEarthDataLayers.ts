@@ -40,6 +40,8 @@ import type {
   EarthWebcamPoint,
 } from '../types/earth.types';
 
+const STABLE_LIVE_NEWS = [...GLOBAL_LIVE_NEWS_CHANNELS];
+
 export function useEarthDataLayers(): EarthLayerDataBundle {
   const activeLayers = useEarthStore((s) => s.activeLayers);
   const flightsMode = useEarthStore((s) => s.flightsMode);
@@ -293,6 +295,9 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     if (activeLayers.chokepoints) {
       setLayerCount('chokepoints', chokepoints.length);
     }
+    if (activeLayers.cables && cablesGeoJson && cablesGeoJson.features.length > 0) {
+      setLayerCount('cables', cablesGeoJson.features.length);
+    }
     if (!activeLayers.cables && !activeLayers.chokepoints) return;
     if (loadedCablesRef.current) return;
 
@@ -303,7 +308,9 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     fetchCablesAndChokepoints(controller.signal)
       .then(({ cables, chokepoints: nextChokepoints }) => {
         if (!cancelled) {
-          loadedCablesRef.current = true;
+          if (cables.features.length > 0) {
+            loadedCablesRef.current = true;
+          }
           setCablesGeoJson(cables);
           setChokepoints(nextChokepoints);
           setLayerCount('cables', cables.features.length);
@@ -319,7 +326,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
       cancelled = true;
       controller.abort();
     };
-  }, [activeLayers.cables, activeLayers.chokepoints, chokepoints.length, setLayerCount, setLayerLoading]);
+  }, [activeLayers.cables, activeLayers.chokepoints, cablesGeoJson, chokepoints.length, setLayerCount, setLayerLoading]);
 
   // 8. Weather Radar (RainViewer) & Space Weather (NOAA SWPC Kp)
   useEffect(() => {
@@ -469,7 +476,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
       chokepoints,
       launches,
       webcams,
-      liveNews: [...GLOBAL_LIVE_NEWS_CHANNELS],
+      liveNews: STABLE_LIVE_NEWS,
       radioStations,
       weatherRadar,
       spaceWeather,

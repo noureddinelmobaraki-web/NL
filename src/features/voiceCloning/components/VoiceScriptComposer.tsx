@@ -158,6 +158,30 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
           </div>
         </div>
 
+        {/* Compact Optional Topic Input for Model-Aware Sample Script & Dialogue Generation */}
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            htmlFor="voice-sample-topic-input"
+            className="text-[11px] font-bold text-rose-200/90 shrink-0"
+          >
+            موضوع النص التجريبي (اختياري):
+          </label>
+          <input
+            id="voice-sample-topic-input"
+            type="text"
+            value={assist.sampleTopic}
+            onChange={(e) => assist.setSampleTopic(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !assist.isBusy) {
+                e.preventDefault();
+                void assist.runGenerateSample();
+              }
+            }}
+            placeholder="قصة غموض قصيرة، إعلان حماسي، حوار درامي..."
+            className="flex-1 min-w-[200px] h-8 rounded-lg border border-rose-400/30 bg-black/55 px-2.5 text-[11px] text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
+          />
+        </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"

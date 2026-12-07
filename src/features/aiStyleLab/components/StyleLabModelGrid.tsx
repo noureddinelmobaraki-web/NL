@@ -4,11 +4,15 @@ import {
   ArrowUp,
   Box,
   Check,
+  CheckSquare,
   Image as ImageIcon,
+  KeyRound,
+  Layers,
   Pencil,
   Route,
   Search,
   Sparkles,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
@@ -29,6 +33,17 @@ export interface StyleLabModelGridProps {
   onMoveModel?: (modelId: StyleLabModelId, direction: 'up' | 'down') => void;
   onRenameModel?: (modelId: StyleLabModelId, customName: string, customDescAr: string) => void;
   onHideModel?: (modelId: StyleLabModelId) => void;
+  multiSelectMode?: boolean;
+  onToggleMultiSelectMode?: (enabled: boolean) => void;
+  selectedModelIds?: readonly StyleLabModelId[];
+  onToggleModelSelection?: (id: StyleLabModelId) => void;
+  onSelectAllVisible?: () => void;
+  onClearSelection?: () => void;
+  fanOutAllRoutes?: boolean;
+  onToggleFanOutAllRoutes?: (enabled: boolean) => void;
+  plannedBatchJobCount?: number;
+  adminTempHfKey?: string;
+  onChangeAdminTempHfKey?: (value: string) => void;
 }
 
 export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
@@ -40,6 +55,17 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
   onMoveModel,
   onRenameModel,
   onHideModel,
+  multiSelectMode = false,
+  onToggleMultiSelectMode,
+  selectedModelIds = [],
+  onToggleModelSelection,
+  onSelectAllVisible,
+  onClearSelection,
+  fanOutAllRoutes = false,
+  onToggleFanOutAllRoutes,
+  plannedBatchJobCount = 0,
+  adminTempHfKey = '',
+  onChangeAdminTempHfKey,
 }) => {
   const [editingId, setEditingId] = useState<StyleLabModelId | null>(null);
   const [draftName, setDraftName] = useState<string>('');
@@ -49,6 +75,10 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
     id: string;
     title: string;
   } | null>(null);
+
+  const isAdminBatchAllowed = Boolean(adminManager?.isAdmin && onToggleMultiSelectMode);
+  const isAdminBatchActive = Boolean(isAdminBatchAllowed && multiSelectMode);
+  const selectedSet = useMemo(() => new Set(selectedModelIds), [selectedModelIds]);
 
   const showSearch = models.length > 5;
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -79,6 +109,80 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
         </div>
         <span className="text-[10px] text-white/55">دقة وهوية فوتوغرافية</span>
       </div>
+
+      {isAdminBatchAllowed && (
+        <div
+          data-testid="admin-batch-launcher-toolbar"
+          className="rounded-xl border border-pink-400/25 bg-pink-500/[0.07] p-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-pink-100 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={multiSelectMode}
+                onChange={(e) => onToggleMultiSelectMode?.(e.target.checked)}
+                className="accent-pink-400 rounded cursor-pointer"
+              />
+              <Layers className="w-3.5 h-3.5 text-pink-300" />
+              <span>تحديد متعدد للموديلات (للأدمن)</span>
+            </label>
+            {multiSelectMode && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-pink-500/25 border border-pink-400/35 text-pink-100 tabular-nums">
+                {selectedModelIds.length} موديل · {plannedBatchJobCount} مهمة
+              </span>
+            )}
+          </div>
+
+          {multiSelectMode && (
+            <div className="space-y-2 pt-1 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={onSelectAllVisible}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold text-white cursor-pointer transition"
+                >
+                  تحديد الكل ({models.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearSelection}
+                  className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-[10px] font-bold text-white/75 cursor-pointer transition"
+                >
+                  مسح التحديد
+                </button>
+              </div>
+
+              <label className="flex items-center gap-1.5 text-[10px] font-bold text-amber-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={fanOutAllRoutes}
+                  onChange={(e) => onToggleFanOutAllRoutes?.(e.target.checked)}
+                  className="accent-amber-400 rounded cursor-pointer"
+                />
+                <Route className="w-3 h-3 text-amber-300 shrink-0" />
+                <span>اختبار كل المسارات لكل موديل (Route Fan-Out)</span>
+              </label>
+            </div>
+          )}
+
+          {onChangeAdminTempHfKey && (
+            <div className="pt-1 border-t border-white/10 space-y-1">
+              <label className="flex items-center gap-1 text-[10px] font-bold text-white/70">
+                <KeyRound className="w-3 h-3 text-amber-300" />
+                <span>مفتاح HF / Pollinations احتياطي مؤقت للجلسة (اختياري)</span>
+              </label>
+              <input
+                type="password"
+                autoComplete="off"
+                value={adminTempHfKey}
+                onChange={(e) => onChangeAdminTempHfKey(e.target.value)}
+                placeholder="hf_... (يُستخدم في هذه الجلسة فقط ولا يُحفظ)"
+                className="w-full h-7 rounded-lg border border-white/15 bg-black/50 px-2.5 text-[11px] font-mono text-white placeholder:text-white/35 focus:border-pink-400/70 focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {showSearch && (
         <div className="relative">
@@ -125,31 +229,57 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
           filteredModels.map((m) => {
             const fullIdx = models.findIndex((item) => item.id === m.id);
             const active = m.id === selectedModelId;
+            const isChecked = isAdminBatchActive && selectedSet.has(m.id);
             const isEditingThis = isAdminEditMode && editingId === m.id;
             const is3dOutput = m.outputs === 'model/gltf-binary';
+
+            const handleCardClick = () => {
+              if (isEditingThis) return;
+              if (isAdminBatchActive && onToggleModelSelection) {
+                onToggleModelSelection(m.id);
+                if (!selectedSet.has(m.id)) {
+                  onSelectModel(m.id);
+                }
+                return;
+              }
+              onSelectModel(m.id);
+            };
 
             return (
               <div
                 key={m.id}
-                onClick={() => {
-                  if (!isEditingThis) onSelectModel(m.id);
-                }}
+                onClick={handleCardClick}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if ((e.key === 'Enter' || e.key === ' ') && !isEditingThis) {
                     e.preventDefault();
-                    onSelectModel(m.id);
+                    handleCardClick();
                   }
                 }}
                 className={`relative overflow-hidden w-full text-right p-3 pr-3.5 rounded-2xl border transition-all cursor-pointer ${
-                  active
-                    ? 'border-pink-400/75 bg-gradient-to-l from-pink-500/20 via-white/[0.06] to-amber-500/10 text-white shadow-[0_8px_28px_rgba(244,114,182,0.18)] before:absolute before:right-0 before:inset-y-2 before:w-1 before:rounded-full before:bg-gradient-to-b before:from-pink-400 before:to-amber-400'
-                    : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06] text-white/85'
+                  isChecked
+                    ? 'border-amber-400/75 bg-gradient-to-l from-amber-500/20 via-pink-500/10 to-white/[0.04] text-white shadow-[0_8px_24px_rgba(251,191,36,0.14)]'
+                    : active
+                      ? 'border-pink-400/75 bg-gradient-to-l from-pink-500/20 via-white/[0.06] to-amber-500/10 text-white shadow-[0_8px_28px_rgba(244,114,182,0.18)] before:absolute before:right-0 before:inset-y-2 before:w-1 before:rounded-full before:bg-gradient-to-b before:from-pink-400 before:to-amber-400'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06] text-white/85'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
+                    {isAdminBatchActive && (
+                      <span
+                        className={`shrink-0 ${
+                          isChecked ? 'text-amber-300' : 'text-white/40'
+                        }`}
+                      >
+                        {isChecked ? (
+                          <CheckSquare className="w-4 h-4" />
+                        ) : (
+                          <Square className="w-4 h-4" />
+                        )}
+                      </span>
+                    )}
                     <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-white/10 font-mono text-[10px] tabular-nums font-extrabold text-pink-200 shrink-0">
                       #{m.displayRank}
                     </span>

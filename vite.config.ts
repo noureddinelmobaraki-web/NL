@@ -112,6 +112,8 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           manualChunks(id) {
+            if (id.includes('node_modules/maplibre-gl'))    return 'vendor-maplibre';
+            if (id.includes('node_modules/satellite.js'))   return 'vendor-satellite';
             if (id.includes('@supabase/supabase-js'))       return 'supabase';
             if (id.includes('node_modules/react-dom'))      return 'react-dom';
             if (/node_modules\/(react|scheduler)\//.test(id)) return 'react-core';

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -16,13 +16,17 @@ import { AiMusicLyricsAndStyleComposer } from './components/AiMusicLyricsAndStyl
 import { AiMusicModelSelector } from './components/AiMusicModelSelector';
 import { AiMusicPlayerStage } from './components/AiMusicPlayerStage';
 import { AiMusicSettingsPanel } from './components/AiMusicSettingsPanel';
+import { getAiMusicModelById } from './constants/aiMusicModels';
 import {
   DEFAULT_SONG_LYRICS_AR,
   MUSIC_STYLE_PRESETS,
 } from './constants/musicStructureTags';
 import { useAiMusicMediaInputs } from './hooks/useAiMusicMediaInputs';
 import { useAiMusicModels } from './hooks/useAiMusicModels';
-import { useAiMusicQueue } from './hooks/useAiMusicQueue';
+import {
+  useAiMusicQueue,
+  type BatchAiMusicJobRequest,
+} from './hooks/useAiMusicQueue';
 import type { AiMusicModelId, AiMusicSettings } from './types/aiMusic.types';
 
 export interface AiMusicPageProps {
@@ -59,6 +63,31 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
 
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+
+  // Admin-only Multi-Select + Route Fan-Out + Session-only Backup HF Token
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  const [selectedModelIds, setSelectedModelIds] = useState<AiMusicModelId[]>(['ace_step_1_5']);
+  const [fanOutAllRoutes, setFanOutAllRoutes] = useState<boolean>(false);
+  const [adminTempHfKey, setAdminTempHfKey] = useState<string>('');
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setMultiSelectMode(false);
+      setFanOutAllRoutes(false);
+      setAdminTempHfKey('');
+    }
+  }, [isAdminUser]);
+
+  const plannedBatchJobCount = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode) return 0;
+    return selectedModelIds.reduce((sum, mId) => {
+      if (fanOutAllRoutes) {
+        const routes = modelsState.adminManager.adminRoutesByModel[mId] || [];
+        return sum + Math.max(1, routes.length);
+      }
+      return sum + 1;
+    }, 0);
+  }, [isAdminUser, multiSelectMode, selectedModelIds, fanOutAllRoutes, modelsState.adminManager.adminRoutesByModel]);
 
   const micRecorder = useVoiceRecorder((blob, durSec) => {
     mediaInputs.updateReferenceAudio(
@@ -138,6 +167,73 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
   };
 
   const handleGenerateMusic = () => {
+    const sessionTempHfKey =
+      isAdminUser && adminTempHfKey.trim() ? adminTempHfKey.trim() : undefined;
+
+    if (isAdminUser && multiSelectMode) {
+      if (selectedModelIds.length === 0) {
+        queueState.setErrorBanner('يرجى تحديد موديل واحد على الأقل للتوليد المتوازي.');
+        return;
+      }
+
+      const batchRequests: BatchAiMusicJobRequest[] = [];
+      for (const mId of selectedModelIds) {
+        const spec = getAiMusicModelById(mId);
+        const modelRoutes = modelsState.adminManager.adminRoutesByModel[mId] || [];
+        const baseParams = {
+          modelId: spec.id,
+          stylePrompt: settings.stylePrompt.trim(),
+          lyrics: settings.lyrics.trim(),
+          durationSec: settings.durationSec,
+          bpm: settings.bpm,
+          musicalKey: settings.musicalKey,
+          timeSignature: settings.timeSignature,
+          taskType: settings.taskType,
+          pitchShift: settings.pitchShift,
+          autoF0: settings.autoF0,
+          guidanceScale: settings.guidanceScale,
+          steps: settings.steps,
+          sourceAudioFile: mediaInputs.sourceAudio.file,
+          referenceAudioFile: mediaInputs.referenceAudio.file,
+          melodyAudioFile: mediaInputs.melodyAudio.file,
+          adminTempHfKey: sessionTempHfKey,
+        };
+
+        if (fanOutAllRoutes && modelRoutes.length > 0) {
+          modelRoutes.forEach((r, idx) => {
+            batchRequests.push({
+              params: {
+                ...baseParams,
+                forceRouteKey: r.key,
+              },
+              initialRouteKey: r.key,
+              initialRouteLabel: `المسار ${idx + 1} · ${r.spaceId}`,
+              initialSpaceId: r.spaceId,
+            });
+          });
+        } else {
+          const pinnedForModel = modelsState.adminManager.getPinnedRouteKey(mId);
+          const matchedPinned = pinnedForModel
+            ? modelRoutes.find((r) => r.key === pinnedForModel)
+            : modelRoutes[0];
+          batchRequests.push({
+            params: {
+              ...baseParams,
+              pinnedRouteKey: pinnedForModel,
+            },
+            initialRouteKey: matchedPinned?.key ?? null,
+            initialRouteLabel: matchedPinned
+              ? `المسار · ${matchedPinned.spaceId}`
+              : null,
+            initialSpaceId: matchedPinned?.spaceId ?? null,
+          });
+        }
+      }
+
+      void queueState.enqueueMultiMusicJobs(batchRequests, 3);
+      return;
+    }
+
     const model = modelsState.selectedModel;
 
     if (
@@ -209,6 +305,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
       pinnedRouteKey,
       adminTestRouteKey: activeTest?.routeKey,
       adminTestSpaceId: activeTest?.customSpaceId,
+      adminTempHfKey: sessionTempHfKey,
     });
   };
 
@@ -277,6 +374,15 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               onSelectModel={handleSelectModel}
               isAdminEditMode={modelsState.adminManager.isEditMode}
               adminManager={modelsState.adminManager}
+              multiSelectMode={multiSelectMode}
+              onToggleMultiSelectMode={() => setMultiSelectMode((prev) => !prev)}
+              selectedModelIds={selectedModelIds}
+              onChangeSelectedModelIds={setSelectedModelIds}
+              fanOutAllRoutes={fanOutAllRoutes}
+              onToggleFanOutAllRoutes={() => setFanOutAllRoutes((prev) => !prev)}
+              adminTempHfKey={adminTempHfKey}
+              onChangeAdminTempHfKey={setAdminTempHfKey}
+              plannedBatchJobCount={plannedBatchJobCount}
               onMoveModel={(id, dir) =>
                 modelsState.adminManager.moveModel(
                   modelsState.activeSubWindow,
@@ -315,6 +421,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               settings={settings}
               onUpdateSettings={updateSettings}
               onGenerateMusic={handleGenerateMusic}
+              batchJobCount={plannedBatchJobCount}
             />
 
             <AiMusicSettingsPanel

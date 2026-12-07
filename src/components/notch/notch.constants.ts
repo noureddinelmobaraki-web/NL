@@ -37,6 +37,7 @@ import { buildNlUrl } from "../../utils/nlRouter";
 
 export type PageKey =
   | "home"
+  | "earth"
   | "games"
   | "cinema"
   | "anime"
@@ -78,6 +79,7 @@ export type PageKey =
 // لكل صفحة أيقونة + لون مميّز → يتغير شكل الأورب المنكمش في كل صفحة.
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
   home: { icon: Home, accent: "#7fd0ff" },
+  earth: { icon: Globe, accent: "#38bdf8" },
   games: { icon: Gamepad2, accent: "#8affc1" },
   cinema: { icon: Film, accent: "#ff9fc0" },
   anime: { icon: Sparkles, accent: "#f87171" },
@@ -121,6 +123,9 @@ export interface BuildNotchDestinationsArgs {
   pageKey: PageKey;
   goHome: () => void;
   goto: (isActive: boolean, openFn: () => void, closeFn: () => void) => () => void;
+  isEarthOpen?: boolean;
+  openEarth?: () => void;
+  closeEarth?: () => void;
   isGamesOpen: boolean;
   openGames: () => void;
   closeGames: () => void;
@@ -227,6 +232,9 @@ export function buildNotchDestinations({
   pageKey,
   goHome,
   goto,
+  isEarthOpen = false,
+  openEarth = () => {},
+  closeEarth = () => {},
   isGamesOpen,
   openGames,
   closeGames,
@@ -348,6 +356,15 @@ export function buildNotchDestinations({
       icon: React.createElement(Home, { size: 16 }),
       isActive: pageKey === "home",
       onClick: goHome,
+    },
+    {
+      id: "earth",
+      label: "عين الإله",
+      title: "عين الإله — الكرة الأرضية ثلاثية الأبعاد والرادار الحي",
+      href: buildNlUrl({ page: "earth" }),
+      icon: React.createElement(Globe, { size: 16 }),
+      isActive: isEarthOpen,
+      onClick: goto(isEarthOpen, openEarth, closeEarth),
     },
     {
       id: "games",
@@ -679,7 +696,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (35)' },
+  { id: 'all', label: 'All (38)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -696,6 +713,7 @@ export interface NotchVisualMeta {
 
 export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   home:        { animatedIcon: 'home',                accent: '#64d2ff', g1: '#2563eb', g2: '#64d2ff', cat: 'watch'  },
+  earth:       { animatedIcon: 'globe',               accent: '#38bdf8', g1: '#0284c7', g2: '#22d3ee', cat: 'watch'  },
   games:       { animatedIcon: 'joystick',            accent: '#30d158', g1: '#22c55e', g2: '#a3e635', cat: 'watch'  },
   cinema:      { animatedIcon: 'popcorn',             accent: '#ff375f', g1: '#ff2d55', g2: '#ff7a2f', cat: 'watch'  },
   anime:       { animatedIcon: 'flame',               accent: '#ff453a', g1: '#ff3b30', g2: '#ff9f0a', cat: 'watch'  },

@@ -241,7 +241,7 @@ export default function ProfilePage() {
                       />
                     </>
                   )}
-                  {(themeSong || themeSongMeta?.url) && (
+                  {Boolean(themeSong || themeSongMeta) && (
                     <ThemeSongBar
                       variant="dock"
                       songId={themeSong}

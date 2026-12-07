@@ -182,5 +182,8 @@ export interface AiVideoJobItem {
   thumbnailUrl: string | null;
   createdAt: number;
   finishedAt: number | null;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   diagnostics?: AiVideoJobDiagnostic;
 }

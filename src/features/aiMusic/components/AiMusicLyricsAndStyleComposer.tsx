@@ -22,6 +22,7 @@ export interface AiMusicLyricsAndStyleComposerProps {
   settings: AiMusicSettings;
   onUpdateSettings: (patch: Partial<AiMusicSettings>) => void;
   onGenerateMusic: () => void;
+  batchJobCount?: number;
 }
 
 const DIALECT_OPTIONS: readonly { value: AiMusicSettings['dialect']; labelAr: string }[] = [
@@ -36,7 +37,7 @@ const DIALECT_OPTIONS: readonly { value: AiMusicSettings['dialect']; labelAr: st
 
 export const AiMusicLyricsAndStyleComposer: React.FC<
   AiMusicLyricsAndStyleComposerProps
-> = ({ selectedModel, settings, onUpdateSettings, onGenerateMusic }) => {
+> = ({ selectedModel, settings, onUpdateSettings, onGenerateMusic, batchJobCount = 0 }) => {
   const lyricsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const assist = useAiMusicAssist(
@@ -290,13 +291,15 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
         >
           <Play className="w-4 h-4 fill-current" />
           <span>
-            {selectedModel.mode === 'stems_mastering'
-              ? selectedModel.id === 'bs_roformer_sep'
-                ? 'فصل الغناء عن الموسيقى الآن'
-                : 'ترميم وماسترينغ 48kHz الآن'
-              : selectedModel.mode === 'singing_vc'
-                ? 'تحويل الصوت الغنائي وتوليد الأداء'
-                : 'تأليف وتوليد الأغنية الآن'}
+            {batchJobCount > 0
+              ? `توليد متوازي (${batchJobCount} مهمة)`
+              : selectedModel.mode === 'stems_mastering'
+                ? selectedModel.id === 'bs_roformer_sep'
+                  ? 'فصل الغناء عن الموسيقى الآن'
+                  : 'ترميم وماسترينغ 48kHz الآن'
+                : selectedModel.mode === 'singing_vc'
+                  ? 'تحويل الصوت الغنائي وتوليد الأداء'
+                  : 'تأليف وتوليد الأغنية الآن'}
           </span>
         </button>
       </div>

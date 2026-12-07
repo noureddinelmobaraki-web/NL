@@ -70,23 +70,47 @@ export async function fetchPublicProfile(id: string, opts?: { force?: boolean })
     const { data, error } = await supabase.rpc('get_public_profile', { target: id });
     if (error) throw error;
     const normalized = normalizePublicProfile(data);
-    if (
+    const needsProfileHydration =
       normalized.profile &&
-      (!normalized.profile.cover_url || !normalized.profile.cover_playlist)
-    ) {
+      (!normalized.profile.cover_url ||
+        !normalized.profile.cover_playlist ||
+        normalized.profile.theme_song_meta === undefined ||
+        normalized.profile.theme_song_id === undefined ||
+        (!normalized.profile.theme_song_meta && Boolean(normalized.profile.theme_song_id)));
+
+    if (needsProfileHydration) {
       try {
-        const { data: coverRow } = await supabase
+        const { data: extraRow } = await supabase
           .from('profiles')
-          .select('cover_url, cover_playlist')
+          .select(
+            'cover_url, cover_playlist, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+          )
           .eq('id', id)
           .maybeSingle();
-        if (coverRow) {
+        if (extraRow) {
           normalized.profile = {
             ...normalized.profile,
-            ...(normalized.profile.cover_url ? {} : { cover_url: coverRow.cover_url ?? null }),
+            ...(normalized.profile.cover_url ? {} : { cover_url: extraRow.cover_url ?? null }),
             ...(normalized.profile.cover_playlist
               ? {}
-              : { cover_playlist: coverRow.cover_playlist ?? null }),
+              : { cover_playlist: extraRow.cover_playlist ?? null }),
+            ...(normalized.profile.theme_song_id !== undefined && normalized.profile.theme_song_id !== null
+              ? {}
+              : { theme_song_id: extraRow.theme_song_id ?? null }),
+            ...(normalized.profile.theme_song_meta
+              ? {}
+              : { theme_song_meta: extraRow.theme_song_meta ?? null }),
+            ...(normalized.profile.theme_song_autoplay !== undefined
+              ? {}
+              : { theme_song_autoplay: extraRow.theme_song_autoplay ?? true }),
+            ...(normalized.profile.theme_song_start !== undefined &&
+            normalized.profile.theme_song_start !== null
+              ? {}
+              : { theme_song_start: extraRow.theme_song_start ?? null }),
+            ...(normalized.profile.theme_song_end !== undefined &&
+            normalized.profile.theme_song_end !== null
+              ? {}
+              : { theme_song_end: extraRow.theme_song_end ?? null }),
           };
         }
       } catch {

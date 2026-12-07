@@ -7,6 +7,7 @@ import {
   AlertCircle,
   Volume2,
   ArrowUpRight,
+  Route,
 } from 'lucide-react';
 import type { AiVideoJobItem } from '../types/aiVideo.types';
 
@@ -40,13 +41,25 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
   }
 
   const isRunning = activeJob.status === 'starting' || activeJob.status === 'polling';
+  const activeRouteBadge =
+    activeJob.routeLabel ||
+    activeJob.spaceId ||
+    activeJob.diagnostics?.spaceId ||
+    'المسار الافتراضي';
 
   return (
     <div className="nl-studio-glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-extrabold text-white truncate">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <span className="text-xs sm:text-sm font-extrabold text-white truncate">
             {activeJob.modelTitleAr}
+          </span>
+          <span
+            className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-[260px] truncate"
+            title={activeRouteBadge}
+          >
+            <Route className="w-3 h-3 shrink-0 text-indigo-300" />
+            <span className="truncate">{activeRouteBadge}</span>
           </span>
           <span className="text-[10px] px-2 py-0.5 rounded-lg bg-white/10 text-indigo-200 font-bold">
             {activeJob.aspectRatio} · {activeJob.durationSec}s

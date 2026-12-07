@@ -9,6 +9,7 @@ import type {
 function resolveSignedInAdminHeaders(
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   let candidateEmail = adminEmail ? adminEmail.trim() : '';
@@ -62,6 +63,12 @@ function resolveSignedInAdminHeaders(
     if (token) {
       headers['X-NL-Admin-Token'] = token;
     }
+    const cleanTempHfKey = adminTempHfKey
+      ? adminTempHfKey.replace(/[\r\n\x00-\x1f\x7f]/g, '').trim()
+      : '';
+    if (cleanTempHfKey) {
+      headers['X-NL-Admin-Temp-Key'] = cleanTempHfKey;
+    }
   }
 
   return headers;
@@ -99,10 +106,12 @@ export interface StartAiMusicJobParams {
   referenceAudioFile?: Blob | File | null;
   melodyAudioFile?: Blob | File | null;
   pinnedRouteKey?: string;
+  forceRouteKey?: string;
   adminTestRouteKey?: string;
   adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
+  adminTempHfKey?: string | null;
   signal?: AbortSignal;
 }
 
@@ -111,6 +120,9 @@ export interface StartAiMusicJobResponse {
   jobToken: string;
   status: string;
   message?: string;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   diagnostics?: AiMusicJobDiagnostic;
   adminDiagnostics?: AiMusicJobDiagnostic;
 }
@@ -122,6 +134,9 @@ export interface PollAiMusicJobResponse {
   secondaryAudioUrl?: string | null;
   allAudioUrls: string[];
   message?: string;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   diagnostics?: AiMusicJobDiagnostic;
   adminDiagnostics?: AiMusicJobDiagnostic;
 }
@@ -130,7 +145,11 @@ export async function startAiMusicJob(
   params: StartAiMusicJobParams,
 ): Promise<StartAiMusicJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
-  const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(
+    params.adminEmail,
+    params.adminToken,
+    params.adminTempHfKey,
+  );
 
   const fd = new FormData();
   fd.append('task', params.modelId);
@@ -194,6 +213,9 @@ export async function startAiMusicJob(
     fd.append('pinnedRouteKey', params.pinnedRouteKey);
   }
   if (Object.keys(adminHeaders).length > 0) {
+    if (params.forceRouteKey) {
+      fd.append('forceRouteKey', params.forceRouteKey);
+    }
     if (params.adminTestRouteKey) {
       fd.append('adminTestRouteKey', params.adminTestRouteKey);
     }
@@ -218,11 +240,17 @@ export async function startAiMusicJob(
     ) as Error & {
       diagnostics?: AiMusicJobDiagnostic;
       adminDiagnostics?: AiMusicJobDiagnostic;
+      routeKey?: string | null;
+      routeLabel?: string | null;
+      spaceId?: string | null;
     };
     if (resolvedDiag) {
       err.diagnostics = resolvedDiag;
       err.adminDiagnostics = resolvedDiag;
     }
+    if (data?.routeKey) err.routeKey = data.routeKey;
+    if (data?.routeLabel) err.routeLabel = data.routeLabel;
+    if (data?.spaceId) err.spaceId = data.spaceId;
     throw err;
   }
 
@@ -231,6 +259,9 @@ export async function startAiMusicJob(
     jobToken: String(data.jobToken),
     status: String(data.status || 'pending'),
     message: data.message,
+    routeKey: data.routeKey ?? null,
+    routeLabel: data.routeLabel ?? null,
+    spaceId: data.spaceId ?? resolvedDiag?.spaceId ?? null,
     diagnostics: resolvedDiag,
     adminDiagnostics: resolvedDiag,
   };
@@ -241,9 +272,10 @@ export async function pollAiMusicJob(
   signal?: AbortSignal,
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Promise<PollAiMusicJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
-  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken, adminTempHfKey);
   const res = await fetch(
     `${workerBase}/studio/audio-ai/poll?jobToken=${encodeURIComponent(jobToken)}`,
     {
@@ -287,6 +319,9 @@ export async function pollAiMusicJob(
         : allAudioUrls[1] || null,
     allAudioUrls,
     message: data.message,
+    routeKey: data.routeKey ?? null,
+    routeLabel: data.routeLabel ?? null,
+    spaceId: data.spaceId ?? resolvedDiag?.spaceId ?? null,
     diagnostics: resolvedDiag,
     adminDiagnostics: resolvedDiag,
   };

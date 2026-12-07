@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, Download, Sparkles, ArrowUpRight, Film } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, AlertCircle, Download, Sparkles, ArrowUpRight, Film, Route } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
@@ -16,11 +16,15 @@ import { AiVideoModelList } from './components/AiVideoModelList';
 import { AiVideoPromptAndMediaBar } from './components/AiVideoPromptAndMediaBar';
 import { AiVideoSettingsPanel } from './components/AiVideoSettingsPanel';
 import { AiVideoStagePlayer } from './components/AiVideoStagePlayer';
+import { getAiVideoModelById } from './constants/aiVideoModels';
 import { useAiVideoHandoff } from './hooks/useAiVideoHandoff';
 import { useAiVideoMediaInputs } from './hooks/useAiVideoMediaInputs';
 import { useAiVideoModels } from './hooks/useAiVideoModels';
-import { useAiVideoQueue } from './hooks/useAiVideoQueue';
-import type { AiVideoJobItem } from './types/aiVideo.types';
+import {
+  useAiVideoQueue,
+  type BatchAiVideoJobRequest,
+} from './hooks/useAiVideoQueue';
+import type { AiVideoJobItem, AiVideoModelId } from './types/aiVideo.types';
 
 export interface AiVideoPageProps {
   onClose: () => void;
@@ -39,6 +43,31 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
   const [negativePrompt, setNegativePrompt] = useState<string>('');
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+
+  // Admin-only Multi-Select + Route Fan-Out + Session-only Backup HF Token
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  const [selectedModelIds, setSelectedModelIds] = useState<AiVideoModelId[]>(['ltx_2_5']);
+  const [fanOutAllRoutes, setFanOutAllRoutes] = useState<boolean>(false);
+  const [adminTempHfKey, setAdminTempHfKey] = useState<string>('');
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setMultiSelectMode(false);
+      setFanOutAllRoutes(false);
+      setAdminTempHfKey('');
+    }
+  }, [isAdminUser]);
+
+  const plannedBatchJobCount = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode) return 0;
+    return selectedModelIds.reduce((sum, mId) => {
+      if (fanOutAllRoutes) {
+        const routes = modelsState.adminManager.adminRoutesByModel[mId] || [];
+        return sum + Math.max(1, routes.length);
+      }
+      return sum + 1;
+    }, 0);
+  }, [isAdminUser, multiSelectMode, selectedModelIds, fanOutAllRoutes, modelsState.adminManager.adminRoutesByModel]);
 
   useOverlayPageFrame({ onClose });
 
@@ -79,9 +108,100 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
   });
 
   const handleGenerate = () => {
+    const cleanPrompt = prompt.trim();
+    const parsedSeed =
+      modelsState.seedInput.trim() !== '' && Number.isFinite(Number(modelsState.seedInput.trim()))
+        ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
+        : null;
+    const sessionTempHfKey =
+      isAdminUser && adminTempHfKey.trim() ? adminTempHfKey.trim() : undefined;
+
+    // Admin-only Multi-Model & Route Fan-Out parallel launcher
+    if (isAdminUser && multiSelectMode) {
+      if (selectedModelIds.length === 0) {
+        queueState.setErrorBanner('يرجى تحديد موديل واحد على الأقل للتوليد المتوازي.');
+        return;
+      }
+
+      const batchRequests: BatchAiVideoJobRequest[] = [];
+      for (const mId of selectedModelIds) {
+        const mSpec = getAiVideoModelById(mId);
+        const modeForModel = mSpec.supportedModes.includes(modelsState.selectedMode)
+          ? modelsState.selectedMode
+          : mSpec.supportedModes[0] || 't2v';
+        const usesCamera =
+          mSpec.id === 'ltx_2_camera_dolly' ||
+          modeForModel === 'camera_control' ||
+          mSpec.supportedModes.includes('camera_control');
+        const modelRoutes = modelsState.adminManager.adminRoutesByModel[mId] || [];
+
+        const baseParams = {
+          modelId: mId,
+          mode: modeForModel,
+          prompt: cleanPrompt || 'Cinematic high-definition motion scene, smooth natural movement',
+          negativePrompt: negativePrompt.trim(),
+          aspectRatio: modelsState.aspectRatio,
+          durationSec: modelsState.durationSec,
+          steps: modelsState.steps,
+          seed: parsedSeed,
+          syncAudio: modelsState.syncAudio,
+          cameraLoraPreset: usesCamera ? modelsState.cameraLoraPreset : null,
+          upscaleFactor: modelsState.upscaleFactor,
+          targetFps: modelsState.targetFps,
+          deblurStrength: modelsState.deblurStrength,
+          colorize: modelsState.colorizeVintage,
+          chunkSize: modelsState.chunkSizeSec,
+          azimuth: modelsState.azimuth,
+          elevation: modelsState.elevation,
+          hardness: modelsState.hardness,
+          relightLook: modelsState.relightLook,
+          firstFrameFile: mediaInputs.firstFrameFile,
+          lastFrameFile: mediaInputs.lastFrameFile,
+          drivingVideoFile: mediaInputs.drivingVideoFile,
+          sourceVideoFile: mediaInputs.sourceVideoFile,
+          sourceAudioFile: mediaInputs.sourceAudioFile,
+          adminTempHfKey: sessionTempHfKey,
+        };
+
+        if (fanOutAllRoutes && modelRoutes.length > 0) {
+          modelRoutes.forEach((r, idx) => {
+            batchRequests.push({
+              params: {
+                ...baseParams,
+                forceRouteKey: r.key,
+              },
+              thumbnailPreviewUrl: mediaInputs.firstFramePreviewUrl,
+              initialRouteKey: r.key,
+              initialRouteLabel: `المسار ${idx + 1} · ${r.spaceId}`,
+              initialSpaceId: r.spaceId,
+            });
+          });
+        } else {
+          const pinnedForModel = modelsState.adminManager.getPinnedRouteKey(mId);
+          const matchedPinned = pinnedForModel
+            ? modelRoutes.find((r) => r.key === pinnedForModel)
+            : modelRoutes[0];
+          batchRequests.push({
+            params: {
+              ...baseParams,
+              pinnedRouteKey: pinnedForModel,
+            },
+            thumbnailPreviewUrl: mediaInputs.firstFramePreviewUrl,
+            initialRouteKey: matchedPinned?.key ?? null,
+            initialRouteLabel: matchedPinned
+              ? `المسار · ${matchedPinned.spaceId}`
+              : null,
+            initialSpaceId: matchedPinned?.spaceId ?? null,
+          });
+        }
+      }
+
+      void queueState.enqueueMultiVideoJobs(batchRequests, 3);
+      return;
+    }
+
     const spec = modelsState.selectedModel;
     const mode = modelsState.selectedMode;
-    const cleanPrompt = prompt.trim();
 
     if (
       (mode === 'i2v' || mode === 'first_last' || spec.requiresFirstFrame) &&
@@ -125,11 +245,6 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       return;
     }
 
-    const parsedSeed =
-      modelsState.seedInput.trim() !== '' && Number.isFinite(Number(modelsState.seedInput.trim()))
-        ? Math.max(0, Math.floor(Number(modelsState.seedInput.trim())))
-        : null;
-
     const usesCameraPreset =
       spec.id === 'ltx_2_camera_dolly' ||
       mode === 'camera_control' ||
@@ -172,6 +287,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         pinnedRouteKey,
         adminTestRouteKey: activeTest?.routeKey,
         adminTestSpaceId: activeTest?.customSpaceId,
+        adminTempHfKey: sessionTempHfKey,
       },
       mediaInputs.firstFramePreviewUrl,
     );
@@ -301,10 +417,21 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                     />
                     <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-between">
                       <div>
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                        <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-white">
                           <span className="truncate">{job.modelTitleAr}</span>
                           <span className="text-[10px] text-indigo-200 shrink-0">
                             {job.aspectRatio} · {job.durationSec}s
+                          </span>
+                        </div>
+                        <div className="mt-1">
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-100 max-w-full truncate"
+                            title={job.routeLabel || job.spaceId || job.diagnostics?.spaceId || 'المسار الافتراضي'}
+                          >
+                            <Route className="w-3 h-3 text-sky-300 shrink-0" />
+                            <span className="truncate">
+                              {job.routeLabel || job.spaceId || job.diagnostics?.spaceId || 'المسار الافتراضي'}
+                            </span>
                           </span>
                         </div>
                         <p className="text-[11px] text-white/65 line-clamp-2 mt-1">
@@ -359,6 +486,15 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 unconfiguredExternalIds={modelsState.unconfiguredExternalModelIds}
                 isAdminEditMode={modelsState.adminManager.isEditMode}
                 adminManager={modelsState.adminManager}
+                multiSelectMode={multiSelectMode}
+                onToggleMultiSelectMode={() => setMultiSelectMode((prev) => !prev)}
+                selectedModelIds={selectedModelIds}
+                onChangeSelectedModelIds={setSelectedModelIds}
+                fanOutAllRoutes={fanOutAllRoutes}
+                onToggleFanOutAllRoutes={() => setFanOutAllRoutes((prev) => !prev)}
+                adminTempHfKey={adminTempHfKey}
+                onChangeAdminTempHfKey={setAdminTempHfKey}
+                plannedBatchJobCount={plannedBatchJobCount}
                 onMoveModel={(id, dir) =>
                   modelsState.adminManager.moveModel(
                     modelsState.activeWindowKey,
@@ -405,6 +541,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 sourceAudioFile={mediaInputs.sourceAudioFile}
                 onUpdateSourceAudio={mediaInputs.updateSourceAudio}
                 onGenerate={handleGenerate}
+                batchJobCount={plannedBatchJobCount}
               />
 
               <AiVideoSettingsPanel

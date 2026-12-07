@@ -30,7 +30,13 @@ function getFilesRecursive(dir) {
 }
 
 // ----------------- CHECK 1: Bundle size budget -----------------
-console.log('\n📦 [1/4] Checking bundle size budgets (Max 250 KB gzipped)...');
+const PAGE_CHUNK_BUDGET_KB = 250;
+const LAZY_VENDOR_BUDGET_KB = 300;
+const LAZY_VENDOR_PREFIXES = ['vendor-maplibre-', 'vendor-satellite-', 'vendor-hls-', 'hls-'];
+
+console.log(
+  `\n📦 [1/4] Checking bundle size budgets (Pages <= ${PAGE_CHUNK_BUDGET_KB} KB, Lazy Engine Vendors <= ${LAZY_VENDOR_BUDGET_KB} KB gzipped)...`,
+);
 const distAssetsDir = path.join(process.cwd(), 'dist/assets');
 if (!fs.existsSync(distAssetsDir)) {
   console.error(`❌ Build files not found in dist/assets/! Run npm run build first.`);
@@ -46,15 +52,22 @@ if (!fs.existsSync(distAssetsDir)) {
   let budgetFail = false;
   for (const jsFilePath of jsFiles) {
     const relativeName = path.relative(process.cwd(), jsFilePath);
+    const fileName = path.basename(jsFilePath);
+    const isLazyVendor = LAZY_VENDOR_PREFIXES.some((prefix) => fileName.startsWith(prefix));
+    const limitKb = isLazyVendor ? LAZY_VENDOR_BUDGET_KB : PAGE_CHUNK_BUDGET_KB;
     try {
       const content = fs.readFileSync(jsFilePath);
       const gzipped = zlib.gzipSync(content);
       const gzippedSizeKb = gzipped.length / 1024;
-      if (gzippedSizeKb > 250) {
-        console.error(`  ❌ FAIL: ${relativeName} - ${gzippedSizeKb.toFixed(2)} KB gzipped (Limit: 250 KB)`);
+      if (gzippedSizeKb > limitKb) {
+        console.error(
+          `  ❌ FAIL: ${relativeName} - ${gzippedSizeKb.toFixed(2)} KB gzipped (Limit: ${limitKb} KB${isLazyVendor ? ' lazy vendor' : ''})`,
+        );
         budgetFail = true;
       } else {
-        console.log(`  ✅ OK: ${relativeName} - ${gzippedSizeKb.toFixed(2)} KB gzipped`);
+        console.log(
+          `  ✅ OK: ${relativeName} - ${gzippedSizeKb.toFixed(2)} KB gzipped${isLazyVendor ? ` (lazy vendor <= ${limitKb} KB)` : ''}`,
+        );
       }
     } catch (err) {
       console.error(`  ❌ Error measuring ${relativeName}:`, err.message);

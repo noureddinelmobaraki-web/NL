@@ -100,6 +100,18 @@ export default {
           },
         });
       }
+      if (
+        path === "/api/profile-library/sync" ||
+        path === "/api/profile-library/read"
+      ) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...buildProfileLibraryCors(request, env, path === "/api/profile-library/sync"),
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
       return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
     }
     if (path === "/health") {
@@ -856,6 +868,30 @@ export default {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
         return await withCache(request, env, ctx, 3600, () => handleStockSearch(reqUrl, env));
+      }
+      if (path === "/api/profile-library/sync") {
+        if (request.method !== "POST") {
+          return profileLibraryJsonResponse(
+            request,
+            env,
+            { ok: false, error: "method_not_allowed" },
+            405,
+            true,
+          );
+        }
+        return await handleProfileLibrarySync(request, env, ctx);
+      }
+      if (path === "/api/profile-library/read") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return profileLibraryJsonResponse(
+            request,
+            env,
+            { ok: false, error: "method_not_allowed" },
+            405,
+            false,
+          );
+        }
+        return await handleProfileLibraryRead(request, env, ctx);
       }
       if (path === "/earth/config") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -14666,9 +14702,8 @@ const DEEPSEEK_V4_FLASH_ACTIONS = new Set([
 ]);
 
 const STUDIO_GROQ_ASSIST_MODELS = [
-  "qwen/qwen3.8-27b",
-  "openai/gpt-oss-120b",
   "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
 ];
 
 const STUDIO_NVIDIA_ASSIST_MODELS = [
@@ -14868,6 +14903,11 @@ async function runDualProviderTextAssist(
   quality = "fast",
 ) {
   const groqKeys = getGroqApiKeys(env);
+  const geminiKeys = getGeminiApiKeys(env);
+  const zaiKeys = getZaiApiKeys(env);
+  const githubTokens = getGitHubModelTokens(env);
+  const openrouterKeys = getOpenRouterApiKeys(env);
+  const kiloKeys = getKiloGatewayApiKeys(env);
   const nvidiaKeys = getNvidiaApiKeys(env);
   let lastErr = null;
 
@@ -14876,7 +14916,7 @@ async function runDualProviderTextAssist(
     { role: "user", content: userPrompt },
   ];
 
-  // When quality === "deep" and NVIDIA is configured, try NVIDIA flagship models first
+  // Optional deep lane when explicitly requested and NVIDIA is configured
   if (quality === "deep" && nvidiaKeys.length > 0) {
     try {
       return await runNvidiaChatCompletionWithFailover(
@@ -14891,7 +14931,7 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // Fast Primary: Groq (qwen/qwen3.8-27b -> openai/gpt-oss-120b -> llama-3.3-70b-versatile)
+  // 1. FREE_AI_CHAIN Primary: Groq (llama-3.3-70b-versatile -> llama-3.1-8b-instant)
   if (groqKeys.length > 0) {
     const startIdx = studioGroqKeyCursor % groqKeys.length;
     studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
@@ -14904,32 +14944,36 @@ async function runDualProviderTextAssist(
           const payload = {
             model,
             messages,
-            temperature: 0.35,
+            temperature: 0.4,
             max_tokens: 2048,
           };
           if (expectJson) {
             payload.response_format = { type: "json_object" };
           }
 
-          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
+          const res = await fetchWithTimeout(
+            "https://api.groq.com/openai/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(payload),
             },
-            body: JSON.stringify(payload),
-          });
+            14000,
+          );
 
           if (res.ok) {
             const data = await res.json();
             const content = String(data?.choices?.[0]?.message?.content || "").trim();
             if (content) {
-              return { content: stripMarkdownFences(content), engine: "primary" };
+              return { content: stripMarkdownFences(content), engine: "groq" };
             }
           }
 
           const status = res.status;
-          lastErr = `HTTP ${status}`;
+          lastErr = `Groq HTTP ${status}`;
           try {
             await res.body?.cancel();
           } catch {}
@@ -14942,6 +14986,7 @@ async function runDualProviderTextAssist(
             tryNextModel = true;
             continue;
           }
+          tryNextModel = true;
           break;
         } catch (err) {
           lastErr = String((err && err.message) || err);
@@ -14952,30 +14997,133 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // Automatic Failover to NVIDIA 1T / Long-Context Models (mistral-large-4-1t-a52b -> kimi-k3.1-pro -> minimax-m3.1-flash)
-  if (nvidiaKeys.length > 0) {
-    try {
-      return await runNvidiaChatCompletionWithFailover(
-        env,
-        messages,
-        STUDIO_NVIDIA_ASSIST_MODELS,
-        expectJson,
-        2400,
-      );
-    } catch (err) {
-      lastErr = String((err && err.message) || err);
+  // 2. FREE_AI_CHAIN: Gemini (gemini-2.5-flash -> gemini-2.0-flash)
+  if (geminiKeys.length > 0) {
+    const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+    const startIdx = studioGeminiChatKeyCursor % geminiKeys.length;
+    studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % geminiKeys.length;
+
+    for (const model of geminiModels) {
+      for (let attempt = 0; attempt < geminiKeys.length; attempt++) {
+        const apiKey = geminiKeys[(startIdx + attempt) % geminiKeys.length];
+        try {
+          const res = await fetchWithTimeout(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey,
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+                generationConfig: {
+                  temperature: 0.4,
+                  maxOutputTokens: 2048,
+                  ...(expectJson ? { responseMimeType: "application/json" } : {}),
+                },
+              }),
+            },
+            14000,
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const parts = data?.candidates?.[0]?.content?.parts;
+            const content = Array.isArray(parts)
+              ? parts.map((p) => String(p?.text || "")).join("").trim()
+              : "";
+            if (content) {
+              return { content: stripMarkdownFences(content), engine: "gemini" };
+            }
+          } else {
+            lastErr = `Gemini HTTP ${res.status}`;
+            try {
+              await res.body?.cancel();
+            } catch {}
+            if (res.status === 400 || res.status === 404) break;
+          }
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+        }
+      }
     }
   }
 
-  // Zero-429 Failover Tier: GitHub Models (official 2026 endpoint https://models.github.ai/inference)
-  const githubTokens = getGitHubModelTokens(env);
+  // 3. FREE_AI_CHAIN: Z.ai (glm-4.7-flash)
+  if (zaiKeys.length > 0) {
+    for (const apiKey of zaiKeys) {
+      try {
+        const payload = {
+          model: "glm-4.7-flash",
+          messages,
+          temperature: 0.4,
+          max_tokens: 2048,
+        };
+        if (expectJson) {
+          payload.response_format = { type: "json_object" };
+        }
+        const res = await fetchWithTimeout(
+          STUDIO_CHAT_PROVIDER_ENDPOINTS.zai,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+          },
+          15000,
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const content = String(data?.choices?.[0]?.message?.content || "").trim();
+          if (content) {
+            return { content: stripMarkdownFences(content), engine: "zai" };
+          }
+        } else {
+          lastErr = `Z.ai HTTP ${res.status}`;
+          try {
+            await res.body?.cancel();
+          } catch {}
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+      }
+    }
+  }
+
+  // 4. FREE_AI_CHAIN: Cloudflare Workers AI (env.AI)
+  if (env && env.AI && typeof env.AI.run === "function") {
+    const cfModels = ["@cf/meta/llama-3.1-8b-instruct", "@cf/zai/glm-4.7-flash"];
+    for (const cfModel of cfModels) {
+      try {
+        const cfRes = await env.AI.run(cfModel, {
+          messages,
+          max_tokens: 1800,
+        });
+        const content = String(
+          cfRes?.response ||
+            cfRes?.choices?.[0]?.message?.content ||
+            "",
+        ).trim();
+        if (content) {
+          return { content: stripMarkdownFences(content), engine: "cloudflare_ai" };
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+      }
+    }
+  }
+
+  // 5. FREE_AI_CHAIN: GitHub Models (https://models.github.ai/inference)
   if (githubTokens.length > 0) {
     for (const ghToken of githubTokens) {
       try {
         const ghPayload = {
           model: "openai/gpt-4.1-mini",
           messages,
-          temperature: 0.35,
+          temperature: 0.4,
           max_tokens: 2048,
         };
         if (expectJson) {
@@ -14992,7 +15140,7 @@ async function runDualProviderTextAssist(
             },
             body: JSON.stringify(ghPayload),
           },
-          18000,
+          16000,
         );
         if (ghRes.ok) {
           const data = await ghRes.json();
@@ -15012,17 +15160,103 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // Final Fallback to Cloudflare Workers AI text generation if available
-  if (env && env.AI && typeof env.AI.run === "function") {
-    try {
-      const cfRes = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-        messages,
-        max_tokens: 1800,
-      });
-      const content = String(cfRes?.response || "").trim();
-      if (content) {
-        return { content: stripMarkdownFences(content), engine: "fallback" };
+  // 6. FREE_AI_CHAIN: OpenRouter :free
+  if (openrouterKeys.length > 0) {
+    const orModels = [
+      "openrouter/free",
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "google/gemma-3-27b-it:free",
+    ];
+    for (const orModel of orModels) {
+      for (const apiKey of openrouterKeys) {
+        try {
+          const res = await fetchWithTimeout(
+            STUDIO_CHAT_PROVIDER_ENDPOINTS.openrouter,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://nl.app",
+                "X-Title": "NL Studio",
+              },
+              body: JSON.stringify({
+                model: orModel,
+                messages,
+                temperature: 0.4,
+                max_tokens: 2048,
+              }),
+            },
+            16000,
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const content = String(data?.choices?.[0]?.message?.content || "").trim();
+            if (content) {
+              return { content: stripMarkdownFences(content), engine: "openrouter_free" };
+            }
+          } else {
+            lastErr = `OpenRouter HTTP ${res.status}`;
+            try {
+              await res.body?.cancel();
+            } catch {}
+          }
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+        }
       }
+    }
+  }
+
+  // 7. FREE_AI_CHAIN: Kilo Gateway (kilo-auto/free)
+  if (kiloKeys.length > 0) {
+    for (const apiKey of kiloKeys) {
+      try {
+        const res = await fetchWithTimeout(
+          STUDIO_CHAT_PROVIDER_ENDPOINTS.kilo_gateway,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "kilo-auto/free",
+              messages,
+              temperature: 0.4,
+              max_tokens: 2048,
+            }),
+          },
+          16000,
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const content = String(data?.choices?.[0]?.message?.content || "").trim();
+          if (content) {
+            return { content: stripMarkdownFences(content), engine: "kilo_gateway" };
+          }
+        } else {
+          lastErr = `Kilo Gateway HTTP ${res.status}`;
+          try {
+            await res.body?.cancel();
+          } catch {}
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+      }
+    }
+  }
+
+  // Final opportunistic fallback: NVIDIA if configured
+  if (nvidiaKeys.length > 0) {
+    try {
+      return await runNvidiaChatCompletionWithFailover(
+        env,
+        messages,
+        STUDIO_NVIDIA_ASSIST_MODELS,
+        expectJson,
+        2400,
+      );
     } catch (err) {
       lastErr = String((err && err.message) || err);
     }
@@ -15048,6 +15282,23 @@ function resolveDialectDescription(dialectOrLang) {
   return DIALECT_INSTRUCTION_LABELS[key] || DIALECT_INSTRUCTION_LABELS.ar_msa;
 }
 
+function getVoiceModelDirectionRules(modelId) {
+  const id = String(modelId || "").trim().toLowerCase();
+  if (id === "chatterbox_multilingual" || id === "chatterbox_turbo") {
+    return "MODEL VOICE RULES (Chatterbox): Use natural punctuation, expressive ellipses/pauses (`...`), and subtle supported cues such as `[laugh]`, `[sigh]`, or `[chuckle]` where emotionally natural.";
+  }
+  if (id === "fish_drama_3" || id === "fish_s2_pro" || id === "scenema_audio") {
+    return "MODEL VOICE RULES (Fish / Scenema Drama): Include 2–3 supported stage/emotion direction tags in parentheses such as `(excited)`, `(whispering)`, or `(serious)` right before the matching phrases.";
+  }
+  if (id === "darija_xtts_2") {
+    return "MODEL VOICE RULES (Moroccan Darija XTTS): Write authentic, warm, natural Moroccan Darija (`دارجة مغربية أصيلة`) using genuine everyday Moroccan phrasing and clear Arabic script.";
+  }
+  if (id === "silma_tts_v1" || id === "arabic_f5_tts_v2") {
+    return "MODEL VOICE RULES (Arabic Vocalized TTS): Output FULLY vocalized Arabic (`مشكّل بالحركات الكاملة: الفتحة والضمة والكسرة والسكون والشدة والتنوين`) on every word for crystal-clear phonetic pronunciation.";
+  }
+  return "";
+}
+
 function buildTextAssistPrompts(action, text, targetLang, extra = {}) {
   const dialectDesc = resolveDialectDescription(extra.dialect || targetLang);
   const supportedTags = Array.isArray(extra.supportedTags)
@@ -15055,6 +15306,9 @@ function buildTextAssistPrompts(action, text, targetLang, extra = {}) {
     : [];
   const genre = String(extra.genre || "").trim();
   const mood = String(extra.mood || "").trim();
+  const topic = String(extra.topic || "").trim();
+  const modelId = String(extra.modelId || "").trim();
+  const modelVoiceRules = getVoiceModelDirectionRules(modelId);
   const speakersCount = Math.max(2, Math.min(3, Number(extra.speakersCount) || 2));
 
   switch (action) {
@@ -15099,22 +15353,30 @@ function buildTextAssistPrompts(action, text, targetLang, extra = {}) {
         userPrompt: text,
       };
     }
-    case "voice_clone_generate_sample":
+    case "voice_clone_generate_sample": {
+      const effectiveSeed = topic || text || "اكتب نصاً صوتياً تعبيرياً لاختبار استنساخ الصوت";
       return {
         expectJson: false,
-        systemPrompt: `You are an elite voiceover scriptwriter. Write a captivating, emotionally expressive 2-to-4 sentence voice cloning showcase script in ${dialectDesc}. If the user provided a topic or theme, build the script around it; otherwise write an inspiring cinematic or storytelling monologue that showcases vocal warmth, pacing, and articulation. Return ONLY the ready-to-speak script with zero titles or commentary.`,
-        userPrompt: text || "اكتب نصاً صوتياً تعبيرياً لاختبار استنساخ الصوت",
+        systemPrompt: `You are an elite voiceover scriptwriter. Write a captivating, emotionally expressive 2-to-4 sentence voice cloning showcase script in ${dialectDesc}.${modelVoiceRules ? ` ${modelVoiceRules}` : ""} Build the script directly around the user's requested topic/scenario if provided; otherwise write an inspiring cinematic or storytelling monologue that showcases vocal warmth, pacing, and articulation. Return ONLY the ready-to-speak script with zero titles, quotes, or commentary.`,
+        userPrompt: topic
+          ? `الموضوع المطلوب: ${topic}`
+          : effectiveSeed,
       };
-    case "voice_clone_generate_dialogue":
+    }
+    case "voice_clone_generate_dialogue": {
+      const effectiveDialogueSeed = topic || text || "حوار طبيعي شيق بين شخصين";
       return {
         expectJson: false,
-        systemPrompt: `You are a radio drama and podcast dialogue writer. Write a natural, engaging ${speakersCount}-speaker conversation in ${dialectDesc} based on the user's topic or seed text. Format every turn STRICTLY starting with [S1] and [S2]${speakersCount === 3 ? " and [S3]" : ""} on its own line (4 to 6 short turns total). Return ONLY the formatted dialogue lines with zero commentary.`,
-        userPrompt: text || "حوار طبيعي شيق بين شخصين",
+        systemPrompt: `You are a radio drama and podcast dialogue writer. Write a natural, engaging ${speakersCount}-speaker conversation in ${dialectDesc} based on the user's topic or seed text.${modelVoiceRules ? ` ${modelVoiceRules}` : ""} Format every turn STRICTLY starting with [S1] and [S2]${speakersCount === 3 ? " and [S3]" : ""} on its own line (4 to 6 short turns total). Return ONLY the formatted dialogue lines with zero commentary.`,
+        userPrompt: topic
+          ? `موضوع الحوار المطلوب: ${topic}`
+          : effectiveDialogueSeed,
       };
+    }
     case "voice_clone_match_dialect":
       return {
         expectJson: false,
-        systemPrompt: `You are a native dialect adaptation specialist and proofreader. Rewrite and adapt the user's script naturally into ${dialectDesc} while preserving the exact meaning, emotional tone, and any existing speaker/audio tags (like [S1], [S2], [laugh], etc.). Fix all spelling, grammar, and punctuation issues. Return ONLY the adapted script with zero commentary.`,
+        systemPrompt: `You are a native dialect adaptation specialist and proofreader. Rewrite and adapt the user's script naturally into ${dialectDesc} while preserving the exact meaning, emotional tone, and any existing speaker/audio tags (like [S1], [S2], [laugh], etc.).${modelVoiceRules ? ` ${modelVoiceRules}` : ""} Fix all spelling, grammar, and punctuation issues. Return ONLY the adapted script with zero commentary.`,
         userPrompt: text,
       };
     case "voice_clone_add_fx_tags": {
@@ -15124,7 +15386,7 @@ function buildTextAssistPrompts(action, text, targetLang, extra = {}) {
           : "[laugh], [sigh], <whisper>, [gasp], [chuckle], [excited]";
       return {
         expectJson: false,
-        systemPrompt: `You are a voice performance director. Weave natural, expressive vocal cues into the user's script using ONLY tags from this exact allowed list: ${tagListStr}. Place 2 to 5 tags at emotionally appropriate moments without changing the user's words or language. Return ONLY the enhanced script with zero commentary.`,
+        systemPrompt: `You are a voice performance director. Weave natural, expressive vocal cues into the user's script using ONLY tags from this exact allowed list: ${tagListStr}.${modelVoiceRules ? ` ${modelVoiceRules}` : ""} Place 2 to 5 tags at emotionally appropriate moments without changing the user's words or language. Return ONLY the enhanced script with zero commentary.`,
         userPrompt: text,
       };
     }
@@ -15197,6 +15459,8 @@ async function handleStudioTextAssist(request, env) {
     : [];
   const genre = String(body?.genre || "").trim().slice(0, 120);
   const mood = String(body?.mood || "").trim().slice(0, 120);
+  const topic = String(body?.topic || "").trim().slice(0, 400);
+  const modelId = String(body?.modelId || "").trim().slice(0, 80);
   const speakersCount = Number(body?.speakersCount) || 2;
   const quality = String(body?.quality || "fast").trim().toLowerCase() === "deep" ? "deep" : "fast";
 
@@ -15204,19 +15468,17 @@ async function handleStudioTextAssist(request, env) {
     action,
     rawText,
     targetLang,
-    { dialect, supportedTags, genre, mood, speakersCount },
+    { dialect, supportedTags, genre, mood, topic, modelId, speakersCount },
   );
 
   try {
-    const { content } = DEEPSEEK_V4_FLASH_ACTIONS.has(action)
-      ? await runDeepSeekV4FlashTextAssist(env, systemPrompt, userPrompt, expectJson)
-      : await runDualProviderTextAssist(
-          env,
-          systemPrompt,
-          userPrompt,
-          expectJson,
-          quality,
-        );
+    const { content } = await runDualProviderTextAssist(
+      env,
+      systemPrompt,
+      userPrompt,
+      expectJson,
+      quality,
+    );
 
     let responsePayload = {
       ok: true,
@@ -18628,6 +18890,7 @@ async function startGenericZeroGpuGradioJob({
   env,
   hfTokenOverride = "",
   primarySpec = null,
+  extraJobPayload = null,
 }) {
   const envHfToken = getHfReadToken(env);
   const safeOverride = String(hfTokenOverride || "")
@@ -18779,6 +19042,7 @@ async function startGenericZeroGpuGradioJob({
           eventId,
           seed,
           ...(anonSpaceCall ? { anonSpaceCall: true } : {}),
+          ...(extraJobPayload && typeof extraJobPayload === "object" ? extraJobPayload : {}),
           exp: Date.now() + 20 * 60 * 1000,
         },
         env,
@@ -18809,6 +19073,335 @@ async function startGenericZeroGpuGradioJob({
     error: `${domain}_start_failed`,
     detail: errors.join(" | ").slice(0, 500) || "All candidate spaces are currently busy.",
   };
+}
+
+function buildCompactStyleLabPrompt({ windowKey, modelId, prompt, garmentCategory, smileRatio, ageShift }) {
+  const windowHints = {
+    face_swap: "Seamless photorealistic portrait maintaining exact facial identity, natural skin lighting, and cinematic studio sharpness",
+    virtual_tryon: `High-fashion editorial virtual try-on portrait wearing the target ${garmentCategory || "outfit"}, realistic fabric drape, natural studio lighting`,
+    hair_makeup: "Editorial beauty portrait with refined hairstyle and professional studio makeup transformation, crisp facial fidelity",
+    expression_pose: `Expressive cinematic portrait with natural pose and expression adjustment${Number(smileRatio) ? `, smile intensity ${smileRatio}` : ""}${Number(ageShift) ? `, age shift ${ageShift}` : ""}`,
+    character_sheet: "Consistent multi-angle character design studio sheet, crisp lighting, cohesive identity and outfit styling",
+    style_transfer: "High-definition artistic style transfer preserving the original subject composition, pose, and framing",
+  };
+  const baseHint = windowHints[windowKey] || windowHints.style_transfer;
+  const cleanUserPrompt = String(prompt || "").trim().slice(0, 500);
+  const parts = [baseHint];
+  if (cleanUserPrompt) parts.push(`Style direction: ${cleanUserPrompt}`);
+  if (modelId) parts.push(`Studio finish inspired by ${modelId.replace(/_/g, " ")}`);
+  parts.push("8k ultra-detailed photography, natural skin texture, balanced lighting, no artifacts, no watermark");
+  return parts.join(". ").slice(0, 950);
+}
+
+async function analyzeStyleLabImagesWithVision({
+  primaryImage,
+  secondaryImage,
+  windowKey,
+  userPrompt,
+  garmentCategory,
+  env,
+}) {
+  const maxBytesForVision = 4 * 1024 * 1024;
+  const primaryOk = primaryImage?.bytes && primaryImage.bytes.byteLength >= 32 && primaryImage.bytes.byteLength <= maxBytesForVision;
+  const secondaryOk = secondaryImage?.bytes && secondaryImage.bytes.byteLength >= 32 && secondaryImage.bytes.byteLength <= maxBytesForVision;
+  if (!primaryOk && !secondaryOk) return "";
+
+  const images = [];
+  if (primaryOk) {
+    const mime = primaryImage.mimeType && primaryImage.mimeType.startsWith("image/")
+      ? primaryImage.mimeType
+      : detectImageMimeFromBytes(primaryImage.bytes);
+    images.push({ mime, b64: uint8ArrayToBase64Chunked(primaryImage.bytes) });
+  }
+  if (secondaryOk) {
+    const mime = secondaryImage.mimeType && secondaryImage.mimeType.startsWith("image/")
+      ? secondaryImage.mimeType
+      : detectImageMimeFromBytes(secondaryImage.bytes);
+    images.push({ mime, b64: uint8ArrayToBase64Chunked(secondaryImage.bytes) });
+  }
+
+  const visionInstruction = [
+    "You are an expert art director preparing a single ultra-detailed English image-generation prompt for FLUX.",
+    `Task category: ${windowKey || "style_transfer"}${garmentCategory ? ` (garment: ${garmentCategory})` : ""}.`,
+    userPrompt ? `User requested style/edit: ${userPrompt.slice(0, 350)}` : "",
+    images.length > 1
+      ? "Analyze Image 1 (subject/person/base composition) and Image 2 (target outfit, face/style reference) and synthesize ONE vivid English prompt combining the subject's exact appearance, pose, framing, and lighting with the target style/outfit from Image 2 and the user's request."
+      : "Analyze this image carefully (subject appearance, gender, age, hair, clothing, pose, expression, framing, background, lighting) and write ONE vivid English FLUX prompt that preserves the exact composition and subject identity while applying the requested style/transformation.",
+    "Return ONLY the final English image prompt (max 110 words), no intro, no bullet points, no markdown.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  // 1) Try Z.ai glm-4.6v-flash (free multimodal vision)
+  const zaiKeys = typeof getZaiApiKeys === "function" ? getZaiApiKeys(env) : [];
+  for (const apiKey of zaiKeys) {
+    try {
+      const contentParts = [
+        { type: "text", text: visionInstruction },
+        ...images.map((img) => ({
+          type: "image_url",
+          image_url: { url: `data:${img.mime};base64,${img.b64}` },
+        })),
+      ];
+      const res = await fetchWithSignalTimeout(
+        STUDIO_CHAT_PROVIDER_ENDPOINTS.zai,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "glm-4.6v-flash",
+            messages: [{ role: "user", content: contentParts }],
+            temperature: 0.35,
+            max_tokens: 260,
+          }),
+        },
+        14000,
+      );
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => null);
+      const text = String(data?.choices?.[0]?.message?.content || "").trim();
+      if (text.length >= 24) return text.slice(0, 950);
+    } catch {}
+  }
+
+  // 2) Fallback to Gemini Vision (gemini-2.5-flash -> gemini-2.0-flash)
+  const geminiKeys = typeof getGeminiApiKeys === "function" ? getGeminiApiKeys(env) : [];
+  const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  for (const apiKey of geminiKeys) {
+    for (const model of geminiModels) {
+      try {
+        const parts = [
+          { text: visionInstruction },
+          ...images.map((img) => ({
+            inlineData: { mimeType: img.mime, data: img.b64 },
+          })),
+        ];
+        const res = await fetchWithSignalTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts }],
+              generationConfig: { temperature: 0.35, maxOutputTokens: 260 },
+            }),
+          },
+          14000,
+        );
+        if (!res.ok) continue;
+        const data = await res.json().catch(() => null);
+        const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+        if (text.length >= 24) return text.slice(0, 950);
+      } catch {}
+    }
+  }
+
+  return "";
+}
+
+async function renderStyleFallbackImage({
+  stylePrompt,
+  env,
+  seed = 0,
+  pollinationsTempKey = "",
+  visionGuided = false,
+}) {
+  const cleanPrompt = String(stylePrompt || "").trim().slice(0, 1100);
+  if (!cleanPrompt) return null;
+  const finalSeed = Number(seed) > 0 ? Math.floor(Number(seed)) : Math.floor(Math.random() * 2147483647);
+
+  // 1) Cloudflare Workers AI @cf/black-forest-labs/flux-1-schnell
+  if (env?.AI && typeof env.AI.run === "function") {
+    try {
+      const cfResult = await callWorkersAiImageModel(env, "@cf/black-forest-labs/flux-1-schnell", {
+        prompt: cleanPrompt,
+        width: 1024,
+        height: 1024,
+        steps: 4,
+        seed: finalSeed,
+      });
+      if (cfResult?.bytes && cfResult.bytes.byteLength > 2048) {
+        const mime = detectImageMimeFromBytes(cfResult.bytes);
+        const dataUrl = `data:${mime};base64,${uint8ArrayToBase64Chunked(cfResult.bytes)}`;
+        return {
+          imageUrl: dataUrl,
+          seed: cfResult.seed || finalSeed,
+          routeKey: "vision_cf_flux",
+          routeLabel: visionGuided
+            ? "المسار البديل الذكي · Vision + FLUX.1"
+            : "المسار البديل الذكي · Cloudflare FLUX.1",
+          spaceId: "@cf/black-forest-labs/flux-1-schnell",
+        };
+      }
+    } catch {}
+  }
+
+  // 2) Pollinations.ai fallback (with optional temp key or env key)
+  const pollKeys = [];
+  if (pollinationsTempKey && !pollinationsTempKey.startsWith("hf_")) {
+    pollKeys.push(pollinationsTempKey);
+  }
+  const envPollKeys = typeof getPollinationsApiKeys === "function" ? getPollinationsApiKeys(env) : [];
+  for (const k of envPollKeys) {
+    if (k && !pollKeys.includes(k)) pollKeys.push(k);
+  }
+  pollKeys.push("");
+
+  const pollUrl = `https://gen.pollinations.ai/image/${encodeURIComponent(cleanPrompt.slice(0, 820))}?model=flux&width=1024&height=1024&nologo=true&seed=${finalSeed}`;
+  for (const key of pollKeys) {
+    try {
+      const headers = { Accept: "image/*", "User-Agent": UA };
+      if (key) headers.Authorization = `Bearer ${key}`;
+      const res = await fetchWithSignalTimeout(pollUrl, { method: "GET", headers }, 22000);
+      if (!res.ok) continue;
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.startsWith("image/")) continue;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength > 2048) {
+        const mime = detectImageMimeFromBytes(buf);
+        const dataUrl = `data:${mime};base64,${uint8ArrayToBase64Chunked(buf)}`;
+        return {
+          imageUrl: dataUrl,
+          seed: finalSeed,
+          routeKey: "vision_pollinations",
+          routeLabel: visionGuided
+            ? "المسار البديل الذكي · Vision + Pollinations"
+            : "المسار البديل الذكي · Pollinations FLUX",
+          spaceId: "pollinations/flux",
+        };
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+async function runVisionGuidedStyleFallback({
+  primaryImage,
+  secondaryImage,
+  windowKey,
+  modelId,
+  prompt,
+  garmentCategory,
+  smileRatio,
+  ageShift,
+  seed,
+  env,
+  pollinationsTempKey = "",
+}) {
+  const visionDescription = await analyzeStyleLabImagesWithVision({
+    primaryImage,
+    secondaryImage,
+    windowKey,
+    userPrompt: prompt,
+    garmentCategory,
+    env,
+  });
+  const stylePrompt = visionDescription
+    ? `${visionDescription}. High-resolution photorealistic studio result, crisp details, no watermark.`
+    : buildCompactStyleLabPrompt({ windowKey, modelId, prompt, garmentCategory, smileRatio, ageShift });
+
+  return renderStyleFallbackImage({
+    stylePrompt,
+    env,
+    seed,
+    pollinationsTempKey,
+    visionGuided: Boolean(visionDescription),
+  });
+}
+
+async function verifyZeroGpuMediaMinBytes(matchedUrl, hfToken, spaceBaseUrl, cookieHeader, minBytes = 2048) {
+  const res = await fetchWithSignalTimeout(
+    matchedUrl,
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": UA,
+        Range: "bytes=0-4095",
+        ...buildHfTokenHeaderIfSafe(matchedUrl, hfToken, spaceBaseUrl || matchedUrl),
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+    },
+    12000,
+  );
+
+  if (!res.ok) {
+    try {
+      await res.body?.cancel?.();
+    } catch {}
+    return {
+      ok: false,
+      code: "unreachable",
+      detail: `Output media HTTP ${res.status} (${matchedUrl})`,
+    };
+  }
+
+  const contentRange = String(res.headers.get("content-range") || "");
+  const rangeTotalMatch = contentRange.match(/\/(\d+)$/);
+  if (rangeTotalMatch) {
+    const totalSize = Number(rangeTotalMatch[1]);
+    try {
+      await res.body?.cancel?.();
+    } catch {}
+    if (Number.isFinite(totalSize) && totalSize < minBytes) {
+      return {
+        ok: false,
+        code: "too_small",
+        detail: `Output media too small (${totalSize} bytes < ${minBytes} bytes)`,
+      };
+    }
+    return { ok: true, byteLength: totalSize };
+  }
+
+  const contentLengthHeader = res.headers.get("content-length");
+  if (contentLengthHeader !== null && contentLengthHeader !== "") {
+    const cl = Number(contentLengthHeader);
+    if (Number.isFinite(cl) && cl >= 0) {
+      try {
+        await res.body?.cancel?.();
+      } catch {}
+      if (cl < minBytes) {
+        return {
+          ok: false,
+          code: "too_small",
+          detail: `Output media too small (${cl} bytes < ${minBytes} bytes)`,
+        };
+      }
+      return { ok: true, byteLength: cl };
+    }
+  }
+
+  // Stream up to minBytes + 128 bytes so large video/audio files never exhaust Worker RAM
+  let totalRead = 0;
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    try {
+      while (totalRead < minBytes) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) totalRead += value.byteLength;
+      }
+    } finally {
+      try {
+        await reader.cancel();
+      } catch {}
+    }
+  } else {
+    const buf = await res.arrayBuffer();
+    totalRead = buf.byteLength;
+  }
+
+  if (totalRead < minBytes) {
+    return {
+      ok: false,
+      code: "too_small",
+      detail: `Output media too small (${totalRead} bytes < ${minBytes} bytes)`,
+    };
+  }
+  return { ok: true, byteLength: totalRead };
 }
 
 async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) {
@@ -18904,6 +19497,33 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
       "";
 
     if (!matchedUrl) {
+      if (domain === "style_lab" && !jobPayload.isForcedAdminRoute && jobPayload.fallbackStylePrompt) {
+        const recovered = await renderStyleFallbackImage({
+          stylePrompt: jobPayload.fallbackStylePrompt,
+          env,
+          seed: jobPayload.seed,
+          pollinationsTempKey: adminTempHfKey,
+          visionGuided: false,
+        });
+        if (recovered?.imageUrl) {
+          return jsonResponse(
+            {
+              ok: true,
+              status: "completed",
+              imageUrl: recovered.imageUrl,
+              mediaUrl: recovered.imageUrl,
+              mediaUrls: [recovered.imageUrl],
+              seed: recovered.seed || jobPayload.seed || 0,
+              modelId: jobPayload.modelId || "",
+              routeKey: recovered.routeKey,
+              routeLabel: recovered.routeLabel,
+              spaceId: recovered.spaceId,
+            },
+            200,
+            0,
+          );
+        }
+      }
       return jsonResponse(
         {
           ok: false,
@@ -18931,27 +19551,32 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
       );
     }
 
-    if (domain === "voice_clone" && isAllowedHfSpaceUrl(matchedUrl, env)) {
+    const shouldVerifyMinBytes =
+      (domain === "voice_clone" ||
+        domain === "video" ||
+        (domain === "audio_ai" && !/\.(?:json|txt|mid|midi)(?:\?|$)/i.test(matchedUrl))) &&
+      isAllowedHfSpaceUrl(matchedUrl, env);
+
+    if (shouldVerifyMinBytes) {
+      const emptyMsg =
+        domain === "video"
+          ? "الموديل أرجع ملف فيديو فارغاً أو تالفاً"
+          : "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً";
       try {
-        const audioCheckRes = await fetchWithSignalTimeout(
+        const sizeCheck = await verifyZeroGpuMediaMinBytes(
           matchedUrl,
-          {
-            method: "GET",
-            headers: {
-              "User-Agent": UA,
-              ...buildHfTokenHeaderIfSafe(matchedUrl, hfToken, jobPayload.spaceBaseUrl || matchedUrl),
-              ...(jobPayload.cookieHeader ? { Cookie: jobPayload.cookieHeader } : {}),
-            },
-          },
-          12000,
+          hfToken,
+          jobPayload.spaceBaseUrl || matchedUrl,
+          jobPayload.cookieHeader || "",
+          2048,
         );
-        if (!audioCheckRes.ok) {
+        if (!sizeCheck.ok) {
           return jsonResponse(
             {
               ok: false,
               status: "failed",
-              error: "voice_clone_audio_unreachable",
-              message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
+              error: `${domain}_${sizeCheck.code || "empty_media"}`,
+              message: emptyMsg,
               modelId: jobPayload.modelId || "",
               routeKey,
               routeLabel,
@@ -18962,7 +19587,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
                       spaceId: jobPayload.spaceId,
                       spaceBaseUrl: jobPayload.spaceBaseUrl,
                       apiName: jobPayload.apiName,
-                      detail: `Output audio HTTP ${audioCheckRes.status} (${matchedUrl})`,
+                      detail: sizeCheck.detail,
                       latencyMs,
                     },
                   }
@@ -18972,41 +19597,13 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
             0,
           );
         }
-        const audioBuf = await audioCheckRes.arrayBuffer();
-        if (audioBuf.byteLength < 2048) {
-          return jsonResponse(
-            {
-              ok: false,
-              status: "failed",
-              error: "voice_clone_empty_audio",
-              message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
-              modelId: jobPayload.modelId || "",
-              routeKey,
-              routeLabel,
-              spaceId,
-              ...(isAdminReq
-                ? {
-                    adminDiagnostics: {
-                      spaceId: jobPayload.spaceId,
-                      spaceBaseUrl: jobPayload.spaceBaseUrl,
-                      apiName: jobPayload.apiName,
-                      detail: `Output audio too small (${audioBuf.byteLength} bytes < 2048 bytes)`,
-                      latencyMs,
-                    },
-                  }
-                : {}),
-            },
-            502,
-            0,
-          );
-        }
-      } catch (audioErr) {
+      } catch (mediaErr) {
         return jsonResponse(
           {
             ok: false,
             status: "failed",
-            error: "voice_clone_audio_check_failed",
-            message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
+            error: `${domain}_media_check_failed`,
+            message: emptyMsg,
             modelId: jobPayload.modelId || "",
             routeKey,
             routeLabel,
@@ -19017,7 +19614,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
                     spaceId: jobPayload.spaceId,
                     spaceBaseUrl: jobPayload.spaceBaseUrl,
                     apiName: jobPayload.apiName,
-                    detail: sanitizeErrorSnippet(audioErr?.message || "Audio byte verification failed"),
+                    detail: sanitizeErrorSnippet(mediaErr?.message || "Media byte verification failed"),
                     latencyMs,
                   },
                 }
@@ -19046,7 +19643,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
         status: "completed",
         mediaUrl: proxiedMediaUrl,
         ...(domain === "video" ? { videoUrl: proxiedMediaUrl } : {}),
-        ...(domain === "image_enhance" ? { imageUrl: proxiedMediaUrl } : {}),
+        ...(domain === "image_enhance" || domain === "style_lab" ? { imageUrl: proxiedMediaUrl } : {}),
         ...(domain === "voice_clone" || domain === "audio_ai"
           ? {
               audioUrl: proxiedMediaUrl,
@@ -19078,12 +19675,41 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     );
   }
 
+  // Automatic non-ZeroGPU fallback recovery for Style Lab when HF ZeroGPU fails mid-flight (e.g., data: null / daily quota)
+  if (domain === "style_lab" && !jobPayload.isForcedAdminRoute && jobPayload.fallbackStylePrompt) {
+    const recovered = await renderStyleFallbackImage({
+      stylePrompt: jobPayload.fallbackStylePrompt,
+      env,
+      seed: jobPayload.seed,
+      pollinationsTempKey: adminTempHfKey,
+      visionGuided: false,
+    });
+    if (recovered?.imageUrl) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "completed",
+          imageUrl: recovered.imageUrl,
+          mediaUrl: recovered.imageUrl,
+          mediaUrls: [recovered.imageUrl],
+          seed: recovered.seed || jobPayload.seed || 0,
+          modelId: jobPayload.modelId || "",
+          routeKey: recovered.routeKey,
+          routeLabel: recovered.routeLabel,
+          spaceId: recovered.spaceId,
+        },
+        200,
+        0,
+      );
+    }
+  }
+
   const baseErrorDetail = sanitizeErrorSnippet(pollRes.detail || "Unknown error");
   const isNullOrQuotaHint =
     Boolean(pollRes.isNullDataError) ||
     /data:\s*null|returned an error event|^null$/i.test(baseErrorDetail);
   const zeroGpuHint = isNullOrQuotaHint
-    ? "Gradio returned error (data: null) — يرجّح نفاد حصة ZeroGPU اليومية لحساب HF_TOKEN أو رفض صيغة الصوت المرجعي"
+    ? "Gradio returned error (data: null) — يرجّح نفاد حصة ZeroGPU اليومية لحساب HF_TOKEN أو رفض صيغة الملف المرجعي"
     : "";
   const attemptedSseUrlInfo =
     Array.isArray(pollRes.attemptedUrls) && pollRes.attemptedUrls.length > 0
@@ -20086,6 +20712,11 @@ async function startExternalVideoAdapter(extSpec, body, env) {
 
 async function pollExternalVideoAdapter(jobPayload, request, env) {
   const { kind, jobId, modelId, pollUrl } = jobPayload;
+  const routeMeta = {
+    routeKey: jobPayload.routeKey || "ext_api",
+    routeLabel: jobPayload.routeLabel || `المسار السحابي · ${kind || "api"}`,
+    spaceId: jobPayload.spaceId || `${kind || "ext"}/${modelId || ""}`,
+  };
 
   if (kind === "direct_url" && pollUrl) {
     return jsonResponse(
@@ -20095,6 +20726,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
         videoUrl: pollUrl,
         mediaUrl: pollUrl,
         modelId: modelId || "",
+        ...routeMeta,
       },
       200,
       0,
@@ -20112,7 +20744,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       12000,
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+      return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
     }
     const data = await res.json().catch(() => null);
     const taskStatus = String(data?.task_status || "").toUpperCase();
@@ -20120,7 +20752,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       const videoUrl = String(data?.video_result?.[0]?.url || "").trim();
       if (videoUrl) {
         return jsonResponse(
-          { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
+          { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId, ...routeMeta },
           200,
           0,
         );
@@ -20132,12 +20764,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
           ok: false,
           status: "failed",
           message: "تعذر إتمام توليد الفيديو، يرجى المحاولة مرة أخرى.",
+          modelId,
+          ...routeMeta,
         },
         502,
         0,
       );
     }
-    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
   }
 
   if (kind === "pollinations") {
@@ -20151,7 +20785,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       12000,
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+      return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
     }
     const data = await res.json().catch(() => null);
     const status = String(data?.status || "").toLowerCase();
@@ -20160,7 +20794,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     ).trim();
     if ((status === "completed" || status === "succeeded" || status === "success") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId, ...routeMeta },
         200,
         0,
       );
@@ -20171,12 +20805,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
           ok: false,
           status: "failed",
           message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+          modelId,
+          ...routeMeta,
         },
         502,
         0,
       );
     }
-    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
   }
 
   if (kind === "wavespeed") {
@@ -20190,7 +20826,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       12000,
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+      return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
     }
     const data = await res.json().catch(() => null);
     const status = String(data?.data?.status || data?.status || "").toLowerCase();
@@ -20198,7 +20834,7 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
     const videoUrl = Array.isArray(outputs) ? String(outputs[0] || "").trim() : "";
     if ((status === "completed" || status === "succeeded") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId, ...routeMeta },
         200,
         0,
       );
@@ -20209,12 +20845,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
           ok: false,
           status: "failed",
           message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+          modelId,
+          ...routeMeta,
         },
         502,
         0,
       );
     }
-    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
   }
 
   if (kind === "siliconflow") {
@@ -20232,14 +20870,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       12000,
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+      return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
     }
     const data = await res.json().catch(() => null);
     const status = String(data?.status || "").toLowerCase();
     const videoUrl = String(data?.results?.videos?.[0]?.url || "").trim();
     if ((status === "succeed" || status === "completed") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId, ...routeMeta },
         200,
         0,
       );
@@ -20250,12 +20888,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
           ok: false,
           status: "failed",
           message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+          modelId,
+          ...routeMeta,
         },
         502,
         0,
       );
     }
-    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
   }
 
   if (kind === "vidu") {
@@ -20269,14 +20909,14 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
       12000,
     );
     if (!res.ok) {
-      return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+      return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
     }
     const data = await res.json().catch(() => null);
     const state = String(data?.state || "").toLowerCase();
     const videoUrl = String(data?.creations?.[0]?.url || "").trim();
     if ((state === "success" || state === "completed") && videoUrl) {
       return jsonResponse(
-        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId },
+        { ok: true, status: "completed", videoUrl, mediaUrl: videoUrl, modelId, ...routeMeta },
         200,
         0,
       );
@@ -20287,15 +20927,17 @@ async function pollExternalVideoAdapter(jobPayload, request, env) {
           ok: false,
           status: "failed",
           message: "تعذر إتمام رندرة الفيديو حالياً، جرب محركاً آخر من القائمة.",
+          modelId,
+          ...routeMeta,
         },
         502,
         0,
       );
     }
-    return jsonResponse({ ok: true, status: "pending", modelId }, 202, 0);
+    return jsonResponse({ ok: true, status: "pending", modelId, ...routeMeta }, 202, 0);
   }
 
-  return jsonResponse({ ok: false, status: "failed", error: "unknown_video_job_kind" }, 400, 0);
+  return jsonResponse({ ok: false, status: "failed", error: "unknown_video_job_kind", modelId, ...routeMeta }, 400, 0);
 }
 
 async function parseStudioRequestPayload(request) {
@@ -20340,6 +20982,7 @@ async function handleStudioVideoStart(request, env) {
   const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const adminTempHfKey = extractAdminTempHfKey(request, isAdminReq);
   const mode = String(fields.mode || "t2v").trim().toLowerCase();
   const requestedModelId = String(fields.modelId || "ltx_2_5").trim();
   const cameraPreset = String(fields.cameraLoraPreset || "").trim();
@@ -20377,6 +21020,8 @@ async function handleStudioVideoStart(request, env) {
       env,
     );
     if (extStarted.ok) {
+      const extRouteLabel = `المسار السحابي · ${externalVideoSpec.provider || requestedModelId}`;
+      const extSpaceId = externalVideoSpec.apiModel || externalVideoSpec.provider || requestedModelId;
       return jsonResponse(
         {
           ok: true,
@@ -20385,6 +21030,9 @@ async function handleStudioVideoStart(request, env) {
           stage: "processing_video",
           modelId: extStarted.modelId,
           providerKind: "external_api",
+          routeKey: "ext_api",
+          routeLabel: extRouteLabel,
+          spaceId: extSpaceId,
         },
         202,
         0,
@@ -20396,6 +21044,10 @@ async function handleStudioVideoStart(request, env) {
           ok: false,
           code: extStarted.code || "PROVIDER_UNCONFIGURED",
           error: extStarted.code || "PROVIDER_UNCONFIGURED",
+          modelId: requestedModelId,
+          routeKey: "ext_api",
+          routeLabel: `المسار السحابي · ${externalVideoSpec.provider || requestedModelId}`,
+          spaceId: externalVideoSpec.apiModel || externalVideoSpec.provider || requestedModelId,
         },
         503,
         0,
@@ -20429,14 +21081,21 @@ async function handleStudioVideoStart(request, env) {
       spaceId: primarySpec.fallbackSpaceId,
     });
   }
-  for (const fallback of allVideoModels) {
-    if (
-      fallback.id !== primarySpec.id &&
-      Array.isArray(fallback.modes) &&
-      fallback.modes.includes(mode) &&
-      baseCandidateSpaces.length < 4
-    ) {
-      baseCandidateSpaces.push(fallback);
+  const hasExplicitAdminTarget =
+    isAdminReq &&
+    Boolean(
+      String(fields.forceRouteKey || fields.adminTestRouteKey || fields.adminTestSpaceId || "").trim(),
+    );
+  if (!hasExplicitAdminTarget) {
+    for (const fallback of allVideoModels) {
+      if (
+        fallback.id !== primarySpec.id &&
+        Array.isArray(fallback.modes) &&
+        fallback.modes.includes(mode) &&
+        baseCandidateSpaces.length < 4
+      ) {
+        baseCandidateSpaces.push(fallback);
+      }
     }
   }
   const candidateSpaces = applyAdminOrPinnedRouteOrder(
@@ -20515,14 +21174,21 @@ async function handleStudioVideoStart(request, env) {
     domain: "video",
     modelId: primarySpec.id,
     env,
+    hfTokenOverride: adminTempHfKey,
+    primarySpec,
   });
 
   if (!started.ok) {
+    const firstCand = candidateSpaces[0];
     return jsonResponse(
       {
         error: started.error,
         message: "جميع مسارات توليد الفيديو مشغولة حالياً، يرجى المحاولة بعد لحظات.",
-        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+        modelId: primarySpec.id,
+        routeKey: firstCand?.routeKey || null,
+        routeLabel: firstCand?.routeLabel || (firstCand?.spaceId ? `المسار · ${firstCand.spaceId}` : null),
+        spaceId: firstCand?.spaceId || null,
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail, spaceId: firstCand?.spaceId } } : {}),
       },
       started.status || 502,
       0,
@@ -20536,6 +21202,9 @@ async function handleStudioVideoStart(request, env) {
       jobToken: started.jobToken,
       stage: "processing_video",
       modelId: started.modelId,
+      routeKey: started.routeKey || null,
+      routeLabel: started.routeLabel || null,
+      spaceId: started.spaceId || null,
       seed: started.seed,
       ...(isAdminReq
         ? {
@@ -20828,6 +21497,7 @@ async function handleStudioAudioAiStart(request, env) {
   const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const adminTempHfKey = extractAdminTempHfKey(request, isAdminReq);
   const requestedModelId = String(fields.modelId || fields.task || "ace_step_1_5").trim();
   const primarySpec =
     HF_ZEROGPU_REGISTRY.musicAudio.find((m) => m.id === requestedModelId) ||
@@ -20840,13 +21510,20 @@ async function handleStudioAudioAiStart(request, env) {
       spaceId: primarySpec.fallbackSpaceId,
     });
   }
-  for (const fallback of HF_ZEROGPU_REGISTRY.musicAudio) {
-    if (
-      fallback.id !== primarySpec.id &&
-      fallback.mode === primarySpec.mode &&
-      baseCandidateSpaces.length < 4
-    ) {
-      baseCandidateSpaces.push(fallback);
+  const hasExplicitAdminTarget =
+    isAdminReq &&
+    Boolean(
+      String(fields.forceRouteKey || fields.adminTestRouteKey || fields.adminTestSpaceId || "").trim(),
+    );
+  if (!hasExplicitAdminTarget) {
+    for (const fallback of HF_ZEROGPU_REGISTRY.musicAudio) {
+      if (
+        fallback.id !== primarySpec.id &&
+        fallback.mode === primarySpec.mode &&
+        baseCandidateSpaces.length < 4
+      ) {
+        baseCandidateSpaces.push(fallback);
+      }
     }
   }
   const candidateSpaces = applyAdminOrPinnedRouteOrder(
@@ -20932,14 +21609,21 @@ async function handleStudioAudioAiStart(request, env) {
     domain: "audio_ai",
     modelId: primarySpec.id,
     env,
+    hfTokenOverride: adminTempHfKey,
+    primarySpec,
   });
 
   if (!started.ok) {
+    const firstCand = candidateSpaces[0];
     return jsonResponse(
       {
         error: started.error,
         message: "استوديو الموسيقى والغناء مشغول حالياً، يرجى المحاولة بعد قليل أو اختيار محرك بديل.",
-        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+        modelId: primarySpec.id,
+        routeKey: firstCand?.routeKey || null,
+        routeLabel: firstCand?.routeLabel || (firstCand?.spaceId ? `المسار · ${firstCand.spaceId}` : null),
+        spaceId: firstCand?.spaceId || null,
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail, spaceId: firstCand?.spaceId } } : {}),
       },
       started.status || 502,
       0,
@@ -20953,6 +21637,9 @@ async function handleStudioAudioAiStart(request, env) {
       jobToken: started.jobToken,
       stage: "processing_audio_ai",
       modelId: started.modelId,
+      routeKey: started.routeKey || null,
+      routeLabel: started.routeLabel || null,
+      spaceId: started.spaceId || null,
       seed: started.seed,
       ...(isAdminReq
         ? {
@@ -21084,6 +21771,7 @@ async function handleStudioStyleLabStart(request, env) {
   }
   const { fields, files } = parsedReq;
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const adminTempKey = extractAdminTempHfKey(request, isAdminReq);
   const requestedModelId = String(fields.modelId || "inswapper_pro").trim();
   const windowKey = String(fields.window || "").trim();
 
@@ -21097,13 +21785,21 @@ async function handleStudioStyleLabStart(request, env) {
   if (primarySpec.fallbackSpaceId) {
     baseCandidateSpaces.push({ id: primarySpec.id, spaceId: primarySpec.fallbackSpaceId });
   }
-  for (const fallback of allStyleModels) {
-    if (
-      fallback.id !== primarySpec.id &&
-      fallback.window === primarySpec.window &&
-      baseCandidateSpaces.length < 4
-    ) {
-      baseCandidateSpaces.push(fallback);
+  const rawForceRouteKey = String(fields.forceRouteKey || fields.adminTestRouteKey || "").trim();
+  const hasExplicitAdminTarget =
+    isAdminReq &&
+    Boolean(rawForceRouteKey || String(fields.adminTestSpaceId || "").trim());
+  const forceVisionFallback = isAdminReq && rawForceRouteKey === "vision_fallback";
+
+  if (!hasExplicitAdminTarget) {
+    for (const fallback of allStyleModels) {
+      if (
+        fallback.id !== primarySpec.id &&
+        fallback.window === primarySpec.window &&
+        baseCandidateSpaces.length < 4
+      ) {
+        baseCandidateSpaces.push(fallback);
+      }
     }
   }
   const candidateSpaces = applyAdminOrPinnedRouteOrder(
@@ -21143,6 +21839,60 @@ async function handleStudioStyleLabStart(request, env) {
     uploads.videoFileData = drivingVideo;
   }
 
+  const resolvedPrompt = String(
+    fields.prompt || fields.hairStylePrompt || fields.posePrompt || fields.makeupPrompt || "Studio quality portrait, sharp identity preservation",
+  )
+    .trim()
+    .slice(0, 1200);
+  const garmentCategory = String(fields.garmentCategory || "upper_body").trim();
+  const smileRatio = Number.isFinite(Number(fields.smileRatio)) ? Number(fields.smileRatio) : 0;
+  const ageShift = Number.isFinite(Number(fields.ageShift)) ? Number(fields.ageShift) : 0;
+  const seedVal = Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647);
+  const compactFallbackPrompt = buildCompactStyleLabPrompt({
+    windowKey: windowKey || primarySpec.window || "style_transfer",
+    modelId: primarySpec.id,
+    prompt: resolvedPrompt,
+    garmentCategory,
+    smileRatio,
+    ageShift,
+  });
+
+  if (forceVisionFallback) {
+    const fallbackResult = await runVisionGuidedStyleFallback({
+      primaryImage: uploads.imageFileData || null,
+      secondaryImage: uploads.secondaryFileData || null,
+      windowKey: windowKey || primarySpec.window || "style_transfer",
+      modelId: primarySpec.id,
+      prompt: resolvedPrompt,
+      garmentCategory,
+      smileRatio,
+      ageShift,
+      seed: seedVal,
+      env,
+      pollinationsTempKey: adminTempKey,
+    });
+    if (fallbackResult?.imageUrl) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "completed",
+          jobToken: "style_fallback_direct",
+          stage: "completed",
+          imageUrl: fallbackResult.imageUrl,
+          mediaUrl: fallbackResult.imageUrl,
+          mediaUrls: [fallbackResult.imageUrl],
+          modelId: primarySpec.id,
+          routeKey: fallbackResult.routeKey,
+          routeLabel: fallbackResult.routeLabel,
+          spaceId: fallbackResult.spaceId,
+          seed: fallbackResult.seed || seedVal,
+        },
+        200,
+        0,
+      );
+    }
+  }
+
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
     preferredApiNames: [
@@ -21158,28 +21908,84 @@ async function handleStudioStyleLabStart(request, env) {
     ],
     uploads,
     schemaValues: {
-      textPrompt: String(fields.prompt || fields.hairStylePrompt || fields.posePrompt || fields.makeupPrompt || "Studio quality portrait, sharp identity preservation").trim().slice(0, 1200),
+      textPrompt: resolvedPrompt,
       negativePrompt: String(fields.negativePrompt || "").trim().slice(0, 600),
-      garmentCategory: String(fields.garmentCategory || "upper_body").trim(),
-      smileRatio: Number.isFinite(Number(fields.smileRatio)) ? Number(fields.smileRatio) : 0,
+      garmentCategory,
+      smileRatio,
       eyeOpenRatio: Number.isFinite(Number(fields.eyeOpenRatio)) ? Number(fields.eyeOpenRatio) : 0,
-      ageShift: Number.isFinite(Number(fields.ageShift)) ? Number(fields.ageShift) : 0,
+      ageShift,
       steps: Math.max(4, Math.min(40, Number(fields.steps) || 20)),
       guidance: Number.isFinite(Number(fields.guidance)) ? Number(fields.guidance) : 3.5,
-      seed: Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647),
+      seed: seedVal,
       randomizeSeed: !(Number(fields.seed) > 0),
     },
     domain: "style_lab",
     modelId: primarySpec.id,
     env,
+    hfTokenOverride: adminTempKey,
+    primarySpec,
+    extraJobPayload: {
+      fallbackStylePrompt: compactFallbackPrompt,
+      ...(hasExplicitAdminTarget ? { isForcedAdminRoute: true } : {}),
+    },
   });
 
   if (!started.ok) {
+    // Non-ZeroGPU Vision-Guided Style Transfer Fallback (Z.ai glm-4.6v-flash / Gemini Vision + Workers AI FLUX.1 / Pollinations)
+    if (!hasExplicitAdminTarget) {
+      const fallbackResult = await runVisionGuidedStyleFallback({
+        primaryImage: uploads.imageFileData || null,
+        secondaryImage: uploads.secondaryFileData || null,
+        windowKey: windowKey || primarySpec.window || "style_transfer",
+        modelId: primarySpec.id,
+        prompt: resolvedPrompt,
+        garmentCategory,
+        smileRatio,
+        ageShift,
+        seed: seedVal,
+        env,
+        pollinationsTempKey: adminTempKey,
+      });
+      if (fallbackResult?.imageUrl) {
+        return jsonResponse(
+          {
+            ok: true,
+            status: "completed",
+            jobToken: "style_fallback_direct",
+            stage: "completed",
+            imageUrl: fallbackResult.imageUrl,
+            mediaUrl: fallbackResult.imageUrl,
+            mediaUrls: [fallbackResult.imageUrl],
+            modelId: primarySpec.id,
+            routeKey: fallbackResult.routeKey,
+            routeLabel: fallbackResult.routeLabel,
+            spaceId: fallbackResult.spaceId,
+            seed: fallbackResult.seed || seedVal,
+            ...(isAdminReq
+              ? {
+                  adminDiagnostics: {
+                    spaceId: fallbackResult.spaceId,
+                    detail: `ZeroGPU fallback activated: ${sanitizeErrorSnippet(started.detail || "")}`,
+                  },
+                }
+              : {}),
+          },
+          200,
+          0,
+        );
+      }
+    }
+
+    const firstCand = candidateSpaces[0];
     return jsonResponse(
       {
         error: started.error,
         message: "مختبر الهوية والأناقة مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار محرك بديل.",
-        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+        modelId: primarySpec.id,
+        routeKey: firstCand?.routeKey || null,
+        routeLabel: firstCand?.routeLabel || (firstCand?.spaceId ? `المسار · ${firstCand.spaceId}` : null),
+        spaceId: firstCand?.spaceId || null,
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail, spaceId: firstCand?.spaceId } } : {}),
       },
       started.status || 502,
       0,
@@ -21193,6 +21999,9 @@ async function handleStudioStyleLabStart(request, env) {
       jobToken: started.jobToken,
       stage: "processing_style_lab",
       modelId: started.modelId,
+      routeKey: started.routeKey || null,
+      routeLabel: started.routeLabel || null,
+      spaceId: started.spaceId || null,
       seed: started.seed,
       ...(isAdminReq
         ? {
@@ -35924,6 +36733,370 @@ async function handleEarthAiCommand(request, env) {
     0,
   );
 }
+
+/* ---------------- Universal Profile Library (Hugging Face Archive Mirror) ---------------- */
+
+const PROFILE_LIBRARY_USER_ID_RE = /^[a-z0-9_-]{8,64}$/i;
+const PROFILE_LIBRARY_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/i;
+const PROFILE_LIBRARY_MAX_ITEMS = 300;
+const PROFILE_LIBRARY_READ_TTL_SEC = 60;
+
+function buildProfileLibraryCors(request, env, isMutation = false) {
+  const origin = (request && request.headers && request.headers.get("Origin")) || "";
+  const workerOrigin = request ? new URL(request.url).origin : "";
+  if (isMutation) {
+    const allowOrigin = isTrustedAvatarOrigin(origin, workerOrigin, env)
+      ? origin
+      : DEFAULT_ALLOWED_ORIGINS[0];
+    return {
+      "Access-Control-Allow-Origin": allowOrigin,
+      "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
+      "Vary": "Origin",
+    };
+  }
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Accept",
+  };
+}
+
+function profileLibraryJsonResponse(
+  request,
+  env,
+  data,
+  status = 200,
+  isMutation = false,
+  cacheMaxAge = 0,
+) {
+  const cacheControl =
+    !isMutation && cacheMaxAge > 0
+      ? `public, max-age=${cacheMaxAge}, s-maxage=${cacheMaxAge}`
+      : "private, no-store, no-cache";
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": cacheControl,
+      ...buildProfileLibraryCors(request, env, isMutation),
+    },
+  });
+}
+
+function base64UrlToUint8Array(input) {
+  const padded = String(input || "")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(Math.ceil(String(input || "").length / 4) * 4, "=");
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+async function verifySupabaseJwtHs256(token, secret) {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0])));
+    if (!header || header.alg !== "HS256") return null;
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["verify"],
+    );
+    const sigBytes = base64UrlToUint8Array(parts[2]);
+    const signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const valid = await crypto.subtle.verify("HMAC", key, sigBytes, signingInput);
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
+    if (!payload || typeof payload !== "object") return null;
+    if (typeof payload.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      return null;
+    }
+    const sub = String(payload.sub || "").trim().toLowerCase();
+    if (!PROFILE_LIBRARY_USER_ID_RE.test(sub)) return null;
+    return sub;
+  } catch {
+    return null;
+  }
+}
+
+async function verifySupabaseUserFromRequest(request, env) {
+  const authHeader = String(request.headers.get("Authorization") || "").trim();
+  const match = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(authHeader);
+  if (!match) {
+    return { ok: false, status: 401, error: "missing_or_invalid_bearer" };
+  }
+  const token = match[1];
+
+  const supabaseUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const supabaseAnonKey = String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || "").trim();
+  const jwtSecret = String(env.SUPABASE_JWT_SECRET || "").trim();
+
+  if (supabaseUrl && supabaseAnonKey) {
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(supabaseUrl);
+    } catch {
+      parsedUrl = null;
+    }
+    if (parsedUrl && parsedUrl.protocol === "https:") {
+      try {
+        const res = await fetchWithTimeout(
+          `${parsedUrl.origin}/auth/v1/user`,
+          {
+            method: "GET",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              apikey: supabaseAnonKey,
+              Accept: "application/json",
+            },
+          },
+          5000,
+        );
+        if (!res.ok) {
+          try { await res.body?.cancel(); } catch {}
+          return { ok: false, status: 401, error: "invalid_supabase_token" };
+        }
+        const userJson = await res.json();
+        const uid = String(userJson?.id || "").trim().toLowerCase();
+        if (!PROFILE_LIBRARY_USER_ID_RE.test(uid)) {
+          return { ok: false, status: 401, error: "invalid_supabase_user" };
+        }
+        return { ok: true, userId: uid };
+      } catch {
+        return { ok: false, status: 502, error: "supabase_auth_unreachable" };
+      }
+    }
+  }
+
+  if (jwtSecret) {
+    const uid = await verifySupabaseJwtHs256(token, jwtSecret);
+    if (!uid) {
+      return { ok: false, status: 401, error: "invalid_supabase_token" };
+    }
+    return { ok: true, userId: uid };
+  }
+
+  return { ok: false, status: 503, error: "supabase_auth_not_configured" };
+}
+
+function sanitizeProfileLibraryUrl(raw) {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1024) return undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {}
+  return undefined;
+}
+
+function sanitizeProfileLibraryItems(rawItems, safeCategory) {
+  if (!Array.isArray(rawItems)) return [];
+  const out = [];
+  const seen = new Set();
+
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const itemId = String(raw.item_id ?? raw.itemId ?? "").trim().slice(0, 160);
+    if (!itemId || seen.has(itemId)) continue;
+    seen.add(itemId);
+
+    const title = String(raw.title ?? itemId).trim().slice(0, 240) || itemId;
+    const subtitle =
+      typeof raw.subtitle === "string" && raw.subtitle.trim()
+        ? raw.subtitle.trim().slice(0, 240)
+        : undefined;
+    const coverUrl = sanitizeProfileLibraryUrl(raw.cover_url ?? raw.coverUrl);
+    const routeUrl = sanitizeProfileLibraryUrl(raw.route_url ?? raw.routeUrl);
+    const createdAt =
+      typeof raw.created_at === "string" && raw.created_at.trim()
+        ? raw.created_at.trim().slice(0, 64)
+        : new Date().toISOString();
+
+    let safeMetadata;
+    if (raw.metadata && typeof raw.metadata === "object" && !Array.isArray(raw.metadata)) {
+      try {
+        const serialized = JSON.stringify(raw.metadata);
+        if (serialized && serialized.length <= 4096) {
+          safeMetadata = JSON.parse(serialized);
+        }
+      } catch {}
+    }
+
+    out.push({
+      category: safeCategory,
+      item_id: itemId,
+      title,
+      ...(subtitle ? { subtitle } : {}),
+      ...(coverUrl ? { cover_url: coverUrl } : {}),
+      ...(routeUrl ? { route_url: routeUrl } : {}),
+      ...(safeMetadata ? { metadata: safeMetadata } : {}),
+      is_featured_on_profile: Boolean(raw.is_featured_on_profile ?? raw.isFeaturedOnProfile ?? false),
+      created_at: createdAt,
+    });
+
+    if (out.length >= PROFILE_LIBRARY_MAX_ITEMS) break;
+  }
+
+  return out;
+}
+
+async function handleProfileLibrarySync(request, env, ctx) {
+  const auth = await verifySupabaseUserFromRequest(request, env);
+  if (!auth.ok) {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: auth.error },
+      auth.status,
+      true,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: "invalid_json" },
+      400,
+      true,
+    );
+  }
+
+  const rawCategory = String(body?.category || "").trim().toLowerCase();
+  if (!PROFILE_LIBRARY_CATEGORY_RE.test(rawCategory)) {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: "invalid_category" },
+      400,
+      true,
+    );
+  }
+  if (!Array.isArray(body?.items)) {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: "items_must_be_array" },
+      400,
+      true,
+    );
+  }
+
+  const safeUserId = auth.userId;
+  const safeCategory = rawCategory;
+  const sanitizedItems = sanitizeProfileLibraryItems(body.items, safeCategory);
+  const archivePath = `profiles/${safeUserId}/library/${safeCategory}.json`;
+  const payload = {
+    version: 1,
+    userId: safeUserId,
+    category: safeCategory,
+    updatedAt: new Date().toISOString(),
+    items: sanitizedItems,
+  };
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const commitRes = await commitFilesToHfArchive(
+    [{ path: archivePath, bytes }],
+    `Sync profile library ${safeCategory} (${sanitizedItems.length})`,
+    env,
+  );
+  if (!commitRes.ok) {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: commitRes.skipped ? "hf_archive_unavailable" : "hf_archive_write_failed" },
+      502,
+      true,
+    );
+  }
+
+  // Purge Cloudflare edge cache for the read endpoint so subsequent reads see fresh data immediately
+  try {
+    const workerOrigin = new URL(request.url).origin;
+    const readUrl = `${workerOrigin}/api/profile-library/read?userId=${encodeURIComponent(safeUserId)}&category=${encodeURIComponent(safeCategory)}`;
+    const purgeTask = caches.default.delete(new Request(readUrl, { method: "GET" }));
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(purgeTask);
+    } else {
+      await purgeTask;
+    }
+  } catch {}
+
+  return profileLibraryJsonResponse(
+    request,
+    env,
+    { ok: true, category: safeCategory, count: sanitizedItems.length },
+    200,
+    true,
+  );
+}
+
+async function handleProfileLibraryRead(request, env, ctx) {
+  const reqUrl = new URL(request.url);
+  const rawUserId = String(reqUrl.searchParams.get("userId") || "").trim().toLowerCase();
+  const rawCategory = String(reqUrl.searchParams.get("category") || "").trim().toLowerCase();
+
+  if (!PROFILE_LIBRARY_USER_ID_RE.test(rawUserId) || !PROFILE_LIBRARY_CATEGORY_RE.test(rawCategory)) {
+    return profileLibraryJsonResponse(
+      request,
+      env,
+      { ok: false, error: "invalid_query_params", items: [] },
+      400,
+      false,
+    );
+  }
+
+  const canonicalUrl = `${reqUrl.origin}/api/profile-library/read?userId=${encodeURIComponent(rawUserId)}&category=${encodeURIComponent(rawCategory)}`;
+  const cacheKey = new Request(canonicalUrl, { method: "GET" });
+
+  try {
+    const cached = await caches.default.match(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  } catch {}
+
+  const archivePath = `profiles/${rawUserId}/library/${rawCategory}.json`;
+  const doc = await readFromHfArchive(archivePath, env, false, null, 4500, null, false);
+  const items = doc && Array.isArray(doc.items)
+    ? sanitizeProfileLibraryItems(doc.items, rawCategory)
+    : [];
+
+  const response = profileLibraryJsonResponse(
+    request,
+    env,
+    { ok: true, category: rawCategory, items },
+    200,
+    false,
+    PROFILE_LIBRARY_READ_TTL_SEC,
+  );
+
+  try {
+    const putTask = caches.default.put(cacheKey, response.clone());
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(putTask);
+    }
+  } catch {}
+
+  return response;
+}
+
 
 
 

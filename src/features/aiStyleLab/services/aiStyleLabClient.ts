@@ -10,6 +10,7 @@ import type {
 function resolveSignedInAdminHeaders(
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   let candidateEmail = adminEmail ? adminEmail.trim() : '';
@@ -63,6 +64,9 @@ function resolveSignedInAdminHeaders(
     if (token) {
       headers['X-NL-Admin-Token'] = token;
     }
+    if (adminTempHfKey && adminTempHfKey.trim()) {
+      headers['X-NL-Admin-Temp-Key'] = adminTempHfKey.trim();
+    }
   }
 
   return headers;
@@ -101,8 +105,10 @@ export interface StartStyleLabJobParams {
   secondaryImageFile?: File | null;
   drivingVideoFile?: File | null;
   pinnedRouteKey?: string;
+  forceRouteKey?: string;
   adminTestRouteKey?: string;
   adminTestSpaceId?: string;
+  adminTempHfKey?: string | null;
   adminEmail?: string | null;
   adminToken?: string | null;
   signal?: AbortSignal;
@@ -112,6 +118,12 @@ export interface StartStyleLabJobResponse {
   ok: boolean;
   jobToken: string;
   status: string;
+  imageUrl?: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   message?: string;
   adminDiagnostics?: StyleLabDiagnostic;
 }
@@ -119,7 +131,12 @@ export interface StartStyleLabJobResponse {
 export interface PollStyleLabJobResponse {
   ok: boolean;
   status: 'polling' | 'completed' | 'failed';
+  imageUrl?: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   message?: string;
   adminDiagnostics?: StyleLabDiagnostic;
 }
@@ -127,7 +144,12 @@ export interface PollStyleLabJobResponse {
 export async function startStyleLabJob(
   params: StartStyleLabJobParams,
 ): Promise<StartStyleLabJobResponse> {
-  const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(
+    params.adminEmail,
+    params.adminToken,
+    params.adminTempHfKey,
+  );
+  const isAdminRequest = Object.keys(adminHeaders).length > 0;
   const hasBinaryFiles = Boolean(
     params.primaryImageFile || params.secondaryImageFile || params.drivingVideoFile,
   );
@@ -169,19 +191,19 @@ export async function startStyleLabJob(
     if (params.pinnedRouteKey) {
       fd.append('pinnedRouteKey', params.pinnedRouteKey);
     }
-    if (Object.keys(adminHeaders).length > 0) {
+    if (isAdminRequest) {
+      if (params.forceRouteKey) fd.append('forceRouteKey', params.forceRouteKey);
       if (params.adminTestRouteKey) fd.append('adminTestRouteKey', params.adminTestRouteKey);
       if (params.adminTestSpaceId) fd.append('adminTestSpaceId', params.adminTestSpaceId);
     }
 
     res = await fetch(`${WORKER_STUDIO_BASE}/studio/style-lab/start`, {
       method: 'POST',
-      ...(Object.keys(adminHeaders).length > 0 ? { headers: adminHeaders } : {}),
+      ...(isAdminRequest ? { headers: adminHeaders } : {}),
       body: fd,
       signal: params.signal,
     });
   } else {
-    const isAdminRequest = Object.keys(adminHeaders).length > 0;
     res = await fetch(`${WORKER_STUDIO_BASE}/studio/style-lab/start`, {
       method: 'POST',
       headers: {
@@ -201,6 +223,9 @@ export async function startStyleLabJob(
         guidance: params.guidance ?? 3.5,
         seed: params.seed ?? null,
         ...(params.pinnedRouteKey ? { pinnedRouteKey: params.pinnedRouteKey } : {}),
+        ...(isAdminRequest && params.forceRouteKey
+          ? { forceRouteKey: params.forceRouteKey }
+          : {}),
         ...(isAdminRequest && params.adminTestRouteKey
           ? { adminTestRouteKey: params.adminTestRouteKey }
           : {}),
@@ -214,19 +239,45 @@ export async function startStyleLabJob(
 
   const data = await res.json().catch(() => null);
   const resolvedDiag = normalizeStyleLabDiagnostics(data?.adminDiagnostics || data?.diagnostics);
+  const routeKey = typeof data?.routeKey === 'string' ? data.routeKey : null;
+  const routeLabel = typeof data?.routeLabel === 'string' ? data.routeLabel : null;
+  const spaceId =
+    typeof data?.spaceId === 'string'
+      ? data.spaceId
+      : typeof resolvedDiag?.spaceId === 'string'
+        ? resolvedDiag.spaceId
+        : null;
+  const directMediaUrl =
+    (typeof data?.mediaUrl === 'string' && data.mediaUrl) ||
+    (typeof data?.imageUrl === 'string' && data.imageUrl) ||
+    (Array.isArray(data?.mediaUrls) && typeof data.mediaUrls[0] === 'string' ? data.mediaUrls[0] : undefined);
 
-  if (!res.ok || !data?.ok || !data?.jobToken) {
+  if (!res.ok || !data?.ok || (!data?.jobToken && !directMediaUrl)) {
     const err = new Error(
       data?.message || 'مختبر الهوية والأزياء مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار محرك بديل.',
-    ) as Error & { adminDiagnostics?: StyleLabDiagnostic };
+    ) as Error & {
+      adminDiagnostics?: StyleLabDiagnostic;
+      routeKey?: string | null;
+      routeLabel?: string | null;
+      spaceId?: string | null;
+    };
     if (resolvedDiag) err.adminDiagnostics = resolvedDiag;
+    if (routeKey) err.routeKey = routeKey;
+    if (routeLabel) err.routeLabel = routeLabel;
+    if (spaceId) err.spaceId = spaceId;
     throw err;
   }
 
   return {
     ok: true,
-    jobToken: String(data.jobToken),
-    status: String(data.status || 'pending'),
+    jobToken: String(data.jobToken || 'style_fallback_direct'),
+    status: String(data.status || (directMediaUrl ? 'completed' : 'pending')),
+    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : directMediaUrl,
+    mediaUrl: directMediaUrl,
+    mediaUrls: Array.isArray(data.mediaUrls) ? data.mediaUrls.filter((u: unknown): u is string => typeof u === 'string') : undefined,
+    routeKey,
+    routeLabel,
+    spaceId,
     message: data.message,
     adminDiagnostics: resolvedDiag,
   };
@@ -237,8 +288,9 @@ export async function pollStyleLabJob(
   signal?: AbortSignal,
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Promise<PollStyleLabJobResponse> {
-  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken, adminTempHfKey);
   const res = await fetch(
     `${WORKER_STUDIO_BASE}/studio/style-lab/poll?jobToken=${encodeURIComponent(jobToken)}`,
     {
@@ -259,11 +311,22 @@ export async function pollStyleLabJob(
         ? 'failed'
         : 'polling';
   const resolvedDiag = normalizeStyleLabDiagnostics(data.adminDiagnostics || data.diagnostics);
+  const resolvedMediaUrl = data.mediaUrl || data.imageUrl || data.fileUrl || undefined;
 
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
-    mediaUrl: data.mediaUrl || data.imageUrl || data.fileUrl || undefined,
+    imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : resolvedMediaUrl,
+    mediaUrl: resolvedMediaUrl,
+    mediaUrls: Array.isArray(data.mediaUrls) ? data.mediaUrls.filter((u: unknown): u is string => typeof u === 'string') : undefined,
+    routeKey: typeof data.routeKey === 'string' ? data.routeKey : null,
+    routeLabel: typeof data.routeLabel === 'string' ? data.routeLabel : null,
+    spaceId:
+      typeof data.spaceId === 'string'
+        ? data.spaceId
+        : typeof resolvedDiag?.spaceId === 'string'
+          ? resolvedDiag.spaceId
+          : null,
     message: data.message,
     adminDiagnostics: resolvedDiag,
   };

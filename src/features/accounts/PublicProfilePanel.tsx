@@ -320,7 +320,7 @@ export function PublicProfilePanel({
                     />
                   </>
                 )}
-                {(p.theme_song_id || p.theme_song_meta?.url) && (
+                {Boolean(p.theme_song_id || p.theme_song_meta) && (
                   <ThemeSongBar
                     variant="dock"
                     songId={p.theme_song_id}

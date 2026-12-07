@@ -27,6 +27,15 @@ export interface AiMusicModelSelectorProps {
   onSelectModel: (id: AiMusicModelId) => void;
   isAdminEditMode?: boolean;
   adminManager?: StudioModelManagerHandle;
+  multiSelectMode?: boolean;
+  onToggleMultiSelectMode?: () => void;
+  selectedModelIds?: AiMusicModelId[];
+  onChangeSelectedModelIds?: (ids: AiMusicModelId[]) => void;
+  fanOutAllRoutes?: boolean;
+  onToggleFanOutAllRoutes?: () => void;
+  adminTempHfKey?: string;
+  onChangeAdminTempHfKey?: (val: string) => void;
+  plannedBatchJobCount?: number;
   onMoveModel?: (modelId: AiMusicModelId, direction: 'up' | 'down') => void;
   onRenameModel?: (modelId: AiMusicModelId, customName: string, customDescAr: string) => void;
   onHideModel?: (modelId: AiMusicModelId) => void;
@@ -38,6 +47,15 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
   onSelectModel,
   isAdminEditMode = false,
   adminManager,
+  multiSelectMode = false,
+  onToggleMultiSelectMode,
+  selectedModelIds = [],
+  onChangeSelectedModelIds,
+  fanOutAllRoutes = false,
+  onToggleFanOutAllRoutes,
+  adminTempHfKey = '',
+  onChangeAdminTempHfKey,
+  plannedBatchJobCount = 0,
   onMoveModel,
   onRenameModel,
   onHideModel,
@@ -50,10 +68,23 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
     title: string;
   } | null>(null);
 
+  const isAdminUser = Boolean(adminManager?.isAdmin);
+  const isBatchActive = isAdminUser && multiSelectMode;
+
   const beginEdit = (m: ResolvedAiMusicModel) => {
     setEditingId(m.id);
     setDraftName(m.displayName);
     setDraftDesc(m.displayDescAr);
+  };
+
+  const toggleBatchModelId = (id: AiMusicModelId) => {
+    if (!onChangeSelectedModelIds) return;
+    if (selectedModelIds.includes(id)) {
+      onChangeSelectedModelIds(selectedModelIds.filter((item) => item !== id));
+    } else {
+      onChangeSelectedModelIds([...selectedModelIds, id]);
+    }
+    onSelectModel(id);
   };
 
   return (
@@ -70,23 +101,114 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
 
       <AdminActiveTestBanner manager={adminManager} />
 
+      {/* Admin-Only Multi-Model & Multi-Route Batch Launcher + Backup HF Token */}
+      {isAdminUser && (
+        <div
+          data-testid="admin-batch-launcher-toolbar"
+          className="rounded-xl border border-amber-400/35 bg-amber-950/20 p-2.5 space-y-2"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleMultiSelectMode}
+              className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+                multiSelectMode
+                  ? 'border-amber-300 bg-amber-500/30 text-amber-100'
+                  : 'border-white/15 bg-black/45 text-amber-200/85 hover:text-white'
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>تحديد متعدد للموديلات (للأدمن)</span>
+            </button>
+
+            {multiSelectMode && (
+              <span className="text-[10px] font-bold text-amber-200">
+                {selectedModelIds.length} موديل · {plannedBatchJobCount} مهمة
+              </span>
+            )}
+          </div>
+
+          {multiSelectMode && (
+            <div className="space-y-2 pt-1 border-t border-amber-400/20">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChangeSelectedModelIds?.(models.map((m) => m.id))}
+                  className="px-2 py-1 rounded-md border border-amber-400/30 bg-black/45 hover:bg-amber-500/20 text-[10px] font-bold text-amber-100 cursor-pointer"
+                >
+                  تحديد الكل ({models.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeSelectedModelIds?.([])}
+                  className="px-2 py-1 rounded-md border border-white/15 bg-black/45 hover:bg-white/10 text-[10px] font-bold text-white/75 cursor-pointer"
+                >
+                  مسح التحديد
+                </button>
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer text-[11px] font-bold text-amber-100 select-none">
+                <input
+                  type="checkbox"
+                  checked={fanOutAllRoutes}
+                  onChange={onToggleFanOutAllRoutes}
+                  className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer"
+                />
+                <Route className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>اختبار كل المسارات لكل موديل (Route Fan-Out)</span>
+              </label>
+
+              <div className="flex items-center gap-1.5" dir="ltr">
+                <input
+                  type="password"
+                  value={adminTempHfKey}
+                  onChange={(e) => onChangeAdminTempHfKey?.(e.target.value)}
+                  placeholder="Optional Admin Backup HF Token (session-only)"
+                  autoComplete="off"
+                  className="flex-1 min-w-0 h-7 rounded-lg border border-amber-400/30 bg-black/60 px-2 text-[10px] text-amber-100 placeholder:text-amber-200/40 focus:border-amber-300 focus:outline-none"
+                />
+                {adminTempHfKey && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeAdminTempHfKey?.('')}
+                    className="h-7 px-2 rounded-lg border border-white/15 bg-black/50 hover:bg-white/15 text-[10px] font-bold text-amber-200 cursor-pointer shrink-0"
+                  >
+                    مسح
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Ranked Models List */}
       <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {models.map((m, idx) => {
-          const active = m.id === selectedModelId;
+          const isBatchChecked = isBatchActive && selectedModelIds.includes(m.id);
+          const active = isBatchActive ? isBatchChecked : m.id === selectedModelId;
           const isEditingThis = isAdminEditMode && editingId === m.id;
           return (
             <div
               key={m.id}
               onClick={() => {
-                if (!isEditingThis) onSelectModel(m.id);
+                if (isEditingThis) return;
+                if (isBatchActive) {
+                  toggleBatchModelId(m.id);
+                } else {
+                  onSelectModel(m.id);
+                }
               }}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if ((e.key === 'Enter' || e.key === ' ') && !isEditingThis) {
                   e.preventDefault();
-                  onSelectModel(m.id);
+                  if (isBatchActive) {
+                    toggleBatchModelId(m.id);
+                  } else {
+                    onSelectModel(m.id);
+                  }
                 }
               }}
               className={`w-full text-right p-3 rounded-2xl border transition-all cursor-pointer ${
@@ -97,6 +219,16 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
+                  {isBatchActive && (
+                    <input
+                      type="checkbox"
+                      checked={isBatchChecked}
+                      onChange={() => toggleBatchModelId(m.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`تحديد ${m.displayName}`}
+                      className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer shrink-0"
+                    />
+                  )}
                   <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-emerald-500/20 text-[10px] font-extrabold text-emerald-200 shrink-0">
                     #{m.displayRank}
                   </span>

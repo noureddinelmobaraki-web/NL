@@ -37,9 +37,16 @@
 .nl-tsp__cover--tone-1{ background:linear-gradient(135deg,rgba(60,220,130,.48),rgba(20,115,90,.65)); }
 .nl-tsp__cover--tone-2{ background:linear-gradient(135deg,rgba(99,102,241,.55),rgba(49,46,129,.7)); }
 .nl-tsp__cover--tone-3{ background:linear-gradient(135deg,rgba(236,72,153,.5),rgba(112,26,117,.68)); }
-.nl-tsp__meta{ flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.nl-tsp__meta{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.nl-tsp__title-row{ display:flex; align-items:center; gap:6px; min-width:0; }
 .nl-tsp__title{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.nl-tsp__artist{ font-size:11.5px; color:rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nl-tsp__sub-row{ display:flex; align-items:center; gap:6px; min-width:0; }
+.nl-tsp__artist{ font-size:11.5px; color:rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.nl-tsp__badge{ flex-shrink:0; display:inline-flex; align-items:center; padding:1px 6px; border-radius:999px; font-size:9.5px; font-weight:800; letter-spacing:.02em; line-height:1.45; border:1px solid transparent; }
+.nl-tsp__badge--nl{ background:rgba(255,174,107,.16); color:#ffd2a8; border-color:rgba(255,174,107,.36); }
+.nl-tsp__badge--itunes{ background:rgba(244,63,94,.16); color:#fda4af; border-color:rgba(244,63,94,.38); }
+.nl-tsp__badge--open{ background:rgba(52,211,153,.15); color:#86efac; border-color:rgba(52,211,153,.36); }
+.nl-tsp__remote-status{ display:flex; align-items:center; gap:6px; flex-shrink:0; padding:4px 10px; border-radius:10px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09); color:rgba(255,255,255,.68); font-size:11px; font-weight:600; }
 .nl-tsp__choose{ display:inline-flex; align-items:center; gap:3px; flex-shrink:0; padding:7px 12px; border-radius:999px; border:none; cursor:pointer; font-size:12.5px; font-weight:800; color:#fff;
   background:linear-gradient(180deg,#ffae6b,#ff7a1a); box-shadow:inset 0 1px 0 rgba(255,255,255,.6); transition:filter .15s; }
 .nl-tsp__choose:hover{ filter:brightness(1.06); }
