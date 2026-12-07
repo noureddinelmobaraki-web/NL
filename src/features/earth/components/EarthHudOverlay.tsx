@@ -1,0 +1,391 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Top tactical Liquid Glass command bar for NL Earth («عين الإله»):
+ * - Brand mark + quick global bookmarks (including live ISS tracking)
+ * - Live Nominatim search with automatic AR/EN Wikipedia enrichment
+ * - Engine switcher (MapLibre 60FPS default ⇄ Lazy CDN CesiumJS Google 3D on Desktop)
+ * - Layer drawer toggle & close button
+ */
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Box,
+  Columns2,
+  Compass,
+  Globe,
+  Layers,
+  Loader2,
+  MapPin,
+  Search,
+  X,
+} from 'lucide-react';
+import { enrichPlaceWithWikipedia, searchEarthPlaces } from '../services/earthApiService';
+import { useEarthStore } from '../store/useEarthStore';
+import type { EarthBookmark, EarthLayerDataBundle, EarthPlaceResult } from '../types/earth.types';
+
+const QUICK_BOOKMARKS: readonly EarthBookmark[] = [
+  {
+    id: 'morocco',
+    label: 'المغرب 🇲🇦',
+    lat: 31.7917,
+    lon: -7.0926,
+    zoom: 5.2,
+    pitch: 32,
+  },
+  {
+    id: 'gibraltar',
+    label: 'مضيق جبل طارق',
+    lat: 35.9667,
+    lon: -5.5833,
+    zoom: 8.6,
+    pitch: 45,
+  },
+  {
+    id: 'nyc-3d',
+    label: 'نيويورك 3D',
+    lat: 40.7128,
+    lon: -74.006,
+    zoom: 13.8,
+    pitch: 58,
+    preferCesium: true,
+  },
+  {
+    id: 'tokyo-3d',
+    label: 'طوكيو 3D',
+    lat: 35.6762,
+    lon: 139.6503,
+    zoom: 13.6,
+    pitch: 58,
+    preferCesium: true,
+  },
+  {
+    id: 'iss',
+    label: 'محطة الفضاء ISS',
+    lat: 0,
+    lon: 0,
+    zoom: 4.1,
+    pitch: 28,
+    trackIss: true,
+  },
+];
+
+interface EarthHudOverlayProps {
+  data: EarthLayerDataBundle;
+  onClose?: () => void;
+}
+
+export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose }) => {
+  const engine = useEarthStore((s) => s.engine);
+  const isDrawerOpen = useEarthStore((s) => s.isDrawerOpen);
+  const isHistoricalCompareOpen = useEarthStore((s) => s.isHistoricalCompareOpen);
+  const activeLayers = useEarthStore((s) => s.activeLayers);
+  const config = useEarthStore((s) => s.config);
+  const setEngine = useEarthStore((s) => s.setEngine);
+  const toggleDrawer = useEarthStore((s) => s.toggleDrawer);
+  const setHistoricalCompareOpen = useEarthStore((s) => s.setHistoricalCompareOpen);
+  const flyTo = useEarthStore((s) => s.flyTo);
+  const setLayerActive = useEarthStore((s) => s.setLayerActive);
+  const setSelectedEntity = useEarthStore((s) => s.setSelectedEntity);
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<EarthPlaceResult[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
+  );
+  const [pendingIssJump, setPendingIssJump] = useState(false);
+
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onResize = () => {
+      const desktopNow = window.innerWidth >= 768;
+      setIsDesktop(desktopNow);
+      if (!desktopNow && useEarthStore.getState().engine === 'cesium') {
+        useEarthStore.getState().setEngine('maplibre');
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Close search dropdown on outside click
+  useEffect(() => {
+    const onPointerDown = (ev: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(ev.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, []);
+
+  // Debounced Nominatim live place search
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const list = await searchEarthPlaces(trimmed, controller.signal);
+        setResults(list);
+        setShowDropdown(true);
+      } catch {
+        setResults([]);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 360);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  // Complete queued ISS jump as soon as SGP4 catalog propagates ISS coordinates
+  useEffect(() => {
+    if (!pendingIssJump) return;
+    const iss = data.satellites.find((s) => s.isIss || s.noradId === 25544);
+    if (!iss) return;
+    setPendingIssJump(false);
+    flyTo({ lat: iss.lat, lon: iss.lon, zoom: 4.1, pitch: 28, bearing: 0 });
+    setSelectedEntity({ kind: 'satellite', data: iss });
+  }, [pendingIssJump, data.satellites, flyTo, setSelectedEntity]);
+
+  const handleSelectPlace = (place: EarthPlaceResult) => {
+    setShowDropdown(false);
+    setQuery(place.name);
+    flyTo({ lat: place.lat, lon: place.lon, zoom: 11.2, pitch: 48, bearing: 0 });
+    setSelectedEntity({ kind: 'place', data: place });
+
+    enrichPlaceWithWikipedia(place)
+      .then((enriched) => {
+        const current = useEarthStore.getState().selectedEntity;
+        if (current?.kind === 'place' && current.data.id === place.id) {
+          setSelectedEntity({ kind: 'place', data: enriched });
+        }
+      })
+      .catch(() => {});
+  };
+
+  const handleBookmarkClick = (bm: EarthBookmark) => {
+    if (bm.trackIss) {
+      setLayerActive('satellites', true);
+      const iss = data.satellites.find((s) => s.isIss || s.noradId === 25544);
+      if (iss) {
+        flyTo({ lat: iss.lat, lon: iss.lon, zoom: 4.1, pitch: 28, bearing: 0 });
+        setSelectedEntity({ kind: 'satellite', data: iss });
+      } else {
+        setPendingIssJump(true);
+      }
+      return;
+    }
+
+    if (bm.id === 'gibraltar') {
+      setLayerActive('chokepoints', true);
+    }
+    flyTo({ lat: bm.lat, lon: bm.lon, zoom: bm.zoom, pitch: bm.pitch, bearing: 0 });
+  };
+
+  const activeLayerCount = Object.values(activeLayers).filter(Boolean).length;
+
+  return (
+    <header
+      dir="rtl"
+      className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-3 sm:px-4"
+    >
+      {/* Primary Tactical Bar */}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3 py-2 text-slate-100 shadow-2xl shadow-black/50 backdrop-blur-md">
+        {/* Brand + Search */}
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10 text-cyan-300">
+              <Globe className="h-4 w-4" />
+            </span>
+            <div className="leading-tight">
+              <h1 className="whitespace-nowrap text-sm font-semibold tracking-tight text-white">
+                عين الإله
+              </h1>
+              <p className="hidden whitespace-nowrap font-mono text-[10px] tracking-wider text-slate-400 sm:block">
+                NL EARTH · {engine === 'cesium' ? '3D TILES' : 'GLOBE 60FPS'}
+              </p>
+            </div>
+          </div>
+
+          {/* Search Input */}
+          <div ref={searchBoxRef} className="relative min-w-0 flex-1 max-w-md">
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-2.5 py-1.5 transition-colors focus-within:border-cyan-400/50 focus-within:bg-white/[0.07]">
+              {isSearching ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-300" />
+              ) : (
+                <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              )}
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => {
+                  if (results.length > 0) setShowDropdown(true);
+                }}
+                placeholder="ابحث عن مدينة، معلم أو إحداثيات..."
+                aria-label="بحث عن مدينة أو مكان"
+                className="w-full min-w-0 bg-transparent text-xs text-white placeholder-slate-400 outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setResults([]);
+                    setShowDropdown(false);
+                  }}
+                  aria-label="مسح البحث"
+                  className="text-slate-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {showDropdown && results.length > 0 && (
+              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-slate-950/95 p-1 shadow-2xl backdrop-blur-xl">
+                {results.map((place) => (
+                  <button
+                    key={place.id}
+                    type="button"
+                    onClick={() => handleSelectPlace(place)}
+                    className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-right transition-colors hover:bg-white/10"
+                  >
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-white">{place.name}</div>
+                      <div className="truncate text-[11px] text-slate-400">{place.displayName}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Engine Switcher + Drawer + Close */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Engine Toggle */}
+          <div
+            className="flex items-center rounded-xl border border-white/10 bg-black/40 p-0.5"
+            role="group"
+            aria-label="اختيار محرك العرض"
+          >
+            <button
+              type="button"
+              onClick={() => setEngine('maplibre')}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                engine === 'maplibre'
+                  ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/35'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5 shrink-0" />
+              <span>MapLibre</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!isDesktop}
+              onClick={() => isDesktop && setEngine('cesium')}
+              title={
+                !isDesktop
+                  ? 'مدن 3D واقعية متاحة على الحاسوب فقط حفاظاً على سلاسة الهاتف'
+                  : config?.hasCesiumIon
+                    ? 'تحميل Google Photorealistic 3D Tiles عبر CesiumJS'
+                    : 'تبديل إلى محرك CesiumJS ثلاثي الأبعاد'
+              }
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                engine === 'cesium'
+                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35'
+                  : isDesktop
+                    ? 'text-slate-400 hover:text-slate-200'
+                    : 'cursor-not-allowed text-slate-600'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">مدن 3D واقعية</span>
+              <span className="sm:hidden">3D</span>
+            </button>
+          </div>
+
+          {/* Historical Satellite A/B Comparison Toggle (NASA GIBS) */}
+          <button
+            type="button"
+            onClick={() => setHistoricalCompareOpen(!isHistoricalCompareOpen)}
+            aria-pressed={isHistoricalCompareOpen}
+            title="مقارنة صور الأقمار الصناعية التاريخية A/B عبر NASA GIBS"
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              isHistoricalCompareOpen
+                ? 'border-amber-400/45 bg-amber-500/20 text-amber-100'
+                : 'border-white/10 bg-white/[0.04] text-slate-200 hover:border-amber-400/35 hover:bg-amber-500/10'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+            <span className="hidden lg:inline">مقارنة الأقمار A/B</span>
+            <span className="lg:hidden">A/B</span>
+          </button>
+
+          {/* Layer Drawer Toggle */}
+          <button
+            type="button"
+            onClick={toggleDrawer}
+            aria-expanded={isDrawerOpen}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+              isDrawerOpen
+                ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200'
+                : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/10'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden md:inline">الطبقات</span>
+            <span className="font-mono text-[11px] tabular-nums text-cyan-300">
+              {activeLayerCount}
+            </span>
+          </button>
+
+          {/* Close Earth Page */}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="إغلاق عين الإله"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:border-red-400/40 hover:bg-red-500/15 hover:text-red-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Quick Bookmarks Strip */}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+        {QUICK_BOOKMARKS.map((bm) => (
+          <button
+            key={bm.id}
+            type="button"
+            onClick={() => handleBookmarkClick(bm)}
+            className="shrink-0 whitespace-nowrap rounded-lg border border-white/10 bg-slate-950/70 px-2.5 py-1 text-[11px] font-medium text-slate-200 backdrop-blur-md transition-colors hover:border-cyan-400/40 hover:bg-slate-900/90 hover:text-white"
+          >
+            {bm.label}
+          </button>
+        ))}
+      </div>
+    </header>
+  );
+};

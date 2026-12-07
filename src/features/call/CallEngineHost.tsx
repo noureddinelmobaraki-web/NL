@@ -178,6 +178,7 @@ export function CallEngineHost() {
       if (cur.isXpOpen) return 'xp';
       if (cur.isMusicOpen) return 'music';
       if (cur.isRadioOpen) return 'radio';
+      if (cur.isEarthOpen) return 'earth';
       if (cur.isAccountsOpen) return 'accounts';
       if (cur.isPortraitOpen) return 'portrait';
       if (cur.isLiquidGlassOpen) return 'liquidGlass';
@@ -337,6 +338,7 @@ export function CallEngineHost() {
     else if (app.isGamesOpen) appendCallArchivePageVisit('games');
     else if (app.isMusicOpen) appendCallArchivePageVisit('music');
     else if (app.isRadioOpen) appendCallArchivePageVisit('radio');
+    else if (app.isEarthOpen) appendCallArchivePageVisit('earth');
     else if (app.isPoetryOpen) appendCallArchivePageVisit('poetry');
     else if (app.isQuranOpen) appendCallArchivePageVisit('quran');
     else if (app.isArtOpen) appendCallArchivePageVisit('art');
@@ -361,6 +363,7 @@ export function CallEngineHost() {
     app.isGamesOpen,
     app.isMusicOpen,
     app.isRadioOpen,
+    app.isEarthOpen,
     app.isPoetryOpen,
     app.isQuranOpen,
     app.isArtOpen,

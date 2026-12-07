@@ -33,6 +33,7 @@ export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   design: 'design',
   xp: 'xp',
   retro: 'retro',
+  earth: 'earth',
 };
 
 export const PAGE_ID_TO_ORB_ID: Record<string, string> = Object.fromEntries(

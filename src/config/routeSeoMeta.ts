@@ -37,6 +37,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-style-lab',
   'music',
   'radio',
+  'earth',
   'albums',
   'movies',
   'series',
@@ -166,6 +167,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'radio',
     'راديو العالم الحي و Lo-Fi — NL Radio | World Live Radio Stations',
     'استمع مباشرة إلى آلاف محطات الراديو العالمية والعربية والمغربية ومحطات Lo-Fi والأنمي والقرآن عبر HTTPS مع مؤقت النوم والجزيرة الديناميكية في NL Radio.',
+  ),
+  earth: routeEntry(
+    'earth',
+    'عين الإله — NL Earth | خريطة الأرض 3D الحية والفضاء والطيران',
+    'استكشف الكرة الأرضية ثلاثية الأبعاد بـ 60 إطاراً في الثانية مع بث مباشر لحركة الطيران والأقمار الصناعية ISS والزلازل ورادار الأمطار وكاميرات المدن وقنوات الأخبار 24/7 في NL Earth.',
   ),
   albums: routeEntry(
     'albums',
@@ -317,6 +323,8 @@ export function resolveActiveSeoKey(params: {
       return 'music';
     case 'radio':
       return 'radio';
+    case 'earth':
+      return 'earth';
     case 'cinema':
       return isSeriesOpen ? 'series' : 'movies';
     case 'anime':

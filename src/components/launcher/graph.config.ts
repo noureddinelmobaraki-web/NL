@@ -13,6 +13,7 @@ import { buildNlUrl } from "../../utils/nlRouter";
 export type OpenHandler =
   | "openMusic"
   | "openRadio"
+  | "openEarth"
   | "openMovies"
   | "openTv"
   | "openAnime"
@@ -61,6 +62,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "music" });
     case "openRadio":
       return buildNlUrl({ page: "radio" });
+    case "openEarth":
+      return buildNlUrl({ page: "earth" });
     case "openMovies":
       return buildNlUrl({ page: "cinema", cinemaTab: "movies" });
     case "openTv":

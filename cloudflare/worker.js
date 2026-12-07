@@ -857,6 +857,66 @@ export default {
         }
         return await withCache(request, env, ctx, 3600, () => handleStockSearch(reqUrl, env));
       }
+      if (path === "/earth/config") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return handleEarthConfig(request, env);
+      }
+      if (path === "/earth/flights") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 15, () => handleEarthFlights(reqUrl));
+      }
+      if (path === "/earth/satellites") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 21600, () => handleEarthSatellites(reqUrl));
+      }
+      if (path === "/earth/earthquakes") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 180, () => handleEarthEarthquakes());
+      }
+      if (path === "/earth/events") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 900, () => handleEarthEvents());
+      }
+      if (path === "/earth/cables") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 86400, () => handleEarthCables());
+      }
+      if (path === "/earth/weather-radar") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 600, () => handleEarthWeatherRadar());
+      }
+      if (path === "/earth/launches") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 3600, () => handleEarthLaunches());
+      }
+      if (path === "/earth/webcams") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 300, () => handleEarthWebcams(reqUrl, env));
+      }
+      if (path === "/earth/ai-command") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleEarthAiCommand(request, env);
+      }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
         return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
@@ -27579,9 +27639,10 @@ async function handleStudioConvertAi(request, env) {
   );
 }
 
-/* ---------------- Gemini 3.8 Live Ephemeral Token & WebSocket Relay ---------------- */
+/* ---------------- Gemini 4 Live / 3.8 Live Ephemeral Token & WebSocket Relay ---------------- */
 
 const LIVE_ALLOWED_MODELS = new Set([
+  "gemini-4-live",
   "gemini-3.8-live",
   "gemini-3.8-live-extended-thinking",
 ]);
@@ -27697,8 +27758,8 @@ async function handleStudioLiveToken(request, env, reqUrl) {
     return jsonResponse({ ok: false, error: "invalid_json", relayWsUrl }, 400, 0);
   }
 
-  const requestedModel = typeof body?.model === "string" ? body.model.trim() : "gemini-3.8-live";
-  const model = LIVE_ALLOWED_MODELS.has(requestedModel) ? requestedModel : "gemini-3.8-live";
+  const requestedModel = typeof body?.model === "string" ? body.model.trim() : "gemini-4-live";
+  const model = LIVE_ALLOWED_MODELS.has(requestedModel) ? requestedModel : "gemini-4-live";
 
   const keys = getGeminiApiKeys(env);
   if (keys.length === 0) {
@@ -28032,7 +28093,7 @@ async function handleStudioLiveWsRelay(request, env, ctx) {
     const relayDeadlineMs = Date.now() + LIVE_RELAY_TOTAL_BUDGET_MS;
     const setupText = decodeWsMessageText(setupPayload);
     const setupUsesOptionalFeatures =
-      /"googleSearch"\s*:|"google_search"\s*:|gemini-3\.8-live-extended-thinking/i.test(setupText);
+      /"googleSearch"\s*:|"google_search"\s*:|gemini-3\.8-live-extended-thinking|"thinkingLevel"\s*:\s*"(LOW|MEDIUM|HIGH)"/i.test(setupText);
 
     let keysTried = 0;
     let quotaExhaustedCount = 0;
@@ -34919,6 +34980,951 @@ async function handleCloudRunnerWarmStop(warmId, _request, env) {
     },
   );
 }
+
+/* ============================================================================
+ * NL EARTH («عين الإله») — Cached Geospatial & Live Telemetry Proxy (/earth/*)
+ * ============================================================================ */
+
+const NL_EARTH_UA = "NL-Earth-Monitor/1.0 (+https://noureddinelmobaraki.pages.dev)";
+
+const EARTH_STRATEGIC_CHOKEPOINTS = [
+  {
+    id: "gibraltar",
+    name: "مضيق جبل طارق",
+    nameEn: "Strait of Gibraltar",
+    lat: 35.9667,
+    lon: -5.5833,
+    region: "المغرب / إسبانيا",
+    dailyVessels: "~300 سفينة يومياً",
+    significance: "الشريان البحري الرابط بين المحيط الأطلسي والبحر الأبيض المتوسط",
+  },
+  {
+    id: "suez",
+    name: "قناة السويس",
+    nameEn: "Suez Canal",
+    lat: 30.5852,
+    lon: 32.2654,
+    region: "مصر",
+    dailyVessels: "~12% من التجارة العالمية",
+    significance: "الممر الأقصر بين أوروبا وآسيا عبر البحر الأحمر والمتوسط",
+  },
+  {
+    id: "hormuz",
+    name: "مضيق هرمز",
+    nameEn: "Strait of Hormuz",
+    lat: 26.5667,
+    lon: 56.25,
+    region: "الخليج العربي / عُمان",
+    dailyVessels: "~21% من نفط العالم البحري",
+    significance: "أهم معبر استراتيجي لطاقة العالم والغاز الطبيعي المسال",
+  },
+  {
+    id: "bab-el-mandeb",
+    name: "مضيق باب المندب",
+    nameEn: "Bab el-Mandeb",
+    lat: 12.5833,
+    lon: 43.3333,
+    region: "البحر الأحمر / خليج عدن",
+    dailyVessels: "~4.8 مليون برميل/يوم",
+    significance: "البوابة الجنوبية للبحر الأحمر نحو المحيط الهندي",
+  },
+  {
+    id: "malacca",
+    name: "مضيق ملقا",
+    nameEn: "Strait of Malacca",
+    lat: 2.5,
+    lon: 101.2,
+    region: "ماليزيا / سنغافورة / إندونيسيا",
+    dailyVessels: "~90,000 سفينة سنوياً",
+    significance: "الممر الملاحي الأكثر ازدحاماً بين المحيط الهندي وبحر الصين الجنوبي",
+  },
+  {
+    id: "panama",
+    name: "قناة بنما",
+    nameEn: "Panama Canal",
+    lat: 9.08,
+    lon: -79.68,
+    region: "بنما",
+    dailyVessels: "~14,000 سفينة سنوياً",
+    significance: "الرابط الحيوي بين المحيط الأطلسي والمحيط الهادئ",
+  },
+  {
+    id: "bosporus",
+    name: "مضيق البوسفور",
+    nameEn: "Bosporus Strait",
+    lat: 41.1194,
+    lon: 29.0753,
+    region: "تركيا (إسطنبول)",
+    dailyVessels: "~42,000 سفينة سنوياً",
+    significance: "المنفذ البحري الوحيد للبحر الأسود نحو بحر مرمرة والمتوسط",
+  },
+  {
+    id: "dover",
+    name: "مضيق دوفر",
+    nameEn: "Strait of Dover",
+    lat: 51.0333,
+    lon: 1.4833,
+    region: "المملكة المتحدة / فرنسا",
+    dailyVessels: "~400 سفينة تجارية يومياً",
+    significance: "أضيق نقطة في القنال الإنجليزي وممر رئيسي لشمال أوروبا",
+  },
+  {
+    id: "taiwan-strait",
+    name: "مضيق تايوان",
+    nameEn: "Taiwan Strait",
+    lat: 24.15,
+    lon: 119.55,
+    region: "شرق آسيا",
+    dailyVessels: "~48% من أسطول الحاويات العالمي",
+    significance: "شريان سلاسل إمداد أشباه الموصلات والتجارة الآسيوية",
+  },
+  {
+    id: "danish-straits",
+    name: "المضائق الدنماركية",
+    nameEn: "Danish Straits",
+    lat: 55.65,
+    lon: 12.75,
+    region: "الدنمارك / السويد",
+    dailyVessels: "~55,000 سفينة سنوياً",
+    significance: "الممر البحري الرئيسي الرابط بين بحر البلطيق وبحر الشمال",
+  },
+];
+
+async function withEarthEdgeCache(request, ctx, ttlSeconds, producer) {
+  const ttl = Math.max(1, Math.floor(Number(ttlSeconds) || 60));
+  if (request.method !== "GET") {
+    return producer();
+  }
+  const keyUrl = new URL(request.url);
+  keyUrl.searchParams.sort();
+  const cacheReq = new Request(keyUrl.toString(), { method: "GET" });
+  try {
+    const cached = await caches.default.match(cacheReq);
+    if (cached) {
+      const h = new Headers(cached.headers);
+      for (const [k, v] of Object.entries(CORS)) {
+        h.set(k, v);
+      }
+      h.set("X-NL-Cache", "HIT");
+      return new Response(cached.body, { status: cached.status, headers: h });
+    }
+  } catch {
+    // Ignore edge cache read failures
+  }
+
+  const res = await producer();
+  if (res && res.status === 200 && !res.headers.get("Cache-Control")?.includes("no-store")) {
+    const h = new Headers(res.headers);
+    for (const [k, v] of Object.entries(CORS)) {
+      h.set(k, v);
+    }
+    h.set("Cache-Control", `public, max-age=${ttl}`);
+    h.set("X-NL-Cache", "MISS");
+    const wrapped = new Response(res.body, { status: res.status, headers: h });
+    try {
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(caches.default.put(cacheReq, wrapped.clone()));
+      } else {
+        await caches.default.put(cacheReq, wrapped.clone());
+      }
+    } catch {
+      // Ignore edge cache put failures
+    }
+    return wrapped;
+  }
+  return res;
+}
+
+function earthJson(payload, status = 200, maxAge = 0, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": maxAge > 0 ? `public, max-age=${maxAge}` : "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
+function clampEarthNum(raw, min, max, fallback) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function haversineEarthKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function handleEarthConfig(request, env) {
+  const origin = (request.headers.get("Origin") || "").trim();
+  const workerOrigin = new URL(request.url).origin;
+  const allowedList = getAllowedOriginsList(env);
+  const isOriginAllowed = Boolean(origin && isAllowedOriginUrl(origin, workerOrigin, allowedList));
+  const rawToken =
+    env && typeof env.CESIUM_ION_TOKEN === "string" ? env.CESIUM_ION_TOKEN.trim() : "";
+  const hasCesiumIon = Boolean(rawToken);
+  const hasWindyWebcams = Boolean(
+    env && typeof env.WINDY_WEBCAMS_API_KEY === "string" && env.WINDY_WEBCAMS_API_KEY.trim(),
+  );
+
+  return earthJson(
+    {
+      ok: true,
+      hasCesiumIon,
+      cesiumIonToken: isOriginAllowed && hasCesiumIon ? rawToken : null,
+      hasWindyWebcams,
+    },
+    200,
+    0,
+    {
+      "Access-Control-Allow-Origin": isOriginAllowed ? origin : "*",
+      Vary: "Origin",
+      "Cache-Control": "no-store",
+    },
+  );
+}
+
+async function handleEarthFlights(reqUrl) {
+  const mode = (reqUrl.searchParams.get("mode") || "").trim().toLowerCase();
+  const lat = clampEarthNum(reqUrl.searchParams.get("lat"), -90, 90, 33.5731);
+  const lon = clampEarthNum(reqUrl.searchParams.get("lon"), -180, 180, -7.5898);
+  const dist = Math.round(clampEarthNum(reqUrl.searchParams.get("dist"), 10, 250, 150));
+
+  const primaryUrl =
+    mode === "mil"
+      ? "https://api.adsb.lol/v2/mil"
+      : `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${dist}`;
+  const fallbackUrl =
+    mode === "mil"
+      ? "https://opendata.adsb.fi/api/v3/mil"
+      : `https://opendata.adsb.fi/api/v3/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`;
+
+  const tryFetchAdsb = async (url, sourceName) => {
+    const res = await fetchWithTimeout(
+      url,
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      6500,
+    );
+    if (!res.ok) throw new Error(`adsb_${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data?.ac)
+      ? data.ac
+      : Array.isArray(data?.aircraft)
+        ? data.aircraft
+        : [];
+    const aircraft = list
+      .filter((a) => typeof a?.lat === "number" && typeof a?.lon === "number")
+      .slice(0, 350)
+      .map((a) => ({
+        hex: String(a.hex || a.icao || "").trim().toLowerCase(),
+        flight: String(a.flight || a.r || a.hex || "").trim(),
+        registration: String(a.r || "").trim(),
+        type: String(a.t || "").trim(),
+        desc: String(a.desc || "").trim(),
+        lat: Number(a.lat),
+        lon: Number(a.lon),
+        altBaro:
+          typeof a.alt_baro === "number"
+            ? a.alt_baro
+            : typeof a.alt_geom === "number"
+              ? a.alt_geom
+              : 0,
+        gs: typeof a.gs === "number" ? a.gs : 0,
+        track:
+          typeof a.track === "number"
+            ? a.track
+            : typeof a.true_heading === "number"
+              ? a.true_heading
+              : 0,
+        squawk: String(a.squawk || "").trim(),
+        category: String(a.category || "").trim(),
+        mil: mode === "mil" || Boolean((Number(a.dbFlags) || 0) & 1),
+      }));
+    return { source: sourceName, now: Number(data?.now) || Date.now(), aircraft };
+  };
+
+  try {
+    const result = await tryFetchAdsb(primaryUrl, "adsb.lol");
+    return earthJson({ ok: true, mode: mode || "point", ...result }, 200, 15);
+  } catch {
+    try {
+      const result = await tryFetchAdsb(fallbackUrl, "adsb.fi");
+      return earthJson({ ok: true, mode: mode || "point", ...result }, 200, 15);
+    } catch (err) {
+      return earthJson(
+        {
+          ok: true,
+          mode: mode || "point",
+          source: "unavailable",
+          now: Date.now(),
+          aircraft: [],
+          warning: String(err?.message || "adsb_unreachable"),
+        },
+        200,
+        15,
+      );
+    }
+  }
+}
+
+async function handleEarthSatellites(reqUrl) {
+  const rawGroup = (reqUrl.searchParams.get("group") || "stations").trim().toLowerCase();
+  const group = rawGroup === "active" ? "active" : "stations";
+  const url = `https://celestrak.org/NORAD/elements/gp.php?GROUP=${group}&FORMAT=JSON`;
+
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      9000,
+    );
+    if (!res.ok) throw new Error(`celestrak_${res.status}`);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : [];
+    const cap = group === "active" ? 220 : 120;
+    const iss = list.find((s) => Number(s?.NORAD_CAT_ID) === 25544);
+    const trimmed = list.slice(0, cap);
+    if (iss && !trimmed.some((s) => Number(s?.NORAD_CAT_ID) === 25544)) {
+      trimmed.unshift(iss);
+    }
+    return earthJson(
+      {
+        ok: true,
+        group,
+        format: "OMM_JSON",
+        fetchedAt: new Date().toISOString(),
+        satellites: trimmed,
+      },
+      200,
+      21600,
+    );
+  } catch (err) {
+    return earthJson(
+      {
+        ok: false,
+        group,
+        satellites: [],
+        error: String(err?.message || "celestrak_failed"),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleEarthEarthquakes() {
+  try {
+    const res = await fetchWithTimeout(
+      "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      8000,
+    );
+    if (!res.ok) throw new Error(`usgs_eq_${res.status}`);
+    const data = await res.json();
+    return earthJson({ ok: true, ...data }, 200, 180);
+  } catch (err) {
+    return earthJson(
+      {
+        ok: false,
+        type: "FeatureCollection",
+        features: [],
+        error: String(err?.message || "usgs_eq_failed"),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+async function handleEarthEvents() {
+  const [eonetRes, volcanoRes] = await Promise.allSettled([
+    fetchWithTimeout(
+      "https://eonet.gsfc.nasa.gov/api/v3/events/geojson?status=open",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      8500,
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetchWithTimeout(
+      "https://volcanoes.usgs.gov/hans-public/api/volcano/getElevatedVolcanoes",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      8500,
+    ).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  const features = [];
+  if (eonetRes.status === "fulfilled" && Array.isArray(eonetRes.value?.features)) {
+    for (const f of eonetRes.value.features.slice(0, 180)) {
+      if (!f?.geometry?.coordinates) continue;
+      const coords =
+        f.geometry.type === "Point"
+          ? f.geometry.coordinates
+          : Array.isArray(f.geometry.coordinates?.[0]?.[0])
+            ? f.geometry.coordinates[0][0]
+            : null;
+      if (!coords || coords.length < 2) continue;
+      const cat =
+        Array.isArray(f.properties?.categories) && f.properties.categories[0]
+          ? f.properties.categories[0]
+          : null;
+      features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [Number(coords[0]), Number(coords[1])] },
+        properties: {
+          id: String(f.id || f.properties?.id || `eonet-${features.length}`),
+          title: String(f.properties?.title || "حدث طبيعي نشط"),
+          category: String(cat?.title || "Natural Event"),
+          categoryId: String(cat?.id || "other"),
+          date: String(f.properties?.date || ""),
+          source: "NASA EONET",
+          link: typeof f.properties?.link === "string" ? f.properties.link : "",
+        },
+      });
+    }
+  }
+
+  if (volcanoRes.status === "fulfilled" && Array.isArray(volcanoRes.value)) {
+    for (const v of volcanoRes.value.slice(0, 80)) {
+      const lat = Number(v?.latitude);
+      const lon = Number(v?.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      features.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lon, lat] },
+        properties: {
+          id: `volcano-${String(v.vnum || v.volcanoName || features.length)}`,
+          title: String(v.volcanoName || "Elevated Volcano"),
+          category: "Volcanoes",
+          categoryId: "volcanoes",
+          alertLevel: String(v.alertLevel || "ADVISORY"),
+          colorCode: String(v.colorCode || "YELLOW"),
+          date: String(v.sentUtc || ""),
+          source: "USGS Volcano Observatory",
+          link: typeof v.noticeUrl === "string" ? v.noticeUrl : "",
+        },
+      });
+    }
+  }
+
+  return earthJson(
+    {
+      ok: true,
+      type: "FeatureCollection",
+      fetchedAt: new Date().toISOString(),
+      features,
+    },
+    200,
+    900,
+  );
+}
+
+async function handleEarthCables() {
+  let cablesGeo = { type: "FeatureCollection", features: [] };
+  try {
+    const res = await fetchWithTimeout(
+      "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      10000,
+    );
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && Array.isArray(parsed.features)) {
+        cablesGeo = parsed;
+      }
+    }
+  } catch {
+    // Keep empty FeatureCollection fallback while still serving chokepoints
+  }
+
+  return earthJson(
+    {
+      ok: true,
+      cables: cablesGeo,
+      chokepoints: EARTH_STRATEGIC_CHOKEPOINTS,
+      fetchedAt: new Date().toISOString(),
+    },
+    200,
+    86400,
+  );
+}
+
+async function handleEarthWeatherRadar() {
+  const [rainRes, kpRes] = await Promise.allSettled([
+    fetchWithTimeout(
+      "https://api.rainviewer.com/public/weather-maps.json",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      7000,
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetchWithTimeout(
+      "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      7000,
+    ).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  let radar = null;
+  if (rainRes.status === "fulfilled" && rainRes.value) {
+    const host = String(rainRes.value.host || "https://tilecache.rainviewer.com").replace(/\/+$/, "");
+    const past = Array.isArray(rainRes.value?.radar?.past) ? rainRes.value.radar.past : [];
+    const latest = past.length > 0 ? past[past.length - 1] : null;
+    if (latest && latest.path) {
+      radar = {
+        host,
+        time: Number(latest.time) || 0,
+        path: String(latest.path),
+        colorScheme: 2,
+        maxzoom: 7,
+        tileUrlTemplate: `${host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
+      };
+    }
+  }
+
+  let spaceWeather = null;
+  if (kpRes.status === "fulfilled" && Array.isArray(kpRes.value) && kpRes.value.length > 0) {
+    const latestKp = kpRes.value[kpRes.value.length - 1];
+    const kpIndex = Number(latestKp?.kp_index ?? latestKp?.estimated_kp ?? 0);
+    spaceWeather = {
+      timeTag: String(latestKp?.time_tag || ""),
+      kpIndex: Number.isFinite(kpIndex) ? Number(kpIndex.toFixed(2)) : 0,
+      scale:
+        kpIndex >= 9 ? "G5 Extreme"
+        : kpIndex >= 8 ? "G4 Severe"
+        : kpIndex >= 7 ? "G3 Strong"
+        : kpIndex >= 6 ? "G2 Moderate"
+        : kpIndex >= 5 ? "G1 Minor Storm"
+        : "Quiet",
+    };
+  }
+
+  return earthJson(
+    {
+      ok: true,
+      radar,
+      spaceWeather,
+      fetchedAt: new Date().toISOString(),
+    },
+    200,
+    600,
+  );
+}
+
+async function handleEarthLaunches() {
+  try {
+    const res = await fetchWithTimeout(
+      "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=12",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      8500,
+    );
+    if (!res.ok) throw new Error(`spacedevs_${res.status}`);
+    const data = await res.json();
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const launches = results
+      .map((l) => {
+        const lat = Number(l?.pad?.latitude);
+        const lon = Number(l?.pad?.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        return {
+          id: String(l.id || ""),
+          name: String(l.name || "Upcoming Launch"),
+          net: String(l.net || ""),
+          status: String(l?.status?.name || l?.status?.abbrev || "TBD"),
+          provider: String(l?.launch_service_provider?.name || ""),
+          rocket: String(l?.rocket?.configuration?.full_name || l?.rocket?.configuration?.name || ""),
+          mission: String(l?.mission?.name || ""),
+          missionDesc: String(l?.mission?.description || "").slice(0, 260),
+          padName: String(l?.pad?.name || ""),
+          locationName: String(l?.pad?.location?.name || ""),
+          image:
+            typeof l?.image?.image_url === "string"
+              ? l.image.image_url
+              : typeof l?.image === "string"
+                ? l.image
+                : "",
+          lat,
+          lon,
+        };
+      })
+      .filter(Boolean);
+
+    return earthJson({ ok: true, count: launches.length, launches }, 200, 3600);
+  } catch (err) {
+    return earthJson(
+      { ok: true, count: 0, launches: [], warning: String(err?.message || "launches_failed") },
+      200,
+      600,
+    );
+  }
+}
+
+async function handleEarthWebcams(reqUrl, env) {
+  const lat = clampEarthNum(reqUrl.searchParams.get("lat"), -90, 90, 51.5074);
+  const lon = clampEarthNum(reqUrl.searchParams.get("lon"), -180, 180, -0.1278);
+  const radius = Math.round(clampEarthNum(reqUrl.searchParams.get("radius"), 5, 250, 100));
+
+  const windyKey =
+    env && typeof env.WINDY_WEBCAMS_API_KEY === "string" ? env.WINDY_WEBCAMS_API_KEY.trim() : "";
+
+  const tasks = [];
+
+  if (windyKey) {
+    tasks.push(
+      fetchWithTimeout(
+        `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat.toFixed(4)},${lon.toFixed(4)},${radius}&limit=20&include=location,images,player`,
+        {
+          headers: {
+            "User-Agent": NL_EARTH_UA,
+            Accept: "application/json",
+            "x-windy-api-key": windyKey,
+          },
+        },
+        7500,
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const list = Array.isArray(data?.webcams) ? data.webcams : [];
+          return list
+            .map((w) => {
+              const wLat = Number(w?.location?.latitude);
+              const wLon = Number(w?.location?.longitude);
+              if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
+              return {
+                id: `windy-${String(w.webcamId || w.id || Math.random())}`,
+                title: String(w.title || "Windy Webcam"),
+                city: String(w?.location?.city || ""),
+                country: String(w?.location?.country || ""),
+                lat: wLat,
+                lon: wLon,
+                imageUrl: String(w?.images?.current?.preview || w?.images?.daylight?.preview || ""),
+                playerUrl: String(w?.player?.live || w?.player?.day || ""),
+                source: "Windy Webcams",
+              };
+            })
+            .filter(Boolean);
+        })
+        .catch(() => []),
+    );
+  }
+
+  const distToLondon = haversineEarthKm(lat, lon, 51.5074, -0.1278);
+  const distToAustin = haversineEarthKm(lat, lon, 30.2672, -97.7431);
+
+  if (distToLondon <= Math.max(radius, 350) || !windyKey) {
+    tasks.push(
+      fetchWithTimeout(
+        "https://api.tfl.gov.uk/Place/Type/JamCam",
+        { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+        7500,
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((list) => {
+          if (!Array.isArray(list)) return [];
+          const out = [];
+          for (const item of list) {
+            const cLat = Number(item?.lat);
+            const cLon = Number(item?.lon);
+            if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) continue;
+            const props = Array.isArray(item?.additionalProperties) ? item.additionalProperties : [];
+            const imageProp = props.find((p) => p?.key === "imageUrl");
+            const videoProp = props.find((p) => p?.key === "videoUrl");
+            const availProp = props.find((p) => p?.key === "available");
+            if (availProp && String(availProp.value).toLowerCase() === "false") continue;
+            out.push({
+              id: `tfl-${String(item.id || out.length)}`,
+              title: String(item.commonName || "London TfL JamCam"),
+              city: "London",
+              country: "United Kingdom",
+              lat: cLat,
+              lon: cLon,
+              imageUrl: typeof imageProp?.value === "string" ? imageProp.value : "",
+              videoUrl: typeof videoProp?.value === "string" ? videoProp.value : "",
+              source: "London TfL JamCams",
+            });
+            if (out.length >= 24) break;
+          }
+          return out;
+        })
+        .catch(() => []),
+    );
+  }
+
+  if (distToAustin <= Math.max(radius, 350) || !windyKey) {
+    tasks.push(
+      fetchWithTimeout(
+        "https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=20&camera_status=TURNED_ON",
+        { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+        7500,
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .then((list) => {
+          if (!Array.isArray(list)) return [];
+          return list
+            .map((item, idx) => {
+              const coords = item?.location?.coordinates;
+              const cLon = Array.isArray(coords) ? Number(coords[0]) : NaN;
+              const cLat = Array.isArray(coords) ? Number(coords[1]) : NaN;
+              if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) return null;
+              return {
+                id: `austin-${String(item.camera_id || idx)}`,
+                title: String(item.location_name || "Austin Traffic Cam"),
+                city: "Austin",
+                country: "United States",
+                lat: cLat,
+                lon: cLon,
+                imageUrl: typeof item?.screenshot_address === "string" ? item.screenshot_address : "",
+                source: "Austin Traffic Cams",
+              };
+            })
+            .filter(Boolean);
+        })
+        .catch(() => []),
+    );
+  }
+
+  const settled = await Promise.all(tasks);
+  const webcams = settled.flat().slice(0, 60);
+
+  return earthJson(
+    {
+      ok: true,
+      count: webcams.length,
+      hasWindyKey: Boolean(windyKey),
+      webcams,
+    },
+    200,
+    300,
+  );
+}
+
+const EARTH_AI_VALID_ACTIONS = new Set(["flyTo", "toggleLayer", "setSensor", "info"]);
+const EARTH_AI_VALID_SENSORS = new Set(["optical", "crt", "nvg", "flir"]);
+const EARTH_AI_VALID_LAYERS = new Set([
+  "flights",
+  "satellites",
+  "launches",
+  "space_weather",
+  "earthquakes",
+  "disasters",
+  "cables",
+  "chokepoints",
+  "webcams",
+  "live_news",
+  "radio_live",
+  "weather_radar",
+  "solar_terminator",
+]);
+
+function validateEarthAiCommandPayload(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const action = EARTH_AI_VALID_ACTIONS.has(String(raw.action || ""))
+    ? String(raw.action)
+    : "info";
+
+  const latNum = Number(raw.lat);
+  const lonNum = Number(raw.lon);
+  const zoomNum = Number(raw.zoom);
+  const hasCoords =
+    Number.isFinite(latNum) &&
+    Number.isFinite(lonNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lonNum >= -180 &&
+    lonNum <= 180;
+
+  const enableLayers = Array.isArray(raw.enableLayers)
+    ? Array.from(
+        new Set(
+          raw.enableLayers
+            .map((x) => String(x || "").trim())
+            .filter((x) => EARTH_AI_VALID_LAYERS.has(x)),
+        ),
+      )
+    : [];
+
+  const disableLayers = Array.isArray(raw.disableLayers)
+    ? Array.from(
+        new Set(
+          raw.disableLayers
+            .map((x) => String(x || "").trim())
+            .filter((x) => EARTH_AI_VALID_LAYERS.has(x)),
+        ),
+      )
+    : [];
+
+  const sensorRaw = typeof raw.sensor === "string" ? raw.sensor.trim().toLowerCase() : "";
+  const sensor = EARTH_AI_VALID_SENSORS.has(sensorRaw) ? sensorRaw : undefined;
+
+  const narrationAr =
+    typeof raw.narrationAr === "string" && raw.narrationAr.trim()
+      ? raw.narrationAr.trim().slice(0, 320)
+      : "تم تنفيذ الأمر الجغرافي بنجاح.";
+
+  const out = {
+    action,
+    enableLayers,
+    disableLayers,
+    narrationAr,
+  };
+  if (hasCoords) {
+    out.lat = Number(latNum.toFixed(5));
+    out.lon = Number(lonNum.toFixed(5));
+    out.zoom = Number.isFinite(zoomNum) ? Math.max(1.5, Math.min(18, Number(zoomNum.toFixed(2)))) : 10;
+  }
+  if (sensor) {
+    out.sensor = sensor;
+  }
+  return out;
+}
+
+async function handleEarthAiCommand(request, env) {
+  let body = null;
+  try {
+    body = await request.json();
+  } catch {
+    return earthJson({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const prompt = typeof body?.prompt === "string" ? body.prompt.trim().slice(0, 420) : "";
+  if (!prompt) {
+    return earthJson({ ok: false, error: "missing_prompt" }, 400, 0);
+  }
+
+  const cv = body?.currentView && typeof body.currentView === "object" ? body.currentView : null;
+  const viewContext =
+    cv && Number.isFinite(Number(cv.lat)) && Number.isFinite(Number(cv.lon))
+      ? `Current camera view: lat=${Number(cv.lat).toFixed(4)}, lon=${Number(cv.lon).toFixed(4)}, zoom=${Number(cv.zoom || 3).toFixed(1)}.`
+      : "Current camera view: global overview.";
+
+  const systemPrompt = [
+    "You are the geospatial command interpreter for NL Earth («عين الإله»), a 3D interactive globe.",
+    "Interpret the user's Arabic or English command and return ONLY a valid JSON object matching this exact schema:",
+    '{"action":"flyTo"|"toggleLayer"|"setSensor"|"info","lat":number|null,"lon":number|null,"zoom":number|null,"enableLayers":string[],"disableLayers":string[],"sensor":"optical"|"crt"|"nvg"|"flir"|null,"narrationAr":string}',
+    "Valid layer IDs ONLY: flights, satellites, launches, space_weather, earthquakes, disasters, cables, chokepoints, webcams, live_news, radio_live, weather_radar, solar_terminator.",
+    "Valid sensor IDs ONLY: optical (normal), crt (tactical CRT), nvg (night vision / الوضع الليلي), flir (thermal / الحساس الحراري).",
+    "Rules:",
+    "- If the user asks to go to a city, country, landmark, or strait, set action='flyTo' with accurate lat, lon, and zoom (country=5-6, city=10-12, strait/landmark=11-13).",
+    "- You can combine flyTo with enableLayers, disableLayers, and sensor in the same response.",
+    "- If the user only toggles layers without a location, set action='toggleLayer' and omit lat/lon.",
+    "- If the user only switches sensor mode without a location, set action='setSensor' and omit lat/lon.",
+    "- narrationAr MUST be a concise, crisp, helpful 1-2 sentence response in Arabic (or matching the user's language if strictly English).",
+    "- Never output markdown fences or any text outside the JSON object.",
+  ].join("\n");
+
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: `${viewContext}\nUser command: ${prompt}` },
+  ];
+
+  const groqKeys = getGroqApiKeys(env);
+  const geminiKeys = getGeminiApiKeys(env);
+  const zaiKeys = getZaiApiKeys(env);
+  let lastErr = "no_provider_available";
+
+  // 1. Primary: Groq llama-3.1-8b-instant (FREE_AI_CHAIN fast LPU)
+  if (groqKeys.length > 0) {
+    const startIdx = studioGroqKeyCursor % groqKeys.length;
+    studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+    for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+      const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+      try {
+        const result = await callOpenAiCompatStructuredJson({
+          endpoint: "https://api.groq.com/openai/v1/chat/completions",
+          apiKey,
+          model: "llama-3.1-8b-instant",
+          messages,
+          temperature: 0.2,
+          maxTokens: 320,
+          timeoutMs: 9000,
+          useJsonFormat: true,
+          reasoningEffort: undefined,
+          validate: validateEarthAiCommandPayload,
+        });
+        if (result) {
+          return earthJson({ ok: true, provider: "groq", command: result }, 200, 0);
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        const status = err && err.httpStatus;
+        if (status === 429 || (status && status >= 500)) continue;
+        break;
+      }
+    }
+  }
+
+  // 2. Secondary: Gemini Flash structured JSON
+  if (geminiKeys.length > 0) {
+    const startIdx = studioGeminiChatKeyCursor % geminiKeys.length;
+    studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % geminiKeys.length;
+    for (let attempt = 0; attempt < geminiKeys.length; attempt++) {
+      const apiKey = geminiKeys[(startIdx + attempt) % geminiKeys.length];
+      try {
+        const result = await callGeminiFlashStructuredJson({
+          apiKey,
+          messages,
+          temperature: 0.2,
+          maxTokens: 320,
+          timeoutMs: 10000,
+          validate: validateEarthAiCommandPayload,
+        });
+        if (result) {
+          return earthJson({ ok: true, provider: "gemini", command: result }, 200, 0);
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        const status = err && err.httpStatus;
+        if (status === 429 || (status && status >= 500)) continue;
+        break;
+      }
+    }
+  }
+
+  // 3. Tertiary: Z.ai glm-4.7-flash
+  if (zaiKeys.length > 0) {
+    for (let attempt = 0; attempt < zaiKeys.length; attempt++) {
+      const apiKey = zaiKeys[attempt];
+      try {
+        const result = await callOpenAiCompatStructuredJson({
+          endpoint: STUDIO_CHAT_PROVIDER_ENDPOINTS.zai,
+          apiKey,
+          model: "glm-4.7-flash",
+          messages,
+          temperature: 0.2,
+          maxTokens: 320,
+          timeoutMs: 12000,
+          useJsonFormat: true,
+          reasoningEffort: undefined,
+          validate: validateEarthAiCommandPayload,
+        });
+        if (result) {
+          return earthJson({ ok: true, provider: "zai", command: result }, 200, 0);
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        const status = err && err.httpStatus;
+        if (status === 429 || (status && status >= 500)) continue;
+        break;
+      }
+    }
+  }
+
+  return earthJson(
+    {
+      ok: false,
+      error: "ai_command_unavailable",
+      detail: sanitizeErrorSnippet(lastErr),
+      message: "تعذّر تحليل الأمر الذكي حالياً، حاول مرة أخرى بعد لحظة.",
+    },
+    502,
+    0,
+  );
+}
+
 
 
 

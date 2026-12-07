@@ -33,10 +33,13 @@ export function loadSavedCallSettings(): CallSettings {
     if (rawV2) {
       const parsed = JSON.parse(rawV2) as Partial<CallSettings>;
       const model: CallModelId =
+        parsed.model === 'gemini-4-live' ||
+        parsed.model === 'gemini-3.8-live' ||
         parsed.model === 'gemini-3.8-live-extended-thinking'
-          ? 'gemini-3.8-live-extended-thinking'
-          : 'gemini-3.8-live';
+          ? parsed.model
+          : DEFAULT_CALL_SETTINGS.model;
       const thinkingLevel: ThinkingLevelOption =
+        parsed.thinkingLevel === 'MINIMAL' ||
         parsed.thinkingLevel === 'LOW' ||
         parsed.thinkingLevel === 'MEDIUM' ||
         parsed.thinkingLevel === 'HIGH'
@@ -49,6 +52,10 @@ export function loadSavedCallSettings(): CallSettings {
       return {
         model,
         thinkingLevel,
+        extendedThinking:
+          typeof parsed.extendedThinking === 'boolean'
+            ? parsed.extendedThinking
+            : model === 'gemini-3.8-live-extended-thinking',
         googleSearch:
           typeof parsed.googleSearch === 'boolean'
             ? parsed.googleSearch

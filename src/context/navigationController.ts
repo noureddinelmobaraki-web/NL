@@ -1,4 +1,4 @@
-export type PageId = 'home' | 'games' | 'cinema' | 'anime' | 'cartoon' | 'sharat' | 'noir' | 'commercials' | 'art' | 'magazines' | 'manga' | 'poetry' | 'quran' | 'tv' | 'retro' | 'xp' | 'music' | 'radio' | 'accounts' | 'portrait' | 'liquidGlass' | 'sub' | 'txtToAudio' | 'bgRe' | 'aiImages' | 'chat' | 'vidEdit' | 'audioEdit' | 'design' | 'converter' | 'call' | 'aiVideo' | 'voiceCloning' | 'aiMusic' | 'aiStyleLab' | 'admin';
+export type PageId = 'home' | 'games' | 'cinema' | 'anime' | 'cartoon' | 'sharat' | 'noir' | 'commercials' | 'art' | 'magazines' | 'manga' | 'poetry' | 'quran' | 'tv' | 'retro' | 'xp' | 'music' | 'radio' | 'earth' | 'accounts' | 'portrait' | 'liquidGlass' | 'sub' | 'txtToAudio' | 'bgRe' | 'aiImages' | 'chat' | 'vidEdit' | 'audioEdit' | 'design' | 'converter' | 'call' | 'aiVideo' | 'voiceCloning' | 'aiMusic' | 'aiStyleLab' | 'admin';
 export type CinemaTab = 'movies' | 'series';
 
 export interface NavState {

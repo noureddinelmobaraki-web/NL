@@ -587,6 +587,19 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     warpStyle: 'crt',
     action: { kind: 'open', handler: 'openRetro' },
   },
+  {
+    id: 'earth',
+    label: 'عين الإله',
+    icon: 'globe',
+    animId: 'watch',
+    primaryWedge: 'watch',
+    tethers: ['watch', 'ai-tools'],
+    orbitRing: 3,
+    baseAngleDeg: 20,
+    orbitSpeed: -0.009,
+    warpStyle: 'iris',
+    action: { kind: 'open', handler: 'openEarth' },
+  },
 ] as const;
 
 export function getOrbsForWedge(wedgeId: CapsuleId): SolarOrbSpec[] {

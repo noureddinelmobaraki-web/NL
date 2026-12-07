@@ -106,6 +106,10 @@ interface AppContextType {
   isRadioOpen: boolean;
   openRadio: () => void;
   closeRadio: () => void;
+  // ── عين الإله NL Earth ─────────────────────────────────
+  isEarthOpen: boolean;
+  openEarth: () => void;
+  closeEarth: () => void;
   // ── الحسابات Accounts ──────────────────────────────────
   isAccountsOpen: boolean;
   openAccounts: () => void;
@@ -318,6 +322,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isXpOpen = nav.activePage === 'xp';
   const isMusicOpen = nav.activePage === 'music';
   const isRadioOpen = nav.activePage === 'radio';
+  const isEarthOpen = nav.activePage === 'earth';
   const isAccountsOpen = nav.activePage === 'accounts';
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
@@ -773,6 +778,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openRadio = useCallback(() => navigateWithRoute('radio'), [navigateWithRoute]);
   const closeRadio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openEarth = useCallback(() => navigateWithRoute('earth'), [navigateWithRoute]);
+  const closeEarth = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -962,6 +970,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
       isRadioOpen, openRadio, closeRadio,
+      isEarthOpen, openEarth, closeEarth,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
@@ -1002,6 +1011,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
       isRadioOpen, openRadio, closeRadio,
+      isEarthOpen, openEarth, closeEarth,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,

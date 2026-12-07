@@ -14,6 +14,26 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ['**/*.xml'],
     plugins: [
       {
+        name: 'stub-satellite-wasm',
+        enforce: 'pre' as const,
+        resolveId(source: string, importer?: string) {
+          if (
+            importer &&
+            importer.includes('satellite.js') &&
+            (source === './wasm/index.js' || source === '#wasm-single-thread' || source === '#wasm-multi-thread')
+          ) {
+            return '\0satellite-wasm-stub';
+          }
+          return null;
+        },
+        load(id: string) {
+          if (id === '\0satellite-wasm-stub') {
+            return 'export {};';
+          }
+          return null;
+        },
+      },
+      {
         name: 'cinema-download-bridge-plugin',
         configureServer(server: ViteDevServer) {
           if (process.env.CINEMA_BRIDGE_MOUNTED !== '1') {
@@ -67,6 +87,9 @@ export default defineConfig(({ mode }) => {
         ? ['console.log', 'console.debug', 'console.info', 'console.trace'] 
         : [],
       legalComments: 'none',
+    },
+    worker: {
+      format: 'es',
     },
     build: {
       outDir: 'dist',

@@ -48,6 +48,10 @@ export const RadioPage = lazyWithRetry(
   () => import('../features/radio/RadioPage').then((m) => ({ default: m.RadioPage || m.default })),
   'RadioPage',
 );
+export const EarthPage = lazyWithRetry(
+  () => import('../features/earth/EarthPage').then((m) => ({ default: m.EarthPage || m.default })),
+  'EarthPage',
+);
 export const AccountsPage = lazyWithRetry(
   () => import('../features/accounts/AccountsPage').then((m) => ({ default: m.default })),
   'AccountsPage',
@@ -342,6 +346,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: RadioPage,
+  },
+  earth: {
+    id: 'earth',
+    key: 'earth-screen',
+    sectionName: 'earth',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: EarthPage,
   },
   accounts: {
     id: 'accounts',

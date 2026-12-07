@@ -169,7 +169,7 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
     ]);
     expect(DEFAULT_CALL_SETTINGS.googleSearch).toBe(false);
     expect(DEFAULT_CALL_SETTINGS.showCaptions).toBe(false);
-    expect(DEFAULT_CALL_SETTINGS.model).toBe('gemini-3.8-live');
+    expect(DEFAULT_CALL_SETTINGS.model).toBe('gemini-4-live');
   });
 
   it('migrates legacy v1 Call settings to v2 while preserving voice/captions and forcing googleSearch OFF', async () => {
@@ -194,7 +194,7 @@ describe('Gemini 3.8 Live Protocol & Audio Math', () => {
     expect(migrated.googleSearch).toBe(false);
     expect(migrated.voiceName).toBe('Aoede');
     expect(migrated.showCaptions).toBe(true);
-    expect(migrated.model).toBe('gemini-3.8-live');
+    expect(migrated.model).toBe('gemini-4-live');
 
     const persistedV2 = JSON.parse(window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY) || '{}');
     expect(persistedV2.googleSearch).toBe(false);
@@ -279,7 +279,7 @@ describe('Security, CSP, Worker Relay & Minimalist Branding Constraints', () => 
       .join('\n')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\/\/.*$/gm, '')
-      .replace(/'gemini-3\.8-live(?:-extended-thinking)?'/g, "''")
+      .replace(/'gemini-(?:4|3\.8)-live(?:-extended-thinking)?'/g, "''")
       .replace(/GeminiLiveCallClient/g, 'LiveCallClient')
       .replace(/\.\/geminiLiveClient/g, './liveClient');
 
@@ -595,7 +595,7 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     const { routeSiteKnowledgeByQuery, getSiteSectionById, VALID_SITE_SECTION_IDS } = await import(
       '../../../config/nlSiteKnowledge'
     );
-    expect(VALID_SITE_SECTION_IDS).toHaveLength(12);
+    expect(VALID_SITE_SECTION_IDS).toHaveLength(13);
 
     // Casual greetings must return [] (zero extra tokens)
     expect(routeSiteKnowledgeByQuery('السلام')).toEqual([]);

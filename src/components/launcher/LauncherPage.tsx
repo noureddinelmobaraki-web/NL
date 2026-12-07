@@ -120,6 +120,9 @@ export default function LauncherPage() {
         case 'openRadio':
           app.openRadio();
           break;
+        case 'openEarth':
+          app.openEarth();
+          break;
         case 'openLiquidAlbums':
           app.openLiquidGlass('sun');
           break;

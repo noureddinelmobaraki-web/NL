@@ -624,13 +624,18 @@ export class GeminiLiveCallClient {
         }
       }
 
-      // Instant pre-relay model fallback: drop from extended-thinking to fast Live without mutating saved settings
+      // Instant pre-relay model fallback: drop from gemini-4-live or extended-thinking to gemini-3.8-live without mutating saved settings
       if (
         !this.intentionalClose &&
-        attemptSettings.model === 'gemini-3.8-live-extended-thinking' &&
+        (attemptSettings.model === 'gemini-4-live' ||
+          attemptSettings.model === 'gemini-3.8-live-extended-thinking') &&
         shouldFallbackModel(lastDiagnostic)
       ) {
-        attemptSettings = { ...attemptSettings, model: 'gemini-3.8-live' };
+        attemptSettings = {
+          ...attemptSettings,
+          model: 'gemini-3.8-live',
+          extendedThinking: false,
+        };
         relayTriedWithCurrent = false;
         if (await tryRelayWithCurrent()) {
           return;
@@ -653,13 +658,18 @@ export class GeminiLiveCallClient {
       }
     }
 
-    // Stage 3: Graceful model fallback (extended-thinking -> fast Live) without mutating saved settings
+    // Stage 3: Graceful model fallback (gemini-4-live / extended-thinking -> gemini-3.8-live) without mutating saved settings
     if (
       !this.intentionalClose &&
-      attemptSettings.model === 'gemini-3.8-live-extended-thinking' &&
-      shouldFallbackModel(lastDiagnostic)
+      (attemptSettings.model === 'gemini-4-live' ||
+        attemptSettings.model === 'gemini-3.8-live-extended-thinking') &&
+      (attemptSettings.model === 'gemini-4-live' || shouldFallbackModel(lastDiagnostic))
     ) {
-      attemptSettings = { ...attemptSettings, model: 'gemini-3.8-live' };
+      attemptSettings = {
+        ...attemptSettings,
+        model: 'gemini-3.8-live',
+        extendedThinking: false,
+      };
       if (await tryRelayWithCurrent()) {
         return;
       }
@@ -747,6 +757,7 @@ export class GeminiLiveCallClient {
         const payload = buildLiveSetupPayload({
           model: attemptSettings.model,
           thinkingLevel: attemptSettings.thinkingLevel,
+          extendedThinking: attemptSettings.extendedThinking,
           googleSearch: attemptSettings.googleSearch,
           voiceName: attemptSettings.voiceName,
           resumeHandle: this.resumeHandle,

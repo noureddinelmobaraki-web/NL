@@ -15,6 +15,9 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openRadio':
       void import('../../features/radio/RadioPage').catch(() => undefined);
       break;
+    case 'openEarth':
+      void import('../../features/earth/EarthPage').catch(() => undefined);
+      break;
     case 'openMovies':
       void import('../Movies/MoviesPage').catch(() => undefined);
       break;

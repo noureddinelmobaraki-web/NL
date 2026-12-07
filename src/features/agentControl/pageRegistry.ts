@@ -111,6 +111,11 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['radio', 'live_radio', 'lofi_radio', 'راديو', 'إذاعة', 'اذاعة', 'الراديو', 'محطات'],
   },
   {
+    canonicalId: 'earth',
+    page: 'earth',
+    aliases: ['earth', 'globe', 'gods_eye', 'gods-eye', 'nl_earth', 'عين_الإله', 'عين_الاله', 'الأرض', 'الارض', 'الكوكب', 'الكرة_الأرضية'],
+  },
+  {
     canonicalId: 'liquid_glass',
     page: 'liquidGlass',
     liquidGlassMode: 'orbs',

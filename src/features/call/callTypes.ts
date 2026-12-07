@@ -7,9 +7,9 @@ import { NL_CALL_VOICE_ADDON, NL_PERSONA_CORE } from '../../config/nlPersona';
 import { VALID_SITE_SECTION_IDS, buildSiteMapSummary } from '../../config/nlSiteKnowledge';
 import { CALL_SFX_IDS } from './sfxCatalog';
 
-export type CallModelId = 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
+export type CallModelId = 'gemini-4-live' | 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
 
-export type ThinkingLevelOption = 'LOW' | 'MEDIUM' | 'HIGH';
+export type ThinkingLevelOption = 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH';
 
 export type CallVoiceName =
   | 'Aoede'
@@ -54,6 +54,7 @@ export interface GroundingLink {
 export interface CallSettings {
   model: CallModelId;
   thinkingLevel: ThinkingLevelOption;
+  extendedThinking?: boolean;
   googleSearch: boolean;
   voiceName: CallVoiceName;
   showCaptions: boolean;
@@ -61,8 +62,9 @@ export interface CallSettings {
 }
 
 export const DEFAULT_CALL_SETTINGS: CallSettings = {
-  model: 'gemini-3.8-live',
+  model: 'gemini-4-live',
   thinkingLevel: 'MEDIUM',
+  extendedThinking: false,
   googleSearch: false,
   voiceName: 'Zephyr',
   showCaptions: false,
@@ -80,6 +82,7 @@ export interface AudioMeterSnapshot {
 export interface LiveSessionConfig {
   model: CallModelId;
   thinkingLevel: ThinkingLevelOption;
+  extendedThinking?: boolean;
   googleSearch: boolean;
   voiceName: CallVoiceName;
   resumeHandle?: string | null;
@@ -108,9 +111,19 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
     },
   };
 
-  if (config.model === 'gemini-3.8-live-extended-thinking') {
+  const isExtendedThinking =
+    config.model === 'gemini-3.8-live-extended-thinking' ||
+    (config.model === 'gemini-4-live' && Boolean(config.extendedThinking));
+
+  if (isExtendedThinking) {
+    const safeLevel =
+      config.thinkingLevel === 'LOW' ||
+      config.thinkingLevel === 'MEDIUM' ||
+      config.thinkingLevel === 'HIGH'
+        ? config.thinkingLevel
+        : 'MEDIUM';
     generationConfig.thinkingConfig = {
-      thinkingLevel: config.thinkingLevel,
+      thinkingLevel: safeLevel,
     };
   }
 
@@ -178,7 +191,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               target: {
                 type: 'STRING',
                 description:
-                  'Page ID (movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, ai_music, ai_style_lab, quran, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), allowlisted control ID (cinema.play-primary, cinema.watch-trailer, cinema.back, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove, quran.open-mushaf, quran.play-recitation), or cinema_play command (open_movie, play_movie, play_trailer, select_server, close_detail).',
+                  'Page ID (movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, ai_music, ai_style_lab, quran, home, welcome), input hint (global-search, cinema-search, anime-search, ai-images-prompt, tts-script), allowlisted control ID (cinema.play-primary, cinema.watch-trailer, cinema.back, anime.play-primary, music.play-first, poetry.play-recitation, sub.start-cloud-render, sub.start-trial-render, converter.start, videdit.open-export, ai-images.generate, tts.generate, bgre.remove, quran.open-mushaf, quran.play-recitation), or cinema_play command (open_movie, play_movie, play_trailer, select_server, close_detail).',
               },
               tab: {
                 type: 'STRING',

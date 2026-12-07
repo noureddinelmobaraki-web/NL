@@ -99,6 +99,10 @@ for (const relPath of htmlTargets) {
     'https://pixabay.com',
     'https://assets.fanart.tv',
     'https://*.mzstatic.com',
+    'https://cesium.com',
+    'https://server.arcgisonline.com',
+    'https://tiles.openfreemap.org',
+    'https://tilecache.rainviewer.com',
     WORKER_FRAME_ORIGIN,
   ];
   const imgSrcMatch = cspContent.match(/img-src\s+([^;]+);/);
@@ -159,6 +163,17 @@ for (const relPath of htmlTargets) {
     'https://www.cheapshark.com',
     'https://itunes.apple.com',
     'https://audio-ssl.itunes.apple.com',
+    'https://cesium.com',
+    'https://server.arcgisonline.com',
+    'https://tiles.openfreemap.org',
+    'https://tilecache.rainviewer.com',
+    'https://tile.googleapis.com',
+    'https://api.adsbdb.com',
+    'https://api.planespotters.net',
+    'https://nominatim.openstreetmap.org',
+    'https://ar.wikipedia.org',
+    'https://en.wikipedia.org',
+    'https://gibs.earthdata.nasa.gov',
     WORKER_FRAME_ORIGIN,
   ];
   const connectSrcMatch = cspContent.match(/connect-src\s+([^;]+);/);

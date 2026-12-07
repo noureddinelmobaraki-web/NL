@@ -19,7 +19,8 @@ export type SiteSectionId =
   | 'nostalgia_xp_retro_noir'
   | 'culture_poetry_art_accounts'
   | 'manga'
-  | 'radio';
+  | 'radio'
+  | 'earth';
 
 export interface SiteMapIndexEntry {
   id: SiteSectionId;
@@ -119,6 +120,11 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   radio: [
     'World Live Radio & Lo-Fi Hub (`/radio`):',
     '- إذاعة العالم المباشرة (`/radio`): آلاف المحطات الإذاعية الحية (المغرب مثل Hit Radio وMedi 1 وRadio Mars، إذاعات عربية، Lo-Fi للتركيز، Anime OST، Jazz، قرآن، كلاسيكيات الثمانينات، وأخبار عالمية)، بث مباشر عبر الإنترنت يعمل في الخلفية والجزيرة التفاعلية (Dynamic Island)، محطة عشوائية (Radio Roulette)، مؤقت نوم، وبحث سريع عن كلمات الأغاني.',
+  ].join('\n'),
+
+  earth: [
+    'NL Earth — «عين الإله» 3D Global Intelligence Globe (`/earth`):',
+    '- «عين الإله» (`/earth`): كرة أرضية ثلاثية الأبعاد بـ 60 إطاراً في الثانية (MapLibre GL افتراضياً + مدن 3D واقعية اختيارية عبر CesiumJS و Google Photorealistic 3D Tiles على الحاسوب)، تضم 12 طبقة حية: حركة الطيران ADS-B (مدني وعسكري)، الأقمار الصناعية ومحطة الفضاء ISS (SGP4)، الزلازل USGS، الكوارث والبراكين NASA EONET، الكابلات البحرية والمضائق الاستراتيجية، رادار الأمطار RainViewer، طقس الفضاء Kp، الإطلاقات الفضائية، كاميرات المدن العامة، قنوات الأخبار 24/7، راديو العالم المباشر المتصل بـ NL Radio، خط الليل والنهار الشمسي، وفلاتر الرؤية (Optical / CRT / NVG / FLIR).',
   ].join('\n'),
 };
 
@@ -277,6 +283,19 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
       'راديو', 'الراديو', 'إذاعة', 'اذاعة', 'إذاعات', 'اذاعات', 'محطات', 'محطة', 'لوفاي', 'بث إذاعي',
     ],
   },
+  {
+    id: 'earth',
+    title: 'NL Earth («عين الإله») 3D Global Globe',
+    routes: ['/earth', '/globe'],
+    summary:
+      '«عين الإله» (`/earth`): كرة أرضية 3D بـ 60 إطاراً مع طيران حي ADS-B، أقمار صناعية وISS، زلازل، كوارث، كابلات بحرية، رادار أمطار، كاميرات مدن، أخبار 24/7، وراديو العالم.',
+    keywords: [
+      'earth', 'globe', 'nl earth', 'gods eye', 'maplibre', 'cesium', 'flights', 'adsb', 'satellites', 'iss',
+      'earthquakes', 'weather radar', 'webcams', 'flir', 'nvg',
+      'عين الإله', 'عين الاله', 'الأرض', 'الارض', 'الكوكب', 'الكرة الأرضية', 'خريطة', 'أقمار', 'اقمار',
+      'طيران', 'طائرات', 'زلازل', 'براكين', 'رادار', 'محطة الفضاء',
+    ],
+  },
 ] as const;
 
 export const VALID_SITE_SECTION_IDS: readonly SiteSectionId[] = NL_SITE_MAP_INDEX.map(
@@ -315,7 +334,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|earth|globe|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|earth|globe|maplibre|cesium|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|عين\s+الإله|عين\s+الاله|الكرة\s+الأرضية|الكوكب|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

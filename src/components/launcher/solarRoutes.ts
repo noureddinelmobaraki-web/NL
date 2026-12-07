@@ -25,6 +25,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'music' });
     case 'openRadio':
       return buildNlUrl({ page: 'radio' });
+    case 'openEarth':
+      return buildNlUrl({ page: 'earth' });
     case 'openLiquidAlbums':
       return buildNlUrl({ page: 'liquidGlass', liquidGlassMode: 'sun' });
     case 'openLiquidAudiobooks':

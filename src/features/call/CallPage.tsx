@@ -391,12 +391,13 @@ export function CallPage({ onClose }: CallPageProps) {
                   type="button"
                   onClick={() =>
                     applySettingChange(
-                      (prev) => ({ ...prev, model: 'gemini-3.8-live' }),
+                      (prev) => ({ ...prev, model: 'gemini-4-live', extendedThinking: false }),
                       true,
                     )
                   }
                   className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    settings.model === 'gemini-3.8-live'
+                    !settings.extendedThinking &&
+                    settings.model !== 'gemini-3.8-live-extended-thinking'
                       ? 'bg-amber-50 text-neutral-950 shadow-sm'
                       : 'text-amber-50/70 hover:text-white'
                   }`}
@@ -408,11 +409,18 @@ export function CallPage({ onClose }: CallPageProps) {
                   type="button"
                   onClick={() =>
                     applySettingChange(
-                      (prev) => ({ ...prev, model: 'gemini-3.8-live-extended-thinking' }),
+                      (prev) => ({
+                        ...prev,
+                        model: 'gemini-4-live',
+                        extendedThinking: true,
+                        thinkingLevel:
+                          prev.thinkingLevel === 'MINIMAL' ? 'MEDIUM' : prev.thinkingLevel,
+                      }),
                       true,
                     )
                   }
                   className={`h-9 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    settings.extendedThinking ||
                     settings.model === 'gemini-3.8-live-extended-thinking'
                       ? 'bg-amber-50 text-neutral-950 shadow-sm'
                       : 'text-amber-50/70 hover:text-white'
@@ -425,7 +433,8 @@ export function CallPage({ onClose }: CallPageProps) {
             </div>
 
             {/* Thinking Depth (only when Deep Thinking active) */}
-            {settings.model === 'gemini-3.8-live-extended-thinking' && (
+            {(settings.extendedThinking ||
+              settings.model === 'gemini-3.8-live-extended-thinking') && (
               <div className="space-y-1.5">
                 <span className="text-[11px] font-medium text-amber-100/60 block">عمق التفكير</span>
                 <div className="grid grid-cols-3 gap-1 p-1 bg-white/10 rounded-xl">
