@@ -36,6 +36,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-music',
   'ai-style-lab',
   'music',
+  'radio',
   'albums',
   'movies',
   'series',
@@ -160,6 +161,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'music',
     'NL Music — Noureddin El Mobaraki (Nordine GB / NL) | All in One, One in All',
     'NL Music — All in One, One in All. استمع لأعمال NL (Noureddin El Mobaraki) ومكتبة الموسيقى.',
+  ),
+  radio: routeEntry(
+    'radio',
+    'راديو العالم الحي و Lo-Fi — NL Radio | World Live Radio Stations',
+    'استمع مباشرة إلى آلاف محطات الراديو العالمية والعربية والمغربية ومحطات Lo-Fi والأنمي والقرآن عبر HTTPS مع مؤقت النوم والجزيرة الديناميكية في NL Radio.',
   ),
   albums: routeEntry(
     'albums',
@@ -309,6 +315,8 @@ export function resolveActiveSeoKey(params: {
       return 'ai-style-lab';
     case 'music':
       return 'music';
+    case 'radio':
+      return 'radio';
     case 'cinema':
       return isSeriesOpen ? 'series' : 'movies';
     case 'anime':

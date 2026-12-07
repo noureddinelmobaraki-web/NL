@@ -42,6 +42,7 @@ export type UniversalVaultTool =
   | 'tv'
   | 'games'
   | 'music'
+  | 'radio'
   | 'audiobooks'
   | 'art'
   | 'magazines'
@@ -181,6 +182,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   tv: 'التلفزيون الكلاسيكي',
   games: 'الألعاب',
   music: 'الموسيقى',
+  radio: 'راديو العالم الحي',
   audiobooks: 'الكتب الصوتية',
   art: 'متحف الفن',
   magazines: 'المجلات المصورة',

@@ -25,7 +25,8 @@ export type LibraryCategory =
   | 'games'
   | 'tv'
   | 'noir'
-  | 'commercials';
+  | 'commercials'
+  | 'radio';
 
 export interface UserLibraryItem {
   category: LibraryCategory;
@@ -62,6 +63,7 @@ const ALL_CATEGORIES: LibraryCategory[] = [
   'tv',
   'noir',
   'commercials',
+  'radio',
 ];
 
 const VALID_CATEGORY_SET = new Set<string>(ALL_CATEGORIES);
@@ -86,6 +88,7 @@ function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
     tv: [],
     noir: [],
     commercials: [],
+    radio: [],
   };
 }
 
@@ -467,19 +470,29 @@ export async function toggleUserLibraryItemDirect(
         return exists;
       }
     } else {
-      const { error } = await supabase.from('user_library_items').upsert(
-        {
-          user_id: userId,
-          category: item.category,
-          item_id: item.item_id,
-          title: item.title,
-          subtitle: item.subtitle ?? '',
-          cover_url: item.cover_url ?? '',
-          route_url: item.route_url ?? '',
-          metadata: item.metadata ?? {},
-        },
-        { onConflict: 'user_id,category,item_id' },
-      );
+      const baseRow = {
+        user_id: userId,
+        category: item.category,
+        item_id: item.item_id,
+        title: item.title,
+        subtitle: item.subtitle ?? '',
+        cover_url: item.cover_url ?? '',
+        route_url: item.route_url ?? '',
+        metadata: item.metadata ?? {},
+      };
+      const rowWithFeatured =
+        typeof item.is_featured_on_profile === 'boolean'
+          ? { ...baseRow, is_featured_on_profile: item.is_featured_on_profile }
+          : baseRow;
+      let { error } = await supabase
+        .from('user_library_items')
+        .upsert(rowWithFeatured, { onConflict: 'user_id,category,item_id' });
+      if (error && typeof item.is_featured_on_profile === 'boolean') {
+        const retry = await supabase
+          .from('user_library_items')
+          .upsert(baseRow, { onConflict: 'user_id,category,item_id' });
+        error = retry.error;
+      }
       if (error) {
         console.error('[useUserLibrary]', error);
         storeSnapshot = prevSnapshot;

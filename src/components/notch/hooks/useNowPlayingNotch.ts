@@ -12,6 +12,7 @@ const STICKY_PAUSED_MS = 25_000;
 const DYNAMIC_ISLAND_ALLOWED_SOURCES = new Set<string>([
   'song',  // NL Music & My Songs
   'album', // OG Albums (Cloudflare R2)
+  'radio', // Global Live Radio & Lo-Fi Hub (/radio)
 ]);
 
 /**

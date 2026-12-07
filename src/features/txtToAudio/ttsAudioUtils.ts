@@ -218,6 +218,12 @@ export async function stitchWavBlobs(wavBlobs: Blob[]): Promise<Blob> {
     return wavBlobs[0];
   }
 
+  // If any piece is already MP3 (e.g. Speechify HD audio/mpeg), concatenate cleanly as MP3 stream
+  const hasMp3Piece = wavBlobs.some((b) => (b.type || '').toLowerCase().includes('mpeg'));
+  if (hasMp3Piece) {
+    return new Blob(wavBlobs, { type: 'audio/mpeg' });
+  }
+
   const parsedList: ParsedWavPcm[] = [];
   for (const blob of wavBlobs) {
     const ab = await blob.arrayBuffer();
@@ -244,7 +250,20 @@ export async function stitchWavBlobs(wavBlobs: Blob[]): Promise<Blob> {
  * Encodes a 16-bit PCM WAV Blob into an MP3 Blob entirely in-browser via `@breezystack/lamejs`.
  */
 export async function encodeWavBlobToMp3Blob(wavBlob: Blob, kbps = 128): Promise<Blob> {
+  if ((wavBlob.type || '').toLowerCase().includes('mpeg')) {
+    return wavBlob;
+  }
   const ab = await wavBlob.arrayBuffer();
+  const headerBytes = new Uint8Array(ab.slice(0, 4));
+  const isRiff =
+    headerBytes.length >= 4 &&
+    headerBytes[0] === 0x52 &&
+    headerBytes[1] === 0x49 &&
+    headerBytes[2] === 0x46 &&
+    headerBytes[3] === 0x46;
+  if (!isRiff) {
+    return new Blob([ab], { type: 'audio/mpeg' });
+  }
   const parsed = parseWavPcm(ab);
 
   if (parsed.bitsPerSample !== 16) {

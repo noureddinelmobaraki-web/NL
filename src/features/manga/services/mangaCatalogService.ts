@@ -484,8 +484,119 @@ const ANILIST_TRENDING_MANGA_GQL = `
   }
 `;
 
+const ARCHIVE_MANGA_SEARCH_URL =
+  'https://archive.org/advancedsearch.php?q=(collection:(comics_inbox%20OR%20comic_books%20OR%20manga)%20AND%20mediatype:texts)&fl[]=identifier,title,creator,date,description,downloads&sort[]=downloads+desc&rows=20&output=json';
+
+const archiveShelfCache: {
+  entry: CacheEntry<MangaWork[]> | null;
+  inflight: Promise<MangaWork[]> | null;
+} = {
+  entry: null,
+  inflight: null,
+};
+
+interface RawArchiveMangaDoc {
+  identifier?: string;
+  title?: string | string[];
+  creator?: string | string[];
+  date?: string;
+  description?: string | string[];
+  downloads?: number;
+}
+
+function mapArchiveDocToMangaWork(doc: RawArchiveMangaDoc): MangaWork | null {
+  const identifier = typeof doc.identifier === 'string' ? doc.identifier.trim() : '';
+  if (!identifier) return null;
+
+  const rawTitle = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+  const title = cleanDescription(String(rawTitle || identifier)) || identifier;
+
+  const rawCreator = Array.isArray(doc.creator) ? doc.creator.join(', ') : doc.creator;
+  const author = cleanDescription(String(rawCreator || 'Internet Archive Classics')) || 'Internet Archive Classics';
+
+  const rawDesc = Array.isArray(doc.description) ? doc.description.join(' ') : doc.description;
+  const description =
+    cleanDescription(String(rawDesc || '')).slice(0, 420) ||
+    'نسخة مصورة كاملة من أرشيف المانجا والكوميكس الكلاسيكية على Internet Archive.';
+
+  const yearMatch = typeof doc.date === 'string' ? doc.date.match(/\b(19\d{2}|20\d{2})\b/) : null;
+  const year = yearMatch ? Number(yearMatch[1]) : undefined;
+
+  return {
+    id: `archive:${identifier}`,
+    mangadexId: `archive:${identifier}`,
+    source: 'archive',
+    archiveIdentifier: identifier,
+    title,
+    altTitles: [],
+    coverUrl: `https://archive.org/services/img/${encodeURIComponent(identifier)}`,
+    description,
+    author,
+    status: 'completed',
+    year,
+    genres: ['Archive', 'Classic Comics & Manga'],
+    availableLanguages: ['en'],
+  };
+}
+
 /**
- * Fetches the 4 curated Liquid Glass /manga shelves with memory cache & deduplication.
+ * Queries Internet Archive (`archive.org`) for top classic manga & comic books (5-minute cache).
+ */
+export async function fetchArchiveMangaAndComicsShelf(
+  signal?: AbortSignal,
+): Promise<MangaWork[]> {
+  if (archiveShelfCache.entry && archiveShelfCache.entry.expiresAt > Date.now()) {
+    return archiveShelfCache.entry.data;
+  }
+  if (archiveShelfCache.inflight) {
+    return archiveShelfCache.inflight;
+  }
+
+  const run = (async (): Promise<MangaWork[]> => {
+    try {
+      const res = await fetch(ARCHIVE_MANGA_SEARCH_URL, {
+        signal: signal ?? AbortSignal.timeout(4500),
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        response?: { docs?: RawArchiveMangaDoc[] };
+      };
+      const docs = Array.isArray(json?.response?.docs) ? json.response.docs : [];
+      const mapped = docs
+        .map(mapArchiveDocToMangaWork)
+        .filter((x): x is MangaWork => x !== null);
+      if (mapped.length > 0) {
+        archiveShelfCache.entry = {
+          data: mapped,
+          expiresAt: Date.now() + SHELVES_TTL_MS,
+        };
+        for (const item of mapped) {
+          workByIdCache.set(item.mangadexId, {
+            data: item,
+            expiresAt: Date.now() + SHELVES_TTL_MS,
+          });
+        }
+      }
+      return mapped;
+    } catch {
+      return [];
+    }
+  })();
+
+  archiveShelfCache.inflight = run;
+  try {
+    return await run;
+  } finally {
+    if (archiveShelfCache.inflight === run) {
+      archiveShelfCache.inflight = null;
+    }
+  }
+}
+
+/**
+ * Fetches the 5 curated Liquid Glass /manga shelves with memory cache & deduplication.
+ * Internet Archive shelf is non-blocking so primary 4 shelves never stall if Archive is slow.
  */
 export async function fetchMangaShelves(forceRefresh = false): Promise<MangaShelf[]> {
   if (!forceRefresh && shelvesCache.entry && shelvesCache.entry.expiresAt > Date.now()) {
@@ -496,33 +607,41 @@ export async function fetchMangaShelves(forceRefresh = false): Promise<MangaShel
   }
 
   const run = (async (): Promise<MangaShelf[]> => {
-    const [arabicPopular, anilistTrendingRaw, classicsRated, webtoonManhwa] = await Promise.all([
-      // 1. الأكثر قراءة بالعربية
-      fetchMangaDexList((u) => {
-        u.searchParams.append('availableTranslatedLanguage[]', 'ar');
-        u.searchParams.set('order[followedCount]', 'desc');
-        u.searchParams.set('limit', '20');
-      }),
-      // 2. المانجا الرائجة عالمياً (AniList Trending enriched with MangaDex)
-      queryAniListManga(ANILIST_TRENDING_MANGA_GQL, {
-        page: 1,
-        perPage: 12,
-        sort: ['TRENDING_DESC', 'POPULARITY_DESC'],
-      }),
-      // 3. كلاسيكيات وأعلى تقييم (Seinen & Shonen)
-      fetchMangaDexList((u) => {
-        u.searchParams.append('availableTranslatedLanguage[]', 'ar');
-        u.searchParams.append('availableTranslatedLanguage[]', 'en');
-        u.searchParams.set('order[rating]', 'desc');
-        u.searchParams.set('limit', '20');
-      }),
-      // 4. مانهوا وويب-تون (Korean full-color webtoons)
-      fetchMangaDexList((u) => {
-        u.searchParams.append('originalLanguage[]', 'ko');
-        u.searchParams.set('order[followedCount]', 'desc');
-        u.searchParams.set('limit', '20');
-      }),
-    ]);
+    const archiveFastPromise = Promise.race<MangaWork[]>([
+      fetchArchiveMangaAndComicsShelf(),
+      new Promise<MangaWork[]>((resolve) => window.setTimeout(() => resolve([]), 3200)),
+    ]).catch(() => []);
+
+    const [arabicPopular, anilistTrendingRaw, classicsRated, webtoonManhwa, archiveClassics] =
+      await Promise.all([
+        // 1. الأكثر قراءة بالعربية
+        fetchMangaDexList((u) => {
+          u.searchParams.append('availableTranslatedLanguage[]', 'ar');
+          u.searchParams.set('order[followedCount]', 'desc');
+          u.searchParams.set('limit', '20');
+        }),
+        // 2. المانجا الرائجة عالمياً (AniList Trending enriched with MangaDex)
+        queryAniListManga(ANILIST_TRENDING_MANGA_GQL, {
+          page: 1,
+          perPage: 12,
+          sort: ['TRENDING_DESC', 'POPULARITY_DESC'],
+        }),
+        // 3. كلاسيكيات وأعلى تقييم (Seinen & Shonen)
+        fetchMangaDexList((u) => {
+          u.searchParams.append('availableTranslatedLanguage[]', 'ar');
+          u.searchParams.append('availableTranslatedLanguage[]', 'en');
+          u.searchParams.set('order[rating]', 'desc');
+          u.searchParams.set('limit', '20');
+        }),
+        // 4. مانهوا وويب-تون (Korean full-color webtoons)
+        fetchMangaDexList((u) => {
+          u.searchParams.append('originalLanguage[]', 'ko');
+          u.searchParams.set('order[followedCount]', 'desc');
+          u.searchParams.set('limit', '20');
+        }),
+        // 5. أرشيف المانجا والكوميكس الكلاسيكية (Internet Archive)
+        archiveFastPromise,
+      ]);
 
     const trendingItems = await enrichAniListNodesWithMangaDex(anilistTrendingRaw);
     if (trendingItems.length < 4) {
@@ -566,12 +685,34 @@ export async function fetchMangaShelves(forceRefresh = false): Promise<MangaShel
         subtitleAr: 'أعمال ملونة مصممة للقراءة العمودية الانسيابية',
         items: webtoonManhwa,
       },
+      {
+        id: 'internet-archive-manga',
+        titleAr: 'أرشيف المانجا والكوميكس الكلاسيكية (Internet Archive)',
+        subtitleAr: 'مجلدات مصورة وكلاسيكيات عالمية متاحة للقراءة المباشرة عبر قارئ الأرشيف',
+        items: archiveClassics,
+      },
     ];
 
     shelvesCache.entry = {
       data: shelves,
       expiresAt: Date.now() + SHELVES_TTL_MS,
     };
+
+    // If archiveFastPromise timed out on first paint, backfill the 5th shelf asynchronously once it resolves
+    if (archiveClassics.length === 0) {
+      void fetchArchiveMangaAndComicsShelf().then((lateItems) => {
+        if (lateItems.length > 0 && shelvesCache.entry) {
+          const updated = shelvesCache.entry.data.map((s) =>
+            s.id === 'internet-archive-manga' ? { ...s, items: lateItems } : s,
+          );
+          shelvesCache.entry = {
+            data: updated,
+            expiresAt: Date.now() + SHELVES_TTL_MS,
+          };
+        }
+      });
+    }
+
     return shelves;
   })();
 
@@ -688,7 +829,38 @@ export async function fetchMangaWorkById(
   rawId: string,
   signal?: AbortSignal,
 ): Promise<MangaWork | null> {
-  const cleanId = rawId.replace(/^mangadex:/, '').trim();
+  const trimmed = rawId.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('archive:')) {
+    const archiveId = trimmed.slice('archive:'.length).trim();
+    if (!archiveId) return null;
+    const cachedArchive = workByIdCache.get(`archive:${archiveId}`);
+    if (cachedArchive && cachedArchive.expiresAt > Date.now()) {
+      return cachedArchive.data;
+    }
+    const work: MangaWork = {
+      id: `archive:${archiveId}`,
+      mangadexId: `archive:${archiveId}`,
+      source: 'archive',
+      archiveIdentifier: archiveId,
+      title: archiveId,
+      altTitles: [],
+      coverUrl: `https://archive.org/services/img/${encodeURIComponent(archiveId)}`,
+      description: 'نسخة مصورة كاملة من أرشيف المانجا والكوميكس الكلاسيكية على Internet Archive.',
+      author: 'Internet Archive Classics',
+      status: 'completed',
+      genres: ['Archive', 'Classic Comics & Manga'],
+      availableLanguages: ['en'],
+    };
+    workByIdCache.set(work.mangadexId, {
+      data: work,
+      expiresAt: Date.now() + SHELVES_TTL_MS,
+    });
+    return work;
+  }
+
+  const cleanId = trimmed.replace(/^mangadex:/, '').trim();
   if (!cleanId) return null;
 
   const cached = workByIdCache.get(cleanId);

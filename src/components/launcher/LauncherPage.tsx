@@ -117,6 +117,9 @@ export default function LauncherPage() {
         case 'openMusic':
           app.openMusic();
           break;
+        case 'openRadio':
+          app.openRadio();
+          break;
         case 'openLiquidAlbums':
           app.openLiquidGlass('sun');
           break;

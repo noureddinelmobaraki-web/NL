@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Coins,
   Cpu,
   Download,
   FileUp,
@@ -46,6 +47,7 @@ import { useDualPreUpload } from '../universalVault/useDualPreUpload';
 import { convertAudioFile } from './audioConverter';
 import { ConverterAiBar } from './components/ConverterAiBar';
 import { ConverterFormatControls } from './components/ConverterFormatControls';
+import { LiveCurrencyConverterPanel } from './components/LiveCurrencyConverterPanel';
 import {
   DEFAULT_AUDIO_OPTIONS,
   DEFAULT_IMAGE_OPTIONS,
@@ -258,6 +260,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   const isAdminUser = isAdmin(auth?.user?.email);
   const { preUploadSilently } = useDualPreUpload('converter');
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [converterMode, setConverterMode] = useState<'files' | 'currency'>('files');
 
   const [queue, setQueue] = useState<ConverterQueueItem[]>([]);
   const [activeCategory, setActiveCategory] = useState<ConverterCategory>('video');
@@ -1168,6 +1171,45 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {/* Top Mode Switcher: File Converter vs Live Currency Converter */}
+        <div
+          role="tablist"
+          aria-label="أوضاع المحوّل"
+          className="mb-5 inline-flex items-center gap-1.5 rounded-2xl border border-white/15 bg-[#09090b] p-1.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={converterMode === 'files'}
+            onClick={() => setConverterMode('files')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              converterMode === 'files'
+                ? 'bg-white text-black'
+                : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+            }`}
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+            <span>محوّل الملفات</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={converterMode === 'currency'}
+            onClick={() => setConverterMode('currency')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              converterMode === 'currency'
+                ? 'bg-white text-black'
+                : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+            }`}
+          >
+            <Coins className="h-3.5 w-3.5" />
+            <span>محوّل العملات الحي</span>
+          </button>
+        </div>
+
+        {converterMode === 'currency' ? (
+          <LiveCurrencyConverterPanel />
+        ) : (
         <div className="space-y-5">
           {/* Dropzone */}
           <section
@@ -1729,6 +1771,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
             </section>
           ) : null}
         </div>
+        )}
       </main>
 
       <UserHistoryDrawer

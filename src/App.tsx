@@ -35,6 +35,7 @@ import {
   MAINTENANCE_SECTION_OPTIONS,
 } from './features/adminCommandCenter/types/adminCommandCenter.types';
 import type { StudioConfigId } from './features/studioAdmin/studioAdminTypes';
+import { useRadioNowPlayingBridge } from './features/radio/hooks/useRadioNowPlayingBridge';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -84,6 +85,10 @@ function AppStageRouter() {
     isXpOpen,
     closeXp,
     isMusicOpen,
+    isRadioOpen,
+    closeRadio,
+    activeSong,
+    setActiveSong,
     isAccountsOpen,
     closeAccounts,
     isPortraitOpen,
@@ -142,6 +147,7 @@ function AppStageRouter() {
   usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
   useCloudProgressHydrator();
+  useRadioNowPlayingBridge(activeSong, setActiveSong, isRadioOpen);
 
   // Strict Stealth Zero-Leakage: silently redirect any non-admin visiting /admin back to /
   useEffect(() => {
@@ -191,7 +197,9 @@ function AppStageRouter() {
                       ? 'xp'
                       : isMusicOpen
                         ? 'music'
-                        : isAccountsOpen
+                        : isRadioOpen
+                          ? 'radio'
+                          : isAccountsOpen
                           ? 'accounts'
                           : isPortraitOpen
                             ? 'portrait'
@@ -284,7 +292,9 @@ function AppStageRouter() {
                       ? { onClose: closeRetro }
                       : activeOverlayId === 'xp'
                         ? { onClose: closeXp }
-                        : activeOverlayId === 'accounts'
+                        : activeOverlayId === 'radio'
+                          ? { onClose: closeRadio }
+                          : activeOverlayId === 'accounts'
                           ? { onClose: closeAccounts }
                           : activeOverlayId === 'liquidGlass'
                             ? { onClose: closeLiquidGlass, initialMode: liquidGlassMode }

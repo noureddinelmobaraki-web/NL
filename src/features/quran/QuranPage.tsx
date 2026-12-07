@@ -18,6 +18,7 @@ import { BottomBooksDock } from './components/BottomBooksDock';
 import { MushafDualPageBook } from './components/MushafDualPageBook';
 import { MushafMobilePage } from './components/MushafMobilePage';
 import { QuranLibraryShelf } from './components/QuranLibraryShelf';
+import { QuranPrayerTimesDrawer } from './components/QuranPrayerTimesDrawer';
 import { QuranProgressDrawer } from './components/QuranProgressDrawer';
 import { QuranTopControlBar } from './components/QuranTopControlBar';
 import { SurahMatrixModal } from './components/SurahMatrixModal';
@@ -59,6 +60,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
   const [standaloneSurahAyahs, setStandaloneSurahAyahs] = useState<QuranAyahItem[]>([]);
   const [isSurahMatrixOpen, setIsSurahMatrixOpen] = useState(false);
   const [isProgressDrawerOpen, setIsProgressDrawerOpen] = useState(false);
+  const [isPrayerDrawerOpen, setIsPrayerDrawerOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
@@ -366,6 +368,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
         onDecreaseFont={mushaf.decreaseFont}
         completionPct={khatmah.completionPct}
         onOpenProgressDrawer={() => setIsProgressDrawerOpen(true)}
+        onOpenPrayerDrawer={() => setIsPrayerDrawerOpen(true)}
       />
 
       {/* Shared-Element Spring Morphing Workspace */}
@@ -521,6 +524,12 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
           setViewMode('mushaf');
         }}
         onRemoveBookmark={khatmah.removeBookmark}
+      />
+
+      {/* Prayer Times, Hijri & Qibla Compass Drawer */}
+      <QuranPrayerTimesDrawer
+        open={isPrayerDrawerOpen}
+        onClose={() => setIsPrayerDrawerOpen(false)}
       />
     </div>
   );

@@ -106,7 +106,7 @@ function checkTrueOsFullscreen(): boolean {
 }
 
 function NotchIslandInner() {
-  const { isCallOpen } = useAppContext();
+  const { isCallOpen, openRadio } = useAppContext();
   const auth = useAuthOptional();
   const reduceMotion = useReducedMotion();
   const { isDesktop, isTouch } = useDeviceLayout();
@@ -585,7 +585,11 @@ function NotchIslandInner() {
                       {transport.artworkUrl ? (
                         <img src={transport.artworkUrl} alt="" className="di-art-sm" />
                       ) : (
-                        <AnimatedIcon name="music" size={13} variant="hud" />
+                        <AnimatedIcon
+                          name={transport.source === 'radio' ? 'radio' : 'music'}
+                          size={13}
+                          variant="hud"
+                        />
                       )}
                     </span>
                   </span>
@@ -771,13 +775,29 @@ function NotchIslandInner() {
                 {/* Now Playing Card (when active) */}
                 {hasSong && transport && (
                   <div className="di-music-card">
-                    <div className="di-music-top">
+                    <div
+                      className="di-music-top"
+                      onClick={(e) => {
+                        if (transport.source === 'radio') {
+                          e.stopPropagation();
+                          openRadio();
+                          close();
+                          vibrate();
+                        }
+                      }}
+                      style={transport.source === 'radio' ? { cursor: 'pointer' } : undefined}
+                      title={transport.source === 'radio' ? 'فتح راديو العالم الحي (/radio)' : undefined}
+                    >
                       <span className="di-prism-orb di-art-lg-wrap">
                         <span className="di-prism-orb__core">
                           {transport.artworkUrl ? (
                             <img src={transport.artworkUrl} alt="" className="di-art-lg" />
                           ) : (
-                            <AnimatedIcon name="music" size={18} variant="hud" />
+                            <AnimatedIcon
+                              name={transport.source === 'radio' ? 'radio' : 'music'}
+                              size={18}
+                              variant="hud"
+                            />
                           )}
                         </span>
                       </span>

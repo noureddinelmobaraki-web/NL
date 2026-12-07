@@ -142,6 +142,8 @@ export function VoiceLibraryPicker({
   const [extGender, setExtGender] = useState('all');
   const [extPitch, setExtPitch] = useState('all');
   const [extContext, setExtContext] = useState('all');
+  const [extProvider, setExtProvider] = useState<'all' | 'speechify'>('all');
+  const [speechifyAvailable, setSpeechifyAvailable] = useState(false);
   const [extendedVoices, setExtendedVoices] = useState<ExtendedVoiceCatalogEntry[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
   const [isLoadingExtended, setIsLoadingExtended] = useState(false);
@@ -194,6 +196,7 @@ export function VoiceLibraryPicker({
       gender: extGender,
       pitch: extPitch,
       context: extContext,
+      provider: extProvider,
       search: debouncedExtSearch,
       pageSize: 60,
       signal: controller.signal,
@@ -202,6 +205,9 @@ export function VoiceLibraryPicker({
         if (controller.signal.aborted) return;
         setExtendedVoices(res.voices);
         setNextPageToken(res.nextPageToken);
+        if (res.speechifyEnabled) {
+          setSpeechifyAvailable(true);
+        }
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -220,7 +226,7 @@ export function VoiceLibraryPicker({
     return () => {
       controller.abort();
     };
-  }, [activeTab, debouncedExtSearch, extContext, extGender, extLanguage, extPitch]);
+  }, [activeTab, debouncedExtSearch, extContext, extGender, extLanguage, extPitch, extProvider]);
 
   const handleLoadMoreExtended = async () => {
     if (!nextPageToken || isLoadingMore) return;
@@ -231,6 +237,7 @@ export function VoiceLibraryPicker({
         gender: extGender,
         pitch: extPitch,
         context: extContext,
+        provider: extProvider,
         search: debouncedExtSearch,
         pageSize: 60,
         pageToken: nextPageToken,
@@ -497,45 +504,39 @@ export function VoiceLibraryPicker({
             </button>
           </div>
 
-          {/* Metadata Pills (Gender, Pitch, Accent/Language, Context) */}
-          <div className="flex flex-wrap items-center gap-1">
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                isActive
-                  ? 'bg-black/10 text-zinc-900'
-                  : 'border border-white/10 bg-white/[0.04] text-zinc-300'
-              }`}
-            >
+          {/* Voice Metadata Row */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            {(entry.provider === 'speechify' || entry.id.startsWith('speechify_')) && (
+              <span
+                className={`font-bold tracking-tight ${
+                  isActive ? 'text-emerald-900' : 'text-emerald-300'
+                }`}
+              >
+                {entry.badge || 'Speechify HD'} ·
+              </span>
+            )}
+            <span className={isActive ? 'font-semibold text-zinc-900' : 'font-semibold text-zinc-300'}>
               {formatGenderAr(entry.gender)}
             </span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                isActive
-                  ? 'bg-black/10 text-zinc-900'
-                  : 'border border-white/10 bg-white/[0.04] text-zinc-300'
-              }`}
-            >
+            <span className={isActive ? 'text-zinc-500' : 'text-zinc-600'}>·</span>
+            <span className={isActive ? 'font-semibold text-zinc-900' : 'font-semibold text-zinc-300'}>
               {formatPitchAr(entry.pitch)}
             </span>
+            <span className={isActive ? 'text-zinc-500' : 'text-zinc-600'}>·</span>
             <span
-              className={`rounded px-1.5 py-0.5 text-[10px] truncate max-w-[130px] ${
-                isActive
-                  ? 'bg-black/10 text-zinc-800'
-                  : 'border border-white/10 bg-white/[0.03] text-zinc-400'
+              className={`truncate max-w-[140px] ${
+                isActive ? 'text-zinc-800' : 'text-zinc-400'
               }`}
             >
               {entry.accent || entry.languageCode}
             </span>
             {entry.contexts?.[0] && (
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] ${
-                  isActive
-                    ? 'bg-black/10 text-zinc-800'
-                    : 'border border-white/10 bg-white/[0.03] text-zinc-400'
-                }`}
-              >
-                {formatContextAr(entry.contexts[0])}
-              </span>
+              <>
+                <span className={isActive ? 'text-zinc-500' : 'text-zinc-600'}>·</span>
+                <span className={isActive ? 'text-zinc-800' : 'text-zinc-400'}>
+                  {formatContextAr(entry.contexts[0])}
+                </span>
+              </>
             )}
           </div>
         </div>
@@ -704,6 +705,33 @@ export function VoiceLibraryPicker({
                 className="w-full h-9 pr-9 pl-3 rounded-xl bg-black border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white"
               />
             </div>
+
+            {speechifyAvailable && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setExtProvider('all')}
+                  className={`h-8 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    extProvider === 'all'
+                      ? 'bg-white text-black border border-white'
+                      : 'bg-black border border-white/15 text-zinc-400 hover:border-white/35 hover:text-white'
+                  }`}
+                >
+                  كل الأصوات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExtProvider('speechify')}
+                  className={`h-8 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                    extProvider === 'speechify'
+                      ? 'bg-emerald-400 text-black border border-emerald-300'
+                      : 'bg-black border border-emerald-400/30 text-emerald-300 hover:border-emerald-300 hover:text-emerald-200'
+                  }`}
+                >
+                  Speechify (500K HD)
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               <select

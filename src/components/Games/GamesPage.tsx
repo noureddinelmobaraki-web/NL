@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Gamepad2, Radar, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDeviceType } from '../../hooks/useDeviceType';
 import { GameScreen } from './GameScreen';
@@ -25,6 +25,7 @@ import { SidebarSearchAndSort } from './components/SidebarSearchAndSort';
 import { SidebarCategoryPills } from './components/SidebarCategoryPills';
 import { EnhancedGameListItem } from './components/EnhancedGameListItem';
 import { AddCustomPcGameModal } from './components/AddCustomPcGameModal';
+import { GamesRadarTab } from './components/GamesRadarTab';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 import './games.css';
 
@@ -54,6 +55,7 @@ export function GamesPage({ onClose }: GamesPageProps) {
     markGamePlayed,
   } = useUnifiedGamesCatalog();
   const [addCustomModalOpen, setAddCustomModalOpen] = useState(false);
+  const [activeMode, setActiveMode] = useState<'play' | 'radar'>('play');
 
   const { selectedId, setSelectedId, selectedGame, handleSelectGame } =
     useGameSelection(allCatalog, markGamePlayed);
@@ -140,6 +142,31 @@ export function GamesPage({ onClose }: GamesPageProps) {
     </aside>
   );
 
+  const modeTabs = (
+    <div className="nl-games-mode-tabs" role="tablist" aria-label="أوضاع مركز الألعاب">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeMode === 'play'}
+        onClick={() => setActiveMode('play')}
+        className={`nl-games-mode-tab ${activeMode === 'play' ? 'is-active' : ''}`}
+      >
+        <Gamepad2 size={14} aria-hidden="true" />
+        <span>الألعاب</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={activeMode === 'radar'}
+        onClick={() => setActiveMode('radar')}
+        className={`nl-games-mode-tab ${activeMode === 'radar' ? 'is-active' : ''}`}
+      >
+        <Radar size={14} aria-hidden="true" />
+        <span>رادار المجانيات والتخفيضات</span>
+      </button>
+    </div>
+  );
+
   // ── هاتف: قائمة كاملة → لعبة كاملة ─────────────────────────────
   if (isTouch) {
     return createPortal(
@@ -153,23 +180,28 @@ export function GamesPage({ onClose }: GamesPageProps) {
         {bgVideo}
         <div className="nl-games-backdrop" aria-hidden="true" />
         <div className="nl-games-window">
-          {!selectedId ? (
+          {!selectedId || activeMode === 'radar' ? (
             <>
               <header className="nl-games-titlebar">
                 <div className="nl-games-brand">
                   <span className="nl-games-logo" aria-hidden="true" />
                   <span className="nl-games-title">{t('games.title')}</span>
                 </div>
-                <button
-                  type="button"
-                  className="nl-games-close"
-                  onClick={onClose}
-                  aria-label="Close"
-                >
-                  <X size={18} aria-hidden="true" />
-                </button>
+                <div className="nl-games-titlebar-actions">
+                  {modeTabs}
+                  <button
+                    type="button"
+                    className="nl-games-close"
+                    onClick={onClose}
+                    aria-label="Close"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+                </div>
               </header>
-              <div className="nl-games-body nl-games-body--list">{list}</div>
+              <div className="nl-games-body nl-games-body--list">
+                {activeMode === 'radar' ? <GamesRadarTab /> : list}
+              </div>
             </>
           ) : (
             <main className="nl-games-main nl-games-main--full">
@@ -219,32 +251,41 @@ export function GamesPage({ onClose }: GamesPageProps) {
             <span className="nl-games-logo" aria-hidden="true" />
             <span className="nl-games-title">{t('games.title')}</span>
           </div>
-          <button
-            type="button"
-            className="nl-games-close"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
+          <div className="nl-games-titlebar-actions">
+            {modeTabs}
+            <button
+              type="button"
+              className="nl-games-close"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <div className="nl-games-body">
-          {list}
-          <main className="nl-games-main">
-            <GameScreen
-              selectedGame={selectedGame}
-              bundle={bundle}
-              resolvingBundle={resolving}
-              resolveError={resolveError}
-              isTouch={false}
-              isFavorite={selectedId ? favorites.includes(selectedId) : false}
-              onToggleFavorite={
-                selectedId ? () => toggleFavorite(selectedId) : undefined
-              }
-              onBack={selectedId ? () => setSelectedId(null) : undefined}
-              onClose={onClose}
-            />
-          </main>
+          {activeMode === 'radar' ? (
+            <GamesRadarTab />
+          ) : (
+            <>
+              {list}
+              <main className="nl-games-main">
+                <GameScreen
+                  selectedGame={selectedGame}
+                  bundle={bundle}
+                  resolvingBundle={resolving}
+                  resolveError={resolveError}
+                  isTouch={false}
+                  isFavorite={selectedId ? favorites.includes(selectedId) : false}
+                  onToggleFavorite={
+                    selectedId ? () => toggleFavorite(selectedId) : undefined
+                  }
+                  onBack={selectedId ? () => setSelectedId(null) : undefined}
+                  onClose={onClose}
+                />
+              </main>
+            </>
+          )}
         </div>
       </div>
       <AddCustomPcGameModal

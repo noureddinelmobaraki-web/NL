@@ -29,6 +29,7 @@ import {
   Video,
   Mic,
   Music,
+  Radio,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
@@ -48,6 +49,7 @@ export type PageKey =
   | "retro"
   | "xp"
   | "music"
+  | "radio"
   | "accounts"
   | "liquidGlass"
   | "books"
@@ -88,6 +90,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   retro: { icon: Joystick, accent: "#ffd27f" },
   xp: { icon: Monitor, accent: "#7fd0ff" },
   music: { icon: AudioLines, accent: "#c9a8ff" },
+  radio: { icon: Radio, accent: "#38bdf8" },
   accounts: { icon: Users, accent: "#8fe3ff" },
   liquidGlass: { icon: Globe, accent: "#7fd0ff" },
   books: { icon: BookOpen, accent: "#34d399" },
@@ -166,6 +169,9 @@ export interface BuildNotchDestinationsArgs {
   isMusicOpen: boolean;
   openMusic: () => void;
   closeMusic: () => void;
+  isRadioOpen?: boolean;
+  openRadio?: () => void;
+  closeRadio?: () => void;
   isAccountsOpen: boolean;
   openAccounts: () => void;
   closeAccounts: () => void;
@@ -318,6 +324,9 @@ export function buildNotchDestinations({
   isAiStyleLabOpen = false,
   openAiStyleLab = () => {},
   closeAiStyleLab = () => {},
+  isRadioOpen = false,
+  openRadio = () => {},
+  closeRadio = () => {},
 }: BuildNotchDestinationsArgs): SwitcherDest[] {
   const openOrToggleLiquid = (
     targetMode: "orbs" | "video" | "sun" | "books" | "audiobooks",
@@ -438,6 +447,15 @@ export function buildNotchDestinations({
       icon: React.createElement(AudioLines, { size: 16 }),
       isActive: isMusicOpen,
       onClick: goto(isMusicOpen, openMusic, closeMusic),
+    },
+    {
+      id: "radio",
+      label: "Radio",
+      title: "راديو العالم الحي — World Live Radio & Lo-Fi Hub",
+      href: buildNlUrl({ page: "radio" }),
+      icon: React.createElement(Radio, { size: 16 }),
+      isActive: isRadioOpen,
+      onClick: goto(isRadioOpen, openRadio, closeRadio),
     },
     {
       id: "accounts",
@@ -661,7 +679,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (34)' },
+  { id: 'all', label: 'All (35)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -689,6 +707,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   retro:       { animatedIcon: 'cassette-tape',       accent: '#ffd60a', g1: '#eab308', g2: '#f43f5e', cat: 'watch'  },
   xp:          { animatedIcon: 'monitor',             accent: '#64d2ff', g1: '#0ea5e9', g2: '#22c55e', cat: 'watch'  },
   music:       { animatedIcon: 'music',               accent: '#bf5af2', g1: '#ec4899', g2: '#8b5cf6', cat: 'listen' },
+  radio:       { animatedIcon: 'radio',               accent: '#38bdf8', g1: '#0284c7', g2: '#38bdf8', cat: 'listen' },
   accounts:    { animatedIcon: 'users',               accent: '#5ac8fa', g1: '#06b6d4', g2: '#3b82f6', cat: 'studio' },
   liquidGlass: { animatedIcon: 'sparkles',            accent: '#64d2ff', g1: '#2563eb', g2: '#a855f7', cat: 'watch'  },
   books:       { animatedIcon: 'book-open',           accent: '#30d158', g1: '#10b981', g2: '#34d399', cat: 'listen' },

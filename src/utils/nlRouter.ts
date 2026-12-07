@@ -28,6 +28,7 @@ export const VALID_ROUTE_ROOTS = [
   'tv',
   'games',
   'music',
+  'radio',
   'song',
   'portal',
   'liquid-glass',
@@ -158,6 +159,7 @@ const LEGACY_VIEW_MAP: Record<
   retro: { page: 'retro' },
   xp: { page: 'xp' },
   music: { page: 'music' },
+  radio: { page: 'radio' },
   about: { page: 'portrait' },
   accounts: { page: 'accounts' },
   portrait: { page: 'portrait' },
@@ -412,6 +414,15 @@ export function parseNlLocation(
       };
     }
 
+    if (root === 'radio') {
+      const itemId = segs[1] || params.get('station') || params.get('id') || undefined;
+      return {
+        page: 'radio',
+        itemId,
+        isLegacyQuery: Boolean(!segs[1] && (params.has('station') || params.has('id'))),
+      };
+    }
+
     if (root === 'song') {
       const domSongId =
         !loc && typeof document !== 'undefined'
@@ -616,6 +627,7 @@ export function parseNlLocation(
     ['movies', { page: 'cinema', cinemaTab: 'movies', isLegacyQuery: true }],
     ['series', { page: 'cinema', cinemaTab: 'series', isLegacyQuery: true }],
     ['music', { page: 'music', isLegacyQuery: true }],
+    ['radio', { page: 'radio', isLegacyQuery: true }],
     ['games', { page: 'games', isLegacyQuery: true }],
     ['anime', { page: 'anime', isLegacyQuery: true }],
     ['cartoon', { page: 'cartoon', isLegacyQuery: true }],
@@ -784,6 +796,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     tv: 'tv',
     games: 'games',
     music: 'music',
+    radio: 'radio',
     retro: 'retro',
     xp: 'xp',
     accounts: 'accounts',

@@ -126,6 +126,7 @@ const VALID_CATS = new Set<string>([
   'tv',
   'noir',
   'commercials',
+  'radio',
 ]);
 
 function normalizeCat(raw: unknown): ProfileDeepLinkCategory {

@@ -164,3 +164,68 @@ export async function probeAdminSpaceRoute(
     detail: typeof data.detail === 'string' ? data.detail : undefined,
   };
 }
+
+export interface Batch2HealthKeys {
+  SPEECHIFY_API_KEY: boolean;
+  UNSPLASH_ACCESS_KEY: boolean;
+  PEXELS_API_KEY: boolean;
+  PIXABAY_API_KEY: boolean;
+  FANART_API_KEY: boolean;
+  GITHUB_TOKEN: boolean;
+  WORKERS_AI: boolean;
+}
+
+export interface Batch2HealthResult {
+  ok: boolean;
+  checkedAt?: string;
+  keys: Batch2HealthKeys | null;
+  error?: string;
+}
+
+export async function fetchAdminBatch2Health(
+  adminEmail: string,
+  signal?: AbortSignal,
+): Promise<Batch2HealthResult> {
+  if (!isAdmin(adminEmail)) {
+    return { ok: false, keys: null, error: 'admin_forbidden' };
+  }
+
+  try {
+    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/admin/batch2-health`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...buildAdminHeaders(adminEmail),
+      },
+      signal,
+    });
+    if (!res.ok) {
+      return { ok: false, keys: null, error: `HTTP ${res.status}` };
+    }
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      checkedAt?: string;
+      keys?: Partial<Batch2HealthKeys>;
+    } | null;
+    if (!data?.ok || !data.keys) {
+      return { ok: false, keys: null, error: 'invalid_response' };
+    }
+    return {
+      ok: true,
+      checkedAt: typeof data.checkedAt === 'string' ? data.checkedAt : undefined,
+      keys: {
+        SPEECHIFY_API_KEY: Boolean(data.keys.SPEECHIFY_API_KEY),
+        UNSPLASH_ACCESS_KEY: Boolean(data.keys.UNSPLASH_ACCESS_KEY),
+        PEXELS_API_KEY: Boolean(data.keys.PEXELS_API_KEY),
+        PIXABAY_API_KEY: Boolean(data.keys.PIXABAY_API_KEY),
+        FANART_API_KEY: Boolean(data.keys.FANART_API_KEY),
+        GITHUB_TOKEN: Boolean(data.keys.GITHUB_TOKEN),
+        WORKERS_AI: Boolean(data.keys.WORKERS_AI),
+      },
+    };
+  } catch {
+    return { ok: false, keys: null, error: 'network_error' };
+  }
+}
+

@@ -27,7 +27,13 @@ import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { useDualPreUpload } from '../universalVault/useDualPreUpload';
-import { createDesignId, type DesignUploadedAsset } from './design.types';
+import {
+  DEFAULT_IMAGE_FILTERS,
+  createDesignId,
+  type DesignImageElement,
+  type DesignUploadedAsset,
+} from './design.types';
+import { consumePendingDesignImageHandoff } from '../sub/subHandoffStore';
 import { ensureDesignFontsLoaded } from './designFonts';
 import {
   deleteProjectLocal,
@@ -173,6 +179,43 @@ export function DesignPage({ onClose }: DesignPageProps) {
       setSavedProjects(allProjs.length > 0 ? allProjs : [useDesignStore.getState().project]);
       setUploads(allUploads);
       hydratedRef.current = true;
+
+      // Consume transient image handoff from `/art` Stock & B-Roll panel if present
+      const handoff = consumePendingDesignImageHandoff();
+      if (handoff && handoff.src) {
+        const curState = useDesignStore.getState();
+        const targetPage =
+          curState.project.pages.find((p) => p.id === curState.activePageId) ??
+          curState.project.pages[0];
+        if (targetPage) {
+          const maxDim = Math.round(
+            Math.min(curState.project.width, curState.project.height) * 0.56,
+          );
+          const ratio =
+            handoff.width && handoff.height ? handoff.width / handoff.height : 1.5;
+          const w = ratio >= 1 ? maxDim : Math.round(maxDim * ratio);
+          const h = ratio >= 1 ? Math.round(maxDim / ratio) : maxDim;
+          const el: DesignImageElement = {
+            id: createDesignId('img'),
+            name: handoff.name.slice(0, 40) || 'Stock Image',
+            kind: 'image',
+            x: Math.round((curState.project.width - w) / 2),
+            y: Math.round((curState.project.height - h) / 2),
+            width: Math.max(120, w),
+            height: Math.max(120, h),
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            hidden: false,
+            src: handoff.src,
+            fit: 'cover',
+            filters: { ...DEFAULT_IMAGE_FILTERS },
+          };
+          curState.applyDesignOperations([
+            { op: 'addElement', pageId: targetPage.id, element: el },
+          ]);
+        }
+      }
     })();
     return () => {
       active = false;
@@ -397,8 +440,20 @@ export function DesignPage({ onClose }: DesignPageProps) {
           </div>
         </div>
 
-        {/* Zone 3: History + Admin Archive + Projects + Export CTA */}
+        {/* Zone 3: Stock + History + Admin Archive + Projects + Export CTA */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setRailTab('stock');
+              setDrawerOpen(true);
+            }}
+            className="nl-studio-glass-btn h-8 px-2.5 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 whitespace-nowrap"
+            title="بحث مباشر عن صور وفيكتور HD (/api/stock/search)"
+          >
+            <span>صور Stock</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}

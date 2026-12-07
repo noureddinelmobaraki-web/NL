@@ -91,6 +91,13 @@ for (const relPath of htmlTargets) {
   const requiredImgOrigins = [
     'https://uploads.mangadex.org',
     'https://*.mangadex.network',
+    'https://flagcdn.com',
+    'https://images.unsplash.com',
+    'https://images.pexels.com',
+    'https://videos.pexels.com',
+    'https://cdn.pixabay.com',
+    'https://pixabay.com',
+    'https://assets.fanart.tv',
     WORKER_FRAME_ORIGIN,
   ];
   const imgSrcMatch = cspContent.match(/img-src\s+([^;]+);/);
@@ -102,11 +109,34 @@ for (const relPath of htmlTargets) {
     const missingImg = requiredImgOrigins.filter((origin) => !imgTokens.includes(origin));
     if (missingImg.length > 0) {
       console.error(
-        `❌ CSP Mismatch in ${relPath}: Missing img-src manga origins: ${missingImg.join(', ')}`,
+        `❌ CSP Mismatch in ${relPath}: Missing img-src origins: ${missingImg.join(', ')}`,
       );
       hasFailure = true;
     } else {
-      console.log(`✅ CSP img-src verified in ${relPath} (MangaDex & Worker origins present).`);
+      console.log(`✅ CSP img-src verified in ${relPath} (MangaDex, FlagCDN, Stock/Fanart & Worker origins present).`);
+    }
+  }
+
+  const requiredMediaOrigins = [
+    'https://videos.pexels.com',
+    'https://cdn.pixabay.com',
+    'https://pixabay.com',
+    WORKER_FRAME_ORIGIN,
+  ];
+  const mediaSrcMatch = cspContent.match(/media-src\s+([^;]+);/);
+  if (!mediaSrcMatch) {
+    console.error(`❌ Error: Missing media-src directive in ${relPath}`);
+    hasFailure = true;
+  } else {
+    const mediaTokens = mediaSrcMatch[1].trim().split(/\s+/).map((t) => t.trim()).filter(Boolean);
+    const missingMedia = requiredMediaOrigins.filter((origin) => !mediaTokens.includes(origin));
+    if (missingMedia.length > 0) {
+      console.error(
+        `❌ CSP Mismatch in ${relPath}: Missing media-src origins: ${missingMedia.join(', ')}`,
+      );
+      hasFailure = true;
+    } else {
+      console.log(`✅ CSP media-src verified in ${relPath} (Pexels/Pixabay video & Worker origins present).`);
     }
   }
 
@@ -116,6 +146,15 @@ for (const relPath of htmlTargets) {
     'https://*.mangadex.network',
     'https://graphql.anilist.co',
     'https://api.jikan.moe',
+    'https://*.api.radio-browser.info',
+    'https://de1.api.radio-browser.info',
+    'https://fr1.api.radio-browser.info',
+    'https://at1.api.radio-browser.info',
+    'https://lrclib.net',
+    'https://api.aladhan.com',
+    'https://api.frankfurter.dev',
+    'https://open.er-api.com',
+    'https://www.cheapshark.com',
     WORKER_FRAME_ORIGIN,
   ];
   const connectSrcMatch = cspContent.match(/connect-src\s+([^;]+);/);
@@ -127,11 +166,11 @@ for (const relPath of htmlTargets) {
     const missingConnect = requiredConnectOrigins.filter((origin) => !connectTokens.includes(origin));
     if (missingConnect.length > 0) {
       console.error(
-        `❌ CSP Mismatch in ${relPath}: Missing connect-src manga origins: ${missingConnect.join(', ')}`,
+        `❌ CSP Mismatch in ${relPath}: Missing connect-src origins: ${missingConnect.join(', ')}`,
       );
       hasFailure = true;
     } else {
-      console.log(`✅ CSP connect-src verified in ${relPath} (MangaDex, AniList, Jikan & Worker origins present).`);
+      console.log(`✅ CSP connect-src verified in ${relPath} (all required API & Worker origins present).`);
     }
   }
 }

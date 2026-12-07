@@ -7,7 +7,8 @@ export type AudioSource =
   | 'poem'      // قصيدة صفحة البورتريه (metxtbg)
   | 'preview'   // معاينة أغنية داخل النوافذ (useSongPreview)
   | 'preview_clip' // معاينة مقطع لضبط أغنية الثيم (ThemeSongClipSelector)
-  | 'quran';    // تلاوة القرآن الكريم (النسخة المخصصة)
+  | 'quran'    // تلاوة القرآن الكريم (النسخة المخصصة)
+  | 'radio';   // راديو العالم الحي (Global Live Radio Hub)
 
 export interface ExternalSource {
   pause: () => void;       // كيف يوقف هذا المصدر نفسه (مثلاً audioEngine.pause)
@@ -81,13 +82,13 @@ export const amLog = {
   groupEnd: (): void => { if (__amLogEnabled()) console.groupEnd(); },
 };
 
-export const RICH_NP = new Set<string>(['song', 'profile']);
+export const RICH_NP = new Set<string>(['song', 'profile', 'radio']);
 
 export const NP_LABELS: Record<string, string> = {
   lens: 'Lens Gallery', mebit: 'ME', games: 'Games', movies: 'Cinema',
   series: 'Series', tv: 'TV', retro: 'Retro', video: 'Video',
   intro: 'Intro', preview: 'Preview', preview_clip: 'Preview', xp: 'Windows XP',
-  liquidGlass: 'Liquid Glass', quran: 'القرآن الكريم',
+  liquidGlass: 'Liquid Glass', quran: 'القرآن الكريم', radio: 'راديو العالم الحي',
 };
 
 const SOURCE_PRIORITIES: Record<AudioSource, number> = {
@@ -95,6 +96,7 @@ const SOURCE_PRIORITIES: Record<AudioSource, number> = {
   'preview_clip': 11,
   'profile': 12,
   'song': 10,
+  'radio': 10,
   'intro': 4,
   'lens': 8,
   'mebit': 8,

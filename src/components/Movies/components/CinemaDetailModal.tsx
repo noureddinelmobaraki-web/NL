@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Star,
   Film,
@@ -33,6 +33,7 @@ import { EyeLoader } from "../EyeLoader";
 import { ServerBranchesInline } from "../MovieSourcesModal";
 import { CinemaDownloadTriggerButton } from "../../../features/cinemaDownload";
 import { buildArchiveTorrentUrl } from "../../../services/archive/archiveUrlBuilder";
+import { useFanartClearLogo } from "../../../services/fanartClient";
 import { clockReset } from "../../../features/cinema/player/playbackClock";
 import {
   TMDB_IMAGE_BASE,
@@ -97,6 +98,21 @@ export function CinemaDetailModal({
 }: CinemaDetailModalProps) {
   const auth = useAuthOptional();
   const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const isStandardCinemaItem = Boolean(
+    detailedItem && detailedItem.id > 0 && (!detailedItem.hub || detailedItem.hub === "movies"),
+  );
+  const { clearLogoUrl } = useFanartClearLogo({
+    type: detailedItem?.mediaType === "tv" ? "tv" : "movie",
+    id: detailedItem?.id ?? null,
+    enabled: isStandardCinemaItem,
+  });
+  const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [detailedItem?.id, clearLogoUrl]);
+
+  const activeClearLogo = clearLogoUrl && !logoFailed ? clearLogoUrl : null;
 
   // Level 2 Back (priority 20): Detail Modal -> Catalog Page
   useBackToClose(
@@ -169,6 +185,23 @@ export function CinemaDetailModal({
               {!isWatchingInGallery && (
                 <div className="p-5 sm:p-7 flex flex-col gap-5 overflow-y-auto">
                   <div className="flex flex-col gap-3 pb-4 border-b border-white/12">
+                    <div className="flex items-center justify-between gap-3">
+                      {activeClearLogo ? (
+                        <img
+                          src={activeClearLogo}
+                          alt={detailedItem.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={() => setLogoFailed(true)}
+                          className="max-h-16 sm:max-h-20 object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
+                        />
+                      ) : (
+                        <h3 className="text-lg sm:text-xl font-black text-white tracking-tight">
+                          {detailedItem.title}
+                        </h3>
+                      )}
+                    </div>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2.5 flex-1">
                         {detailWatchTarget && (

@@ -129,7 +129,13 @@ export default {
           qafiyah: Boolean(env.QAFIYAH_API_KEY),
           hfToken: Boolean(env.HF_TOKEN),
           hfWriteToken: Boolean(env.HF_WRITE_TOKEN),
-          workersAi: Boolean(env.AI),
+          workersAi: Boolean(env?.AI && typeof env.AI.run === "function"),
+          speechify: Boolean(env.SPEECHIFY_API_KEY),
+          unsplash: Boolean(env.UNSPLASH_ACCESS_KEY),
+          pexels: Boolean(env.PEXELS_API_KEY),
+          pixabay: Boolean(env.PIXABAY_API_KEY),
+          fanart: Boolean(env.FANART_API_KEY),
+          githubModels: Boolean(env.GITHUB_TOKEN || env.GITHUB_MODELS_TOKEN),
           groq: Boolean(env.GROQ_API_KEY || env.GROQ_API_KEYS),
           nvidia: nvidiaKeys.length > 0,
           nvidiaKeyCount: nvidiaKeys.length,
@@ -195,6 +201,7 @@ export default {
       if (path === "/subs/file") return await withCache(request, env, ctx, 86400, () => wyzieFile(reqUrl, env));
       if (path === "/trailer/imdb") return await withCache(request, env, ctx, 604800, () => imdbTrailer(reqUrl));
       if (path === "/meta/omdb") return await withCache(request, env, ctx, 86400, () => omdbMeta(reqUrl, env));
+      if (path === "/meta/fanart") return await withCache(request, env, ctx, 86400, () => handleFanartMeta(reqUrl, env));
       if (path.startsWith("/tmdb/3/")) return await withCache(request, env, ctx, tmdbTtl(path), () => tmdbProxy(reqUrl, env));
       if (path === "/embed") return await handleEmbed(request, reqUrl, workerOrigin, env);
       if (path === "/books/trending") return await withCache(request, env, ctx, 10800, () => handleBooksTrending(reqUrl, workerOrigin));
@@ -410,6 +417,12 @@ export default {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioAdminProbeRoutePost(request, env);
+      }
+      if (path === "/studio/admin/batch2-health") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return handleStudioAdminBatch2HealthGet(request, env);
       }
       if (path === "/studio/images/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -826,6 +839,18 @@ export default {
         }
         return await withCache(request, env, ctx, 600, () => handleMangaProxy(reqUrl));
       }
+      if (path === "/api/games-radar") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withCache(request, env, ctx, 1800, () => handleGamesRadarProxy(reqUrl));
+      }
+      if (path === "/api/stock/search") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withCache(request, env, ctx, 3600, () => handleStockSearch(reqUrl, env));
+      }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
         return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
@@ -962,6 +987,458 @@ async function handleMangaProxy(reqUrl) {
   } catch {
     return jsonResponse({ ok: false, error: "manga_upstream_unreachable" }, 502, 0);
   }
+}
+
+const GAMES_RADAR_FEEDS = new Set(["giveaways", "freetogame", "deals"]);
+const GAMES_RADAR_PLATFORMS = new Set(["all", "pc", "browser"]);
+
+async function handleGamesRadarProxy(reqUrl) {
+  const rawFeed = String(reqUrl.searchParams.get("feed") || "giveaways").trim().toLowerCase();
+  const feed = GAMES_RADAR_FEEDS.has(rawFeed) ? rawFeed : "";
+  if (!feed) {
+    return jsonResponse({ ok: false, error: "invalid_games_radar_feed" }, 400, 0);
+  }
+
+  const rawPlatform = String(reqUrl.searchParams.get("platform") || "all").trim().toLowerCase();
+  const platform = GAMES_RADAR_PLATFORMS.has(rawPlatform) ? rawPlatform : "all";
+
+  const parsedPrice = Number(reqUrl.searchParams.get("maxPrice"));
+  const maxPrice = Number.isFinite(parsedPrice)
+    ? Math.max(1, Math.min(100, Math.round(parsedPrice)))
+    : 15;
+
+  let targetUrl = "";
+  if (feed === "giveaways") {
+    targetUrl =
+      platform === "pc"
+        ? "https://www.gamerpower.com/api/giveaways?type=game&platform=pc"
+        : "https://www.gamerpower.com/api/giveaways?type=game";
+  } else if (feed === "freetogame") {
+    targetUrl =
+      platform === "pc" || platform === "browser"
+        ? `https://www.freetogame.com/api/games?sort-by=popularity&platform=${encodeURIComponent(platform)}`
+        : "https://www.freetogame.com/api/games?sort-by=popularity";
+  } else {
+    targetUrl = `https://www.cheapshark.com/api/1.0/deals?storeID=1,7,25&upperPrice=${encodeURIComponent(String(maxPrice))}&pageSize=40&sortBy=Savings`;
+  }
+
+  try {
+    const upstream = await fetch(targetUrl, {
+      headers: {
+        "User-Agent": UA,
+        Accept: "application/json",
+      },
+      redirect: "follow",
+    });
+
+    if (feed === "giveaways" && upstream.status === 404) {
+      return new Response(
+        JSON.stringify({ ok: true, feed, platform, maxPrice, items: [] }),
+        {
+          status: 200,
+          headers: {
+            ...CORS,
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=1800",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
+    }
+
+    if (!upstream.ok) {
+      return jsonResponse(
+        { ok: false, error: "games_radar_upstream_error", status: upstream.status },
+        502,
+        0,
+      );
+    }
+
+    const payload = await upstream.json();
+    let items = Array.isArray(payload) ? payload : [];
+    if (feed === "giveaways" && platform === "browser") {
+      items = items.filter((item) =>
+        /browser|web|itch/i.test(String(item?.platforms || "")),
+      );
+    }
+
+    return new Response(
+      JSON.stringify({ ok: true, feed, platform, maxPrice, items }),
+      {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=1800",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  } catch {
+    return jsonResponse({ ok: false, error: "games_radar_upstream_unreachable" }, 502, 0);
+  }
+}
+
+/* ---------------- Unified Stock Photo, Vector & B-Roll Video Proxy (GET /api/stock/search) ---------------- */
+/* Aggregates Unsplash, Pexels, and Pixabay strictly server-side using Cloudflare Secrets + Edge Cache. */
+
+const STOCK_ALLOWED_TYPES = new Set(["photo", "video", "vector"]);
+const STOCK_ALLOWED_ORIENTATIONS = new Set(["landscape", "portrait", "square"]);
+const STOCK_ALLOWED_COLORS = new Set([
+  "black",
+  "white",
+  "yellow",
+  "orange",
+  "red",
+  "purple",
+  "magenta",
+  "green",
+  "teal",
+  "blue",
+  "brown",
+  "pink",
+  "gray",
+  "turquoise",
+  "violet",
+]);
+
+function normalizeStockExternalUrl(raw) {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {}
+  return "";
+}
+
+async function fetchUnsplashStockItems({ key, query, color, orientation, page }) {
+  const url = new URL("https://api.unsplash.com/search/photos");
+  url.searchParams.set("query", query);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("per_page", "12");
+  url.searchParams.set("content_filter", "high");
+  if (orientation === "landscape" || orientation === "portrait") {
+    url.searchParams.set("orientation", orientation);
+  } else if (orientation === "square") {
+    url.searchParams.set("orientation", "squarish");
+  }
+  if (color) {
+    const unsplashColorMap = {
+      black: "black",
+      white: "white",
+      yellow: "yellow",
+      orange: "orange",
+      red: "red",
+      purple: "purple",
+      magenta: "magenta",
+      green: "green",
+      teal: "teal",
+      blue: "blue",
+    };
+    if (unsplashColorMap[color]) {
+      url.searchParams.set("color", unsplashColorMap[color]);
+    }
+  }
+
+  const res = await fetchWithTimeout(
+    url.toString(),
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Client-ID ${key}`,
+        "Accept-Version": "v1",
+        Accept: "application/json",
+      },
+    },
+    7500,
+  );
+  if (!res.ok) return [];
+  const json = await res.json().catch(() => null);
+  const results = Array.isArray(json?.results) ? json.results : [];
+  const items = [];
+  for (const r of results) {
+    const thumbUrl = normalizeStockExternalUrl(r?.urls?.small || r?.urls?.thumb);
+    const fullUrl = normalizeStockExternalUrl(r?.urls?.regular || r?.urls?.full || r?.urls?.raw);
+    if (!thumbUrl || !fullUrl) continue;
+    const authorName = String(r?.user?.name || r?.user?.username || "Unsplash Photographer").slice(0, 80);
+    const authorUrl = normalizeStockExternalUrl(r?.user?.links?.html || "https://unsplash.com");
+    items.push({
+      id: `unsplash:${String(r?.id || items.length)}`,
+      provider: "unsplash",
+      type: "photo",
+      title: String(r?.alt_description || r?.description || `Photo by ${authorName}`).slice(0, 140),
+      thumbUrl,
+      fullUrl,
+      width: Number(r?.width) || 1600,
+      height: Number(r?.height) || 1067,
+      authorName,
+      authorUrl,
+      attributionText: `Photo by ${authorName} on Unsplash`,
+    });
+  }
+  return items;
+}
+
+async function fetchPexelsStockItems({ key, type, query, color, orientation, page }) {
+  const isVideo = type === "video";
+  const url = new URL(
+    isVideo ? "https://api.pexels.com/videos/search" : "https://api.pexels.com/v1/search",
+  );
+  url.searchParams.set("query", query);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("per_page", "12");
+  if (STOCK_ALLOWED_ORIENTATIONS.has(orientation)) {
+    url.searchParams.set("orientation", orientation);
+  }
+  if (!isVideo && color) {
+    url.searchParams.set("color", color);
+  }
+
+  const res = await fetchWithTimeout(
+    url.toString(),
+    {
+      method: "GET",
+      headers: {
+        Authorization: key,
+        Accept: "application/json",
+      },
+    },
+    7500,
+  );
+  if (!res.ok) return [];
+  const json = await res.json().catch(() => null);
+
+  if (isVideo) {
+    const videos = Array.isArray(json?.videos) ? json.videos : [];
+    const items = [];
+    for (const v of videos) {
+      const files = Array.isArray(v?.video_files) ? v.video_files : [];
+      const mp4Files = files
+        .filter((f) => String(f?.file_type || "").includes("mp4") && normalizeStockExternalUrl(f?.link))
+        .sort((a, b) => (Number(b?.width) || 0) - (Number(a?.width) || 0));
+      const hdPick =
+        mp4Files.find((f) => (Number(f?.width) || 0) <= 1920 && (Number(f?.width) || 0) >= 960) ||
+        mp4Files[0];
+      const sdPick =
+        mp4Files.find((f) => (Number(f?.width) || 0) <= 960 && (Number(f?.width) || 0) >= 480) ||
+        mp4Files[mp4Files.length - 1] ||
+        hdPick;
+      const thumbUrl = normalizeStockExternalUrl(v?.image || v?.video_pictures?.[0]?.picture);
+      const fullUrl = normalizeStockExternalUrl(hdPick?.link);
+      if (!thumbUrl || !fullUrl) continue;
+      const authorName = String(v?.user?.name || "Pexels Filmmaker").slice(0, 80);
+      const authorUrl = normalizeStockExternalUrl(v?.user?.url || v?.url || "https://www.pexels.com");
+      items.push({
+        id: `pexels-video:${String(v?.id || items.length)}`,
+        provider: "pexels",
+        type: "video",
+        title: `${query} B-Roll · ${Number(v?.duration) || 8}s`.slice(0, 140),
+        thumbUrl,
+        fullUrl,
+        videoPreviewUrl: normalizeStockExternalUrl(sdPick?.link) || fullUrl,
+        width: Number(hdPick?.width || v?.width) || 1920,
+        height: Number(hdPick?.height || v?.height) || 1080,
+        authorName,
+        authorUrl,
+        attributionText: `Video by ${authorName} on Pexels`,
+      });
+    }
+    return items;
+  }
+
+  const photos = Array.isArray(json?.photos) ? json.photos : [];
+  const items = [];
+  for (const p of photos) {
+    const thumbUrl = normalizeStockExternalUrl(p?.src?.medium || p?.src?.small);
+    const fullUrl = normalizeStockExternalUrl(p?.src?.large2x || p?.src?.large || p?.src?.original);
+    if (!thumbUrl || !fullUrl) continue;
+    const authorName = String(p?.photographer || "Pexels Artist").slice(0, 80);
+    const authorUrl = normalizeStockExternalUrl(p?.photographer_url || p?.url || "https://www.pexels.com");
+    items.push({
+      id: `pexels:${String(p?.id || items.length)}`,
+      provider: "pexels",
+      type: "photo",
+      title: String(p?.alt || `Photo by ${authorName}`).slice(0, 140),
+      thumbUrl,
+      fullUrl,
+      width: Number(p?.width) || 1600,
+      height: Number(p?.height) || 1067,
+      authorName,
+      authorUrl,
+      attributionText: `Photo by ${authorName} on Pexels`,
+    });
+  }
+  return items;
+}
+
+async function fetchPixabayStockItems({ key, type, query, color, orientation, page }) {
+  const isVideo = type === "video";
+  const url = new URL(isVideo ? "https://pixabay.com/api/videos/" : "https://pixabay.com/api/");
+  url.searchParams.set("key", key);
+  url.searchParams.set("q", query);
+  url.searchParams.set("page", String(page));
+  url.searchParams.set("per_page", "12");
+  url.searchParams.set("safesearch", "true");
+  if (!isVideo) {
+    url.searchParams.set("image_type", type === "vector" ? "vector" : "photo");
+    if (orientation === "landscape") url.searchParams.set("orientation", "horizontal");
+    else if (orientation === "portrait") url.searchParams.set("orientation", "vertical");
+    if (color) url.searchParams.set("colors", color);
+  }
+
+  const res = await fetchWithTimeout(url.toString(), { method: "GET" }, 7500);
+  if (!res.ok) return [];
+  const json = await res.json().catch(() => null);
+  const hits = Array.isArray(json?.hits) ? json.hits : [];
+  const items = [];
+
+  if (isVideo) {
+    for (const h of hits) {
+      const large = h?.videos?.large;
+      const medium = h?.videos?.medium;
+      const small = h?.videos?.small;
+      const fullUrl = normalizeStockExternalUrl(large?.url || medium?.url || small?.url);
+      const previewUrl = normalizeStockExternalUrl(small?.url || medium?.url || fullUrl);
+      const thumbUrl = normalizeStockExternalUrl(
+        large?.thumbnail || medium?.thumbnail || small?.thumbnail || h?.userImageURL,
+      );
+      if (!fullUrl || !thumbUrl) continue;
+      const authorName = String(h?.user || "Pixabay Creator").slice(0, 80);
+      const authorUrl = normalizeStockExternalUrl(h?.pageURL || "https://pixabay.com");
+      items.push({
+        id: `pixabay-video:${String(h?.id || items.length)}`,
+        provider: "pixabay",
+        type: "video",
+        title: String(h?.tags || `${query} B-Roll`).slice(0, 140),
+        thumbUrl,
+        fullUrl,
+        videoPreviewUrl: previewUrl || fullUrl,
+        width: Number(large?.width || medium?.width) || 1920,
+        height: Number(large?.height || medium?.height) || 1080,
+        authorName,
+        authorUrl,
+        attributionText: `Video by ${authorName} on Pixabay`,
+      });
+    }
+    return items;
+  }
+
+  for (const h of hits) {
+    const thumbUrl = normalizeStockExternalUrl(h?.webformatURL || h?.previewURL);
+    const fullUrl = normalizeStockExternalUrl(h?.largeImageURL || h?.webformatURL);
+    if (!thumbUrl || !fullUrl) continue;
+    const authorName = String(h?.user || "Pixabay Artist").slice(0, 80);
+    const authorUrl = normalizeStockExternalUrl(h?.pageURL || "https://pixabay.com");
+    items.push({
+      id: `pixabay:${String(h?.id || items.length)}`,
+      provider: "pixabay",
+      type: type === "vector" ? "vector" : "photo",
+      title: String(h?.tags || `Asset by ${authorName}`).slice(0, 140),
+      thumbUrl,
+      fullUrl,
+      width: Number(h?.imageWidth || h?.webformatWidth) || 1280,
+      height: Number(h?.imageHeight || h?.webformatHeight) || 853,
+      authorName,
+      authorUrl,
+      attributionText: `Image by ${authorName} on Pixabay`,
+    });
+  }
+  return items;
+}
+
+function interleaveStockBuckets(buckets) {
+  const out = [];
+  const maxLen = buckets.reduce((max, arr) => Math.max(max, arr.length), 0);
+  for (let i = 0; i < maxLen; i += 1) {
+    for (const bucket of buckets) {
+      if (bucket[i]) out.push(bucket[i]);
+    }
+  }
+  return out;
+}
+
+async function handleStockSearch(reqUrl, env) {
+  const rawType = String(reqUrl.searchParams.get("type") || "photo").trim().toLowerCase();
+  const type = STOCK_ALLOWED_TYPES.has(rawType) ? rawType : "photo";
+  const query = String(reqUrl.searchParams.get("q") || "").trim().slice(0, 120) || "cinematic nature";
+  const rawColor = String(reqUrl.searchParams.get("color") || "").trim().toLowerCase();
+  const color = STOCK_ALLOWED_COLORS.has(rawColor) ? rawColor : "";
+  const rawOrientation = String(reqUrl.searchParams.get("orientation") || "").trim().toLowerCase();
+  const orientation = STOCK_ALLOWED_ORIENTATIONS.has(rawOrientation) ? rawOrientation : "";
+  const rawPage = parseInt(reqUrl.searchParams.get("page") || "1", 10);
+  const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(30, rawPage)) : 1;
+
+  const unsplashKey = typeof env?.UNSPLASH_ACCESS_KEY === "string" ? env.UNSPLASH_ACCESS_KEY.trim() : "";
+  const pexelsKey = typeof env?.PEXELS_API_KEY === "string" ? env.PEXELS_API_KEY.trim() : "";
+  const pixabayKey = typeof env?.PIXABAY_API_KEY === "string" ? env.PIXABAY_API_KEY.trim() : "";
+
+  const configuredProviders = [];
+  if (unsplashKey) configuredProviders.push("unsplash");
+  if (pexelsKey) configuredProviders.push("pexels");
+  if (pixabayKey) configuredProviders.push("pixabay");
+
+  if (configuredProviders.length === 0) {
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        type,
+        query,
+        page,
+        configuredProviders: [],
+        items: [],
+      }),
+      {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  }
+
+  const tasks = [];
+  if (unsplashKey && type === "photo") {
+    tasks.push(fetchUnsplashStockItems({ key: unsplashKey, query, color, orientation, page }));
+  }
+  if (pexelsKey && (type === "photo" || type === "video")) {
+    tasks.push(fetchPexelsStockItems({ key: pexelsKey, type, query, color, orientation, page }));
+  }
+  if (pixabayKey) {
+    tasks.push(fetchPixabayStockItems({ key: pixabayKey, type, query, color, orientation, page }));
+  }
+
+  const settled = await Promise.allSettled(tasks);
+  const buckets = settled
+    .filter((r) => r.status === "fulfilled" && Array.isArray(r.value) && r.value.length > 0)
+    .map((r) => r.value);
+  const items = interleaveStockBuckets(buckets);
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      type,
+      query,
+      page,
+      configuredProviders,
+      items,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": items.length > 0 ? "public, max-age=3600" : "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
 }
 
 /* ---------------- كاش (KV إن وُجد، وإلا Cache API) ---------------- */
@@ -2297,6 +2774,150 @@ async function omdbMeta(url, env) {
     boxOffice: val(d.BoxOffice), director: val(d.Director), writer: val(d.Writer), actors: val(d.Actors),
     language: val(d.Language), country: val(d.Country),
   }, 200, 86400);
+}
+
+/* ---------------- Fanart.tv Transparent HD ClearLogo & Backdrop (GET /meta/fanart) ---------------- */
+
+function pickBestFanartImage(list, preferredLangs = ["en", "ar", "00", ""]) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const cleaned = list
+    .filter((entry) => entry && typeof entry.url === "string" && entry.url.trim())
+    .map((entry) => {
+      const rawUrl = entry.url.trim().replace(/^http:\/\//i, "https://");
+      const lang = String(entry.lang || "").toLowerCase();
+      const langRank = preferredLangs.indexOf(lang);
+      return {
+        url: rawUrl,
+        rank: langRank === -1 ? 99 : langRank,
+        likes: Number(entry.likes) || 0,
+      };
+    })
+    .filter((entry) => entry.url.startsWith("https://"));
+
+  if (cleaned.length === 0) return null;
+  cleaned.sort((a, b) => a.rank - b.rank || b.likes - a.likes);
+  return cleaned[0].url;
+}
+
+async function resolveFanartTvId(rawId, env) {
+  const tmdbKey = typeof env?.TMDB_KEY === "string" ? env.TMDB_KEY.trim() : "";
+  if (!tmdbKey || !/^\d{1,12}$/.test(rawId)) return rawId;
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.themoviedb.org/3/tv/${encodeURIComponent(rawId)}/external_ids?api_key=${encodeURIComponent(tmdbKey)}`,
+      { headers: { Accept: "application/json" } },
+      4500,
+    );
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data && (typeof data.tvdb_id === "number" || typeof data.tvdb_id === "string")) {
+        const tvdb = String(data.tvdb_id).trim();
+        if (/^\d{1,12}$/.test(tvdb)) return tvdb;
+      }
+    }
+  } catch {}
+  return rawId;
+}
+
+async function resolveMusicBrainzArtistId(artistName) {
+  const clean = String(artistName || "").trim().slice(0, 100);
+  if (!clean) return "";
+  try {
+    const url = `https://musicbrainz.org/ws/2/artist/?query=artist:${encodeURIComponent(clean)}&fmt=json&limit=1`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "NLPlatform/2026 (https://noureddinelmobaraki-web.github.io/NL/)",
+        },
+      },
+      4500,
+    );
+    if (!res.ok) return "";
+    const json = await res.json().catch(() => null);
+    const firstId = json?.artists?.[0]?.id;
+    return typeof firstId === "string" && /^[a-f0-9-]{16,64}$/i.test(firstId) ? firstId : "";
+  } catch {
+    return "";
+  }
+}
+
+async function handleFanartMeta(reqUrl, env) {
+  const apiKey = typeof env?.FANART_API_KEY === "string" ? env.FANART_API_KEY.trim() : "";
+  const rawType = String(reqUrl.searchParams.get("type") || "movie").trim().toLowerCase();
+  const type = rawType === "tv" || rawType === "music" ? rawType : "movie";
+  const rawId = String(reqUrl.searchParams.get("id") || "").trim();
+  const rawArtist = String(reqUrl.searchParams.get("artist") || "").trim().slice(0, 100);
+
+  if (!apiKey) {
+    return new Response(
+      JSON.stringify({ ok: true, clearLogoUrl: null, hdBackdropUrl: null }),
+      {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
+
+  let resolvedId = rawId;
+  if (type === "music" && !resolvedId && rawArtist) {
+    resolvedId = await resolveMusicBrainzArtistId(rawArtist);
+  }
+  if (!resolvedId || !/^[a-zA-Z0-9-]{1,64}$/.test(resolvedId)) {
+    return jsonResponse({ ok: true, clearLogoUrl: null, hdBackdropUrl: null }, 200, 3600);
+  }
+
+  if (type === "tv") {
+    resolvedId = await resolveFanartTvId(resolvedId, env);
+  }
+
+  const endpointSegment = type === "movie" ? "movies" : type === "tv" ? "tv" : "music";
+  const upstreamUrl = `https://webservice.fanart.tv/v3/${endpointSegment}/${encodeURIComponent(resolvedId)}?api_key=${encodeURIComponent(apiKey)}`;
+
+  try {
+    const res = await fetchWithTimeout(
+      upstreamUrl,
+      { method: "GET", headers: { Accept: "application/json" } },
+      6500,
+    );
+    if (!res.ok) {
+      return jsonResponse({ ok: true, clearLogoUrl: null, hdBackdropUrl: null }, 200, 3600);
+    }
+    const json = await res.json().catch(() => null);
+    if (!json || typeof json !== "object") {
+      return jsonResponse({ ok: true, clearLogoUrl: null, hdBackdropUrl: null }, 200, 3600);
+    }
+
+    let clearLogoUrl = null;
+    let hdBackdropUrl = null;
+
+    if (type === "movie") {
+      clearLogoUrl =
+        pickBestFanartImage(json.hdmovielogo) || pickBestFanartImage(json.movielogo);
+      hdBackdropUrl = pickBestFanartImage(json.moviebackground);
+    } else if (type === "tv") {
+      clearLogoUrl =
+        pickBestFanartImage(json.hdtvlogo) || pickBestFanartImage(json.clearlogo);
+      hdBackdropUrl = pickBestFanartImage(json.showbackground);
+    } else {
+      clearLogoUrl =
+        pickBestFanartImage(json.hdmusiclogo) || pickBestFanartImage(json.musiclogo);
+      hdBackdropUrl = pickBestFanartImage(json.artistbackground);
+    }
+
+    return jsonResponse(
+      { ok: true, clearLogoUrl: clearLogoUrl || null, hdBackdropUrl: hdBackdropUrl || null },
+      200,
+      86400,
+    );
+  } catch {
+    return jsonResponse({ ok: true, clearLogoUrl: null, hdBackdropUrl: null }, 200, 1800);
+  }
 }
 
 /* ---------------- TMDB proxy (اختياري) ---------------- */
@@ -10386,7 +11007,7 @@ function decodeBase64ToBytes(base64Str) {
 }
 
 async function generatePortraitWithWorkersAi(env, prompt) {
-  if (!env || !env.AI) return null;
+  if (!env || !env.AI || typeof env.AI.run !== "function") return null;
   const aiResult = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
     prompt,
     steps: 4,
@@ -10548,7 +11169,7 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
     }
   }
 
-  if ((!bytes || bytes.byteLength <= 2000) && env && env.AI) {
+  if ((!bytes || bytes.byteLength <= 2000) && env?.AI && typeof env.AI.run === "function") {
     try {
       bytes = await generatePortraitWithWorkersAi(env, prompt);
       if (bytes && bytes.byteLength > 2000) engineUsed = "flux-1-schnell";
@@ -11213,9 +11834,213 @@ export function extractAudioBytesFromGeminiResponse(json) {
   return null;
 }
 
+const SPEECHIFY_VOICE_PREFIX = "speechify_";
+
+const CURATED_SPEECHIFY_VOICE_CATALOG = [
+  {
+    id: "speechify_george",
+    name: "George — Speechify HD (متعدد اللغات)",
+    languageCode: "ar-XA",
+    accent: "العربية / متعدد اللغات (Speechify HD)",
+    gender: "male",
+    pitch: "low",
+    description: "صوت رخيم فائق النقاء يدعم العربية والإنجليزية والفرنسية للسرد والشعر والوثائقيات.",
+    contexts: ["Audiobook", "News", "Conversational"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+  {
+    id: "speechify_henry",
+    name: "Henry — Speechify HD (سرد إذاعي)",
+    languageCode: "ar-XA",
+    accent: "العربية / متعدد اللغات (Speechify HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "نبرة دافئة متوازنة للكتب الصوتية والشرح الثقافي والمقالات الطويلة.",
+    contexts: ["Audiobook", "Educational", "Conversational"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+  {
+    id: "speechify_carly",
+    name: "Carly — Speechify HD (أنثوي طبيعي)",
+    languageCode: "ar-XA",
+    accent: "العربية / متعدد اللغات (Speechify HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت أنثوي نقي وطبيعي متعدد اللغات مثالي للبودكاست والشروحات.",
+    contexts: ["Conversational", "Educational", "Audiobook"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+  {
+    id: "speechify_oliver",
+    name: "Oliver — Speechify HD (إنجليزية بريطانية)",
+    languageCode: "en-GB",
+    accent: "الإنجليزية (بريطانية — Speechify HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "نطق بريطاني احترافي للوثائقيات والعروض التقديمية والتعليق الصوتي.",
+    contexts: ["News", "Audiobook", "Educational"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+  {
+    id: "speechify_lisa",
+    name: "Lisa — Speechify HD (إنجليزية أمريكية)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكية — Speechify HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت إنجليزي واضح ومشرق للفيديوهات التعليمية والمحتوى الحديث.",
+    contexts: ["Conversational", "Educational", "Marketing"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+  {
+    id: "speechify_emily",
+    name: "Emily — Speechify HD (فرنسية / متعدد اللغات)",
+    languageCode: "fr-FR",
+    accent: "الفرنسية / متعدد اللغات (Speechify HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "نبرة فرنسية ومتعددة اللغات سلسة للقصص والبودكاست الثقافي.",
+    contexts: ["Audiobook", "Conversational"],
+    provider: "speechify",
+    badge: "Speechify HD",
+  },
+];
+
+function extractPlainTextFromGeminiTtsPayload(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  const inputs = Array.isArray(payload.input) ? payload.input : [];
+  const parts = [];
+  for (const item of inputs) {
+    const content = Array.isArray(item?.content) ? item.content : [];
+    for (const block of content) {
+      if (typeof block?.text === "string" && block.text.trim()) {
+        parts.push(block.text.trim());
+      }
+    }
+  }
+  return parts.join("\n").trim();
+}
+
+function stripInlineAcousticTagsForSpeechify(text) {
+  return String(text || "")
+    .replace(/<(?:short pause|breath|sigh|laugh|gasp|chuckle|cough)>/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function callSpeechifyTts(env, { text, voiceId = "george", model = "simba-multilingual", language = "" } = {}) {
+  const apiKey = typeof env?.SPEECHIFY_API_KEY === "string" ? env.SPEECHIFY_API_KEY.trim() : "";
+  if (!apiKey) return null;
+
+  const cleanText = stripInlineAcousticTagsForSpeechify(text);
+  if (!cleanText) return null;
+
+  const rawVoice = String(voiceId || "george").trim();
+  const resolvedVoiceId = rawVoice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)
+    ? rawVoice.slice(SPEECHIFY_VOICE_PREFIX.length) || "george"
+    : rawVoice || "george";
+  const resolvedModel = String(model || "simba-multilingual").trim() || "simba-multilingual";
+
+  const requestBody = {
+    input: cleanText.slice(0, 19500),
+    voice_id: resolvedVoiceId,
+    model: resolvedModel,
+    audio_format: "mp3",
+  };
+  if (language && typeof language === "string" && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(language.trim())) {
+    requestBody.language = language.trim();
+  }
+
+  const speechifyEndpoints = [
+    "https://api.speechify.ai/v1/audio/speech",
+    "https://api.sws.speechify.com/v1/audio/speech",
+  ];
+
+  for (let i = 0; i < speechifyEndpoints.length; i += 1) {
+    const endpoint = speechifyEndpoints[i];
+    const isLastEndpoint = i === speechifyEndpoints.length - 1;
+    try {
+      const res = await fetchWithTimeout(
+        endpoint,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(requestBody),
+        },
+        25000,
+      );
+
+      if (!res.ok) {
+        const status = res.status;
+        try {
+          await res.body?.cancel();
+        } catch {}
+        if (!isLastEndpoint && (status === 404 || status >= 500)) {
+          continue;
+        }
+        return null;
+      }
+
+      const json = await res.json().catch(() => null);
+      const b64 = typeof json?.audio_data === "string" ? json.audio_data.trim() : "";
+      if (!b64 || b64.length < 200) {
+        if (!isLastEndpoint) continue;
+        return null;
+      }
+
+      const bytes = decodeBase64ToBytes(b64);
+      if (!bytes || bytes.byteLength < 256) {
+        if (!isLastEndpoint) continue;
+        return null;
+      }
+
+      return {
+        bytes,
+        model: `speechify:${resolvedModel}`,
+        contentType: "audio/mpeg",
+      };
+    } catch {
+      if (!isLastEndpoint) continue;
+      return null;
+    }
+  }
+  return null;
+}
+
 async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_AUDIO_MODELS) {
   const keys = getGeminiApiKeys(env);
+  const modelsToTry = Array.isArray(modelList) && modelList.length > 0 ? modelList : POEM_AUDIO_MODELS;
+
+  const trySpeechifyFallback = async () => {
+    if (!env?.SPEECHIFY_API_KEY) return null;
+    try {
+      const samplePayload = payloadBuilder(modelsToTry[0]);
+      const fallbackText = extractPlainTextFromGeminiTtsPayload(samplePayload);
+      if (!fallbackText) return null;
+      return await callSpeechifyTts(env, {
+        text: fallbackText,
+        voiceId: "george",
+        model: "simba-multilingual",
+      });
+    } catch {
+      return null;
+    }
+  };
+
   if (keys.length === 0) {
+    const speechifyFallback = await trySpeechifyFallback();
+    if (speechifyFallback && speechifyFallback.bytes) {
+      return speechifyFallback;
+    }
     const err = new Error("gemini_api_keys_missing");
     err.status = 503;
     err.attempts = [];
@@ -11225,7 +12050,6 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
   let lastStatus = 503;
   let lastDetail = "all_keys_exhausted";
   const attempts = [];
-  const modelsToTry = Array.isArray(modelList) && modelList.length > 0 ? modelList : POEM_AUDIO_MODELS;
 
   for (const model of modelsToTry) {
     const startIdx = Math.floor(Math.random() * keys.length);
@@ -11267,7 +12091,7 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
         const json = await res.json();
         const bytes = extractAudioBytesFromGeminiResponse(json);
         if (bytes && isValidWavOrAudioPayload(bytes)) {
-          return { bytes, model };
+          return { bytes, model, contentType: "audio/wav" };
         }
         attempts.push({ model, status: 200, snippet: "empty_audio_payload" });
         lastDetail = "empty_audio_payload";
@@ -11279,6 +12103,12 @@ async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_A
         lastDetail = snippet;
       }
     }
+  }
+
+  // Automatic high-quality SpeechifyAI fallback when Gemini TTS keys hit quota/errors
+  const speechifyFallback = await trySpeechifyFallback();
+  if (speechifyFallback && speechifyFallback.bytes) {
+    return speechifyFallback;
   }
 
   const finalErr = new Error(lastDetail);
@@ -11338,9 +12168,12 @@ function buildPoemAudioHeaders({
   poemId,
   contentLength,
   contentRange,
+  contentType = "audio/wav",
 }) {
+  const safeContentType = contentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav";
+  const fileExt = safeContentType === "audio/mpeg" ? "mp3" : "wav";
   const headers = new Headers({
-    "Content-Type": "audio/wav",
+    "Content-Type": safeContentType,
     "Accept-Ranges": "bytes",
     "Cache-Control": "public, max-age=31536000, immutable",
     "X-Audio-Cache": cacheStatus,
@@ -11362,7 +12195,7 @@ function buildPoemAudioHeaders({
   if (download) {
     headers.set(
       "Content-Disposition",
-      `attachment; filename="NL-poem-${poemId}-${preset}.wav"`,
+      `attachment; filename="NL-poem-${poemId}-${preset}.${fileExt}"`,
     );
   }
   return headers;
@@ -11754,7 +12587,8 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
     });
   }
 
-  const { bytes, model } = generated;
+  const { bytes, model, contentType: generatedContentType } = generated;
+  const audioContentType = generatedContentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav";
   const totalSize = bytes.byteLength;
 
   // Persist FULL audio permanently to BOTH Cloudflare R2 AND Hugging Face Dataset Archive + Edge Cache
@@ -11768,6 +12602,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
       voiceName: voiceConfig.voiceName,
       voiceStylePrompt: voiceConfig.voiceStylePrompt,
       model,
+      contentType: audioContentType,
       truncated,
       byteLength: totalSize,
       createdAt: new Date().toISOString(),
@@ -11783,7 +12618,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
               try {
                 await audioBucket.put(r2Key, bytes, {
                   httpMetadata: {
-                    contentType: "audio/wav",
+                    contentType: audioContentType,
                     cacheControl: "public, max-age=31536000, immutable",
                   },
                   customMetadata: {
@@ -11851,6 +12686,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
     download: false,
     poemId,
     contentLength: totalSize,
+    contentType: audioContentType,
   });
   const fullResponseForCache = new Response(bytes, { status: 200, headers: fullCacheHeaders });
   if (ctx && typeof ctx.waitUntil === "function") {
@@ -11885,6 +12721,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
       poemId,
       contentLength: slice.byteLength,
       contentRange: `bytes ${start}-${end}/${totalSize}`,
+      contentType: audioContentType,
     });
     return new Response(request.method === "HEAD" ? null : slice, {
       status: 206,
@@ -11900,6 +12737,7 @@ async function handlePoemAudioRecitation(request, reqUrl, env, ctx) {
     download,
     poemId,
     contentLength: totalSize,
+    contentType: audioContentType,
   });
   return new Response(request.method === "HEAD" ? null : bytes, {
     status: 200,
@@ -11986,7 +12824,7 @@ function getGroqApiKeys(env) {
 
 function handleStudioWhisperStatus(env) {
   const groqConfigured = getGroqApiKeys(env).length > 0;
-  const workersAiAvailable = Boolean(env && env.AI);
+  const workersAiAvailable = Boolean(env?.AI && typeof env.AI.run === "function");
   return jsonResponse(
     {
       ok: true,
@@ -12611,22 +13449,28 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   const genderFilter = String(reqUrl.searchParams.get("gender") || "").trim().toLowerCase();
   const pitchFilter = String(reqUrl.searchParams.get("pitch") || "").trim().toLowerCase();
   const contextFilter = String(reqUrl.searchParams.get("context") || "").trim();
+  const providerFilter = String(reqUrl.searchParams.get("provider") || "").trim().toLowerCase();
   const searchFilter = String(reqUrl.searchParams.get("search") || "").trim();
   const rawPageSize = parseInt(reqUrl.searchParams.get("page_size") || "60", 10);
   const pageSize = Number.isFinite(rawPageSize)
     ? Math.max(10, Math.min(200, rawPageSize))
     : 60;
   const pageToken = String(reqUrl.searchParams.get("page_token") || "").trim();
+  const speechifyEnabled = Boolean(
+    typeof env?.SPEECHIFY_API_KEY === "string" && env.SPEECHIFY_API_KEY.trim(),
+  );
 
-  // Normalized Edge Cache key (24-Hour TTL)
+  // Normalized Edge Cache key (24-Hour TTL, keyed on speechifyEnabled so secret toggle takes immediate effect)
   const cacheUrl = new URL(`${reqUrl.origin}/studio/tts/voices`);
   if (languageCodes.length > 0) cacheUrl.searchParams.set("language_code", languageCodes.join(","));
   if (genderFilter) cacheUrl.searchParams.set("gender", genderFilter);
   if (pitchFilter) cacheUrl.searchParams.set("pitch", pitchFilter);
   if (contextFilter) cacheUrl.searchParams.set("context", contextFilter);
+  if (providerFilter) cacheUrl.searchParams.set("provider", providerFilter);
   if (searchFilter) cacheUrl.searchParams.set("search", searchFilter.toLowerCase());
   cacheUrl.searchParams.set("page_size", String(pageSize));
   if (pageToken) cacheUrl.searchParams.set("page_token", pageToken);
+  cacheUrl.searchParams.set("sp", speechifyEnabled ? "1" : "0");
 
   const cacheReq = new Request(cacheUrl.toString(), { method: "GET" });
 
@@ -12650,7 +13494,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   let upstreamVoices = [];
   let nextPageToken = "";
 
-  if (geminiKeys.length > 0) {
+  if (geminiKeys.length > 0 && providerFilter !== "speechify") {
     const upstreamUrl = new URL("https://generativelanguage.googleapis.com/v1beta/voices");
     upstreamUrl.searchParams.set("type", "prebuilt");
     for (const lc of languageCodes) {
@@ -12709,10 +13553,24 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
     }
   }
 
-  // Merge or fallback with curated extended voices so filters always return rich results
-  const seenIds = new Set(upstreamVoices.map((v) => v.id));
-  const combined = [...upstreamVoices];
-  if (!pageToken) {
+  // Merge Speechify HD voices (when SPEECHIFY_API_KEY is configured) + curated extended voices
+  const seenIds = new Set();
+  const combined = [];
+  if (!pageToken && speechifyEnabled) {
+    for (const spVoice of CURATED_SPEECHIFY_VOICE_CATALOG) {
+      if (!seenIds.has(spVoice.id)) {
+        seenIds.add(spVoice.id);
+        combined.push(spVoice);
+      }
+    }
+  }
+  for (const uv of upstreamVoices) {
+    if (!seenIds.has(uv.id)) {
+      seenIds.add(uv.id);
+      combined.push(uv);
+    }
+  }
+  if (!pageToken && providerFilter !== "speechify") {
     for (const curated of CURATED_EXTENDED_VOICE_CATALOG) {
       if (!seenIds.has(curated.id)) {
         seenIds.add(curated.id);
@@ -12724,6 +13582,9 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   // Apply server-side filter matching on combined catalog
   const qLower = searchFilter.toLowerCase();
   const filtered = combined.filter((v) => {
+    if (providerFilter === "speechify") {
+      if (v.provider !== "speechify") return false;
+    }
     if (languageCodes.length > 0) {
       const vLang = String(v.languageCode || "").toLowerCase();
       const matchesLang = languageCodes.some((lc) => {
@@ -12747,7 +13608,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
       if (!hasCtx) return false;
     }
     if (qLower) {
-      const hay = `${v.id} ${v.name} ${v.accent} ${v.description} ${v.languageCode}`.toLowerCase();
+      const hay = `${v.id} ${v.name} ${v.accent} ${v.description} ${v.languageCode} ${v.badge || ""}`.toLowerCase();
       if (!hay.includes(qLower)) return false;
     }
     return true;
@@ -12756,6 +13617,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   const payloadJson = JSON.stringify({
     ok: true,
     voices: filtered.slice(0, pageSize),
+    speechifyEnabled,
     nextPageToken: nextPageToken || undefined,
   });
 
@@ -12849,10 +13711,10 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const canonicalCacheReq = new Request(canonicalCacheUrl, { method: "GET" });
   const audioBucket = (env && (env.POETRY_AUDIO_BUCKET || env.PORTRAITS_BUCKET)) || null;
 
-  const buildSampleHeaders = (cacheStatus, contentLength, modelName = "") => {
+  const buildSampleHeaders = (cacheStatus, contentLength, modelName = "", contentType = "audio/wav") => {
     const h = {
       ...CORS,
-      "Content-Type": "audio/wav",
+      "Content-Type": contentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav",
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Audio-Cache": cacheStatus,
     };
@@ -12886,10 +13748,12 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
         const buf = await r2Obj.arrayBuffer();
         const bytes = new Uint8Array(buf);
         if (bytes.byteLength > 500) {
+          const r2ContentType = r2Obj.httpMetadata?.contentType || "audio/wav";
           const headers = buildSampleHeaders(
             "R2-HIT",
             bytes.byteLength,
             r2Obj.customMetadata?.model || "",
+            r2ContentType,
           );
           const fullRes = new Response(request.method === "HEAD" ? null : bytes, {
             status: 200,
@@ -12953,11 +13817,20 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const samplePhrase = resolveSamplePhraseForVoice(voice, rawLang);
   try {
     let generated = null;
-    if (voice === "gulf_arabic_special") {
+    if (voice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)) {
+      generated = await callSpeechifyTts(env, {
+        text: samplePhrase,
+        voiceId: voice,
+        model: "simba-multilingual",
+      });
+    } else if (voice === "gulf_arabic_special") {
       generated = await callGroqGulfArabicTts(env, STUDIO_VOICE_SAMPLE_PHRASE);
     }
     if (!generated) {
-      const fallbackVoice = voice === "gulf_arabic_special" ? "Charon" : voice;
+      const fallbackVoice =
+        voice === "gulf_arabic_special" || voice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)
+          ? "Charon"
+          : voice;
       const fallbackStyle =
         voice === "gulf_arabic_special"
           ? "Speak in a warm, authentic Saudi Gulf Arabic accent with clear studio articulation."
@@ -12975,9 +13848,10 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
         sampleModels,
       );
     }
-    const { bytes, model: usedModel } = generated;
+    const { bytes, model: usedModel, contentType: generatedContentType } = generated;
+    const sampleContentType = generatedContentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav";
 
-    const headers = buildSampleHeaders("MISS-GENERATED", bytes.byteLength, usedModel);
+    const headers = buildSampleHeaders("MISS-GENERATED", bytes.byteLength, usedModel, sampleContentType);
 
     const persistPromise = (async () => {
       try {
@@ -12988,7 +13862,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
           await audioBucket
             .put(r2Key, bytes, {
               httpMetadata: {
-                contentType: "audio/wav",
+                contentType: sampleContentType,
                 cacheControl: "public, max-age=31536000, immutable",
               },
               customMetadata: {
@@ -13199,8 +14073,32 @@ async function handleStudioTtsSynthesize(request, env) {
     );
   }
 
+  const requestedVoice = typeof body.voice === "string" ? body.voice.trim() : "";
+
+  // If a Speechify HD voice is selected, invoke SpeechifyAI first (returns MP3), then fall back gracefully to Gemini TTS pool
+  if (mode === "single" && requestedVoice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)) {
+    const speechifyResult = await callSpeechifyTts(env, {
+      text: body.text,
+      voiceId: requestedVoice,
+      model: "simba-multilingual",
+      language: typeof body.language === "string" ? body.language : "",
+    });
+    if (speechifyResult && speechifyResult.bytes) {
+      return new Response(speechifyResult.bytes, {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": speechifyResult.contentType || "audio/mpeg",
+          "Content-Length": String(speechifyResult.bytes.byteLength),
+          "Cache-Control": "no-store",
+          "X-TTS-Model": speechifyResult.model,
+        },
+      });
+    }
+  }
+
   // If single-speaker Gulf/Saudi Arabic special voice is selected, try Groq Orpheus first, then fall back to primary TTS pool
-  if (mode === "single" && typeof body.voice === "string" && body.voice.trim() === "gulf_arabic_special") {
+  if (mode === "single" && requestedVoice === "gulf_arabic_special") {
     const groqResult = await callGroqGulfArabicTts(env, body.text);
     if (groqResult && groqResult.bytes) {
       return new Response(groqResult.bytes, {
@@ -13221,14 +14119,18 @@ async function handleStudioTtsSynthesize(request, env) {
     ...POEM_AUDIO_MODELS.filter((m) => m !== requestedModel),
   ];
 
+  const safeGeminiVoice = requestedVoice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)
+    ? "Charon"
+    : body.voice;
+
   try {
-    const { bytes, model: usedModel } = await callGeminiTtsWithFailover(
+    const { bytes, model: usedModel, contentType: usedContentType } = await callGeminiTtsWithFailover(
       env,
       (activeModel) =>
         buildStudioTtsRequestPayload({
           model: activeModel,
           mode,
-          voice: body.voice,
+          voice: safeGeminiVoice,
           style: body.style,
           text: body.text,
           speakers: body.speakers,
@@ -13241,7 +14143,7 @@ async function handleStudioTtsSynthesize(request, env) {
       status: 200,
       headers: {
         ...CORS,
-        "Content-Type": "audio/wav",
+        "Content-Type": usedContentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav",
         "Content-Length": String(bytes.byteLength),
         "Cache-Control": "no-store",
         "X-TTS-Model": usedModel,
@@ -13615,6 +14517,51 @@ async function runDualProviderTextAssist(
       );
     } catch (err) {
       lastErr = String((err && err.message) || err);
+    }
+  }
+
+  // Zero-429 Failover Tier: GitHub Models (official 2026 endpoint https://models.github.ai/inference)
+  const githubTokens = getGitHubModelTokens(env);
+  if (githubTokens.length > 0) {
+    for (const ghToken of githubTokens) {
+      try {
+        const ghPayload = {
+          model: "openai/gpt-4.1-mini",
+          messages,
+          temperature: 0.35,
+          max_tokens: 2048,
+        };
+        if (expectJson) {
+          ghPayload.response_format = { type: "json_object" };
+        }
+        const ghRes = await fetchWithTimeout(
+          "https://models.github.ai/inference/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${ghToken}`,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(ghPayload),
+          },
+          18000,
+        );
+        if (ghRes.ok) {
+          const data = await ghRes.json();
+          const content = String(data?.choices?.[0]?.message?.content || "").trim();
+          if (content) {
+            return { content: stripMarkdownFences(content), engine: "github_models" };
+          }
+        } else {
+          lastErr = `GitHub Models HTTP ${ghRes.status}`;
+          try {
+            await ghRes.body?.cancel();
+          } catch {}
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+      }
     }
   }
 
@@ -14631,6 +15578,36 @@ async function handleStudioAdminRoutesGet(request, reqUrl, env) {
     },
     200,
     0,
+  );
+}
+
+function handleStudioAdminBatch2HealthGet(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  const hasSecret = (v) => typeof v === "string" && v.trim().length > 0;
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      checkedAt: new Date().toISOString(),
+      keys: {
+        SPEECHIFY_API_KEY: hasSecret(env?.SPEECHIFY_API_KEY),
+        UNSPLASH_ACCESS_KEY: hasSecret(env?.UNSPLASH_ACCESS_KEY),
+        PEXELS_API_KEY: hasSecret(env?.PEXELS_API_KEY),
+        PIXABAY_API_KEY: hasSecret(env?.PIXABAY_API_KEY),
+        FANART_API_KEY: hasSecret(env?.FANART_API_KEY),
+        GITHUB_TOKEN: hasSecret(env?.GITHUB_TOKEN) || hasSecret(env?.GITHUB_MODELS_TOKEN),
+        WORKERS_AI: Boolean(env?.AI && typeof env.AI.run === "function"),
+      },
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
   );
 }
 
@@ -21939,6 +22916,24 @@ function isStudioChatKeyInCooldown(provider, apiKey, now = Date.now()) {
   return true;
 }
 
+function getGitHubModelTokens(env) {
+  const keys = [];
+  const seen = new Set();
+  const addFrom = (raw) => {
+    for (const k of parseSecretKeys(raw)) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        keys.push(k);
+      }
+    }
+  };
+  if (env) {
+    addFrom(env.GITHUB_TOKEN);
+    addFrom(env.GITHUB_MODELS_TOKEN);
+  }
+  return keys;
+}
+
 const STUDIO_CHAT_PROVIDER_ENDPOINTS = {
   requesty: "https://router.requesty.ai/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
@@ -21949,6 +22944,7 @@ const STUDIO_CHAT_PROVIDER_ENDPOINTS = {
   nvidia: "https://integrate.api.nvidia.com/v1/chat/completions",
   groq: "https://api.groq.com/openai/v1/chat/completions",
   pollinations: "https://gen.pollinations.ai/v1/chat/completions",
+  github_models: "https://models.github.ai/inference/chat/completions",
 };
 
 function getProviderApiKeysForChat(provider, env) {
@@ -21976,6 +22972,8 @@ function getProviderApiKeysForChat(provider, env) {
       return getGeminiApiKeys(env);
     case "pollinations":
       return getPollinationsApiKeys(env);
+    case "github_models":
+      return getGitHubModelTokens(env);
     case "cloudflare_ai":
       return env && env.AI && typeof env.AI.run === "function" ? ["__cf_ai__"] : [];
     default:
@@ -22077,8 +23075,17 @@ const UNIFIED_CHAT_MODELS = {
     maxTokens: 4096,
     backends: [
       { provider: "groq", upstreamModel: "openai/gpt-oss-120b", supportsReasoning: true, supportsReasoningEffort: true },
+      { provider: "github_models", upstreamModel: "openai/gpt-4.1-mini" },
       { provider: "cloudflare_ai", upstreamModel: "@cf/openai/gpt-oss-120b", supportsReasoning: true },
       { provider: "pollinations", upstreamModel: "gpt-oss-20b", supportsReasoning: true },
+    ],
+  },
+  "github-gpt-4.1-mini": {
+    id: "github-gpt-4.1-mini",
+    vision: true,
+    maxTokens: 4096,
+    backends: [
+      { provider: "github_models", upstreamModel: "openai/gpt-4.1-mini", supportsVision: true },
     ],
   },
   "qwen-3.8": {
@@ -22201,12 +23208,12 @@ const NL_SITE_SECTIONS = {
   ].join("\n"),
   nl_music_streaming: [
     "NL Music Streaming & Liquid-Glass Albums (`/music`, `/liquid-glass`):",
-    "- `/music`: Full music player with curated catalog, playlists, cloud sync, 10-band equalizer, real-time 2D visualizer, synced lyrics panel, shuffle deck, and offline/portable tools.",
+    "- `/music`: Full music player with curated catalog, playlists, cloud sync, 10-band equalizer, real-time 2D visualizer, synced lyrics panel, shuffle deck, artist HD `ClearLogo` headers (Fanart.tv), and offline/portable tools.",
     "- `/liquid-glass`: Liquid-Glass Portal featuring the Sun Albums 3D fisheye mesh album explorer, synced album lyrics stage, plus unified portals into Books (`/books`) and Audiobooks (`/audiobooks`).",
   ].join("\n"),
   movies_series_cinema: [
     "Movies & Series Cinema (`/movies`, `/series`):",
-    "- `/movies` and `/series`: Full streaming cinema hubs with curated TMDB shelves, hero trailers, multi-server failover, synced multi-language subtitles (Arabic/English/French), watchlist, continue-watching cloud progress, community half-star reviews, and optional peer-assisted download manager.",
+    "- `/movies` and `/series`: Full streaming cinema hubs with curated TMDB shelves, official transparent HD `ClearLogo` titles (Fanart.tv) in hero banners and detail modals, hero trailers, multi-server failover, synced multi-language subtitles (Arabic/English/French), watchlist, continue-watching cloud progress, community half-star reviews, and optional peer-assisted download manager.",
     "- Tip: Recommend **Brave Browser** and **Desktop / PC** for the smoothest ad-free cinema playback.",
   ].join("\n"),
   anime_cartoon_sharat: [
@@ -22218,7 +23225,7 @@ const NL_SITE_SECTIONS = {
   nl_tv_and_games: [
     "NL Live TV, Radio & Retro/Browser Games (`/tv`, `/games`):",
     "- `/tv`: Live international & Arabic IPTV television channels by country, instant channel zapping, live EPG program ribbon, stream health probing, TV recorder, plus Global Live Radio stage.",
-    "- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, and custom PC game bundles.",
+    "- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, custom PC game bundles, PLUS the **Radar & Free Deals (`رادار المجانيات والتخفيضات`)** tab tracking live 100% free giveaways (GamerPower), Steam/Epic/GOG discounts (CheapShark), and forever free Browser/PC games (FreeToGame).",
   ].join("\n"),
   ai_studio_chat_call_images: [
     "NL AI Studio — Chat, Live Call & AI Images (`/chat`, `/call`, `/ai-images`):",
@@ -22230,10 +23237,10 @@ const NL_SITE_SECTIONS = {
     "Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/design`, `/converter`):",
     "- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).",
     "- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.",
-    "- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor and voice library.",
-    "- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.",
-    "- `/design`: Graphic design & presentation canvas studio with templates, fonts, snap guides, AI command dock, presenter mode, and export.",
-    "- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats.",
+    "- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor, voice library, and **Speechify HD voices** (500K free chars/month multilingual & Arabic/English/French voices).",
+    "- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, live **HD/4K Stock B-Roll Video search (Pexels / Pixabay)** directly onto the timeline, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.",
+    "- `/design`: Graphic design & presentation canvas studio with templates, live **HD Stock Photos & Vectors library (Unsplash / Pexels / Pixabay)** with 1-click canvas insert or background apply, fonts, snap guides, AI command dock, presenter mode, and export.",
+    "- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats, PLUS the **Live Currency Converter (`محوّل العملات الحي`)** supporting MAD, USD, EUR, SAR, AED, GBP and 150+ currencies.",
   ].join("\n"),
   nostalgia_xp_retro_noir: [
     "Nostalgia Worlds — Windows XP, Retro 90s/2000s, Film Noir & Commercials (`/xp`, `/retro`, `/noir`, `/commercials`):",
@@ -22243,9 +23250,10 @@ const NL_SITE_SECTIONS = {
     "- `/commercials`: Nostalgic classic TV commercials archive.",
   ].join("\n"),
   culture_poetry_art_accounts: [
-    "Culture, Literature, Art & Community Accounts (`/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):",
+    "Culture, Literature, Art & Community Accounts (`/quran`, `/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):",
+    "- `/quran`: Full 604-page Uthmani/Tajweed Madani Mushaf reader with 5 classical Tafsirs, verse-by-verse reciters, Khatmah tracking, AND **Prayer Times, Hijri Calendar & Qibla Compass (`مواقيت الصلاة والقبلة`)**.",
     "- `/poetry`: Classical & modern Arabic poetry archive with poet medallions, full poem reader modal, and narrated poem audio player.",
-    "- `/art`: Art Hub featuring world museum collections, photography galleries, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.",
+    "- `/art`: Art Hub featuring world museum collections, photography galleries, a dedicated **Stock & B-Roll HD Media Hub (Unsplash / Pexels / Pixabay)** for royalty-free photos & videos with 1-click handoff to `/design` and `/bg-re`, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.",
     "- `/magazines`: Curated digital magazines reader with bookmarks.",
     "- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.",
     "- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.",
@@ -22253,6 +23261,10 @@ const NL_SITE_SECTIONS = {
   manga: [
     "Manga & Manhwa Library (`/manga`):",
     "- مكتبة المانجا والمانهوا الكاملة (`/manga`): قراءة آلاف المانجا والويب-تون بالعربية والإنجليزية مع قارئ احترافي (عمودي وصفحة بصفحة)، حفظ التقدم والمفضلة، والربط بالأنمي.",
+  ].join("\n"),
+  radio: [
+    "World Live Radio & Lo-Fi Hub (`/radio`):",
+    "- إذاعة العالم المباشرة (`/radio`): محطات المغرب (Hit Radio، Medi 1، Radio Mars)، إذاعات عربية، Lo-Fi، Anime OST، Jazz، قرآن، ريترو 80s، مؤقت نوم، Radio Roulette، وبث مستمر في Dynamic Island.",
   ].join("\n"),
 };
 
@@ -22291,7 +23303,7 @@ const NL_SITE_MAP_INDEX = [
     routes: ["/movies", "/series"],
     keywords: [
       "movie", "movies", "film", "films", "series", "tv show", "shows", "cinema", "watch", "stream",
-      "streaming", "subtitles", "watchlist", "torrent",
+      "streaming", "subtitles", "watchlist", "torrent", "clearlogo", "fanart",
       "فيلم", "أفلام", "افلام", "مسلسل", "مسلسلات", "سينما", "تفرج", "نتفرج", "مشاهدة", "ترجمة", "سيرفرات",
     ],
   },
@@ -22309,9 +23321,9 @@ const NL_SITE_MAP_INDEX = [
     routes: ["/tv", "/games"],
     keywords: [
       "tv", "iptv", "live tv", "channels", "radio", "epg", "game", "games", "play", "arcade",
-      "flash", "ruffle", "dos", "emulator", "gamepad", "retro games",
+      "flash", "ruffle", "dos", "emulator", "gamepad", "retro games", "free games", "giveaways", "deals", "discounts", "radar",
       "تلفاز", "تلفزة", "قنوات", "بث مباشر", "راديو", "إذاعة", "لعبة", "ألعاب", "العاب", "لعب",
-      "فلاش", "محاكي", "كيمز", "قيمز",
+      "فلاش", "محاكي", "كيمز", "قيمز", "ألعاب مجانية", "العاب مجانية", "مجانيات", "تخفيضات", "رادار",
     ],
   },
   {
@@ -22330,11 +23342,12 @@ const NL_SITE_MAP_INDEX = [
     keywords: [
       "sub", "subtitle", "subtitles", "editorial", "lyrics studio", "karaoke", "lrc", "srt", "ass",
       "bg-re", "bg re", "background remover", "remove background", "cutout",
-      "txt-to-audio", "tts", "text to speech", "voiceover",
-      "vid-edit", "video editor", "timeline", "captions",
-      "design", "canva", "poster", "canvas", "converter", "ffmpeg", "convert",
-      "أدوات", "ادوات", "إزالة الخلفية", "ازالة الخلفية", "تحويل نص لصوت", "مونتاج", "تعديل فيديو",
-      "تصميم", "محول", "تحويل ملفات", "ترجمة", "كلمات الأغاني", "ليريكس", "استوديو",
+      "txt-to-audio", "tts", "text to speech", "voiceover", "speechify",
+      "vid-edit", "video editor", "timeline", "captions", "b-roll", "broll",
+      "design", "canva", "poster", "canvas", "stock", "unsplash", "pexels", "pixabay",
+      "converter", "ffmpeg", "convert", "currency", "exchange rate", "mad", "usd", "eur",
+      "أدوات", "ادوات", "إزالة الخلفية", "ازالة الخلفية", "تحويل نص لصوت", "مونتاج", "تعديل فيديو", "صور ستوك", "فيديو ستوك",
+      "تصميم", "محول", "تحويل ملفات", "تحويل العملات", "محول العملات", "اسعار الصرف", "أسعار الصرف", "الدرهم", "ترجمة", "كلمات الأغاني", "ليريكس", "استوديو",
     ],
   },
   {
@@ -22348,12 +23361,14 @@ const NL_SITE_MAP_INDEX = [
   },
   {
     id: "culture_poetry_art_accounts",
-    routes: ["/poetry", "/art", "/magazines", "/books", "/audiobooks", "/accounts", "/profile"],
+    routes: ["/quran", "/poetry", "/art", "/magazines", "/books", "/audiobooks", "/accounts", "/profile"],
     keywords: [
-      "poetry", "poems", "poet", "art", "museum", "avatar", "magazines", "magazine",
+      "quran", "mushaf", "tafsir", "khatmah", "tajweed", "surah", "prayer times", "qibla", "hijri",
+      "القران", "القرآن", "القران الكريم", "المصحف", "تفسير", "تلاوة", "ختمة", "تجويد", "سورة", "مواقيت الصلاة", "اوقات الصلاة", "القبلة", "اتجاه القبلة", "التقويم الهجري",
+      "poetry", "poems", "poet", "art", "museum", "avatar", "stock", "unsplash", "pexels", "pixabay", "b-roll", "magazines", "magazine",
       "book", "books", "manga", "manuscripts", "audiobook", "audiobooks", "read", "reading",
       "account", "accounts", "profile", "login", "sign up", "letterboxd",
-      "شعر", "قصائد", "قصيدة", "شعراء", "فن", "متاحف", "أفاتار", "مجلات", "مجلة",
+      "شعر", "قصائد", "قصيدة", "شعراء", "فن", "متاحف", "أفاتار", "صور ستوك", "مجلات", "مجلة",
       "كتب", "كتاب", "مانغا", "مانجا", "مخطوطات", "كتب صوتية", "قراءة", "حساب", "حسابات", "بروفايل", "الملف الشخصي",
     ],
   },
@@ -22365,13 +23380,21 @@ const NL_SITE_MAP_INDEX = [
       "مانجا", "مانغا", "مانهوا", "ويب تون", "ويب-تون", "كوميكس", "فصول", "قراءة مانجا",
     ],
   },
+  {
+    id: "radio",
+    routes: ["/radio"],
+    keywords: [
+      "radio", "live radio", "lofi", "lo-fi", "fm", "stations", "morocco radio", "hit radio", "medi 1", "radio mars",
+      "راديو", "الراديو", "إذاعة", "اذاعة", "إذاعات", "اذاعات", "محطات", "محطة", "لوفاي", "بث إذاعي",
+    ],
+  },
 ];
 
 const NL_CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const NL_SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeKnowledgeQueryText(raw) {
   return String(raw || "")
@@ -22622,6 +23645,7 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
       "nemotron-3-ultra-550b",
       "deepseek-v4-flash",
       "gemini-3.8-flash",
+      "github-gpt-4.1-mini",
       "kimi-k2-pro",
       "gpt-oss-120b",
       "gemma-4-31b",
@@ -22634,6 +23658,7 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
       "gemini-3.8-flash",
       "qwen-3.8",
       "gpt-oss-120b",
+      "github-gpt-4.1-mini",
       "glm-flash",
       "deepseek-v4-flash",
       "nemotron-3-ultra-550b",
@@ -22651,6 +23676,7 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
   const crossModelFailover = [
     "nemotron-3-ultra-550b",
     "gemini-3.8-flash",
+    "github-gpt-4.1-mini",
     "deepseek-v4-flash",
     "gpt-oss-120b",
     "glm-flash",

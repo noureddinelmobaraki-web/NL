@@ -107,6 +107,13 @@ describe('NL Agent Control Engine', () => {
     expect(resolveCanonicalPageTarget('ويب تون')?.page).toBe('manga');
     expect(resolveCanonicalPageTarget('comics')?.page).toBe('manga');
 
+    expect(resolveCanonicalPageTarget('radio')?.page).toBe('radio');
+    expect(resolveCanonicalPageTarget('live_radio')?.page).toBe('radio');
+    expect(resolveCanonicalPageTarget('راديو')?.page).toBe('radio');
+    expect(resolveCanonicalPageTarget('إذاعة')?.page).toBe('radio');
+    expect(resolveCanonicalPageTarget('الراديو')?.page).toBe('radio');
+    expect(resolveCanonicalPageTarget('محطات')?.page).toBe('radio');
+
     expect(isAllowedClickControlId('quran.open-mushaf')).toBe(true);
     expect(isAllowedClickControlId('quran.play-recitation')).toBe(true);
     expect(resolveTabForPage('quran', 'mushaf')).toBe('mushaf');

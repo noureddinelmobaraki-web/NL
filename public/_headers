@@ -1,16 +1,23 @@
 # Full Content-Security-Policy (including api.mangadex.org, uploads.mangadex.org,
-# *.mangadex.network, graphql.anilist.co, api.jikan.moe, and Worker proxy origins in
-# connect-src / img-src) is enforced via <meta http-equiv="Content-Security-Policy">
-# in index.html & public/404.html and validated by scripts/check-csp.mjs.
+# *.mangadex.network, graphql.anilist.co, api.jikan.moe, images.unsplash.com,
+# images.pexels.com, videos.pexels.com, cdn.pixabay.com, pixabay.com,
+# assets.fanart.tv, and Worker proxy origins in connect-src / img-src / media-src)
+# is enforced via <meta http-equiv="Content-Security-Policy"> in index.html &
+# public/404.html and validated by scripts/check-csp.mjs.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=(self)
   Cache-Control: public, max-age=0, must-revalidate
   CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
 /manga/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cache-Control: public, max-age=0, must-revalidate
+
+/radio/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Cache-Control: public, max-age=0, must-revalidate

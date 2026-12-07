@@ -21,6 +21,7 @@ import {
 } from './hooks/useArtMuseumCatalog';
 import { ArtGlassDualGrid } from './components/ArtGlassDualGrid';
 import { ArtLightboxViewerModal } from './components/ArtLightboxViewerModal';
+import { StockAndBrollPanel } from './components/StockAndBrollPanel';
 import {
   consumePendingDeepLink,
   subscribeDeepLink,
@@ -238,22 +239,30 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
               />
             }
           >
-            <ArtGlassDualGrid
-              items={catalog.artworks}
-              loading={catalog.loading}
-              loadingMore={catalog.loadingMore}
-              onSelect={catalog.setSelectedArtwork}
-              onLoadMore={catalog.showSavedOnly ? undefined : catalog.loadMore}
-              savedIds={catalog.savedIds}
-              onToggleSave={catalog.toggleBookmark}
-              onResetFilters={() => {
-                catalog.setShowSavedOnly(false);
-                catalog.setQuery('');
-                catalog.setGenre('all');
-                catalog.setMuseumFilter('all');
-                catalog.setEraFilter('all');
-              }}
-            />
+            {catalog.genre === 'stock' && !catalog.showSavedOnly ? (
+              <StockAndBrollPanel
+                externalQuery={catalog.query}
+                savedIds={catalog.savedIds}
+                onToggleSave={catalog.toggleBookmark}
+              />
+            ) : (
+              <ArtGlassDualGrid
+                items={catalog.artworks}
+                loading={catalog.loading}
+                loadingMore={catalog.loadingMore}
+                onSelect={catalog.setSelectedArtwork}
+                onLoadMore={catalog.showSavedOnly ? undefined : catalog.loadMore}
+                savedIds={catalog.savedIds}
+                onToggleSave={catalog.toggleBookmark}
+                onResetFilters={() => {
+                  catalog.setShowSavedOnly(false);
+                  catalog.setQuery('');
+                  catalog.setGenre('all');
+                  catalog.setMuseumFilter('all');
+                  catalog.setEraFilter('all');
+                }}
+              />
+            )}
           </CatalogShell>
         </div>
 

@@ -18,7 +18,8 @@ export type SiteSectionId =
   | 'creative_tools_media_design'
   | 'nostalgia_xp_retro_noir'
   | 'culture_poetry_art_accounts'
-  | 'manga';
+  | 'manga'
+  | 'radio';
 
 export interface SiteMapIndexEntry {
   id: SiteSectionId;
@@ -47,13 +48,13 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
 
   nl_music_streaming: [
     'NL Music Streaming & Liquid-Glass Albums (`/music`, `/liquid-glass`):',
-    '- `/music`: Full music player with curated catalog, playlists, cloud sync, 10-band equalizer, real-time 2D visualizer, synced lyrics panel, shuffle deck, and offline/portable tools.',
+    '- `/music`: Full music player with curated catalog, playlists, cloud sync, 10-band equalizer, real-time 2D visualizer, synced lyrics panel, shuffle deck, artist HD `ClearLogo` headers (Fanart.tv), and offline/portable tools.',
     '- `/liquid-glass`: Liquid-Glass Portal featuring the Sun Albums 3D fisheye mesh album explorer, synced album lyrics stage, plus unified portals into Books (`/books`) and Audiobooks (`/audiobooks`).',
   ].join('\n'),
 
   movies_series_cinema: [
     'Movies & Series Cinema (`/movies`, `/series`):',
-    '- `/movies` and `/series`: Full streaming cinema hubs with curated TMDB shelves, hero trailers, multi-server failover, synced multi-language subtitles (Arabic/English/French), watchlist, continue-watching cloud progress, community half-star reviews, and optional peer-assisted download manager.',
+    '- `/movies` and `/series`: Full streaming cinema hubs with curated TMDB shelves, official transparent HD `ClearLogo` titles (Fanart.tv) in hero banners and detail modals, hero trailers, multi-server failover, synced multi-language subtitles (Arabic/English/French), watchlist, continue-watching cloud progress, community half-star reviews, and optional peer-assisted download manager.',
     '- Tip: Recommend **Brave Browser** and **Desktop / PC** for the smoothest ad-free cinema playback.',
   ].join('\n'),
 
@@ -67,7 +68,7 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   nl_tv_and_games: [
     'NL Live TV, Radio & Retro/Browser Games (`/tv`, `/games`):',
     '- `/tv`: Live international & Arabic IPTV television channels by country, instant channel zapping, live EPG program ribbon, stream health probing, TV recorder, plus Global Live Radio stage.',
-    '- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, and custom PC game bundles.',
+    '- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, custom PC game bundles, PLUS the **Radar & Free Deals (`رادار المجانيات والتخفيضات`)** tab tracking live 100% free giveaways (GamerPower), Steam/Epic/GOG discounts (CheapShark), and forever free Browser/PC games (FreeToGame).',
   ].join('\n'),
 
   ai_studio_chat_call_images: [
@@ -85,11 +86,11 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
     'Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/audio-edit`, `/design`, `/converter`):',
     '- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).',
     '- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.',
-    '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor and voice library.',
-    '- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.',
+    '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor, voice library, and **Speechify HD voices** (500K free chars/month multilingual & Arabic/English/French voices).',
+    '- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, live **HD/4K Stock B-Roll Video search (Pexels / Pixabay)** directly onto the timeline, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.',
     '- `/audio-edit`: Pro in-browser Audio Edit Studio with high-DPI waveform editor, trim/cut & silence remover, WSOLA speed/time-stretch, pitch & formant voice shifting, modular mastering FX rack (EQ, compressor, reverb, delay, 8D, bass boost, vinyl), live mic recording, and WAV/MP3/M4A export.',
-    '- `/design`: Graphic design & presentation canvas studio with templates, fonts, snap guides, AI command dock, presenter mode, and export.',
-    '- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats.',
+    '- `/design`: Graphic design & presentation canvas studio with templates, live **HD Stock Photos & Vectors library (Unsplash / Pexels / Pixabay)** with 1-click canvas insert or background apply, fonts, snap guides, AI command dock, presenter mode, and export.',
+    '- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats, PLUS the **Live Currency Converter (`محوّل العملات الحي`)** supporting MAD, USD, EUR, SAR, AED, GBP and 150+ currencies.',
   ].join('\n'),
 
   nostalgia_xp_retro_noir: [
@@ -102,9 +103,9 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
 
   culture_poetry_art_accounts: [
     'Culture, Literature, Art & Community Accounts (`/quran`, `/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):',
-    '- `/quran`: Full 604-page Uthmani/Tajweed Madani Mushaf reader with authentic parchment spread, 5 classical Tafsirs (Ibn Kathir, Muyassar, Sa\'di, Jalalayn, Tabari), verse-by-verse reciters, 90+ language translations, Surah/Juz/Hizb navigation, and Khatmah completion tracking.',
+    '- `/quran`: Full 604-page Uthmani/Tajweed Madani Mushaf reader with authentic parchment spread, 5 classical Tafsirs (Ibn Kathir, Muyassar, Sa\'di, Jalalayn, Tabari), verse-by-verse reciters, 90+ language translations, Surah/Juz/Hizb navigation, Khatmah completion tracking, AND **Prayer Times, Hijri Calendar & Qibla Compass (`مواقيت الصلاة والقبلة`)**.',
     '- `/poetry`: Classical & modern Arabic poetry archive with poet medallions, full poem reader modal, and narrated poem audio player.',
-    '- `/art`: Art Hub featuring world museum collections, photography galleries, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
+    '- `/art`: Art Hub featuring world museum collections, photography galleries, a dedicated **Stock & B-Roll HD Media Hub (Unsplash / Pexels / Pixabay)** for royalty-free photos & videos with 1-click handoff to `/design` and `/bg-re`, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
     '- `/magazines`: Curated digital magazines reader with bookmarks.',
     '- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.',
     '- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.',
@@ -113,6 +114,11 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   manga: [
     'Manga & Manhwa Library (`/manga`):',
     '- مكتبة المانجا والمانهوا الكاملة (`/manga`): قراءة آلاف المانجا والويب-تون بالعربية والإنجليزية مع قارئ احترافي (عمودي وصفحة بصفحة)، حفظ التقدم والمفضلة، والربط بالأنمي.',
+  ].join('\n'),
+
+  radio: [
+    'World Live Radio & Lo-Fi Hub (`/radio`):',
+    '- إذاعة العالم المباشرة (`/radio`): آلاف المحطات الإذاعية الحية (المغرب مثل Hit Radio وMedi 1 وRadio Mars، إذاعات عربية، Lo-Fi للتركيز، Anime OST، Jazz، قرآن، كلاسيكيات الثمانينات، وأخبار عالمية)، بث مباشر عبر الإنترنت يعمل في الخلفية والجزيرة التفاعلية (Dynamic Island)، محطة عشوائية (Radio Roulette)، مؤقت نوم، وبحث سريع عن كلمات الأغاني.',
   ].join('\n'),
 };
 
@@ -156,10 +162,10 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
     id: 'movies_series_cinema',
     title: 'Movies & Series Cinema',
     routes: ['/movies', '/series'],
-    summary: 'Movies and TV series streaming with multi-server failover, subtitles, watchlist, reviews.',
+    summary: 'Movies and TV series streaming with official HD ClearLogo titles, multi-server failover, subtitles, watchlist, reviews.',
     keywords: [
       'movie', 'movies', 'film', 'films', 'series', 'tv show', 'shows', 'cinema', 'watch', 'stream',
-      'streaming', 'subtitles', 'watchlist', 'torrent',
+      'streaming', 'subtitles', 'watchlist', 'torrent', 'clearlogo', 'fanart',
       'فيلم', 'أفلام', 'افلام', 'مسلسل', 'مسلسلات', 'سينما', 'تفرج', 'نتفرج', 'مشاهدة', 'ترجمة', 'سيرفرات',
     ],
   },
@@ -178,12 +184,12 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
     id: 'nl_tv_and_games',
     title: 'Live TV, Radio & In-Browser Games',
     routes: ['/tv', '/games'],
-    summary: 'Live IPTV channels by country, live radio, and browser arcade (Flash/Ruffle, DOS, Retro, HTML5, PC WASM).',
+    summary: 'Live IPTV channels by country, live radio, browser arcade (Flash/Ruffle, DOS, Retro, HTML5, PC WASM), and live Free Games Radar & PC store deals.',
     keywords: [
       'tv', 'iptv', 'live tv', 'channels', 'radio', 'epg', 'game', 'games', 'play', 'arcade',
-      'flash', 'ruffle', 'dos', 'emulator', 'gamepad', 'retro games',
+      'flash', 'ruffle', 'dos', 'emulator', 'gamepad', 'retro games', 'free games', 'giveaways', 'deals', 'discounts', 'radar',
       'تلفاز', 'تلفزة', 'قنوات', 'بث مباشر', 'راديو', 'إذاعة', 'لعبة', 'ألعاب', 'العاب', 'لعب',
-      'فلاش', 'محاكي', 'كيمز', 'قيمز',
+      'فلاش', 'محاكي', 'كيمز', 'قيمز', 'ألعاب مجانية', 'العاب مجانية', 'مجانيات', 'تخفيضات', 'رادار',
     ],
   },
   {
@@ -209,17 +215,18 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
     id: 'creative_tools_media_design',
     title: 'Creative Tools: Subtitles/Editorial, BG RE, TTS, VidEdit, AudioEdit, Design, Converter',
     routes: ['/sub', '/bg-re', '/txt-to-audio', '/vid-edit', '/audio-edit', '/design', '/converter'],
-    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), TTS, Video Editor, Pro Audio Editor (/audio-edit), Graphic Design, Converter.',
+    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), Speechify HD TTS (/txt-to-audio), Video Editor with Stock B-Roll (/vid-edit), Pro Audio Editor (/audio-edit), Graphic Design with Stock Photos/Vectors (/design), Converter.',
     keywords: [
       'sub', 'subtitle', 'subtitles', 'editorial', 'lyrics studio', 'karaoke', 'lrc', 'srt', 'ass',
       'bg-re', 'bg re', 'background remover', 'remove background', 'cutout',
-      'txt-to-audio', 'tts', 'text to speech', 'voiceover',
-      'vid-edit', 'video editor', 'timeline', 'captions',
+      'txt-to-audio', 'tts', 'text to speech', 'voiceover', 'speechify',
+      'vid-edit', 'video editor', 'timeline', 'captions', 'b-roll', 'broll',
       'audio-edit', 'audio editor', 'audio studio', 'pitch', 'tempo', 'reverb', '8d', 'slowed',
-      'design', 'canva', 'poster', 'canvas', 'converter', 'ffmpeg', 'convert',
+      'design', 'canva', 'poster', 'canvas', 'stock', 'unsplash', 'pexels', 'pixabay',
+      'converter', 'ffmpeg', 'convert', 'currency', 'exchange rate', 'mad', 'usd', 'eur',
       'أدوات', 'ادوات', 'إزالة الخلفية', 'ازالة الخلفية', 'تحويل نص لصوت', 'مونتاج', 'تعديل فيديو',
-      'تعديل الصوت', 'هندسة صوتية', 'تبطيء', 'تسريع', 'صدى', 'تغيير الصوت',
-      'تصميم', 'محول', 'تحويل ملفات', 'ترجمة', 'كلمات الأغاني', 'ليريكس', 'استوديو',
+      'تعديل الصوت', 'هندسة صوتية', 'تبطيء', 'تسريع', 'صدى', 'تغيير الصوت', 'صور ستوك', 'فيديو ستوك', 'خلفيات',
+      'تصميم', 'محول', 'تحويل ملفات', 'تحويل العملات', 'محول العملات', 'اسعار الصرف', 'أسعار الصرف', 'الدرهم', 'ترجمة', 'كلمات الأغاني', 'ليريكس', 'استوديو',
     ],
   },
   {
@@ -237,13 +244,14 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
     id: 'culture_poetry_art_accounts',
     title: 'Culture: Quran, Poetry, Art Hub, Magazines, Books, Audiobooks & Accounts',
     routes: ['/quran', '/poetry', '/art', '/magazines', '/books', '/audiobooks', '/accounts', '/profile'],
-    summary: 'Full 604-page Quran & 5 Classical Tafsirs (/quran), Arabic Poetry archive, Art Hub & Museums, Magazines, Books/Manga/Manuscripts, Audiobooks, and Accounts/Profiles.',
+    summary: 'Full 604-page Quran, 5 Classical Tafsirs, Prayer Times & Qibla Compass (/quran), Arabic Poetry archive, Art Hub & HD Stock/B-Roll (/art), Magazines, Books/Manga/Manuscripts, Audiobooks, and Accounts/Profiles.',
     keywords: [
-      'quran', 'mushaf', 'tafsir', 'khatmah', 'tajweed', 'surah', 'القران', 'القرآن', 'القران الكريم', 'المصحف', 'تفسير', 'تلاوة', 'ختمة', 'تجويد', 'سورة',
-      'poetry', 'poems', 'poet', 'art', 'museum', 'avatar', 'magazines', 'magazine',
+      'quran', 'mushaf', 'tafsir', 'khatmah', 'tajweed', 'surah', 'prayer times', 'qibla', 'hijri',
+      'القران', 'القرآن', 'القران الكريم', 'المصحف', 'تفسير', 'تلاوة', 'ختمة', 'تجويد', 'سورة', 'مواقيت الصلاة', 'اوقات الصلاة', 'القبلة', 'اتجاه القبلة', 'التقويم الهجري',
+      'poetry', 'poems', 'poet', 'art', 'museum', 'avatar', 'stock', 'unsplash', 'pexels', 'pixabay', 'b-roll', 'magazines', 'magazine',
       'book', 'books', 'manga', 'manuscripts', 'audiobook', 'audiobooks', 'read', 'reading',
       'account', 'accounts', 'profile', 'login', 'sign up', 'letterboxd',
-      'شعر', 'قصائد', 'قصيدة', 'شعراء', 'فن', 'متاحف', 'أفاتار', 'مجلات', 'مجلة',
+      'شعر', 'قصائد', 'قصيدة', 'شعراء', 'فن', 'متاحف', 'أفاتار', 'صور ستوك', 'مجلات', 'مجلة',
       'كتب', 'كتاب', 'مانغا', 'مانجا', 'مخطوطات', 'كتب صوتية', 'قراءة', 'حساب', 'حسابات', 'بروفايل', 'الملف الشخصي',
     ],
   },
@@ -256,6 +264,17 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
     keywords: [
       'manga', 'manhwa', 'webtoon', 'comics', 'mangadex', 'chapter', 'chapters',
       'مانجا', 'مانغا', 'مانهوا', 'ويب تون', 'ويب-تون', 'كوميكس', 'فصول', 'قراءة مانجا',
+    ],
+  },
+  {
+    id: 'radio',
+    title: 'World Live Radio & Lo-Fi Hub',
+    routes: ['/radio'],
+    summary:
+      'إذاعة العالم المباشرة (`/radio`): محطات المغرب، الإذاعات العربية، Lo-Fi، Anime OST، Jazz، قرآن، ريترو 80s، مؤقت نوم، Radio Roulette، وبث مستمر في Dynamic Island.',
+    keywords: [
+      'radio', 'live radio', 'lofi', 'lo-fi', 'fm', 'stations', 'morocco radio', 'hit radio', 'medi 1', 'radio mars',
+      'راديو', 'الراديو', 'إذاعة', 'اذاعة', 'إذاعات', 'اذاعات', 'محطات', 'محطة', 'لوفاي', 'بث إذاعي',
     ],
   },
 ] as const;
@@ -296,7 +315,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|ألعاب|العاب|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تصميم|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

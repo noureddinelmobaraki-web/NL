@@ -14,9 +14,11 @@ import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
+  ExternalLink,
   Film,
   Flame,
   History,
+  Pin,
   Search,
   Star,
   Trash2,
@@ -36,6 +38,7 @@ import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBook
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import {
   MANGA_GENRE_OPTIONS,
+  fetchArchiveMangaAndComicsShelf,
   fetchMangaChapters,
   fetchMangaShelves,
   fetchMangaWorkById,
@@ -128,13 +131,25 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
-  // Initial load of 4 curated shelves
+  // Initial load of curated shelves (plus non-blocking Internet Archive backfill)
   useEffect(() => {
     let active = true;
     setLoadingShelves(true);
     fetchMangaShelves()
       .then((res) => {
-        if (active) setShelves(res);
+        if (!active) return;
+        setShelves(res);
+        const archiveShelf = res.find((s) => s.id === 'internet-archive-manga');
+        if (!archiveShelf || archiveShelf.items.length === 0) {
+          void fetchArchiveMangaAndComicsShelf().then((archiveItems) => {
+            if (!active || archiveItems.length === 0) return;
+            setShelves((prev) =>
+              prev.map((s) =>
+                s.id === 'internet-archive-manga' ? { ...s, items: archiveItems } : s,
+              ),
+            );
+          });
+        }
       })
       .finally(() => {
         if (active) setLoadingShelves(false);
@@ -238,23 +253,35 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
         setSelectedWork(existing);
         return;
       }
-      if (fallbackTitle) {
+      const isArchiveId = cleanId.startsWith('archive:');
+      const archiveIdentifier = isArchiveId ? cleanId.slice('archive:'.length).trim() : null;
+      if (fallbackTitle || isArchiveId) {
         setSelectedWork({
           id: cleanId,
           mangadexId: cleanId,
-          title: fallbackTitle,
+          source: isArchiveId ? 'archive' : 'mangadex',
+          archiveIdentifier,
+          title: fallbackTitle || archiveIdentifier || cleanId,
           altTitles: [],
-          coverUrl: fallbackCover || '',
-          description: 'جاري تحميل تفاصيل المانجا...',
-          author: 'NL Manga',
-          status: 'ongoing',
-          genres: [],
-          availableLanguages: ['ar', 'en'],
+          coverUrl:
+            fallbackCover ||
+            (archiveIdentifier
+              ? `https://archive.org/services/img/${encodeURIComponent(archiveIdentifier)}`
+              : ''),
+          description: isArchiveId
+            ? 'نسخة مصورة كاملة من أرشيف المانجا والكوميكس الكلاسيكية على Internet Archive.'
+            : 'جاري تحميل تفاصيل المانجا...',
+          author: isArchiveId ? 'Internet Archive Classics' : 'NL Manga',
+          status: isArchiveId ? 'completed' : 'ongoing',
+          genres: isArchiveId ? ['Archive', 'Classic Comics & Manga'] : [],
+          availableLanguages: isArchiveId ? ['en'] : ['ar', 'en'],
         });
       }
       const fetched = await fetchMangaWorkById(cleanId);
       if (fetched) {
-        setSelectedWork(fetched);
+        setSelectedWork(
+          isArchiveId && fallbackTitle ? { ...fetched, title: fallbackTitle } : fetched,
+        );
       }
     },
     [workLookupMap],
@@ -991,27 +1018,129 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
         </div>
       )}
 
-      {/* Detail Modal */}
-      {selectedWork && (
-        <MangaDetailModal
-          work={selectedWork}
-          progress={progressMap[selectedWork.mangadexId] || null}
-          readChapterIds={readChaptersByManga[selectedWork.mangadexId] || []}
-          isFavorited={hasLibraryItem('manga', selectedWork.mangadexId)}
-          isPinnedToProfile={Boolean(
-            favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
-              ?.is_featured_on_profile,
-          )}
-          onClose={() => {
-            setSelectedWork(null);
-            syncCleanUrl({ page: 'manga' });
-          }}
-          onToggleFavorite={handleToggleFavorite}
-          onTogglePinToProfile={(w) => void handleTogglePinToProfile(w)}
-          onStartReading={(w, ch, list, idx = 0) => launchReader(w, ch, list, idx)}
-          onOpenAnimeAdaptation={handleOpenAnimeAdaptation}
-        />
-      )}
+      {/* Detail Modal or Internet Archive Embedded BookReader Modal */}
+      {selectedWork &&
+        (selectedWork.source === 'archive' ||
+        Boolean(selectedWork.archiveIdentifier) ||
+        selectedWork.mangadexId.startsWith('archive:') ? (
+          (() => {
+            const archiveId =
+              selectedWork.archiveIdentifier ||
+              selectedWork.mangadexId.replace(/^archive:/, '').trim();
+            const isFav = hasLibraryItem('manga', selectedWork.mangadexId);
+            const isPinned = Boolean(
+              favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
+                ?.is_featured_on_profile,
+            );
+            const embedUrl = `https://archive.org/embed/${encodeURIComponent(archiveId)}?ui=full`;
+            const detailsUrl = `https://archive.org/details/${encodeURIComponent(archiveId)}`;
+
+            return (
+              <div
+                className="fixed inset-0 z-[10095] bg-slate-950/90 backdrop-blur-xl flex flex-col"
+                dir="rtl"
+                role="dialog"
+                aria-modal="true"
+                aria-label={selectedWork.arabicTitle || selectedWork.title}
+              >
+                <header className="px-4 sm:px-6 py-3 bg-slate-950/85 border-b border-white/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWork(null);
+                        syncCleanUrl({ page: 'manga' });
+                      }}
+                      aria-label="إغلاق قارئ الأرشيف"
+                      className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+                    >
+                      <X size={16} />
+                    </button>
+                    <div className="min-w-0">
+                      <h2 className="text-sm sm:text-base font-black text-white truncate">
+                        {selectedWork.arabicTitle || selectedWork.title}
+                      </h2>
+                      <p className="text-[11px] text-slate-300 truncate">
+                        {selectedWork.author} · أرشيف المانجا والكوميكس الكلاسيكية (Internet Archive)
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFavorite(selectedWork)}
+                      className={`px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                        isFav
+                          ? 'bg-amber-400/20 border-amber-300/60 text-amber-100'
+                          : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
+                      }`}
+                    >
+                      <Star
+                        size={14}
+                        className={isFav ? 'fill-amber-300 text-amber-300' : ''}
+                      />
+                      <span>{isFav ? 'في المفضلة' : 'إضافة للمفضلة'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleTogglePinToProfile(selectedWork)}
+                      className={`px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition ${
+                        isPinned
+                          ? 'bg-sky-500/25 border-sky-300/60 text-sky-100'
+                          : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
+                      }`}
+                    >
+                      <Pin size={13} className={isPinned ? 'text-sky-300' : ''} />
+                      <span>{isPinned ? 'مثبّت في البروفايل' : 'تثبيت في البروفايل'}</span>
+                    </button>
+
+                    <a
+                      href={detailsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/18 border border-white/20 text-xs font-bold text-white flex items-center gap-1.5"
+                    >
+                      <ExternalLink size={13} />
+                      <span>فتح في الأرشيف</span>
+                    </a>
+                  </div>
+                </header>
+
+                <div className="flex-1 w-full h-full bg-black relative">
+                  <iframe
+                    src={embedUrl}
+                    title={selectedWork.arabicTitle || selectedWork.title}
+                    className="w-full h-full border-0"
+                    allowFullScreen
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <MangaDetailModal
+            work={selectedWork}
+            progress={progressMap[selectedWork.mangadexId] || null}
+            readChapterIds={readChaptersByManga[selectedWork.mangadexId] || []}
+            isFavorited={hasLibraryItem('manga', selectedWork.mangadexId)}
+            isPinnedToProfile={Boolean(
+              favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
+                ?.is_featured_on_profile,
+            )}
+            onClose={() => {
+              setSelectedWork(null);
+              syncCleanUrl({ page: 'manga' });
+            }}
+            onToggleFavorite={handleToggleFavorite}
+            onTogglePinToProfile={(w) => void handleTogglePinToProfile(w)}
+            onStartReading={(w, ch, list, idx = 0) => launchReader(w, ch, list, idx)}
+            onOpenAnimeAdaptation={handleOpenAnimeAdaptation}
+          />
+        ))}
 
       {/* Fullscreen Reader */}
       {readerState && (

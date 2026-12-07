@@ -36,6 +36,12 @@ export interface ExtendedVoiceCatalogEntry {
   pitch: TtsVoicePitch;
   description: string;
   contexts: string[];
+  provider?: string;
+  badge?: string;
+}
+
+export function isSpeechifyVoiceId(voiceId: string): boolean {
+  return typeof voiceId === 'string' && voiceId.trim().toLowerCase().startsWith('speechify_');
 }
 
 export interface TtsStylePreset {

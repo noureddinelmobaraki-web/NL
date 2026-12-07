@@ -8,13 +8,14 @@
  * - Direct launch of `StudioAdminRouteDrawer` for 1-click "فحص كل المسارات" (Probe All) & Route Pinning
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Cpu,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Pin,
   Power,
@@ -23,6 +24,7 @@ import {
   Route,
   Save,
 } from 'lucide-react';
+import { useAuthOptional } from '../../../../context/AuthContext';
 import { CREATIVE_LAB_MODELS } from '../../../aiImages/constants/creativeLabsModels';
 import { AI_VIDEO_MODELS } from '../../../aiVideo/constants/aiVideoModels';
 import { VOICE_CLONING_MODELS } from '../../../voiceCloning/constants/voiceCloningModels';
@@ -30,6 +32,10 @@ import { AI_MUSIC_MODELS } from '../../../aiMusic/constants/aiMusicModels';
 import { STYLE_LAB_MODELS } from '../../../aiStyleLab/constants/styleLabModels';
 import { useStudioModelManager } from '../../../studioAdmin/useStudioModelManager';
 import { StudioAdminRouteDrawer } from '../../../studioAdmin/StudioAdminRouteDrawer';
+import {
+  fetchAdminBatch2Health,
+  type Batch2HealthKeys,
+} from '../../../studioAdmin/studioAdminRoutesService';
 import type {
   BaseStudioModelLike,
   StudioConfigId,
@@ -38,6 +44,20 @@ import {
   AI_STUDIO_CATALOG_META,
   type SiteControlSettings,
 } from '../../types/adminCommandCenter.types';
+
+const BATCH2_HEALTH_ITEMS: ReadonlyArray<{
+  key: keyof Batch2HealthKeys;
+  label: string;
+  scope: string;
+}> = [
+  { key: 'SPEECHIFY_API_KEY', label: 'SPEECHIFY_API_KEY', scope: 'TTS 500K HD' },
+  { key: 'UNSPLASH_ACCESS_KEY', label: 'UNSPLASH_ACCESS_KEY', scope: 'Stock Photos' },
+  { key: 'PEXELS_API_KEY', label: 'PEXELS_API_KEY', scope: 'Stock + B-Roll' },
+  { key: 'PIXABAY_API_KEY', label: 'PIXABAY_API_KEY', scope: 'Photos / Vectors / Video' },
+  { key: 'FANART_API_KEY', label: 'FANART_API_KEY', scope: 'HD ClearLogos' },
+  { key: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN (Models)', scope: 'GPT-4.1-mini Failover' },
+  { key: 'WORKERS_AI', label: 'env.AI (Workers AI)', scope: 'Edge AI Binding' },
+];
 
 function getBaseModelsForStudio(studioId: StudioConfigId): readonly BaseStudioModelLike[] {
   switch (studioId) {
@@ -91,11 +111,33 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
   savingSiteControl,
   onSaveSiteControl,
 }) => {
+  const auth = useAuthOptional();
+  const adminEmail = auth?.user?.email || '';
   const [activeStudioId, setActiveStudioId] = useState<StudioConfigId>('aiImages');
   const [routeDrawerModel, setRouteDrawerModel] = useState<{
     id: string;
     title: string;
   } | null>(null);
+  const [batch2Keys, setBatch2Keys] = useState<Batch2HealthKeys | null>(null);
+  const [batch2Loading, setBatch2Loading] = useState(false);
+  const [batch2Error, setBatch2Error] = useState<string | null>(null);
+
+  const refreshBatch2Health = useCallback(async () => {
+    if (!adminEmail) return;
+    setBatch2Loading(true);
+    setBatch2Error(null);
+    const res = await fetchAdminBatch2Health(adminEmail);
+    if (res.ok && res.keys) {
+      setBatch2Keys(res.keys);
+    } else {
+      setBatch2Error('تعذّر قراءة حالة مفاتيح التوسعة من Worker حالياً.');
+    }
+    setBatch2Loading(false);
+  }, [adminEmail]);
+
+  useEffect(() => {
+    void refreshBatch2Health();
+  }, [refreshBatch2Health]);
 
   const manager = useStudioModelManager(activeStudioId);
   const baseModels = useMemo(() => getBaseModelsForStudio(activeStudioId), [activeStudioId]);
@@ -122,6 +164,76 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Batch 2 Expansion Secrets & Workers AI Health Strip (Admin-Only Booleans) */}
+      <section className="nl-studio-glass-panel rounded-3xl p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="h-4 w-4 text-emerald-300" />
+            <div>
+              <h2 className="text-sm font-extrabold text-white m-0">
+                فحص مفاتيح التوسعة (Batch 2)
+              </h2>
+              <p className="text-[11px] text-zinc-400 m-0">
+                فحص لحظي لوجود المفاتيح السرية وربط Workers AI داخل Cloudflare Worker دون كشف أي قيمة.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={batch2Loading || !adminEmail}
+            onClick={() => void refreshBatch2Health()}
+            className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${batch2Loading ? 'animate-spin' : ''}`} />
+            <span>إعادة الفحص</span>
+          </button>
+        </div>
+
+        {batch2Error && (
+          <p className="text-[11px] text-amber-300 m-0">{batch2Error}</p>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2">
+          {BATCH2_HEALTH_ITEMS.map((item) => {
+            const enabled = batch2Keys ? batch2Keys[item.key] : null;
+            return (
+              <div
+                key={item.key}
+                className="rounded-xl border border-white/10 bg-black/50 px-3 py-2.5 flex flex-col justify-between gap-1.5"
+              >
+                <div className="space-y-0.5">
+                  <div
+                    className="text-[11px] font-mono font-bold text-white truncate"
+                    title={item.label}
+                    dir="ltr"
+                  >
+                    {item.label}
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate">{item.scope}</div>
+                </div>
+                <div
+                  className={`text-[11px] font-bold ${
+                    enabled === true
+                      ? 'text-emerald-300'
+                      : enabled === false
+                        ? 'text-zinc-400'
+                        : 'text-zinc-500'
+                  }`}
+                >
+                  {enabled === true
+                    ? 'مفعّل ✅'
+                    : enabled === false
+                      ? 'غير مضبوط ⚪'
+                      : batch2Loading
+                        ? 'جاري الفحص...'
+                        : '—'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
       {/* 5 Studios Master Toggle Grid */}
       <section className="nl-studio-glass-panel rounded-3xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

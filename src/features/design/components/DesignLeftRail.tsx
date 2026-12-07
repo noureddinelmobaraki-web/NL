@@ -55,10 +55,12 @@ import {
 } from '../designTemplates';
 import { useDesignStore } from '../useDesignStore';
 import { DesignAiStudioPanel } from './DesignAiStudioPanel';
+import { DesignStockPanel } from './DesignStockPanel';
 
 export type DesignRailTab =
   | 'ai'
   | 'templates'
+  | 'stock'
   | 'elements'
   | 'text'
   | 'uploads'
@@ -330,6 +332,7 @@ export function DesignLeftRail({
   const RAIL_ITEMS: { id: DesignRailTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'ai', label: 'AI Studio', icon: Sparkles },
     { id: 'templates', label: 'Templates', icon: LayoutTemplate },
+    { id: 'stock', label: 'صور Stock', icon: ImageIcon },
     { id: 'elements', label: 'Elements', icon: Shapes },
     { id: 'text', label: 'Text', icon: Type },
     { id: 'uploads', label: 'Uploads', icon: Upload },
@@ -393,6 +396,11 @@ export function DesignLeftRail({
                 page={page}
                 onFitToScreen={onFitToScreen}
               />
+            )}
+
+            {/* STOCK PHOTOS & VECTORS TAB */}
+            {activeTab === 'stock' && (
+              <DesignStockPanel project={project} page={page} />
             )}
 
             {/* TEMPLATES TAB */}

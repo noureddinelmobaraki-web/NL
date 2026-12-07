@@ -7,11 +7,13 @@
  */
 
 import { useState } from 'react';
-import { ImagePlus, Layers, Loader2, Mic } from 'lucide-react';
+import { Film, ImagePlus, Layers, Loader2, Mic, Search } from 'lucide-react';
+import { searchStockMedia, type StockMediaItem } from '../../../services/stockMediaClient';
 import { OFFICIAL_TTS_VOICES } from '../../txtToAudio/ttsConstants';
 import {
   generateTimelineBrollImage,
   generateTimelineVoiceover,
+  importStockBrollVideoClip,
   splitExistingClipTo25dParallax,
 } from '../brollAndCutoutHelpers';
 import type {
@@ -39,6 +41,12 @@ export function InspectorMediaBrollPanel({
 }: InspectorMediaBrollPanelProps) {
   const [brollPrompt, setBrollPrompt] = useState('');
   const [brollBusy, setBrollBusy] = useState(false);
+
+  const [stockVideoQuery, setStockVideoQuery] = useState('');
+  const [stockVideos, setStockVideos] = useState<StockMediaItem[]>([]);
+  const [stockVideoBusy, setStockVideoBusy] = useState(false);
+  const [stockVideoInsertingId, setStockVideoInsertingId] = useState<string | null>(null);
+  const [stockVideoEmptyNotice, setStockVideoEmptyNotice] = useState<string | null>(null);
 
   const [voScript, setVoScript] = useState('');
   const [voVoice, setVoVoice] = useState(OFFICIAL_TTS_VOICES[0]?.name || 'Charon');
@@ -76,6 +84,64 @@ export function InspectorMediaBrollPanel({
       setError(err instanceof Error ? err.message : 'تعذّر توليد الصورة.');
     } finally {
       setBrollBusy(false);
+    }
+  };
+
+  const handleSearchStockVideos = async () => {
+    const q = stockVideoQuery.trim() || 'cinematic nature';
+    if (stockVideoBusy) return;
+    setStockVideoBusy(true);
+    setError(null);
+    setStockVideoEmptyNotice(null);
+    try {
+      const res = await searchStockMedia({
+        type: 'video',
+        q,
+        orientation:
+          project.aspectRatio === '9:16'
+            ? 'portrait'
+            : project.aspectRatio === '1:1'
+              ? 'square'
+              : 'landscape',
+        page: 1,
+      });
+      setStockVideos(res.items);
+      if (res.items.length === 0) {
+        setStockVideoEmptyNotice(
+          res.configuredProviders.length === 0
+            ? 'لجلب مقاطع فيديو B-Roll مباشرة، فعّل مفتاح Pexels أو Pixabay في Worker.'
+            : 'لم يتم العثور على مقاطع مطابقة؛ جرّب كلمة مفتاحية بالإنجليزية.',
+        );
+      }
+    } catch {
+      setError('تعذّر البحث في مكتبة فيديو B-Roll حالياً.');
+    } finally {
+      setStockVideoBusy(false);
+    }
+  };
+
+  const handleInsertStockVideo = async (item: StockMediaItem) => {
+    if (stockVideoInsertingId) return;
+    setStockVideoInsertingId(item.id);
+    setError(null);
+    setStatusNote(null);
+    try {
+      const videoTrack = project.tracks.find((t) => t.kind === 'video') ?? project.tracks[0];
+      const { asset, clip } = await importStockBrollVideoClip({
+        title: item.title,
+        videoUrl: item.fullUrl,
+        width: item.width,
+        height: item.height,
+        targetTrackId: videoTrack.id,
+        startSec: playheadSec,
+      });
+      onAddAssets([asset]);
+      onApplyOps([{ type: 'addMediaClip', clip }]);
+      setStatusNote('تم إدراج مقطع فيديو B-Roll في التايملاين.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذّر إدراج مقطع الفيديو.');
+    } finally {
+      setStockVideoInsertingId(null);
     }
   };
 
@@ -133,6 +199,84 @@ export function InspectorMediaBrollPanel({
           {statusNote}
         </div>
       )}
+
+      {/* Live HD/4K Stock B-Roll Video Search (Pexels & Pixabay via Worker) */}
+      <div className="rounded-lg bg-[#111113] border border-white/10 p-3 space-y-2.5">
+        <div className="font-semibold text-white flex items-center gap-1.5">
+          <Film size={14} />
+          <span>مكتبة فيديو B-Roll حية (HD/4K)</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            dir="auto"
+            value={stockVideoQuery}
+            onChange={(e) => setStockVideoQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleSearchStockVideos();
+              }
+            }}
+            placeholder="ابحث (city night, ocean, drone, coffee)..."
+            className="flex-1 px-2.5 py-1.5 rounded bg-black border border-white/10 text-white text-[11px] focus:outline-none focus:border-white/35"
+          />
+          <button
+            type="button"
+            disabled={stockVideoBusy}
+            onClick={() => void handleSearchStockVideos()}
+            className="px-2.5 py-1.5 rounded bg-white text-black font-semibold text-[11px] hover:bg-white/90 disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+          >
+            {stockVideoBusy ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+            <span>بحث</span>
+          </button>
+        </div>
+
+        {stockVideoEmptyNotice && (
+          <p className="text-[10px] text-white/55 leading-relaxed">{stockVideoEmptyNotice}</p>
+        )}
+
+        {stockVideos.length > 0 && (
+          <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+            {stockVideos.slice(0, 12).map((item) => {
+              const inserting = stockVideoInsertingId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={Boolean(stockVideoInsertingId)}
+                  onClick={() => void handleInsertStockVideo(item)}
+                  className="group relative rounded overflow-hidden border border-white/15 bg-black text-right cursor-pointer disabled:opacity-50"
+                >
+                  <div className="aspect-video bg-zinc-950 overflow-hidden">
+                    <video
+                      src={item.videoPreviewUrl || item.fullUrl}
+                      poster={item.thumbUrl}
+                      muted
+                      loop
+                      playsInline
+                      preload="none"
+                      onMouseEnter={(e) => {
+                        void e.currentTarget.play().catch(() => {});
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.pause();
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="px-1.5 py-1 flex items-center justify-between gap-1 bg-black/90 text-[10px]">
+                    <span className="truncate text-white/80">{item.provider.toUpperCase()}</span>
+                    <span className="font-semibold text-white shrink-0">
+                      {inserting ? '...' : '+ إدراج'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* B-Roll Image Generation */}
       <div className="rounded-lg bg-[#111113] border border-white/10 p-3 space-y-2.5">

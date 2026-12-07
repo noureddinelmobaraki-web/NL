@@ -27,7 +27,8 @@ export type ProfileDeepLinkCategory =
   | 'games'
   | 'tv'
   | 'noir'
-  | 'commercials';
+  | 'commercials'
+  | 'radio';
 
 export interface PendingDeepLinkTarget {
   category: ProfileDeepLinkCategory;
@@ -53,6 +54,7 @@ export interface ProfileAppNavActions {
   openTv: () => void;
   openNoir: () => void;
   openCommercials: () => void;
+  openRadio: () => void;
 }
 
 type DeepLinkListener = (target: PendingDeepLinkTarget) => void;
@@ -132,6 +134,8 @@ export function buildProfileItemRoute(
       return { page: 'noir', itemId: target.itemId };
     case 'commercials':
       return { page: 'commercials', itemId: target.itemId };
+    case 'radio':
+      return { page: 'radio', itemId: target.itemId };
     default:
       return { page: 'home' };
   }
@@ -217,6 +221,9 @@ export function openProfileItem(
         break;
       case 'commercials':
         actions.openCommercials();
+        break;
+      case 'radio':
+        actions.openRadio();
         break;
     }
   }

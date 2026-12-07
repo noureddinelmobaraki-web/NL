@@ -21,9 +21,17 @@ export interface PendingEditorialCoverHandoff {
   file: File;
 }
 
+export interface PendingDesignImageHandoff {
+  src: string;
+  name: string;
+  width?: number;
+  height?: number;
+}
+
 let pendingHandoff: PendingSubHandoff | null = null;
 let pendingBgReHandoff: PendingBgReHandoff | null = null;
 let pendingEditorialCoverHandoff: PendingEditorialCoverHandoff | null = null;
+let pendingDesignImageHandoff: PendingDesignImageHandoff | null = null;
 
 export function setPendingSubHandoff(payload: PendingSubHandoff): void {
   pendingHandoff = payload;
@@ -54,4 +62,15 @@ export function consumePendingEditorialCoverHandoff(): PendingEditorialCoverHand
   pendingEditorialCoverHandoff = null;
   return current;
 }
+
+export function setPendingDesignImageHandoff(payload: PendingDesignImageHandoff): void {
+  pendingDesignImageHandoff = payload;
+}
+
+export function consumePendingDesignImageHandoff(): PendingDesignImageHandoff | null {
+  const current = pendingDesignImageHandoff;
+  pendingDesignImageHandoff = null;
+  return current;
+}
+
 

@@ -18,6 +18,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
+  Clock,
   Compass,
   Globe,
   Mic,
@@ -77,6 +78,7 @@ export interface QuranTopControlBarProps {
   onDecreaseFont: () => void;
   completionPct: number;
   onOpenProgressDrawer: () => void;
+  onOpenPrayerDrawer: () => void;
 }
 
 const REPEAT_MODE_LABELS: Record<QuranRepeatMode, string> = {
@@ -126,6 +128,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   onDecreaseFont,
   completionPct,
   onOpenProgressDrawer,
+  onOpenPrayerDrawer,
 }) => {
   const [searchFocused, setSearchFocused] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'recitation' | 'reciter' | 'lang' | null>(null);
@@ -615,6 +618,17 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
           >
             <Compass className="h-3.5 w-3.5 text-amber-300" />
             <span>الختمة ({completionPct}%)</span>
+          </button>
+
+          {/* Prayer Times & Qibla Drawer Button */}
+          <button
+            type="button"
+            onClick={onOpenPrayerDrawer}
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm whitespace-nowrap text-xs"
+            title="مواقيت الصلاة واتجاه القبلة والتقويم الهجري"
+          >
+            <Clock className="h-3.5 w-3.5 text-amber-300" />
+            <span>مواقيت الصلاة والقبلة</span>
           </button>
         </div>
       </div>

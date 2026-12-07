@@ -13,6 +13,7 @@ import {
   Newspaper,
   Palette,
   Pin,
+  Radio,
   Sparkles,
   Star,
   Trash2,
@@ -66,6 +67,8 @@ function FallbackCover({ category, title }: { category: ProfileDeepLinkCategory;
       case 'tv':
       case 'commercials':
         return <Tv className="w-6 h-6" />;
+      case 'radio':
+        return <Radio className="w-6 h-6" />;
       default:
         return <Bookmark className="w-6 h-6" />;
     }

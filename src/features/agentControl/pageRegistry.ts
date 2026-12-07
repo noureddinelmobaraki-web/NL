@@ -106,6 +106,11 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['music', 'songs', 'audio', 'الموسيقى', 'الأغاني', 'أغاني'],
   },
   {
+    canonicalId: 'radio',
+    page: 'radio',
+    aliases: ['radio', 'live_radio', 'lofi_radio', 'راديو', 'إذاعة', 'اذاعة', 'الراديو', 'محطات'],
+  },
+  {
     canonicalId: 'liquid_glass',
     page: 'liquidGlass',
     liquidGlassMode: 'orbs',

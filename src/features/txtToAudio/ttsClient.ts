@@ -44,6 +44,7 @@ export interface FetchExtendedVoicesParams {
   gender?: string;
   pitch?: string;
   context?: string;
+  provider?: string;
   search?: string;
   pageSize?: number;
   pageToken?: string;
@@ -53,6 +54,7 @@ export interface FetchExtendedVoicesParams {
 export interface FetchExtendedVoicesResponse {
   ok: boolean;
   voices: ExtendedVoiceCatalogEntry[];
+  speechifyEnabled?: boolean;
   nextPageToken?: string;
 }
 
@@ -78,6 +80,9 @@ export async function fetchExtendedVoiceCatalog(
   if (params.context && params.context !== 'all') {
     url.searchParams.set('context', params.context);
   }
+  if (params.provider && params.provider !== 'all') {
+    url.searchParams.set('provider', params.provider);
+  }
   if (params.search && params.search.trim()) {
     url.searchParams.set('search', params.search.trim());
   }
@@ -98,6 +103,7 @@ export async function fetchExtendedVoiceCatalog(
   const data = (await res.json()) as {
     ok?: boolean;
     voices?: ExtendedVoiceCatalogEntry[];
+    speechifyEnabled?: boolean;
     nextPageToken?: string;
   };
 
@@ -108,6 +114,10 @@ export async function fetchExtendedVoiceCatalog(
   return {
     ok: true,
     voices,
+    speechifyEnabled: Boolean(
+      data?.speechifyEnabled ||
+        voices.some((v) => v.provider === 'speechify' || v.id.startsWith('speechify_')),
+    ),
     nextPageToken:
       typeof data?.nextPageToken === 'string' && data.nextPageToken.trim()
         ? data.nextPageToken.trim()

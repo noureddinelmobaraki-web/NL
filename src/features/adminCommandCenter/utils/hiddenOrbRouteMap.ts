@@ -7,6 +7,7 @@ export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   noir: 'noir',
   commercials: 'commercials',
   music: 'music',
+  radio: 'radio',
   'og-albums': 'liquidAlbums',
   audiobooks: 'liquidAudiobooks',
   books: 'liquidBooks',

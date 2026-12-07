@@ -491,3 +491,98 @@ export async function splitExistingClipTo25dParallax(
     ],
   };
 }
+
+async function probeVideoSourceDuration(url: string): Promise<number> {
+  if (typeof document === 'undefined') return 6;
+  return await new Promise<number>((resolve) => {
+    let settled = false;
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    const finish = (dur: number) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onerror = null;
+      video.removeAttribute('src');
+      resolve(dur);
+    };
+    const timer = window.setTimeout(() => finish(6), 3000);
+    video.onloadedmetadata = () =>
+      finish(Number.isFinite(video.duration) && video.duration > 0.4 ? Math.min(20, video.duration) : 6);
+    video.onerror = () => finish(6);
+    video.src = url;
+  });
+}
+
+export async function importStockBrollVideoClip(options: {
+  title: string;
+  videoUrl: string;
+  width: number;
+  height: number;
+  targetTrackId: string;
+  startSec: number;
+  signal?: AbortSignal;
+}): Promise<{ asset: MediaAssetItem; clip: MediaClip }> {
+  let sourceUrl = options.videoUrl;
+  let sizeBytes = 0;
+
+  // Prefer fetching as a local Blob ObjectURL so canvas export stays taint-free
+  try {
+    const res = await fetch(options.videoUrl, { signal: options.signal });
+    if (res.ok) {
+      const blob = await res.blob();
+      if (blob.size > 1000) {
+        sizeBytes = blob.size;
+        sourceUrl = URL.createObjectURL(blob);
+      }
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+    // Fallback cleanly to direct HTTPS media URL
+  }
+
+  const dur = Math.round((await probeVideoSourceDuration(sourceUrl)) * 1000) / 1000;
+  const clipDur = Math.max(1.5, Math.min(dur, 12));
+  const cleanName = `B-Roll: ${String(options.title || 'Stock Clip').slice(0, 32)}`;
+  const width = Math.max(320, options.width || 1920);
+  const height = Math.max(240, options.height || 1080);
+
+  const asset: MediaAssetItem = {
+    id: createVidId('asset'),
+    kind: 'video',
+    name: cleanName,
+    sourceUrl,
+    durationSec: dur,
+    sizeBytes,
+    width,
+    height,
+  };
+
+  const clip: MediaClip = {
+    id: createVidId('mclip'),
+    trackId: options.targetTrackId,
+    kind: 'video',
+    name: cleanName,
+    sourceUrl,
+    sourceDurationSec: dur,
+    startSec: Math.round(options.startSec * 1000) / 1000,
+    durationSec: clipDur,
+    inSec: 0,
+    outSec: clipDur,
+    speed: 1,
+    volume: 0,
+    muted: true,
+    intrinsicWidth: width,
+    intrinsicHeight: height,
+    transform: { ...DEFAULT_TRANSFORM },
+    filter: { ...DEFAULT_FILTER_RECIPE },
+    keyframes: [],
+    transitionIn: { type: 'fade', durationSec: 0.3 },
+    transitionOut: { ...DEFAULT_TRANSITION },
+  };
+
+  return { asset, clip };
+}
+

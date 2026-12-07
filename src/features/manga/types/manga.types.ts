@@ -13,6 +13,8 @@ export interface MangaAnimeAdaptation {
 export interface MangaWork {
   id: string;
   mangadexId: string;
+  source?: 'mangadex' | 'archive';
+  archiveIdentifier?: string | null;
   anilistId?: number;
   malId?: number;
   title: string;

@@ -61,6 +61,7 @@ import {
   ServerVoteButtons,
   ServerVoteGuestNotice,
 } from "../../../features/cinema/community/ServerVoteControls";
+import { useFanartClearLogo } from "../../../services/fanartClient";
 
 interface CinemaPlayerStageProps {
   hub?: "movies" | "anime" | "cartoon" | "noir" | "commercials";
@@ -248,10 +249,21 @@ export function CinemaPlayerStage({
   const [isServerPopoverOpen, setIsServerPopoverOpen] = useState(false);
   const [isEpisodesDrawerOpen, setIsEpisodesDrawerOpen] = useState(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<"-10s" | "+10s" | null>(null);
+  const [detailLogoFailed, setDetailLogoFailed] = useState(false);
   const lastTapLeftRef = useRef(0);
   const lastTapRightRef = useRef(0);
   const liveClockTime = useClockTime(250);
   const isMobileViewport = useMediaQuery("(max-width: 767px)");
+  const { clearLogoUrl: detailClearLogoUrl } = useFanartClearLogo({
+    type: detailedItem.mediaType === "tv" ? "tv" : "movie",
+    id: detailedItem.id,
+    enabled: detailedItem.id > 0 && (!detailedItem.hub || detailedItem.hub === "movies"),
+  });
+  useEffect(() => {
+    setDetailLogoFailed(false);
+  }, [detailedItem.id, detailClearLogoUrl]);
+  const activeDetailClearLogo =
+    detailClearLogoUrl && !detailLogoFailed ? detailClearLogoUrl : null;
   const {
     votesMap: serverVotesMap,
     topRecommendedServerId,
@@ -1524,9 +1536,20 @@ export function CinemaPlayerStage({
                         </span>
                       )}
                   </div>
-                  <h3 className="text-xl sm:text-3xl font-black text-white select-text truncate drop-shadow-md">
-                    {detailedItem.title}
-                  </h3>
+                  {activeDetailClearLogo ? (
+                    <img
+                      src={activeDetailClearLogo}
+                      alt={detailedItem.title}
+                      referrerPolicy="no-referrer"
+                      decoding="async"
+                      onError={() => setDetailLogoFailed(true)}
+                      className="max-h-20 sm:max-h-24 w-auto max-w-[320px] object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+                    />
+                  ) : (
+                    <h3 className="text-xl sm:text-3xl font-black text-white select-text truncate drop-shadow-md">
+                      {detailedItem.title}
+                    </h3>
+                  )}
                   {detailedItem.tagline && (
                     <p className="text-[11px] sm:text-xs italic text-rose-200/90 truncate">
                       “{detailedItem.tagline}”

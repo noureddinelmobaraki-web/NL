@@ -2,12 +2,18 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Photography & High-Resolution Wallpaper Client:
+ * Photography & High-Resolution Stock Client:
  * - NL Lens Original Photography Archive
- * - Lorem Picsum Curated Photography API with interactive Blur & Grayscale filters
+ * - Unified Worker Stock Photo Proxy (Unsplash + Pexels + Pixabay via `/api/stock/search`)
+ * - Lorem Picsum Curated Photography automatic fallback when stock keys are not configured
  */
 
 import { ASSETS } from '../../../constants/assets';
+import {
+  searchStockMedia,
+  type StockMediaItem,
+  type StockOrientation,
+} from '../../../services/stockMediaClient';
 import type { ArtMuseumPiece } from '../types/art.types';
 
 export function getNlLensPhotography(): ArtMuseumPiece[] {
@@ -25,7 +31,77 @@ export function getNlLensPhotography(): ArtMuseumPiece[] {
   }));
 }
 
-export async function fetchPicsumPhotography(
+export function stockItemToArtPiece(item: StockMediaItem): ArtMuseumPiece {
+  const providerLabel =
+    item.provider === 'unsplash'
+      ? 'Unsplash HD Stock'
+      : item.provider === 'pexels'
+        ? 'Pexels HD Stock'
+        : 'Pixabay HD Stock';
+
+  return {
+    id: item.id,
+    source: 'picsum',
+    sourceLabel: providerLabel,
+    title: item.title || `Photo by ${item.authorName}`,
+    artist: item.authorName,
+    dateDisplay: `${item.width} × ${item.height} px`,
+    mediumDisplay: item.attributionText || providerLabel,
+    thumbnailUrl: item.thumbUrl,
+    imageUrl: item.thumbUrl,
+    highResUrl: item.fullUrl,
+    dominantHex: '#0ea5e9',
+    dimensions: `${item.width} × ${item.height}`,
+    externalUrl: item.authorUrl || undefined,
+  };
+}
+
+export async function fetchStockPhotography(params: {
+  query?: string;
+  color?: string;
+  orientation?: StockOrientation;
+  page?: number;
+  signal?: AbortSignal;
+}): Promise<{ items: StockMediaItem[]; usedFallback: boolean; configuredProviders: string[] }> {
+  const res = await searchStockMedia({
+    type: 'photo',
+    q: params.query?.trim() || 'cinematic architecture nature',
+    color: params.color,
+    orientation: params.orientation,
+    page: params.page ?? 1,
+    signal: params.signal,
+  });
+
+  if (res.items.length > 0) {
+    return {
+      items: res.items,
+      usedFallback: false,
+      configuredProviders: res.configuredProviders,
+    };
+  }
+
+  // Graceful zero-key fallback to Lorem Picsum photography
+  const picsumPieces = await fetchPicsumPhotographyRaw(params.page ?? 1, params.signal);
+  return {
+    items: picsumPieces.map((p) => ({
+      id: p.id,
+      provider: 'unsplash' as const,
+      type: 'photo' as const,
+      title: p.title,
+      thumbUrl: p.imageUrl,
+      fullUrl: p.highResUrl,
+      width: 1600,
+      height: 1200,
+      authorName: p.artist,
+      authorUrl: p.externalUrl || 'https://picsum.photos',
+      attributionText: `Curated Photography · ${p.artist}`,
+    })),
+    usedFallback: true,
+    configuredProviders: res.configuredProviders,
+  };
+}
+
+async function fetchPicsumPhotographyRaw(
   page = 1,
   signal?: AbortSignal,
 ): Promise<ArtMuseumPiece[]> {
@@ -63,6 +139,23 @@ export async function fetchPicsumPhotography(
   } catch {
     return [];
   }
+}
+
+export async function fetchPicsumPhotography(
+  page = 1,
+  signal?: AbortSignal,
+  query?: string,
+): Promise<ArtMuseumPiece[]> {
+  const stockRes = await searchStockMedia({
+    type: 'photo',
+    q: query?.trim() || 'fine art photography',
+    page,
+    signal,
+  });
+  if (stockRes.items.length > 0) {
+    return stockRes.items.map(stockItemToArtPiece);
+  }
+  return fetchPicsumPhotographyRaw(page, signal);
 }
 
 export function buildCustomPicsumUrl(params: {

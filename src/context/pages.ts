@@ -44,6 +44,10 @@ export const MusicPage = lazyWithRetry(
   () => import('../features/music/MusicPage').then((m) => ({ default: m.default })),
   'MusicPage',
 );
+export const RadioPage = lazyWithRetry(
+  () => import('../features/radio/RadioPage').then((m) => ({ default: m.RadioPage || m.default })),
+  'RadioPage',
+);
 export const AccountsPage = lazyWithRetry(
   () => import('../features/accounts/AccountsPage').then((m) => ({ default: m.default })),
   'AccountsPage',
@@ -330,6 +334,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'retro',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: MusicPage,
+  },
+  radio: {
+    id: 'radio',
+    key: 'radio-screen',
+    sectionName: 'radio',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: RadioPage,
   },
   accounts: {
     id: 'accounts',

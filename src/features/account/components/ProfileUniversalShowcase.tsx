@@ -110,6 +110,7 @@ function categoryBadgeText(category: ProfileDeepLinkCategory): string {
     case 'games': return 'Game';
     case 'tv': return 'Live TV';
     case 'commercials': return 'Retro Ad';
+    case 'radio': return 'Radio';
     default: return 'Saved';
   }
 }
@@ -262,7 +263,11 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
         item.category === 'magazines'
       ) {
         tabGroup = 'reading';
-      } else if (item.category === 'albums' || item.category === 'sharat') {
+      } else if (
+        item.category === 'albums' ||
+        item.category === 'sharat' ||
+        item.category === 'radio'
+      ) {
         tabGroup = 'audio';
       } else if (item.category === 'noir') {
         tabGroup = 'cinema';

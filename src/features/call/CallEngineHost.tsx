@@ -177,12 +177,14 @@ export function CallEngineHost() {
       if (cur.isRetroOpen) return 'retro';
       if (cur.isXpOpen) return 'xp';
       if (cur.isMusicOpen) return 'music';
+      if (cur.isRadioOpen) return 'radio';
       if (cur.isAccountsOpen) return 'accounts';
       if (cur.isPortraitOpen) return 'portrait';
       if (cur.isLiquidGlassOpen) return 'liquidGlass';
       if (cur.isArtOpen) return 'art';
       if (cur.isMagazinesOpen) return 'magazines';
       if (cur.isPoetryOpen) return 'poetry';
+      if (cur.isQuranOpen) return 'quran';
       if (cur.isSubOpen) return 'sub';
       if (cur.isTxtToAudioOpen) return 'txtToAudio';
       if (cur.isBgReOpen) return 'bgRe';
@@ -192,6 +194,10 @@ export function CallEngineHost() {
       if (cur.isAudioEditOpen) return 'audioEdit';
       if (cur.isDesignOpen) return 'design';
       if (cur.isConverterOpen) return 'converter';
+      if (cur.isAiVideoOpen) return 'aiVideo';
+      if (cur.isVoiceCloningOpen) return 'voiceCloning';
+      if (cur.isAiMusicOpen) return 'aiMusic';
+      if (cur.isAiStyleLabOpen) return 'aiStyleLab';
       if (cur.isCallOpen) return 'call';
       return 'home';
     };
@@ -330,7 +336,9 @@ export function CallEngineHost() {
     else if (app.isTvOpen) appendCallArchivePageVisit('tv');
     else if (app.isGamesOpen) appendCallArchivePageVisit('games');
     else if (app.isMusicOpen) appendCallArchivePageVisit('music');
+    else if (app.isRadioOpen) appendCallArchivePageVisit('radio');
     else if (app.isPoetryOpen) appendCallArchivePageVisit('poetry');
+    else if (app.isQuranOpen) appendCallArchivePageVisit('quran');
     else if (app.isArtOpen) appendCallArchivePageVisit('art');
     else if (app.isMagazinesOpen) appendCallArchivePageVisit('magazines');
     else if (app.isLiquidGlassOpen) appendCallArchivePageVisit('liquidGlass');
@@ -352,7 +360,9 @@ export function CallEngineHost() {
     app.isTvOpen,
     app.isGamesOpen,
     app.isMusicOpen,
+    app.isRadioOpen,
     app.isPoetryOpen,
+    app.isQuranOpen,
     app.isArtOpen,
     app.isMagazinesOpen,
     app.isLiquidGlassOpen,

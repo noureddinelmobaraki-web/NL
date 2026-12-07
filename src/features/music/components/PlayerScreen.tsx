@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { m, AnimatePresence } from 'framer-motion';
 import { useMusicStore } from '../store/musicStore';
 import { useNowPlaying } from '../hooks/useNowPlaying';
 import { LyricsPanel } from './LyricsPanel';
 import { NowPlayingMenu } from './NowPlayingMenu';
+import { useFanartClearLogo } from '../../../services/fanartClient';
 import {
   Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1,
   Heart, Download, Mic2, Volume2, VolumeX, ChevronDown, Loader2, CheckCircle2,
@@ -42,8 +43,23 @@ export function PlayerScreen({ onClose }: { onClose?: () => void }) {
   const [showLyrics, setShowLyrics] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dl, setDl] = useState<'idle' | 'start' | 'done' | 'error'>('idle');
+  const [artistLogoFailed, setArtistLogoFailed] = useState(false);
   const downloaded = useMusicStore((s) => s.downloaded);
   const isSaved = !!currentTrack && downloaded.includes(currentTrack.id);
+
+  const artistMbid = (currentTrack as { mbid?: string } | null)?.mbid;
+  const { clearLogoUrl: artistClearLogoUrl } = useFanartClearLogo({
+    type: 'music',
+    id: artistMbid || undefined,
+    artist: currentTrack?.artist || undefined,
+    enabled: Boolean(currentTrack?.artist),
+  });
+
+  useEffect(() => {
+    setArtistLogoFailed(false);
+  }, [currentTrack?.id, artistClearLogoUrl]);
+
+  const activeArtistLogo = artistClearLogoUrl && !artistLogoFailed ? artistClearLogoUrl : null;
 
   if (!currentTrack) {
     return (
@@ -109,7 +125,20 @@ export function PlayerScreen({ onClose }: { onClose?: () => void }) {
       {/* العنوان ثم الفنان */}
       <div className="px-6 text-center shrink-0 mt-5">
         <h2 className="text-xl font-extrabold truncate text-slate-900 drop-shadow-sm">{currentTrack.title}</h2>
-        <p className="text-sm font-medium text-slate-600 truncate mt-1 drop-shadow-sm">{currentTrack.artist}</p>
+        {activeArtistLogo ? (
+          <div className="mt-1 h-7 flex items-center justify-center">
+            <img
+              src={activeArtistLogo}
+              alt={currentTrack.artist}
+              referrerPolicy="no-referrer"
+              decoding="async"
+              onError={() => setArtistLogoFailed(true)}
+              className="max-h-7 w-auto max-w-[180px] object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.28)]"
+            />
+          </div>
+        ) : (
+          <p className="text-sm font-medium text-slate-600 truncate mt-1 drop-shadow-sm">{currentTrack.artist}</p>
+        )}
       </div>
 
       {/* صف الإجراءات الثانوية: قلب / كلمات / تحميل / المزيد (تحت العنوان) */}

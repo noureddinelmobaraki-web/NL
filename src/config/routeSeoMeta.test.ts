@@ -10,9 +10,10 @@ import { parseNlLocation, buildNlUrl, VALID_ROUTE_ROOTS } from '../utils/nlRoute
 describe('routeSeoMeta', () => {
   it('defines complete SEO metadata for home and all 36 public routes', () => {
     expect(SITE_DOMAIN).toBe('https://noureddinelmobaraki.pages.dev');
-    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(36);
+    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(37);
     expect(PUBLIC_ROUTE_SLUGS).toContain('quran');
     expect(PUBLIC_ROUTE_SLUGS).toContain('manga');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('radio');
     expect(ROUTE_SEO_META.home.canonical).toBe(`${SITE_DOMAIN}/`);
     expect(ROUTE_SEO_META.home.title.length).toBeGreaterThan(20);
     expect(ROUTE_SEO_META.home.description.length).toBeGreaterThan(80);

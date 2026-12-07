@@ -15,6 +15,7 @@ export interface NowPlayingControls {
 export const SOURCE_ACCENTS: Record<string, string> = {
   song: '#FF375F',
   album: '#FF9F0A',
+  radio: '#38BDF8',
   audiobook: '#BF5AF2',
   profile: '#64D2FF',
   lens: '#30D158',

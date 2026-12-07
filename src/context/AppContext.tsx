@@ -102,6 +102,10 @@ interface AppContextType {
   isMusicOpen: boolean;
   openMusic: () => void;
   closeMusic: () => void;
+  // ── راديو العالم الحي Radio ─────────────────────────────
+  isRadioOpen: boolean;
+  openRadio: () => void;
+  closeRadio: () => void;
   // ── الحسابات Accounts ──────────────────────────────────
   isAccountsOpen: boolean;
   openAccounts: () => void;
@@ -313,6 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isRetroOpen = nav.activePage === 'retro';
   const isXpOpen = nav.activePage === 'xp';
   const isMusicOpen = nav.activePage === 'music';
+  const isRadioOpen = nav.activePage === 'radio';
   const isAccountsOpen = nav.activePage === 'accounts';
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
@@ -533,6 +538,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'retro') { try { audioManager.releaseBg('retro_mode'); audioManager.stop('retro'); } catch {} }
     if (prev === 'xp') { try { audioManager.releaseBg('xp_mode'); audioManager.stop('xp'); } catch {} }
     if (prev === 'music') { try { audioManager.releaseBg('music_mode'); } catch {} }
+    if (prev === 'radio') { try { audioManager.releaseBg('radio_mode'); } catch {} }
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
@@ -764,6 +770,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openManga = useCallback(() => navigateWithRoute('manga'), [navigateWithRoute]);
   const closeManga = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openRadio = useCallback(() => navigateWithRoute('radio'), [navigateWithRoute]);
+  const closeRadio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -843,6 +852,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openTv,
       openNoir,
       openCommercials,
+      openRadio,
     });
     return () => registerAppNavActions(null);
   }, [
@@ -861,6 +871,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openTv,
     openNoir,
     openCommercials,
+    openRadio,
   ]);
 
   const returnToWelcome = useCallback(() => {
@@ -950,6 +961,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isRetroOpen, openRetro, closeRetro,
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
+      isRadioOpen, openRadio, closeRadio,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
@@ -989,6 +1001,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isRetroOpen, openRetro, closeRetro,
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
+      isRadioOpen, openRadio, closeRadio,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,

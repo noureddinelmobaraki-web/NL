@@ -95,6 +95,7 @@ function formatCategoryLabel(cat: ProfileDeepLinkCategory): string {
     case 'games': return 'Game';
     case 'tv': return 'Live TV';
     case 'commercials': return 'Retro Ad';
+    case 'radio': return 'Radio';
     default: return 'Media';
   }
 }

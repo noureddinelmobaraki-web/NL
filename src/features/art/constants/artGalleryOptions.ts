@@ -6,6 +6,7 @@ import {
   Compass,
   BookOpen,
   Feather,
+  Film,
 } from 'lucide-react';
 import type {
   GenreChipItem,
@@ -14,6 +15,7 @@ import type {
 
 export const ART_GENRES: GenreChipItem[] = [
   { id: 'all', label: 'Featured Exhibition', icon: Sparkles },
+  { id: 'stock', label: 'Stock & B-Roll', icon: Film },
   { id: 'paintings', label: 'Masterpiece Paintings', icon: Palette },
   { id: 'photography', label: 'World Photography', icon: Camera },
   { id: 'japanese', label: 'Japanese Ukiyo-e', icon: Feather },

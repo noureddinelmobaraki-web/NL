@@ -109,7 +109,8 @@ class AudioManager {
     const cur = nowPlayingBus.get();
     if (!cur) return;
 
-    const isAllowedMusicSource = cur.source === 'song' || cur.source === 'album';
+    const isAllowedMusicSource =
+      cur.source === 'song' || cur.source === 'album' || cur.source === 'radio';
     if (!isAllowedMusicSource && !RICH_NP.has(cur.source)) {
       if (!source || !RICH_NP.has(source)) {
         nowPlayingBus.clear(cur.source);
