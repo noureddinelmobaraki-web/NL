@@ -118,9 +118,7 @@
 }
 
 /* ---- 4. Tier: LIQUID (Desktop fine pointer + full motion) ---- */
-.nl-launcher-container[data-glass="liquid"] .nl-node,
-.nl-launcher-container[data-glass="liquid"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="liquid"] .nl-sound-btn {
+.nl-launcher-container[data-glass="liquid"] .nl-node {
   background:
     linear-gradient(
       180deg,
@@ -144,6 +142,26 @@
     background-color 0.2s ease;
 }
 
+.nl-launcher-container[data-glass="liquid"] .nl-topbar-btn,
+.nl-launcher-container[data-glass="liquid"] .nl-sound-btn {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(10px) saturate(1.5);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  translate: var(--mx, 0px) var(--my, 0px);
+  transition:
+    translate 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.nl-launcher-container[data-glass="liquid"] .nl-sound-btn {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
 .nl-launcher-container[data-glass="liquid"] .nl-node::after,
 .nl-launcher-container[data-glass="liquid"] .nl-topbar-btn::after,
 .nl-launcher-container[data-glass="liquid"] .nl-sound-btn::after,
@@ -152,11 +170,15 @@
 }
 
 /* Real SVG displacement refraction on Chromium desktop */
-.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-node,
-.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-sound-btn {
+.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-node {
   backdrop-filter: url(#nl-liquid-refract) blur(4px) saturate(1.7) brightness(1.06);
   -webkit-backdrop-filter: url(#nl-liquid-refract) blur(4px) saturate(1.7) brightness(1.06);
+}
+
+.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-topbar-btn,
+.nl-launcher-container[data-glass="liquid"][data-refract="1"] .nl-sound-btn {
+  backdrop-filter: blur(10px) saturate(1.5);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
 }
 
 /* Cap refraction: when > 10 nodes are visible, drop SVG refraction on level-2 nodes */
@@ -165,15 +187,22 @@
   -webkit-backdrop-filter: blur(8px) saturate(1.7) brightness(1.06);
 }
 
-.nl-launcher-container[data-glass="liquid"] .nl-node:hover,
-.nl-launcher-container[data-glass="liquid"] .nl-topbar-btn:hover,
-.nl-launcher-container[data-glass="liquid"] .nl-sound-btn:hover {
+.nl-launcher-container[data-glass="liquid"] .nl-node:hover {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.58),
     inset 0 -10px 18px rgba(0, 0, 0, 0.18),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.20),
     0 14px 34px rgba(0, 0, 0, 0.34),
     0 3px 8px rgba(0, 0, 0, 0.22);
+}
+
+.nl-launcher-container[data-glass="liquid"] .nl-topbar-btn:hover,
+.nl-launcher-container[data-glass="liquid"] .nl-sound-btn:hover {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 6px 20px rgba(0, 0, 0, 0.22);
 }
 
 /* ---- 5. Tier: FROST (Mobile / Tablet / Touch — ZERO backdrop-filter & ZERO mask-composite) ---- */
@@ -231,25 +260,41 @@
   transition: opacity 0.15s ease;
 }
 
-/* Sleek compact Desktop-matching translucent HUD pills on Mobile (frost & lite) */
+/* Transparent Crystal Glass HUD pills on Mobile (frost & lite) */
 .nl-launcher-container[data-glass="frost"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="frost"] .nl-sound-btn,
-.nl-launcher-container[data-glass="lite"] .nl-topbar-btn,
-.nl-launcher-container[data-glass="lite"] .nl-sound-btn {
-  height: 34px;
-  min-height: 34px;
-  padding-inline: 12px;
+.nl-launcher-container[data-glass="lite"] .nl-topbar-btn {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
   font-size: 11.5px;
   font-weight: 600;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(12, 16, 28, 0.72);
+  background: rgba(255, 255, 255, 0.05) !important;
   color: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nl-launcher-container[data-glass="frost"] .nl-sound-btn,
+.nl-launcher-container[data-glass="lite"] .nl-sound-btn {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

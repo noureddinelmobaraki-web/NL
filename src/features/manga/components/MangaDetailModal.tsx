@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 import {
   fetchMangaChapters,
+  isMangaDexUuid,
   resolveAnimeAdaptationForManga,
+  resolveMangaDexIdForWork,
 } from '../services/mangaCatalogService';
 import type {
   MangaAnimeAdaptation,
@@ -78,6 +80,7 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
   onStartReading,
   onOpenAnimeAdaptation,
 }) => {
+  const [resolvedWork, setResolvedWork] = useState<MangaWork | null>(work);
   const [chapters, setChapters] = useState<MangaChapter[]>([]);
   const [loadingChapters, setLoadingChapters] = useState(false);
   const [langFilter, setLangFilter] = useState<'all' | 'ar' | 'en' | 'fr' | 'ja'>('all');
@@ -87,24 +90,44 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
   );
 
   useEffect(() => {
+    setResolvedWork(work);
     if (!work) return;
     setChapterQuery('');
     setLangFilter('all');
+    setChapters([]);
     setAnimeAdaptation(work.animeAdaptation ?? null);
 
     const ctrl = new AbortController();
     setLoadingChapters(true);
-    fetchMangaChapters(work.mangadexId, 'all', ctrl.signal)
-      .then((list) => {
+
+    (async () => {
+      try {
+        let targetMangaDexId = work.mangadexId;
+        let effectiveWork = work;
+
+        if (!isMangaDexUuid(targetMangaDexId)) {
+          const matchedId = await resolveMangaDexIdForWork(work, ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          if (matchedId) {
+            targetMangaDexId = matchedId;
+            effectiveWork = { ...work, mangadexId: matchedId };
+            setResolvedWork(effectiveWork);
+          } else {
+            setChapters([]);
+            return;
+          }
+        }
+
+        const list = await fetchMangaChapters(targetMangaDexId, 'all', ctrl.signal);
         if (!ctrl.signal.aborted) {
           setChapters(list);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!ctrl.signal.aborted) {
           setLoadingChapters(false);
         }
-      });
+      }
+    })();
 
     if (work.animeAdaptation === undefined) {
       resolveAnimeAdaptationForManga(work, ctrl.signal).then((found) => {
@@ -227,7 +250,7 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
                   onClick={() => {
                     if (!primaryActionTarget) return;
                     onStartReading(
-                      work,
+                      resolvedWork || work,
                       primaryActionTarget.chapter,
                       chapters,
                       primaryActionTarget.pageIndex,
@@ -353,7 +376,14 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
                     <button
                       key={ch.id}
                       type="button"
-                      onClick={() => onStartReading(work, ch, chapters, isCurrent ? progress?.pageIndex : 0)}
+                      onClick={() =>
+                        onStartReading(
+                          resolvedWork || work,
+                          ch,
+                          chapters,
+                          isCurrent ? progress?.pageIndex : 0,
+                        )
+                      }
                       className={`w-full text-right px-4 py-3 rounded-2xl border transition flex items-center justify-between gap-3 cursor-pointer ${
                         isCurrent
                           ? 'bg-sky-500/20 border-sky-400/55 text-white'

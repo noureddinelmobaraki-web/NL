@@ -242,5 +242,92 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract (Part 1 + Stag
       localStorage.removeItem('nl_admin_token');
     }
   });
+
+  it('sends forceRouteKey and X-NL-Admin-Temp-Key for Admin, parses routeKey/routeLabel/spaceId, and falls back gracefully in WAV normalizer', async () => {
+    const { normalizeReferenceAudioToWav } = await import(
+      '../utils/referenceAudioWavNormalizer'
+    );
+    const { startVoiceCloneJob, pollVoiceCloneJob } = await import(
+      '../services/voiceCloningClient'
+    );
+
+    const smallBlob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' });
+    const normalizedFallback = await normalizeReferenceAudioToWav(smallBlob);
+    expect(normalizedFallback).toBeInstanceOf(File);
+
+    const captured: Array<{ url: string; headers: Record<string, string>; forceRouteKey?: string | null }> = [];
+    const originalFetch = globalThis.fetch;
+    localStorage.setItem('nl_admin_token', 'voice-admin-tok');
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const rawHeaders = (init?.headers || {}) as Record<string, string>;
+      let forceRouteKey: string | null = null;
+      if (init?.body instanceof FormData) {
+        const val = init.body.get('forceRouteKey');
+        forceRouteKey = typeof val === 'string' ? val : null;
+      }
+      captured.push({ url, headers: { ...rawHeaders }, forceRouteKey });
+
+      if (url.includes('/studio/voice-clone/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            jobToken: 'tok_route_2',
+            status: 'pending',
+            routeKey: 'r2',
+            routeLabel: 'المسار 2 · ResembleAI/chatterbox-turbo-demo',
+            spaceId: 'ResembleAI/chatterbox-turbo-demo',
+          }),
+          { status: 202, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          status: 'completed',
+          audioUrl: 'https://worker.test/studio/zerogpu/proxy-media?url=test.wav',
+          routeKey: 'r2',
+          routeLabel: 'المسار 2 · ResembleAI/chatterbox-turbo-demo',
+          spaceId: 'ResembleAI/chatterbox-turbo-demo',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const startRes = await startVoiceCloneJob({
+        modelId: 'chatterbox_multilingual',
+        text: 'اختبار التوجيه المتعدد',
+        referenceAudioBlob: smallBlob,
+        forceRouteKey: 'r2',
+        adminEmail: 'noureddinelmobaraki@gmail.com',
+        adminTempHfKey: 'hf_temp_admin_key_123',
+      });
+      expect(startRes.routeKey).toBe('r2');
+      expect(startRes.routeLabel).toBe('المسار 2 · ResembleAI/chatterbox-turbo-demo');
+      expect(startRes.spaceId).toBe('ResembleAI/chatterbox-turbo-demo');
+
+      const pollRes = await pollVoiceCloneJob(
+        'tok_route_2',
+        undefined,
+        'noureddinelmobaraki@gmail.com',
+        undefined,
+        'hf_temp_admin_key_123',
+      );
+      expect(pollRes.status).toBe('completed');
+      expect(pollRes.routeKey).toBe('r2');
+      expect(pollRes.routeLabel).toBe('المسار 2 · ResembleAI/chatterbox-turbo-demo');
+
+      expect(captured).toHaveLength(2);
+      expect(captured[0].forceRouteKey).toBe('r2');
+      expect(captured[0].headers['X-NL-Admin-Temp-Key']).toBe('hf_temp_admin_key_123');
+      expect(captured[1].headers['X-NL-Admin-Temp-Key']).toBe('hf_temp_admin_key_123');
+    } finally {
+      globalThis.fetch = originalFetch;
+      localStorage.removeItem('nl_admin_token');
+    }
+  });
 });
 

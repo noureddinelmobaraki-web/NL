@@ -139,5 +139,9 @@ export interface VoiceCloneJobItem {
   audioUrl: string | null;
   createdAt: number;
   finishedAt: number | null;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
+  audioDurationSec?: number | null;
   diagnostics?: VoiceCloneJobDiagnostic;
 }

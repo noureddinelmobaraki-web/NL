@@ -7,7 +7,13 @@
 
 import { getHlsClass } from '../../audio/hlsPool';
 
-export type ThemeSongSource = 'nl-music' | 'my-songs' | 'og-albums' | 'sharat';
+export type ThemeSongSource =
+  | 'nl-music'
+  | 'my-songs'
+  | 'og-albums'
+  | 'sharat'
+  | 'itunes'
+  | 'open-music';
 
 export interface ThemeSongMeta {
   source: ThemeSongSource;
@@ -18,7 +24,14 @@ export interface ThemeSongMeta {
   coverUrl?: string;
 }
 
-const VALID_SOURCES = new Set<ThemeSongSource>(['nl-music', 'my-songs', 'og-albums', 'sharat']);
+const VALID_SOURCES = new Set<ThemeSongSource>([
+  'nl-music',
+  'my-songs',
+  'og-albums',
+  'sharat',
+  'itunes',
+  'open-music',
+]);
 
 export function normalizeThemeSongAssetUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;

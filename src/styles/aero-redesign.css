@@ -2752,16 +2752,26 @@ button.di-foot-btn {
   border-radius: 28px;
 }
 
-/* Guaranteed pill geometry & horizontal breathing room across all site buttons */
+/* Guaranteed pill geometry & transparent crystal glass across launcher top bar buttons */
 .nl-topbar-btn {
-  padding-inline: 14px !important;
   border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
   overflow: hidden;
 }
 
 .nl-sound-btn {
-  padding-inline: 14px !important;
-  border-radius: 999px !important;
+  width: 38px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   overflow: hidden;
 }
 

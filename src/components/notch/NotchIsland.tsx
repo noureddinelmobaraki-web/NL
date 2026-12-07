@@ -31,6 +31,7 @@ import {
   Phone,
   PhoneOff,
   Play,
+  RotateCcw,
   SkipBack,
   SkipForward,
   Square,
@@ -59,7 +60,6 @@ import {
 import { useNowPlayingNotch } from './hooks/useNowPlayingNotch';
 import { useNotchMode } from './hooks/useNotchVisibility';
 import { useSwitcherState } from './hooks/useSwitcherState';
-import { useSwitcherDrag } from './hooks/useSwitcherDrag';
 import { useDeviceLayout } from './hooks/useDeviceLayout';
 import { useOutsideClose } from './hooks/useOutsideClose';
 import { useIdleCollapse } from './hooks/useIdleCollapse';
@@ -69,14 +69,86 @@ import { useNotchNavigationActions } from './hooks/useNotchNavigationActions';
 import { useIslandSpring } from './hooks/useIslandSpring';
 import { useNotchCollisionAvoidance } from './hooks/useNotchCollisionAvoidance';
 
-class Boundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  state = { hasError: false };
-  static getDerivedStateFromError() {
+const MANUAL_OFFSET_STORAGE_KEY = 'nl_notch_manual_x';
+
+function readSavedManualOffsetX(): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(MANUAL_OFFSET_STORAGE_KEY);
+    if (raw === null || raw.trim() === '') return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? Math.round(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveManualOffsetX(val: number | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (val === null) {
+      window.sessionStorage.removeItem(MANUAL_OFFSET_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(MANUAL_OFFSET_STORAGE_KEY, String(Math.round(val)));
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+interface BoundaryProps {
+  children: ReactNode;
+  resetKey?: string;
+}
+
+interface BoundaryState {
+  hasError: boolean;
+  recoveryCount: number;
+}
+
+class Boundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { hasError: false, recoveryCount: 0 };
+  private recoverTimer: number | null = null;
+
+  static getDerivedStateFromError(): Partial<BoundaryState> {
     return { hasError: true };
   }
+
   componentDidCatch(err: unknown) {
-    console.warn('[NotchIsland] hidden:', err);
+    console.warn('[NotchIsland] transient render error, scheduling recovery:', err);
+    this.scheduleRecovery();
   }
+
+  componentDidUpdate(prevProps: BoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      if (this.recoverTimer !== null) {
+        window.clearTimeout(this.recoverTimer);
+        this.recoverTimer = null;
+      }
+      this.setState({ hasError: false });
+    }
+  }
+
+  componentWillUnmount() {
+    if (this.recoverTimer !== null) {
+      window.clearTimeout(this.recoverTimer);
+      this.recoverTimer = null;
+    }
+  }
+
+  private scheduleRecovery() {
+    if (typeof window === 'undefined') return;
+    if (this.state.recoveryCount >= 5) return;
+    if (this.recoverTimer !== null) window.clearTimeout(this.recoverTimer);
+    this.recoverTimer = window.setTimeout(() => {
+      this.recoverTimer = null;
+      this.setState((prev) => ({
+        hasError: false,
+        recoveryCount: prev.recoveryCount + 1,
+      }));
+    }, 1200);
+  }
+
   render() {
     return this.state.hasError ? null : this.props.children;
   }
@@ -174,14 +246,13 @@ function NotchIslandInner() {
   const callBarsCompactRef = useRef<HTMLSpanElement | null>(null);
   const callBarsExpandedRef = useRef<HTMLSpanElement | null>(null);
 
-  const {
-    offset,
-    dragging,
-    movedRef,
-    onPointerDown: onDragPointerDown,
-    onPointerMove: onDragPointerMove,
-    onPointerUp: onDragPointerUp,
-  } = useSwitcherDrag({ disabled: open, isMobile, surfaceRef });
+  const [manualOffsetX, setManualOffsetX] = useState<number | null>(() => readSavedManualOffsetX());
+  const [dragging, setDragging] = useState(false);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const dragStartXRef = useRef(0);
+  const dragBaseOffsetXRef = useRef(0);
+  const dragMovedPxRef = useRef(0);
+  const suppressNextClickRef = useRef(false);
 
   const conflict = useAudioConflict();
 
@@ -212,20 +283,26 @@ function NotchIslandInner() {
     };
   }, []);
 
-  // Track true browser OS fullscreen changes reactively (never hide on arbitrary drawers/dialogs)
+  // Track true browser OS fullscreen & tab visibility changes reactively so hiddenByOverlay never stays stuck true
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const onFullscreenChange = () => {
-      setIsTrueOsFullscreen(checkTrueOsFullscreen());
+    const syncFullscreen = () => {
+      try {
+        setIsTrueOsFullscreen(checkTrueOsFullscreen());
+      } catch {
+        setIsTrueOsFullscreen(false);
+      }
     };
-    onFullscreenChange();
-    document.addEventListener('fullscreenchange', onFullscreenChange);
-    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+    syncFullscreen();
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    document.addEventListener('visibilitychange', syncFullscreen);
     return () => {
-      document.removeEventListener('fullscreenchange', onFullscreenChange);
-      document.removeEventListener('webkitfullscreenchange', onFullscreenChange);
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      document.removeEventListener('visibilitychange', syncFullscreen);
     };
-  }, []);
+  }, [pageKey]);
 
   // Only hide Dynamic Island during TRUE browser OS fullscreen video or when the user's Profile modal is open.
   // NEVER hide on arbitrary dialogs/drawers/classes so the Island NEVER vanishes unexpectedly!
@@ -390,7 +467,121 @@ function NotchIslandInner() {
   }, [shellState, viewport.w, viewport.h, isMobile, showLiveCallInIsland, hasSong, showSplit, hovered, pressed, dragging, stateChanged, collapsing]);
 
   useIslandSpring(shellRef, springTarget, reduceMotion);
-  const avoidOffsetX = useNotchCollisionAvoidance(shellState === 'idle', pageKey);
+  const avoidOffsetX = useNotchCollisionAvoidance(
+    shellState === 'idle' && manualOffsetX === null,
+    pageKey,
+  );
+
+  // Clamp manual horizontal offset along the top rail whenever viewport or pill width changes
+  const collapsedPillWidth = shellState === 'expanded' ? 48 : springTarget.w;
+  const maxCollapsedRailOffset = Math.max(0, Math.floor(viewport.w / 2 - collapsedPillWidth / 2 - 12));
+
+  useEffect(() => {
+    if (manualOffsetX === null) return;
+    const clamped = Math.max(-maxCollapsedRailOffset, Math.min(maxCollapsedRailOffset, manualOffsetX));
+    if (clamped !== manualOffsetX) {
+      setManualOffsetX(clamped);
+      saveManualOffsetX(clamped);
+    }
+  }, [manualOffsetX, maxCollapsedRailOffset]);
+
+  const currentOffsetX =
+    manualOffsetX !== null
+      ? Math.max(-maxCollapsedRailOffset, Math.min(maxCollapsedRailOffset, manualOffsetX))
+      : Math.max(-maxCollapsedRailOffset, Math.min(maxCollapsedRailOffset, avoidOffsetX));
+
+  const expandedWidth = isMobile
+    ? Math.min(368, Math.max(300, viewport.w) - 20)
+    : Math.min(492, Math.max(300, viewport.w) - 28);
+  const maxExpandedOffset = Math.max(0, Math.floor((viewport.w - expandedWidth) / 2) - 12);
+  const clampedExpandedOffsetX = Math.max(
+    -maxExpandedOffset,
+    Math.min(maxExpandedOffset, currentOffsetX),
+  );
+  const activeTranslateX = open ? clampedExpandedOffsetX : currentOffsetX;
+
+  const resetManualPosition = useCallback(
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation();
+      setManualOffsetX(null);
+      saveManualOffsetX(null);
+      vibrate();
+    },
+    [vibrate],
+  );
+
+  const handleRailPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (open || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+      if (hoverTimerRef.current) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      setPressed(true);
+      dragPointerIdRef.current = e.pointerId;
+      dragStartXRef.current = e.clientX;
+      dragBaseOffsetXRef.current = currentOffsetX;
+      dragMovedPxRef.current = 0;
+      suppressNextClickRef.current = false;
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        // ignore pointer capture failure
+      }
+    },
+    [open, currentOffsetX],
+  );
+
+  const handleRailPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (open || dragPointerIdRef.current !== e.pointerId) return;
+      const dx = e.clientX - dragStartXRef.current;
+      dragMovedPxRef.current = Math.max(dragMovedPxRef.current, Math.abs(dx));
+      if (Math.abs(dx) >= 6 || dragging) {
+        if (!dragging) setDragging(true);
+        suppressNextClickRef.current = true;
+        const clamped = Math.round(
+          Math.max(
+            -maxCollapsedRailOffset,
+            Math.min(maxCollapsedRailOffset, dragBaseOffsetXRef.current + dx),
+          ),
+        );
+        setManualOffsetX(clamped);
+      }
+    },
+    [open, dragging, maxCollapsedRailOffset],
+  );
+
+  const finishRailPointerDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      setPressed(false);
+      if (dragPointerIdRef.current !== e.pointerId) return;
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      dragPointerIdRef.current = null;
+      const wasDrag = dragMovedPxRef.current >= 6;
+      if (wasDrag) {
+        const dx = e.clientX - dragStartXRef.current;
+        const finalX = Math.round(
+          Math.max(
+            -maxCollapsedRailOffset,
+            Math.min(maxCollapsedRailOffset, dragBaseOffsetXRef.current + dx),
+          ),
+        );
+        setManualOffsetX(finalX);
+        saveManualOffsetX(finalX);
+        suppressNextClickRef.current = true;
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 120);
+      }
+      setDragging(false);
+    },
+    [maxCollapsedRailOffset],
+  );
 
   const visualMeta = getNotchVisualMeta(pageKey);
   const activeDest = useMemo(
@@ -483,9 +674,7 @@ function NotchIslandInner() {
           ref={surfaceRef}
           className={`di-cluster${showSplit ? ' is-split' : ''}`}
           style={{
-            transform: open
-              ? 'translate3d(0px, 0px, 0)'
-              : `translate3d(${offset.x + avoidOffsetX}px, ${isMobile ? 0 : offset.y}px, 0)`,
+            transform: `translate3d(${activeTranslateX}px, 0px, 0)`,
             transition: dragging
               ? 'none'
               : 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -519,13 +708,14 @@ function NotchIslandInner() {
                 keepIdleAlive();
                 return;
               }
-              if (!isDesktop) return;
+              if (!isDesktop || dragging) return;
               setHovered(true);
               if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
               hoverTimerRef.current = window.setTimeout(() => {
+                if (dragPointerIdRef.current !== null) return;
                 setHovered(false);
                 openPanel();
-              }, 210);
+              }, 260);
             }}
             onMouseLeave={() => {
               if (hoverTimerRef.current) {
@@ -535,25 +725,17 @@ function NotchIslandInner() {
               setHovered(false);
               if (open) scheduleIdleCollapse();
             }}
-            onPointerDown={(e) => {
-              if (open || (e.target as HTMLElement).closest('button')) return;
-              setPressed(true);
-              onDragPointerDown(e);
-            }}
-            onPointerMove={(e) => {
-              if (open) return;
-              onDragPointerMove(e);
-            }}
-            onPointerUp={(e) => {
-              setPressed(false);
-              onDragPointerUp(e);
-            }}
-            onPointerCancel={(e) => {
-              setPressed(false);
-              onDragPointerUp(e);
+            onPointerDown={handleRailPointerDown}
+            onPointerMove={handleRailPointerMove}
+            onPointerUp={finishRailPointerDrag}
+            onPointerCancel={finishRailPointerDrag}
+            onDoubleClick={(e) => {
+              if (open || manualOffsetX === null) return;
+              if ((e.target as HTMLElement).closest('button')) return;
+              resetManualPosition(e);
             }}
             onClick={(e) => {
-              if (movedRef.current || (e.target as HTMLElement).closest('button')) return;
+              if (suppressNextClickRef.current || (e.target as HTMLElement).closest('button')) return;
               if (hoverTimerRef.current) {
                 window.clearTimeout(hoverTimerRef.current);
                 hoverTimerRef.current = null;
@@ -694,6 +876,19 @@ function NotchIslandInner() {
                     </div>
                   </div>
                   <div className="di-exp-header-right">
+                    {manualOffsetX !== null && (
+                      <button
+                        type="button"
+                        className="di-close-btn"
+                        style={{ width: 'auto', padding: '0 8px', gap: 4, fontSize: 10, fontWeight: 700 }}
+                        onClick={resetManualPosition}
+                        title="إعادة للوضع التلقائي"
+                        aria-label="إعادة للوضع التلقائي"
+                      >
+                        <RotateCcw size={11} strokeWidth={2.4} />
+                        <span>إعادة للوضع التلقائي</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`di-quick-call-btn${showLiveCallInIsland ? ' is-live' : ''}`}
@@ -977,8 +1172,19 @@ function NotchIslandInner() {
 }
 
 export function NotchIsland() {
+  const [routeResetKey, setRouteResetKey] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : 'init',
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncPath = () => setRouteResetKey(window.location.pathname);
+    window.addEventListener('popstate', syncPath);
+    return () => window.removeEventListener('popstate', syncPath);
+  }, []);
+
   return (
-    <Boundary>
+    <Boundary resetKey={routeResetKey}>
       <NotchIslandInner />
     </Boundary>
   );

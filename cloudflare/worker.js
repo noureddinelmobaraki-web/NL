@@ -839,6 +839,12 @@ export default {
         }
         return await withCache(request, env, ctx, 600, () => handleMangaProxy(reqUrl));
       }
+      if (path === "/api/manga/shelves") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withCache(request, env, ctx, 900, () => handleMangaShelves(workerOrigin));
+      }
       if (path === "/api/games-radar") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -947,7 +953,10 @@ function safeTarget(raw) {
   return u;
 }
 
-const MANGA_PROXY_HOST_RE = /^(?:api\.mangadex\.org|uploads\.mangadex\.org|[a-z0-9-]{1,64}\.mangadex\.network)$/i;
+const MANGA_HUB_UA = "NL-Manga-Hub/1.0 (+https://noureddinelmobaraki.pages.dev)";
+const MANGA_PROXY_HOST_RE =
+  /^(?:api\.mangadex\.org|uploads\.mangadex\.org|[a-z0-9-]{1,64}\.mangadex\.network|graphql\.anilist\.co|api\.jikan\.moe)$/i;
+const MANGA_JSON_HOSTS = new Set(["api.mangadex.org", "graphql.anilist.co", "api.jikan.moe"]);
 
 function isAllowedMangaProxyUrl(raw) {
   const u = safeTarget(raw);
@@ -965,15 +974,20 @@ async function handleMangaProxy(reqUrl) {
     return jsonResponse({ ok: false, error: "forbidden_manga_host" }, 403, 0);
   }
   try {
-    const upstream = await fetch(target.toString(), {
-      headers: {
-        "User-Agent": UA,
-        Accept: target.hostname === "api.mangadex.org"
-          ? "application/json"
-          : "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+    const isJsonApi = MANGA_JSON_HOSTS.has(target.hostname.toLowerCase());
+    const upstream = await fetchWithTimeout(
+      target.toString(),
+      {
+        headers: {
+          "User-Agent": MANGA_HUB_UA,
+          Accept: isJsonApi
+            ? "application/json"
+            : "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8",
+        },
+        redirect: "follow",
       },
-      redirect: "follow",
-    });
+      9000,
+    );
     const outHeaders = new Headers({
       ...CORS,
       "Content-Type": upstream.headers.get("Content-Type") || "application/octet-stream",
@@ -986,6 +1000,379 @@ async function handleMangaProxy(reqUrl) {
     });
   } catch {
     return jsonResponse({ ok: false, error: "manga_upstream_unreachable" }, 502, 0);
+  }
+}
+
+function cleanMangaText(raw) {
+  return String(raw || "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function proxyMangaCover(workerOrigin, rawUrl) {
+  if (!rawUrl) return "";
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return "";
+    const host = parsed.hostname.toLowerCase();
+    if (host === "uploads.mangadex.org" || /^[a-z0-9-]{1,64}\.mangadex\.network$/i.test(host)) {
+      return `${workerOrigin}/api/manga/proxy?url=${encodeURIComponent(parsed.toString())}`;
+    }
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+function mapWorkerMangaDexEntry(entry, workerOrigin) {
+  const attrs = entry?.attributes || {};
+  const titleMap = attrs.title || {};
+  const altList = Array.isArray(attrs.altTitles) ? attrs.altTitles : [];
+  const arabicAlt = altList.find((t) => typeof t?.ar === "string" && t.ar.trim())?.ar?.trim();
+  const englishAlt = altList.find((t) => typeof t?.en === "string" && t.en.trim())?.en?.trim();
+  const arabicTitle =
+    (typeof titleMap.ar === "string" && titleMap.ar.trim()) || arabicAlt || undefined;
+  const primaryTitle =
+    titleMap.en ||
+    titleMap["ja-ro"] ||
+    englishAlt ||
+    arabicTitle ||
+    Object.values(titleMap)[0] ||
+    "Manga Series";
+
+  const altTitles = Array.from(
+    new Set(
+      [...Object.values(titleMap), ...altList.flatMap((obj) => Object.values(obj || {}))]
+        .map((v) => String(v || "").trim())
+        .filter((v) => Boolean(v) && v !== primaryTitle),
+    ),
+  ).slice(0, 6);
+
+  const descMap = attrs.description || {};
+  const rawDesc =
+    descMap.ar ||
+    descMap.en ||
+    Object.values(descMap)[0] ||
+    "سلسلة مانجا متاحة للقراءة المتكاملة عبر المكتبة.";
+
+  const rels = Array.isArray(entry?.relationships) ? entry.relationships : [];
+  const coverFileName = rels.find((r) => r?.type === "cover_art")?.attributes?.fileName;
+  const authorName =
+    rels.find((r) => r?.type === "author")?.attributes?.name ||
+    rels.find((r) => r?.type === "artist")?.attributes?.name ||
+    "مؤلف غير محدد";
+
+  const rawCover = coverFileName
+    ? `https://uploads.mangadex.org/covers/${entry.id}/${coverFileName}.512.jpg`
+    : "";
+  const rawBanner = coverFileName
+    ? `https://uploads.mangadex.org/covers/${entry.id}/${coverFileName}`
+    : "";
+
+  const genres = Array.isArray(attrs.tags)
+    ? attrs.tags
+        .map((t) => t?.attributes?.name?.en || Object.values(t?.attributes?.name || {})[0] || "")
+        .filter(Boolean)
+        .slice(0, 6)
+    : [];
+
+  const availableLanguages = Array.isArray(attrs.availableTranslatedLanguages)
+    ? Array.from(new Set(attrs.availableTranslatedLanguages.filter(Boolean)))
+    : ["en"];
+
+  const links = attrs.links || {};
+  const anilistId = links.al && /^\d+$/.test(links.al) ? Number(links.al) : undefined;
+  const malId = links.mal && /^\d+$/.test(links.mal) ? Number(links.mal) : undefined;
+
+  return {
+    id: String(entry.id),
+    mangadexId: String(entry.id),
+    source: "mangadex",
+    anilistId,
+    malId,
+    title: primaryTitle,
+    altTitles,
+    arabicTitle,
+    coverUrl: proxyMangaCover(workerOrigin, rawCover),
+    bannerUrl: rawBanner ? proxyMangaCover(workerOrigin, rawBanner) : undefined,
+    description: cleanMangaText(rawDesc).slice(0, 700),
+    author: authorName,
+    status: String(attrs.status || "ongoing"),
+    year: typeof attrs.year === "number" && attrs.year > 1940 ? attrs.year : undefined,
+    genres,
+    availableLanguages,
+    latestChapter: attrs.lastChapter ? String(attrs.lastChapter) : undefined,
+    originalLanguage: attrs.originalLanguage ? String(attrs.originalLanguage) : undefined,
+  };
+}
+
+function mapWorkerAniListNode(node) {
+  const title = node?.title?.english || node?.title?.romaji || node?.title?.native || "Manga Series";
+  const altTitles = Array.from(
+    new Set([node?.title?.romaji, node?.title?.english, node?.title?.native].filter((t) => t && t !== title)),
+  );
+  const statusRaw = String(node?.status || "RELEASING").toUpperCase();
+  const statusMap = {
+    RELEASING: "ongoing",
+    FINISHED: "completed",
+    HIATUS: "hiatus",
+    CANCELLED: "cancelled",
+  };
+  const edges = Array.isArray(node?.relations?.edges) ? node.relations.edges : [];
+  const adaptEdge =
+    edges.find((e) => e?.relationType === "ADAPTATION" && e?.node?.type === "ANIME" && e?.node?.id) ||
+    edges.find((e) => e?.node?.type === "ANIME" && e?.node?.id);
+  const animeAdaptation = adaptEdge?.node?.id
+    ? {
+        anilistId: Number(adaptEdge.node.id),
+        malId: adaptEdge.node.idMal ? Number(adaptEdge.node.idMal) : undefined,
+        title: adaptEdge.node.title?.english || adaptEdge.node.title?.romaji || title,
+        coverUrl: adaptEdge.node.coverImage?.large || undefined,
+      }
+    : undefined;
+
+  return {
+    id: `anilist:${node.id}`,
+    mangadexId: `anilist:${node.id}`,
+    source: "mangadex",
+    anilistId: Number(node.id) || undefined,
+    malId: node.idMal ? Number(node.idMal) : undefined,
+    title,
+    altTitles,
+    coverUrl: node?.coverImage?.extraLarge || node?.coverImage?.large || "",
+    bannerUrl: node?.bannerImage || undefined,
+    description:
+      cleanMangaText(node?.description || "").slice(0, 700) ||
+      "سلسلة مانجا رائجة عالمياً مع ربط تلقائي بالفصول المتاحة.",
+    author: "Manga Creator",
+    status: statusMap[statusRaw] || "ongoing",
+    year: node?.startDate?.year ? Number(node.startDate.year) : undefined,
+    rating: node?.averageScore ? Number((node.averageScore / 10).toFixed(1)) : undefined,
+    genres: Array.isArray(node?.genres) ? node.genres.slice(0, 6) : [],
+    availableLanguages: ["en", "ar"],
+    originalLanguage: node?.countryOfOrigin ? String(node.countryOfOrigin).toLowerCase() : undefined,
+    animeAdaptation,
+  };
+}
+
+function mapWorkerJikanItem(item) {
+  const title = item?.title_english || item?.title || "Manga Series";
+  const altTitles = Array.from(
+    new Set([item?.title, item?.title_japanese].filter((t) => t && t !== title)),
+  );
+  const statusRaw = String(item?.status || "").toLowerCase();
+  const status = statusRaw.includes("finish")
+    ? "completed"
+    : statusRaw.includes("hiatus")
+      ? "hiatus"
+      : "ongoing";
+  const coverUrl =
+    item?.images?.webp?.large_image_url ||
+    item?.images?.jpg?.large_image_url ||
+    item?.images?.webp?.image_url ||
+    item?.images?.jpg?.image_url ||
+    "";
+
+  return {
+    id: `jikan:${item.mal_id}`,
+    mangadexId: `jikan:${item.mal_id}`,
+    source: "mangadex",
+    malId: Number(item.mal_id) || undefined,
+    title,
+    altTitles,
+    coverUrl,
+    description:
+      cleanMangaText(item?.synopsis || "").slice(0, 700) ||
+      "سلسلة مانجا متميزة متاحة مع ربط تلقائي بالفصول.",
+    author:
+      Array.isArray(item?.authors) && item.authors[0]?.name
+        ? String(item.authors[0].name)
+        : "Manga Creator",
+    status,
+    year: item?.published?.prop?.from?.year ? Number(item.published.prop.from.year) : undefined,
+    rating: typeof item?.score === "number" ? Number(item.score.toFixed(1)) : undefined,
+    genres: Array.isArray(item?.genres)
+      ? item.genres.map((g) => String(g?.name || "")).filter(Boolean).slice(0, 6)
+      : [],
+    availableLanguages: ["en", "ar"],
+    latestChapter: item?.chapters ? String(item.chapters) : undefined,
+    originalLanguage: String(item?.type || "").toLowerCase() === "manhwa" ? "ko" : "ja",
+  };
+}
+
+async function fetchWorkerMangaDexShelf(querySuffix, workerOrigin) {
+  try {
+    const url =
+      `https://api.mangadex.org/manga?includes[]=cover_art&includes[]=author&contentRating[]=safe&contentRating[]=suggestive&hasAvailableChapters=true&${querySuffix}`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: { "User-Agent": MANGA_HUB_UA, Accept: "application/json" },
+      },
+      7500,
+    );
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const data = Array.isArray(json?.data) ? json.data : [];
+    return data.map((entry) => mapWorkerMangaDexEntry(entry, workerOrigin)).filter((w) => Boolean(w.title));
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWorkerAniListShelf(variables) {
+  const query = `
+    query ($page: Int, $perPage: Int, $sort: [MediaSort], $countryOfOrigin: CountryCode) {
+      Page(page: $page, perPage: $perPage) {
+        media(type: MANGA, sort: $sort, countryOfOrigin: $countryOfOrigin, isAdult: false) {
+          id
+          idMal
+          countryOfOrigin
+          title { romaji english native }
+          description(asHtml: false)
+          averageScore
+          startDate { year }
+          status
+          genres
+          coverImage { extraLarge large }
+          bannerImage
+          relations {
+            edges {
+              relationType
+              node {
+                id
+                idMal
+                type
+                title { romaji english }
+                coverImage { large }
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+  try {
+    const res = await fetchWithTimeout(
+      "https://graphql.anilist.co",
+      {
+        method: "POST",
+        headers: {
+          "User-Agent": MANGA_HUB_UA,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ query, variables }),
+      },
+      7500,
+    );
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const list = Array.isArray(json?.data?.Page?.media) ? json.data.Page.media : [];
+    return list.map(mapWorkerAniListNode);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchWorkerJikanShelf(queryString) {
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.jikan.moe/v4/top/manga?${queryString}`,
+      {
+        headers: { "User-Agent": MANGA_HUB_UA, Accept: "application/json" },
+      },
+      7500,
+    );
+    if (!res.ok) return [];
+    const json = await res.json().catch(() => null);
+    const list = Array.isArray(json?.data) ? json.data : [];
+    return list.map(mapWorkerJikanItem);
+  } catch {
+    return [];
+  }
+}
+
+async function handleMangaShelves(workerOrigin) {
+  try {
+    const [arabicPrimary, trendingPrimary, classicsPrimary, manhwaPrimary] = await Promise.all([
+      fetchWorkerMangaDexShelf(
+        "availableTranslatedLanguage[]=ar&order[followedCount]=desc&limit=18",
+        workerOrigin,
+      ),
+      fetchWorkerAniListShelf({
+        page: 1,
+        perPage: 18,
+        sort: ["TRENDING_DESC", "POPULARITY_DESC"],
+      }),
+      fetchWorkerMangaDexShelf(
+        "availableTranslatedLanguage[]=ar&availableTranslatedLanguage[]=en&order[rating]=desc&limit=18",
+        workerOrigin,
+      ),
+      fetchWorkerMangaDexShelf(
+        "originalLanguage[]=ko&order[followedCount]=desc&limit=18",
+        workerOrigin,
+      ),
+    ]);
+
+    // Trigger Jikan / AniList fallbacks only for any shelf that came back empty
+    const [arabic, trending, classics, manhwa] = await Promise.all([
+      arabicPrimary.length > 0
+        ? Promise.resolve(arabicPrimary)
+        : fetchWorkerJikanShelf("filter=bypopularity&limit=18").then((j) =>
+            j.length > 0
+              ? j
+              : fetchWorkerAniListShelf({ page: 1, perPage: 18, sort: ["POPULARITY_DESC"] }),
+          ),
+      trendingPrimary.length > 0
+        ? Promise.resolve(trendingPrimary)
+        : fetchWorkerJikanShelf("filter=publishing&limit=18"),
+      classicsPrimary.length > 0
+        ? Promise.resolve(classicsPrimary)
+        : fetchWorkerJikanShelf("limit=18").then((j) =>
+            j.length > 0
+              ? j
+              : fetchWorkerAniListShelf({ page: 1, perPage: 18, sort: ["SCORE_DESC"] }),
+          ),
+      manhwaPrimary.length > 0
+        ? Promise.resolve(manhwaPrimary)
+        : fetchWorkerJikanShelf("type=manhwa&limit=18").then((j) =>
+            j.length > 0
+              ? j
+              : fetchWorkerAniListShelf({
+                  page: 1,
+                  perPage: 18,
+                  sort: ["POPULARITY_DESC"],
+                  countryOfOrigin: "KR",
+                }),
+          ),
+    ]);
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        updatedAt: Date.now(),
+        shelves: {
+          arabic,
+          trending,
+          classics,
+          manhwa,
+        },
+      }),
+      {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=900",
+          "X-Content-Type-Options": "nosniff",
+        },
+      },
+    );
+  } catch {
+    return jsonResponse({ ok: false, error: "manga_shelves_failed" }, 502, 0);
   }
 }
 
@@ -15471,20 +15858,62 @@ function buildOrderedModelRoutes(spec) {
 function applyAdminOrPinnedRouteOrder(spec, baseCandidates, fields, isAdminReq) {
   const safeFields = fields && typeof fields === "object" ? fields : {};
   const adminTestSpaceId = String(safeFields.adminTestSpaceId || "").trim();
-  const adminTestRouteKey = String(safeFields.adminTestRouteKey || "").trim();
+  const forceRouteKey = String(safeFields.forceRouteKey || "").trim();
+  const adminTestRouteKey = String(safeFields.adminTestRouteKey || forceRouteKey || "").trim();
   const pinnedRouteKey = String(safeFields.pinnedRouteKey || "").trim();
   const orderedRoutes = buildOrderedModelRoutes(spec);
+  const routeLookup = new Map();
+  orderedRoutes.forEach((r, idx) => {
+    routeLookup.set(r.spaceId.toLowerCase(), {
+      routeKey: r.key,
+      routeLabel: `المسار ${idx + 1} · ${r.spaceId}`,
+    });
+  });
+
+  const annotateCandidate = (cand) => {
+    if (!cand || typeof cand !== "object") return cand;
+    const sid = String(cand.spaceId || "").trim();
+    const matchedMeta = sid ? routeLookup.get(sid.toLowerCase()) : null;
+    if (cand.routeKey && cand.routeLabel) return cand;
+    if (matchedMeta) {
+      return {
+        ...cand,
+        routeKey: cand.routeKey || matchedMeta.routeKey,
+        routeLabel: cand.routeLabel || matchedMeta.routeLabel,
+      };
+    }
+    return {
+      ...cand,
+      routeKey: cand.routeKey || "backup",
+      routeLabel: cand.routeLabel || (sid ? `مسار بديل · ${sid}` : String(cand.spaceUrl || "مسار بديل")),
+    };
+  };
 
   // 1. Admin live test against an arbitrary custom HF Space ID (strict single-target, no silent fallback)
   if (isAdminReq && adminTestSpaceId && SAFE_ADMIN_SPACE_ID_RE.test(adminTestSpaceId)) {
-    return [{ id: spec.id, spaceId: adminTestSpaceId }];
+    return [
+      {
+        id: spec.id,
+        spaceId: adminTestSpaceId,
+        routeKey: "custom",
+        routeLabel: `اختبار خاص · ${adminTestSpaceId}`,
+      },
+    ];
   }
 
-  // 2. Admin live test against a specific opaque route key r1/r2/r3 (strict single-target, no silent fallback)
+  // 2. Admin live test / forced batch dispatch against a specific opaque route key r1/r2/r3 (strict single-target, no silent fallback)
   if (isAdminReq && adminTestRouteKey && OPAQUE_PINNED_ROUTE_KEY_RE.test(adminTestRouteKey)) {
-    const matched = orderedRoutes.find((r) => r.key === adminTestRouteKey);
+    const matchedIdx = orderedRoutes.findIndex((r) => r.key === adminTestRouteKey);
+    const matched = matchedIdx >= 0 ? orderedRoutes[matchedIdx] : null;
     if (matched) {
-      return [{ id: spec.id, spaceId: matched.spaceId }];
+      return [
+        {
+          id: spec.id,
+          spaceId: matched.spaceId,
+          routeKey: matched.key,
+          routeLabel: `المسار ${matchedIdx + 1} · ${matched.spaceId}`,
+        },
+      ];
     }
   }
 
@@ -15499,14 +15928,20 @@ function applyAdminOrPinnedRouteOrder(spec, baseCandidates, fields, isAdminReq) 
         : "";
     if (!key || seen.has(key)) return;
     seen.add(key);
-    dedup.push(cand);
+    dedup.push(annotateCandidate(cand));
   };
 
   // 3. Globally pinned opaque route key -> promote to index 0, retain remaining candidates for failover
   if (pinnedRouteKey && OPAQUE_PINNED_ROUTE_KEY_RE.test(pinnedRouteKey)) {
-    const matched = orderedRoutes.find((r) => r.key === pinnedRouteKey);
+    const matchedIdx = orderedRoutes.findIndex((r) => r.key === pinnedRouteKey);
+    const matched = matchedIdx >= 0 ? orderedRoutes[matchedIdx] : null;
     if (matched) {
-      pushCandidate({ id: spec.id, spaceId: matched.spaceId });
+      pushCandidate({
+        id: spec.id,
+        spaceId: matched.spaceId,
+        routeKey: matched.key,
+        routeLabel: `المسار ${matchedIdx + 1} · ${matched.spaceId}`,
+      });
     }
   }
 
@@ -15516,9 +15951,14 @@ function applyAdminOrPinnedRouteOrder(spec, baseCandidates, fields, isAdminReq) 
       pushCandidate(cand);
     }
   }
-  for (const r of orderedRoutes) {
-    pushCandidate({ id: spec.id, spaceId: r.spaceId });
-  }
+  orderedRoutes.forEach((r, idx) => {
+    pushCandidate({
+      id: spec.id,
+      spaceId: r.spaceId,
+      routeKey: r.key,
+      routeLabel: `المسار ${idx + 1} · ${r.spaceId}`,
+    });
+  });
 
   return dedup.slice(0, 6);
 }
@@ -16237,16 +16677,30 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
 /**
  * Uploads binary image bytes to a Gradio 5 Space and returns a `gradio.FileData` descriptor.
  */
-async function uploadBlobToGradioSpace(spaceBaseUrl, bytes, filename, mimeType, hfToken, signal) {
+async function uploadBlobToGradioSpace(
+  spaceBaseUrl,
+  bytes,
+  filename,
+  mimeType,
+  hfToken,
+  signal,
+  cookieCollector,
+) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
   const safeName = String(filename || "input.png").replace(/[^a-zA-Z0-9._-]/g, "_");
   const safeMime = String(mimeType || "image/png");
   const form = new FormData();
   form.append("files", new Blob([bytes], { type: safeMime }), safeName);
 
+  const extraCookie =
+    cookieCollector && typeof cookieCollector.cookieHeader === "string"
+      ? cookieCollector.cookieHeader.replace(/[\r\n\x00-\x1f\x7f]/g, "").trim().slice(0, 512)
+      : "";
+
   const headers = {
     "User-Agent": UA,
     ...buildHfTokenHeaderIfSafe(`${baseUrl}/gradio_api/upload`, hfToken, baseUrl),
+    ...(extraCookie ? { Cookie: extraCookie } : {}),
   };
 
   const res = await fetchWithSignalTimeout(
@@ -16261,6 +16715,10 @@ async function uploadBlobToGradioSpace(spaceBaseUrl, bytes, filename, mimeType, 
   );
   if (!res.ok) {
     throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU upload"), res.status);
+  }
+  const uploadedCookie = extractCookieHeaderFromResponse(res, 512);
+  if (uploadedCookie && cookieCollector && typeof cookieCollector.onCookie === "function") {
+    cookieCollector.onCookie(uploadedCookie);
   }
   const uploaded = await res.json();
   const uploadedPath = Array.isArray(uploaded) ? String(uploaded[0] || "").trim() : "";
@@ -16330,8 +16788,42 @@ function extractCookieHeaderFromResponse(res, maxLen = 512) {
   return out.slice(0, maxLen);
 }
 
+function mergeCookieHeaders(existingHeader, newHeader, maxLen = 512) {
+  const seen = new Map();
+  const addFrom = (rawStr) => {
+    const clean = String(rawStr || "").replace(/[\r\n\x00-\x1f\x7f]/g, "").trim();
+    if (!clean) return;
+    for (const part of clean.split(";")) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const k = trimmed.slice(0, eqIdx).trim();
+      const v = trimmed.slice(eqIdx + 1).trim();
+      if (!k) continue;
+      seen.set(k, v);
+    }
+  };
+  addFrom(existingHeader);
+  addFrom(newHeader);
+  let out = "";
+  for (const [k, v] of seen.entries()) {
+    const pair = `${k}=${v}`;
+    const next = out ? `${out}; ${pair}` : pair;
+    if (next.length <= maxLen) {
+      out = next;
+    } else if (!out) {
+      out = pair.slice(0, maxLen);
+      break;
+    } else {
+      break;
+    }
+  }
+  return out.slice(0, maxLen);
+}
+
 /**
- * Submits an async Gradio 5 call (`POST ${prefix}/call/${cleanApiName}`) and returns `{ eventId, cookieHeader }`.
+ * Submits an async Gradio 5 call (`POST ${prefix}/call/${cleanApiName}`) and returns `{ eventId, cookieHeader, apiPrefix }`.
  */
 async function submitGradioCall(
   spaceBaseUrl,
@@ -16340,6 +16832,7 @@ async function submitGradioCall(
   hfToken,
   signal,
   apiPrefix = "/gradio_api",
+  extraCookieHeader = "",
 ) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
   const cleanApiName = String(apiName || "")
@@ -16350,35 +16843,48 @@ async function submitGradioCall(
     throw createProviderError("Invalid Gradio endpoint name", 400);
   }
 
-  const prefix = apiPrefix === "" ? "" : "/gradio_api";
-  const targetUrl = `${baseUrl}${prefix}/call/${cleanApiName}`;
-  const headers = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-    "User-Agent": UA,
-    ...buildHfTokenHeaderIfSafe(targetUrl, hfToken, baseUrl),
+  const safeExtraCookie = String(extraCookieHeader || "")
+    .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+    .trim()
+    .slice(0, 512);
+  let usedPrefix = apiPrefix === "" ? "" : "/gradio_api";
+  const tryPost = async (prefixVal) => {
+    const targetUrl = `${baseUrl}${prefixVal}/call/${cleanApiName}`;
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": UA,
+      ...buildHfTokenHeaderIfSafe(targetUrl, hfToken, baseUrl),
+      ...(safeExtraCookie ? { Cookie: safeExtraCookie } : {}),
+    };
+    return fetchWithSignalTimeout(
+      targetUrl,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ data: Array.isArray(dataArray) ? dataArray : [] }),
+      },
+      14000,
+      signal,
+    );
   };
 
-  const res = await fetchWithSignalTimeout(
-    targetUrl,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ data: Array.isArray(dataArray) ? dataArray : [] }),
-    },
-    14000,
-    signal,
-  );
+  let res = await tryPost(usedPrefix);
+  if (res.status === 404 && usedPrefix === "/gradio_api") {
+    usedPrefix = "";
+    res = await tryPost("");
+  }
   if (!res.ok) {
     throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU submit"), res.status);
   }
-  const cookieHeader = extractCookieHeaderFromResponse(res, 512);
+  const responseCookies = extractCookieHeaderFromResponse(res, 512);
+  const cookieHeader = mergeCookieHeaders(safeExtraCookie, responseCookies, 512);
   const json = await res.json();
   const eventId = String(json?.event_id || "").trim();
   if (!eventId || !GRADIO_SAFE_EVENT_ID_RE.test(eventId)) {
     throw createProviderError("HF ZeroGPU did not return a valid event_id", 502);
   }
-  return { eventId, cookieHeader };
+  return { eventId, cookieHeader, apiPrefix: usedPrefix };
 }
 
 function resolveGradioFileUrl(spaceBaseUrl, rawPathOrUrl) {
@@ -16606,6 +17112,7 @@ async function pollGradioCallOnce(
 
         if (ev === "error") {
           let detail = "";
+          const isNullDataError = !rawData || rawData === "null";
           try {
             const parsedErr = rawData ? JSON.parse(rawData) : null;
             if (parsedErr && typeof parsedErr === "object") {
@@ -16628,6 +17135,7 @@ async function pollGradioCallOnce(
           }
           return {
             status: "error",
+            isNullDataError: isNullDataError || /data:\s*null/i.test(String(detail)),
             detail: sanitizeErrorSnippet(String(detail).slice(0, 320)),
             rawDetail: String(detail || rawData || ""),
             attemptedUrl: sseUrl,
@@ -17040,7 +17548,7 @@ async function verifyStudio3dJobToken(token, env) {
   if (dotIdx <= 0 || dotIdx === raw.length - 1) return null;
   const payloadB64 = raw.slice(0, dotIdx);
   const sigB64 = raw.slice(dotIdx + 1);
-  if (payloadB64.length > 4096 || sigB64.length > 128) return null;
+  if (payloadB64.length > 6144 || sigB64.length > 128) return null;
   try {
     const key = await getStudio3dHmacKey(env);
     const sigBytes = base64UrlToBytes(sigB64);
@@ -17055,6 +17563,9 @@ async function verifyStudio3dJobToken(token, env) {
     const parsed = JSON.parse(new TextDecoder().decode(payloadBytes));
     if (!parsed || typeof parsed !== "object") return null;
     if (typeof parsed.exp === "number" && Date.now() > parsed.exp) return null;
+    if (parsed.providerKind === "external_api" && parsed.domain === "voice_clone") {
+      return parsed;
+    }
     if (!isAllowedHfSpaceUrl(parsed.spaceBaseUrl, env)) return null;
     if (!GRADIO_SAFE_API_NAME_RE.test(String(parsed.apiName || ""))) return null;
     if (!GRADIO_SAFE_EVENT_ID_RE.test(String(parsed.eventId || ""))) return null;
@@ -17991,7 +18502,14 @@ function summarizeGradioArgsForDiagnostics(dataArray) {
   });
 }
 
-function buildProxiedZeroGpuMediaUrl(rawFileUrl, requestUrl, spaceBaseUrl) {
+function extractAdminTempHfKey(request, isAdminReq) {
+  if (!isAdminReq || !request?.headers) return "";
+  const raw = request.headers.get("X-NL-Admin-Temp-Key");
+  if (!raw) return "";
+  return String(raw).replace(/[\r\n\x00-\x1f\x7f]/g, "").trim().slice(0, 256);
+}
+
+function buildProxiedZeroGpuMediaUrl(rawFileUrl, requestUrl, spaceBaseUrl, extraJobToken = "") {
   if (!rawFileUrl) return "";
   try {
     const parsedTarget = new URL(rawFileUrl);
@@ -18006,10 +18524,38 @@ function buildProxiedZeroGpuMediaUrl(rawFileUrl, requestUrl, spaceBaseUrl) {
     const u = new URL(`${reqOrigin}/studio/zerogpu/proxy-media`);
     u.searchParams.set("url", rawFileUrl);
     if (spaceBaseUrl) u.searchParams.set("space", spaceBaseUrl);
+    if (extraJobToken) u.searchParams.set("jt", extraJobToken);
     return u.toString();
   } catch {
     return rawFileUrl;
   }
+}
+
+function resolveCandidateRouteMetadata(candidate, primarySpec) {
+  const spaceId = String(candidate?.spaceId || "").trim();
+  if (candidate?.routeKey && candidate?.routeLabel) {
+    return {
+      routeKey: String(candidate.routeKey),
+      routeLabel: String(candidate.routeLabel),
+      spaceId: spaceId || String(candidate.spaceUrl || ""),
+    };
+  }
+  if (primarySpec && spaceId) {
+    const routes = buildOrderedModelRoutes(primarySpec);
+    const idx = routes.findIndex((r) => r.spaceId.toLowerCase() === spaceId.toLowerCase());
+    if (idx >= 0) {
+      return {
+        routeKey: routes[idx].key,
+        routeLabel: `المسار ${idx + 1} · ${routes[idx].spaceId}`,
+        spaceId: routes[idx].spaceId,
+      };
+    }
+  }
+  return {
+    routeKey: String(candidate?.routeKey || "backup"),
+    routeLabel: spaceId ? `مسار بديل · ${spaceId}` : String(candidate?.spaceUrl || "المسار الافتراضي"),
+    spaceId: spaceId || String(candidate?.spaceUrl || ""),
+  };
 }
 
 async function startGenericZeroGpuGradioJob({
@@ -18020,12 +18566,20 @@ async function startGenericZeroGpuGradioJob({
   domain,
   modelId,
   env,
+  hfTokenOverride = "",
+  primarySpec = null,
 }) {
-  const hfToken = getHfReadToken(env);
+  const envHfToken = getHfReadToken(env);
+  const safeOverride = String(hfTokenOverride || "")
+    .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+    .trim()
+    .slice(0, 256);
+  const hfToken = safeOverride || envHfToken;
   const errors = [];
 
   for (const candidate of candidateSpaces) {
     const spaceId = candidate.spaceId || "";
+    const routeMeta = resolveCandidateRouteMetadata(candidate, primarySpec);
     const spaceBaseUrl = candidate.spaceUrl
       ? normalizeSpaceBaseUrl(candidate.spaceUrl)
       : await resolveHfSpaceRuntimeUrl(spaceId, env);
@@ -18050,6 +18604,15 @@ async function startGenericZeroGpuGradioJob({
 
       const submitWithToken = async (tokenToUse) => {
         const resolvedUploads = {};
+        let collectedUploadCookies = "";
+        const cookieCollector = {
+          get cookieHeader() {
+            return collectedUploadCookies;
+          },
+          onCookie: (ck) => {
+            collectedUploadCookies = mergeCookieHeaders(collectedUploadCookies, ck, 512);
+          },
+        };
         if (uploads && typeof uploads === "object") {
           for (const [slotKey, item] of Object.entries(uploads)) {
             if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
@@ -18059,6 +18622,8 @@ async function startGenericZeroGpuGradioJob({
               item.fileName || `${slotKey}.${item.ext || "bin"}`,
               item.mimeType || item.mime || "application/octet-stream",
               tokenToUse,
+              undefined,
+              cookieCollector,
             );
           }
         }
@@ -18089,23 +18654,21 @@ async function startGenericZeroGpuGradioJob({
 
         const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
         const argTypesSummary = summarizeGradioArgsForDiagnostics(dataArray);
-        const { eventId, cookieHeader } = await submitGradioCall(
+        const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
           spaceBaseUrl,
           cleanApiName,
           dataArray,
           tokenToUse,
           undefined,
           apiPrefix,
+          collectedUploadCookies,
         );
-        const safeCookieHeader = String(cookieHeader || "")
-          .replace(/[\r\n\x00-\x1f\x7f]/g, "")
-          .trim()
-          .slice(0, 512);
+        const safeCookieHeader = mergeCookieHeaders(collectedUploadCookies, cookieHeader, 512);
 
         return {
           eventId,
           cookieHeader: safeCookieHeader,
-          apiPrefix,
+          apiPrefix: finalPrefix ?? apiPrefix,
           argTypesSummary,
           anonSpaceCall: !tokenToUse,
         };
@@ -18143,7 +18706,9 @@ async function startGenericZeroGpuGradioJob({
         {
           domain,
           modelId: candidate.id || modelId,
-          spaceId: spaceId || spaceBaseUrl,
+          spaceId: routeMeta.spaceId || spaceBaseUrl,
+          routeKey: routeMeta.routeKey,
+          routeLabel: routeMeta.routeLabel,
           spaceBaseUrl,
           apiName: cleanApiName,
           apiPrefix: resolvedApiPrefix ?? "/gradio_api",
@@ -18163,7 +18728,9 @@ async function startGenericZeroGpuGradioJob({
         ok: true,
         jobToken,
         modelId: candidate.id || modelId,
-        spaceId: spaceId || spaceBaseUrl,
+        spaceId: routeMeta.spaceId || spaceBaseUrl,
+        routeKey: routeMeta.routeKey,
+        routeLabel: routeMeta.routeLabel,
         spaceBaseUrl,
         apiName: cleanApiName,
         apiPrefix: resolvedApiPrefix ?? "/gradio_api",
@@ -18211,7 +18778,12 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
   }
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
-  const hfToken = jobPayload.anonSpaceCall ? "" : getHfReadToken(env);
+  const adminTempHfKey = extractAdminTempHfKey(request, isAdminReq);
+  const hfToken = jobPayload.anonSpaceCall ? "" : (adminTempHfKey || getHfReadToken(env));
+  const routeKey = jobPayload.routeKey || null;
+  const routeLabel = jobPayload.routeLabel || (jobPayload.spaceId ? `المسار · ${jobPayload.spaceId}` : null);
+  const spaceId = jobPayload.spaceId || null;
+
   const startedAt = Date.now();
   const pollRes =
     Array.isArray(jobPayload.preCompletedMediaUrls) && jobPayload.preCompletedMediaUrls.length > 0
@@ -18243,6 +18815,9 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
         stage: `processing_${domain}`,
         seed: jobPayload.seed || 0,
         modelId: jobPayload.modelId || "",
+        routeKey,
+        routeLabel,
+        spaceId,
         ...(isAdminReq
           ? {
               adminDiagnostics: {
@@ -18275,6 +18850,10 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
           status: "failed",
           error: "empty_media_output",
           message: "تعذّر استخراج الملف الناتج حالياً، يرجى تجربة نموذج آخر.",
+          modelId: jobPayload.modelId || "",
+          routeKey,
+          routeLabel,
+          spaceId,
           ...(isAdminReq
             ? {
                 adminDiagnostics: {
@@ -18292,13 +18871,113 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
       );
     }
 
+    if (domain === "voice_clone" && isAllowedHfSpaceUrl(matchedUrl, env)) {
+      try {
+        const audioCheckRes = await fetchWithSignalTimeout(
+          matchedUrl,
+          {
+            method: "GET",
+            headers: {
+              "User-Agent": UA,
+              ...buildHfTokenHeaderIfSafe(matchedUrl, hfToken, jobPayload.spaceBaseUrl || matchedUrl),
+              ...(jobPayload.cookieHeader ? { Cookie: jobPayload.cookieHeader } : {}),
+            },
+          },
+          12000,
+        );
+        if (!audioCheckRes.ok) {
+          return jsonResponse(
+            {
+              ok: false,
+              status: "failed",
+              error: "voice_clone_audio_unreachable",
+              message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
+              modelId: jobPayload.modelId || "",
+              routeKey,
+              routeLabel,
+              spaceId,
+              ...(isAdminReq
+                ? {
+                    adminDiagnostics: {
+                      spaceId: jobPayload.spaceId,
+                      spaceBaseUrl: jobPayload.spaceBaseUrl,
+                      apiName: jobPayload.apiName,
+                      detail: `Output audio HTTP ${audioCheckRes.status} (${matchedUrl})`,
+                      latencyMs,
+                    },
+                  }
+                : {}),
+            },
+            502,
+            0,
+          );
+        }
+        const audioBuf = await audioCheckRes.arrayBuffer();
+        if (audioBuf.byteLength < 2048) {
+          return jsonResponse(
+            {
+              ok: false,
+              status: "failed",
+              error: "voice_clone_empty_audio",
+              message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
+              modelId: jobPayload.modelId || "",
+              routeKey,
+              routeLabel,
+              spaceId,
+              ...(isAdminReq
+                ? {
+                    adminDiagnostics: {
+                      spaceId: jobPayload.spaceId,
+                      spaceBaseUrl: jobPayload.spaceBaseUrl,
+                      apiName: jobPayload.apiName,
+                      detail: `Output audio too small (${audioBuf.byteLength} bytes < 2048 bytes)`,
+                      latencyMs,
+                    },
+                  }
+                : {}),
+            },
+            502,
+            0,
+          );
+        }
+      } catch (audioErr) {
+        return jsonResponse(
+          {
+            ok: false,
+            status: "failed",
+            error: "voice_clone_audio_check_failed",
+            message: "الموديل أرجع ملفاً صوتياً فارغاً أو قصيراً جداً",
+            modelId: jobPayload.modelId || "",
+            routeKey,
+            routeLabel,
+            spaceId,
+            ...(isAdminReq
+              ? {
+                  adminDiagnostics: {
+                    spaceId: jobPayload.spaceId,
+                    spaceBaseUrl: jobPayload.spaceBaseUrl,
+                    apiName: jobPayload.apiName,
+                    detail: sanitizeErrorSnippet(audioErr?.message || "Audio byte verification failed"),
+                    latencyMs,
+                  },
+                }
+              : {}),
+          },
+          502,
+          0,
+        );
+      }
+    }
+
+    const extraProxyToken = jobPayload.cookieHeader ? jobToken : "";
     const proxiedMediaUrl = buildProxiedZeroGpuMediaUrl(
       matchedUrl,
       request.url,
       jobPayload.spaceBaseUrl,
+      extraProxyToken,
     );
     const secondaryUrls = mediaUrls.map((u) =>
-      buildProxiedZeroGpuMediaUrl(u, request.url, jobPayload.spaceBaseUrl),
+      buildProxiedZeroGpuMediaUrl(u, request.url, jobPayload.spaceBaseUrl, extraProxyToken),
     );
 
     return jsonResponse(
@@ -18318,6 +18997,9 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
         mediaUrls: secondaryUrls,
         seed: jobPayload.seed || 0,
         modelId: jobPayload.modelId || "",
+        routeKey,
+        routeLabel,
+        spaceId,
         ...(isAdminReq
           ? {
               adminDiagnostics: {
@@ -18337,6 +19019,12 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
   }
 
   const baseErrorDetail = sanitizeErrorSnippet(pollRes.detail || "Unknown error");
+  const isNullOrQuotaHint =
+    Boolean(pollRes.isNullDataError) ||
+    /data:\s*null|returned an error event|^null$/i.test(baseErrorDetail);
+  const zeroGpuHint = isNullOrQuotaHint
+    ? "Gradio returned error (data: null) — يرجّح نفاد حصة ZeroGPU اليومية لحساب HF_TOKEN أو رفض صيغة الصوت المرجعي"
+    : "";
   const attemptedSseUrlInfo =
     Array.isArray(pollRes.attemptedUrls) && pollRes.attemptedUrls.length > 0
       ? pollRes.attemptedUrls.join(" -> ")
@@ -18345,7 +19033,8 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     ? `api=${jobPayload.apiName} args=${JSON.stringify(jobPayload.argTypesSummary)}`
     : `api=${jobPayload.apiName}`;
   const adminErrorDetail = [
-    baseErrorDetail,
+    zeroGpuHint || baseErrorDetail,
+    zeroGpuHint && baseErrorDetail && !baseErrorDetail.includes("data: null") ? `[raw: ${baseErrorDetail}]` : "",
     `[${schemaSummaryInfo}]`,
     attemptedSseUrlInfo ? `[sseUrl: ${attemptedSseUrlInfo}]` : "",
   ]
@@ -18358,6 +19047,10 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
       status: "failed",
       error: `${domain}_generation_failed`,
       message: "النموذج مشغول حالياً، يرجى المحاولة مرة أخرى أو اختيار نموذج بديل.",
+      modelId: jobPayload.modelId || "",
+      routeKey,
+      routeLabel,
+      spaceId,
       ...(isAdminReq
         ? {
             adminDiagnostics: {
@@ -18983,6 +19676,11 @@ async function pollExternalVoiceCloneAdapter(jobPayload, request, env) {
         audioUrl: mediaUrl,
         mediaUrl,
         modelId: jobPayload.modelId || "",
+        routeKey: jobPayload.routeKey || "ext_api",
+        routeLabel:
+          jobPayload.routeLabel ||
+          `المسار السحابي · ${jobPayload.providerKey || jobPayload.modelId || "API"}`,
+        spaceId: jobPayload.spaceId || jobPayload.providerKey || jobPayload.modelId || null,
         ...(jobPayload.providerKey ? { providerKey: jobPayload.providerKey } : {}),
         ...(jobPayload.providerVoiceId ? { providerVoiceId: jobPayload.providerVoiceId } : {}),
       },
@@ -19828,6 +20526,7 @@ async function handleStudioVoiceCloneStart(request, env) {
   const { fields, files } = parsedReq;
 
   const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
+  const adminTempHfKey = extractAdminTempHfKey(request, isAdminReq);
   const text = String(fields.text || "").trim().slice(0, 4000);
   if (!text) {
     return jsonResponse({ error: "missing_text", message: "يرجى إدخال النص المطلوب نطقه." }, 400, 0);
@@ -19873,6 +20572,8 @@ async function handleStudioVoiceCloneStart(request, env) {
       env,
     );
     if (extStarted.ok) {
+      const extLabel = `المسار السحابي · ${extStarted.providerKey || externalVoiceSpec.provider || requestedModelId}`;
+      const extSpaceId = externalVoiceSpec.apiModel || externalVoiceSpec.provider || requestedModelId;
       return jsonResponse(
         {
           ok: true,
@@ -19881,6 +20582,9 @@ async function handleStudioVoiceCloneStart(request, env) {
           stage: "processing_voice_clone",
           modelId: extStarted.modelId,
           providerKind: "external_api",
+          routeKey: "ext_api",
+          routeLabel: extLabel,
+          spaceId: extSpaceId,
           ...(extStarted.providerKey ? { providerKey: extStarted.providerKey } : {}),
           ...(extStarted.providerVoiceId ? { providerVoiceId: extStarted.providerVoiceId } : {}),
         },
@@ -19921,9 +20625,16 @@ async function handleStudioVoiceCloneStart(request, env) {
       spaceId: primarySpec.fallbackSpaceId,
     });
   }
-  for (const fb of HF_ZEROGPU_REGISTRY.voiceCloning) {
-    if (fb.id !== primarySpec.id && baseCandidateSpaces.length < 4) {
-      baseCandidateSpaces.push(fb);
+  const hasExplicitAdminTarget =
+    isAdminReq &&
+    Boolean(
+      String(fields.forceRouteKey || fields.adminTestRouteKey || fields.adminTestSpaceId || "").trim(),
+    );
+  if (!hasExplicitAdminTarget) {
+    for (const fb of HF_ZEROGPU_REGISTRY.voiceCloning) {
+      if (fb.id !== primarySpec.id && baseCandidateSpaces.length < 4) {
+        baseCandidateSpaces.push(fb);
+      }
     }
   }
   const candidateSpaces = applyAdminOrPinnedRouteOrder(
@@ -19976,14 +20687,21 @@ async function handleStudioVoiceCloneStart(request, env) {
     domain: "voice_clone",
     modelId: primarySpec.id,
     env,
+    hfTokenOverride: adminTempHfKey,
+    primarySpec,
   });
 
   if (!started.ok) {
+    const firstCand = candidateSpaces[0];
     return jsonResponse(
       {
         error: started.error,
         message: "محرك استنساخ الصوت مشغول حالياً، يرجى المحاولة مرة أخرى بعد قليل.",
-        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail } } : {}),
+        modelId: primarySpec.id,
+        routeKey: firstCand?.routeKey || null,
+        routeLabel: firstCand?.routeLabel || (firstCand?.spaceId ? `المسار · ${firstCand.spaceId}` : null),
+        spaceId: firstCand?.spaceId || null,
+        ...(isAdminReq ? { adminDiagnostics: { detail: started.detail, spaceId: firstCand?.spaceId } } : {}),
       },
       started.status || 502,
       0,
@@ -19997,6 +20715,9 @@ async function handleStudioVoiceCloneStart(request, env) {
       jobToken: started.jobToken,
       stage: "processing_voice_clone",
       modelId: started.modelId,
+      routeKey: started.routeKey || null,
+      routeLabel: started.routeLabel || null,
+      spaceId: started.spaceId || null,
       seed: started.seed,
       ...(isAdminReq
         ? {
@@ -20579,9 +21300,27 @@ async function handleStudioZeroGpuProxyMedia(request, env) {
   const url = new URL(request.url);
   const targetUrl = (url.searchParams.get("url") || "").trim();
   const spaceBaseUrl = (url.searchParams.get("space") || "").trim();
+  const rawJobToken = (url.searchParams.get("jt") || "").trim();
 
   if (!targetUrl || !isAllowedHfSpaceUrl(targetUrl, env)) {
     return jsonResponse({ error: "invalid_media_url" }, 400, 0);
+  }
+
+  let stickyCookieHeader = "";
+  if (rawJobToken) {
+    try {
+      const verifiedJob = await verifyStudio3dJobToken(rawJobToken, env);
+      if (verifiedJob && verifiedJob.cookieHeader && verifiedJob.spaceBaseUrl) {
+        const targetOrigin = new URL(targetUrl).origin;
+        const jobOrigin = new URL(verifiedJob.spaceBaseUrl).origin;
+        if (targetOrigin === jobOrigin) {
+          stickyCookieHeader = String(verifiedJob.cookieHeader)
+            .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+            .trim()
+            .slice(0, 512);
+        }
+      }
+    } catch {}
   }
 
   const hfToken = getHfReadToken(env);
@@ -20593,6 +21332,7 @@ async function handleStudioZeroGpuProxyMedia(request, env) {
         headers: {
           "User-Agent": UA,
           ...buildHfTokenHeaderIfSafe(targetUrl, hfToken, spaceBaseUrl || targetUrl),
+          ...(stickyCookieHeader ? { Cookie: stickyCookieHeader } : {}),
         },
       },
       25000,

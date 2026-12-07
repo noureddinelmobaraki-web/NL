@@ -1,5 +1,6 @@
 import { isAdmin } from '../../../config/admin';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { normalizeReferenceAudioToWav } from '../utils/referenceAudioWavNormalizer';
 import type {
   EmotionVectorValues,
   ExternalVoiceProviderKey,
@@ -10,6 +11,7 @@ import type {
 function resolveSignedInAdminHeaders(
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   let candidateEmail = adminEmail ? adminEmail.trim() : '';
@@ -63,6 +65,12 @@ function resolveSignedInAdminHeaders(
     if (token) {
       headers['X-NL-Admin-Token'] = token;
     }
+    const cleanTempHfKey = adminTempHfKey
+      ? adminTempHfKey.replace(/[\r\n\x00-\x1f\x7f]/g, '').trim()
+      : '';
+    if (cleanTempHfKey) {
+      headers['X-NL-Admin-Temp-Key'] = cleanTempHfKey;
+    }
   }
 
   return headers;
@@ -100,10 +108,12 @@ export interface StartVoiceCloneJobParams {
   persistVoiceProfile?: boolean;
   profileName?: string;
   pinnedRouteKey?: string;
+  forceRouteKey?: string;
   adminTestRouteKey?: string;
   adminTestSpaceId?: string;
   adminEmail?: string | null;
   adminToken?: string | null;
+  adminTempHfKey?: string | null;
   signal?: AbortSignal;
 }
 
@@ -112,6 +122,9 @@ export interface StartVoiceCloneJobResponse {
   jobToken: string;
   status: string;
   message?: string;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   providerKey?: ExternalVoiceProviderKey;
   providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
@@ -123,6 +136,9 @@ export interface PollVoiceCloneJobResponse {
   status: 'polling' | 'completed' | 'failed';
   audioUrl?: string;
   message?: string;
+  routeKey?: string | null;
+  routeLabel?: string | null;
+  spaceId?: string | null;
   providerKey?: ExternalVoiceProviderKey;
   providerVoiceId?: string;
   diagnostics?: VoiceCloneJobDiagnostic;
@@ -170,19 +186,28 @@ export async function startVoiceCloneJob(
   if (params.profileName) {
     fd.append('profileName', params.profileName);
   }
-  // If we already have a cached external provider voice ID on this character profile, skip re-uploading audio
+  // Normalize every reference audio upload/recording to clean Mono 24kHz 16-bit PCM WAV
   if (params.referenceAudioBlob && !params.cachedProviderVoiceId) {
-    fd.append('referenceAudio', params.referenceAudioBlob, 'reference_voice.wav');
+    const cleanWavFile = await normalizeReferenceAudioToWav(params.referenceAudioBlob);
+    fd.append('referenceAudio', cleanWavFile, cleanWavFile.name || 'reference_clean.wav');
   }
   if (params.emotionAudioBlob) {
-    fd.append('emotionAudio', params.emotionAudioBlob, 'emotion_ref.wav');
+    const cleanEmotionWav = await normalizeReferenceAudioToWav(params.emotionAudioBlob);
+    fd.append('emotionAudio', cleanEmotionWav, cleanEmotionWav.name || 'emotion_clean.wav');
   }
 
-  const adminHeaders = resolveSignedInAdminHeaders(params.adminEmail, params.adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(
+    params.adminEmail,
+    params.adminToken,
+    params.adminTempHfKey,
+  );
   if (params.pinnedRouteKey) {
     fd.append('pinnedRouteKey', params.pinnedRouteKey);
   }
   if (Object.keys(adminHeaders).length > 0) {
+    if (params.forceRouteKey) {
+      fd.append('forceRouteKey', params.forceRouteKey);
+    }
     if (params.adminTestRouteKey) {
       fd.append('adminTestRouteKey', params.adminTestRouteKey);
     }
@@ -207,16 +232,25 @@ export async function startVoiceCloneJob(
     ) as Error & {
       diagnostics?: VoiceCloneJobDiagnostic;
       adminDiagnostics?: VoiceCloneJobDiagnostic;
+      routeKey?: string | null;
+      routeLabel?: string | null;
+      spaceId?: string | null;
     };
     if (resolvedDiag) {
       err.diagnostics = resolvedDiag;
       err.adminDiagnostics = resolvedDiag;
     }
+    if (data?.routeKey) err.routeKey = data.routeKey;
+    if (data?.routeLabel) err.routeLabel = data.routeLabel;
+    if (data?.spaceId) err.spaceId = data.spaceId;
     throw err;
   }
 
   return {
     ...(data as StartVoiceCloneJobResponse),
+    routeKey: data.routeKey ?? null,
+    routeLabel: data.routeLabel ?? null,
+    spaceId: data.spaceId ?? resolvedDiag?.spaceId ?? null,
     diagnostics: resolvedDiag,
     adminDiagnostics: resolvedDiag,
   };
@@ -227,9 +261,10 @@ export async function pollVoiceCloneJob(
   signal?: AbortSignal,
   adminEmail?: string | null,
   adminToken?: string | null,
+  adminTempHfKey?: string | null,
 ): Promise<PollVoiceCloneJobResponse> {
   const workerBase = WORKER_STUDIO_BASE;
-  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken);
+  const adminHeaders = resolveSignedInAdminHeaders(adminEmail, adminToken, adminTempHfKey);
   const res = await fetch(
     `${workerBase}/studio/voice-clone/poll?jobToken=${encodeURIComponent(jobToken)}`,
     {
@@ -256,6 +291,9 @@ export async function pollVoiceCloneJob(
     status: normalizedStatus,
     audioUrl: data.audioUrl || data.mediaUrl || undefined,
     message: data.message,
+    routeKey: data.routeKey ?? null,
+    routeLabel: data.routeLabel ?? null,
+    spaceId: data.spaceId ?? resolvedDiag?.spaceId ?? null,
     providerKey: data.providerKey,
     providerVoiceId: data.providerVoiceId,
     diagnostics: resolvedDiag,

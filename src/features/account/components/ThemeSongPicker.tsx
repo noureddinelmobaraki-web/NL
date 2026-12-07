@@ -17,12 +17,60 @@ import {
   type ThemeSongMeta,
   type ThemeSongSource,
 } from '../themeSongTypes';
+import { searchOpenMusicDiscovery } from '../../music/services/openMusicDiscoveryService';
 import {
   buildSongIndex,
   normalizeMusicText,
   searchSongIndex,
 } from '../utils/songFuzzySearch';
 import '../../../styles/components/theme-song-picker.css';
+
+type PickerSourceTab = 'nl' | 'itunes' | 'open-music';
+
+interface ItunesSearchResult {
+  trackId?: number;
+  trackName?: string;
+  artistName?: string;
+  previewUrl?: string;
+  artworkUrl100?: string;
+  artworkUrl60?: string;
+}
+
+async function searchItunesSongs(
+  query: string,
+  signal?: AbortSignal,
+): Promise<PickerSongItem[]> {
+  const term = query.trim() || 'arabic pop';
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
+    term,
+  )}&media=music&entity=song&limit=16`;
+  const res = await fetch(url, {
+    signal: signal ?? AbortSignal.timeout(7000),
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { results?: ItunesSearchResult[] };
+  const list = Array.isArray(data?.results) ? data.results : [];
+  return list
+    .map((item): PickerSongItem | null => {
+      const previewUrl = normalizeThemeSongAssetUrl(item.previewUrl);
+      const title = typeof item.trackName === 'string' ? item.trackName.trim() : '';
+      if (!previewUrl || !title) return null;
+      const rawArt = item.artworkUrl100 || item.artworkUrl60 || '';
+      const upgradedArt = rawArt
+        ? rawArt.replace(/100x100bb/i, '300x300bb').replace(/60x60bb/i, '300x300bb')
+        : '';
+      return {
+        id: `itunes-${item.trackId ?? encodeURIComponent(title)}`,
+        source: 'itunes',
+        title,
+        artist: item.artistName ? `${item.artistName} · iTunes 30s` : 'iTunes 30s Preview',
+        url: previewUrl,
+        coverUrl: normalizeThemeSongAssetUrl(upgradedArt),
+      };
+    })
+    .filter((entry): entry is PickerSongItem => entry !== null);
+}
 
 interface PickerSongItem {
   id: string;
@@ -129,6 +177,7 @@ export function ThemeSongPicker({
   const rawTrackCount = useMusicStore((s) => s.tracks.length);
   const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
   const { user } = useAuth();
+  const [sourceTab, setSourceTab] = useState<PickerSourceTab>('nl');
   const [q, setQ] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -136,6 +185,11 @@ export function ThemeSongPicker({
   const [mySongs, setMySongs] = useState<PickerSongItem[]>(cachedMySongs ?? []);
   const [albumTracks, setAlbumTracks] = useState<PickerSongItem[]>(cachedAlbumTracks ?? []);
   const [isLoadingCatalogs, setIsLoadingCatalogs] = useState(false);
+
+  const [itunesResults, setItunesResults] = useState<PickerSongItem[]>([]);
+  const [isLoadingItunes, setIsLoadingItunes] = useState(false);
+  const [openMusicResults, setOpenMusicResults] = useState<PickerSongItem[]>([]);
+  const [isLoadingOpenMusic, setIsLoadingOpenMusic] = useState(false);
 
   // Track broken cover URLs so we never render broken <img> icons
   const [failedCovers, setFailedCovers] = useState<Set<string>>(() => new Set());
@@ -245,13 +299,86 @@ export function ThemeSongPicker({
     return () => window.removeEventListener('resize', updateHeight);
   }, [open]);
 
-  // Reset scroll position to top whenever query changes
+  // Reset scroll position to top whenever query or active tab changes
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [q]);
+  }, [q, sourceTab]);
+
+  // Live debounced search for iTunes (30s permanent preview)
+  useEffect(() => {
+    if (!open || sourceTab !== 'itunes') return;
+    const ctrl = new AbortController();
+    setIsLoadingItunes(true);
+    const timer = window.setTimeout(() => {
+      searchItunesSongs(q, ctrl.signal)
+        .then((items) => {
+          if (!ctrl.signal.aborted) {
+            setItunesResults(items);
+          }
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) {
+            setItunesResults([]);
+          }
+        })
+        .finally(() => {
+          if (!ctrl.signal.aborted) {
+            setIsLoadingItunes(false);
+          }
+        });
+    }, q.trim() ? 350 : 60);
+
+    return () => {
+      window.clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [open, sourceTab, q]);
+
+  // Live debounced search for Openverse / Jamendo (free full Creative Commons tracks)
+  useEffect(() => {
+    if (!open || sourceTab !== 'open-music') return;
+    let cancelled = false;
+    setIsLoadingOpenMusic(true);
+    const timer = window.setTimeout(() => {
+      searchOpenMusicDiscovery(q.trim() || 'instrumental chill')
+        .then((tracks) => {
+          if (cancelled) return;
+          const mapped: PickerSongItem[] = tracks
+            .map((t): PickerSongItem | null => {
+              const resolvedUrl = normalizeThemeSongAssetUrl(t.src);
+              if (!resolvedUrl) return null;
+              return {
+                id: t.id,
+                source: 'open-music',
+                title: t.title,
+                artist: t.artist || t.album || 'Openverse / Jamendo',
+                url: resolvedUrl,
+                coverUrl: normalizeThemeSongAssetUrl(t.coverUrl),
+              };
+            })
+            .filter((item): item is PickerSongItem => item !== null);
+          setOpenMusicResults(mapped);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setOpenMusicResults([]);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsLoadingOpenMusic(false);
+          }
+        });
+    }, q.trim() ? 400 : 80);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, sourceTab, q]);
 
   const nlItems = useMemo<PickerSongItem[]>(
     () =>
@@ -303,7 +430,19 @@ export function ThemeSongPicker({
   }, [nlItems, mySongs, albumTracks]);
 
   const songIndex = useMemo(() => buildSongIndex(allSongs), [allSongs]);
-  const filtered = useMemo(() => searchSongIndex(songIndex, q), [songIndex, q]);
+  const localFiltered = useMemo(() => searchSongIndex(songIndex, q), [songIndex, q]);
+  const activeItems =
+    sourceTab === 'nl'
+      ? localFiltered
+      : sourceTab === 'itunes'
+        ? itunesResults
+        : openMusicResults;
+  const isActiveTabLoading =
+    sourceTab === 'nl'
+      ? isLoadingCatalogs
+      : sourceTab === 'itunes'
+        ? isLoadingItunes
+        : isLoadingOpenMusic;
 
   if (!open) return null;
 
@@ -390,31 +529,77 @@ export function ThemeSongPicker({
     }
   };
 
-  const totalCount = filtered.length;
+  const totalCount = activeItems.length;
   const totalHeight = totalCount * ROW_HEIGHT;
   const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
   const endIdx = Math.min(
     totalCount,
     Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN,
   );
-  const visibleSlice = filtered.slice(startIdx, endIdx);
+  const visibleSlice = activeItems.slice(startIdx, endIdx);
+
+  const searchPlaceholder =
+    sourceTab === 'itunes'
+      ? 'ابحث في iTunes باسم الأغنية أو الفنان (معاينة 30ث)...'
+      : sourceTab === 'open-music'
+        ? 'ابحث عن أغاني كاملة مجانية (Openverse / Jamendo)...'
+        : 'ابحث في مكتبة NL باسم الأغنية أو الفنان...';
 
   return createPortal(
     <div className="nl-tsp-overlay" onMouseDown={close}>
-      <div className="nl-tsp" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="nl-tsp" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
         <header className="nl-tsp__head">
           <h3>
-            <Music2 size={17} /> Profile Theme Song
+            <Music2 size={17} /> أغنية البروفايل
           </h3>
           <button
             type="button"
             className="nl-tsp__x"
             onClick={close}
-            aria-label="Close"
+            aria-label="إغلاق"
           >
             <X size={18} />
           </button>
         </header>
+
+        <div className="nl-tsp__tabs" role="tablist" aria-label="مصادر الأغاني">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceTab === 'nl'}
+            className={`nl-tsp__tab${sourceTab === 'nl' ? ' is-active' : ''}`}
+            onClick={() => {
+              stopPreview();
+              setSourceTab('nl');
+            }}
+          >
+            مكتبة NL
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceTab === 'itunes'}
+            className={`nl-tsp__tab${sourceTab === 'itunes' ? ' is-active' : ''}`}
+            onClick={() => {
+              stopPreview();
+              setSourceTab('itunes');
+            }}
+          >
+            iTunes (معاينة 30ث)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sourceTab === 'open-music'}
+            className={`nl-tsp__tab${sourceTab === 'open-music' ? ' is-active' : ''}`}
+            onClick={() => {
+              stopPreview();
+              setSourceTab('open-music');
+            }}
+          >
+            أغاني كاملة (Openverse / Jamendo)
+          </button>
+        </div>
 
         <div className="nl-tsp__search">
           <Search size={15} className="nl-tsp__search-icon" />
@@ -422,8 +607,8 @@ export function ThemeSongPicker({
             ref={searchInputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search by song or artist..."
-            aria-label="Search by song or artist"
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
           />
           {q.length > 0 && (
             <button
@@ -433,7 +618,7 @@ export function ThemeSongPicker({
                 setQ('');
                 searchInputRef.current?.focus();
               }}
-              aria-label="Clear search"
+              aria-label="مسح البحث"
             >
               <X size={14} />
             </button>
@@ -449,13 +634,13 @@ export function ThemeSongPicker({
           className="nl-tsp__list"
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
         >
-          {totalCount === 0 && isLoadingCatalogs ? (
+          {isActiveTabLoading && totalCount === 0 ? (
             <div className="nl-tsp__empty flex items-center justify-center gap-2">
               <Loader2 size={16} className="animate-spin" />
-              <span>Loading tracks...</span>
+              <span>جاري تحميل المقاطع...</span>
             </div>
           ) : totalCount === 0 ? (
-            <p className="nl-tsp__empty">No matching songs found.</p>
+            <p className="nl-tsp__empty">لا توجد نتائج مطابقة حالياً. جرّب كلمة بحث أخرى.</p>
           ) : (
             <div className="nl-tsp__vlist" style={{ height: totalHeight }}>
               {visibleSlice.map((t, offset) => {
@@ -511,13 +696,14 @@ export function ThemeSongPicker({
                       className="nl-tsp__choose"
                       onClick={() => void choose(t)}
                       disabled={Boolean(savingId)}
-                      aria-label="Select"
+                      aria-label="تعيين كأغنية البروفايل"
                     >
                       {isSaving ? (
                         <Loader2 size={14} className="animate-spin" />
                       ) : (
                         <>
-                          Select <Check size={14} />
+                          <span>تعيين كأغنية البروفايل</span>
+                          <Check size={14} />
                         </>
                       )}
                     </button>

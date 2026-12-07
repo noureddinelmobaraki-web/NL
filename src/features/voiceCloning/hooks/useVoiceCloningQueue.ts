@@ -12,6 +12,17 @@ import type {
   VoiceCloneJobItem,
 } from '../types/voiceCloning.types';
 
+export interface BatchVoiceCloneJobRequest {
+  params: StartVoiceCloneJobParams;
+  profileName?: string | null;
+  activeProfileId?: string | null;
+  initialRouteKey?: string | null;
+  initialRouteLabel?: string | null;
+  initialSpaceId?: string | null;
+}
+
+const MULTI_JOB_CONCURRENCY_LIMIT = 3;
+
 export function useVoiceCloningQueue(
   user?: { id?: string; email?: string | null } | null,
   onPersistProviderVoiceId?: (
@@ -26,6 +37,7 @@ export function useVoiceCloningQueue(
 
   const pollTimersRef = useRef<Map<string, number>>(new Map());
   const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const removedJobIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const timers = pollTimersRef.current;
@@ -38,37 +50,35 @@ export function useVoiceCloningQueue(
     };
   }, []);
 
-  const enqueueCloneJob = useCallback(
+  const executeJobLifecycle = useCallback(
     async (
+      localId: string,
+      baseJob: VoiceCloneJobItem,
       params: StartVoiceCloneJobParams,
-      profileName: string | null = null,
       activeProfileId: string | null = null,
+      options?: { focusActiveOnStart?: boolean; focusActiveOnComplete?: boolean },
     ) => {
-      setErrorBanner(null);
-      const spec = getVoiceCloningModelById(params.modelId);
-      const localId = `vc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      if (removedJobIdsRef.current.has(localId)) return;
+
       const adminEmail = isAdmin(user?.email) ? user?.email : null;
-
-      const newJob: VoiceCloneJobItem = {
-        id: localId,
-        jobToken: null,
-        modelId: params.modelId,
-        modelTitleAr: spec.titleAr,
-        profileName,
-        script: params.text,
-        language: params.language || 'ar',
-        status: 'starting',
-        statusMessageAr: 'جاري تحليل البصمة الصوتية للعينة المرجعية...',
-        audioUrl: null,
-        createdAt: Date.now(),
-        finishedAt: null,
-      };
-
-      setJobs((prev) => [newJob, ...prev]);
-      setActiveJobId(localId);
-
       const controller = new AbortController();
       abortControllersRef.current.set(localId, controller);
+
+      if (options?.focusActiveOnStart) {
+        setActiveJobId(localId);
+      }
+
+      setJobs((prev) =>
+        prev.map((j) =>
+          j.id === localId
+            ? {
+                ...j,
+                status: 'starting',
+                statusMessageAr: 'جاري تحليل البصمة الصوتية للعينة المرجعية...',
+              }
+            : j,
+        ),
+      );
 
       try {
         const startRes = await startVoiceCloneJob({
@@ -90,6 +100,14 @@ export function useVoiceCloningQueue(
           );
         }
 
+        const resolvedRouteKey = startRes.routeKey ?? baseJob.routeKey ?? null;
+        const resolvedRouteLabel = startRes.routeLabel ?? baseJob.routeLabel ?? null;
+        const resolvedSpaceId =
+          startRes.spaceId ??
+          startRes.diagnostics?.spaceId ??
+          baseJob.spaceId ??
+          null;
+
         setJobs((prev) =>
           prev.map((j) =>
             j.id === localId
@@ -99,6 +117,9 @@ export function useVoiceCloningQueue(
                   status: 'polling',
                   statusMessageAr:
                     'جاري تركيب النص بالبصمة الصوتية المستنسخة وضبط التنغيم العاطفي...',
+                  routeKey: resolvedRouteKey,
+                  routeLabel: resolvedRouteLabel,
+                  spaceId: resolvedSpaceId,
                   diagnostics: startRes.diagnostics || startRes.adminDiagnostics,
                 }
               : j,
@@ -108,83 +129,130 @@ export function useVoiceCloningQueue(
         const startedAt = Date.now();
         const maxWaitMs = 150_000;
 
-        const pollOnce = async () => {
-          if (controller.signal.aborted) return;
-          if (Date.now() - startedAt > maxWaitMs) {
-            setJobs((prev) =>
-              prev.map((j) =>
-                j.id === localId
-                  ? {
-                      ...j,
-                      status: 'failed',
-                      statusMessageAr:
-                        'انتهت مهلة الانتظار، يرجى تجربة محرك أسرع مثل Chatterbox أو Kokoro.',
-                      finishedAt: Date.now(),
-                    }
-                  : j,
-              ),
-            );
-            return;
-          }
-
-          try {
-            const pollRes = await pollVoiceCloneJob(
-              startRes.jobToken,
-              controller.signal,
-              adminEmail,
-            );
-
-            if (
-              activeProfileId &&
-              pollRes.providerKey &&
-              pollRes.providerVoiceId &&
-              onPersistProviderVoiceId
-            ) {
-              onPersistProviderVoiceId(
-                activeProfileId,
-                pollRes.providerKey,
-                pollRes.providerVoiceId,
-              );
-            }
-
-            if (
-              (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
-              pollRes.audioUrl
-            ) {
-              const completedJob: VoiceCloneJobItem = {
-                ...newJob,
-                jobToken: startRes.jobToken,
-                status: 'completed',
-                statusMessageAr: 'اكتمل استنساخ الصوت وتوليد الأداء بنجاح',
-                audioUrl: pollRes.audioUrl,
-                finishedAt: Date.now(),
-                diagnostics:
-                  pollRes.diagnostics ||
-                  pollRes.adminDiagnostics ||
-                  startRes.diagnostics ||
-                  startRes.adminDiagnostics,
-              };
-
-              setJobs((prev) =>
-                prev.map((j) => (j.id === localId ? completedJob : j)),
-              );
-              setActiveJobId(localId);
-              void archiveVoiceCloneJobToVault(completedJob, user);
+        await new Promise<void>((resolveJob) => {
+          const pollOnce = async () => {
+            if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
+              resolveJob();
               return;
             }
-
-            if (pollRes.status === 'failed') {
-              const msg =
-                pollRes.message ||
-                'تعذر إتمام استنساخ الصوت بهذا المحرك، جرب محركاً آخر من القائمة.';
+            if (Date.now() - startedAt > maxWaitMs) {
               setJobs((prev) =>
                 prev.map((j) =>
                   j.id === localId
                     ? {
                         ...j,
                         status: 'failed',
-                        statusMessageAr: msg,
+                        statusMessageAr:
+                          'انتهت مهلة الانتظار، يرجى تجربة محرك أسرع مثل Chatterbox أو Kokoro.',
                         finishedAt: Date.now(),
+                      }
+                    : j,
+                ),
+              );
+              resolveJob();
+              return;
+            }
+
+            try {
+              const pollRes = await pollVoiceCloneJob(
+                startRes.jobToken,
+                controller.signal,
+                adminEmail,
+                params.adminToken,
+                params.adminTempHfKey,
+              );
+
+              if (
+                activeProfileId &&
+                pollRes.providerKey &&
+                pollRes.providerVoiceId &&
+                onPersistProviderVoiceId
+              ) {
+                onPersistProviderVoiceId(
+                  activeProfileId,
+                  pollRes.providerKey,
+                  pollRes.providerVoiceId,
+                );
+              }
+
+              const nextRouteKey = pollRes.routeKey ?? resolvedRouteKey ?? null;
+              const nextRouteLabel = pollRes.routeLabel ?? resolvedRouteLabel ?? null;
+              const nextSpaceId =
+                pollRes.spaceId ??
+                pollRes.diagnostics?.spaceId ??
+                resolvedSpaceId ??
+                null;
+
+              if (
+                (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
+                pollRes.audioUrl
+              ) {
+                const completedJob: VoiceCloneJobItem = {
+                  ...baseJob,
+                  jobToken: startRes.jobToken,
+                  status: 'completed',
+                  statusMessageAr: 'اكتمل استنساخ الصوت وتوليد الأداء بنجاح',
+                  audioUrl: pollRes.audioUrl,
+                  finishedAt: Date.now(),
+                  routeKey: nextRouteKey,
+                  routeLabel: nextRouteLabel,
+                  spaceId: nextSpaceId,
+                  diagnostics:
+                    pollRes.diagnostics ||
+                    pollRes.adminDiagnostics ||
+                    startRes.diagnostics ||
+                    startRes.adminDiagnostics,
+                };
+
+                setJobs((prev) =>
+                  prev.map((j) => (j.id === localId ? completedJob : j)),
+                );
+                if (options?.focusActiveOnComplete !== false) {
+                  setActiveJobId((prevActive) => prevActive || localId);
+                }
+                void archiveVoiceCloneJobToVault(completedJob, user);
+                resolveJob();
+                return;
+              }
+
+              if (pollRes.status === 'failed') {
+                const msg =
+                  pollRes.message ||
+                  'تعذر إتمام استنساخ الصوت بهذا المحرك، جرب محركاً آخر من القائمة.';
+                setJobs((prev) =>
+                  prev.map((j) =>
+                    j.id === localId
+                      ? {
+                          ...j,
+                          status: 'failed',
+                          statusMessageAr: msg,
+                          finishedAt: Date.now(),
+                          routeKey: nextRouteKey,
+                          routeLabel: nextRouteLabel,
+                          spaceId: nextSpaceId,
+                          diagnostics:
+                            pollRes.diagnostics ||
+                            pollRes.adminDiagnostics ||
+                            j.diagnostics,
+                        }
+                      : j,
+                  ),
+                );
+                if (options?.focusActiveOnComplete !== false) {
+                  setErrorBanner(msg);
+                }
+                resolveJob();
+                return;
+              }
+
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === localId
+                    ? {
+                        ...j,
+                        routeKey: nextRouteKey,
+                        routeLabel: nextRouteLabel,
+                        spaceId: nextSpaceId,
                         diagnostics:
                           pollRes.diagnostics ||
                           pollRes.adminDiagnostics ||
@@ -193,37 +261,45 @@ export function useVoiceCloningQueue(
                     : j,
                 ),
               );
-              setErrorBanner(msg);
-              return;
+
+              const timerId = window.setTimeout(pollOnce, 2400);
+              pollTimersRef.current.set(localId, timerId);
+            } catch (err: any) {
+              if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
+                resolveJob();
+                return;
+              }
+              const msg = err?.message || 'حدث خطأ أثناء متابعة حالة استنساخ الصوت.';
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === localId
+                    ? {
+                        ...j,
+                        status: 'failed',
+                        statusMessageAr: msg,
+                        finishedAt: Date.now(),
+                        routeKey: err?.routeKey ?? j.routeKey ?? null,
+                        routeLabel: err?.routeLabel ?? j.routeLabel ?? null,
+                        spaceId:
+                          err?.spaceId ?? err?.diagnostics?.spaceId ?? j.spaceId ?? null,
+                        diagnostics:
+                          err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
+                      }
+                    : j,
+                ),
+              );
+              if (options?.focusActiveOnComplete !== false) {
+                setErrorBanner(msg);
+              }
+              resolveJob();
             }
+          };
 
-            const timerId = window.setTimeout(pollOnce, 2400);
-            pollTimersRef.current.set(localId, timerId);
-          } catch (err: any) {
-            if (controller.signal.aborted) return;
-            const msg = err?.message || 'حدث خطأ أثناء متابعة حالة استنساخ الصوت.';
-            setJobs((prev) =>
-              prev.map((j) =>
-                j.id === localId
-                  ? {
-                      ...j,
-                      status: 'failed',
-                      statusMessageAr: msg,
-                      finishedAt: Date.now(),
-                      diagnostics:
-                        err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
-                    }
-                  : j,
-              ),
-            );
-            setErrorBanner(msg);
-          }
-        };
-
-        const firstTimer = window.setTimeout(pollOnce, 1800);
-        pollTimersRef.current.set(localId, firstTimer);
+          const firstTimer = window.setTimeout(pollOnce, 1800);
+          pollTimersRef.current.set(localId, firstTimer);
+        });
       } catch (err: any) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) return;
         const msg =
           err?.message || 'تعذر بدء استنساخ الصوت، يرجى اختيار محرك آخر والمحاولة مجدداً.';
         setJobs((prev) =>
@@ -234,20 +310,143 @@ export function useVoiceCloningQueue(
                   status: 'failed',
                   statusMessageAr: msg,
                   finishedAt: Date.now(),
+                  routeKey: err?.routeKey ?? j.routeKey ?? null,
+                  routeLabel: err?.routeLabel ?? j.routeLabel ?? null,
+                  spaceId:
+                    err?.spaceId ?? err?.diagnostics?.spaceId ?? j.spaceId ?? null,
                   diagnostics:
                     err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
                 }
               : j,
           ),
         );
-        setErrorBanner(msg);
+        if (options?.focusActiveOnComplete !== false) {
+          setErrorBanner(msg);
+        }
       }
     },
     [onPersistProviderVoiceId, user],
   );
 
+  const enqueueCloneJob = useCallback(
+    async (
+      params: StartVoiceCloneJobParams,
+      profileName: string | null = null,
+      activeProfileId: string | null = null,
+    ) => {
+      setErrorBanner(null);
+      const spec = getVoiceCloningModelById(params.modelId);
+      const localId = `vc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      const newJob: VoiceCloneJobItem = {
+        id: localId,
+        jobToken: null,
+        modelId: params.modelId,
+        modelTitleAr: spec.titleAr,
+        profileName,
+        script: params.text,
+        language: params.language || 'ar',
+        status: 'starting',
+        statusMessageAr: 'جاري تحليل البصمة الصوتية للعينة المرجعية...',
+        audioUrl: null,
+        createdAt: Date.now(),
+        finishedAt: null,
+        routeKey: params.forceRouteKey || params.adminTestRouteKey || params.pinnedRouteKey || null,
+        routeLabel: params.adminTestSpaceId ? `اختبار خاص · ${params.adminTestSpaceId}` : null,
+        spaceId: params.adminTestSpaceId || null,
+      };
+
+      setJobs((prev) => [newJob, ...prev]);
+      setActiveJobId(localId);
+
+      await executeJobLifecycle(localId, newJob, params, activeProfileId, {
+        focusActiveOnStart: true,
+        focusActiveOnComplete: true,
+      });
+    },
+    [executeJobLifecycle],
+  );
+
+  const enqueueMultiJobs = useCallback(
+    async (jobsList: BatchVoiceCloneJobRequest[]) => {
+      if (!Array.isArray(jobsList) || jobsList.length === 0) return;
+      setErrorBanner(null);
+
+      const prepared = jobsList.map((entry, idx) => {
+        const spec = getVoiceCloningModelById(entry.params.modelId);
+        const localId = `vc_batch_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+        const job: VoiceCloneJobItem = {
+          id: localId,
+          jobToken: null,
+          modelId: entry.params.modelId,
+          modelTitleAr: spec.titleAr,
+          profileName: entry.profileName ?? null,
+          script: entry.params.text,
+          language: entry.params.language || 'ar',
+          status: 'starting',
+          statusMessageAr: 'في طابور الاختبار المتوازي...',
+          audioUrl: null,
+          createdAt: Date.now() + idx,
+          finishedAt: null,
+          routeKey:
+            entry.initialRouteKey ??
+            entry.params.forceRouteKey ??
+            entry.params.adminTestRouteKey ??
+            null,
+          routeLabel: entry.initialRouteLabel ?? null,
+          spaceId: entry.initialSpaceId ?? entry.params.adminTestSpaceId ?? null,
+        };
+        return {
+          localId,
+          job,
+          params: entry.params,
+          activeProfileId: entry.activeProfileId ?? null,
+        };
+      });
+
+      setJobs((prev) => [...prepared.map((p) => p.job).reverse(), ...prev]);
+      if (prepared[0]) {
+        setActiveJobId(prepared[0].localId);
+      }
+
+      let cursor = 0;
+      const workerCount = Math.min(MULTI_JOB_CONCURRENCY_LIMIT, prepared.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < prepared.length) {
+          const item = prepared[cursor++];
+          if (!item || removedJobIdsRef.current.has(item.localId)) continue;
+          await executeJobLifecycle(
+            item.localId,
+            item.job,
+            item.params,
+            item.activeProfileId,
+            {
+              focusActiveOnStart: false,
+              focusActiveOnComplete: false,
+            },
+          );
+        }
+      });
+
+      await Promise.all(workers);
+    },
+    [executeJobLifecycle],
+  );
+
+  const updateJobDuration = useCallback((jobId: string, durationSec: number) => {
+    if (!Number.isFinite(durationSec) || durationSec <= 0) return;
+    setJobs((prev) =>
+      prev.map((j) =>
+        j.id === jobId && j.audioDurationSec !== durationSec
+          ? { ...j, audioDurationSec: durationSec }
+          : j,
+      ),
+    );
+  }, []);
+
   const removeJob = useCallback(
     (jobId: string) => {
+      removedJobIdsRef.current.add(jobId);
       const timer = pollTimersRef.current.get(jobId);
       if (timer !== undefined) {
         window.clearTimeout(timer);
@@ -283,6 +482,8 @@ export function useVoiceCloningQueue(
     errorBanner,
     setErrorBanner,
     enqueueCloneJob,
+    enqueueMultiJobs,
+    updateJobDuration,
     removeJob,
   };
 }

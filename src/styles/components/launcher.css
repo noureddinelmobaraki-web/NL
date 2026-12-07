@@ -645,6 +645,7 @@
   z-index: 30;
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 10px;
 }
 
@@ -653,10 +654,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   gap: 6px;
-  height: 34px;
-  min-height: 34px;
-  min-width: 34px;
+  height: 36px;
+  min-height: 36px;
+  min-width: 36px;
   padding-block: 0;
   padding-inline: 14px;
   border-radius: var(--glass-radius, 999px);
@@ -664,27 +666,38 @@
   font-weight: 600;
   letter-spacing: 0.02em;
   text-decoration: none;
+  white-space: nowrap;
   touch-action: manipulation;
   -webkit-user-drag: none;
   user-drag: none;
   cursor: pointer;
   overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .nl-topbar-orb {
   position: relative;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  min-height: 36px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  flex-shrink: 0;
   border-radius: 50%;
   overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .nl-topbar-orb .profile-orb,
 .nl-topbar-orb .profile-orb--welcome {
   width: 100%;
   height: 100%;
+  background: transparent;
 }
 
 @media (max-width: 899px) {
@@ -693,16 +706,35 @@
   }
 }
 
+@media (max-width: 640px) {
+  .nl-launcher-topbar {
+    inset-inline-end: 12px;
+    gap: 8px;
+    max-width: calc(100vw - 68px);
+  }
+  .nl-topbar-btn {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 10px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+  }
+  .nl-topbar-orb {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    flex-shrink: 0;
+  }
+}
+
 @media (max-width: 480px) {
   .nl-topbar-label:not(.nl-topbar-label--always) {
     display: none;
   }
   .nl-topbar-btn:not(.nl-topbar-btn--home) {
-    padding-inline: 10px;
-  }
-  .nl-topbar-orb {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    padding: 0;
   }
 }
 
@@ -728,90 +760,56 @@
   }
 }
 
-/* ---- Enable-sound / intro-music button layout ---- */
+/* ---- Enable-sound / intro-music circular transparent glass icon button ---- */
 .nl-sound-btn {
   position: absolute;
   inset-inline-start: 16px;
   bottom: calc(env(safe-area-inset-bottom, 12px) + 18px);
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  min-height: 34px;
-  min-width: 34px;
-  padding-block: 0;
-  padding-inline: 11px 13px;
-  border-radius: var(--glass-radius, 999px);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.92);
   cursor: pointer;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .nl-sound-ico {
   position: relative;
   z-index: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  place-items: center;
+  line-height: 0;
 }
 
-.nl-sound-textwrap {
-  position: relative;
-  z-index: 2;
-  display: inline-grid;
-}
-
-.nl-sound-label {
-  grid-area: 1 / 1;
-  white-space: nowrap;
-}
-
-.nl-sound-eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-}
-
-.nl-sound-eq i {
-  width: 2.5px;
-  height: 100%;
-  border-radius: 2px;
-  transform-origin: bottom;
-  background: currentColor;
-  display: block;
-  transform: scaleY(0.38);
-  animation: nl-launcher-eq 0.9s ease-in-out infinite alternate;
-}
-
-.nl-sound-eq i:nth-child(2) {
-  animation-delay: -0.3s;
-}
-
-.nl-sound-eq i:nth-child(3) {
-  animation-delay: -0.6s;
-}
-
-@keyframes nl-launcher-eq {
-  from {
-    transform: scaleY(0.3);
-  }
-  to {
-    transform: scaleY(1);
-  }
+.nl-sound-btn.is-on {
+  color: #7ef0b4;
+  border-color: rgba(126, 240, 180, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 16px rgba(126, 240, 180, 0.32);
 }
 
 @media (max-width: 899px) {
-  /* Move sound button top-left on mobile so the bottom dock stays unobstructed */
+  /* Move sound icon button top-left on mobile so the bottom dock stays unobstructed */
   .nl-sound-btn {
     top: max(env(safe-area-inset-top, 14px), 14px);
     bottom: auto;
     inset-inline-start: 12px;
-    padding-inline: 11px 13px;
-    font-size: 11px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
   }
 }
 

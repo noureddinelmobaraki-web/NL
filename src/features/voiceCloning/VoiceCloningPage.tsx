@@ -25,7 +25,10 @@ import { VoiceOutputPlayer } from './components/VoiceOutputPlayer';
 import { VoiceProfilesShelf } from './components/VoiceProfilesShelf';
 import { VoiceScriptComposer } from './components/VoiceScriptComposer';
 import { useVoiceAudioTrim } from './hooks/useVoiceAudioTrim';
-import { useVoiceCloningQueue } from './hooks/useVoiceCloningQueue';
+import {
+  type BatchVoiceCloneJobRequest,
+  useVoiceCloningQueue,
+} from './hooks/useVoiceCloningQueue';
 import { useVoiceProfiles } from './hooks/useVoiceProfiles';
 import { useVoiceRecorder } from './hooks/useVoiceRecorder';
 import type {
@@ -94,6 +97,36 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
   const [showSaveProfileModal, setShowSaveProfileModal] = useState<boolean>(false);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+
+  // Admin-only batch & fan-out session state (zero persistence for temp HF token)
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  const [selectedModelIds, setSelectedModelIds] = useState<VoiceCloningModelId[]>([]);
+  const [fanOutAllRoutes, setFanOutAllRoutes] = useState<boolean>(false);
+  const [adminTempHfKey, setAdminTempHfKey] = useState<string>('');
+
+  useEffect(() => {
+    if (!isAdminUser) {
+      setMultiSelectMode(false);
+      setSelectedModelIds([]);
+      setFanOutAllRoutes(false);
+      setAdminTempHfKey('');
+    }
+  }, [isAdminUser]);
+
+  const plannedBatchJobsCount = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode || selectedModelIds.length === 0) return 0;
+    if (!fanOutAllRoutes) return selectedModelIds.length;
+    return selectedModelIds.reduce((sum, id) => {
+      const routes = adminManager.adminRoutesByModel[id];
+      return sum + (Array.isArray(routes) && routes.length > 0 ? routes.length : 1);
+    }, 0);
+  }, [
+    adminManager.adminRoutesByModel,
+    fanOutAllRoutes,
+    isAdminUser,
+    multiSelectMode,
+    selectedModelIds,
+  ]);
 
   const recorder = useVoiceRecorder((blob, durSec) => {
     refAudio.setReferenceSample(blob, 'تسجيل ميكروفون مباشر', durSec);
@@ -202,6 +235,99 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
     }
 
     const activeProfile = profilesState.activeProfile;
+    const sessionTempHfKey =
+      isAdminUser && adminTempHfKey.trim() ? adminTempHfKey.trim() : undefined;
+
+    // Admin-only multi-model & route fan-out parallel launcher
+    if (isAdminUser && multiSelectMode) {
+      if (selectedModelIds.length === 0) {
+        queueState.setErrorBanner('يرجى تحديد موديل واحد على الأقل للتوليد المتوازي.');
+        return;
+      }
+
+      const batchRequests: BatchVoiceCloneJobRequest[] = [];
+      for (const mId of selectedModelIds) {
+        const spec = getVoiceCloningModelById(mId);
+        const cachedVoiceId =
+          activeProfile && spec.providerKey
+            ? activeProfile.providerVoiceIds?.[spec.providerKey]
+            : undefined;
+
+        if (spec.zeroShotClone && !refAudio.referenceBlob && !cachedVoiceId) {
+          queueState.setErrorBanner(
+            'يرجى رفع أو تسجيل عينة صوتية مرجعية (3–15 ثانية) أو اختيار شخصية محفوظة أولاً.',
+          );
+          return;
+        }
+
+        const modelRoutes = adminManager.adminRoutesByModel[mId] || [];
+        if (fanOutAllRoutes && modelRoutes.length > 0) {
+          modelRoutes.forEach((r, idx) => {
+            batchRequests.push({
+              params: {
+                modelId: mId,
+                text: cleanScript,
+                referenceAudioBlob: refAudio.referenceBlob,
+                referenceTranscript: referenceTranscript.trim(),
+                language,
+                speed,
+                exaggeration,
+                cfgWeight,
+                temperature,
+                instructPrompt: instructPrompt.trim(),
+                emotionVectors,
+                cachedProviderVoiceId: cachedVoiceId,
+                persistVoiceProfile: Boolean(activeProfile),
+                profileName: activeProfile?.name,
+                forceRouteKey: r.key,
+                adminTempHfKey: sessionTempHfKey,
+              },
+              profileName: activeProfile?.name ?? null,
+              activeProfileId: activeProfile?.id ?? null,
+              initialRouteKey: r.key,
+              initialRouteLabel: `المسار ${idx + 1} · ${r.spaceId}`,
+              initialSpaceId: r.spaceId,
+            });
+          });
+        } else {
+          const pinnedForModel = adminManager.getPinnedRouteKey(mId);
+          batchRequests.push({
+            params: {
+              modelId: mId,
+              text: cleanScript,
+              referenceAudioBlob: refAudio.referenceBlob,
+              referenceTranscript: referenceTranscript.trim(),
+              language,
+              speed,
+              exaggeration,
+              cfgWeight,
+              temperature,
+              instructPrompt: instructPrompt.trim(),
+              emotionVectors,
+              cachedProviderVoiceId: cachedVoiceId,
+              persistVoiceProfile: Boolean(activeProfile),
+              profileName: activeProfile?.name,
+              pinnedRouteKey: pinnedForModel,
+              adminTempHfKey: sessionTempHfKey,
+            },
+            profileName: activeProfile?.name ?? null,
+            activeProfileId: activeProfile?.id ?? null,
+            initialRouteKey: pinnedForModel ?? modelRoutes[0]?.key ?? null,
+            initialRouteLabel:
+              modelRoutes[0]?.spaceId
+                ? `المسار 1 · ${modelRoutes[0].spaceId}`
+                : spec.providerKind === 'external_api'
+                  ? `المسار السحابي · ${spec.providerKey || mId}`
+                  : null,
+            initialSpaceId: modelRoutes[0]?.spaceId ?? null,
+          });
+        }
+      }
+
+      void queueState.enqueueMultiJobs(batchRequests);
+      return;
+    }
+
     const cachedVoiceId =
       activeProfile && selectedModel.providerKey
         ? activeProfile.providerVoiceIds?.[selectedModel.providerKey]
@@ -239,11 +365,23 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         pinnedRouteKey,
         adminTestRouteKey: activeTest?.routeKey,
         adminTestSpaceId: activeTest?.customSpaceId,
+        adminTempHfKey: sessionTempHfKey,
       },
       activeProfile?.name ?? null,
       activeProfile?.id ?? null,
     );
   };
+
+  const batchButtonLabel = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode) return undefined;
+    if (selectedModelIds.length === 0) {
+      return 'اختر موديلاً واحداً على الأقل للتوليد المتوازي';
+    }
+    if (fanOutAllRoutes) {
+      return `توليد متوازي لـ ${selectedModelIds.length} موديلات (${plannedBatchJobsCount} مساراً)`;
+    }
+    return `توليد متوازي لـ ${selectedModelIds.length} موديلات`;
+  }, [fanOutAllRoutes, isAdminUser, multiSelectMode, plannedBatchJobsCount, selectedModelIds.length]);
 
   return (
     <StudioGlassShell
@@ -315,6 +453,23 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               onChangeTierFilter={setTierFilter}
               isAdminEditMode={adminManager.isEditMode}
               adminManager={adminManager}
+              multiSelectMode={multiSelectMode}
+              onToggleMultiSelectMode={() => {
+                setMultiSelectMode((prev) => {
+                  const next = !prev;
+                  if (next && selectedModelIds.length === 0) {
+                    setSelectedModelIds([selectedModelId]);
+                  }
+                  return next;
+                });
+              }}
+              selectedModelIds={selectedModelIds}
+              onChangeSelectedModelIds={setSelectedModelIds}
+              fanOutAllRoutes={fanOutAllRoutes}
+              onToggleFanOutAllRoutes={() => setFanOutAllRoutes((prev) => !prev)}
+              adminTempHfKey={adminTempHfKey}
+              onChangeAdminTempHfKey={setAdminTempHfKey}
+              plannedBatchJobCount={plannedBatchJobsCount}
               onMoveModel={(id, dir) =>
                 adminManager.moveModel(
                   tierFilter,
@@ -338,6 +493,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               isAdminUser={isAdminUser}
               onSelectJob={queueState.setActiveJobId}
               onRemoveJob={queueState.removeJob}
+              onUpdateJobDuration={queueState.updateJobDuration}
               onOpenAudioEdit={openAudioEdit}
               onSendToAiVideoLipsync={() => {
                 if (typeof appCtx.openAiVideo === 'function') {
@@ -372,6 +528,8 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               onChangeLanguage={setLanguage}
               supportsDialogueTags={selectedModel.controls.includes('speakerTags')}
               selectedModelId={selectedModelId}
+              actionLabelOverride={batchButtonLabel}
+              actionDisabled={isAdminUser && multiSelectMode && selectedModelIds.length === 0}
               onCloneAndSynthesize={handleCloneAndSynthesize}
             />
 

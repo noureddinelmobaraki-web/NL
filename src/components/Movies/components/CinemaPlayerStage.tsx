@@ -247,6 +247,11 @@ export function CinemaPlayerStage({
   const [episodeJumpInput, setEpisodeJumpInput] = useState("");
   const [episodeRangeStart, setEpisodeRangeStart] = useState(1);
   const [isServerPopoverOpen, setIsServerPopoverOpen] = useState(false);
+  const [serverPopoverCoords, setServerPopoverCoords] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
+  const serverBtnRef = useRef<HTMLButtonElement | null>(null);
   const [isEpisodesDrawerOpen, setIsEpisodesDrawerOpen] = useState(false);
   const [doubleTapFeedback, setDoubleTapFeedback] = useState<"-10s" | "+10s" | null>(null);
   const [detailLogoFailed, setDetailLogoFailed] = useState(false);
@@ -299,13 +304,37 @@ export function CinemaPlayerStage({
   }, [selectedEpisode, selectedSeason]);
 
   useEffect(() => {
-    if (!isMobileViewport && !isControlsVisible && !isEpisodesDrawerOpen) {
+    if (!isMobileViewport && !isControlsVisible && !isEpisodesDrawerOpen && !isServerPopoverOpen) {
       setIsServerPopoverOpen(false);
     }
-  }, [isMobileViewport, isControlsVisible, isEpisodesDrawerOpen]);
+  }, [isMobileViewport, isControlsVisible, isEpisodesDrawerOpen, isServerPopoverOpen]);
 
   useEffect(() => {
-    if (!isMobileViewport || (!isServerPopoverOpen && !isEpisodesDrawerOpen)) {
+    if (isMobileViewport || !isServerPopoverOpen) {
+      setServerPopoverCoords(null);
+      return;
+    }
+
+    const updateCoords = () => {
+      const btn = serverBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 340));
+      const right = Math.max(12, Math.min(window.innerWidth - 332, window.innerWidth - rect.right));
+      setServerPopoverCoords({ top, right: Math.max(12, right) });
+    };
+
+    updateCoords();
+    window.addEventListener("resize", updateCoords);
+    window.addEventListener("scroll", updateCoords, true);
+    return () => {
+      window.removeEventListener("resize", updateCoords);
+      window.removeEventListener("scroll", updateCoords, true);
+    };
+  }, [isMobileViewport, isServerPopoverOpen, isAnyFullscreen]);
+
+  useEffect(() => {
+    if (!isServerPopoverOpen && !isEpisodesDrawerOpen) {
       return;
     }
     const handleEscape = (e: KeyboardEvent) => {
@@ -316,7 +345,7 @@ export function CinemaPlayerStage({
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
-  }, [isMobileViewport, isServerPopoverOpen, isEpisodesDrawerOpen]);
+  }, [isServerPopoverOpen, isEpisodesDrawerOpen]);
 
   const hasNextEpisode =
     detailedItem.mediaType === "tv" &&
@@ -581,10 +610,11 @@ export function CinemaPlayerStage({
 
               {/* Right: Servers Popover + Episodes Drawer Button + Download + Exit Player + Close */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 max-w-full overflow-x-auto no-scrollbar">
-                {/* Compact Server Switcher Popover */}
+                {/* Compact Server Switcher Popover Trigger */}
                 {detailPlaySources.length > 0 && (
                   <div className="relative">
                     <button
+                      ref={serverBtnRef}
                       type="button"
                       onClick={() => {
                         setIsServerPopoverOpen((prev) => !prev);
@@ -597,101 +627,6 @@ export function CinemaPlayerStage({
                       <span className="text-rose-200">{activeGallerySource.label}</span>
                       <ChevronDown size={12} className="opacity-75" />
                     </button>
-
-                    {!isMobileViewport && isServerPopoverOpen && (
-                      <div className="fixed inset-x-3 bottom-4 sm:bottom-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 max-h-[65dvh] sm:max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] sm:z-50 flex flex-col gap-2">
-                        {animeAudioMode && onChangeAnimeAudioMode && (
-                          <div className="flex items-center justify-between gap-1 rounded-xl bg-white/5 border border-white/15 p-1">
-                            <button
-                              type="button"
-                              onClick={() => onChangeAnimeAudioMode("sub")}
-                              className={`flex-1 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                                animeAudioMode === "sub"
-                                  ? "bg-sky-500 text-white shadow"
-                                  : "text-white/75 hover:text-white"
-                              }`}
-                            >
-                              SUB مترجم
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onChangeAnimeAudioMode("dub")}
-                              className={`flex-1 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                                animeAudioMode === "dub"
-                                  ? "bg-amber-500 text-slate-950 shadow"
-                                  : "text-white/75 hover:text-white"
-                              }`}
-                            >
-                              DUB مدبلج
-                            </button>
-                          </div>
-                        )}
-
-                        <ServerVoteGuestNotice
-                          visible={serverVoteGuestPrompt}
-                          onSignIn={openServerVoteAuth}
-                          currentLang={currentLang}
-                        />
-
-                        <div className="flex flex-col gap-1">
-                          {detailPlaySources.map((srv, idx) => {
-                            const isCurrent = idx === activeGalleryServerIdx;
-                            const srvStats = serverVotesMap[srv.id];
-                            const selectServer = () => {
-                              setIsServerPopoverOpen(false);
-                              if (idx !== activeGalleryServerIdx) {
-                                setWorkerBridgeSubtitles([]);
-                                startGalleryWatchSession(idx);
-                              }
-                            };
-                            return (
-                              <div
-                                key={srv.id}
-                                role="button"
-                                tabIndex={0}
-                                data-nl-server-number={idx + 1}
-                                data-nl-server-id={srv.id}
-                                onClick={selectServer}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    selectServer();
-                                  }
-                                }}
-                                className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold text-start flex items-center justify-between gap-2 transition cursor-pointer ${
-                                  isCurrent
-                                    ? "bg-rose-600/85 text-white border border-rose-400/60"
-                                    : "bg-white/5 hover:bg-white/12 text-white/80 hover:text-white border border-transparent"
-                                }`}
-                              >
-                                <div className="flex flex-col gap-1 min-w-0">
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span className="truncate">{srv.label}</span>
-                                    {isCurrent && (
-                                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
-                                        Active
-                                      </span>
-                                    )}
-                                  </div>
-                                  <ServerReliabilityBadge
-                                    stats={srvStats}
-                                    isTopPick={topRecommendedServerId === srv.id}
-                                    currentLang={currentLang}
-                                  />
-                                </div>
-                                <ServerVoteButtons
-                                  serverId={srv.id}
-                                  myVote={srvStats?.my_vote ?? null}
-                                  onVote={(id, vote) => void handleServerVote(id, vote)}
-                                  compact
-                                  currentLang={currentLang}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -2150,6 +2085,127 @@ export function CinemaPlayerStage({
             </div>
           </div>,
           document.body,
+        )}
+
+      {/* Desktop Portal Server Switcher Popover (prevents clipping by overflow-x-auto toolbar) */}
+      {typeof document !== "undefined" &&
+        !isMobileViewport &&
+        isWatchingInGallery &&
+        isServerPopoverOpen &&
+        serverPopoverCoords &&
+        detailPlaySources.length > 0 &&
+        createPortal(
+          <>
+            <div
+              onClick={() => setIsServerPopoverOpen(false)}
+              className="fixed inset-0 z-[10599] bg-transparent"
+              aria-hidden="true"
+            />
+            <div
+              role="dialog"
+              aria-label="Servers"
+              dir="ltr"
+              onClick={(e) => e.stopPropagation()}
+              onMouseMove={bumpControlsVisibility}
+              style={{
+                top: serverPopoverCoords.top,
+                right: serverPopoverCoords.right,
+              }}
+              className="fixed w-80 max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] flex flex-col gap-2"
+            >
+              {animeAudioMode && onChangeAnimeAudioMode && (
+                <div className="flex items-center justify-between gap-1 rounded-xl bg-white/5 border border-white/15 p-1">
+                  <button
+                    type="button"
+                    onClick={() => onChangeAnimeAudioMode("sub")}
+                    className={`flex-1 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                      animeAudioMode === "sub"
+                        ? "bg-sky-500 text-white shadow"
+                        : "text-white/75 hover:text-white"
+                    }`}
+                  >
+                    SUB مترجم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeAnimeAudioMode("dub")}
+                    className={`flex-1 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                      animeAudioMode === "dub"
+                        ? "bg-amber-500 text-slate-950 shadow"
+                        : "text-white/75 hover:text-white"
+                    }`}
+                  >
+                    DUB مدبلج
+                  </button>
+                </div>
+              )}
+
+              <ServerVoteGuestNotice
+                visible={serverVoteGuestPrompt}
+                onSignIn={openServerVoteAuth}
+                currentLang={currentLang}
+              />
+
+              <div className="flex flex-col gap-1">
+                {detailPlaySources.map((srv, idx) => {
+                  const isCurrent = idx === activeGalleryServerIdx;
+                  const srvStats = serverVotesMap[srv.id];
+                  const selectServer = () => {
+                    setIsServerPopoverOpen(false);
+                    if (idx !== activeGalleryServerIdx) {
+                      setWorkerBridgeSubtitles([]);
+                      startGalleryWatchSession(idx);
+                    }
+                  };
+                  return (
+                    <div
+                      key={srv.id}
+                      role="button"
+                      tabIndex={0}
+                      data-nl-server-number={idx + 1}
+                      data-nl-server-id={srv.id}
+                      onClick={selectServer}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          selectServer();
+                        }
+                      }}
+                      className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold text-start flex items-center justify-between gap-2 transition cursor-pointer ${
+                        isCurrent
+                          ? "bg-rose-600/85 text-white border border-rose-400/60"
+                          : "bg-white/5 hover:bg-white/12 text-white/80 hover:text-white border border-transparent"
+                      }`}
+                    >
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{srv.label}</span>
+                          {isCurrent && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-black/30 text-rose-100 shrink-0">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <ServerReliabilityBadge
+                          stats={srvStats}
+                          isTopPick={topRecommendedServerId === srv.id}
+                          currentLang={currentLang}
+                        />
+                      </div>
+                      <ServerVoteButtons
+                        serverId={srv.id}
+                        myVote={srvStats?.my_vote ?? null}
+                        onVote={(id, vote) => void handleServerVote(id, vote)}
+                        compact
+                        currentLang={currentLang}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>,
+          (document.fullscreenElement as HTMLElement | null) || document.body,
         )}
     </div>
   );

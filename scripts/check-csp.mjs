@@ -98,6 +98,7 @@ for (const relPath of htmlTargets) {
     'https://cdn.pixabay.com',
     'https://pixabay.com',
     'https://assets.fanart.tv',
+    'https://*.mzstatic.com',
     WORKER_FRAME_ORIGIN,
   ];
   const imgSrcMatch = cspContent.match(/img-src\s+([^;]+);/);
@@ -113,7 +114,7 @@ for (const relPath of htmlTargets) {
       );
       hasFailure = true;
     } else {
-      console.log(`✅ CSP img-src verified in ${relPath} (MangaDex, FlagCDN, Stock/Fanart & Worker origins present).`);
+      console.log(`✅ CSP img-src verified in ${relPath} (MangaDex, FlagCDN, Stock/Fanart, iTunes & Worker origins present).`);
     }
   }
 
@@ -121,6 +122,7 @@ for (const relPath of htmlTargets) {
     'https://videos.pexels.com',
     'https://cdn.pixabay.com',
     'https://pixabay.com',
+    'https://audio-ssl.itunes.apple.com',
     WORKER_FRAME_ORIGIN,
   ];
   const mediaSrcMatch = cspContent.match(/media-src\s+([^;]+);/);
@@ -136,7 +138,7 @@ for (const relPath of htmlTargets) {
       );
       hasFailure = true;
     } else {
-      console.log(`✅ CSP media-src verified in ${relPath} (Pexels/Pixabay video & Worker origins present).`);
+      console.log(`✅ CSP media-src verified in ${relPath} (Pexels/Pixabay video, iTunes Audio & Worker origins present).`);
     }
   }
 
@@ -155,6 +157,8 @@ for (const relPath of htmlTargets) {
     'https://api.frankfurter.dev',
     'https://open.er-api.com',
     'https://www.cheapshark.com',
+    'https://itunes.apple.com',
+    'https://audio-ssl.itunes.apple.com',
     WORKER_FRAME_ORIGIN,
   ];
   const connectSrcMatch = cspContent.match(/connect-src\s+([^;]+);/);

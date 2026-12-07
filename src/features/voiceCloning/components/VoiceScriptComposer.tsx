@@ -29,6 +29,8 @@ export interface VoiceScriptComposerProps {
   onChangeLanguage: (lang: string) => void;
   supportsDialogueTags: boolean;
   selectedModelId?: VoiceCloningModelId;
+  actionLabelOverride?: string;
+  actionDisabled?: boolean;
   onCloneAndSynthesize: () => void;
 }
 
@@ -43,6 +45,8 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
   language,
   onChangeLanguage,
   selectedModelId,
+  actionLabelOverride,
+  actionDisabled = false,
   onCloneAndSynthesize,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -320,11 +324,12 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
 
         <button
           type="button"
+          disabled={actionDisabled}
           onClick={onCloneAndSynthesize}
-          className="inline-flex items-center justify-center gap-2 h-11 px-7 rounded-2xl bg-gradient-to-l from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs sm:text-sm font-extrabold shadow-[0_0_28px_rgba(225,29,72,0.4)] transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 h-11 px-7 rounded-2xl bg-gradient-to-l from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold shadow-[0_0_28px_rgba(225,29,72,0.4)] transition-all cursor-pointer"
         >
           <Wand2 className="w-4 h-4" />
-          <span>استنساخ الصوت وتوليد الأداء الآن</span>
+          <span>{actionLabelOverride || 'استنساخ الصوت وتوليد الأداء الآن'}</span>
           <Sparkles className="w-3.5 h-3.5 text-rose-200" />
         </button>
       </div>
