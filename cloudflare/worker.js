@@ -28,7 +28,7 @@ const CORS = {
   "Access-Control-Allow-Headers":
     "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-NL-Poetry-Source, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-NL-Poetry-Source, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Auth-Mode, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -17608,6 +17608,95 @@ function hasHealthyZeroGpuTokens(env, adminOverrideToken = "") {
   return selectZeroGpuTokenAttemptOrder(env, adminOverrideToken, 1).length > 0;
 }
 
+async function callWithHfTokenQueue(env, opts, executor) {
+  const isPublic = opts?.isPublic !== false;
+  const overrideClean =
+    typeof opts?.adminOverrideToken === "string" && opts.adminOverrideToken.trim()
+      ? opts.adminOverrideToken.trim()
+      : "";
+  const allowAnonymousFallback =
+    isPublic && opts?.allowAnonymousFallback !== false;
+  const reqTag = String(opts?.reqTag || "hf").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 16) || "hf";
+  const allPool = collectZeroGpuHfTokens(env, overrideClean);
+  const maxAttemptsCap = Math.max(
+    1,
+    Math.min(
+      Number(opts?.maxRetries) || 6,
+      Math.max(1, allPool.length),
+    ),
+  );
+
+  const candidates = isPublic
+    ? [
+        ...selectZeroGpuTokenAttemptOrder(
+          env,
+          overrideClean,
+          maxAttemptsCap,
+          opts?.excludeFingerprints,
+        ),
+        ...(allowAnonymousFallback
+          ? [{ token: "", slotLabel: "anonymous_fallback", slotIndex: 0, fingerprint: "anon" }]
+          : []),
+      ]
+    : [
+        {
+          token: overrideClean || getHfReadToken(env),
+          slotLabel: overrideClean ? "admin_override" : "primary",
+          slotIndex: 1,
+          fingerprint: getHfTokenFingerprint(overrideClean || getHfReadToken(env)),
+        },
+      ];
+
+  let lastErr = null;
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    const entry = candidates[idx];
+    const reqId = `${reqTag}_${Date.now()}_${idx}`;
+    if (entry.token && isPublic) {
+      registerZeroGpuHfTokenRequest(entry.token, reqId, env);
+    }
+    try {
+      const value = await executor({
+        token: entry.token,
+        slotLabel: entry.slotLabel,
+        slotIndex: entry.slotIndex || 0,
+        fingerprint: entry.fingerprint || getHfTokenFingerprint(entry.token),
+        attemptIndex: idx,
+        eventId: reqId,
+      });
+      if (entry.token && isPublic) {
+        recordZeroGpuHfTokenSuccess(entry.token, reqId);
+      }
+      return {
+        value,
+        authMode: entry.slotLabel || (entry.token ? "token_pool_#1" : "anonymous_fallback"),
+        slotIndex: entry.slotIndex || 0,
+        fingerprint: entry.fingerprint || getHfTokenFingerprint(entry.token),
+      };
+    } catch (err) {
+      lastErr = err;
+      const statusNum = Number(err?.status || err?.httpStatus || 0);
+      const isQuotaOrRateLimit =
+        statusNum === 429 ||
+        statusNum === 402 ||
+        isZeroGpuQuotaError(err, err?.message) ||
+        Boolean(err?.retryableHfSlot);
+
+      if (isPublic && entry.token && isQuotaOrRateLimit) {
+        markZeroGpuHfTokenCooldown(entry.token, { env, eventId: reqId });
+        continue;
+      }
+      if (entry.token && isPublic) {
+        releaseZeroGpuHfTokenInFlight(entry.token, reqId);
+      }
+      if (isPublic && allowAnonymousFallback && entry.token && statusNum >= 500) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr || createProviderError("All HF tokens in pool failed", 429);
+}
+
 function buildAdminHfPoolStatusPayload(env) {
   const poolOnly = collectZeroGpuHfTokens(env, "").filter(
     (e) => e.slotLabel !== "admin_override",
@@ -17943,7 +18032,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
         isPublicHfSpaceUrl(baseUrl) &&
         isZeroGpuQuotaError(res.status, reason)
       ) {
-        if (pickedDiscoveryToken) markZeroGpuHfTokenCooldown(pickedDiscoveryToken);
+        if (pickedDiscoveryToken) markZeroGpuHfTokenCooldown(pickedDiscoveryToken, { env });
         const anonHeaders = { ...reqHeaders };
         delete anonHeaders.Authorization;
         res = await fetchWithSignalTimeout(
@@ -18491,9 +18580,19 @@ function extractGradioMediaUrls(payload, spaceBaseUrl) {
  * Reads a Gradio 5 SSE event stream with an explicit bounded timeout (`maxWaitMs`)
  * so Cloudflare Workers never hit execution limits.
  */
+function isPrivateHfSpaceUrl(urlStr) {
+  try {
+    const host = new URL(String(urlStr || "")).hostname.toLowerCase();
+    return host.startsWith("nordinegb-") && host.endsWith(".hf.space");
+  } catch {
+    return false;
+  }
+}
+
 function isPublicHfSpaceUrl(urlStr) {
   try {
-    return new URL(String(urlStr || "")).hostname.toLowerCase().endsWith(".hf.space");
+    const host = new URL(String(urlStr || "")).hostname.toLowerCase();
+    return host.endsWith(".hf.space") && !host.startsWith("nordinegb-");
   } catch {
     return false;
   }
@@ -18952,12 +19051,6 @@ async function callHfSpaceImage(
   const isPublicSpace = isPublicHfSpaceUrl(baseUrl);
   const overrideClean =
     typeof apiKeyOverride === "string" && apiKeyOverride.trim() ? apiKeyOverride.trim() : "";
-  const tokenCandidates = isPublicSpace
-    ? [
-        ...selectZeroGpuTokenAttemptOrder(env, overrideClean, 3),
-        { token: "", slotLabel: "anonymous_fallback" },
-      ]
-    : [{ token: overrideClean || getHfReadToken(env), slotLabel: "primary" }];
   const hasReferenceImages = Array.isArray(referenceBase64List) && referenceBase64List.length > 0;
   const preferredNames = hasReferenceImages
     ? ["/edit_image", "/image_to_image", "/infer", "/generate", "/predict", "/run"]
@@ -19064,32 +19157,21 @@ async function callHfSpaceImage(
     };
   };
 
-  let lastErr = null;
-  for (let idx = 0; idx < tokenCandidates.length; idx += 1) {
-    const entry = tokenCandidates[idx];
-    const reqId = `img_${Date.now()}_${idx}`;
-    if (entry.token) {
-      registerZeroGpuHfTokenRequest(entry.token, reqId, env);
-    }
-    try {
-      const result = await runWithToken(entry.token);
-      if (entry.token) {
-        recordZeroGpuHfTokenSuccess(entry.token, reqId);
-      }
-      return result;
-    } catch (err) {
-      lastErr = err;
-      if (isPublicSpace && entry.token && isZeroGpuQuotaError(err, err?.message)) {
-        markZeroGpuHfTokenCooldown(entry.token, { env, eventId: reqId });
-        continue;
-      }
-      if (entry.token) {
-        releaseZeroGpuHfTokenInFlight(entry.token, reqId);
-      }
-      throw err;
-    }
-  }
-  throw lastErr || createProviderError("HF ZeroGPU space failed", 502);
+  const queued = await callWithHfTokenQueue(
+    env,
+    {
+      isPublic: isPublicSpace,
+      adminOverrideToken: overrideClean,
+      maxRetries: 6,
+      allowAnonymousFallback: isPublicSpace,
+      reqTag: "img",
+    },
+    async ({ token }) => runWithToken(token),
+  );
+  return {
+    ...queued.value,
+    authMode: queued.authMode,
+  };
 }
 
 /* ---------------- Stateless Async 3D GLB Studio Pipeline (/studio/3d/start, /studio/3d/poll, /studio/3d) ---------------- */
@@ -19312,8 +19394,7 @@ async function startStudio3dJob(body, env) {
     previewImageDataUrl = `data:${refMime};base64,${uint8ArrayToBase64Chunked(refBytes)}`;
   }
 
-  // Stage 2: Submit to ordered 3D ZeroGPU Space cascade with instant automatic failover
-  const hfToken = getHfReadToken(env);
+  // Stage 2: Submit to ordered 3D ZeroGPU Space cascade with instant sequential queue failover
   const candidates = getStudio3dSpaceCandidates(env);
   const ext = refMime === "image/jpeg" ? "jpg" : refMime === "image/webp" ? "webp" : "png";
   const attempts = [];
@@ -19334,36 +19415,67 @@ async function startStudio3dJob(body, env) {
         .trim()
         .replace(/^\/+|\/+$/g, "")
         .replace(/\/{2,}/g, "/");
-      const apiPrefix = discovery.apiPrefix ?? "/gradio_api";
+      const baseApiPrefix = discovery.apiPrefix ?? "/gradio_api";
+      const isPublicSpace = isPublicHfSpaceUrl(spaceBaseUrl);
 
-      const imageFileData = await uploadBlobToGradioSpace(
-        spaceBaseUrl,
-        refBytes,
-        `ref_3d.${ext}`,
-        refMime,
-        hfToken,
+      const queued = await callWithHfTokenQueue(
+        env,
+        {
+          isPublic: isPublicSpace,
+          maxRetries: 6,
+          allowAnonymousFallback: isPublicSpace,
+          reqTag: "3d",
+        },
+        async ({ token: hfToken }) => {
+          const imageFileData = await uploadBlobToGradioSpace(
+            spaceBaseUrl,
+            refBytes,
+            `ref_3d.${ext}`,
+            refMime,
+            hfToken,
+          );
+
+          const dataArray = buildGradioDataArrayFromSchema(discovery.parameters, {
+            imageFileData,
+            prompt: rawPrompt || undefined,
+            seed: safeSeed,
+            ssCfgScale: Number.isFinite(ssCfg) && ssCfg > 0 ? Math.max(1, Math.min(15, ssCfg)) : 7.5,
+            slCfgScale: Number.isFinite(slCfg) && slCfg > 0 ? Math.max(1, Math.min(15, slCfg)) : 3.0,
+          });
+
+          const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
+            spaceBaseUrl,
+            cleanApiName,
+            dataArray,
+            hfToken,
+            undefined,
+            baseApiPrefix,
+          );
+
+          let retryDataArray;
+          try {
+            const serialized = JSON.stringify(dataArray);
+            if (serialized.length <= 4200) {
+              retryDataArray = dataArray;
+            }
+          } catch {}
+
+          return {
+            eventId,
+            cookieHeader,
+            apiPrefix: finalPrefix ?? baseApiPrefix,
+            retryDataArray,
+          };
+        },
       );
 
-      const dataArray = buildGradioDataArrayFromSchema(discovery.parameters, {
-        imageFileData,
-        prompt: rawPrompt || undefined,
-        seed: safeSeed,
-        ssCfgScale: Number.isFinite(ssCfg) && ssCfg > 0 ? Math.max(1, Math.min(15, ssCfg)) : 7.5,
-        slCfgScale: Number.isFinite(slCfg) && slCfg > 0 ? Math.max(1, Math.min(15, slCfg)) : 3.0,
-      });
-
-      const { eventId, cookieHeader } = await submitGradioCall(
-        spaceBaseUrl,
-        cleanApiName,
-        dataArray,
-        hfToken,
-        undefined,
-        apiPrefix,
-      );
+      const { eventId, cookieHeader, apiPrefix, retryDataArray } = queued.value;
       const safeCookieHeader = String(cookieHeader || "")
         .replace(/[\r\n\x00-\x1f\x7f]/g, "")
         .trim()
         .slice(0, 512);
+      const triedTokenFps = queued.fingerprint ? [queued.fingerprint] : [];
+      const anonSpaceCall = queued.authMode === "anonymous_fallback";
       const jobPayload = {
         spaceBaseUrl,
         apiName: cleanApiName,
@@ -19371,6 +19483,11 @@ async function startStudio3dJob(body, env) {
         ...(safeCookieHeader ? { cookieHeader: safeCookieHeader } : {}),
         eventId,
         seed: safeSeed,
+        authMode: queued.authMode,
+        anonSpaceCall,
+        tokenRetryCount: 0,
+        triedTokenFps,
+        ...(Array.isArray(retryDataArray) ? { retryDataArray } : {}),
         exp: Date.now() + 15 * 60 * 1000,
       };
       const jobToken = await signStudio3dJobToken(jobPayload, env);
@@ -19384,7 +19501,13 @@ async function startStudio3dJob(body, env) {
         previewImageDataUrl,
         spaceBaseUrl,
         apiName: cleanApiName,
+        apiPrefix,
+        cookieHeader: safeCookieHeader,
         eventId,
+        authMode: queued.authMode,
+        anonSpaceCall,
+        triedTokenFps,
+        retryDataArray,
       };
     } catch (err) {
       attempts.push({
@@ -19407,8 +19530,22 @@ async function startStudio3dJob(body, env) {
 }
 
 async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
-  const hfToken = getHfReadToken(env);
-  const { spaceBaseUrl, apiName, apiPrefix, cookieHeader, eventId, seed } = jobPayload;
+  const {
+    spaceBaseUrl,
+    apiName,
+    apiPrefix,
+    cookieHeader,
+    eventId,
+    seed,
+    authMode = "primary",
+    anonSpaceCall = false,
+  } = jobPayload;
+  const isPublicSpace = isPublicHfSpaceUrl(spaceBaseUrl);
+  const hfToken = anonSpaceCall
+    ? ""
+    : authMode && authMode !== "primary"
+      ? resolveZeroGpuTokenBySlot(env, authMode, "")
+      : getHfReadToken(env);
   const pollRes = await pollGradioCallOnce(
     spaceBaseUrl,
     apiName,
@@ -19416,7 +19553,7 @@ async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
     hfToken,
     maxWaitMs,
     undefined,
-    false,
+    Boolean(anonSpaceCall),
     {
       apiPrefix: apiPrefix ?? "/gradio_api",
       cookieHeader: cookieHeader || "",
@@ -19426,60 +19563,161 @@ async function resolveStudio3dPollResult(jobPayload, env, maxWaitMs = 18000) {
   if (pollRes.status === "pending") {
     return { status: "pending" };
   }
+
+  let failureResult = null;
   if (pollRes.status === "error") {
-    return {
+    failureResult = {
       status: "error",
+      httpStatus: pollRes.httpStatus || 502,
       detail: pollRes.detail || "3D space failed to generate mesh.",
       attemptedUrl: pollRes.attemptedUrl || "",
       attemptedUrls: pollRes.attemptedUrls || [],
     };
+  } else {
+    const urls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+    const glbUrl =
+      urls.find((u) => /\.glb(?:\?|$)/i.test(u)) ||
+      urls.find((u) => /\.gltf(?:\?|$)/i.test(u)) ||
+      pollRes.fileUrl ||
+      "";
+
+    if (!glbUrl || !isSafePublicHttpsUrl(glbUrl)) {
+      failureResult = {
+        status: "error",
+        httpStatus: 502,
+        detail: "3D space completed without returning a downloadable .glb file.",
+      };
+    } else {
+      const glbRes = await fetchWithSignalTimeout(
+        glbUrl,
+        {
+          method: "GET",
+          headers: {
+            "User-Agent": UA,
+            ...buildHfTokenHeaderIfSafe(glbUrl, hfToken, spaceBaseUrl),
+          },
+        },
+        18000,
+      );
+      if (!glbRes.ok) {
+        failureResult = {
+          status: "error",
+          httpStatus: glbRes.status,
+          detail: `Failed to download generated .glb (HTTP ${glbRes.status}).`,
+        };
+      } else {
+        const glbBytes = new Uint8Array(await glbRes.arrayBuffer());
+        if (glbBytes.byteLength <= 64) {
+          failureResult = {
+            status: "error",
+            httpStatus: 502,
+            detail: "Generated .glb file was empty or incomplete.",
+          };
+        } else {
+          if (hfToken && isPublicSpace) {
+            recordZeroGpuHfTokenSuccess(hfToken, eventId);
+          }
+          return {
+            status: "complete",
+            glbBytes,
+            seed: Number(seed) || 0,
+            authMode,
+          };
+        }
+      }
+    }
   }
 
-  const urls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
-  const glbUrl =
-    urls.find((u) => /\.glb(?:\?|$)/i.test(u)) ||
-    urls.find((u) => /\.gltf(?:\?|$)/i.test(u)) ||
-    pollRes.fileUrl ||
-    "";
+  const isNullOrQuotaHint =
+    failureResult.httpStatus === 429 ||
+    failureResult.httpStatus === 402 ||
+    isZeroGpuQuotaError(failureResult.httpStatus || 502, failureResult.detail) ||
+    /\bdata\s*:\s*null\b/i.test(String(failureResult.detail || ""));
 
-  if (!glbUrl || !isSafePublicHttpsUrl(glbUrl)) {
-    return {
-      status: "error",
-      detail: "3D space completed without returning a downloadable .glb file.",
-    };
+  if (hfToken && isPublicSpace) {
+    if (isNullOrQuotaHint) {
+      markZeroGpuHfTokenCooldown(hfToken, { env, eventId });
+    } else {
+      releaseZeroGpuHfTokenInFlight(hfToken, eventId);
+    }
   }
 
-  const glbRes = await fetchWithSignalTimeout(
-    glbUrl,
-    {
-      method: "GET",
-      headers: {
-        "User-Agent": UA,
-        ...buildHfTokenHeaderIfSafe(glbUrl, hfToken, spaceBaseUrl),
-      },
-    },
-    18000,
-  );
-  if (!glbRes.ok) {
-    return {
-      status: "error",
-      detail: `Failed to download generated .glb (HTTP ${glbRes.status}).`,
-    };
+  const currentRetryCount = Number(jobPayload.tokenRetryCount || 0);
+  if (
+    isNullOrQuotaHint &&
+    isPublicSpace &&
+    isAllowedHfSpaceUrl(spaceBaseUrl, env) &&
+    currentRetryCount < 3 &&
+    Array.isArray(jobPayload.retryDataArray)
+  ) {
+    const prevFp = getHfTokenFingerprint(hfToken);
+    const triedFps = Array.from(
+      new Set([
+        ...(Array.isArray(jobPayload.triedTokenFps) ? jobPayload.triedTokenFps : []),
+        prevFp,
+      ]),
+    );
+    const nextHealthy = selectZeroGpuTokenAttemptOrder(env, "", 1, triedFps)[0];
+    const nextCandidate =
+      nextHealthy ||
+      (!triedFps.includes("anon")
+        ? { token: "", slotLabel: "anonymous_fallback", fingerprint: "anon" }
+        : null);
+
+    if (nextCandidate) {
+      try {
+        const resubmitted = await submitGradioCall(
+          spaceBaseUrl,
+          apiName,
+          jobPayload.retryDataArray,
+          nextCandidate.token,
+          undefined,
+          apiPrefix ?? "/gradio_api",
+          cookieHeader || "",
+        );
+        if (nextCandidate.token) {
+          registerZeroGpuHfTokenRequest(nextCandidate.token, resubmitted.eventId, env);
+        }
+        const mergedCookie = mergeCookieHeaders(
+          cookieHeader || "",
+          resubmitted.cookieHeader || "",
+          512,
+        );
+        const nextTriedFps = Array.from(
+          new Set([
+            ...triedFps,
+            nextCandidate.fingerprint || getHfTokenFingerprint(nextCandidate.token),
+          ]),
+        );
+        const nextJobToken = await signStudio3dJobToken(
+          {
+            ...jobPayload,
+            eventId: resubmitted.eventId,
+            apiPrefix: resubmitted.apiPrefix ?? apiPrefix ?? "/gradio_api",
+            authMode: nextCandidate.slotLabel,
+            anonSpaceCall: !nextCandidate.token,
+            tokenRetryCount: currentRetryCount + 1,
+            triedTokenFps: nextTriedFps,
+            ...(mergedCookie ? { cookieHeader: mergedCookie } : {}),
+            exp: Date.now() + 15 * 60 * 1000,
+          },
+          env,
+        );
+        return {
+          status: "pending",
+          jobToken: nextJobToken,
+          authMode: nextCandidate.slotLabel,
+          switchedFromSlot: authMode,
+        };
+      } catch (retryErr) {
+        if (nextCandidate.token && isZeroGpuQuotaError(retryErr, retryErr?.message)) {
+          markZeroGpuHfTokenCooldown(nextCandidate.token, { env });
+        }
+      }
+    }
   }
 
-  const glbBytes = new Uint8Array(await glbRes.arrayBuffer());
-  if (glbBytes.byteLength <= 64) {
-    return {
-      status: "error",
-      detail: "Generated .glb file was empty or incomplete.",
-    };
-  }
-
-  return {
-    status: "complete",
-    glbBytes,
-    seed: Number(seed) || 0,
-  };
+  return failureResult;
 }
 
 async function handleStudio3dStart(request, env) {
@@ -19528,8 +19766,19 @@ async function handleStudio3dPoll(request, reqUrl, env) {
 
   const result = await resolveStudio3dPollResult(jobPayload, env, 18000);
   if (result.status === "pending") {
-    return jsonResponse({ ok: true, status: "pending" }, 202, 0);
+    return jsonResponse(
+      {
+        ok: true,
+        status: "pending",
+        ...(result.jobToken ? { jobToken: result.jobToken } : {}),
+        ...(result.authMode ? { authMode: result.authMode } : {}),
+        ...(result.switchedFromSlot ? { switchedFromSlot: result.switchedFromSlot } : {}),
+      },
+      202,
+      0,
+    );
   }
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
   if (result.status === "complete" && result.glbBytes) {
     return new Response(result.glbBytes, {
       status: 200,
@@ -19540,11 +19789,13 @@ async function handleStudio3dPoll(request, reqUrl, env) {
         "Content-Length": String(result.glbBytes.byteLength),
         "Cache-Control": "no-store",
         "X-Image-Seed": String(result.seed || 0),
+        ...(isAdminReq && result.authMode
+          ? { "X-Studio-Auth-Mode": String(result.authMode) }
+          : {}),
       },
     });
   }
 
-  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
   const baseDetail = sanitizeErrorSnippet(result.detail) || "Failed to generate 3D model.";
   const attemptedUrlInfo =
     Array.isArray(result.attemptedUrls) && result.attemptedUrls.length > 0
@@ -19559,6 +19810,7 @@ async function handleStudio3dPoll(request, reqUrl, env) {
             adminDiagnostics: {
               spaceBaseUrl: jobPayload.spaceBaseUrl,
               apiName: jobPayload.apiName,
+              authMode: jobPayload.authMode || "primary",
               detail: attemptedUrlInfo ? `${baseDetail} [sseUrl: ${attemptedUrlInfo}]` : baseDetail,
             },
           }
@@ -19593,13 +19845,21 @@ async function handleStudio3dGenerate(request, env) {
     {
       spaceBaseUrl: started.spaceBaseUrl,
       apiName: started.apiName,
+      apiPrefix: started.apiPrefix,
+      cookieHeader: started.cookieHeader,
       eventId: started.eventId,
       seed: started.seed,
+      authMode: started.authMode,
+      anonSpaceCall: started.anonSpaceCall,
+      tokenRetryCount: 0,
+      triedTokenFps: started.triedTokenFps,
+      retryDataArray: started.retryDataArray,
     },
     env,
     18000,
   );
 
+  const isAdminReq = isAuthorizedPoemAudioAdmin(request, env);
   if (pollResult.status === "complete" && pollResult.glbBytes) {
     return new Response(pollResult.glbBytes, {
       status: 200,
@@ -19610,6 +19870,9 @@ async function handleStudio3dGenerate(request, env) {
         "Content-Length": String(pollResult.glbBytes.byteLength),
         "Cache-Control": "no-store",
         "X-Image-Seed": String(pollResult.seed || started.seed || 0),
+        ...(isAdminReq && pollResult.authMode
+          ? { "X-Studio-Auth-Mode": String(pollResult.authMode) }
+          : {}),
       },
     });
   }
@@ -19619,7 +19882,9 @@ async function handleStudio3dGenerate(request, env) {
       {
         ok: true,
         status: "pending",
-        jobToken: started.jobToken,
+        jobToken: pollResult.jobToken || started.jobToken,
+        ...(pollResult.authMode ? { authMode: pollResult.authMode } : {}),
+        ...(pollResult.switchedFromSlot ? { switchedFromSlot: pollResult.switchedFromSlot } : {}),
         stage: "generating_3d",
         seed: started.seed,
         previewImageDataUrl: started.previewImageDataUrl,
@@ -20274,10 +20539,15 @@ async function startGenericZeroGpuGradioJob({
         };
       };
 
-      // Build ordered token attempts: up to 3 healthy pooled tokens (1 initial + 2 retries), then automatic Anonymous fallback on public Spaces
+      // Build ordered token attempts across all healthy pooled tokens (capped at 6 per submission), then automatic Anonymous fallback on public Spaces
+      const allZeroGpuPool = collectZeroGpuHfTokens(env, safeOverride);
       const tokenAttempts = isPublicSpace
         ? [
-            ...selectZeroGpuTokenAttemptOrder(env, safeOverride, 3),
+            ...selectZeroGpuTokenAttemptOrder(
+              env,
+              safeOverride,
+              Math.min(6, Math.max(1, allZeroGpuPool.length)),
+            ),
             { token: "", slotLabel: "anonymous_fallback", fingerprint: "anon" },
           ]
         : [
@@ -21039,13 +21309,13 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
     releaseZeroGpuHfTokenInFlight(hfToken, jobPayload.eventId);
   }
 
-  // Silent mid-poll auto-retry on data: null / quota hit (up to 2 seamless slot switches)
+  // Silent mid-poll auto-retry on data: null / quota hit (up to 4 seamless slot switches)
   const currentRetryCount = Number(jobPayload.tokenRetryCount || 0);
   if (
     isNullOrQuotaHint &&
     isPublicHfSpaceUrl(jobPayload.spaceBaseUrl) &&
     isAllowedHfSpaceUrl(jobPayload.spaceBaseUrl, env) &&
-    currentRetryCount < 2 &&
+    currentRetryCount < 4 &&
     Array.isArray(jobPayload.retryDataArray)
   ) {
     const prevFp = getHfTokenFingerprint(hfToken);
@@ -23817,23 +24087,36 @@ async function handleStudioZeroGpuProxyMedia(request, env) {
   }
 
   let stickyCookieHeader = "";
+  let slotAuthMode = "";
   if (rawJobToken) {
     try {
       const verifiedJob = await verifyStudio3dJobToken(rawJobToken, env);
-      if (verifiedJob && verifiedJob.cookieHeader && verifiedJob.spaceBaseUrl) {
-        const targetOrigin = new URL(targetUrl).origin;
-        const jobOrigin = new URL(verifiedJob.spaceBaseUrl).origin;
-        if (targetOrigin === jobOrigin) {
-          stickyCookieHeader = String(verifiedJob.cookieHeader)
-            .replace(/[\r\n\x00-\x1f\x7f]/g, "")
-            .trim()
-            .slice(0, 512);
+      if (verifiedJob) {
+        if (verifiedJob.authMode) {
+          slotAuthMode = String(verifiedJob.authMode);
+        } else if (verifiedJob.anonSpaceCall) {
+          slotAuthMode = "anonymous_fallback";
+        }
+        if (verifiedJob.cookieHeader && verifiedJob.spaceBaseUrl) {
+          const targetOrigin = new URL(targetUrl).origin;
+          const jobOrigin = new URL(verifiedJob.spaceBaseUrl).origin;
+          if (targetOrigin === jobOrigin) {
+            stickyCookieHeader = String(verifiedJob.cookieHeader)
+              .replace(/[\r\n\x00-\x1f\x7f]/g, "")
+              .trim()
+              .slice(0, 512);
+          }
         }
       }
     } catch {}
   }
 
-  const hfToken = getHfReadToken(env);
+  const hfToken =
+    slotAuthMode === "anonymous_fallback"
+      ? ""
+      : slotAuthMode
+        ? resolveZeroGpuTokenBySlot(env, slotAuthMode, "")
+        : getHfReadToken(env);
   try {
     const upstream = await fetchWithSignalTimeout(
       targetUrl,
@@ -23977,6 +24260,88 @@ async function readShortErrorReason(res, fallbackLabel) {
   return cleaned ? `${fallbackLabel} HTTP ${status}: ${cleaned}` : `${fallbackLabel} HTTP ${status}`;
 }
 
+const HF_INFERENCE_SAFE_MODEL_RE = /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/;
+
+async function callHfInferenceImage(
+  env,
+  { model, prompt, negativePrompt, width, height, steps, guidance, seed, apiKeyOverride, signal },
+) {
+  const cleanModel = String(model || "").trim();
+  if (!HF_INFERENCE_SAFE_MODEL_RE.test(cleanModel)) {
+    throw createProviderError("Invalid HF Inference model ID", 400);
+  }
+  const overrideClean =
+    typeof apiKeyOverride === "string" && apiKeyOverride.trim() ? apiKeyOverride.trim() : "";
+
+  const queued = await callWithHfTokenQueue(
+    env,
+    {
+      isPublic: true,
+      adminOverrideToken: overrideClean,
+      maxRetries: 6,
+      allowAnonymousFallback: false,
+      reqTag: "hf_infer_img",
+    },
+    async ({ token }) => {
+      if (!token) {
+        throw createProviderError("No HF token available for HF Inference Router", 503);
+      }
+      const parameters = {
+        width,
+        height,
+        num_inference_steps: steps,
+        ...(Number.isFinite(guidance) ? { guidance_scale: guidance } : {}),
+        ...(negativePrompt ? { negative_prompt: String(negativePrompt).slice(0, 500) } : {}),
+        ...(Number.isFinite(seed) && seed > 0 ? { seed: Math.floor(seed) } : {}),
+      };
+      const res = await fetchWithSignalTimeout(
+        `https://router.huggingface.co/hf-inference/models/${cleanModel}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            Accept: "image/png",
+            "User-Agent": UA,
+          },
+          body: JSON.stringify({
+            inputs: String(prompt || "").slice(0, 1800),
+            parameters,
+          }),
+        },
+        24000,
+        signal,
+      );
+      if (!res.ok) {
+        const reason = await readShortErrorReason(res, "HF Inference Router");
+        const err = createProviderError(reason, res.status);
+        if (res.status === 401 || res.status === 402 || res.status === 403 || res.status === 429) {
+          err.retryableHfSlot = true;
+        }
+        throw err;
+      }
+      const contentType = (res.headers.get("Content-Type") || "").toLowerCase();
+      if (!contentType.includes("image/")) {
+        throw createProviderError("HF Inference Router returned non-image response", 502);
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.byteLength <= 512) {
+        throw createProviderError("HF Inference Router returned empty image", 502);
+      }
+      return {
+        bytes,
+        contentType: contentType.split(";")[0] || "image/png",
+        seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+      };
+    },
+  );
+
+  return {
+    ...queued.value,
+    authMode: queued.authMode,
+  };
+}
+
 const STUDIO_UNIFIED_IMAGE_MODELS = {
   flux_1_schnell: {
     id: "flux_1_schnell",
@@ -23992,6 +24357,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       { kind: "siliconflow", providerLabel: "SiliconFlow", model: "black-forest-labs/FLUX.1-schnell" },
       { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
       { kind: "ai_horde", providerLabel: "AI Horde", model: "FLUX.1-schnell", hordeModels: ["FLUX.1-schnell"] },
+      { kind: "hf_inference", providerLabel: "HF Inference Router", model: "black-forest-labs/FLUX.1-schnell", wave: 3 },
     ],
   },
   flux_2_klein: {
@@ -24044,6 +24410,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       { kind: "deapi", providerLabel: "deAPI", model: "flux-1-dev" },
       { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
+      { kind: "hf_inference", providerLabel: "HF Inference Router", model: "black-forest-labs/FLUX.1-dev", wave: 3 },
     ],
   },
   sd35_large: {
@@ -24067,6 +24434,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0" },
       { kind: "siliconflow", providerLabel: "SiliconFlow", model: "stabilityai/stable-diffusion-3-5-large" },
       { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
+      { kind: "hf_inference", providerLabel: "HF Inference Router", model: "stabilityai/stable-diffusion-3.5-large", wave: 3 },
     ],
   },
   leonardo_lucid: {
@@ -25492,6 +25860,7 @@ async function raceProviderWave(tasks, timeoutMs = 26000) {
                 seed: res.seed,
                 provider: task.provider,
                 model: res.modelName || task.model,
+                ...(res.authMode ? { authMode: res.authMode } : {}),
                 elapsedMs: Math.max(1, Date.now() - taskStarted),
               },
               attempts,
@@ -25598,7 +25967,7 @@ async function enhanceImagePromptFastGroq(env, rawPrompt) {
 
 function buildStudioImageSuccessResponse(
   bytes,
-  { tierId, modelName, providerName, seed, startedAt, enhancedPrompt, adminDebugAttempts, contentType },
+  { tierId, modelName, providerName, authMode, seed, startedAt, enhancedPrompt, adminDebugAttempts, contentType },
 ) {
   const mimeType = detectImageMimeFromBytes(bytes, contentType);
   const elapsedMs = Math.max(1, Date.now() - startedAt);
@@ -25613,6 +25982,9 @@ function buildStudioImageSuccessResponse(
     "X-Studio-Image-Elapsed-Ms": String(elapsedMs),
     "X-Image-Seed": String(seed || 0),
   };
+  if (authMode && typeof authMode === "string") {
+    headers["X-Studio-Auth-Mode"] = String(authMode);
+  }
   if (enhancedPrompt && typeof enhancedPrompt === "string") {
     headers["X-Enhanced-Prompt"] = encodeURIComponent(enhancedPrompt.slice(0, 1200));
   }
@@ -25644,6 +26016,8 @@ function isImageProviderConfigured(env, providerSpec) {
       return true;
     case "hf_space":
       return true;
+    case "hf_inference":
+      return collectZeroGpuHfTokens(env, "").length > 0;
     case "zhipu":
       return getZhipuApiKeys(env).length > 0;
     default:
@@ -25659,6 +26033,7 @@ const ADMIN_FORCEABLE_IMAGE_PROVIDERS = new Set([
   "deapi",
   "zhipu",
   "hf_space",
+  "hf_inference",
   "ai_horde",
   "workers_ai",
 ]);
@@ -26032,6 +26407,19 @@ async function handleStudioImageGenerate(request, env) {
               signal,
             });
           }
+          case "hf_inference":
+            return callHfInferenceImage(env, {
+              model: provSpec.model,
+              prompt: effectivePrompt,
+              negativePrompt: effectiveNegativePrompt,
+              width,
+              height,
+              steps: safeSteps,
+              guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+              seed: resolvedSeed,
+              apiKeyOverride: resolvedOverrideKey,
+              signal,
+            });
           case "zhipu":
             return callZhipuImageProvider(
               {
@@ -26062,6 +26450,7 @@ async function handleStudioImageGenerate(request, env) {
         tierId: modelSpec.id,
         modelName: modelSpec.name,
         providerName: winner.provider,
+        authMode: isAdminCaller ? winner.authMode : undefined,
         seed: winner.seed || resolvedSeed,
         startedAt,
         enhancedPrompt: enhancedPromptHeader,
@@ -34689,7 +35078,6 @@ async function runZeroGpuBgRemovalSpace(spaceId, binaryBytes, mimeType, env) {
   if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
     throw new Error(`Unresolved Space URL for ${spaceId}`);
   }
-  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
   const discovery = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, [
     "/image",
     "/process",
@@ -34698,65 +35086,91 @@ async function runZeroGpuBgRemovalSpace(spaceId, binaryBytes, mimeType, env) {
     "/infer",
     "/run",
   ]);
+  const isPublicSpace = isPublicHfSpaceUrl(spaceBaseUrl);
   const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-  const imageFileData = await uploadBlobToGradioSpace(
-    spaceBaseUrl,
-    binaryBytes,
-    `cutout_input.${ext}`,
-    mimeType || "image/png",
-    hfToken,
-  );
-  const dataArray = buildGenericGradioArguments(discovery.parameters, {
-    imageFileData,
-    primaryFileData: imageFileData,
-  });
-  const { eventId, cookieHeader } = await submitGradioCall(
-    spaceBaseUrl,
-    discovery.apiName,
-    dataArray,
-    hfToken,
-  );
-  const pollRes = await pollGradioCallOnce(
-    spaceBaseUrl,
-    discovery.apiName,
-    eventId,
-    hfToken,
-    22000,
-    undefined,
-    false,
-    { cookieHeader },
-  );
-  if (pollRes.status !== "complete") {
-    throw new Error(pollRes.detail || "ZeroGPU background removal timed out");
-  }
-  const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
-  const pngUrl =
-    candidateUrls.find((u) => /\.(?:png|webp)(?:\?|$)/i.test(u)) ||
-    candidateUrls[0] ||
-    pollRes.fileUrl ||
-    "";
-  if (!pngUrl || !isAllowedHfSpaceUrl(pngUrl, env)) {
-    throw new Error("ZeroGPU background removal returned no image URL");
-  }
-  const dlRes = await fetchWithSignalTimeout(
-    pngUrl,
+
+  const queued = await callWithHfTokenQueue(
+    env,
     {
-      method: "GET",
-      headers: {
-        "User-Agent": UA,
-        ...buildHfTokenHeaderIfSafe(pngUrl, hfToken, spaceBaseUrl),
-      },
+      isPublic: isPublicSpace,
+      maxRetries: 6,
+      allowAnonymousFallback: isPublicSpace,
+      reqTag: "bgre_space",
     },
-    12000,
+    async ({ token: hfToken }) => {
+      const imageFileData = await uploadBlobToGradioSpace(
+        spaceBaseUrl,
+        binaryBytes,
+        `cutout_input.${ext}`,
+        mimeType || "image/png",
+        hfToken,
+      );
+      const dataArray = buildGenericGradioArguments(discovery.parameters, {
+        imageFileData,
+        primaryFileData: imageFileData,
+      });
+      const { eventId, cookieHeader, apiPrefix } = await submitGradioCall(
+        spaceBaseUrl,
+        discovery.apiName,
+        dataArray,
+        hfToken,
+        undefined,
+        discovery.apiPrefix ?? "/gradio_api",
+      );
+      const pollRes = await pollGradioCallOnce(
+        spaceBaseUrl,
+        discovery.apiName,
+        eventId,
+        hfToken,
+        22000,
+        undefined,
+        !hfToken,
+        {
+          cookieHeader,
+          apiPrefix: apiPrefix ?? discovery.apiPrefix ?? "/gradio_api",
+        },
+      );
+      if (pollRes.status !== "complete") {
+        throw createProviderError(
+          pollRes.detail || "ZeroGPU background removal timed out",
+          pollRes.httpStatus || 502,
+        );
+      }
+      const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+      const pngUrl =
+        candidateUrls.find((u) => /\.(?:png|webp)(?:\?|$)/i.test(u)) ||
+        candidateUrls[0] ||
+        pollRes.fileUrl ||
+        "";
+      if (!pngUrl || !isAllowedHfSpaceUrl(pngUrl, env)) {
+        throw createProviderError("ZeroGPU background removal returned no image URL", 502);
+      }
+      const dlRes = await fetchWithSignalTimeout(
+        pngUrl,
+        {
+          method: "GET",
+          headers: {
+            "User-Agent": UA,
+            ...buildHfTokenHeaderIfSafe(pngUrl, hfToken, spaceBaseUrl),
+          },
+        },
+        12000,
+      );
+      if (!dlRes.ok) {
+        throw createProviderError(`ZeroGPU PNG download HTTP ${dlRes.status}`, dlRes.status);
+      }
+      const outBytes = new Uint8Array(await dlRes.arrayBuffer());
+      if (outBytes.byteLength < 128) {
+        throw createProviderError("ZeroGPU PNG output too small", 502);
+      }
+      return outBytes;
+    },
   );
-  if (!dlRes.ok) {
-    throw new Error(`ZeroGPU PNG download HTTP ${dlRes.status}`);
-  }
-  const outBytes = new Uint8Array(await dlRes.arrayBuffer());
-  if (outBytes.byteLength < 128) {
-    throw new Error("ZeroGPU PNG output too small");
-  }
-  return outBytes;
+
+  return {
+    bytes: queued.value,
+    authMode: queued.authMode,
+  };
 }
 
 async function handleStudioBgReCloud(request, env, _ctx) {
@@ -34764,6 +35178,7 @@ async function handleStudioBgReCloud(request, env, _ctx) {
   const workerOrigin = url.origin;
   const dataset = getHfUserVaultDataset(env);
   const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
 
   let imageBytes = null;
   let imageMime = "image/png";
@@ -34830,7 +35245,7 @@ async function handleStudioBgReCloud(request, env, _ctx) {
     return jsonResponse({ ok: false, error: "missing_image" }, 400, 0);
   }
 
-  // Optional ZeroGPU BRIA RMBG 2.0 or BiRefNet Dynamic HD pass with automatic fallback
+  // Optional ZeroGPU BRIA RMBG 2.0 or BiRefNet Dynamic HD pass with automatic fallback across the HF token queue
   if (requestedEngine === "bria_rmbg_2" || requestedEngine === "birefnet_dynamic") {
     const spaceOrder =
       requestedEngine === "birefnet_dynamic"
@@ -34839,7 +35254,12 @@ async function handleStudioBgReCloud(request, env, _ctx) {
 
     for (const spaceId of spaceOrder) {
       try {
-        const outBytes = await runZeroGpuBgRemovalSpace(spaceId, imageBytes, imageMime, env);
+        const { bytes: outBytes, authMode } = await runZeroGpuBgRemovalSpace(
+          spaceId,
+          imageBytes,
+          imageMime,
+          env,
+        );
         return new Response(outBytes, {
           status: 200,
           headers: {
@@ -34848,6 +35268,7 @@ async function handleStudioBgReCloud(request, env, _ctx) {
             "Content-Length": String(outBytes.byteLength),
             "Cache-Control": "no-store",
             "X-BG-Engine": requestedEngine,
+            ...(isAdminCaller && authMode ? { "X-Studio-Auth-Mode": String(authMode) } : {}),
           },
         });
       } catch {
@@ -34856,40 +35277,74 @@ async function handleStudioBgReCloud(request, env, _ctx) {
     }
   }
 
-  // Run cloud neural matting via Hugging Face Inference API (RMBG-1.4) when HF token exists
-  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
-  if (hfToken) {
+  // Run cloud neural matting via Hugging Face Inference Router (RMBG-1.4) rotated sequentially across all healthy HF tokens
+  if (collectZeroGpuHfTokens(env, "").length > 0) {
     try {
-      const inferRes = await fetchWithTimeout(
-        "https://router.huggingface.co/hf-inference/models/briaai/RMBG-1.4",
+      const queued = await callWithHfTokenQueue(
+        env,
         {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${hfToken}`,
-            "Content-Type": imageMime || "image/png",
-            Accept: "image/png",
-          },
-          body: imageBytes,
+          isPublic: true,
+          maxRetries: 6,
+          allowAnonymousFallback: false,
+          reqTag: "rmbg14",
         },
-        22000,
-      );
-      if (inferRes.ok) {
-        const outCt = (inferRes.headers.get("Content-Type") || "").toLowerCase();
-        if (outCt.includes("image/")) {
-          const outBytes = new Uint8Array(await inferRes.arrayBuffer());
-          if (outBytes.byteLength > 256) {
-            return new Response(outBytes, {
-              status: 200,
-              headers: {
-                ...CORS,
-                "Content-Type": outCt.split(";")[0] || "image/png",
-                "Content-Length": String(outBytes.byteLength),
-                "Cache-Control": "no-store",
-                "X-BG-Engine": preStagedVaultPath ? "cloud-prestaged" : "cloud-direct",
-              },
-            });
+        async ({ token }) => {
+          if (!token) {
+            throw createProviderError("No HF token available for RMBG-1.4", 503);
           }
-        }
+          const inferRes = await fetchWithTimeout(
+            "https://router.huggingface.co/hf-inference/models/briaai/RMBG-1.4",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": imageMime || "image/png",
+                Accept: "image/png",
+              },
+              body: imageBytes,
+            },
+            22000,
+          );
+          if (!inferRes.ok) {
+            const err = createProviderError(`HF RMBG-1.4 HTTP ${inferRes.status}`, inferRes.status);
+            if (
+              inferRes.status === 401 ||
+              inferRes.status === 402 ||
+              inferRes.status === 403 ||
+              inferRes.status === 429
+            ) {
+              err.retryableHfSlot = true;
+            }
+            throw err;
+          }
+          const outCt = (inferRes.headers.get("Content-Type") || "").toLowerCase();
+          if (!outCt.includes("image/")) {
+            throw createProviderError("HF RMBG-1.4 returned non-image payload", 502);
+          }
+          const outBytes = new Uint8Array(await inferRes.arrayBuffer());
+          if (outBytes.byteLength <= 256) {
+            throw createProviderError("HF RMBG-1.4 returned empty image", 502);
+          }
+          return {
+            outBytes,
+            contentType: outCt.split(";")[0] || "image/png",
+          };
+        },
+      );
+      if (queued?.value?.outBytes) {
+        return new Response(queued.value.outBytes, {
+          status: 200,
+          headers: {
+            ...CORS,
+            "Content-Type": queued.value.contentType,
+            "Content-Length": String(queued.value.outBytes.byteLength),
+            "Cache-Control": "no-store",
+            "X-BG-Engine": preStagedVaultPath ? "cloud-prestaged" : "cloud-direct",
+            ...(isAdminCaller && queued.authMode
+              ? { "X-Studio-Auth-Mode": String(queued.authMode) }
+              : {}),
+          },
+        });
       }
     } catch {
       // Fall through cleanly to client-side fallback signal

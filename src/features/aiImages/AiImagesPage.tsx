@@ -57,6 +57,7 @@ import { useAppContext } from '../../context/AppContext';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { removeImageBackground } from '../bgRe/aiBgEngine';
 import { runStudioTextAssist } from '../studioAssist/textAssistClient';
 import {
@@ -1529,6 +1530,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               usedTierId: result.usedTier,
               usedModelName: displayModelName,
               usedProvider: result.usedProvider,
+              authMode: result.authMode,
               isTransparentCutout: cutoutSucceeded,
               aspectId: payload.aspectId,
               width: payload.width,
@@ -1563,6 +1565,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                       elapsedMs: totalElapsedMs,
                       usedProvider: result.usedProvider,
                       usedModelName: displayModelName,
+                      authMode: result.authMode,
                       seed: result.seed,
                       enhancedPrompt: result.enhancedPrompt,
                       outputItemId: localId,
@@ -2256,6 +2259,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   <ShieldCheck className="h-3.5 w-3.5 text-white" />
                   <span>أرشفة تلقائية مفعّلة للمسؤول</span>
                 </div>
+
+                <AdminHfTokenPoolPill />
               </>
             )}
 
@@ -2629,6 +2634,21 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                             className="rounded-lg border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200"
                           >
                             {activeImage.usedProvider}
+                          </span>
+                        )}
+                        {isAdminUser && activeImage.authMode && (
+                          <span
+                            dir="ltr"
+                            title="فتحة توكن Hugging Face المستخدمة في هذا التوليد"
+                            className="rounded-lg border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-white"
+                          >
+                            {activeImage.authMode.startsWith('token_pool_#')
+                              ? `HF ${activeImage.authMode.replace('token_pool_', '')}`
+                              : activeImage.authMode === 'anonymous_fallback'
+                                ? 'HF · Fallback'
+                                : activeImage.authMode === 'primary'
+                                  ? 'HF · Primary'
+                                  : `HF · ${activeImage.authMode}`}
                           </span>
                         )}
                       </div>

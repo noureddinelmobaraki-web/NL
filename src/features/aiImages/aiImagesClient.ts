@@ -113,6 +113,7 @@ export interface GenerateStudioImageResult {
   usedTier: AiImageModelId;
   usedModelName?: string;
   usedProvider?: string;
+  authMode?: string;
   seed: number;
   elapsedMs?: number;
   enhancedPrompt?: string;
@@ -179,6 +180,21 @@ export async function generateStudioImage(
     '';
   if (params.adminEmail && params.adminEmail.trim()) {
     reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
+    try {
+      const envAdminToken = (
+        import.meta as unknown as { env?: Record<string, string | undefined> }
+      ).env?.VITE_ADMIN_AUDIO_TOKEN;
+      const storedAdminToken =
+        typeof window !== 'undefined'
+          ? (window.localStorage.getItem('nl_admin_token') || '').trim()
+          : '';
+      const resolvedAdminToken = (envAdminToken && envAdminToken.trim()) || storedAdminToken;
+      if (resolvedAdminToken) {
+        reqHeaders['X-NL-Admin-Token'] = resolvedAdminToken;
+      }
+    } catch {
+      // ignore storage errors
+    }
     if (resolvedAdminTempKey) {
       reqHeaders['X-NL-Admin-Temp-Key'] = resolvedAdminTempKey;
     }
@@ -349,6 +365,9 @@ export async function generateStudioImage(
   const rawProviderHeader = (res.headers.get('X-Studio-Image-Provider') || '').trim();
   const usedProvider = rawProviderHeader || undefined;
 
+  const rawAuthModeHeader = (res.headers.get('X-Studio-Auth-Mode') || '').trim();
+  const authMode = rawAuthModeHeader || undefined;
+
   const rawSeedHeader = Number(res.headers.get('X-Image-Seed'));
   const resolvedSeed =
     Number.isFinite(rawSeedHeader) && rawSeedHeader >= 0
@@ -403,6 +422,7 @@ export async function generateStudioImage(
     usedTier,
     usedModelName,
     usedProvider,
+    authMode,
     seed: resolvedSeed,
     elapsedMs,
     enhancedPrompt,
@@ -533,8 +553,8 @@ export async function generateStudio3dModel(
     previewImageDataUrl?: string;
   };
 
-  const jobToken = String(startData?.jobToken || '').trim();
-  if (!jobToken) {
+  let activeJobToken = String(startData?.jobToken || '').trim();
+  if (!activeJobToken) {
     throw new Error('تعذر بدء مهمة توليد المجسم ثلاثي الأبعاد حالياً.');
   }
 
@@ -569,7 +589,7 @@ export async function generateStudio3dModel(
     }
 
     const pollRes = await fetch(
-      `${WORKER_STUDIO_BASE}/studio/3d/poll?job=${encodeURIComponent(jobToken)}`,
+      `${WORKER_STUDIO_BASE}/studio/3d/poll?job=${encodeURIComponent(activeJobToken)}`,
       {
         method: 'GET',
         signal: params.signal,
@@ -577,6 +597,17 @@ export async function generateStudio3dModel(
     );
 
     if (pollRes.status === 202) {
+      try {
+        const pendingCt = (pollRes.headers.get('Content-Type') || '').toLowerCase();
+        if (pendingCt.includes('application/json')) {
+          const pendingJson = (await pollRes.json()) as { jobToken?: string };
+          if (typeof pendingJson?.jobToken === 'string' && pendingJson.jobToken.trim()) {
+            activeJobToken = pendingJson.jobToken.trim();
+          }
+        }
+      } catch {
+        // Ignore parse failure on 202 keepalive
+      }
       if (Date.now() + pollIntervalMs >= deadline) break;
       await sleepAbortable(pollIntervalMs, params.signal);
       continue;
@@ -591,8 +622,11 @@ export async function generateStudio3dModel(
 
     const ct = (pollRes.headers.get('Content-Type') || '').toLowerCase();
     if (ct.includes('application/json')) {
-      const jsonStatus = (await pollRes.json()) as { status?: string };
+      const jsonStatus = (await pollRes.json()) as { status?: string; jobToken?: string };
       if (jsonStatus?.status === 'pending') {
+        if (typeof jsonStatus.jobToken === 'string' && jsonStatus.jobToken.trim()) {
+          activeJobToken = jsonStatus.jobToken.trim();
+        }
         if (Date.now() + pollIntervalMs >= deadline) break;
         await sleepAbortable(pollIntervalMs, params.signal);
         continue;

@@ -53,6 +53,7 @@ import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { consumePendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
@@ -741,6 +742,8 @@ export function BgRePage({ onClose }: BgRePageProps) {
               <History className="w-3.5 h-3.5" />
               <span>السجل</span>
             </button>
+
+            <AdminHfTokenPoolPill />
 
             <AdminArchiveDrawerButton toolScope="bgRe" />
 

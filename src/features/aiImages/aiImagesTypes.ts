@@ -964,6 +964,7 @@ export interface ImageGenerationJob {
   cooldownRemainingSec?: number;
   usedProvider?: string;
   usedModelName?: string;
+  authMode?: string;
   seed?: number;
   enhancedPrompt?: string;
   outputItemId?: string;
@@ -985,6 +986,7 @@ export interface GeneratedSessionImage {
   usedTierId: AiImageTierId;
   usedModelName?: string;
   usedProvider?: string;
+  authMode?: string;
   isTransparentCutout?: boolean;
   aspectId: AiImageAspectId;
   width: number;
