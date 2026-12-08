@@ -251,10 +251,10 @@ export const EarthVoiceCommandOrb: React.FC = () => {
         <div
           dir="rtl"
           role="status"
-          className={`pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 flex w-[min(92vw,34rem)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-2xl shadow-black/70 backdrop-blur-xl ${
+          className={`pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 flex w-[min(92vw,34rem)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-2xl shadow-black/70 backdrop-blur-sm ${
             errorMsg
-              ? 'border-rose-400/35 bg-rose-950/85 text-rose-100'
-              : 'border-cyan-400/30 bg-slate-950/90 text-slate-100'
+              ? 'border-rose-400/35 bg-rose-950/80 text-rose-100'
+              : 'border-cyan-400/30 bg-slate-950/75 text-slate-100'
           }`}
         >
           <div className="flex items-start gap-2.5">
@@ -283,7 +283,7 @@ export const EarthVoiceCommandOrb: React.FC = () => {
           dir="rtl"
           role="dialog"
           aria-label="اسأل الكوكب"
-          className="pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 w-[min(94vw,34rem)] -translate-x-1/2 rounded-2xl border border-cyan-400/25 bg-slate-950/92 p-3 text-slate-100 shadow-2xl shadow-black/80 backdrop-blur-xl"
+          className="pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 w-[min(94vw,34rem)] -translate-x-1/2 rounded-2xl border border-cyan-400/25 bg-slate-950/75 p-3 text-slate-100 shadow-2xl shadow-black/75 backdrop-blur-sm"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

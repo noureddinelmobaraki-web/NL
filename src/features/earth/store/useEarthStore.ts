@@ -14,6 +14,7 @@ import type {
   EarthEntity,
   EarthLayerId,
   EarthSensorMode,
+  EarthUserLocation,
   EarthViewportTelemetry,
   SpaceWeatherInfo,
   WeatherRadarInfo,
@@ -69,6 +70,7 @@ interface EarthStoreState {
   cameraLock: EarthCameraLock | null;
   cameraAction: EarthCameraAction | null;
   isHistoricalCompareOpen: boolean;
+  userLocation: EarthUserLocation | null;
 
   setEngine: (engine: EarthEngine) => void;
   setSensorMode: (mode: EarthSensorMode) => void;
@@ -90,6 +92,7 @@ interface EarthStoreState {
   setCameraLock: (lock: EarthCameraLock | null) => void;
   clearCameraLock: () => void;
   setHistoricalCompareOpen: (open: boolean) => void;
+  setUserLocation: (loc: EarthUserLocation | null) => void;
   resetSession: () => void;
 }
 
@@ -126,6 +129,7 @@ export const useEarthStore = create<EarthStoreState>((set) => ({
   cameraLock: null,
   cameraAction: null,
   isHistoricalCompareOpen: false,
+  userLocation: null,
 
   setEngine: (engine) => set({ engine }),
   setSensorMode: (sensorMode) => set({ sensorMode }),
@@ -179,6 +183,7 @@ export const useEarthStore = create<EarthStoreState>((set) => ({
   setCameraLock: (cameraLock) => set({ cameraLock }),
   clearCameraLock: () => set((s) => (s.cameraLock === null ? s : { cameraLock: null })),
   setHistoricalCompareOpen: (isHistoricalCompareOpen) => set({ isHistoricalCompareOpen }),
+  setUserLocation: (userLocation) => set({ userLocation }),
   resetSession: () =>
     set({
       selectedEntity: null,

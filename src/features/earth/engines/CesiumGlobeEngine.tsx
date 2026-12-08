@@ -17,6 +17,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { useEarthStore } from '../store/useEarthStore';
+import { getEarthSpriteDataUrl, type EarthSpriteKey } from '../utils/earthSprites';
+import { selectZoomAdaptiveFlights } from '../layers/aviationLayer';
 import type {
   EarthEntity,
   EarthLayerDataBundle,
@@ -182,280 +184,6 @@ function computeCesiumPitchRadians(
   return Cesium.Math.toRadians(-blendedDeg);
 }
 
-type BillboardIconKind =
-  | 'plane'
-  | 'plane-mil'
-  | 'satellite'
-  | 'iss'
-  | 'quake'
-  | 'quake-major'
-  | 'disaster'
-  | 'chokepoint'
-  | 'launch'
-  | 'webcam'
-  | 'news'
-  | 'radio';
-
-const billboardIconCache = new Map<BillboardIconKind, string>();
-
-function getCesiumBillboardIcon(kind: BillboardIconKind): string {
-  const cached = billboardIconCache.get(kind);
-  if (cached) return cached;
-  if (typeof document === 'undefined') return '';
-
-  const size = 64;
-  const c = size / 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-
-  const drawBadge = (r: number, fill: string, stroke: string) => {
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.75)';
-    ctx.shadowBlur = 6;
-    ctx.beginPath();
-    ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  if (kind === 'plane' || kind === 'plane-mil') {
-    const fill = kind === 'plane-mil' ? '#fbbf24' : '#38bdf8';
-    const stroke = kind === 'plane-mil' ? '#7f1d1d' : '#082f49';
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.shadowColor = fill;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.moveTo(0, -23);
-    ctx.lineTo(4.2, -11);
-    ctx.lineTo(23, 2);
-    ctx.lineTo(23, 7);
-    ctx.lineTo(4.5, 3);
-    ctx.lineTo(3.5, 14);
-    ctx.lineTo(11, 20);
-    ctx.lineTo(11, 23.5);
-    ctx.lineTo(0, 20);
-    ctx.lineTo(-11, 23.5);
-    ctx.lineTo(-11, 20);
-    ctx.lineTo(-3.5, 14);
-    ctx.lineTo(-4.5, 3);
-    ctx.lineTo(-23, 7);
-    ctx.lineTo(-23, 2);
-    ctx.lineTo(-4.2, -11);
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = stroke;
-    ctx.stroke();
-    ctx.restore();
-  } else if (kind === 'satellite') {
-    drawBadge(24, 'rgba(6, 78, 59, 0.94)', '#34d399');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.rotate(-Math.PI / 4);
-    ctx.fillStyle = '#6ee7b7';
-    ctx.fillRect(-19, -5.5, 11, 11);
-    ctx.fillRect(8, -5.5, 11, 11);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-5, -6, 10, 12);
-    ctx.restore();
-  } else if (kind === 'iss') {
-    drawBadge(26, 'rgba(20, 40, 32, 0.96)', '#fbbf24');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-21, 0);
-    ctx.lineTo(21, 0);
-    ctx.stroke();
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(-19, -12, 6, 24);
-    ctx.fillRect(-11, -10, 5, 20);
-    ctx.fillRect(6, -10, 5, 20);
-    ctx.fillRect(13, -12, 6, 24);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  } else if (kind === 'quake' || kind === 'quake-major') {
-    const core = kind === 'quake-major' ? '#ef4444' : '#f97316';
-    const ring = kind === 'quake-major' ? '#fca5a5' : '#fde047';
-    ctx.beginPath();
-    ctx.arc(c, c, 26, 0, Math.PI * 2);
-    ctx.fillStyle = kind === 'quake-major' ? 'rgba(239, 68, 68, 0.28)' : 'rgba(249, 115, 22, 0.24)';
-    ctx.fill();
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = ring;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(c, c, 16, 0, Math.PI * 2);
-    ctx.fillStyle = kind === 'quake-major' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(249, 115, 22, 0.42)';
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = core;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(c, c, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = core;
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-  } else if (kind === 'disaster') {
-    drawBadge(24, 'rgba(124, 45, 18, 0.94)', '#fb923c');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.beginPath();
-    ctx.moveTo(0, -15);
-    ctx.bezierCurveTo(10, -5, 13, 4, 8, 12);
-    ctx.bezierCurveTo(4, 16, -4, 16, -8, 12);
-    ctx.bezierCurveTo(-13, 4, -9, -5, 0, -15);
-    ctx.closePath();
-    ctx.fillStyle = '#f97316';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.bezierCurveTo(5, 2, 6, 8, 0, 12);
-    ctx.bezierCurveTo(-6, 8, -5, 2, 0, -4);
-    ctx.closePath();
-    ctx.fillStyle = '#fef08a';
-    ctx.fill();
-    ctx.restore();
-  } else if (kind === 'chokepoint') {
-    drawBadge(24, 'rgba(69, 26, 3, 0.95)', '#fbbf24');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, -11, 4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(0, 13);
-    ctx.moveTo(-8, -2);
-    ctx.lineTo(8, -2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 3, 11, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.restore();
-  } else if (kind === 'launch') {
-    drawBadge(24, 'rgba(30, 27, 75, 0.95)', '#f43f5e');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.beginPath();
-    ctx.moveTo(0, -16);
-    ctx.quadraticCurveTo(8, -6, 6, 8);
-    ctx.lineTo(-6, 8);
-    ctx.quadraticCurveTo(-8, -6, 0, -16);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath();
-    ctx.moveTo(-6, 2);
-    ctx.lineTo(-12, 10);
-    ctx.lineTo(-5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6, 2);
-    ctx.lineTo(12, 10);
-    ctx.lineTo(5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.moveTo(-3.5, 9);
-    ctx.lineTo(0, 17);
-    ctx.lineTo(3.5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  } else if (kind === 'webcam') {
-    drawBadge(23, 'rgba(8, 47, 73, 0.94)', '#38bdf8');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.roundRect(-13, -9, 19, 18, 4);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6, -5);
-    ctx.lineTo(15, -10);
-    ctx.lineTo(15, 10);
-    ctx.lineTo(6, 5);
-    ctx.closePath();
-    ctx.fillStyle = '#38bdf8';
-    ctx.fill();
-    ctx.restore();
-  } else if (kind === 'news') {
-    drawBadge(24, 'rgba(153, 27, 27, 0.95)', '#f87171');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(-6, -13);
-    ctx.lineTo(0, -7);
-    ctx.lineTo(6, -13);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(-13, -7, 26, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath();
-    ctx.moveTo(-4, -2);
-    ctx.lineTo(6, 2.5);
-    ctx.lineTo(-4, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  } else if (kind === 'radio') {
-    drawBadge(23, 'rgba(59, 7, 100, 0.94)', '#c084fc');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#e9d5ff';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, -4, 7, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, -4, 12.5, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, -4, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(0, -1);
-    ctx.lineTo(-8, 14);
-    ctx.lineTo(8, 14);
-    ctx.closePath();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  const url = canvas.toDataURL('image/png');
-  billboardIconCache.set(kind, url);
-  return url;
-}
-
 type CesiumLayerDsKey =
   | 'cables'
   | 'flights'
@@ -466,7 +194,8 @@ type CesiumLayerDsKey =
   | 'launches'
   | 'webcams'
   | 'news'
-  | 'radio';
+  | 'radio'
+  | 'userLocation';
 
 const CESIUM_LAYER_DS_NAMES: ReadonlyArray<readonly [CesiumLayerDsKey, string]> = [
   ['cables', 'dsCables'],
@@ -479,6 +208,7 @@ const CESIUM_LAYER_DS_NAMES: ReadonlyArray<readonly [CesiumLayerDsKey, string]> 
   ['webcams', 'dsWebcams'],
   ['news', 'dsNews'],
   ['radio', 'dsRadio'],
+  ['userLocation', 'dsUserLocation'],
 ];
 
 function createEmptyLayerEntityMaps(): Record<CesiumLayerDsKey, Map<string, EarthEntity>> {
@@ -493,6 +223,7 @@ function createEmptyLayerEntityMaps(): Record<CesiumLayerDsKey, Map<string, Eart
     webcams: new Map(),
     news: new Map(),
     radio: new Map(),
+    userLocation: new Map(),
   };
 }
 
@@ -515,6 +246,10 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
 
   const sensorMode = useEarthStore((s) => s.sensorMode);
   const activeLayers = useEarthStore((s) => s.activeLayers);
+  const userLocation = useEarthStore((s) => s.userLocation);
+  const flightZoomTier = useEarthStore((s) =>
+    s.viewport.zoom < 4 ? 0 : s.viewport.zoom < 7 ? 1 : 2,
+  );
   const cameraTarget = useEarthStore((s) => s.cameraTarget);
   const cameraAction = useEarthStore((s) => s.cameraAction);
   const cameraLock = useEarthStore((s) => s.cameraLock);
@@ -883,7 +618,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     }
   }, [cameraAction, viewerReady]);
 
-  // Smooth Cockpit View (-8° forward pitch) & Satellite Orbit Lock in CesiumJS 3D
+  // Smooth Cockpit View (-7° forward pitch) & Satellite Orbit Lock in CesiumJS 3D
   useEffect(() => {
     const v = viewerRef.current;
     const Cesium = window.Cesium;
@@ -897,7 +632,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
         destination: Cesium.Cartesian3.fromDegrees(flight.lon, flight.lat, altMeters),
         orientation: {
           heading: Cesium.Math.toRadians(Number.isFinite(flight.track) ? flight.track : 0),
-          pitch: Cesium.Math.toRadians(-8),
+          pitch: Cesium.Math.toRadians(-7),
           roll: 0,
         },
         duration: 0.9,
@@ -923,7 +658,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     }
   }, [cameraLock, data.flights, data.satellites, viewerReady]);
 
-  // Shared fault-isolated per-layer billboard sync helper
+  // Shared fault-isolated per-layer billboard sync helper using shared pseudo-3D earthSprites
   const syncBillboardDataSource = (
     layerKey: CesiumLayerDsKey,
     enabled: boolean,
@@ -933,10 +668,11 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
         lat: number,
         lon: number,
         altMeters: number,
-        kind: BillboardIconKind,
+        spriteKey: EarthSpriteKey,
         sizePx: number,
         entity: EarthEntity,
         headingDeg?: number,
+        labelText?: string,
       ) => void,
     ) => void,
   ) => {
@@ -953,7 +689,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     try {
       ds.entities.removeAll();
       if (enabled) {
-        populate((id, lat, lon, altMeters, kind, sizePx, entity, headingDeg) => {
+        populate((id, lat, lon, altMeters, spriteKey, sizePx, entity, headingDeg, labelText) => {
           if (!id || seenIds.has(id)) return;
           if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
           const safeAlt = Number.isFinite(altMeters) ? altMeters : 1000;
@@ -963,7 +699,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
               id,
               position: Cesium.Cartesian3.fromDegrees(lon, lat, safeAlt),
               billboard: {
-                image: getCesiumBillboardIcon(kind),
+                image: getEarthSpriteDataUrl(spriteKey),
                 width: sizePx,
                 height: sizePx,
                 rotation:
@@ -975,6 +711,21 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
                 scaleByDistance: nearFarScale,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY,
               },
+              ...(labelText
+                ? {
+                    label: {
+                      text: labelText,
+                      font: '600 11px system-ui, sans-serif',
+                      fillColor: Cesium.Color.WHITE,
+                      outlineColor: Cesium.Color.BLACK,
+                      outlineWidth: 2,
+                      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                      pixelOffset: new Cesium.Cartesian2(0, -(sizePx / 2 + 10)),
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 7_500_000),
+                      disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                    },
+                  }
+                : {}),
             });
             nextMap.set(id, entity);
           } catch {
@@ -1095,13 +846,13 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('quakes', activeLayers.earthquakes, (addBillboard) => {
       for (const q of data.earthquakes.slice(0, 260)) {
-        const size = Math.max(18, Math.min(38, 12 + q.mag * 3.8));
+        const size = Math.max(18, Math.min(40, 12 + q.mag * 4));
         addBillboard(
           `eq:${q.id}`,
           q.lat,
           q.lon,
           2000,
-          q.mag >= 4.8 ? 'quake-major' : 'quake',
+          q.mag >= 4.8 ? 'quakeMajorSprite' : 'quakeSprite',
           size,
           { kind: 'earthquake', data: q },
         );
@@ -1110,37 +861,41 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLayers.earthquakes, data.earthquakes, viewerReady]);
 
-  // Layer 3: Live Aviation (isolated CustomDataSource — 2s updates never touch cables or other layers)
+  // Layer 3: Live Aviation (isolated CustomDataSource — zoom-adaptive pseudo-3D aircraft sprites)
   useEffect(() => {
     syncBillboardDataSource('flights', activeLayers.flights, (addBillboard) => {
-      for (const f of data.flights.slice(0, 220)) {
+      const vp = useEarthStore.getState().viewport;
+      const adaptive = selectZoomAdaptiveFlights(data.flights, vp.zoom, vp.lat, vp.lon);
+      for (const f of adaptive.slice(0, 900)) {
         addBillboard(
           `fl:${f.hex}`,
           f.lat,
           f.lon,
           Math.max(500, f.altBaro * 0.3048),
-          f.mil ? 'plane-mil' : 'plane',
-          f.mil ? 28 : 24,
+          f.mil ? 'militaryJetSprite' : 'commercialJetSprite',
+          f.mil ? 30 : 25,
           { kind: 'flight', data: f },
           f.track,
         );
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLayers.flights, data.flights, viewerReady]);
+  }, [activeLayers.flights, data.flights, flightZoomTier, viewerReady]);
 
   // Layer 4: Satellites & ISS (isolated CustomDataSource)
   useEffect(() => {
     syncBillboardDataSource('satellites', activeLayers.satellites, (addBillboard) => {
-      for (const s of data.satellites.slice(0, 160)) {
+      for (const s of data.satellites.slice(0, 180)) {
         addBillboard(
           `sat:${s.noradId}`,
           s.lat,
           s.lon,
           Math.max(150_000, s.altitudeKm * 1000),
-          s.isIss ? 'iss' : 'satellite',
-          s.isIss ? 34 : 24,
+          s.isIss ? 'issSprite' : 'satelliteSprite',
+          s.isIss ? 36 : 24,
           { kind: 'satellite', data: s },
+          undefined,
+          s.isIss ? 'ISS' : undefined,
         );
       }
     });
@@ -1151,7 +906,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('disasters', activeLayers.disasters, (addBillboard) => {
       for (const d of data.disasters.slice(0, 150)) {
-        addBillboard(`dis:${d.id}`, d.lat, d.lon, 3000, 'disaster', 26, {
+        addBillboard(`dis:${d.id}`, d.lat, d.lon, 3000, 'disasterSprite', 26, {
           kind: 'disaster',
           data: d,
         });
@@ -1164,7 +919,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('chokepoints', activeLayers.chokepoints, (addBillboard) => {
       for (const c of data.chokepoints) {
-        addBillboard(`chk:${c.id}`, c.lat, c.lon, 1500, 'chokepoint', 26, {
+        addBillboard(`chk:${c.id}`, c.lat, c.lon, 1500, 'chokepointSprite', 26, {
           kind: 'chokepoint',
           data: c,
         });
@@ -1177,7 +932,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('launches', activeLayers.launches, (addBillboard) => {
       for (const l of data.launches) {
-        addBillboard(`ln:${l.id}`, l.lat, l.lon, 3000, 'launch', 28, {
+        addBillboard(`ln:${l.id}`, l.lat, l.lon, 3000, 'launchSprite', 28, {
           kind: 'launch',
           data: l,
         });
@@ -1186,37 +941,50 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLayers.launches, data.launches, viewerReady]);
 
-  // Layer 8: Public Live Webcams (isolated CustomDataSource)
+  // Layer 8: Global Multi-Source & YouTube Live 24/7 Webcams (ZERO truncation)
   useEffect(() => {
     syncBillboardDataSource('webcams', activeLayers.webcams, (addBillboard) => {
       for (const w of data.webcams) {
-        addBillboard(`cam:${w.id}`, w.lat, w.lon, 1200, 'webcam', 24, {
-          kind: 'webcam',
-          data: w,
-        });
+        const isYt = w.provider === 'youtube_live';
+        addBillboard(
+          `cam:${w.id}`,
+          w.lat,
+          w.lon,
+          1200,
+          isYt ? 'youtubeWebcamSprite' : 'webcamSprite',
+          isYt ? 28 : 22,
+          { kind: 'webcam', data: w },
+        );
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLayers.webcams, data.webcams, viewerReady]);
 
-  // Layer 9: Live News 24/7 (isolated CustomDataSource)
+  // Layer 9: World TV by Country (84+ country hubs synced with /nl-tv M3U feeds)
   useEffect(() => {
     syncBillboardDataSource('news', activeLayers.live_news, (addBillboard) => {
-      for (const n of data.liveNews) {
-        addBillboard(`news:${n.id}`, n.lat, n.lon, 2500, 'news', 26, {
-          kind: 'live_news',
-          data: n,
-        });
+      for (const hub of data.countryTvHubs) {
+        addBillboard(
+          `tv:${hub.id}`,
+          hub.lat,
+          hub.lon,
+          2500,
+          'tvCountrySprite',
+          27,
+          { kind: 'country_tv', data: hub },
+          undefined,
+          `${hub.flag} ${hub.countryNameAr}`,
+        );
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLayers.live_news, data.liveNews, viewerReady]);
+  }, [activeLayers.live_news, data.countryTvHubs, viewerReady]);
 
-  // Layer 10: World Radio Pins (isolated CustomDataSource)
+  // Layer 10: World Radio Pins (450+ live global stations)
   useEffect(() => {
     syncBillboardDataSource('radio', activeLayers.radio_live, (addBillboard) => {
-      for (const r of data.radioStations.slice(0, 160)) {
-        addBillboard(`rad:${r.id}`, r.lat, r.lon, 1800, 'radio', 23, {
+      for (const r of data.radioStations.slice(0, 450)) {
+        addBillboard(`rad:${r.id}`, r.lat, r.lon, 1800, 'radioSprite', 22, {
           kind: 'radio_live',
           data: r,
         });
@@ -1224,6 +992,46 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLayers.radio_live, data.radioStations, viewerReady]);
+
+  // Layer 11: «موقعي» (My Location) Beacon (isolated CustomDataSource)
+  useEffect(() => {
+    const v = viewerRef.current;
+    const Cesium = window.Cesium;
+    const ds = dataSourcesRef.current.userLocation;
+    if (!v || v.isDestroyed() || !Cesium || !viewerReady || !ds) return;
+
+    ds.entities.suspendEvents();
+    try {
+      ds.entities.removeAll();
+      if (userLocation && Number.isFinite(userLocation.lat) && Number.isFinite(userLocation.lon)) {
+        ds.entities.add({
+          id: 'user-location-beacon',
+          position: Cesium.Cartesian3.fromDegrees(userLocation.lon, userLocation.lat, 800),
+          billboard: {
+            image: getEarthSpriteDataUrl('userBeaconSprite'),
+            width: 38,
+            height: 38,
+            verticalOrigin: Cesium.VerticalOrigin.CENTER,
+            horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          },
+          label: {
+            text: 'موقعي',
+            font: '700 13px system-ui, sans-serif',
+            fillColor: Cesium.Color.fromCssColorString('#fef08a'),
+            outlineColor: Cesium.Color.fromCssColorString('#020617'),
+            outlineWidth: 3,
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            pixelOffset: new Cesium.Cartesian2(0, -30),
+            disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          },
+        });
+      }
+    } finally {
+      ds.entities.resumeEvents();
+    }
+    v.scene.requestRender();
+  }, [userLocation, viewerReady]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04070f]">

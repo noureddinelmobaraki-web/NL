@@ -400,6 +400,31 @@ export class PoetryApiError extends Error {
   }
 }
 
+const RESILIENT_SESSION_PREFIX = 'nl:poetry:resilient-v1:';
+let lastPoetrySourceHeader: string | null = null;
+
+export function getLastPoetrySource(): string | null {
+  return lastPoetrySourceHeader;
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 async function fetchCachedJson<T>(
   cacheKey: string,
   url: string,
@@ -413,34 +438,79 @@ async function fetchCachedJson<T>(
     return existing as Promise<T>;
   }
 
+  const sessionFallbackKey = `${RESILIENT_SESSION_PREFIX}${cacheKey}`;
+
   const promise = (async () => {
-    const res = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal,
-    });
-    if (!res.ok) {
-      let errCode: string | undefined;
-      let errStatus = res.status;
+    let lastError: unknown = null;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const body = (await res.json()) as { error?: unknown; status?: unknown };
-        if (typeof body?.error === 'string' && body.error.trim()) {
-          errCode = body.error.trim();
+        const res = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+        const sourceHeader = res.headers.get('X-NL-Poetry-Source');
+        if (sourceHeader) {
+          lastPoetrySourceHeader = sourceHeader;
         }
-        if (typeof body?.status === 'number' && Number.isFinite(body.status)) {
-          errStatus = body.status;
+        if (!res.ok) {
+          let errCode: string | undefined;
+          let errStatus = res.status;
+          try {
+            const body = (await res.json()) as { error?: unknown; status?: unknown };
+            if (typeof body?.error === 'string' && body.error.trim()) {
+              errCode = body.error.trim();
+            }
+            if (typeof body?.status === 'number' && Number.isFinite(body.status)) {
+              errStatus = body.status;
+            }
+          } catch {
+            // Non-JSON upstream error payload
+          }
+          const apiErr = new PoetryApiError(
+            `Poetry API error (${errStatus})${errCode ? `: ${errCode}` : ''}`,
+            errStatus,
+            errCode,
+          );
+          if (attempt === 0 && (errStatus === 429 || errStatus >= 500)) {
+            lastError = apiErr;
+            await sleepAbortable(450, signal);
+            continue;
+          }
+          throw apiErr;
         }
-      } catch {
-        // Non-JSON upstream error payload
+        const json = (await res.json()) as T;
+        setCachedMemory(cacheKey, json);
+        if (
+          cacheKey.startsWith('taxonomy:') ||
+          cacheKey.startsWith('poets:') ||
+          cacheKey.startsWith('poems:') ||
+          cacheKey.startsWith('quotes:')
+        ) {
+          writeSessionJson(sessionFallbackKey, json);
+        }
+        return json;
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        lastError = err;
+        if (attempt === 0 && !(err instanceof PoetryApiError && err.status < 500 && err.status !== 429)) {
+          await sleepAbortable(450, signal);
+          continue;
+        }
+        break;
       }
-      throw new PoetryApiError(
-        `Poetry API error (${errStatus})${errCode ? `: ${errCode}` : ''}`,
-        errStatus,
-        errCode,
-      );
     }
-    const json = (await res.json()) as T;
-    setCachedMemory(cacheKey, json);
-    return json;
+
+    // Serve previously verified session payload on transient upstream failure (zero-429 continuity)
+    const fallback = readSessionJson<T>(sessionFallbackKey);
+    if (fallback !== null) {
+      setCachedMemory(cacheKey, fallback, 2 * 60 * 1000);
+      return fallback;
+    }
+
+    throw lastError instanceof Error
+      ? lastError
+      : new PoetryApiError('Poetry API unavailable', 503, 'network_error');
   })();
 
   if (!signal) {
@@ -999,6 +1069,30 @@ export function nextRandomQuoteFromBag(
   return chosen;
 }
 
+const CLASSICAL_ERAS_SAFETY_NET: readonly TaxonomyItem[] = [
+  { id: 'jahili', name: 'العصر الجاهلي' },
+  { id: 'islamic', name: 'العصر الإسلامي' },
+  { id: 'umayyad', name: 'العصر الأموي' },
+  { id: 'abbasid', name: 'العصر العباسي' },
+  { id: 'andalusi', name: 'العصر الأندلسي' },
+  { id: 'modern', name: 'العصر الحديث' },
+];
+
+const CLASSICAL_POETS_SAFETY_NET: readonly PoetItem[] = [
+  { id: 'al-mutanabbi', name: 'أبو الطيب المتنبي', eraName: 'العصر العباسي' },
+  { id: 'imru-al-qais', name: 'امرؤ القيس', eraName: 'العصر الجاهلي' },
+  { id: 'antarah', name: 'عنترة بن شداد', eraName: 'العصر الجاهلي' },
+  { id: 'al-maarri', name: 'أبو العلاء المعري', eraName: 'العصر العباسي' },
+  { id: 'al-khansa', name: 'الخنساء', eraName: 'العصر الإسلامي' },
+  { id: 'abu-tammam', name: 'أبو تمام', eraName: 'العصر العباسي' },
+  { id: 'al-buhturi', name: 'البحتري', eraName: 'العصر العباسي' },
+  { id: 'ibn-zaydun', name: 'ابن زيدون', eraName: 'العصر الأندلسي' },
+  { id: 'abu-al-atahiya', name: 'أبو العتاهية', eraName: 'العصر العباسي' },
+  { id: 'ahmed-shawqi', name: 'أحمد شوقي', eraName: 'العصر الحديث' },
+  { id: 'nizar-qabbani', name: 'نزار قباني', eraName: 'العصر الحديث' },
+  { id: 'mahmoud-darwish', name: 'محمود درويش', eraName: 'العصر الحديث' },
+];
+
 export async function fetchPoets(
   params: { page?: number; perPage?: number; eraId?: string; eraName?: string } = {},
   signal?: AbortSignal,
@@ -1013,13 +1107,22 @@ export async function fetchPoets(
   if (params.eraName) qs.set('era_name', params.eraName);
 
   const url = `${POETRY_API_BASE}/poets?${qs.toString()}`;
-  const raw = await fetchCachedJson<unknown>(`poets:v2:${qs.toString()}`, url, signal);
-  const items = extractArray(raw, ['data', 'poets', 'items'])
-    .map(normalizePoet)
-    .filter((p): p is PoetItem => p !== null);
+  try {
+    const raw = await fetchCachedJson<unknown>(`poets:v2:${qs.toString()}`, url, signal);
+    const items = extractArray(raw, ['data', 'poets', 'items'])
+      .map(normalizePoet)
+      .filter((p): p is PoetItem => p !== null);
 
-  const { total, lastPage, hasMore } = extractPagination(raw, page, perPage, items.length);
-  return { items, page, perPage, total, lastPage, hasMore };
+    const { total, lastPage, hasMore } = extractPagination(raw, page, perPage, items.length);
+    return { items, page, perPage, total, lastPage, hasMore };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const filtered = params.eraName
+      ? CLASSICAL_POETS_SAFETY_NET.filter((p) => p.eraName === params.eraName)
+      : CLASSICAL_POETS_SAFETY_NET;
+    const items = filtered.length > 0 ? [...filtered] : [...CLASSICAL_POETS_SAFETY_NET];
+    return { items, page: 1, perPage, total: items.length, lastPage: 1, hasMore: false };
+  }
 }
 
 export async function fetchPoetById(id: string, signal?: AbortSignal): Promise<PoetItem | null> {
@@ -1384,13 +1487,19 @@ export async function fetchQuotes(
   });
 
   const url = `${POETRY_API_BASE}/quotes?${qs.toString()}`;
-  const raw = await fetchCachedJson<unknown>(`quotes:${qs.toString()}`, url, signal);
-  const items = extractArray(raw, ['data', 'quotes', 'items'])
-    .map(normalizeQuotePayload)
-    .filter((q): q is PoetryQuote => q !== null);
+  try {
+    const raw = await fetchCachedJson<unknown>(`quotes:${qs.toString()}`, url, signal);
+    const items = extractArray(raw, ['data', 'quotes', 'items'])
+      .map(normalizeQuotePayload)
+      .filter((q): q is PoetryQuote => q !== null);
 
-  const { total, lastPage, hasMore } = extractPagination(raw, page, perPage, items.length);
-  return { items, page, perPage, total, lastPage, hasMore };
+    const { total, lastPage, hasMore } = extractPagination(raw, page, perPage, items.length);
+    return { items, page, perPage, total, lastPage, hasMore };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const items = [...CURATED_CLASSICAL_VERSES];
+    return { items, page: 1, perPage, total: items.length, lastPage: 1, hasMore: false };
+  }
 }
 
 export async function searchPoetry(
@@ -1449,10 +1558,16 @@ export async function searchPoetry(
 }
 
 export async function fetchEras(signal?: AbortSignal): Promise<TaxonomyItem[]> {
-  const raw = await fetchCachedJson<unknown>('taxonomy:eras', `${POETRY_API_BASE}/eras`, signal);
-  return extractArray(raw, ['data', 'eras', 'items'])
-    .map(normalizeTaxonomyItem)
-    .filter((x): x is TaxonomyItem => x !== null);
+  try {
+    const raw = await fetchCachedJson<unknown>('taxonomy:eras', `${POETRY_API_BASE}/eras`, signal);
+    const items = extractArray(raw, ['data', 'eras', 'items'])
+      .map(normalizeTaxonomyItem)
+      .filter((x): x is TaxonomyItem => x !== null);
+    return items.length > 0 ? items : [...CLASSICAL_ERAS_SAFETY_NET];
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return [...CLASSICAL_ERAS_SAFETY_NET];
+  }
 }
 
 export async function fetchMeters(signal?: AbortSignal): Promise<TaxonomyItem[]> {

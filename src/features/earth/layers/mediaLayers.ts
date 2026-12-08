@@ -7,9 +7,20 @@
  */
 
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import {
+  fetchCountryChannels as fetchNlTvCountryChannels,
+  type TvChannel,
+} from '../../../components/NlTv/iptvHelper';
+import { searchRadioStations } from '../../radio/services/radioBrowserService';
 import type { RadioStation } from '../../radio/types/radio.types';
-import type { EarthLiveNewsChannel, EarthRadioPin } from '../types/earth.types';
+import type {
+  EarthCountryTvHub,
+  EarthLiveNewsChannel,
+  EarthRadioPin,
+} from '../types/earth.types';
 import { isSafeHttpUrl } from '../services/earthApiService';
+
+export type { TvChannel };
 
 /**
  * Wraps an HLS (.m3u8) or HTTP audio stream through the Cloudflare Worker `/proxy?url=...`
@@ -46,6 +57,146 @@ export function resolveRadioPlayableUrl(rawUrl: string): string {
     return buildWorkerStreamProxyUrl(trimmed);
   }
   return trimmed;
+}
+
+function makeCountryTvHub(
+  countryCode: string,
+  countryNameAr: string,
+  countryNameEn: string,
+  flag: string,
+  lat: number,
+  lon: number,
+  channelCountHint?: number,
+): EarthCountryTvHub {
+  const cc = countryCode.toUpperCase();
+  return {
+    id: `tv-country-${cc.toLowerCase()}`,
+    countryCode: cc,
+    countryNameAr,
+    countryNameEn,
+    flag,
+    lat,
+    lon,
+    m3uUrl: `https://iptv-org.github.io/iptv/countries/${cc.toLowerCase()}.m3u`,
+    channelCountHint,
+  };
+}
+
+/**
+ * Phase 10 — 84 World Country TV Hubs synced with `/nl-tv` (`iptv-org.github.io/iptv/countries/${cc}.m3u`).
+ * Clicking any country pin on the globe opens all live TV channels from that country!
+ */
+export const WORLD_COUNTRY_TV_HUBS: readonly EarthCountryTvHub[] = [
+  // Arab World & MENA
+  makeCountryTvHub('MA', 'المغرب', 'Morocco', '🇲🇦', 33.9716, -6.8498, 45),
+  makeCountryTvHub('DZ', 'الجزائر', 'Algeria', '🇩🇿', 36.7538, 3.0588, 38),
+  makeCountryTvHub('TN', 'تونس', 'Tunisia', '🇹🇳', 36.8065, 10.1815, 25),
+  makeCountryTvHub('LY', 'ليبيا', 'Libya', '🇱🇾', 32.8872, 13.1913, 22),
+  makeCountryTvHub('EG', 'مصر', 'Egypt', '🇪🇬', 30.0444, 31.2357, 70),
+  makeCountryTvHub('SA', 'السعودية', 'Saudi Arabia', '🇸🇦', 24.7136, 46.6753, 80),
+  makeCountryTvHub('AE', 'الإمارات', 'United Arab Emirates', '🇦🇪', 24.4539, 54.3773, 65),
+  makeCountryTvHub('QA', 'قطر', 'Qatar', '🇶🇦', 25.2854, 51.531, 30),
+  makeCountryTvHub('KW', 'الكويت', 'Kuwait', '🇰🇼', 29.3759, 47.9774, 24),
+  makeCountryTvHub('BH', 'البحرين', 'Bahrain', '🇧🇭', 26.2285, 50.586, 12),
+  makeCountryTvHub('OM', 'عُمان', 'Oman', '🇴🇲', 23.588, 58.3829, 15),
+  makeCountryTvHub('JO', 'الأردن', 'Jordan', '🇯🇴', 31.9454, 35.9284, 30),
+  makeCountryTvHub('LB', 'لبنان', 'Lebanon', '🇱🇧', 33.8938, 35.5018, 35),
+  makeCountryTvHub('PS', 'فلسطين', 'Palestine', '🇵🇸', 31.7683, 35.2137, 22),
+  makeCountryTvHub('SY', 'سوريا', 'Syria', '🇸🇾', 33.5138, 36.2765, 24),
+  makeCountryTvHub('IQ', 'العراق', 'Iraq', '🇮🇶', 33.3152, 44.3661, 55),
+  makeCountryTvHub('YE', 'اليمن', 'Yemen', '🇾🇪', 15.3694, 44.191, 18),
+  makeCountryTvHub('SD', 'السودان', 'Sudan', '🇸🇩', 15.5007, 32.5599, 16),
+  makeCountryTvHub('MR', 'موريتانيا', 'Mauritania', '🇲🇷', 18.0735, -15.9582, 10),
+  // Europe
+  makeCountryTvHub('FR', 'فرنسا', 'France', '🇫🇷', 48.8566, 2.3522, 160),
+  makeCountryTvHub('ES', 'إسبانيا', 'Spain', '🇪🇸', 40.4168, -3.7038, 190),
+  makeCountryTvHub('GB', 'المملكة المتحدة', 'United Kingdom', '🇬🇧', 51.5074, -0.1278, 140),
+  makeCountryTvHub('DE', 'ألمانيا', 'Germany', '🇩🇪', 52.52, 13.405, 175),
+  makeCountryTvHub('IT', 'إيطاليا', 'Italy', '🇮🇹', 41.9028, 12.4964, 150),
+  makeCountryTvHub('TR', 'تركيا', 'Turkey', '🇹🇷', 39.9334, 32.8597, 130),
+  makeCountryTvHub('NL', 'هولندا', 'Netherlands', '🇳🇱', 52.3676, 4.9041, 65),
+  makeCountryTvHub('BE', 'بلجيكا', 'Belgium', '🇧🇪', 50.8503, 4.3517, 45),
+  makeCountryTvHub('CH', 'سويسرا', 'Switzerland', '🇨🇭', 46.948, 7.4474, 48),
+  makeCountryTvHub('AT', 'النمسا', 'Austria', '🇦🇹', 48.2082, 16.3738, 40),
+  makeCountryTvHub('SE', 'السويد', 'Sweden', '🇸🇪', 59.3293, 18.0686, 45),
+  makeCountryTvHub('NO', 'النرويج', 'Norway', '🇳🇴', 59.9139, 10.7522, 32),
+  makeCountryTvHub('DK', 'الدنمارك', 'Denmark', '🇩🇰', 55.6761, 12.5683, 28),
+  makeCountryTvHub('FI', 'فنلندا', 'Finland', '🇫🇮', 60.1699, 24.9384, 24),
+  makeCountryTvHub('PL', 'بولندا', 'Poland', '🇵🇱', 52.2297, 21.0122, 85),
+  makeCountryTvHub('GR', 'اليونان', 'Greece', '🇬🇷', 37.9838, 23.7275, 75),
+  makeCountryTvHub('PT', 'البرتغال', 'Portugal', '🇵🇹', 38.7223, -9.1393, 48),
+  makeCountryTvHub('IE', 'أيرلندا', 'Ireland', '🇮🇪', 53.3498, -6.2603, 25),
+  makeCountryTvHub('CZ', 'التشيك', 'Czechia', '🇨🇿', 50.0755, 14.4378, 35),
+  makeCountryTvHub('RO', 'رومانيا', 'Romania', '🇷🇴', 44.4268, 26.1025, 60),
+  makeCountryTvHub('HU', 'المجر', 'Hungary', '🇭🇺', 47.4979, 19.0402, 42),
+  makeCountryTvHub('UA', 'أوكرانيا', 'Ukraine', '🇺🇦', 50.4501, 30.5234, 70),
+  makeCountryTvHub('RU', 'روسيا', 'Russia', '🇷🇺', 55.7558, 37.6173, 220),
+  makeCountryTvHub('HR', 'كرواتيا', 'Croatia', '🇭🇷', 45.815, 15.9819, 25),
+  makeCountryTvHub('RS', 'صربيا', 'Serbia', '🇷🇸', 44.7866, 20.4489, 32),
+  makeCountryTvHub('BG', 'بلغاريا', 'Bulgaria', '🇧🇬', 42.6977, 23.3219, 30),
+  makeCountryTvHub('IS', 'آيسلندا', 'Iceland', '🇮🇸', 64.1466, -21.9426, 10),
+  // Americas
+  makeCountryTvHub('US', 'الولايات المتحدة', 'United States', '🇺🇸', 38.9072, -77.0369, 450),
+  makeCountryTvHub('CA', 'كندا', 'Canada', '🇨🇦', 45.4215, -75.6972, 120),
+  makeCountryTvHub('MX', 'المكسيك', 'Mexico', '🇲🇽', 19.4326, -99.1332, 130),
+  makeCountryTvHub('BR', 'البرازيل', 'Brazil', '🇧🇷', -15.7975, -47.8919, 180),
+  makeCountryTvHub('AR', 'الأرجنتين', 'Argentina', '🇦🇷', -34.6037, -58.3816, 110),
+  makeCountryTvHub('CO', 'كولومبيا', 'Colombia', '🇨🇴', 4.711, -74.0721, 75),
+  makeCountryTvHub('CL', 'تشيلي', 'Chile', '🇨🇱', -33.4489, -70.6693, 65),
+  makeCountryTvHub('PE', 'بيرو', 'Peru', '🇵🇪', -12.0464, -77.0428, 60),
+  makeCountryTvHub('VE', 'فنزويلا', 'Venezuela', '🇻🇪', 10.4806, -66.9036, 40),
+  makeCountryTvHub('EC', 'الإكوادور', 'Ecuador', '🇪🇨', -0.1807, -78.4678, 35),
+  makeCountryTvHub('DO', 'الدومينيكان', 'Dominican Republic', '🇩🇴', 18.4861, -69.9312, 42),
+  makeCountryTvHub('CU', 'كوبا', 'Cuba', '🇨🇺', 23.1136, -82.3666, 12),
+  // Asia & Oceania
+  makeCountryTvHub('JP', 'اليابان', 'Japan', '🇯🇵', 35.6762, 139.6503, 75),
+  makeCountryTvHub('KR', 'كوريا الجنوبية', 'South Korea', '🇰🇷', 37.5665, 126.978, 90),
+  makeCountryTvHub('CN', 'الصين', 'China', '🇨🇳', 39.9042, 116.4074, 240),
+  makeCountryTvHub('TW', 'تايوان', 'Taiwan', '🇹🇼', 25.033, 121.5654, 65),
+  makeCountryTvHub('HK', 'هونغ كونغ', 'Hong Kong', '🇭🇰', 22.3193, 114.1694, 30),
+  makeCountryTvHub('IN', 'الهند', 'India', '🇮🇳', 28.6139, 77.209, 260),
+  makeCountryTvHub('PK', 'باكستان', 'Pakistan', '🇵🇰', 33.6844, 73.0479, 55),
+  makeCountryTvHub('ID', 'إندونيسيا', 'Indonesia', '🇮🇩', -6.2088, 106.8456, 95),
+  makeCountryTvHub('MY', 'ماليزيا', 'Malaysia', '🇲🇾', 3.139, 101.6869, 32),
+  makeCountryTvHub('SG', 'سنغافورة', 'Singapore', '🇸🇬', 1.3521, 103.8198, 20),
+  makeCountryTvHub('TH', 'تايلاند', 'Thailand', '🇹🇭', 13.7563, 100.5018, 50),
+  makeCountryTvHub('VN', 'فيتنام', 'Vietnam', '🇻🇳', 21.0278, 105.8342, 48),
+  makeCountryTvHub('PH', 'الفلبين', 'Philippines', '🇵🇭', 14.5995, 120.9842, 42),
+  makeCountryTvHub('IR', 'إيران', 'Iran', '🇮🇷', 35.6892, 51.389, 70),
+  makeCountryTvHub('KZ', 'كازاخستان', 'Kazakhstan', '🇰🇿', 51.1605, 71.4704, 30),
+  makeCountryTvHub('AZ', 'أذربيجان', 'Azerbaijan', '🇦🇿', 40.4093, 49.8671, 22),
+  makeCountryTvHub('GE', 'جورجيا', 'Georgia', '🇬🇪', 41.7151, 44.8271, 22),
+  makeCountryTvHub('AM', 'أرمينيا', 'Armenia', '🇦🇲', 40.1792, 44.4991, 20),
+  makeCountryTvHub('AU', 'أستراليا', 'Australia', '🇦🇺', -33.8688, 151.2093, 70),
+  makeCountryTvHub('NZ', 'نيوزيلندا', 'New Zealand', '🇳🇿', -41.2865, 174.7762, 24),
+  // Sub-Saharan Africa
+  makeCountryTvHub('ZA', 'جنوب إفريقيا', 'South Africa', '🇿🇦', -25.7479, 28.2293, 38),
+  makeCountryTvHub('NG', 'نيجيريا', 'Nigeria', '🇳🇬', 9.0765, 7.3986, 40),
+  makeCountryTvHub('KE', 'كينيا', 'Kenya', '🇰🇪', -1.2921, 36.8219, 25),
+  makeCountryTvHub('SN', 'السنغال', 'Senegal', '🇸🇳', 14.7167, -17.4677, 18),
+  makeCountryTvHub('GH', 'غانا', 'Ghana', '🇬🇭', 5.6037, -0.187, 22),
+  makeCountryTvHub('ET', 'إثيوبيا', 'Ethiopia', '🇪🇹', 9.03, 38.74, 16),
+];
+
+const countryTvChannelsCache = new Map<string, { fetchedAt: number; channels: TvChannel[] }>();
+
+/**
+ * Fetches & caches all `/nl-tv` live IPTV channels for a country code via `iptvHelper`.
+ */
+export async function fetchCountryTvChannels(
+  countryCode: string,
+  signal?: AbortSignal,
+): Promise<TvChannel[]> {
+  const code = countryCode.trim().toUpperCase();
+  if (!code) return [];
+  const cached = countryTvChannelsCache.get(code);
+  if (cached && Date.now() - cached.fetchedAt < 30 * 60 * 1000) {
+    return cached.channels;
+  }
+  const raw = await fetchNlTvCountryChannels(code, signal);
+  const channels = raw.filter((ch) => isSafeHttpUrl(ch.url));
+  countryTvChannelsCache.set(code, { fetchedAt: Date.now(), channels });
+  return channels;
 }
 
 export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
@@ -318,16 +469,20 @@ const RADIO_HOSTS = [
   'https://at1.api.radio-browser.info',
 ] as const;
 
+/**
+ * Loads up to 450 geolocated world radio stations with deterministic micro-jitter
+ * so stations in the same city spread smoothly instead of stacking on 1 pixel.
+ */
 export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<EarthRadioPin[]> {
   for (const host of RADIO_HOSTS) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const timer = window.setTimeout(() => controller.abort(), 8500);
       const onAbort = () => controller.abort();
       signal?.addEventListener('abort', onAbort, { once: true });
       try {
         const res = await fetch(
-          `${host}/json/stations/search?has_geo_info=true&hidebroken=true&order=clickcount&reverse=true&limit=250`,
+          `${host}/json/stations/search?has_geo_info=true&hidebroken=true&order=clickcount&reverse=true&limit=450`,
           {
             signal: controller.signal,
             headers: { Accept: 'application/json' },
@@ -337,12 +492,29 @@ export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<Earth
         const list = (await res.json()) as Array<Record<string, unknown>>;
         if (!Array.isArray(list)) continue;
         const out: EarthRadioPin[] = [];
+        const coordBuckets = new Map<string, number>();
+
         for (const s of list) {
-          const lat = Number(s.geo_lat);
-          const lon = Number(s.geo_long);
+          const baseLat = Number(s.geo_lat);
+          const baseLon = Number(s.geo_long);
           const url = String(s.url_resolved || s.url || '').trim();
-          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          if (!Number.isFinite(baseLat) || !Number.isFinite(baseLon)) continue;
           if (!isSafeHttpUrl(url)) continue;
+
+          // Deterministic spiral micro-jitter when multiple stations share a city center
+          const bucketKey = `${baseLat.toFixed(2)},${baseLon.toFixed(2)}`;
+          const idxInBucket = coordBuckets.get(bucketKey) || 0;
+          coordBuckets.set(bucketKey, idxInBucket + 1);
+
+          let lat = baseLat;
+          let lon = baseLon;
+          if (idxInBucket > 0) {
+            const angle = idxInBucket * 2.3999632; // golden angle radians
+            const radiusDeg = 0.06 * Math.sqrt(idxInBucket);
+            lat = Math.max(-85, Math.min(85, baseLat + Math.sin(angle) * radiusDeg));
+            lon = baseLon + Math.cos(angle) * radiusDeg;
+          }
+
           out.push({
             id: String(s.stationuuid || `rad-${out.length}`),
             name: String(s.name || 'World Radio').trim(),
@@ -353,7 +525,7 @@ export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<Earth
             codec: String(s.codec || 'MP3').trim(),
             favicon:
               typeof s.favicon === 'string' && isSafeHttpUrl(s.favicon) ? s.favicon : '',
-            streamUrl: url,
+            streamUrl: resolveRadioPlayableUrl(url),
             lat,
             lon,
           });
@@ -368,6 +540,45 @@ export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<Earth
     }
   }
   return [];
+}
+
+const countryRadioCache = new Map<string, { fetchedAt: number; stations: EarthRadioPin[] }>();
+
+/**
+ * Fetches top radio stations for a given ISO country code using NL Radio's `radioBrowserService`
+ * so users can browse all stations from that country inside the radio card.
+ */
+export async function fetchCountryRadioStations(
+  countryCode: string,
+  fallbackLat = 0,
+  fallbackLon = 0,
+): Promise<EarthRadioPin[]> {
+  const cc = countryCode.trim().toUpperCase();
+  if (!cc) return [];
+  const cached = countryRadioCache.get(cc);
+  if (cached && Date.now() - cached.fetchedAt < 10 * 60 * 1000) {
+    return cached.stations;
+  }
+  try {
+    const stations = await searchRadioStations('', cc, 36);
+    const pins: EarthRadioPin[] = stations.map((s) => ({
+      id: s.stationuuid,
+      name: s.name,
+      country: s.country,
+      countryCode: s.countryCode || cc,
+      tags: Array.isArray(s.tags) ? s.tags.join(', ') : '',
+      bitrate: s.bitrate,
+      codec: s.codec,
+      favicon: s.favicon,
+      streamUrl: resolveRadioPlayableUrl(s.urlResolved),
+      lat: fallbackLat,
+      lon: fallbackLon,
+    }));
+    countryRadioCache.set(cc, { fetchedAt: Date.now(), stations: pins });
+    return pins;
+  } catch {
+    return [];
+  }
 }
 
 /** Converts an Earth Radio Pin to NL Radio's canonical `RadioStation` so it plays seamlessly in `useRadioPlayer` + `NotchIsland`. */
@@ -395,3 +606,4 @@ export function toNlRadioStation(pin: EarthRadioPin): RadioStation {
     hls: pin.streamUrl.toLowerCase().includes('.m3u8'),
   };
 }
+

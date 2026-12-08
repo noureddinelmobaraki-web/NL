@@ -28,7 +28,7 @@ const CORS = {
   "Access-Control-Allow-Headers":
     "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
   "Access-Control-Expose-Headers":
-    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
+    "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-NL-Poetry-Source, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
 
 const POEM_AUDIO_CORS = {
@@ -647,19 +647,31 @@ export default {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handlePoetryAutomationStatus(request, env);
+        try {
+          return await handlePoetryAutomationStatus(request, env);
+        } catch (err) {
+          return jsonResponse({ ok: false, error: "automation_status_failed", detail: String(err?.message || err).slice(0, 180) }, 500, 0);
+        }
       }
       if (path === "/poetry/admin/automation/config") {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handlePoetryAutomationConfig(request, env);
+        try {
+          return await handlePoetryAutomationConfig(request, env);
+        } catch (err) {
+          return jsonResponse({ ok: false, error: "automation_config_failed", detail: String(err?.message || err).slice(0, 180) }, 500, 0);
+        }
       }
       if (path === "/poetry/admin/automation/step") {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handlePoetryAutomationStepRoute(request, reqUrl, env, ctx);
+        try {
+          return await handlePoetryAutomationStepRoute(request, reqUrl, env, ctx);
+        } catch (err) {
+          return jsonResponse({ ok: false, error: "automation_step_failed", detail: String(err?.message || err).slice(0, 180) }, 500, 0);
+        }
       }
       if (path === "/studio/vault/record") {
         if (request.method !== "POST") {
@@ -913,8 +925,17 @@ export default {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
         const flightMode = (reqUrl.searchParams.get("mode") || "").trim().toLowerCase();
-        const flightsTtl = flightMode === "global" ? 25 : 15;
-        return await withEarthEdgeCache(request, ctx, flightsTtl, () => handleEarthFlights(reqUrl));
+        const hasOpenSky = Boolean(env?.OPENSKY_CLIENT_ID && env?.OPENSKY_CLIENT_SECRET);
+        const hasAirLabs = Boolean(env?.AIRLABS_API_KEY);
+        const flightsTtl =
+          flightMode === "global"
+            ? hasOpenSky
+              ? 95
+              : hasAirLabs
+                ? 2400
+                : 60
+            : 15;
+        return await withEarthEdgeCache(request, ctx, flightsTtl, () => handleEarthFlights(reqUrl, env));
       }
       if (path === "/earth/satellites") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -956,7 +977,19 @@ export default {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await withEarthEdgeCache(request, ctx, 300, () => handleEarthWebcams(reqUrl, env));
+        return await withEarthEdgeCache(request, ctx, 420, () => handleEarthWebcams(reqUrl, env));
+      }
+      if (path === "/earth/wayback-config") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 86400, () => handleEarthWaybackConfig());
+      }
+      if (path === "/earth/gibs-tile") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withEarthEdgeCache(request, ctx, 604800, () => handleEarthGibsTile(reqUrl));
       }
       if (path === "/earth/ai-command") {
         if (request.method !== "POST") {
@@ -966,7 +999,7 @@ export default {
       }
       if (path.startsWith("/poetry/")) {
         const ttl = resolvePoetryCacheTtl(path);
-        return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env));
+        return await withCache(request, env, ctx, ttl, () => handleAldiwanProxy(reqUrl, path, env, ctx));
       }
       return await handleExtract(request, reqUrl, workerOrigin);
     } catch (err) {
@@ -10373,7 +10406,341 @@ export async function handleFilteredPoetryPoems(reqUrl, env) {
   );
 }
 
-async function handleAldiwanProxy(reqUrl, path, env) {
+let aldiwanCooldownUntil = 0;
+
+const POETRY_CURATED_ERAS = [
+  { id: 1, name: "العصر الجاهلي", slug: "pre-islamic", poems_count: 4200, poets_count: 180 },
+  { id: 2, name: "عصر صدر الإسلام", slug: "islamic", poems_count: 2600, poets_count: 110 },
+  { id: 3, name: "العصر الأموي", slug: "umayyad", poems_count: 5800, poets_count: 210 },
+  { id: 4, name: "العصر العباسي", slug: "abbasid", poems_count: 14500, poets_count: 430 },
+  { id: 5, name: "العصر الأندلسي", slug: "andalusian", poems_count: 6400, poets_count: 240 },
+  { id: 6, name: "العصر الفاطمي والأيوبي", slug: "fatimid-ayyubid", poems_count: 4100, poets_count: 165 },
+  { id: 7, name: "العصر المملوكي", slug: "mamluk", poems_count: 3700, poets_count: 140 },
+  { id: 8, name: "العصر العثماني", slug: "ottoman", poems_count: 3200, poets_count: 130 },
+  { id: 9, name: "العصر الحديث", slug: "modern", poems_count: 12800, poets_count: 520 },
+  { id: 10, name: "العصر المعاصر", slug: "contemporary", poems_count: 9500, poets_count: 480 },
+];
+
+const POETRY_CURATED_METERS = [
+  { id: 1, name: "البحر الطويل" },
+  { id: 2, name: "البحر الكامل" },
+  { id: 3, name: "البحر البسيط" },
+  { id: 4, name: "البحر الوافر" },
+  { id: 5, name: "البحر الخفيف" },
+  { id: 6, name: "البحر السريع" },
+  { id: 7, name: "البحر الرمل" },
+  { id: 8, name: "البحر المتقارب" },
+  { id: 9, name: "البحر المنسرح" },
+  { id: 10, name: "البحر المجتث" },
+  { id: 11, name: "البحر الرجز" },
+  { id: 12, name: "البحر الهزج" },
+];
+
+const POETRY_CURATED_POETS = [
+  { id: 1001, name: "أبو الطيب المتنبي", era: "العصر العباسي", country: "العراق", poems_count: 289, bio: "أعظم شعراء العربية في العصر العباسي، شاعر الحكمة والفخر والملحمة." },
+  { id: 1002, name: "امرؤ القيس", era: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 112, bio: "أمير شعراء العصر الجاهلي وصاحب أشهر المعلقات." },
+  { id: 1003, name: "عنترة بن شداد", era: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 145, bio: "فارس وشاعر جاهلي من أصحاب المعلقات، اشتهر بالفروسية والغزل العفيف." },
+  { id: 1004, name: "أبو تمام", era: "العصر العباسي", country: "الشام", poems_count: 240, bio: "حبيب بن أوس الطائي، إمام الصنعة والبديع في الشعر العباسي." },
+  { id: 1005, name: "البحتري", era: "العصر العباسي", country: "الشام", poems_count: 268, bio: "الوليد بن عبيد، عُرف بسلاسة موسيقاه ووصفه البديع." },
+  { id: 1006, name: "أبو العلاء المعري", era: "العصر العباسي", country: "سوريا", poems_count: 310, bio: "شاعر الفلاسفة وفيلسوف الشعراء، صاحب اللزوميات وسقط الزند." },
+  { id: 1007, name: "نزار قباني", era: "العصر الحديث", country: "سوريا", poems_count: 410, bio: "شاعر المرأة والحب والسياسة في الشعر العربي الحديث." },
+  { id: 1008, name: "محمود درويش", era: "العصر المعاصر", country: "فلسطين", poems_count: 320, bio: "أحد أبرز شعراء الحداثة العربية وشاعر القضية والإنسان." },
+  { id: 1009, name: "أحمد شوقي", era: "العصر الحديث", country: "مصر", poems_count: 380, bio: "أمير الشعراء في العصر الحديث ورائد المسرح الشعري العربي." },
+  { id: 1010, name: "حافظ إبراهيم", era: "العصر الحديث", country: "مصر", poems_count: 215, bio: "شاعر النيل وأحد أعمدة مدرسة الإحياء والبعث." },
+  { id: 1011, name: "ابن زيدون", era: "العصر الأندلسي", country: "الأندلس", poems_count: 174, bio: "أبو الوليد أحمد بن زيدون، صاحب النونية الأندلسية الخالدة." },
+  { id: 1012, name: "لسان الدين بن الخطيب", era: "العصر الأندلسي", country: "الأندلس", poems_count: 156, bio: "أديب ووزير غرناطة وصاحب الموشح الشهير جادك الغيث." },
+  { id: 1013, name: "الخنساء", era: "عصر صدر الإسلام", country: "الجزيرة العربية", poems_count: 98, bio: "تماضر بنت عمرو السلمية، أشهر شاعرات الرثاء في التاريخ العربي." },
+  { id: 1014, name: "جرير", era: "العصر الأموي", country: "العراق", poems_count: 230, bio: "أحد أقطاب النقائض والغزل العذري في العصر الأموي." },
+  { id: 1015, name: "الفرزدق", era: "العصر الأموي", country: "العراق", poems_count: 248, bio: "همام بن غالب، شاعر الفخر والجزالة اللغوية في العصر الأموي." },
+  { id: 1016, name: "أبو نواس", era: "العصر العباسي", country: "العراق", poems_count: 295, bio: "الحسن بن هانئ، مجدّد الأسلوب الشعري في العصر العباسي." },
+  { id: 1017, name: "بشار بن برد", era: "العصر العباسي", country: "العراق", poems_count: 188, bio: "من طليعة المولدين ومجددي القصيدة العربية." },
+  { id: 1018, name: "إيليا أبو ماضي", era: "العصر الحديث", country: "لبنان", poems_count: 192, bio: "أحد أبرز شعراء المهجر والرابطة القلمية، صاحب قصيدة الطلاسم." },
+  { id: 1019, name: "جبران خليل جبران", era: "العصر الحديث", country: "لبنان", poems_count: 134, bio: "شاعر وفيلسوف المهجر صاحب المواكب والنبي." },
+  { id: 1020, name: "بدر شاكر السياب", era: "العصر الحديث", country: "العراق", poems_count: 165, bio: "رائد شعر التفعيلة الحديث وصاحب أنشودة المطر." },
+];
+
+const POETRY_CURATED_POEMS = [
+  {
+    id: 90001,
+    title: "على قدر أهل العزم تأتي العزائم",
+    poet: { id: 1001, name: "أبو الطيب المتنبي" },
+    poet_name: "أبو الطيب المتنبي",
+    era: "العصر العباسي",
+    meter: "البحر الطويل",
+    body: "على قدرِ أهلِ العَزمِ تأتي العَزائِمُ\tوتأتي على قدرِ الكِرامِ المَكارِمُ\nوتَعظُمُ في عينِ الصّغيرِ صِغارُها\tوتَصغُرُ في عينِ العَظيمِ العَظائِمُ",
+  },
+  {
+    id: 90002,
+    title: "قفا نبك من ذكرى حبيب ومنزل",
+    poet: { id: 1002, name: "امرؤ القيس" },
+    poet_name: "امرؤ القيس",
+    era: "العصر الجاهلي",
+    meter: "البحر الطويل",
+    body: "قِفا نَبكِ مِن ذِكرى حَبيبٍ وَمَنزِلِ\tبِسِقطِ اللِوى بَينَ الدَخولِ فَحَومَلِ\nفَتوضِحَ فَالمِقراةِ لَم يَعفُ رَسمُها\tلِما نَسَجَتها مِن جَنوبٍ وَشَمأَلِ",
+  },
+  {
+    id: 90003,
+    title: "أضحى التنائي بديلاً من تدانينا",
+    poet: { id: 1011, name: "ابن زيدون" },
+    poet_name: "ابن زيدون",
+    era: "العصر الأندلسي",
+    meter: "البحر البسيط",
+    body: "أَضحى التَنائي بَديلاً مِن تَدانينا\tوَنابَ عَن طيبِ لُقيانا تَجافينا\nبِنتم وَبِنّا فَما اِبتَلَّت جَوانِحُنا\tشَوقاً إِلَيكُم وَلا جَفَّت مَآقينا",
+  },
+  {
+    id: 90004,
+    title: "السيف أصدق أنباءً من الكتب",
+    poet: { id: 1004, name: "أبو تمام" },
+    poet_name: "أبو تمام",
+    era: "العصر العباسي",
+    meter: "البحر البسيط",
+    body: "السَّيفُ أَصدَقُ أَنباءً مِنَ الكُتُبِ\tفي حَدِّهِ الحَدُّ بَينَ الجِدِّ وَاللَّعِبِ\nبيضُ الصَّفائِحِ لا سودُ الصَّحائِفِ في\tمُتونِهِنَّ جَلاءُ الشَّكِّ وَالرِّيَبِ",
+  },
+  {
+    id: 90005,
+    title: "أعيني جودا ولا تجمدا",
+    poet: { id: 1013, name: "الخنساء" },
+    poet_name: "الخنساء",
+    era: "عصر صدر الإسلام",
+    meter: "البحر المتقارب",
+    body: "أَعَينَيَّ جودا وَلا تَجمُدا\tأَلا تَبكِيانِ لِصَخرِ النَدى\nأَلا تَبكِيانِ الجَريءَ الجَميلَ\tأَلا تَبكِيانِ الفَتى السَيِّدا",
+  },
+  {
+    id: 90006,
+    title: "ريم على القاع بين البان والعلم",
+    poet: { id: 1009, name: "أحمد شوقي" },
+    poet_name: "أحمد شوقي",
+    era: "العصر الحديث",
+    meter: "البحر البسيط",
+    body: "ريمٌ عَلى القاعِ بَينَ البانِ وَالعَلَمِ\tأَحَلَّ سَفكَ دَمي في الأَشهُرِ الحُرُمِ\nلَمّا رَنا حَدَّثَتني النَفسُ قائِلَةً\tيا وَيحَ جَنبِكَ بِالسَهمِ المُصيبِ رُمي",
+  },
+];
+
+function buildPoetryCatalogCacheKey(subPath, reqUrl) {
+  const cleanPath = String(subPath || "/")
+    .replace(/^\/+/, "")
+    .replace(/[^a-zA-Z0-9/_-]+/g, "_")
+    .replace(/\//g, "__");
+  const sortedEntries = [];
+  reqUrl.searchParams.forEach((value, key) => {
+    if (key === "theme" || key === "category" || key === "poem_style") return;
+    sortedEntries.push([key, value]);
+  });
+  sortedEntries.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+  const querySlug = sortedEntries
+    .map(([k, v]) => `${k}-${v}`)
+    .join("_")
+    .replace(/[^a-zA-Z0-9_\u0600-\u06FF-]+/g, "_")
+    .slice(0, 96);
+  const rawKey = querySlug ? `${cleanPath}__${querySlug}` : cleanPath || "root";
+  return rawKey.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/_+/g, "_").slice(0, 120);
+}
+
+function isNonEmptyPoetryPayload(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (Array.isArray(payload.data)) return payload.data.length > 0;
+  if (payload.data && typeof payload.data === "object" && Object.keys(payload.data).length > 0) return true;
+  if (typeof payload.count === "number" && payload.count > 0) return true;
+  return false;
+}
+
+function poetryProxyJsonResponse(payload, sourceLabel, maxAge = 3600) {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": maxAge > 0 ? `public, max-age=${maxAge}` : "no-store",
+      "X-NL-Upstream-Status": "200",
+      "X-NL-Poetry-Source": sourceLabel,
+    },
+  });
+}
+
+function scheduleHfPoetryArchiveWrite(ctx, env, archivePath, payload, summary) {
+  try {
+    if (!getHfWriteToken(env)) return;
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const task = commitFilesToHfArchive([{ path: archivePath, bytes }], summary, env).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(task);
+    }
+  } catch {
+    // Non-blocking permanent archive write
+  }
+}
+
+async function synthesizeFederatedPoetryFallback(subPath, reqUrl, env) {
+  const page = Math.max(1, Number(reqUrl.searchParams.get("page") || 1) || 1);
+  const perPage = Math.max(1, Math.min(50, Number(reqUrl.searchParams.get("per_page") || 20) || 20));
+  const q = (reqUrl.searchParams.get("q") || reqUrl.searchParams.get("search") || "").trim();
+
+  if (subPath === "/eras") {
+    return { data: POETRY_CURATED_ERAS, meta: { current_page: 1, last_page: 1, per_page: 20, total: POETRY_CURATED_ERAS.length } };
+  }
+  if (subPath === "/meters") {
+    return { data: POETRY_CURATED_METERS, meta: { current_page: 1, last_page: 1, per_page: 20, total: POETRY_CURATED_METERS.length } };
+  }
+  if (subPath === "/rhymes") {
+    const letters = ["ا", "ب", "ت", "ج", "ح", "د", "ر", "س", "ع", "ف", "ق", "ك", "ل", "م", "ن", "ه", "ي"];
+    const data = letters.map((name, idx) => ({ id: idx + 1, name }));
+    return { data, meta: { current_page: 1, last_page: 1, per_page: 30, total: data.length } };
+  }
+  if (subPath === "/poems/count") {
+    return { count: 75000, data: { count: 75000 } };
+  }
+
+  // Try Qafiyah + Hugging Face arbml/ashaar rows for poets / poems / search / quotes
+  const offset = (page - 1) * perPage;
+  const searchTerm = q || (subPath === "/poets" ? "المتنبي" : "الحب");
+  const [qafRes, ashaarRows] = await Promise.all([
+    searchQafiyah(searchTerm, env, perPage).catch(() => ({ poets: [], poems: [] })),
+    (async () => {
+      try {
+        const url = q
+          ? `${HF_ASHAAR_SEARCH_BASE}?dataset=${encodeURIComponent("arbml/ashaar")}&config=default&split=train&query=${encodeURIComponent(q)}&offset=${offset}&length=${Math.min(perPage, 25)}`
+          : `https://datasets-server.huggingface.co/rows?dataset=${encodeURIComponent("arbml/ashaar")}&config=default&split=train&offset=${offset}&length=${Math.min(perPage, 25)}`;
+        const res = await fetchWithTimeout(url, { headers: buildHfHeaders(env) }, 6500);
+        if (!res.ok) return [];
+        const json = await res.json();
+        return Array.isArray(json?.rows) ? json.rows.map((r) => r?.row).filter(Boolean) : [];
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  if (subPath === "/poets") {
+    const map = new Map();
+    for (const p of qafRes.poets || []) {
+      const name = String(p?.name || "").trim();
+      if (!name || map.has(name)) continue;
+      map.set(name, {
+        id: p.id || `qaf-poet-${map.size + 1}`,
+        name,
+        era: p.era || "التراث العربي",
+        country: p.country || "",
+        poems_count: Number(p.poems_count) || 12,
+        bio: p.bio || "",
+      });
+    }
+    for (const row of ashaarRows) {
+      const name = String(row?.["poet name"] || row?.poet_name || "").trim();
+      if (!name || map.has(name)) continue;
+      map.set(name, {
+        id: `ashaar-poet-${map.size + 1}`,
+        name,
+        era: String(row?.["poet era"] || row?.era || "التراث العربي"),
+        country: "",
+        poems_count: 15,
+        bio: String(row?.["poet description"] || "").slice(0, 260),
+      });
+    }
+    const list = Array.from(map.values());
+    if (list.length > 0) {
+      return {
+        data: list.slice(0, perPage),
+        meta: { current_page: page, per_page: perPage, total: Math.max(list.length, page * perPage), last_page: Math.max(page + 1, 5) },
+      };
+    }
+    return null;
+  }
+
+  if (subPath === "/poems" || /^\/poets\/\d+\/poems$/.test(subPath) || subPath === "/search") {
+    const poems = [];
+    for (const pm of qafRes.poems || []) {
+      poems.push({
+        id: pm.id || `qaf-${poems.length + 1}`,
+        title: pm.title || "قصيدة عربية",
+        poet: pm.poet || { id: 0, name: pm.poet_name || "شاعر عربي" },
+        poet_name: pm.poet_name || pm.poet?.name || "شاعر عربي",
+        era: pm.era || "التراث العربي",
+        meter: pm.meter || "",
+        body: pm.body || pm.verses || "",
+      });
+    }
+    for (let i = 0; i < ashaarRows.length; i += 1) {
+      const row = ashaarRows[i];
+      const verses = Array.isArray(row?.["poem verses"])
+        ? row["poem verses"].join("\n")
+        : String(row?.["poem verses"] || row?.verses || "");
+      const title = String(row?.["poem title"] || row?.title || verses.split("\n")[0] || "قصيدة عربية").trim().slice(0, 120);
+      const poetName = String(row?.["poet name"] || row?.poet_name || "شاعر عربي").trim();
+      poems.push({
+        id: `ashaar-${offset + i + 1}`,
+        title,
+        poet: { id: `ashaar-p-${offset + i + 1}`, name: poetName },
+        poet_name: poetName,
+        era: String(row?.["poet era"] || "التراث العربي"),
+        meter: String(row?.["poem meter"] || ""),
+        body: verses,
+      });
+    }
+    if (poems.length > 0) {
+      return {
+        data: poems.slice(0, perPage),
+        meta: { current_page: page, per_page: perPage, total: Math.max(poems.length, page * perPage), last_page: Math.max(page + 1, 10) },
+      };
+    }
+    return null;
+  }
+
+  if (subPath === "/quotes" || subPath === "/quotes/random") {
+    if (ashaarRows.length > 0) {
+      const row = ashaarRows[0];
+      const verses = Array.isArray(row?.["poem verses"]) ? row["poem verses"].slice(0, 2).join("\n") : "";
+      if (verses) {
+        const quote = {
+          id: `ashaar-q-${Date.now()}`,
+          text: verses,
+          poet_name: String(row?.["poet name"] || "شاعر عربي"),
+          poem_title: String(row?.["poem title"] || ""),
+        };
+        return subPath === "/quotes/random" ? { data: quote } : { data: [quote] };
+      }
+    }
+    return null;
+  }
+
+  return null;
+}
+
+function buildCuratedPoetrySafetyNet(subPath, reqUrl) {
+  const page = Math.max(1, Number(reqUrl.searchParams.get("page") || 1) || 1);
+  const perPage = Math.max(1, Math.min(50, Number(reqUrl.searchParams.get("per_page") || 20) || 20));
+  if (subPath === "/eras") {
+    return { data: POETRY_CURATED_ERAS, meta: { current_page: 1, last_page: 1, per_page: 20, total: POETRY_CURATED_ERAS.length } };
+  }
+  if (subPath === "/meters") {
+    return { data: POETRY_CURATED_METERS, meta: { current_page: 1, last_page: 1, per_page: 20, total: POETRY_CURATED_METERS.length } };
+  }
+  if (subPath === "/poets") {
+    return {
+      data: POETRY_CURATED_POETS.slice(0, perPage),
+      meta: { current_page: page, last_page: 1, per_page: perPage, total: POETRY_CURATED_POETS.length },
+    };
+  }
+  if (/^\/poets\/\d+$/.test(subPath)) {
+    const pid = Number(subPath.split("/")[2]);
+    const found = POETRY_CURATED_POETS.find((p) => p.id === pid) || POETRY_CURATED_POETS[0];
+    return { data: found };
+  }
+  if (/^\/poems\/\d+$/.test(subPath)) {
+    const pid = Number(subPath.split("/")[2]);
+    const found = POETRY_CURATED_POEMS.find((p) => p.id === pid) || POETRY_CURATED_POEMS[0];
+    return { data: found };
+  }
+  if (subPath === "/quotes/random") {
+    const sample = POETRY_CURATED_POEMS[Math.floor(Date.now() / 60000) % POETRY_CURATED_POEMS.length];
+    return { data: { id: sample.id, text: sample.body, poet_name: sample.poet_name, poem_title: sample.title } };
+  }
+  return {
+    data: POETRY_CURATED_POEMS,
+    meta: { current_page: 1, last_page: 1, per_page: perPage, total: POETRY_CURATED_POEMS.length },
+  };
+}
+
+async function handleAldiwanProxy(reqUrl, path, env, ctx = null) {
   const subPath = path.replace(/^\/poetry/, "");
   const isAllowed = ALLOWED_POETRY_PATHS.some((re) => re.test(subPath));
   if (!isAllowed) {
@@ -10386,42 +10753,101 @@ async function handleAldiwanProxy(reqUrl, path, env) {
       (reqUrl.searchParams.get("era") || "").trim(),
   );
 
+  // Tier 1: Permanent HF Archive First (0 calls to AlDiwan!)
+  const safeKey = buildPoetryCatalogCacheKey(subPath, reqUrl);
+  const archivePath = `poetry-catalog-cache/${safeKey}.json`;
+  const skipHfRead = subPath === "/quotes/random";
+  if (!skipHfRead) {
+    const archived = await readFromHfArchive(archivePath, env, false, null, 2800);
+    if (isNonEmptyPoetryPayload(archived)) {
+      return poetryProxyJsonResponse(archived, "hf-archive", resolvePoetryCacheTtl(path));
+    }
+  }
+
   if (subPath === "/poets" && hasEraFilter) {
-    return await handleFilteredPoetryPoets(reqUrl, env);
+    const filteredRes = await handleFilteredPoetryPoets(reqUrl, env);
+    if (filteredRes && filteredRes.status === 200) {
+      try {
+        const cloned = await filteredRes.clone().json();
+        if (isNonEmptyPoetryPayload(cloned)) {
+          scheduleHfPoetryArchiveWrite(ctx, env, archivePath, cloned, `Archive poetry catalog ${safeKey}`);
+          return poetryProxyJsonResponse(cloned, "aldiwan-filtered", resolvePoetryCacheTtl(path));
+        }
+      } catch {}
+    }
   }
 
   if (subPath === "/poems" && hasEraFilter) {
-    return await handleFilteredPoetryPoems(reqUrl, env);
+    const filteredRes = await handleFilteredPoetryPoems(reqUrl, env);
+    if (filteredRes && filteredRes.status === 200) {
+      try {
+        const cloned = await filteredRes.clone().json();
+        if (isNonEmptyPoetryPayload(cloned)) {
+          scheduleHfPoetryArchiveWrite(ctx, env, archivePath, cloned, `Archive poetry catalog ${safeKey}`);
+          return poetryProxyJsonResponse(cloned, "aldiwan-filtered", resolvePoetryCacheTtl(path));
+        }
+      } catch {}
+    }
   }
 
-  if (!env || !env.ALDIWAN_KEY) {
-    return jsonResponse({ error: "aldiwan_key_missing" }, 503);
+  // Tier 2: Upstream AlDiwan + Permanent Auto-Archive (skip during cooldown; NEVER return 429 to browser!)
+  if (env && env.ALDIWAN_KEY && Date.now() >= aldiwanCooldownUntil) {
+    const upstreamUrl = new URL(`${ALDIWAN_API_BASE}${subPath}`);
+    reqUrl.searchParams.forEach((value, key) => {
+      // Strip unsupported legacy params that return HTTP 422 on AlDiwan v1
+      if (key === "theme" || key === "category" || key === "poem_style" || key === "era_name") return;
+      upstreamUrl.searchParams.set(key, value);
+    });
+
+    try {
+      const res = await fetchWithTimeout(
+        upstreamUrl.toString(),
+        {
+          headers: {
+            Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+            Accept: "application/json",
+            "User-Agent": UA,
+          },
+        },
+        7500,
+      );
+
+      if (res.status === 429 || res.status === 403) {
+        aldiwanCooldownUntil = Date.now() + 20 * 60 * 1000;
+      } else if (res.ok) {
+        const text = await res.text();
+        let parsed = null;
+        try {
+          parsed = JSON.parse(text);
+        } catch {}
+        if (isNonEmptyPoetryPayload(parsed)) {
+          if (!skipHfRead) {
+            scheduleHfPoetryArchiveWrite(ctx, env, archivePath, parsed, `Archive poetry ${safeKey}`);
+          }
+          return poetryProxyJsonResponse(parsed, "aldiwan-live", resolvePoetryCacheTtl(path));
+        }
+      }
+    } catch {
+      // Fall through cleanly to Tier 3 federated fallbacks
+    }
   }
 
-  const upstreamUrl = new URL(`${ALDIWAN_API_BASE}${subPath}`);
-  reqUrl.searchParams.forEach((value, key) => {
-    // Strip unsupported legacy params that return HTTP 422 on AlDiwan v1
-    if (key === "theme" || key === "category" || key === "poem_style" || key === "era_name") return;
-    upstreamUrl.searchParams.set(key, value);
-  });
+  // Tier 3: Federated Free Fallbacks (Qafiyah + HF arbml/ashaar)
+  try {
+    const federated = await synthesizeFederatedPoetryFallback(subPath, reqUrl, env);
+    if (isNonEmptyPoetryPayload(federated)) {
+      if (!skipHfRead) {
+        scheduleHfPoetryArchiveWrite(ctx, env, archivePath, federated, `Archive federated poetry ${safeKey}`);
+      }
+      return poetryProxyJsonResponse(federated, "federated-fallback", 3600);
+    }
+  } catch {
+    // Fall through to Tier 4 curated classical safety net
+  }
 
-  const res = await fetch(upstreamUrl.toString(), {
-    headers: {
-      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
-      Accept: "application/json",
-      "User-Agent": UA,
-    },
-  });
-
-  const text = await res.text();
-  return new Response(text, {
-    status: res.status,
-    headers: {
-      ...CORS,
-      "Content-Type": "application/json; charset=utf-8",
-      "X-NL-Upstream-Status": String(res.status),
-    },
-  });
+  // Tier 4: Curated Classical Safety Net (guaranteed non-empty 200 OK)
+  const safety = buildCuratedPoetrySafetyNet(subPath, reqUrl);
+  return poetryProxyJsonResponse(safety, "curated-fallback", 600);
 }
 
 const WIKI_NON_PORTRAIT_RE =
@@ -36702,15 +37128,64 @@ function handleEarthConfig(request, env) {
 }
 
 const EARTH_GLOBAL_FLIGHT_HUBS = [
-  { name: "morocco_iberia", lat: 33.57, lon: -7.59 },
-  { name: "central_europe", lat: 48.85, lon: 9.18 },
-  { name: "middle_east_gulf", lat: 25.2, lon: 55.27 },
-  { name: "north_america_east", lat: 40.71, lon: -74.0 },
-  { name: "east_asia", lat: 35.68, lon: 139.69 },
-  { name: "south_america", lat: -23.55, lon: -46.63 },
+  { name: "morocco_iberia", lat: 35.5, lon: -6.0 },
+  { name: "uk_west_europe", lat: 50.8, lon: 1.5 },
+  { name: "central_east_europe", lat: 48.2, lon: 16.4 },
+  { name: "egypt_levant", lat: 31.2, lon: 31.5 },
+  { name: "middle_east_gulf", lat: 25.2, lon: 55.3 },
+  { name: "us_east", lat: 40.7, lon: -74.0 },
+  { name: "us_central", lat: 38.6, lon: -90.2 },
+  { name: "us_west", lat: 34.0, lon: -118.2 },
+  { name: "south_america_brazil", lat: -23.5, lon: -46.6 },
+  { name: "south_america_andes", lat: -12.0, lon: -77.0 },
+  { name: "south_asia_india", lat: 22.5, lon: 77.2 },
+  { name: "se_asia_singapore", lat: 3.1, lon: 101.7 },
+  { name: "east_asia_japan_korea", lat: 35.7, lon: 136.9 },
+  { name: "oceania_sydney", lat: -33.9, lon: 151.2 },
 ];
 
-function mapRawAdsbList(list, isMilMode, limit = 350) {
+let openSkyTokenCache = { token: "", expiresAt: 0 };
+
+async function getOpenSkyBearerToken(env) {
+  const clientId =
+    env && typeof env.OPENSKY_CLIENT_ID === "string" ? env.OPENSKY_CLIENT_ID.trim() : "";
+  const clientSecret =
+    env && typeof env.OPENSKY_CLIENT_SECRET === "string" ? env.OPENSKY_CLIENT_SECRET.trim() : "";
+  if (!clientId || !clientSecret) return "";
+
+  if (openSkyTokenCache.token && Date.now() < openSkyTokenCache.expiresAt) {
+    return openSkyTokenCache.token;
+  }
+
+  const form = new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: clientId,
+    client_secret: clientSecret,
+  });
+
+  const res = await fetchWithTimeout(
+    "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+        "User-Agent": NL_EARTH_UA,
+      },
+      body: form.toString(),
+    },
+    7000,
+  );
+  if (!res.ok) throw new Error(`opensky_oauth_${res.status}`);
+  const data = await res.json();
+  const token = typeof data?.access_token === "string" ? data.access_token.trim() : "";
+  if (!token) throw new Error("opensky_oauth_empty");
+  // Cache token in module memory for 25 minutes
+  openSkyTokenCache = { token, expiresAt: Date.now() + 25 * 60 * 1000 };
+  return token;
+}
+
+function mapRawAdsbList(list, isMilMode, limit = 500) {
   return list
     .filter((a) => typeof a?.lat === "number" && typeof a?.lon === "number")
     .slice(0, limit)
@@ -36741,10 +37216,29 @@ function mapRawAdsbList(list, isMilMode, limit = 350) {
     }));
 }
 
+function deduplicateAndCapGlobalAircraft(aircraft, maxTotal = 3500) {
+  const seenHex = new Set();
+  const deduped = [];
+  for (const ac of aircraft) {
+    if (!ac || !Number.isFinite(ac.lat) || !Number.isFinite(ac.lon)) continue;
+    const hexKey = ac.hex || `${ac.lat.toFixed(3)},${ac.lon.toFixed(3)}`;
+    if (seenHex.has(hexKey)) continue;
+    seenHex.add(hexKey);
+    deduped.push(ac);
+  }
+  if (deduped.length <= maxTotal) return deduped;
+  // Even global spatial sampling so every continent & ocean keeps dense coverage up to maxTotal
+  const step = deduped.length / maxTotal;
+  const sampled = [];
+  for (let i = 0; i < maxTotal; i += 1) {
+    sampled.push(deduped[Math.floor(i * step)]);
+  }
+  return sampled;
+}
+
 function thinAircraftBySpatialGrid(aircraft, cellDeg = 4, maxPerCell = 2, maxTotal = 85) {
   const seenHex = new Set();
   const cellCounts = new Map();
-  // Prefer airborne cruising flights over parked ground transponders
   const sorted = [...aircraft].sort((a, b) => {
     const aAir = (a.gs || 0) > 60 ? 1 : 0;
     const bAir = (b.gs || 0) > 60 ? 1 : 0;
@@ -36767,17 +37261,24 @@ function thinAircraftBySpatialGrid(aircraft, cellDeg = 4, maxPerCell = 2, maxTot
   return out;
 }
 
-async function handleEarthFlights(reqUrl) {
+async function handleEarthFlights(reqUrl, env = {}) {
   const mode = (reqUrl.searchParams.get("mode") || "").trim().toLowerCase();
   const lat = clampEarthNum(reqUrl.searchParams.get("lat"), -90, 90, 33.5731);
   const lon = clampEarthNum(reqUrl.searchParams.get("lon"), -180, 180, -7.5898);
   const dist = Math.round(clampEarthNum(reqUrl.searchParams.get("dist"), 10, 250, 250));
   const zoom = clampEarthNum(reqUrl.searchParams.get("zoom"), 0, 20, 6);
 
-  const tryFetchAdsb = async (url, sourceName, isMilMode = false, limit = 180) => {
+  const adsbLolKey =
+    env && typeof env.ADSB_LOL_API_KEY === "string" ? env.ADSB_LOL_API_KEY.trim() : "";
+  const flyItalyKey =
+    env && typeof env.FLYITALY_ADSB_API_KEY === "string" ? env.FLYITALY_ADSB_API_KEY.trim() : "";
+  const airlabsKey =
+    env && typeof env.AIRLABS_API_KEY === "string" ? env.AIRLABS_API_KEY.trim() : "";
+
+  const tryFetchAdsb = async (url, sourceName, isMilMode = false, limit = 350, extraHeaders = {}) => {
     const res = await fetchWithTimeout(
       url,
-      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json", ...extraHeaders } },
       6500,
     );
     if (!res.ok) throw new Error(`adsb_${res.status}`);
@@ -36791,16 +37292,148 @@ async function handleEarthFlights(reqUrl) {
     return { source: sourceName, now: Number(data?.now) || Date.now(), aircraft };
   };
 
-  // Mode 1: Smart Sparse Global Distribution (6 hubs in parallel + 4°x4° spatial thinning)
+  // Mode 1: Global Dense Real-Time Aviation (Tier 1 OpenSky OAuth2 -> Tier 2 AirLabs -> Tier 3 14-Hub Global)
   if (mode === "global") {
+    // Tier 1: OpenSky Network OAuth2 (up to 3,500 real airborne aircraft globally)
+    if (env?.OPENSKY_CLIENT_ID && env?.OPENSKY_CLIENT_SECRET) {
+      try {
+        const bearer = await getOpenSkyBearerToken(env);
+        if (bearer) {
+          const osRes = await fetchWithTimeout(
+            "https://opensky-network.org/api/states/all",
+            {
+              headers: {
+                Authorization: `Bearer ${bearer}`,
+                Accept: "application/json",
+                "User-Agent": NL_EARTH_UA,
+              },
+            },
+            11000,
+          );
+          if (osRes.ok) {
+            const osData = await osRes.json();
+            const states = Array.isArray(osData?.states) ? osData.states : [];
+            const parsed = [];
+            for (const sv of states) {
+              if (!Array.isArray(sv)) continue;
+              const onGround = Boolean(sv[8]);
+              const svLon = Number(sv[5]);
+              const svLat = Number(sv[6]);
+              if (onGround || !Number.isFinite(svLat) || !Number.isFinite(svLon)) continue;
+              const altMeters = Number.isFinite(Number(sv[7]))
+                ? Number(sv[7])
+                : Number.isFinite(Number(sv[13]))
+                  ? Number(sv[13])
+                  : 0;
+              const velMs = Number.isFinite(Number(sv[9])) ? Number(sv[9]) : 0;
+              const trackDeg = Number.isFinite(Number(sv[10])) ? Number(sv[10]) : 0;
+              const hex = String(sv[0] || "").trim().toLowerCase();
+              const callsign = String(sv[1] || "").trim() || hex.toUpperCase();
+              const country = String(sv[2] || "").trim();
+              parsed.push({
+                hex,
+                flight: callsign,
+                registration: "",
+                type: "",
+                desc: country,
+                lat: svLat,
+                lon: svLon,
+                altBaro: Math.round(altMeters * 3.28084),
+                gs: Math.round(velMs * 1.94384),
+                track: Math.round(trackDeg),
+                squawk: String(sv[14] || "").trim(),
+                category: "",
+                mil: false,
+              });
+            }
+            if (parsed.length > 0) {
+              const aircraft = deduplicateAndCapGlobalAircraft(parsed, 3500);
+              return earthJson(
+                {
+                  ok: true,
+                  mode: "global",
+                  source: "opensky-oauth2",
+                  now: Number(osData?.time) ? Number(osData.time) * 1000 : Date.now(),
+                  count: aircraft.length,
+                  aircraft,
+                },
+                200,
+                95,
+              );
+            }
+          }
+        }
+      } catch {
+        // Fall through cleanly to Tier 2 / Tier 3
+      }
+    }
+
+    // Tier 2: AirLabs Global Fallback (40-min edge cache)
+    if (airlabsKey) {
+      try {
+        const alRes = await fetchWithTimeout(
+          `https://airlabs.co/api/v9/flights?api_key=${encodeURIComponent(airlabsKey)}`,
+          { headers: { Accept: "application/json", "User-Agent": NL_EARTH_UA } },
+          10000,
+        );
+        if (alRes.ok) {
+          const alData = await alRes.json();
+          const list = Array.isArray(alData?.response) ? alData.response : [];
+          const parsed = [];
+          for (const f of list) {
+            const fLat = Number(f?.lat);
+            const fLon = Number(f?.lng);
+            if (!Number.isFinite(fLat) || !Number.isFinite(fLon)) continue;
+            if (String(f?.status || "").toLowerCase() === "landed") continue;
+            const altMeters = Number(f?.alt) || 0;
+            const speedKmh = Number(f?.speed) || 0;
+            parsed.push({
+              hex: String(f?.hex || f?.reg_number || f?.flight_icao || "").trim().toLowerCase(),
+              flight: String(f?.flight_icao || f?.flight_iata || f?.reg_number || "").trim(),
+              registration: String(f?.reg_number || "").trim(),
+              type: String(f?.aircraft_icao || "").trim(),
+              desc: String(f?.flag || "").trim(),
+              lat: fLat,
+              lon: fLon,
+              altBaro: Math.round(altMeters * 3.28084),
+              gs: Math.round(speedKmh * 0.539957),
+              track: Number.isFinite(Number(f?.dir)) ? Number(f.dir) : 0,
+              squawk: String(f?.squawk || "").trim(),
+              category: "",
+              mil: false,
+            });
+          }
+          if (parsed.length > 0) {
+            const aircraft = deduplicateAndCapGlobalAircraft(parsed, 3500);
+            return earthJson(
+              {
+                ok: true,
+                mode: "global",
+                source: "airlabs",
+                now: Date.now(),
+                count: aircraft.length,
+                aircraft,
+              },
+              200,
+              2400,
+            );
+          }
+        }
+      } catch {
+        // Fall through to Tier 3 14-hub global network
+      }
+    }
+
+    // Tier 3: 14 Globally Distributed Regional Hubs in Parallel (adsb.lol + adsb.fi, 60s cache)
+    const lolHeaders = adsbLolKey ? { "x-api-key": adsbLolKey } : {};
     const hubPromises = EARTH_GLOBAL_FLIGHT_HUBS.map(async (hub) => {
       const primaryHubUrl = `https://api.adsb.lol/v2/point/${hub.lat.toFixed(2)}/${hub.lon.toFixed(2)}/250`;
       const fallbackHubUrl = `https://opendata.adsb.fi/api/v3/lat/${hub.lat.toFixed(2)}/lon/${hub.lon.toFixed(2)}/dist/250`;
       try {
-        return await tryFetchAdsb(primaryHubUrl, "adsb.lol", false, 120);
+        return await tryFetchAdsb(primaryHubUrl, "adsb.lol", false, 260, lolHeaders);
       } catch {
         try {
-          return await tryFetchAdsb(fallbackHubUrl, "adsb.fi", false, 120);
+          return await tryFetchAdsb(fallbackHubUrl, "adsb.fi", false, 260);
         } catch {
           return { source: "unavailable", now: Date.now(), aircraft: [] };
         }
@@ -36816,64 +37449,95 @@ async function handleEarthFlights(reqUrl) {
       }
       for (const ac of r.aircraft) merged.push(ac);
     }
-    const thinned = thinAircraftBySpatialGrid(merged, 4, 2, 85);
+    const aircraft = deduplicateAndCapGlobalAircraft(merged, 2600);
     return earthJson(
       {
         ok: true,
         mode: "global",
-        source: activeSources.size > 0 ? Array.from(activeSources).join("+") : "unavailable",
+        source: activeSources.size > 0 ? `${Array.from(activeSources).join("+")}-14hub` : "unavailable",
         now: Date.now(),
-        aircraft: thinned,
+        count: aircraft.length,
+        aircraft,
       },
       200,
-      25,
+      60,
     );
   }
 
-  // Mode 2: Military (adsb.lol/v2/mil) or Local Point (zoom >= 5.5, up to 180 planes)
+  // Mode 2: Military (adsb.lol/v2/mil -> adsb.fi/v2/mil) or Close-Up Regional Point
   const isMil = mode === "mil";
-  const primaryUrl = isMil
-    ? "https://api.adsb.lol/v2/mil"
-    : `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${dist}`;
-  const fallbackUrl = isMil
-    ? "https://opendata.adsb.fi/api/v3/mil"
-    : `https://opendata.adsb.fi/api/v3/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`;
-  const fetchCap = isMil ? 260 : 180;
+  const lolHeaders = adsbLolKey ? { "x-api-key": adsbLolKey } : {};
+  const flyItalyHeaders = flyItalyKey ? { "X-Api-Key": flyItalyKey } : {};
+  const fetchCap = isMil ? 450 : 350;
 
   const finalizeResult = (result) => {
     let aircraft = result.aircraft;
-    if (isMil && zoom < 4 && aircraft.length > 120) {
-      aircraft = thinAircraftBySpatialGrid(aircraft, 3, 2, 120);
+    if (isMil && zoom < 3 && aircraft.length > 320) {
+      aircraft = thinAircraftBySpatialGrid(aircraft, 2, 3, 320);
     }
     return earthJson(
-      { ok: true, mode: isMil ? "mil" : "point", ...result, aircraft },
+      { ok: true, mode: isMil ? "mil" : "point", count: aircraft.length, ...result, aircraft },
       200,
       15,
     );
   };
 
-  try {
-    const result = await tryFetchAdsb(primaryUrl, "adsb.lol", isMil, fetchCap);
-    return finalizeResult(result);
-  } catch {
+  if (isMil) {
+    const milCandidates = [
+      { url: "https://api.adsb.lol/v2/mil", source: "adsb.lol", headers: lolHeaders },
+      { url: "https://opendata.adsb.fi/api/v2/mil", source: "adsb.fi", headers: {} },
+      { url: "https://opendata.adsb.fi/api/v3/mil", source: "adsb.fi", headers: {} },
+    ];
+    let lastErr = "adsb_mil_unreachable";
+    for (const c of milCandidates) {
+      try {
+        const result = await tryFetchAdsb(c.url, c.source, true, fetchCap, c.headers);
+        return finalizeResult(result);
+      } catch (err) {
+        lastErr = String(err?.message || lastErr);
+      }
+    }
+    return earthJson(
+      { ok: true, mode: "mil", source: "unavailable", now: Date.now(), aircraft: [], warning: lastErr },
+      200,
+      15,
+    );
+  }
+
+  // Point mode cascade: adsb.lol -> flyitalyadsb -> adsb.fi
+  const pointCandidates = [
+    {
+      url: `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${dist}`,
+      source: "adsb.lol",
+      headers: lolHeaders,
+    },
+    {
+      url: `https://api.flyitalyadsb.com/api/aircraft/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${dist}`,
+      source: "flyitalyadsb",
+      headers: flyItalyHeaders,
+    },
+    {
+      url: `https://opendata.adsb.fi/api/v3/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${dist}`,
+      source: "adsb.fi",
+      headers: {},
+    },
+  ];
+  let lastErr = "adsb_point_unreachable";
+  for (const c of pointCandidates) {
     try {
-      const result = await tryFetchAdsb(fallbackUrl, "adsb.fi", isMil, fetchCap);
-      return finalizeResult(result);
+      const result = await tryFetchAdsb(c.url, c.source, false, fetchCap, c.headers);
+      if (result.aircraft.length > 0 || c.source === "adsb.fi") {
+        return finalizeResult(result);
+      }
     } catch (err) {
-      return earthJson(
-        {
-          ok: true,
-          mode: isMil ? "mil" : "point",
-          source: "unavailable",
-          now: Date.now(),
-          aircraft: [],
-          warning: String(err?.message || "adsb_unreachable"),
-        },
-        200,
-        15,
-      );
+      lastErr = String(err?.message || lastErr);
     }
   }
+  return earthJson(
+    { ok: true, mode: "point", source: "unavailable", now: Date.now(), aircraft: [], warning: lastErr },
+    200,
+    15,
+  );
 }
 
 async function handleEarthSatellites(reqUrl) {
@@ -37163,90 +37827,373 @@ async function handleEarthLaunches() {
   }
 }
 
-async function handleEarthWebcams(reqUrl, env) {
-  const lat = clampEarthNum(reqUrl.searchParams.get("lat"), -90, 90, 51.5074);
-  const lon = clampEarthNum(reqUrl.searchParams.get("lon"), -180, 180, -0.1278);
-  const radius = Math.round(clampEarthNum(reqUrl.searchParams.get("radius"), 5, 250, 100));
+const EARTH_WINDY_GLOBAL_BBOXES = [
+  "71,55,15,-18",     // Europe & MENA
+  "65,-52,15,-168",   // North America
+  "14,-34,-56,-82",   // South America
+  "55,150,0,55",      // Asia
+  "-5,180,-48,110",   // Oceania
+];
 
+const EARTH_YOUTUBE_WEBCAM_CHANNELS = [
+  { id: "yt-mecca", handleOrPath: "@SaudiQuranTv", title: "المسجد الحرام — مكة المكرمة (بث مباشر)", city: "Mecca", country: "Saudi Arabia", lat: 21.4225, lon: 39.8262 },
+  { id: "yt-medina", handleOrPath: "@SaudiSunnahTv", title: "المسجد النبوي — المدينة المنورة (بث مباشر)", city: "Medina", country: "Saudi Arabia", lat: 24.4672, lon: 39.6111 },
+  { id: "yt-shibuya", handleOrPath: "@ANNnewsCH", title: "تقاطع شيبويا — طوكيو (Shibuya Crossing)", city: "Tokyo", country: "Japan", lat: 35.6595, lon: 139.7004 },
+  { id: "yt-fuji", handleOrPath: "@fujigoko_tv", title: "جبل فوجي — اليابان (Mt. Fuji Live)", city: "Fujikawaguchiko", country: "Japan", lat: 35.3606, lon: 138.7274 },
+  { id: "yt-times-sq", handleOrPath: "@EarthCam", title: "تايمز سكوير — نيويورك (Times Square)", city: "New York", country: "United States", lat: 40.7580, lon: -73.9855 },
+  { id: "yt-abbey-road", handleOrPath: "@AbbeyRoadStudios", title: "آبي رود — لندن (Abbey Road Crossing)", city: "London", country: "United Kingdom", lat: 51.5320, lon: -0.1774 },
+  { id: "yt-paris-eiffel", handleOrPath: "@WebcamTaxi", title: "برج إيفل — باريس (Eiffel Tower Live)", city: "Paris", country: "France", lat: 48.8584, lon: 2.2945 },
+  { id: "yt-venice", handleOrPath: "@ILoveYouVenice", title: "القناة الكبرى — البندقية (Venice Grand Canal)", city: "Venice", country: "Italy", lat: 45.4380, lon: 12.3359 },
+  { id: "yt-amsterdam", handleOrPath: "@WebcamNL", title: "ساحة دام — أمستردام (Amsterdam Dam Square)", city: "Amsterdam", country: "Netherlands", lat: 52.3731, lon: 4.8926 },
+  { id: "yt-miami", handleOrPath: "@MiamiBeachLive", title: "شاطئ ميامي — فلوريدا (Miami Beach Live)", city: "Miami", country: "United States", lat: 25.7907, lon: -80.1300 },
+  { id: "yt-namib", handleOrPath: "@NamibiaCam", title: "برية صحراء ناميب — ناميبيا (Namib Waterhole)", city: "Namib Desert", country: "Namibia", lat: -24.2889, lon: 15.2605 },
+  { id: "yt-istanbul", handleOrPath: "@istanbulbuyuksehirbld", title: "مضيق البوسفور — إسطنبول (Istanbul Bosphorus)", city: "Istanbul", country: "Turkey", lat: 41.0422, lon: 29.0083 },
+  { id: "yt-dublin", handleOrPath: "@TheTempleBarPub", title: "تيمبل بار — دبلن (Dublin Temple Bar)", city: "Dublin", country: "Ireland", lat: 53.3454, lon: -6.2644 },
+  { id: "yt-seoul", handleOrPath: "@DailySeoulLiveCamera", title: "نهر الهان — سيول (Seoul Han River)", city: "Seoul", country: "South Korea", lat: 37.5512, lon: 126.9882 },
+  { id: "yt-sydney", handleOrPath: "@WebcamSydney", title: "ميناء سيدني — أستراليا (Sydney Harbour)", city: "Sydney", country: "Australia", lat: -33.8568, lon: 151.2153 },
+  { id: "yt-iceland", handleOrPath: "@LivefromIceland", title: "براكين آيسلندا — ريكيافيك (Iceland Live)", city: "Reykjavik", country: "Iceland", lat: 63.8800, lon: -22.4300 },
+  { id: "yt-rio", handleOrPath: "@RioDeJaneiroLiveCam", title: "شاطئ كوباكابانا — ريو دي جانيرو (Copacabana)", city: "Rio de Janeiro", country: "Brazil", lat: -22.9711, lon: -43.1822 },
+  { id: "yt-jackson-hole", handleOrPath: "@SeeJH", title: "جاكسون هول — وايومنغ (Jackson Hole Town Square)", city: "Jackson Hole", country: "United States", lat: 43.4799, lon: -110.7624 },
+];
+
+const EARTH_YT_DISCOVERY_CITIES = [
+  { key: "tokyo", city: "Tokyo", country: "Japan", lat: 35.6762, lon: 139.6503 },
+  { key: "shibuya", city: "Tokyo", country: "Japan", lat: 35.6595, lon: 139.7004 },
+  { key: "new york", city: "New York", country: "United States", lat: 40.7128, lon: -74.0060 },
+  { key: "times square", city: "New York", country: "United States", lat: 40.7580, lon: -73.9855 },
+  { key: "london", city: "London", country: "United Kingdom", lat: 51.5074, lon: -0.1278 },
+  { key: "paris", city: "Paris", country: "France", lat: 48.8566, lon: 2.3522 },
+  { key: "venice", city: "Venice", country: "Italy", lat: 45.4408, lon: 12.3155 },
+  { key: "rome", city: "Rome", country: "Italy", lat: 41.9028, lon: 12.4964 },
+  { key: "amsterdam", city: "Amsterdam", country: "Netherlands", lat: 52.3676, lon: 4.9041 },
+  { key: "miami", city: "Miami", country: "United States", lat: 25.7617, lon: -80.1918 },
+  { key: "dubai", city: "Dubai", country: "United Arab Emirates", lat: 25.2048, lon: 55.2708 },
+  { key: "istanbul", city: "Istanbul", country: "Turkey", lat: 41.0082, lon: 28.9784 },
+  { key: "seoul", city: "Seoul", country: "South Korea", lat: 37.5665, lon: 126.9780 },
+  { key: "sydney", city: "Sydney", country: "Australia", lat: -33.8688, lon: 151.2093 },
+  { key: "iceland", city: "Reykjavik", country: "Iceland", lat: 64.1466, lon: -21.9426 },
+  { key: "dublin", city: "Dublin", country: "Ireland", lat: 53.3498, lon: -6.2603 },
+  { key: "rio", city: "Rio de Janeiro", country: "Brazil", lat: -22.9068, lon: -43.1729 },
+  { key: "mecca", city: "Mecca", country: "Saudi Arabia", lat: 21.4225, lon: 39.8262 },
+  { key: "medina", city: "Medina", country: "Saudi Arabia", lat: 24.4672, lon: 39.6111 },
+  { key: "cairo", city: "Cairo", country: "Egypt", lat: 30.0444, lon: 31.2357 },
+  { key: "casablanca", city: "Casablanca", country: "Morocco", lat: 33.5731, lon: -7.5898 },
+  { key: "madrid", city: "Madrid", country: "Spain", lat: 40.4168, lon: -3.7038 },
+  { key: "barcelona", city: "Barcelona", country: "Spain", lat: 41.3874, lon: 2.1686 },
+  { key: "berlin", city: "Berlin", country: "Germany", lat: 52.5200, lon: 13.4050 },
+  { key: "bangkok", city: "Bangkok", country: "Thailand", lat: 13.7563, lon: 100.5018 },
+  { key: "singapore", city: "Singapore", country: "Singapore", lat: 1.3521, lon: 103.8198 },
+  { key: "los angeles", city: "Los Angeles", country: "United States", lat: 34.0522, lon: -118.2437 },
+  { key: "san francisco", city: "San Francisco", country: "United States", lat: 37.7749, lon: -122.4194 },
+  { key: "las vegas", city: "Las Vegas", country: "United States", lat: 36.1699, lon: -115.1398 },
+  { key: "toronto", city: "Toronto", country: "Canada", lat: 43.6532, lon: -79.3832 },
+  { key: "hong kong", city: "Hong Kong", country: "China", lat: 22.3193, lon: 114.1694 },
+];
+
+let earthYoutubeWebcamsCache = { expiresAt: 0, items: [] };
+let earthYoutubeApiDiscoveryCache = { expiresAt: 0, items: [] };
+
+async function resolveYoutubeLiveChannel(channel) {
+  try {
+    const cleanPath = String(channel.handleOrPath || "").replace(/^\/+/, "");
+    const res = await fetchWithTimeout(
+      `https://www.youtube.com/${cleanPath}/live`,
+      {
+        headers: {
+          "User-Agent": UA,
+          Accept: "text/html,application/xhtml+xml",
+          "Accept-Language": "en-US,en;q=0.9",
+        },
+        redirect: "follow",
+      },
+      4500,
+    );
+    if (!res.ok) return null;
+    const html = await res.text();
+    const isLiveNow =
+      /"isLiveNow"\s*:\s*true/i.test(html) ||
+      (/"isLive"\s*:\s*true/i.test(html) && /"liveBroadcastDetails"/i.test(html));
+    if (!isLiveNow) return null;
+
+    const canonicalMatch = html.match(
+      /<link\s+rel=["']canonical["']\s+href=["']https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})["']/i,
+    );
+    const videoId =
+      (canonicalMatch && canonicalMatch[1]) ||
+      (html.match(/"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"/) || [])[1] ||
+      "";
+    if (!videoId || videoId.length !== 11) return null;
+
+    return {
+      id: `${channel.id}-${videoId}`,
+      title: channel.title,
+      city: channel.city,
+      country: channel.country,
+      lat: channel.lat,
+      lon: channel.lon,
+      provider: "youtube_live",
+      source: "YouTube Live 24/7",
+      youtubeVideoId: videoId,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&rel=0&playsinline=1`,
+      imageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      playerUrl: `https://www.youtube.com/watch?v=${videoId}`,
+      isLive: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveAllYoutubeLiveWebcams(env) {
+  const now = Date.now();
+  let curatedLive = earthYoutubeWebcamsCache.items;
+  if (now >= earthYoutubeWebcamsCache.expiresAt) {
+    const resolved = await Promise.all(
+      EARTH_YOUTUBE_WEBCAM_CHANNELS.map((ch) => resolveYoutubeLiveChannel(ch)),
+    );
+    curatedLive = resolved.filter(Boolean);
+    // Batch cache for 20 minutes
+    earthYoutubeWebcamsCache = { expiresAt: now + 20 * 60 * 1000, items: curatedLive };
+  }
+
+  let discoveredLive = earthYoutubeApiDiscoveryCache.items;
+  const ytKey =
+    env && typeof env.YOUTUBE_API_KEY === "string" ? env.YOUTUBE_API_KEY.trim() : "";
+  if (ytKey && now >= earthYoutubeApiDiscoveryCache.expiresAt) {
+    try {
+      const apiRes = await fetchWithTimeout(
+        `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&eventType=live&q=live+webcam+city+cam&maxResults=25&key=${encodeURIComponent(ytKey)}`,
+        { headers: { Accept: "application/json", "User-Agent": NL_EARTH_UA } },
+        6500,
+      );
+      if (apiRes.ok) {
+        const json = await apiRes.json();
+        const items = Array.isArray(json?.items) ? json.items : [];
+        const matched = [];
+        for (const it of items) {
+          const videoId = String(it?.id?.videoId || "").trim();
+          const title = String(it?.snippet?.title || "").trim();
+          if (!videoId || videoId.length !== 11 || !title) continue;
+          const lower = title.toLowerCase();
+          const cityHit = EARTH_YT_DISCOVERY_CITIES.find((c) => lower.includes(c.key));
+          if (!cityHit) continue;
+          matched.push({
+            id: `yt-disc-${videoId}`,
+            title,
+            city: cityHit.city,
+            country: cityHit.country,
+            lat: cityHit.lat,
+            lon: cityHit.lon,
+            provider: "youtube_live",
+            source: "YouTube Live 24/7",
+            youtubeVideoId: videoId,
+            embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&mute=1&rel=0&playsinline=1`,
+            imageUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            playerUrl: `https://www.youtube.com/watch?v=${videoId}`,
+            isLive: true,
+          });
+        }
+        discoveredLive = matched;
+        // 60-minute cache
+        earthYoutubeApiDiscoveryCache = { expiresAt: now + 60 * 60 * 1000, items: discoveredLive };
+      }
+    } catch {
+      // Keep previous cache
+    }
+  }
+
+  const seenVid = new Set();
+  const combined = [];
+  for (const cam of [...curatedLive, ...discoveredLive]) {
+    if (!cam?.youtubeVideoId || seenVid.has(cam.youtubeVideoId)) continue;
+    seenVid.add(cam.youtubeVideoId);
+    combined.push(cam);
+  }
+  return combined;
+}
+
+async function handleEarthWebcams(reqUrl, env) {
   const windyKey =
     env && typeof env.WINDY_WEBCAMS_API_KEY === "string" ? env.WINDY_WEBCAMS_API_KEY.trim() : "";
+  const ny511Key =
+    env && typeof env.NY511_API_KEY === "string" ? env.NY511_API_KEY.trim() : "";
 
   const tasks = [];
 
+  // 1. Windy Webcams API v3 across 5 global regional bounding boxes (up to 250 global cams)
   if (windyKey) {
-    tasks.push(
-      fetchWithTimeout(
-        `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat.toFixed(4)},${lon.toFixed(4)},${radius}&limit=20&include=location,images,player`,
-        {
-          headers: {
-            "User-Agent": NL_EARTH_UA,
-            Accept: "application/json",
-            "x-windy-api-key": windyKey,
+    for (const bbox of EARTH_WINDY_GLOBAL_BBOXES) {
+      tasks.push(
+        fetchWithTimeout(
+          `https://api.windy.com/webcams/api/v3/webcams?limit=50&bbox=${encodeURIComponent(bbox)}&include=location,images,player,urls`,
+          {
+            headers: {
+              "User-Agent": NL_EARTH_UA,
+              Accept: "application/json",
+              "x-windy-api-key": windyKey,
+            },
           },
-        },
-        7500,
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          const list = Array.isArray(data?.webcams) ? data.webcams : [];
-          return list
-            .map((w) => {
-              const wLat = Number(w?.location?.latitude);
-              const wLon = Number(w?.location?.longitude);
-              if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
-              return {
-                id: `windy-${String(w.webcamId || w.id || Math.random())}`,
-                title: String(w.title || "Windy Webcam"),
-                city: String(w?.location?.city || ""),
-                country: String(w?.location?.country || ""),
-                lat: wLat,
-                lon: wLon,
-                imageUrl: String(w?.images?.current?.preview || w?.images?.daylight?.preview || ""),
-                playerUrl: String(w?.player?.live || w?.player?.day || ""),
-                source: "Windy Webcams",
-              };
-            })
-            .filter(Boolean);
-        })
-        .catch(() => []),
-    );
+          7500,
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            const list = Array.isArray(data?.webcams) ? data.webcams : [];
+            return list
+              .map((w) => {
+                const wLat = Number(w?.location?.latitude);
+                const wLon = Number(w?.location?.longitude);
+                if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
+                return {
+                  id: `windy-${String(w.webcamId || w.id || `${wLat.toFixed(3)}_${wLon.toFixed(3)}`)}`,
+                  title: String(w.title || "Windy Webcam"),
+                  city: String(w?.location?.city || ""),
+                  country: String(w?.location?.country || ""),
+                  lat: wLat,
+                  lon: wLon,
+                  provider: "windy",
+                  imageUrl: String(w?.images?.current?.preview || w?.images?.daylight?.preview || ""),
+                  playerUrl: String(w?.player?.live || w?.player?.day || w?.urls?.detail || ""),
+                  source: "Windy Webcams",
+                  isLive: true,
+                };
+              })
+              .filter(Boolean);
+          })
+          .catch(() => []),
+      );
+    }
   }
 
-  const distToLondon = haversineEarthKm(lat, lon, 51.5074, -0.1278);
-  const distToAustin = haversineEarthKm(lat, lon, 30.2672, -97.7431);
+  // 2. Keyless TfL JamCams London (ALL active cameras, zero truncation)
+  tasks.push(
+    fetchWithTimeout(
+      "https://api.tfl.gov.uk/Place/Type/JamCam",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      8500,
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((list) => {
+        if (!Array.isArray(list)) return [];
+        const out = [];
+        for (const item of list) {
+          const cLat = Number(item?.lat);
+          const cLon = Number(item?.lon);
+          if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) continue;
+          const props = Array.isArray(item?.additionalProperties) ? item.additionalProperties : [];
+          const imageProp = props.find((p) => p?.key === "imageUrl");
+          const videoProp = props.find((p) => p?.key === "videoUrl");
+          const availProp = props.find((p) => p?.key === "available");
+          if (availProp && String(availProp.value).toLowerCase() === "false") continue;
+          const imageUrl = typeof imageProp?.value === "string" ? imageProp.value : "";
+          const videoUrl = typeof videoProp?.value === "string" ? videoProp.value : "";
+          if (!imageUrl && !videoUrl) continue;
+          out.push({
+            id: `tfl-${String(item.id || out.length)}`,
+            title: String(item.commonName || "London TfL JamCam"),
+            city: "London",
+            country: "United Kingdom",
+            lat: cLat,
+            lon: cLon,
+            provider: "tfl",
+            imageUrl,
+            videoUrl,
+            source: "London TfL JamCams",
+            isLive: true,
+          });
+        }
+        return out;
+      })
+      .catch(() => []),
+  );
 
-  if (distToLondon <= Math.max(radius, 350) || !windyKey) {
+  // 3. Keyless Digitraffic Finland Weather Cams
+  tasks.push(
+    fetchWithTimeout(
+      "https://tie.digitraffic.fi/api/weathercam/v1/stations",
+      {
+        headers: {
+          "Accept-Encoding": "gzip",
+          "Digitraffic-User": "NL-Earth/1.0",
+          Accept: "application/json",
+        },
+      },
+      8500,
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const features = Array.isArray(data?.features) ? data.features : [];
+        const out = [];
+        for (const f of features) {
+          const coords = f?.geometry?.coordinates;
+          const cLon = Array.isArray(coords) ? Number(coords[0]) : NaN;
+          const cLat = Array.isArray(coords) ? Number(coords[1]) : NaN;
+          if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) continue;
+          const props = f?.properties || {};
+          if (props.collectionStatus && props.collectionStatus !== "GATHERING") continue;
+          const presets = Array.isArray(props.presets) ? props.presets : [];
+          const activePreset = presets.find((p) => p?.inCollection !== false && p?.id) || presets[0];
+          const presetId = activePreset?.id ? String(activePreset.id).trim() : `${String(f.id || "")}01`;
+          if (!presetId) continue;
+          out.push({
+            id: `digitraffic-${String(f.id || presetId)}`,
+            title: String(props.name || "Finland Weathercam"),
+            city: String(props.municipality || "Finland"),
+            country: "Finland",
+            lat: cLat,
+            lon: cLon,
+            provider: "digitraffic",
+            imageUrl: `https://weathercam.digitraffic.fi/${encodeURIComponent(presetId)}.jpg`,
+            source: "Digitraffic Finland",
+            isLive: true,
+          });
+        }
+        return out;
+      })
+      .catch(() => []),
+  );
+
+  // 4. Keyless Caltrans California CCTV (D04 Bay Area, D07 Los Angeles, D11 San Diego)
+  const caltransDistricts = [
+    { url: "https://cwwp2.dot.ca.gov/data/d4/cctv/cctvStatusD04.json", city: "San Francisco Bay Area" },
+    { url: "https://cwwp2.dot.ca.gov/data/d7/cctv/cctvStatusD07.json", city: "Los Angeles" },
+    { url: "https://cwwp2.dot.ca.gov/data/d11/cctv/cctvStatusD11.json", city: "San Diego" },
+  ];
+  for (const dist of caltransDistricts) {
     tasks.push(
       fetchWithTimeout(
-        "https://api.tfl.gov.uk/Place/Type/JamCam",
+        dist.url,
         { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
-        7500,
+        8000,
       )
         .then((r) => (r.ok ? r.json() : null))
-        .then((list) => {
-          if (!Array.isArray(list)) return [];
+        .then((json) => {
+          const rows = Array.isArray(json?.data) ? json.data : [];
           const out = [];
-          for (const item of list) {
-            const cLat = Number(item?.lat);
-            const cLon = Number(item?.lon);
+          for (const row of rows) {
+            const c = row?.cctv;
+            if (!c) continue;
+            if (String(c.inService || "").toLowerCase() === "false") continue;
+            const cLat = Number(c?.location?.latitude);
+            const cLon = Number(c?.location?.longitude);
             if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) continue;
-            const props = Array.isArray(item?.additionalProperties) ? item.additionalProperties : [];
-            const imageProp = props.find((p) => p?.key === "imageUrl");
-            const videoProp = props.find((p) => p?.key === "videoUrl");
-            const availProp = props.find((p) => p?.key === "available");
-            if (availProp && String(availProp.value).toLowerCase() === "false") continue;
+            const imgUrl = String(c?.imageData?.static?.currentImageURL || "").trim();
+            const streamUrl = String(c?.imageData?.streamingVideoURL || "").trim();
+            if (!imgUrl && !streamUrl) continue;
             out.push({
-              id: `tfl-${String(item.id || out.length)}`,
-              title: String(item.commonName || "London TfL JamCam"),
-              city: "London",
-              country: "United Kingdom",
+              id: `caltrans-${String(c.index || `${cLat.toFixed(4)}_${cLon.toFixed(4)}`)}`,
+              title: String(c?.location?.locationName || `Caltrans ${dist.city}`),
+              city: String(c?.location?.nearbyPlace || dist.city),
+              country: "United States",
               lat: cLat,
               lon: cLon,
-              imageUrl: typeof imageProp?.value === "string" ? imageProp.value : "",
-              videoUrl: typeof videoProp?.value === "string" ? videoProp.value : "",
-              source: "London TfL JamCams",
+              provider: "caltrans",
+              imageUrl: imgUrl,
+              videoUrl: streamUrl || undefined,
+              source: "Caltrans California",
+              isLive: true,
             });
-            if (out.length >= 24) break;
           }
           return out;
         })
@@ -37254,10 +38201,44 @@ async function handleEarthWebcams(reqUrl, env) {
     );
   }
 
-  if (distToAustin <= Math.max(radius, 350) || !windyKey) {
+  // 5. Keyless Singapore LTA Traffic Images
+  tasks.push(
+    fetchWithTimeout(
+      "https://api.data.gov.sg/v1/transport/traffic-images",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      7500,
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        const cams = Array.isArray(json?.items?.[0]?.cameras) ? json.items[0].cameras : [];
+        const out = [];
+        for (const c of cams) {
+          const cLat = Number(c?.location?.latitude);
+          const cLon = Number(c?.location?.longitude);
+          if (!Number.isFinite(cLat) || !Number.isFinite(cLon) || !c?.image) continue;
+          out.push({
+            id: `sg-${String(c.camera_id || out.length)}`,
+            title: `Singapore LTA Cam #${String(c.camera_id || out.length)}`,
+            city: "Singapore",
+            country: "Singapore",
+            lat: cLat,
+            lon: cLon,
+            provider: "singapore",
+            imageUrl: String(c.image),
+            source: "Singapore LTA",
+            isLive: true,
+          });
+        }
+        return out;
+      })
+      .catch(() => []),
+  );
+
+  // 6. Optional 511NY (New York)
+  if (ny511Key) {
     tasks.push(
       fetchWithTimeout(
-        "https://data.austintexas.gov/resource/b4k4-adkb.json?$limit=20&camera_status=TURNED_ON",
+        `https://511ny.org/api/getcameras?key=${encodeURIComponent(ny511Key)}&format=json`,
         { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
         7500,
       )
@@ -37265,20 +38246,26 @@ async function handleEarthWebcams(reqUrl, env) {
         .then((list) => {
           if (!Array.isArray(list)) return [];
           return list
-            .map((item, idx) => {
-              const coords = item?.location?.coordinates;
-              const cLon = Array.isArray(coords) ? Number(coords[0]) : NaN;
-              const cLat = Array.isArray(coords) ? Number(coords[1]) : NaN;
+            .map((c, idx) => {
+              const cLat = Number(c?.Latitude);
+              const cLon = Number(c?.Longitude);
               if (!Number.isFinite(cLat) || !Number.isFinite(cLon)) return null;
+              if (c?.Disabled === true || c?.Blocked === true) return null;
+              const imgUrl = String(c?.Url || "").trim();
+              const vidUrl = String(c?.VideoUrl || "").trim();
+              if (!imgUrl && !vidUrl) return null;
               return {
-                id: `austin-${String(item.camera_id || idx)}`,
-                title: String(item.location_name || "Austin Traffic Cam"),
-                city: "Austin",
+                id: `ny511-${String(c.ID || idx)}`,
+                title: String(c.Name || "511NY Camera"),
+                city: "New York",
                 country: "United States",
                 lat: cLat,
                 lon: cLon,
-                imageUrl: typeof item?.screenshot_address === "string" ? item.screenshot_address : "",
-                source: "Austin Traffic Cams",
+                provider: "ny511",
+                imageUrl: imgUrl,
+                videoUrl: vidUrl || undefined,
+                source: "511NY Traffic Cams",
+                isLive: true,
               };
             })
             .filter(Boolean);
@@ -37287,8 +38274,23 @@ async function handleEarthWebcams(reqUrl, env) {
     );
   }
 
+  // 7. Auto-Verified YouTube Live 24/7 World Webcams (strict live-only filter)
+  tasks.push(resolveAllYoutubeLiveWebcams(env).catch(() => []));
+
   const settled = await Promise.all(tasks);
-  const webcams = settled.flat().slice(0, 60);
+  const allRaw = settled.flat();
+  const seenIds = new Set();
+  const seenCoords = new Set();
+  const webcams = [];
+  for (const cam of allRaw) {
+    if (!cam || !Number.isFinite(cam.lat) || !Number.isFinite(cam.lon)) continue;
+    const idKey = String(cam.id || "");
+    const coordKey = `${cam.provider || "cam"}:${cam.lat.toFixed(4)},${cam.lon.toFixed(4)}`;
+    if ((idKey && seenIds.has(idKey)) || seenCoords.has(coordKey)) continue;
+    if (idKey) seenIds.add(idKey);
+    seenCoords.add(coordKey);
+    webcams.push(cam);
+  }
 
   return earthJson(
     {
@@ -37298,8 +38300,111 @@ async function handleEarthWebcams(reqUrl, env) {
       webcams,
     },
     200,
-    300,
+    420,
   );
+}
+
+async function handleEarthWaybackConfig() {
+  try {
+    const res = await fetchWithTimeout(
+      "https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json",
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+      10000,
+    );
+    if (!res.ok) throw new Error(`wayback_config_${res.status}`);
+    const data = await res.json();
+    const releases = [];
+    if (data && typeof data === "object") {
+      for (const [releaseKey, entry] of Object.entries(data)) {
+        const releaseNum = Number(releaseKey);
+        if (!Number.isFinite(releaseNum) || !entry || typeof entry !== "object") continue;
+        const title = String(entry.itemTitle || `Wayback ${releaseKey}`);
+        const dateMatch = title.match(/(\d{4}-\d{2}-\d{2})/);
+        if (!dateMatch) continue;
+        releases.push({
+          releaseNum,
+          date: dateMatch[1],
+          title,
+        });
+      }
+    }
+    releases.sort((a, b) => a.date.localeCompare(b.date) || a.releaseNum - b.releaseNum);
+    return earthJson(
+      {
+        ok: true,
+        count: releases.length,
+        releases,
+      },
+      200,
+      86400,
+    );
+  } catch (err) {
+    return earthJson(
+      {
+        ok: false,
+        count: 0,
+        releases: [],
+        error: String(err?.message || "wayback_config_failed"),
+      },
+      502,
+      0,
+    );
+  }
+}
+
+const EARTH_GIBS_ALLOWED_LAYERS = new Set([
+  "VIIRS_SNPP_CorrectedReflectance_TrueColor",
+  "MODIS_Terra_CorrectedReflectance_TrueColor",
+  "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+]);
+
+async function handleEarthGibsTile(reqUrl) {
+  const layer = (reqUrl.searchParams.get("layer") || "VIIRS_SNPP_CorrectedReflectance_TrueColor").trim();
+  const date = (reqUrl.searchParams.get("date") || "").trim();
+  const z = Number.parseInt(reqUrl.searchParams.get("z") || "", 10);
+  const y = Number.parseInt(reqUrl.searchParams.get("y") || "", 10);
+  const x = Number.parseInt(reqUrl.searchParams.get("x") || "", 10);
+
+  if (!EARTH_GIBS_ALLOWED_LAYERS.has(layer)) {
+    return earthJson({ ok: false, error: "invalid_gibs_layer" }, 400, 0);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return earthJson({ ok: false, error: "invalid_gibs_date" }, 400, 0);
+  }
+  const yearNum = Number.parseInt(date.slice(0, 4), 10);
+  if (yearNum < 2000 || yearNum > 2030) {
+    return earthJson({ ok: false, error: "gibs_date_out_of_range" }, 400, 0);
+  }
+  if (!Number.isInteger(z) || z < 0 || z > 9) {
+    return earthJson({ ok: false, error: "invalid_gibs_z" }, 400, 0);
+  }
+  const maxCoord = (1 << z) - 1;
+  if (!Number.isInteger(y) || y < 0 || y > maxCoord || !Number.isInteger(x) || x < 0 || x > maxCoord) {
+    return earthJson({ ok: false, error: "invalid_gibs_xy" }, 400, 0);
+  }
+
+  const upstreamUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9/${z}/${y}/${x}.jpg`;
+  try {
+    const res = await fetchWithTimeout(
+      upstreamUrl,
+      { headers: { "User-Agent": NL_EARTH_UA, Accept: "image/jpeg,image/*;q=0.8" } },
+      8000,
+    );
+    if (!res.ok) {
+      return new Response(null, { status: res.status === 404 ? 404 : 502, headers: CORS });
+    }
+    const buf = await res.arrayBuffer();
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": res.headers.get("Content-Type") || "image/jpeg",
+        "Cache-Control": "public, max-age=604800",
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502, headers: CORS });
+  }
 }
 
 const EARTH_AI_VALID_ACTIONS = new Set(["flyTo", "toggleLayer", "setSensor", "info"]);

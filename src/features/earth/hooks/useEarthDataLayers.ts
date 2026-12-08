@@ -24,7 +24,11 @@ import {
   extrapolateFlightsDeadReckoning,
   fetchFlightsNearPoint,
 } from '../layers/aviationLayer';
-import { GLOBAL_LIVE_NEWS_CHANNELS, fetchGeoRadioStations } from '../layers/mediaLayers';
+import {
+  GLOBAL_LIVE_NEWS_CHANNELS,
+  WORLD_COUNTRY_TV_HUBS,
+  fetchGeoRadioStations,
+} from '../layers/mediaLayers';
 import {
   compileOmmCatalog,
   propagateSatellites,
@@ -45,6 +49,7 @@ import type {
 } from '../types/earth.types';
 
 const STABLE_LIVE_NEWS = [...GLOBAL_LIVE_NEWS_CHANNELS];
+const STABLE_COUNTRY_TV_HUBS = [...WORLD_COUNTRY_TV_HUBS];
 
 export function useEarthDataLayers(): EarthLayerDataBundle {
   const activeLayers = useEarthStore((s) => s.activeLayers);
@@ -90,7 +95,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     mode: 'all' | 'mil';
     scope: 'global' | 'point' | 'mil';
   } | null>(null);
-  const lastWebcamsQueryRef = useRef<{ lat: number; lon: number } | null>(null);
+  const loadedWebcamsRef = useRef(false);
   const viewportRef = useRef({ lat: viewportLat, lon: viewportLon, zoom: viewportZoom });
   viewportRef.current = { lat: viewportLat, lon: viewportLon, zoom: viewportZoom };
 
@@ -450,48 +455,51 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     };
   }, [activeLayers.launches, launches.length, setLayerCount, setLayerLoading]);
 
-  // 10. Public Live Webcams (Windy + London TfL + Austin Traffic)
+  // 10. Public Live Webcams (Global Zero-Truncation: Windy 5-region + TfL + Digitraffic + Caltrans + Singapore + Auto-Verified YouTube Live)
   useEffect(() => {
     if (!activeLayers.webcams) return;
-    const prev = lastWebcamsQueryRef.current;
-    if (prev && Math.hypot(viewportLat - prev.lat, viewportLon - prev.lon) < 3.0) {
-      return;
-    }
-
     let cancelled = false;
     const controller = new AbortController();
-    const timer = window.setTimeout(
-      () => {
-        setLayerLoading('webcams', true);
-        fetchPublicWebcams(viewportLat, viewportLon, 150, controller.signal)
-          .then((list) => {
-            if (!cancelled) {
-              lastWebcamsQueryRef.current = { lat: viewportLat, lon: viewportLon };
-              setWebcams(list);
-              setLayerCount('webcams', list.length);
-            }
-          })
-          .catch(() => {})
-          .finally(() => {
-            if (!cancelled) setLayerLoading('webcams', false);
-          });
-      },
-      prev ? 750 : 0,
-    );
+
+    const load = async () => {
+      setLayerLoading('webcams', true);
+      try {
+        const list = await fetchPublicWebcams(
+          viewportRef.current.lat,
+          viewportRef.current.lon,
+          250,
+          controller.signal,
+        );
+        if (!cancelled) {
+          loadedWebcamsRef.current = true;
+          setWebcams(list);
+          setLayerCount('webcams', list.length);
+        }
+      } catch {
+        // Keep last loaded list
+      } finally {
+        if (!cancelled) setLayerLoading('webcams', false);
+      }
+    };
+
+    if (!loadedWebcamsRef.current || webcams.length === 0) {
+      void load();
+    }
+    const id = window.setInterval(() => void load(), 360_000);
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
       controller.abort();
+      window.clearInterval(id);
     };
-  }, [activeLayers.webcams, viewportLat, viewportLon, setLayerCount, setLayerLoading]);
+  }, [activeLayers.webcams, webcams.length, setLayerCount, setLayerLoading]);
 
-  // 11. Live News 24/7 — zero network until user clicks a channel pin
+  // 11. World TV by Country (84+ countries from /nl-tv) + Live News 24/7 — zero network until user clicks a pin
   useEffect(() => {
-    setLayerCount('live_news', GLOBAL_LIVE_NEWS_CHANNELS.length);
+    setLayerCount('live_news', WORLD_COUNTRY_TV_HUBS.length);
   }, [setLayerCount]);
 
-  // 12. World Radio Pins (Radio-Browser)
+  // 12. World Radio Pins (Radio-Browser 450+ geolocated stations)
   useEffect(() => {
     if (!activeLayers.radio_live) return;
     if (loadedRadioRef.current && radioStations.length > 0) return;
@@ -529,6 +537,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
       launches,
       webcams,
       liveNews: STABLE_LIVE_NEWS,
+      countryTvHubs: STABLE_COUNTRY_TV_HUBS,
       radioStations,
       weatherRadar,
       spaceWeather,

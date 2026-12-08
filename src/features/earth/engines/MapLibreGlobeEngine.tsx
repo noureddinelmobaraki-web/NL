@@ -15,6 +15,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEarthStore } from '../store/useEarthStore';
+import { getEarthSprites } from '../utils/earthSprites';
+import {
+  computeSphericalCosAngle,
+  selectZoomAdaptiveFlights,
+} from '../layers/aviationLayer';
 import type {
   EarthEntity,
   EarthLayerDataBundle,
@@ -97,6 +102,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
   const sensorMode = useEarthStore((s) => s.sensorMode);
   const activeLayers = useEarthStore((s) => s.activeLayers);
   const selectedEntity = useEarthStore((s) => s.selectedEntity);
+  const userLocation = useEarthStore((s) => s.userLocation);
   const cameraTarget = useEarthStore((s) => s.cameraTarget);
   const cameraAction = useEarthStore((s) => s.cameraAction);
   const cameraLock = useEarthStore((s) => s.cameraLock);
@@ -110,10 +116,13 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
   const selectedEntityRef = useRef(selectedEntity);
   selectedEntityRef.current = selectedEntity;
 
+  const userLocationRef = useRef(userLocation);
+  userLocationRef.current = userLocation;
+
   const lastCameraSeqRef = useRef<number>(cameraTarget.seq);
   const lastActionSeqRef = useRef<number>(cameraAction?.seq ?? 0);
 
-  // Synced 60 FPS Canvas Overlay renderer with 3D globe back-face culling
+  // Synced 60 FPS Canvas Overlay renderer with 3D globe back-face culling & instanced offscreen sprites
   const drawOverlay = useCallback(() => {
     const map = mapRef.current;
     const canvas = overlayCanvasRef.current;
@@ -135,6 +144,10 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const sprites = getEarthSprites();
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const pulseT = (nowMs % 1800) / 1800;
+
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
@@ -148,21 +161,23 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     const cosCLat = Math.cos(cLatRad);
     const applyBackFaceCull = zoom < 5.5;
 
+    const getCosAngle = (lat: number, lon: number): number => {
+      const latR = lat * DEG2RAD;
+      const lonR = lon * DEG2RAD;
+      return sinCLat * Math.sin(latR) + cosCLat * Math.cos(latR) * Math.cos(lonR - cLonRad);
+    };
+
     const isFrontFacing = (lat: number, lon: number): boolean => {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
       if (!applyBackFaceCull) return true;
-      const latR = lat * DEG2RAD;
-      const lonR = lon * DEG2RAD;
-      const cosAngle =
-        sinCLat * Math.sin(latR) + cosCLat * Math.cos(latR) * Math.cos(lonR - cLonRad);
-      return cosAngle >= -0.08;
+      return getCosAngle(lat, lon) >= -0.08;
     };
 
     const projectVisible = (lat: number, lon: number): { x: number; y: number } | null => {
       if (!isFrontFacing(lat, lon)) return null;
       const pt = map.project([lon, lat]);
       if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return null;
-      if (pt.x < -40 || pt.x > width + 40 || pt.y < -40 || pt.y > height + 40) return null;
+      if (pt.x < -44 || pt.x > width + 44 || pt.y < -44 || pt.y > height + 44) return null;
       return { x: pt.x, y: pt.y };
     };
 
@@ -230,14 +245,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
             }
             prevPt = { x: pt.x, y: pt.y };
 
-            // Register sparse hitboxes along visible cable segments inside viewport
-            if (
-              k % 6 === 0 &&
-              pt.x >= 0 &&
-              pt.x <= width &&
-              pt.y >= 0 &&
-              pt.y <= height
-            ) {
+            if (k % 6 === 0 && pt.x >= 0 && pt.x <= width && pt.y >= 0 && pt.y <= height) {
               cableHitTargets.push({
                 x: pt.x,
                 y: pt.y,
@@ -258,7 +266,6 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
           if (!hasSegment) continue;
 
-          // Subtle glow pass + crisp primary stroke
           ctx.save();
           ctx.globalAlpha = 0.24;
           ctx.strokeStyle = color;
@@ -275,44 +282,18 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     }
 
-    // 2. Earthquakes (concentric amber/crimson seismic pulse rings scaled by magnitude)
+    // 2. Earthquakes (instanced seismic ripple sprites scaled by magnitude)
     if (layers.earthquakes && curData.earthquakes.length) {
       for (const q of curData.earthquakes) {
         const pt = projectVisible(q.lat, q.lon);
         if (!pt) continue;
         const mag = Math.max(0.5, Number.isFinite(q.mag) ? q.mag : 1);
-        const r = Math.max(5.5, Math.min(22, 4 + mag * 1.8));
-        const isMajor = mag >= 4.8;
-        const ringColor = isMajor ? '#ef4444' : '#f59e0b';
-        const outerFill = isMajor ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.2)';
+        const size = Math.max(16, Math.min(44, 11 + mag * 4.4));
+        const half = size / 2;
+        const sprite = mag >= 4.8 ? sprites.quakeMajorSprite : sprites.quakeSprite;
+        ctx.drawImage(sprite, pt.x - half, pt.y - half, size, size);
 
-        ctx.save();
-        // Outer seismic ring
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = outerFill;
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = ringColor;
-        ctx.stroke();
-
-        // Middle ring
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, r * 0.62, 0, Math.PI * 2);
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = isMajor ? '#fca5a5' : '#fde047';
-        ctx.stroke();
-
-        // Core epicenter dot
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, Math.max(2.6, r * 0.28), 0, Math.PI * 2);
-        ctx.fillStyle = isMajor ? '#ef4444' : '#f97316';
-        ctx.fill();
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-        ctx.restore();
-
+        const r = Math.max(8, size * 0.4);
         if (selectedKey === `earthquake:${q.id}`) {
           drawSelectionReticle(ctx, pt.x, pt.y, r);
         }
@@ -320,162 +301,80 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     }
 
-    // 3. Disasters / Volcanoes (orange/red triangle warning beacon)
+    // 3. Disasters / Volcanoes
     if (layers.disasters && curData.disasters.length) {
+      const size = 24;
+      const half = size / 2;
       for (const d of curData.disasters) {
         const pt = projectVisible(d.lat, d.lon);
         if (!pt) continue;
-        const isVolcano = d.categoryId === 'volcanoes';
-        const fill = isVolcano ? '#ef4444' : '#f97316';
-        const stroke = '#fef08a';
-        const r = 10;
-
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.fillStyle = isVolcano ? 'rgba(220, 38, 38, 0.25)' : 'rgba(249, 115, 22, 0.24)';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(0, -9);
-        ctx.lineTo(8.5, 6.5);
-        ctx.lineTo(-8.5, 6.5);
-        ctx.closePath();
-        ctx.fillStyle = fill;
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = stroke;
-        ctx.stroke();
-
-        // Inner exclamation dot
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-0.9, -4, 1.8, 5);
-        ctx.beginPath();
-        ctx.arc(0, 3.5, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
+        ctx.drawImage(sprites.disasterSprite, pt.x - half, pt.y - half, size, size);
         if (selectedKey === `disaster:${d.id}`) {
-          drawSelectionReticle(ctx, pt.x, pt.y, r);
+          drawSelectionReticle(ctx, pt.x, pt.y, 10);
         }
-        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'disaster', data: d } });
+        hitTargets.push({ x: pt.x, y: pt.y, r: 11, entity: { kind: 'disaster', data: d } });
       }
     }
 
-    // 4. Maritime Chokepoints (golden anchor / diamond badge)
+    // 4. Maritime Chokepoints
     if (layers.chokepoints && curData.chokepoints.length) {
+      const size = 24;
+      const half = size / 2;
       for (const c of curData.chokepoints) {
         const pt = projectVisible(c.lat, c.lon);
         if (!pt) continue;
-        const r = 10;
-
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.lineTo(10, 0);
-        ctx.lineTo(0, 10);
-        ctx.lineTo(-10, 0);
-        ctx.closePath();
-        ctx.fillStyle = 'rgba(69, 26, 3, 0.92)';
-        ctx.fill();
-        ctx.lineWidth = 1.8;
-        ctx.strokeStyle = '#fbbf24';
-        ctx.stroke();
-
-        // Inner anchor cross/ring
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, -3, 2, 0, Math.PI * 2);
-        ctx.moveTo(0, -1);
-        ctx.lineTo(0, 5.5);
-        ctx.moveTo(-3.8, 1);
-        ctx.lineTo(3.8, 1);
-        ctx.stroke();
-        ctx.restore();
-
+        ctx.drawImage(sprites.chokepointSprite, pt.x - half, pt.y - half, size, size);
         if (selectedKey === `chokepoint:${c.id}`) {
-          drawSelectionReticle(ctx, pt.x, pt.y, r);
+          drawSelectionReticle(ctx, pt.x, pt.y, 10);
         }
-        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'chokepoint', data: c } });
+        hitTargets.push({ x: pt.x, y: pt.y, r: 11, entity: { kind: 'chokepoint', data: c } });
       }
     }
 
-    // 5. Space Launches (rose rocket badge)
+    // 5. Space Launches
     if (layers.launches && curData.launches.length) {
+      const size = 26;
+      const half = size / 2;
       for (const l of curData.launches) {
         const pt = projectVisible(l.lat, l.lon);
         if (!pt) continue;
-        const r = 10;
-
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(49, 16, 47, 0.92)';
-        ctx.fill();
-        ctx.lineWidth = 1.8;
-        ctx.strokeStyle = '#f43f5e';
-        ctx.stroke();
-
-        // Rocket nose + plume
-        ctx.beginPath();
-        ctx.moveTo(0, -6.5);
-        ctx.lineTo(3.8, 2.5);
-        ctx.lineTo(0, 1);
-        ctx.lineTo(-3.8, 2.5);
-        ctx.closePath();
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.moveTo(-2, 3);
-        ctx.lineTo(0, 7);
-        ctx.lineTo(2, 3);
-        ctx.closePath();
-        ctx.fillStyle = '#fbbf24';
-        ctx.fill();
-        ctx.restore();
-
+        ctx.drawImage(sprites.launchSprite, pt.x - half, pt.y - half, size, size);
         if (selectedKey === `launch:${l.id}`) {
-          drawSelectionReticle(ctx, pt.x, pt.y, r);
+          drawSelectionReticle(ctx, pt.x, pt.y, 11);
         }
-        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'launch', data: l } });
+        hitTargets.push({ x: pt.x, y: pt.y, r: 12, entity: { kind: 'launch', data: l } });
       }
     }
 
-    // 6. Webcams (sky-blue camera dot)
+    // 6. Global Multi-Source + YouTube Live 24/7 Webcams (ZERO artificial truncation)
     if (layers.webcams && curData.webcams.length) {
+      const stdSize = zoom >= 7 ? 24 : 19;
+      const stdHalf = stdSize / 2;
+      const ytSize = zoom >= 5 ? 28 : 24;
+      const ytHalf = ytSize / 2;
+
       for (const w of curData.webcams) {
         const pt = projectVisible(w.lat, w.lon);
         if (!pt) continue;
-        const r = 8.5;
+        const isYoutube = w.provider === 'youtube_live';
 
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(8, 47, 73, 0.92)';
-        ctx.fill();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = '#38bdf8';
-        ctx.stroke();
+        if (isYoutube) {
+          // Pulsing red LIVE broadcast halo
+          const ringR = 11 + pulseT * 11;
+          ctx.save();
+          ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - pulseT) * 0.8})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
 
-        // Camera body + lens
-        ctx.fillStyle = '#e0f2fe';
-        ctx.fillRect(-4.5, -3, 6.2, 6);
-        ctx.beginPath();
-        ctx.moveTo(2, -1.8);
-        ctx.lineTo(5, -3.5);
-        ctx.lineTo(5, 3.5);
-        ctx.lineTo(2, 1.8);
-        ctx.closePath();
-        ctx.fillStyle = '#38bdf8';
-        ctx.fill();
-        ctx.restore();
+          ctx.drawImage(sprites.youtubeWebcamSprite, pt.x - ytHalf, pt.y - ytHalf, ytSize, ytSize);
+        } else {
+          ctx.drawImage(sprites.webcamSprite, pt.x - stdHalf, pt.y - stdHalf, stdSize, stdSize);
+        }
 
+        const r = isYoutube ? 13 : 10;
         if (selectedKey === `webcam:${w.id}`) {
           drawSelectionReticle(ctx, pt.x, pt.y, r);
         }
@@ -483,34 +382,15 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     }
 
-    // 7. World Radio (violet radio wave badge)
+    // 7. World Radio (450+ micro-jittered live stations)
     if (layers.radio_live && curData.radioStations.length) {
+      const size = zoom >= 6 ? 22 : zoom >= 4 ? 18 : 15;
+      const half = size / 2;
       for (const rad of curData.radioStations) {
         const pt = projectVisible(rad.lat, rad.lon);
         if (!pt) continue;
-        const r = 8;
-
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(59, 7, 100, 0.9)';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#c084fc';
-        ctx.stroke();
-
-        ctx.strokeStyle = '#f3e8ff';
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.arc(0, 1, 4.5, Math.PI * 1.15, Math.PI * 1.85);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(0, 1.5, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
+        ctx.drawImage(sprites.radioSprite, pt.x - half, pt.y - half, size, size);
+        const r = Math.max(8, half);
         if (selectedKey === `radio_live:${rad.id}`) {
           drawSelectionReticle(ctx, pt.x, pt.y, r);
         }
@@ -518,157 +398,171 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     }
 
-    // 8. Live News 24/7 (crimson live TV badge with LIVE)
-    if (layers.live_news && curData.liveNews.length) {
-      ctx.font = '700 8px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+    // 8. World TV by Country (84+ country hubs synced with /nl-tv M3U feeds)
+    if (layers.live_news && curData.countryTvHubs.length) {
+      const size = zoom >= 5 ? 27 : 22;
+      const half = size / 2;
+      const showLabel = zoom >= 4.2;
 
-      for (const n of curData.liveNews) {
-        const pt = projectVisible(n.lat, n.lon);
+      if (showLabel) {
+        ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+      }
+
+      for (const hub of curData.countryTvHubs) {
+        const pt = projectVisible(hub.lat, hub.lon);
         if (!pt) continue;
-        const r = 11;
+        ctx.drawImage(sprites.tvCountrySprite, pt.x - half, pt.y - half, size, size);
 
+        // Crisp country flag badge at top-right of TV icon
         ctx.save();
-        ctx.translate(pt.x, pt.y);
-        ctx.beginPath();
-        ctx.roundRect(-14, -7.5, 28, 15, 4);
-        ctx.fillStyle = 'rgba(185, 28, 28, 0.95)';
-        ctx.fill();
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = '#fca5a5';
-        ctx.stroke();
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText('LIVE', 0, 0.5);
+        ctx.font = zoom >= 5 ? '12px sans-serif' : '10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hub.flag, pt.x + half * 0.65, pt.y - half * 0.55);
+        if (showLabel) {
+          ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+          ctx.shadowBlur = 4;
+          ctx.fillText(hub.countryNameAr, pt.x, pt.y + half + 1);
+        }
         ctx.restore();
 
-        if (selectedKey === `live_news:${n.id}`) {
-          drawSelectionReticle(ctx, pt.x, pt.y, r + 2);
+        const r = 13;
+        if (selectedKey === `country_tv:${hub.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
         }
-        hitTargets.push({ x: pt.x, y: pt.y, r: r + 2, entity: { kind: 'live_news', data: n } });
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'country_tv', data: hub } });
       }
     }
 
-    // 9. Flights (rotated aircraft silhouettes: cyan commercial, gold military)
+    // 9. Global Real-Time Aviation (Pseudo-3D instanced aircraft sprites + spherical curvature foreshortening)
     if (layers.flights && curData.flights.length) {
-      for (const f of curData.flights) {
+      const visibleFlights = selectZoomAdaptiveFlights(
+        curData.flights,
+        zoom,
+        center.lat,
+        center.lng,
+      );
+      const baseZoomPx = zoom >= 9 ? 34 : zoom >= 6 ? 28 : zoom >= 4 ? 23 : 19;
+
+      for (let i = 0; i < visibleFlights.length; i += 1) {
+        const f = visibleFlights[i];
         const pt = projectVisible(f.lat, f.lon);
         if (!pt) continue;
+
+        const cosAngle =
+          zoom < 6 ? computeSphericalCosAngle(center.lat, center.lng, f.lat, f.lon) : 1;
+        const horizonScale =
+          zoom < 6 ? Math.max(0.45, Math.min(1, 0.45 + 0.55 * Math.max(0, cosAngle))) : 1;
+
+        const spriteSize = baseZoomPx * (f.mil ? 1.14 : 1) * horizonScale;
+        const half = spriteSize / 2;
         const headingDeg = Number.isFinite(f.track) ? f.track : 0;
         const headingRad = (headingDeg - bearing) * DEG2RAD;
-        const fill = f.mil ? '#fbbf24' : '#38bdf8';
-        const stroke = f.mil ? '#78350f' : '#082f49';
-        const scale = zoom > 7 ? 0.95 : zoom > 4 ? 0.8 : 0.68;
-        const r = 10 * scale;
+        const sprite = f.mil ? sprites.militaryJetSprite : sprites.commercialJetSprite;
 
         ctx.save();
         ctx.translate(pt.x, pt.y);
         ctx.rotate(headingRad);
-        ctx.scale(scale, scale);
-
-        ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(2, -5);
-        ctx.lineTo(10.5, 1);
-        ctx.lineTo(10.5, 3.3);
-        ctx.lineTo(2, 1.4);
-        ctx.lineTo(1.6, 6.5);
-        ctx.lineTo(5, 9.2);
-        ctx.lineTo(5, 10.8);
-        ctx.lineTo(0, 9.2);
-        ctx.lineTo(-5, 10.8);
-        ctx.lineTo(-5, 9.2);
-        ctx.lineTo(-1.6, 6.5);
-        ctx.lineTo(-2, 1.4);
-        ctx.lineTo(-10.5, 3.3);
-        ctx.lineTo(-10.5, 1);
-        ctx.lineTo(-2, -5);
-        ctx.closePath();
-
-        ctx.fillStyle = fill;
-        ctx.fill();
-        ctx.lineWidth = 1.2;
-        ctx.strokeStyle = stroke;
-        ctx.stroke();
+        ctx.drawImage(sprite, -half, -half, spriteSize, spriteSize);
         ctx.restore();
 
+        const r = Math.max(9, half * 0.85);
         if (selectedKey === `flight:${f.hex}`) {
           drawSelectionReticle(ctx, pt.x, pt.y, r + 2);
         }
-        hitTargets.push({ x: pt.x, y: pt.y, r: Math.max(9, r), entity: { kind: 'flight', data: f } });
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'flight', data: f } });
       }
     }
 
-    // 10. Satellites & ISS (emerald satellite icon + gold larger ISS badge with subtle label ISS)
+    // 10. Satellites & ISS
     if (layers.satellites && curData.satellites.length) {
       for (const s of curData.satellites) {
         const pt = projectVisible(s.lat, s.lon);
         if (!pt) continue;
-        const r = s.isIss ? 13 : 8.5;
-
-        ctx.save();
-        ctx.translate(pt.x, pt.y);
+        const size = s.isIss ? 36 : 22;
+        const half = size / 2;
+        const sprite = s.isIss ? sprites.issSprite : sprites.satelliteSprite;
+        ctx.drawImage(sprite, pt.x - half, pt.y - half, size, size);
 
         if (s.isIss) {
-          // Gold ISS Badge + Solar Truss + ISS Label
-          ctx.beginPath();
-          ctx.arc(0, 0, 15, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
-          ctx.fill();
-
-          ctx.beginPath();
-          ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = '#fbbf24';
-          ctx.stroke();
-
-          ctx.strokeStyle = '#fde68a';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(-7.5, 0);
-          ctx.lineTo(7.5, 0);
-          ctx.stroke();
-
-          ctx.fillStyle = '#34d399';
-          ctx.fillRect(-6.5, -4.5, 2.5, 9);
-          ctx.fillRect(4, -4.5, 2.5, 9);
-
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-
+          ctx.save();
           ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           ctx.fillStyle = '#fde68a';
-          ctx.fillText('ISS', 0, 14);
-        } else {
-          ctx.beginPath();
-          ctx.arc(0, 0, r, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(6, 78, 59, 0.92)';
-          ctx.fill();
-          ctx.lineWidth = 1.5;
-          ctx.strokeStyle = '#34d399';
-          ctx.stroke();
-
-          ctx.rotate(-Math.PI / 4);
-          ctx.fillStyle = '#6ee7b7';
-          ctx.fillRect(-6, -2, 3.5, 4);
-          ctx.fillRect(2.5, -2, 3.5, 4);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-1.5, -2.5, 3, 5);
+          ctx.shadowColor = 'rgba(0,0,0,0.85)';
+          ctx.shadowBlur = 4;
+          ctx.fillText('ISS', pt.x, pt.y + half + 1);
+          ctx.restore();
         }
 
-        ctx.restore();
-
+        const r = s.isIss ? 15 : 10;
         if (selectedKey === `satellite:${s.noradId}`) {
           drawSelectionReticle(ctx, pt.x, pt.y, r);
         }
         hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'satellite', data: s } });
+      }
+    }
+
+    // 11. «موقعي» (My Location) Animated Tactical Beacon
+    const loc = userLocationRef.current;
+    if (loc) {
+      const pt = projectVisible(loc.lat, loc.lon);
+      if (pt) {
+        ctx.save();
+        // Expanding staggered cyan/gold radar pulse rings
+        for (const phaseOffset of [0, 0.5]) {
+          const p = (pulseT + phaseOffset) % 1;
+          const ringR = 10 + p * 26;
+          const alpha = (1 - p) * 0.78;
+          ctx.strokeStyle =
+            phaseOffset === 0
+              ? `rgba(34, 211, 238, ${alpha})`
+              : `rgba(250, 204, 21, ${alpha * 0.85})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Subtle vertical light pin beam rising from coordinates
+        const beamGrad = ctx.createLinearGradient(pt.x, pt.y, pt.x, pt.y - 34);
+        beamGrad.addColorStop(0, 'rgba(34, 211, 238, 0.85)');
+        beamGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.strokeStyle = beamGrad;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x, pt.y - 34);
+        ctx.stroke();
+
+        // Beacon core sprite
+        const bSize = 34;
+        ctx.drawImage(sprites.userBeaconSprite, pt.x - bSize / 2, pt.y - bSize / 2, bSize, bSize);
+
+        // Floating glass pill label «موقعي»
+        const labelText = 'موقعي';
+        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+        const textW = Math.max(46, ctx.measureText(labelText).width + 18);
+        const pillX = pt.x - textW / 2;
+        const pillY = pt.y - 44;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, textW, 20, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, pt.x, pillY + 10.5);
+        ctx.restore();
       }
     }
 
@@ -879,11 +773,12 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       });
     };
 
-    map.on('style.load', markReady);
-    map.on('load', () => {
+    const onLoad = () => {
       markReady();
       pushViewportTelemetry();
-    });
+    };
+    map.on('style.load', markReady);
+    map.on('load', onLoad);
 
     if (map.isStyleLoaded()) {
       markReady();
@@ -903,7 +798,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     map.on('move', syncViewport);
 
     // Double-click: smooth zoom-in (+1.5) centered on clicked point
-    map.on('dblclick', (e: maplibregl.MapMouseEvent) => {
+    const onDblClick = (e: maplibregl.MapMouseEvent) => {
       e.preventDefault();
       map.easeTo({
         center: e.lngLat,
@@ -911,7 +806,8 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         duration: 450,
         essential: true,
       });
-    });
+    };
+    map.on('dblclick', onDblClick);
 
     // Cancel Cockpit View / Orbit Lock immediately when user manually drags or rotates the globe
     const releaseLockOnUserDrag = (ev: { originalEvent?: Event }) => {
@@ -945,17 +841,19 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       return best;
     };
 
-    map.on('mousemove', (e: maplibregl.MapMouseEvent) => {
+    const onMouseMove = (e: maplibregl.MapMouseEvent) => {
       const hit = findHitTarget(e.point.x, e.point.y);
       map.getCanvas().style.cursor = hit ? 'pointer' : 'crosshair';
-    });
+    };
+    map.on('mousemove', onMouseMove);
 
-    map.on('click', (e: maplibregl.MapMouseEvent) => {
+    const onClick = (e: maplibregl.MapMouseEvent) => {
       const hit = findHitTarget(e.point.x, e.point.y);
       if (hit) {
         setSelectedEntity(hit.entity);
       }
-    });
+    };
+    map.on('click', onClick);
 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
@@ -974,8 +872,22 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         ofmOverlayTimer = null;
       }
       if (rafViewport) window.cancelAnimationFrame(rafViewport);
+      map.off('style.load', markReady);
+      map.off('load', onLoad);
+      map.off('render', drawOverlay);
+      map.off('move', syncViewport);
+      map.off('dblclick', onDblClick);
+      map.off('dragstart', releaseLockOnUserDrag);
+      map.off('rotatestart', releaseLockOnUserDrag);
+      map.off('mousemove', onMouseMove);
+      map.off('click', onClick);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      const ov = overlayCanvasRef.current;
+      if (ov) {
+        const ovCtx = ov.getContext('2d');
+        ovCtx?.clearRect(0, 0, ov.width, ov.height);
+      }
       hitTargetsRef.current = [];
       cableHitTargetsRef.current = [];
       setMapLoaded(false);
@@ -984,11 +896,33 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     };
   }, [clearCameraLock, drawOverlay, setSelectedEntity, setViewport]);
 
-  // Redraw overlay immediately when any data slice, layer toggle, or selection changes
+  // Redraw overlay immediately when any data slice, layer toggle, selection, or userLocation changes
   useEffect(() => {
     if (!mapLoaded) return;
     drawOverlay();
-  }, [mapLoaded, activeLayers, selectedEntity, data, drawOverlay]);
+  }, [mapLoaded, activeLayers, selectedEntity, userLocation, data, drawOverlay]);
+
+  // Lightweight pulse animation loop ONLY while «موقعي» beacon or YouTube Live webcams are active (0% idle CPU otherwise)
+  const hasYoutubeLiveCams =
+    activeLayers.webcams && data.webcams.some((w) => w.provider === 'youtube_live');
+  const shouldAnimatePulses = mapLoaded && (Boolean(userLocation) || hasYoutubeLiveCams);
+
+  useEffect(() => {
+    if (!shouldAnimatePulses) return;
+    let rafId = 0;
+    let lastTick = 0;
+    const step = (ts: number) => {
+      if (ts - lastTick >= 33) {
+        lastTick = ts;
+        drawOverlay();
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [shouldAnimatePulses, drawOverlay]);
 
   // Sync camera flyTo targets
   useEffect(() => {
@@ -1023,7 +957,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     }
   }, [cameraAction]);
 
-  // Smooth Inside-Cockpit View (pitch 74° forward along flight track) & Orbit Lock (live SGP4)
+  // Smooth Inside-Cockpit View (pitch 75° forward along flight track) & Orbit Lock (live SGP4)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !cameraLock) return;
@@ -1036,7 +970,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       map.easeTo({
         center: [flight.lon, flight.lat],
         zoom: cockpitZoom,
-        pitch: 74,
+        pitch: 75,
         bearing: Number.isFinite(flight.track) ? flight.track : 0,
         duration: 920,
         easing: (t) => t,

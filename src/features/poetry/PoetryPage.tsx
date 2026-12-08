@@ -437,8 +437,19 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          if (err instanceof PoetryApiError) {
-            setError(`HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`);
+          const isRateLimit = err instanceof PoetryApiError && err.status === 429;
+          const hasExistingContent =
+            (activeTab === 'poets' && poets.length > 0) ||
+            (activeTab === 'poems' && poems.length > 0) ||
+            (activeTab === 'quotes' && quotes.length > 0);
+          if (hasExistingContent && isRateLimit) {
+            setError(null);
+          } else if (err instanceof PoetryApiError) {
+            setError(
+              isRateLimit
+                ? 'تم تفعيل وضع الأرشيف الاحتياطي مؤقتاً — أعد المحاولة بعد لحظات'
+                : `HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`,
+            );
           } else {
             setError(err instanceof Error && err.message ? err.message : 'network_error');
           }

@@ -468,6 +468,49 @@ export async function fetchSatelliteOmmCatalog(
   }
 }
 
+export interface EarthWaybackRelease {
+  releaseNum: number;
+  date: string;
+  title: string;
+}
+
+export async function fetchWaybackConfig(signal?: AbortSignal): Promise<EarthWaybackRelease[]> {
+  try {
+    const raw = await fetchJsonWithTimeout<{ releases?: EarthWaybackRelease[] }>(
+      `${WORKER_STUDIO_BASE}/earth/wayback-config`,
+      10000,
+      signal,
+    );
+    if (Array.isArray(raw?.releases) && raw.releases.length > 0) {
+      return raw.releases;
+    }
+  } catch {
+    // Fallback to Esri Wayback official public config JSON directly
+  }
+  try {
+    const direct = await fetchJsonWithTimeout<Record<string, { itemTitle?: string }>>(
+      'https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json',
+      10000,
+      signal,
+    );
+    const out: EarthWaybackRelease[] = [];
+    if (direct && typeof direct === 'object') {
+      for (const [k, entry] of Object.entries(direct)) {
+        const releaseNum = Number(k);
+        if (!Number.isFinite(releaseNum) || !entry) continue;
+        const title = String(entry.itemTitle || `Wayback ${k}`);
+        const m = title.match(/(\d{4}-\d{2}-\d{2})/);
+        if (!m) continue;
+        out.push({ releaseNum, date: m[1], title });
+      }
+    }
+    out.sort((a, b) => a.date.localeCompare(b.date) || a.releaseNum - b.releaseNum);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchPublicWebcams(
   lat: number,
   lon: number,
@@ -477,7 +520,7 @@ export async function fetchPublicWebcams(
   try {
     const raw = await fetchJsonWithTimeout<{ webcams?: EarthWebcamPoint[] }>(
       `${WORKER_STUDIO_BASE}/earth/webcams?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&radius=${Math.round(radius)}`,
-      9000,
+      14000,
       signal,
     );
     return Array.isArray(raw?.webcams) ? raw.webcams : [];

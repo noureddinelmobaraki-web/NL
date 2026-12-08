@@ -70,7 +70,7 @@ class EarthEngineErrorBoundary extends React.Component<
         dir="rtl"
         className="flex h-full w-full items-center justify-center bg-[#020612] p-6 text-center text-slate-100"
       >
-        <div className="max-w-md rounded-2xl border border-amber-400/30 bg-slate-950/92 p-6 shadow-2xl shadow-black/80 backdrop-blur-xl">
+        <div className="max-w-md rounded-2xl border border-amber-400/30 bg-slate-950/80 p-6 shadow-2xl shadow-black/75 backdrop-blur-sm">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/15 text-amber-300">
             <AlertTriangle className="h-6 w-6" />
           </div>
@@ -196,7 +196,7 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
       {cameraLock?.mode === 'orbit' && (
         <div
           dir="rtl"
-          className="pointer-events-auto fixed top-[6.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-950/88 px-3.5 py-2 text-xs text-slate-100 shadow-2xl shadow-black/70 backdrop-blur-xl"
+          className="pointer-events-auto fixed top-[6.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-950/65 px-3.5 py-2 text-xs text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm"
         >
           <Orbit className="h-4 w-4 text-emerald-300" />
           <span className="font-medium">

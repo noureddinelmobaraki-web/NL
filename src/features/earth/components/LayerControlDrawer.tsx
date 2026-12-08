@@ -49,7 +49,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
       {
         id: 'flights',
         label: 'حركة الطيران الحية',
-        subtitle: 'ADS-B + مسار تقديري حي',
+        subtitle: 'OpenSky / ADS-B · طيران عالمي حي',
         accent: 'text-sky-300',
         Icon: Plane,
       },
@@ -117,21 +117,21 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
       {
         id: 'webcams',
         label: 'كاميرات المدن العامة',
-        subtitle: 'Windy + TfL + Traffic Cams',
+        subtitle: 'Windy + TfL + Digitraffic + Caltrans + YouTube Live',
         accent: 'text-teal-300',
         Icon: Camera,
       },
       {
         id: 'live_news',
-        label: 'قنوات الأخبار 24/7',
-        subtitle: 'بث HLS مباشر من 20+ عاصمة',
+        label: 'تلفزيون العالم (84 دولة)',
+        subtitle: 'قنوات /nl-tv المباشرة حسب الدولة',
         accent: 'text-red-300',
         Icon: Tv,
       },
       {
         id: 'radio_live',
         label: 'راديو العالم المباشر',
-        subtitle: 'Radio-Browser · متصل بـ NL Radio',
+        subtitle: '450+ محطة عالمية · متصل بـ NL Radio',
         accent: 'text-fuchsia-300',
         Icon: Radio,
       },
@@ -179,19 +179,19 @@ export const LayerControlDrawer: React.FC = () => {
     <aside
       dir="rtl"
       aria-label="طبقات الخريطة الحية"
-      className="pointer-events-auto fixed right-3 top-[6.6rem] bottom-20 z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/80 text-slate-100 shadow-2xl shadow-black/60 backdrop-blur-md"
+      className="pointer-events-auto fixed right-3 top-[6.6rem] bottom-20 z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/45 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm"
     >
       {/* Drawer Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+      <div className="flex items-center justify-between border-b border-white/15 px-3.5 py-2.5">
         <div>
           <h2 className="text-xs font-semibold text-white">طبقات الرصد الحي</h2>
-          <p className="text-[11px] text-slate-400">تُحمّل البيانات عند التفعيل فقط</p>
+          <p className="text-[11px] text-slate-300/80">تُحمّل البيانات عند التفعيل فقط</p>
         </div>
         <button
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label="إغلاق لوحة الطبقات"
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-slate-300 transition-colors hover:bg-white/[0.14] hover:text-white"
         >
           <X className="h-4 w-4" />
         </button>
@@ -201,7 +201,7 @@ export const LayerControlDrawer: React.FC = () => {
       <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
         {LAYER_CATEGORIES.map((category) => (
           <section key={category.id} className="space-y-1.5">
-            <h3 className="px-1 text-[11px] font-medium tracking-wide text-slate-400">
+            <h3 className="px-1 text-[11px] font-medium tracking-wide text-slate-300/80">
               {category.title}
             </h3>
 
@@ -216,8 +216,8 @@ export const LayerControlDrawer: React.FC = () => {
                     key={id}
                     className={`rounded-xl border transition-colors ${
                       isOn
-                        ? 'border-cyan-400/35 bg-cyan-500/[0.08]'
-                        : 'border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]'
+                        ? 'border-cyan-400/40 bg-cyan-500/15'
+                        : 'border-white/15 bg-white/[0.05] hover:bg-white/[0.11]'
                     }`}
                   >
                     <button

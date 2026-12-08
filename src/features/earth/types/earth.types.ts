@@ -178,9 +178,33 @@ export interface EarthWebcamPoint {
   lat: number;
   lon: number;
   imageUrl: string;
+  thumbnailUrl?: string;
   videoUrl?: string;
   playerUrl?: string;
   source: string;
+  provider?: string;
+  youtubeVideoId?: string;
+  embedUrl?: string;
+  isLive?: boolean;
+}
+
+export interface EarthCountryTvHub {
+  id: string;
+  countryCode: string;
+  countryNameAr: string;
+  countryNameEn: string;
+  flag: string;
+  lat: number;
+  lon: number;
+  m3uUrl: string;
+  channelCountHint?: number;
+}
+
+export interface EarthUserLocation {
+  lat: number;
+  lon: number;
+  accuracy?: number;
+  updatedAt: number;
 }
 
 export interface EarthLiveNewsChannel {
@@ -247,6 +271,7 @@ export type EarthEntity =
   | { kind: 'launch'; data: EarthLaunchPoint }
   | { kind: 'webcam'; data: EarthWebcamPoint }
   | { kind: 'live_news'; data: EarthLiveNewsChannel }
+  | { kind: 'country_tv'; data: EarthCountryTvHub }
   | { kind: 'radio_live'; data: EarthRadioPin }
   | { kind: 'place'; data: EarthPlaceResult };
 
@@ -260,6 +285,7 @@ export interface EarthLayerDataBundle {
   launches: EarthLaunchPoint[];
   webcams: EarthWebcamPoint[];
   liveNews: EarthLiveNewsChannel[];
+  countryTvHubs: EarthCountryTvHub[];
   radioStations: EarthRadioPin[];
   weatherRadar: WeatherRadarInfo | null;
   spaceWeather: SpaceWeatherInfo | null;
