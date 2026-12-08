@@ -37,6 +37,15 @@ export interface EarthViewportTelemetry {
   lon: number;
   zoom: number;
   altitudeKm: number;
+  pitch?: number;
+  bearing?: number;
+}
+
+export type EarthCameraActionKind = 'zoomIn' | 'zoomOut' | 'resetNorth' | 'toggleTilt';
+
+export interface EarthCameraAction {
+  kind: EarthCameraActionKind;
+  seq: number;
 }
 
 export interface EarthConfig {
@@ -184,6 +193,7 @@ export interface EarthLiveNewsChannel {
   lon: number;
   streamUrl: string;
   fallbackUrl?: string;
+  watchUrl?: string;
 }
 
 export interface EarthRadioPin {

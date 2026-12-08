@@ -5,6 +5,8 @@
 
 import { create } from 'zustand';
 import type {
+  EarthCameraAction,
+  EarthCameraActionKind,
   EarthCameraLock,
   EarthCameraTarget,
   EarthConfig,
@@ -65,6 +67,7 @@ interface EarthStoreState {
   spaceWeather: SpaceWeatherInfo | null;
   weatherRadar: WeatherRadarInfo | null;
   cameraLock: EarthCameraLock | null;
+  cameraAction: EarthCameraAction | null;
   isHistoricalCompareOpen: boolean;
 
   setEngine: (engine: EarthEngine) => void;
@@ -73,6 +76,7 @@ interface EarthStoreState {
   setLayerActive: (layer: EarthLayerId, active: boolean) => void;
   setSelectedEntity: (entity: EarthEntity | null) => void;
   flyTo: (target: Omit<EarthCameraTarget, 'seq'>) => void;
+  dispatchCameraAction: (kind: EarthCameraActionKind) => void;
   setViewport: (viewport: EarthViewportTelemetry) => void;
   setLayerCount: (layer: EarthLayerId, count: number) => void;
   setLayerLoading: (layer: EarthLayerId, loading: boolean) => void;
@@ -108,6 +112,8 @@ export const useEarthStore = create<EarthStoreState>((set) => ({
     lon: -7.0926,
     zoom: 2.35,
     altitudeKm: 11200,
+    pitch: 20,
+    bearing: 0,
   },
   layerCounts: { ...INITIAL_LAYER_COUNTS },
   layerLoading: {},
@@ -118,6 +124,7 @@ export const useEarthStore = create<EarthStoreState>((set) => ({
   spaceWeather: null,
   weatherRadar: null,
   cameraLock: null,
+  cameraAction: null,
   isHistoricalCompareOpen: false,
 
   setEngine: (engine) => set({ engine }),
@@ -139,6 +146,14 @@ export const useEarthStore = create<EarthStoreState>((set) => ({
       cameraTarget: {
         ...target,
         seq: s.cameraTarget.seq + 1,
+      },
+    })),
+  dispatchCameraAction: (kind) =>
+    set((s) => ({
+      cameraLock: null,
+      cameraAction: {
+        kind,
+        seq: (s.cameraAction?.seq ?? 0) + 1,
       },
     })),
   setViewport: (viewport) => set({ viewport }),

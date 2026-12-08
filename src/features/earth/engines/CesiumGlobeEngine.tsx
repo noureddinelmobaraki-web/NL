@@ -516,6 +516,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   const sensorMode = useEarthStore((s) => s.sensorMode);
   const activeLayers = useEarthStore((s) => s.activeLayers);
   const cameraTarget = useEarthStore((s) => s.cameraTarget);
+  const cameraAction = useEarthStore((s) => s.cameraAction);
   const cameraLock = useEarthStore((s) => s.cameraLock);
   const config = useEarthStore((s) => s.config);
   const setViewport = useEarthStore((s) => s.setViewport);
@@ -524,6 +525,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   const setEngine = useEarthStore((s) => s.setEngine);
 
   const lastSeqRef = useRef<number>(cameraTarget.seq);
+  const lastActionSeqRef = useRef<number>(cameraAction?.seq ?? 0);
 
   // Lazy load CesiumJS from CDN and boot Viewer
   useEffect(() => {
@@ -632,6 +634,24 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           },
         });
 
+        // Google Earth mouse & touch navigation parity (left-drag pan/rotate, right/Ctrl-drag tilt, wheel/pinch zoom)
+        const ctrl = viewer.scene.screenSpaceCameraController;
+        ctrl.rotateEventTypes = [Cesium.CameraEventType.LEFT_DRAG];
+        ctrl.zoomEventTypes = [Cesium.CameraEventType.WHEEL, Cesium.CameraEventType.PINCH];
+        ctrl.tiltEventTypes = [
+          Cesium.CameraEventType.RIGHT_DRAG,
+          Cesium.CameraEventType.MIDDLE_DRAG,
+          Cesium.CameraEventType.PINCH,
+          {
+            eventType: Cesium.CameraEventType.LEFT_DRAG,
+            modifier: Cesium.KeyboardEventModifier.CTRL,
+          },
+          {
+            eventType: Cesium.CameraEventType.LEFT_DRAG,
+            modifier: Cesium.KeyboardEventModifier.SHIFT,
+          },
+        ];
+
         // Camera telemetry listener
         const onCameraChanged = () => {
           if (viewer.isDestroyed()) return;
@@ -640,11 +660,18 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           const lat = Cesium.Math.toDegrees(carto.latitude);
           const lon = Cesium.Math.toDegrees(carto.longitude);
           const altKm = Math.max(0.1, carto.height / 1000);
+          const headingDeg = Cesium.Math.toDegrees(viewer.camera.heading);
+          const pitchDeg = Math.max(
+            0,
+            Math.min(90, 90 + Cesium.Math.toDegrees(viewer.camera.pitch)),
+          );
           setViewport({
             lat: Number(lat.toFixed(4)),
             lon: Number(lon.toFixed(4)),
             zoom: Number(Math.max(1, Math.min(18, Math.log2(55000 / Math.max(0.5, altKm)))).toFixed(2)),
             altitudeKm: Math.round(altKm),
+            pitch: Number(pitchDeg.toFixed(1)),
+            bearing: Number(headingDeg.toFixed(1)),
           });
         };
         viewer.camera.changed.addEventListener(onCameraChanged);
@@ -682,6 +709,35 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
             }
           }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        clickHandler.setInputAction((movement: { position: unknown }) => {
+          if (viewer.isDestroyed()) return;
+          const carto = viewer.camera.positionCartographic;
+          if (!carto) return;
+          const pickedPos = viewer.camera.pickEllipsoid(
+            movement.position,
+            viewer.scene.globe.ellipsoid,
+          );
+          if (pickedPos) {
+            const targetCarto = Cesium.Cartographic.fromCartesian(pickedPos);
+            const nextHeight = Math.max(450, carto.height / Math.pow(2, 1.5));
+            viewer.camera.flyTo({
+              destination: Cesium.Cartesian3.fromRadians(
+                targetCarto.longitude,
+                targetCarto.latitude,
+                nextHeight,
+              ),
+              orientation: {
+                heading: viewer.camera.heading,
+                pitch: viewer.camera.pitch,
+                roll: 0,
+              },
+              duration: 0.55,
+            });
+          } else {
+            viewer.camera.zoomIn(carto.height * 0.55);
+          }
+          viewer.scene.requestRender();
+        }, Cesium.ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
         const releaseOnDrag = () => {
           if (useEarthStore.getState().cameraLock) {
             clearCameraLock();
@@ -765,7 +821,69 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     });
   }, [cameraTarget, viewerReady]);
 
-  // Smooth Cockpit View & Satellite Orbit Lock in CesiumJS 3D
+  // Google Earth bottom-right control actions (Zoom +, Zoom -, Compass Reset, 2D/3D Toggle)
+  useEffect(() => {
+    const v = viewerRef.current;
+    const Cesium = window.Cesium;
+    if (
+      !v ||
+      v.isDestroyed() ||
+      !Cesium ||
+      !viewerReady ||
+      !cameraAction ||
+      cameraAction.seq === lastActionSeqRef.current
+    ) {
+      return;
+    }
+    lastActionSeqRef.current = cameraAction.seq;
+
+    const getCenterGround = () => {
+      const canvas = v.scene.canvas;
+      const centerPx = new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);
+      const picked = v.camera.pickEllipsoid(centerPx, v.scene.globe.ellipsoid);
+      if (picked) return picked;
+      const carto = v.camera.positionCartographic;
+      return carto ? Cesium.Cartesian3.fromRadians(carto.longitude, carto.latitude, 0) : null;
+    };
+
+    if (cameraAction.kind === 'zoomIn') {
+      const h = v.camera.positionCartographic?.height || 100_000;
+      v.camera.zoomIn(h * 0.55);
+      v.scene.requestRender();
+    } else if (cameraAction.kind === 'zoomOut') {
+      const h = v.camera.positionCartographic?.height || 100_000;
+      v.camera.zoomOut(h * 0.9);
+      v.scene.requestRender();
+    } else if (cameraAction.kind === 'resetNorth') {
+      const ground = getCenterGround();
+      if (ground) {
+        const range = Cesium.Cartesian3.distance(v.camera.positionWC, ground);
+        v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(ground, 0), {
+          offset: new Cesium.HeadingPitchRange(0, v.camera.pitch, Math.max(450, range)),
+          duration: 0.5,
+        });
+      }
+      v.scene.requestRender();
+    } else if (cameraAction.kind === 'toggleTilt') {
+      const ground = getCenterGround();
+      if (ground) {
+        const range = Cesium.Cartesian3.distance(v.camera.positionWC, ground);
+        const curMapPitch = 90 + Cesium.Math.toDegrees(v.camera.pitch);
+        const nextCesiumPitch = Cesium.Math.toRadians(curMapPitch > 15 ? -90 : -32);
+        v.camera.flyToBoundingSphere(new Cesium.BoundingSphere(ground, 0), {
+          offset: new Cesium.HeadingPitchRange(
+            v.camera.heading,
+            nextCesiumPitch,
+            Math.max(450, range),
+          ),
+          duration: 0.55,
+        });
+      }
+      v.scene.requestRender();
+    }
+  }, [cameraAction, viewerReady]);
+
+  // Smooth Cockpit View (-8° forward pitch) & Satellite Orbit Lock in CesiumJS 3D
   useEffect(() => {
     const v = viewerRef.current;
     const Cesium = window.Cesium;
@@ -774,12 +892,12 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     if (cameraLock.mode === 'cockpit') {
       const flight = data.flights.find((f) => f.hex === cameraLock.hex);
       if (!flight) return;
-      const altMeters = Math.max(900, Math.round(flight.altBaro * 0.3048) + 280);
+      const altMeters = Math.max(600, Math.round(flight.altBaro * 0.3048) + 80);
       v.camera.flyTo({
         destination: Cesium.Cartesian3.fromDegrees(flight.lon, flight.lat, altMeters),
         orientation: {
           heading: Cesium.Math.toRadians(Number.isFinite(flight.track) ? flight.track : 0),
-          pitch: Cesium.Math.toRadians(-18),
+          pitch: Cesium.Math.toRadians(-8),
           roll: 0,
         },
         duration: 0.9,

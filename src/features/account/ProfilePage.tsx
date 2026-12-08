@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -152,6 +152,8 @@ export default function ProfilePage() {
   const [publicViewOpen, setPublicViewOpen] = useState(false);
   const [coverPlaylistOpen, setCoverPlaylistOpen] = useState(false);
   const [welcomeDismissedInSession, setWelcomeDismissedInSession] = useState(false);
+  const [showDisplayNameHint, setShowDisplayNameHint] = useState(false);
+  const displayNameInputRef = useRef<HTMLInputElement | null>(null);
   const coverRotator = useCoverPlaylistRotator(coverUrl, coverPlaylist);
 
   useEffect(() => {
@@ -163,6 +165,32 @@ export default function ProfilePage() {
       releaseLock();
     };
   }, [user]);
+
+  useEffect(() => {
+    if (loading || !user) return undefined;
+    let shouldFocus = false;
+    try {
+      shouldFocus = window.sessionStorage.getItem('nl_focus_display_name') === '1';
+      if (shouldFocus) {
+        window.sessionStorage.removeItem('nl_focus_display_name');
+      }
+    } catch {
+      shouldFocus = false;
+    }
+    if (!shouldFocus) return undefined;
+
+    setShowDisplayNameHint(true);
+    setWelcomeDismissedInSession(true);
+
+    const frameId = window.requestAnimationFrame(() => {
+      const el = displayNameInputRef.current;
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.focus();
+      el.select();
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [loading, user]);
 
   if (!user) return null;
 
@@ -429,9 +457,28 @@ export default function ProfilePage() {
 
                 {/* Edit Profile Form */}
                 <form className="nl-glass-pane p-4 flex flex-col gap-3" onSubmit={handleSave}>
+                  {showDisplayNameHint && !displayNameChangedAt && (
+                    <div
+                      dir="rtl"
+                      className="flex items-start justify-between gap-2 rounded-xl border border-[#85ced1]/45 bg-[#85ced1]/12 px-3 py-2 text-xs text-[#d6f5f6]"
+                    >
+                      <span className="leading-relaxed">
+                        مرحباً بك! اختر اسمك الظاهر على المنصة ثم اضغط حفظ.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowDisplayNameHint(false)}
+                        aria-label="إخفاء التنبيه"
+                        className="shrink-0 rounded-md p-0.5 text-[#85ced1]/80 hover:bg-white/10 hover:text-white"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  )}
                   <label className="profile-field !w-full" htmlFor="nl-profile-display-name">
                     Display Name
                     <input
+                      ref={displayNameInputRef}
                       id="nl-profile-display-name"
                       aria-label="Display Name"
                       value={displayName}

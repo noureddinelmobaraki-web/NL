@@ -12,10 +12,18 @@ import type { EarthLiveNewsChannel, EarthRadioPin } from '../types/earth.types';
 import { isSafeHttpUrl } from '../services/earthApiService';
 
 /**
- * Wraps an HLS (.m3u8) or HTTP audio stream through the Cloudflare Worker `/proxy`
- * endpoint so browser CORS blocks and HTTPS Mixed-Content errors are eliminated.
+ * Wraps an HLS (.m3u8) or HTTP audio stream through the Cloudflare Worker `/proxy?url=...`
+ * manifest-rewriting endpoint so browser CORS blocks and Mixed-Content errors are eliminated.
  */
 export function buildWorkerStreamProxyUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || !isSafeHttpUrl(trimmed)) return trimmed;
+  if (trimmed.startsWith(`${WORKER_STUDIO_BASE}/proxy?`)) return trimmed;
+  return `${WORKER_STUDIO_BASE}/proxy?url=${encodeURIComponent(trimmed)}`;
+}
+
+/** Legacy Worker `/proxy?videoUrl=...` compatibility fallback for older deployed workers. */
+export function buildLegacyWorkerStreamProxyUrl(rawUrl: string): string {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed || !isSafeHttpUrl(trimmed)) return trimmed;
   if (trimmed.startsWith(`${WORKER_STUDIO_BASE}/proxy?`)) return trimmed;
@@ -50,6 +58,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 25.2854,
     lon: 51.531,
     streamUrl: 'https://live-hls-web-aja.getaj.net/AJA/index.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCfiwzLy-8yKzIbsmZTzxDgw&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@aljazeera/live',
   },
   {
     id: 'news-aljazeera-en',
@@ -60,6 +71,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 25.32,
     lon: 51.49,
     streamUrl: 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCNye-wNBqNL5ZzHSJj3l8Bg&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@AlJazeeraEnglish/live',
   },
   {
     id: 'news-alarabiya',
@@ -70,6 +84,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 24.7136,
     lon: 46.6753,
     streamUrl: 'https://live.alarabiya.net/alarabiapublish/alarabiya.smil/playlist.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCahpxixMCwoPOceWs6ULE6w&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@AlArabiya/live',
   },
   {
     id: 'news-alhadath',
@@ -80,6 +97,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 24.64,
     lon: 46.77,
     streamUrl: 'https://av.alarabiya.net/alarabiapublish/alhadath.smil/playlist.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCrj5BGAhtWxDfqbza9T9hqA&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@AlHadath/live',
   },
   {
     id: 'news-skynews-ar',
@@ -90,6 +110,8 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 24.4539,
     lon: 54.3773,
     streamUrl: 'https://stream.skynewsarabia.com/hls/sna.m3u8',
+    fallbackUrl: 'https://www.youtube-nocookie.com/embed/U--OjmpjF5o?autoplay=1&controls=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@SkyNewsArabia/live',
   },
   {
     id: 'news-medi1',
@@ -100,6 +122,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 35.7595,
     lon: -5.834,
     streamUrl: 'https://streaming1.medi1tv.com/live/smil:medi1ar.smil/playlist.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCfXlL8avQjg74WbRyksr9bQ&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@medi1tv/live',
   },
   {
     id: 'news-2m-rabat',
@@ -110,6 +135,7 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 34.0209,
     lon: -6.8416,
     streamUrl: 'https://cdnamd-hls-globecast.akamaized.net/live/ramdisk/al_aoula_inter/hls_snrt/index.m3u8',
+    watchUrl: 'https://www.alaoula.ma/live/',
   },
   {
     id: 'news-alghad-cairo',
@@ -120,6 +146,7 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 30.0444,
     lon: 31.2357,
     streamUrl: 'https://e1.cdn.alghad.tv/live/alghad.m3u8',
+    watchUrl: 'https://www.alghad.tv/live/',
   },
   {
     id: 'news-france24-ar',
@@ -129,7 +156,10 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     language: 'AR',
     lat: 48.8566,
     lon: 2.3522,
-    streamUrl: 'https://static.france24.com/live/F24_AR_HI_HLS/live_web.m3u8',
+    streamUrl: 'https://live.france24.com/hls/live/2037222-b/F24_AR_HI_HLS/master.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCdTyuXgmJkG_O8_75eqej-w&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@FRANCE24Arabic/live',
   },
   {
     id: 'news-france24-en',
@@ -139,7 +169,10 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     language: 'EN',
     lat: 48.82,
     lon: 2.27,
-    streamUrl: 'https://static.france24.com/live/F24_EN_HI_HLS/live_web.m3u8',
+    streamUrl: 'https://live.france24.com/hls/live/2037222-b/F24_EN_HI_HLS/master.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCQfwfSi5PsQ8ykw-KVMYFgQ&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@FRANCE24English/live',
   },
   {
     id: 'news-dw-en',
@@ -150,6 +183,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 52.52,
     lon: 13.405,
     streamUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UCknLrEdhRCp1aegoMqRaCZg&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@DWNews/live',
   },
   {
     id: 'news-dw-ar',
@@ -160,6 +196,9 @@ export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
     lat: 50.7374,
     lon: 7.0982,
     streamUrl: 'https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/index.m3u8',
+    fallbackUrl:
+      'https://www.youtube-nocookie.com/embed/live_stream?channel=UC30ditU55HAoQsOHHS_SI_Q&autoplay=1&rel=0',
+    watchUrl: 'https://www.youtube.com/@DWArabic/live',
   },
   {
     id: 'news-euronews-en',

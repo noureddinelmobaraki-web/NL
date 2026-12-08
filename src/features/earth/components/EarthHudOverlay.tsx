@@ -14,9 +14,12 @@ import {
   Box,
   Columns2,
   Compass,
+  Crosshair,
   Layers,
   Loader2,
   MapPin,
+  Minus,
+  Plus,
   Search,
   X,
 } from 'lucide-react';
@@ -82,10 +85,12 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
   const isHistoricalCompareOpen = useEarthStore((s) => s.isHistoricalCompareOpen);
   const activeLayers = useEarthStore((s) => s.activeLayers);
   const config = useEarthStore((s) => s.config);
+  const viewport = useEarthStore((s) => s.viewport);
   const setEngine = useEarthStore((s) => s.setEngine);
   const toggleDrawer = useEarthStore((s) => s.toggleDrawer);
   const setHistoricalCompareOpen = useEarthStore((s) => s.setHistoricalCompareOpen);
   const flyTo = useEarthStore((s) => s.flyTo);
+  const dispatchCameraAction = useEarthStore((s) => s.dispatchCameraAction);
   const setLayerActive = useEarthStore((s) => s.setLayerActive);
   const setSelectedEntity = useEarthStore((s) => s.setSelectedEntity);
 
@@ -93,6 +98,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
   const [results, setResults] = useState<EarthPlaceResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
@@ -197,13 +203,46 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
     flyTo({ lat: bm.lat, lon: bm.lon, zoom: bm.zoom, pitch: bm.pitch, bearing: 0 });
   };
 
+  const handleMyLocation = () => {
+    const flyToCasablancaFallback = () => {
+      setLocating(false);
+      flyTo({ lat: 33.5731, lon: -7.5898, zoom: 11.4, pitch: 48, bearing: 0 });
+    };
+
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      flyToCasablancaFallback();
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        flyTo({
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lon: Number(pos.coords.longitude.toFixed(5)),
+          zoom: 12.2,
+          pitch: 48,
+          bearing: 0,
+        });
+      },
+      () => {
+        flyToCasablancaFallback();
+      },
+      { enableHighAccuracy: false, timeout: 5000, maximumAge: 60_000 },
+    );
+  };
+
   const activeLayerCount = Object.values(activeLayers).filter(Boolean).length;
+  const currentBearing = viewport.bearing ?? 0;
+  const isTilted3D = (viewport.pitch ?? 0) > 15;
 
   return (
-    <header
-      dir="rtl"
-      className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-3 sm:px-4"
-    >
+    <>
+      <header
+        dir="rtl"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-3 sm:px-4"
+      >
       {/* Primary Tactical Bar */}
       <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/75 px-3 py-2 text-slate-100 shadow-2xl shadow-black/50 backdrop-blur-md">
         {/* Brand + Search */}
@@ -386,6 +425,90 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
           </button>
         ))}
       </div>
-    </header>
+      </header>
+
+      {/* Bottom-Right Google Earth / Google Maps Navigation Control Stack */}
+      <nav
+        dir="rtl"
+        aria-label="أدوات التحكم في الكرة الأرضية"
+        className={`pointer-events-auto fixed bottom-20 z-20 flex flex-col items-center gap-2 transition-[right] duration-200 ${
+          isDrawerOpen ? 'right-3 max-sm:hidden sm:right-[20.75rem]' : 'right-3'
+        }`}
+      >
+        {/* Zoom In / Zoom Out Glass Stack */}
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/80 text-slate-100 shadow-xl shadow-black/60 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => dispatchCameraAction('zoomIn')}
+            aria-label="تكبير الخريطة"
+            title="تكبير (+)"
+            className="flex h-10 w-10 items-center justify-center border-b border-white/10 transition-colors hover:bg-white/10 hover:text-cyan-300"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatchCameraAction('zoomOut')}
+            aria-label="تصغير الخريطة"
+            title="تصغير (−)"
+            className="flex h-10 w-10 items-center justify-center transition-colors hover:bg-white/10 hover:text-cyan-300"
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Live Rotating Compass + 2D/3D Tilt Toggle */}
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/80 text-slate-100 shadow-xl shadow-black/60 backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => dispatchCameraAction('resetNorth')}
+            aria-label="إعادة توجيه البوصلة نحو الشمال"
+            title={`الشمال الحقيقي (${Math.round(currentBearing)}°)`}
+            className="flex h-10 w-10 items-center justify-center border-b border-white/10 transition-colors hover:bg-white/10"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5 transition-transform duration-150"
+              style={{ transform: `rotate(${-currentBearing}deg)` }}
+              aria-hidden="true"
+            >
+              <polygon points="12,3 15.5,12 12,10.5 8.5,12" fill="#ef4444" />
+              <polygon points="12,21 15.5,12 12,13.5 8.5,12" fill="#cbd5e1" />
+              <circle cx="12" cy="12" r="1.4" fill="#0f172a" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => dispatchCameraAction('toggleTilt')}
+            aria-label={isTilted3D ? 'التبديل إلى عرض مسطح 2D' : 'التبديل إلى منظور مائل 3D'}
+            title={isTilted3D ? 'عرض مسطح 2D (0°)' : 'منظور مائل 3D (58°)'}
+            className={`flex h-10 w-10 items-center justify-center font-mono text-[11px] font-bold transition-colors ${
+              isTilted3D
+                ? 'bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            {isTilted3D ? '3D' : '2D'}
+          </button>
+        </div>
+
+        {/* My Location (GPS / Geolocation with Casablanca fallback) */}
+        <button
+          type="button"
+          onClick={handleMyLocation}
+          aria-label="موقعي الحالي"
+          title="موقعي"
+          className="flex h-10 items-center justify-center gap-1 rounded-2xl border border-white/15 bg-slate-950/80 px-2.5 text-[11px] font-medium text-slate-100 shadow-xl shadow-black/60 backdrop-blur-md transition-colors hover:border-cyan-400/45 hover:bg-cyan-500/15 hover:text-cyan-200"
+        >
+          {locating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+          ) : (
+            <Crosshair className="h-3.5 w-3.5 text-cyan-300" />
+          )}
+          <span className="whitespace-nowrap">موقعي</span>
+        </button>
+      </nav>
+    </>
   );
 };

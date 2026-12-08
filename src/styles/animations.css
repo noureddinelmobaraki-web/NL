@@ -191,3 +191,32 @@
   from { transform: scale(0.8); opacity: 0.3; }
   to   { transform: scale(1.4); opacity: 0.9; }
 }
+
+/* «عين الإله» Chroma-Shifting Eye of Horus Animation:
+ * Gold (#f5b942) -> Royal Purple (#a855f7) -> Obsidian Black (#09090f w/ golden glow) -> Pure White (#ffffff) -> Gold
+ * Identical filter function chains across all stops guarantee smooth 60 FPS GPU interpolation while preserving SMIL blink.
+ */
+@keyframes nl-gods-eye-chroma {
+  0%, 100% {
+    filter: brightness(0) invert(0.82) sepia(1) saturate(4.2) hue-rotate(4deg) brightness(1.02)
+      drop-shadow(0 0 8px rgba(245, 185, 66, 0.72));
+  }
+  25% {
+    filter: brightness(0) invert(0.68) sepia(1) saturate(5.2) hue-rotate(234deg) brightness(1.04)
+      drop-shadow(0 0 9px rgba(168, 85, 247, 0.78));
+  }
+  50% {
+    filter: brightness(0) invert(0.06) sepia(0.45) saturate(1.4) hue-rotate(14deg) brightness(0.42)
+      drop-shadow(0 0 7px rgba(245, 185, 66, 0.95));
+  }
+  75% {
+    filter: brightness(0) invert(1) sepia(0) saturate(1) hue-rotate(0deg) brightness(1.08)
+      drop-shadow(0 0 8px rgba(255, 255, 255, 0.8));
+  }
+}
+
+.nl-gods-eye-chroma {
+  animation: nl-gods-eye-chroma 8s ease-in-out infinite;
+  will-change: filter;
+}
+

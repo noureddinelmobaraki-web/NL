@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { AlertTriangle, Navigation, Orbit, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, Orbit, RotateCcw, X } from 'lucide-react';
 import { MapLibreGlobeEngine } from './engines/MapLibreGlobeEngine';
 import { CesiumGlobeEngine } from './engines/CesiumGlobeEngine';
 import { useEarthDataLayers } from './hooks/useEarthDataLayers';
@@ -18,6 +18,7 @@ import { LayerControlDrawer } from './components/LayerControlDrawer';
 import { SensorModeBar } from './components/SensorModeBar';
 import { EntityTelemetryCard } from './components/EntityTelemetryCard';
 import { EarthHistoricalCompareModal } from './components/EarthHistoricalCompareModal';
+import { EarthCockpitHud } from './components/EarthCockpitHud';
 import { useEarthStore } from './store/useEarthStore';
 import type { EarthEngine, EarthSensorMode } from './types/earth.types';
 
@@ -188,20 +189,18 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
       <EntityTelemetryCard data={data} />
       <SensorModeBar />
 
-      {/* Active Cockpit View / Orbit Lock Floating Control Banner */}
-      {cameraLock && (
+      {/* Inside-Cockpit Avionics & Canopy HUD */}
+      {cameraLock?.mode === 'cockpit' && <EarthCockpitHud data={data} />}
+
+      {/* Active Satellite Orbit Lock Floating Control Banner */}
+      {cameraLock?.mode === 'orbit' && (
         <div
           dir="rtl"
-          className="pointer-events-auto fixed top-[6.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-cyan-400/35 bg-slate-950/88 px-3.5 py-2 text-xs text-slate-100 shadow-2xl shadow-black/70 backdrop-blur-xl"
+          className="pointer-events-auto fixed top-[6.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-950/88 px-3.5 py-2 text-xs text-slate-100 shadow-2xl shadow-black/70 backdrop-blur-xl"
         >
-          {cameraLock.mode === 'cockpit' ? (
-            <Navigation className="h-4 w-4 text-cyan-300" />
-          ) : (
-            <Orbit className="h-4 w-4 text-emerald-300" />
-          )}
+          <Orbit className="h-4 w-4 text-emerald-300" />
           <span className="font-medium">
-            {cameraLock.mode === 'cockpit' ? 'وضع قمرة القيادة' : 'تتبع المدار'} ·{' '}
-            <strong className="font-mono text-cyan-200">{cameraLock.label}</strong>
+            تتبع المدار · <strong className="font-mono text-emerald-200">{cameraLock.label}</strong>
           </span>
           <button
             type="button"

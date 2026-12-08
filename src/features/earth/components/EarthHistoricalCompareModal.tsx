@@ -3,15 +3,15 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Historical Satellite A/B Comparison Overlay (100% Free, Zero API Key via NASA GIBS WMTS).
- * - Uses MODIS_Terra_CorrectedReflectance_TrueColor GoogleMapsCompatible_Level9 tiles
+ * - Strictly renders NASA GIBS VIIRS SNPP True Color Level 9 tiles (automatic MODIS Terra fallback pre-2015-11-24)
+ * - No static Esri fallback masking historical tiles
  * - Smooth synchronized pan/zoom between Date A (Before) and Date B (After)
- * - Draggable vertical wipe slider (mouse, touch & keyboard)
- * - Cleanly destroys both lightweight MapLibre instances on close
+ * - Draggable vertical wipe slider (mouse, touch & keyboard) with forced dir="ltr" clipping
  */
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
-import { Calendar, Columns2, MoveHorizontal, X } from 'lucide-react';
+import { Calendar, Columns2, Loader2, MoveHorizontal, X } from 'lucide-react';
 import { useEarthStore } from '../store/useEarthStore';
 
 function formatIsoDate(date: Date): string {
@@ -27,23 +27,22 @@ function getOffsetDateString(daysOffset: number): string {
   return formatIsoDate(dt);
 }
 
+function getGibsLayerId(isoDate: string): string {
+  return isoDate < '2015-11-24'
+    ? 'MODIS_Terra_CorrectedReflectance_TrueColor'
+    : 'VIIRS_SNPP_CorrectedReflectance_TrueColor';
+}
+
 function buildNasaGibsTileUrl(isoDate: string): string {
-  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : getOffsetDateString(-2);
-  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${safeDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(isoDate) ? isoDate : getOffsetDateString(-3);
+  const layer = getGibsLayerId(safeDate);
+  return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${safeDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
 }
 
 function buildCompareStyle(isoDate: string): maplibregl.StyleSpecification {
   return {
     version: 8,
     sources: {
-      'esri-base': {
-        type: 'raster',
-        tiles: [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        ],
-        tileSize: 256,
-        maxzoom: 12,
-      },
       'nasa-gibs': {
         type: 'raster',
         tiles: [buildNasaGibsTileUrl(isoDate)],
@@ -53,14 +52,13 @@ function buildCompareStyle(isoDate: string): maplibregl.StyleSpecification {
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': '#030712' } },
-      { id: 'esri-fallback', type: 'raster', source: 'esri-base', paint: { 'raster-opacity': 0.35 } },
       { id: 'gibs-layer', type: 'raster', source: 'nasa-gibs', paint: { 'raster-opacity': 1 } },
     ],
   };
 }
 
 const COMPARE_LOCATIONS = [
-  { id: 'current', label: 'الموقع الحالي', lat: null as number | null, lon: null as number | null, zoom: 6.5 },
+  { id: 'current', label: 'الموقع الحالي', lat: null as number | null, lon: null as number | null, zoom: 6.2 },
   { id: 'morocco', label: 'المغرب وجبل طارق', lat: 33.4, lon: -6.5, zoom: 6.2 },
   { id: 'nile', label: 'دلتا النيل', lat: 30.8, lon: 31.1, zoom: 7.2 },
   { id: 'amazon', label: 'غابات الأمازون', lat: -8.5, lon: -62.5, zoom: 6.4 },
@@ -71,11 +69,13 @@ export const EarthHistoricalCompareModal: React.FC = () => {
   const viewport = useEarthStore((s) => s.viewport);
   const setHistoricalCompareOpen = useEarthStore((s) => s.setHistoricalCompareOpen);
 
-  // Use 2 days ago for Date B so NASA GIBS global MODIS Terra mosaic is always 100% complete
-  const maxDate = getOffsetDateString(-1);
-  const [dateA, setDateA] = useState(() => getOffsetDateString(-367));
-  const [dateB, setDateB] = useState(() => getOffsetDateString(-2));
+  // Use 3 days ago for Date B so NASA GIBS global mosaic is 100% complete across all longitudes
+  const maxDate = getOffsetDateString(-2);
+  const [dateA, setDateA] = useState('2019-07-15');
+  const [dateB, setDateB] = useState(() => getOffsetDateString(-3));
   const [splitPct, setSplitPct] = useState(50);
+  const [loadingA, setLoadingA] = useState(true);
+  const [loadingB, setLoadingB] = useState(true);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const mapAContainerRef = useRef<HTMLDivElement | null>(null);
@@ -85,7 +85,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
   const syncingRef = useRef(false);
   const draggingRef = useRef(false);
 
-  // Boot two lightweight synchronized 2D MapLibre instances (zero vector overhead)
+  // Boot two lightweight synchronized 2D MapLibre instances (pure NASA GIBS WMTS)
   useEffect(() => {
     const elA = mapAContainerRef.current;
     const elB = mapBContainerRef.current;
@@ -98,7 +98,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       container: elA,
       center: initialCenter,
       zoom: initialZoom,
-      maxZoom: 9.5,
+      minZoom: 1.5,
+      maxZoom: 8.5,
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
@@ -109,7 +110,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       container: elB,
       center: initialCenter,
       zoom: initialZoom,
-      maxZoom: 9.5,
+      minZoom: 1.5,
+      maxZoom: 8.5,
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
@@ -133,8 +135,19 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     const onMoveA = () => syncFromTo(mapA, mapB);
     const onMoveB = () => syncFromTo(mapB, mapA);
 
+    const onDataLoadingA = () => setLoadingA(true);
+    const onIdleA = () => setLoadingA(false);
+    const onDataLoadingB = () => setLoadingB(true);
+    const onIdleB = () => setLoadingB(false);
+
     mapA.on('move', onMoveA);
     mapB.on('move', onMoveB);
+    mapA.on('dataloading', onDataLoadingA);
+    mapA.on('idle', onIdleA);
+    mapA.on('error', onIdleA);
+    mapB.on('dataloading', onDataLoadingB);
+    mapB.on('idle', onIdleB);
+    mapB.on('error', onIdleB);
 
     mapARef.current = mapA;
     mapBRef.current = mapB;
@@ -142,6 +155,12 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     return () => {
       mapA.off('move', onMoveA);
       mapB.off('move', onMoveB);
+      mapA.off('dataloading', onDataLoadingA);
+      mapA.off('idle', onIdleA);
+      mapA.off('error', onIdleA);
+      mapB.off('dataloading', onDataLoadingB);
+      mapB.off('idle', onIdleB);
+      mapB.off('error', onIdleB);
       mapA.remove();
       mapB.remove();
       mapARef.current = null;
@@ -155,6 +174,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
   useEffect(() => {
     const mapA = mapARef.current;
     if (!mapA) return;
+    setLoadingA(true);
     mapA.setStyle(buildCompareStyle(dateA));
   }, [dateA]);
 
@@ -162,6 +182,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
   useEffect(() => {
     const mapB = mapBRef.current;
     if (!mapB) return;
+    setLoadingB(true);
     mapB.setStyle(buildCompareStyle(dateB));
   }, [dateB]);
 
@@ -176,7 +197,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     const targetLon = lon ?? viewport.lon;
     const targetLat = lat ?? viewport.lat;
     const targetZoom = Math.min(8.5, zoom);
-    mapARef.current?.flyTo({ center: [targetLon, targetLat], zoom: targetZoom, duration: 900 });
+    mapBRef.current?.flyTo({ center: [targetLon, targetLat], zoom: targetZoom, duration: 900 });
   };
 
   return (
@@ -198,7 +219,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
               مقارنة الأقمار التاريخية A / B
             </h2>
             <p className="font-mono text-[10px] text-slate-400">
-              NASA GIBS · MODIS Terra True Color (Level 9 · Free WMTS)
+              NASA GIBS · VIIRS SNPP &amp; MODIS Terra True Color (Level 9 · Free WMTS)
             </p>
           </div>
         </div>
@@ -236,8 +257,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setDateA(getOffsetDateString(-367));
-                setDateB(getOffsetDateString(-2));
+                setDateA(getOffsetDateString(-368));
+                setDateB(getOffsetDateString(-3));
               }}
               className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
@@ -247,7 +268,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
               type="button"
               onClick={() => {
                 setDateA(getOffsetDateString(-365 * 3));
-                setDateB(getOffsetDateString(-2));
+                setDateB(getOffsetDateString(-3));
               }}
               className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
@@ -257,7 +278,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
               type="button"
               onClick={() => {
                 setDateA(getOffsetDateString(-365 * 5));
-                setDateB(getOffsetDateString(-2));
+                setDateB(getOffsetDateString(-3));
               }}
               className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
@@ -266,8 +287,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setDateA('2025-01-15');
-                setDateB('2025-07-15');
+                setDateA('2024-01-15');
+                setDateB('2024-07-15');
               }}
               className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white"
             >
@@ -300,11 +321,11 @@ export const EarthHistoricalCompareModal: React.FC = () => {
           </button>
         ))}
         <span className="mr-auto hidden font-mono text-[10px] text-slate-400 md:inline">
-          اسحب المقبض الأوسط للمقارنة أو حرّك الخريطة للتكبير
+          اسحب المقبض الأوسط للمقارنة أو حرّك الخريطة للتكبير (حتى Zoom 8.5)
         </span>
       </div>
 
-      {/* Synchronized Split-Screen Map Stage */}
+      {/* Synchronized Split-Screen Map Stage (strict dir="ltr" so clipPath inset matches pointer geometry) */}
       <div
         ref={stageRef}
         dir="ltr"
@@ -321,22 +342,34 @@ export const EarthHistoricalCompareModal: React.FC = () => {
           draggingRef.current = false;
         }}
       >
-        {/* Base Layer: Date A (Left / Before) */}
-        <div ref={mapAContainerRef} className="absolute inset-0 h-full w-full" />
-
-        {/* Clipped Overlay Layer: Date B (Right / After) */}
+        {/* Underneath Full-Width Layer: Date B (Right / After) */}
         <div
           ref={mapBContainerRef}
-          className="absolute inset-0 h-full w-full"
-          style={{ clipPath: `inset(0 0 0 ${splitPct}%)` }}
+          className="pointer-events-auto absolute inset-0 z-10 h-full w-full"
         />
 
-        {/* Corner Date Labels */}
-        <div className="pointer-events-none absolute top-3 left-3 z-10 rounded-xl border border-amber-400/35 bg-slate-950/80 px-3 py-1 font-mono text-xs text-amber-200 shadow-lg backdrop-blur-md">
-          BEFORE · {dateA}
+        {/* Top Clipped Layer: Date A (Left / Before) */}
+        <div
+          ref={mapAContainerRef}
+          className="pointer-events-auto absolute inset-0 z-20 h-full w-full"
+          style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+        />
+
+        {/* Independent Corner Date Badges + Per-Side Tile Loading Indicators */}
+        <div
+          dir="rtl"
+          className="pointer-events-none absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-amber-400/35 bg-slate-950/85 px-3 py-1 font-mono text-xs text-amber-200 shadow-lg backdrop-blur-md tabular-nums"
+        >
+          <span>قبل A: {dateA}</span>
+          {loadingA && <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" />}
         </div>
-        <div className="pointer-events-none absolute top-3 right-3 z-10 rounded-xl border border-cyan-400/35 bg-slate-950/80 px-3 py-1 font-mono text-xs text-cyan-200 shadow-lg backdrop-blur-md">
-          AFTER · {dateB}
+
+        <div
+          dir="rtl"
+          className="pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-2 rounded-xl border border-cyan-400/35 bg-slate-950/85 px-3 py-1 font-mono text-xs text-cyan-200 shadow-lg backdrop-blur-md tabular-nums"
+        >
+          <span>بعد B: {dateB}</span>
+          {loadingB && <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />}
         </div>
 
         {/* Vertical Draggable Wipe Divider */}
@@ -357,7 +390,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             if (e.key === 'ArrowRight') setSplitPct((p) => Math.min(96, p + 3));
           }}
           style={{ left: `${splitPct}%` }}
-          className="absolute inset-y-0 z-20 flex w-8 -translate-x-1/2 cursor-ew-resize items-center justify-center touch-none focus:outline-none"
+          className="absolute inset-y-0 z-30 flex w-8 -translate-x-1/2 cursor-ew-resize items-center justify-center touch-none focus:outline-none"
         >
           <div className="h-full w-0.5 bg-white/85 shadow-[0_0_16px_rgba(34,211,238,0.85)]" />
           <div className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-cyan-300/60 bg-slate-950/90 text-cyan-200 shadow-xl shadow-black/70 backdrop-blur-md">

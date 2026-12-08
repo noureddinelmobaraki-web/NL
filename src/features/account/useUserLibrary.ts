@@ -135,6 +135,8 @@ function syncCategoryToHfArchive(category: string, items: UserLibraryItem[]): vo
           'Content-Type': 'application/json',
           Accept: 'application/json',
           Authorization: `Bearer ${accessToken}`,
+          'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
+          'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
         },
         body: JSON.stringify({ category, items }),
       });

@@ -26,7 +26,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, *",
+    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
@@ -30958,7 +30958,7 @@ function buildAvatarAuthedCors(request, env) {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers":
-      "Content-Type, Accept, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token",
+      "Content-Type, Accept, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key",
     "Vary": "Origin",
   };
 }
@@ -37542,7 +37542,8 @@ function buildProfileLibraryCors(request, env, isMutation = false) {
     return {
       "Access-Control-Allow-Origin": allowOrigin,
       "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Accept, Authorization, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key",
       "Vary": "Origin",
     };
   }
@@ -37618,6 +37619,10 @@ async function verifySupabaseJwtHs256(token, secret) {
   }
 }
 
+const STRICT_SUPABASE_HOST_URL_RE = /^https:\/\/[a-z0-9-]{8,40}\.supabase\.co$/i;
+const STRICT_SUPABASE_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function verifySupabaseUserFromRequest(request, env) {
   const authHeader = String(request.headers.get("Authorization") || "").trim();
   const match = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(authHeader);
@@ -37626,9 +37631,31 @@ async function verifySupabaseUserFromRequest(request, env) {
   }
   const token = match[1];
 
-  const supabaseUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
-  const supabaseAnonKey = String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || "").trim();
+  const envUrl = String(env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const envAnonKey = String(env.SUPABASE_ANON_KEY || env.VITE_SUPABASE_ANON_KEY || "").trim();
   const jwtSecret = String(env.SUPABASE_JWT_SECRET || "").trim();
+
+  let supabaseUrl = "";
+  let supabaseAnonKey = "";
+  let usingHeaderConfig = false;
+
+  if (envUrl && envAnonKey) {
+    supabaseUrl = envUrl;
+    supabaseAnonKey = envAnonKey;
+  } else {
+    const hdrUrl = String(request.headers.get("X-NL-Supabase-Url") || "").trim().replace(/\/+$/, "");
+    const hdrAnonKey = String(request.headers.get("X-NL-Supabase-Anon-Key") || "").trim();
+    if (
+      STRICT_SUPABASE_HOST_URL_RE.test(hdrUrl) &&
+      hdrAnonKey.length >= 20 &&
+      hdrAnonKey.length <= 512 &&
+      !/[\r\n]/.test(hdrAnonKey)
+    ) {
+      supabaseUrl = hdrUrl;
+      supabaseAnonKey = hdrAnonKey;
+      usingHeaderConfig = true;
+    }
+  }
 
   if (supabaseUrl && supabaseAnonKey) {
     let parsedUrl;
@@ -37637,7 +37664,11 @@ async function verifySupabaseUserFromRequest(request, env) {
     } catch {
       parsedUrl = null;
     }
-    if (parsedUrl && parsedUrl.protocol === "https:") {
+    if (
+      parsedUrl &&
+      parsedUrl.protocol === "https:" &&
+      (!usingHeaderConfig || (!parsedUrl.port && STRICT_SUPABASE_HOST_URL_RE.test(parsedUrl.origin)))
+    ) {
       try {
         const res = await fetchWithTimeout(
           `${parsedUrl.origin}/auth/v1/user`,
@@ -37657,7 +37688,7 @@ async function verifySupabaseUserFromRequest(request, env) {
         }
         const userJson = await res.json();
         const uid = String(userJson?.id || "").trim().toLowerCase();
-        if (!PROFILE_LIBRARY_USER_ID_RE.test(uid)) {
+        if (!STRICT_SUPABASE_UUID_RE.test(uid)) {
           return { ok: false, status: 401, error: "invalid_supabase_user" };
         }
         return { ok: true, userId: uid };

@@ -41,7 +41,11 @@ import {
 } from 'lucide-react';
 import { useRadioPlayer } from '../../radio/hooks/useRadioPlayer';
 import { fetchAircraftEnrichment } from '../layers/aviationLayer';
-import { buildWorkerStreamProxyUrl, toNlRadioStation } from '../layers/mediaLayers';
+import {
+  buildLegacyWorkerStreamProxyUrl,
+  buildWorkerStreamProxyUrl,
+  toNlRadioStation,
+} from '../layers/mediaLayers';
 import { isSafeHttpUrl } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type {
@@ -54,28 +58,47 @@ interface EntityTelemetryCardProps {
   data: EarthLayerDataBundle;
 }
 
+const HLS_ATTEMPT_TIMEOUT_MS = 10_000;
+
 const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [status, setStatus] = useState<'loading' | 'playing' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'playing' | 'fallback' | 'error'>('loading');
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  const hasYoutubeFallback = Boolean(channel.fallbackUrl && isSafeHttpUrl(channel.fallbackUrl));
+  const externalWatchUrl =
+    (channel.watchUrl && isSafeHttpUrl(channel.watchUrl) && channel.watchUrl) ||
+    (channel.fallbackUrl && isSafeHttpUrl(channel.fallbackUrl) && channel.fallbackUrl) ||
+    (isSafeHttpUrl(channel.streamUrl) ? channel.streamUrl : '');
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !isSafeHttpUrl(channel.streamUrl)) {
-      setStatus('error');
+      setStatus(hasYoutubeFallback ? 'fallback' : 'error');
       return;
     }
 
     let destroyed = false;
     let hlsCleanup: (() => void) | null = null;
     let removeNativeListeners: (() => void) | null = null;
+    let attemptTimerId: number | null = null;
     setStatus('loading');
 
-    // Route through Cloudflare Worker HLS proxy first to avoid CORS blocks, with automatic fallback to direct URL (or vice versa)
     const proxiedUrl = buildWorkerStreamProxyUrl(channel.streamUrl);
-    const candidates = Array.from(new Set([proxiedUrl, channel.streamUrl].filter(Boolean)));
+    const legacyProxiedUrl = buildLegacyWorkerStreamProxyUrl(channel.streamUrl);
+    const candidates = Array.from(
+      new Set([proxiedUrl, legacyProxiedUrl, channel.streamUrl].filter(Boolean)),
+    );
+
+    const clearAttemptTimer = () => {
+      if (attemptTimerId !== null) {
+        window.clearTimeout(attemptTimerId);
+        attemptTimerId = null;
+      }
+    };
 
     const cleanupCurrentAttempt = () => {
+      clearAttemptTimer();
       hlsCleanup?.();
       hlsCleanup = null;
       removeNativeListeners?.();
@@ -86,34 +109,46 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
       if (destroyed) return;
       const targetUrl = candidates[attemptIdx];
       if (!targetUrl) {
-        setStatus('error');
+        setStatus(hasYoutubeFallback ? 'fallback' : 'error');
         return;
       }
 
       cleanupCurrentAttempt();
 
-      const retryNextOrFail = () => {
-        if (destroyed) return;
+      let settled = false;
+      const failAttempt = () => {
+        if (destroyed || settled) return;
+        settled = true;
+        cleanupCurrentAttempt();
         if (attemptIdx + 1 < candidates.length) {
           void startAttempt(attemptIdx + 1);
         } else {
-          setStatus('error');
+          setStatus(hasYoutubeFallback ? 'fallback' : 'error');
         }
       };
 
+      const markPlaying = () => {
+        if (destroyed || settled) return;
+        settled = true;
+        clearAttemptTimer();
+        setStatus('playing');
+      };
+
+      attemptTimerId = window.setTimeout(() => {
+        failAttempt();
+      }, HLS_ATTEMPT_TIMEOUT_MS);
+
       try {
         if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          const onPlaying = () => {
-            if (!destroyed) setStatus('playing');
-          };
-          const onError = () => {
-            retryNextOrFail();
-          };
+          const onPlaying = () => markPlaying();
+          const onError = () => failAttempt();
           video.addEventListener('playing', onPlaying);
+          video.addEventListener('canplay', onPlaying);
           video.addEventListener('loadedmetadata', onPlaying);
           video.addEventListener('error', onError);
           removeNativeListeners = () => {
             video.removeEventListener('playing', onPlaying);
+            video.removeEventListener('canplay', onPlaying);
             video.removeEventListener('loadedmetadata', onPlaying);
             video.removeEventListener('error', onError);
           };
@@ -125,10 +160,10 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
         }
 
         const mod = await import('hls.js');
-        if (destroyed) return;
+        if (destroyed || settled) return;
         const HlsCtor = mod.default;
         if (!HlsCtor || !HlsCtor.isSupported()) {
-          setStatus('error');
+          failAttempt();
           return;
         }
 
@@ -136,6 +171,9 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
           enableWorker: true,
           lowLatencyMode: true,
           backBufferLength: 30,
+          manifestLoadingTimeOut: HLS_ATTEMPT_TIMEOUT_MS,
+          levelLoadingTimeOut: HLS_ATTEMPT_TIMEOUT_MS,
+          fragLoadingTimeOut: HLS_ATTEMPT_TIMEOUT_MS,
         });
         hlsCleanup = () => {
           try {
@@ -146,22 +184,22 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
         };
 
         hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
-          if (destroyed) return;
+          if (destroyed || settled) return;
           video.play().catch(() => {});
-          setStatus('playing');
+          markPlaying();
         });
 
         hls.on(HlsCtor.Events.ERROR, (_evt, errData) => {
-          if (destroyed) return;
+          if (destroyed || settled) return;
           if (errData?.fatal) {
-            retryNextOrFail();
+            failAttempt();
           }
         });
 
         hls.loadSource(targetUrl);
         hls.attachMedia(video);
       } catch {
-        retryNextOrFail();
+        failAttempt();
       }
     };
 
@@ -178,37 +216,89 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
         // ignore
       }
     };
-  }, [channel.streamUrl, reloadNonce]);
+  }, [channel.streamUrl, hasYoutubeFallback, reloadNonce]);
 
   return (
     <div className="space-y-2">
       <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black">
-        <video
-          ref={videoRef}
-          controls
-          playsInline
-          className="aspect-video w-full bg-black object-contain"
-        />
+        {status === 'fallback' && hasYoutubeFallback && channel.fallbackUrl ? (
+          <iframe
+            src={channel.fallbackUrl}
+            title={channel.name}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            className="aspect-video w-full border-0 bg-black"
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            controls
+            playsInline
+            className="aspect-video w-full bg-black object-contain"
+          />
+        )}
+
         {status === 'loading' && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/75 text-xs text-slate-200">
             <Loader2 className="ml-2 h-4 w-4 animate-spin text-cyan-300" />
             <span>جاري الاتصال بالبث المباشر...</span>
           </div>
         )}
+
         {status === 'error' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/90 p-3 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-slate-950/92 p-3 text-center">
             <p className="text-xs text-slate-300">
-              تعذّر تشغيل البث حالياً (قد يكون مقيداً جغرافياً أو متوقفاً مؤقتاً).
+              تعذّر تشغيل البث المباشر حالياً (مهلة الاتصال أو تقييد المصدر).
             </p>
-            <button
-              type="button"
-              onClick={() => setReloadNonce((n) => n + 1)}
-              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-white hover:bg-white/20"
-            >
-              <RefreshCw className="h-3 w-3" />
-              <span>إعادة المحاولة</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] text-white hover:bg-white/20"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>إعادة المحاولة</span>
+              </button>
+              {externalWatchUrl && (
+                <a
+                  href={externalWatchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] text-cyan-200 hover:bg-cyan-500/25"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>فتح في نافذة جديدة</span>
+                </a>
+              )}
+            </div>
           </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        {status === 'fallback' ? (
+          <button
+            type="button"
+            onClick={() => setReloadNonce((n) => n + 1)}
+            className="flex items-center gap-1 text-slate-300 transition-colors hover:text-white"
+          >
+            <RefreshCw className="h-3 w-3" />
+            <span>تجربة بث HLS الأصلي</span>
+          </button>
+        ) : (
+          <span className="text-slate-400">بث مباشر 24/7</span>
+        )}
+
+        {externalWatchUrl && (
+          <a
+            href={externalWatchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 text-cyan-300 transition-colors hover:text-cyan-200"
+          >
+            <ExternalLink className="h-3 w-3" />
+            <span>فتح في نافذة جديدة</span>
+          </a>
         )}
       </div>
     </div>
@@ -434,7 +524,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
                   >
                     <Navigation className="h-3.5 w-3.5" />
                     <span>
-                      {isCockpitLocked ? 'إلغاء التتبع (Cockpit)' : 'وضع قمرة القيادة (Cockpit)'}
+                      {isCockpitLocked ? 'الخروج من قمرة القيادة' : 'منظور قمرة القيادة'}
                     </span>
                   </button>
 

@@ -280,6 +280,8 @@ export async function uploadMyProfileCoverFile(
 
   const headers: Record<string, string> = {
     'X-NL-User-Id': userId,
+    'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
+    'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
   };
   if (accessToken) {
     headers['Authorization'] = `Bearer ${accessToken}`;

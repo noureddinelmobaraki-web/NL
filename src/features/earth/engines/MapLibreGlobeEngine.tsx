@@ -4,14 +4,14 @@
  *
  * Default 60 FPS 3D Globe Engine powered by MapLibre GL JS (`projection: 'globe'`).
  * - Esri World Imagery satellite base + OpenFreeMap labels/boundaries overlay
- * - Pure-math Solar Terminator Day/Night polygon
- * - Crisp Canvas-registered tactical icons (planes, satellites, quakes, cables, media)
- * - Explicit `mapLoaded` React state + guaranteed GeoJSON/visibility flush
+ * - Pure-math Solar Terminator Day/Night polygon + RainViewer weather radar raster
+ * - Synced 60 FPS Projected Canvas Overlay with 3D Globe Back-Face Culling & Hit-Testing
+ * - Full Google Earth mouse/touch navigation + Cockpit & Orbit Lock tracking
  * - GPU-accelerated CSS sensor filters (Optical / CRT / NVG / FLIR)
  * - Strictly removes WebGL context on unmount / engine switch
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEarthStore } from '../store/useEarthStore';
@@ -25,33 +25,14 @@ interface MapLibreGlobeEngineProps {
   data: EarthLayerDataBundle;
 }
 
-const EMPTY_FC: GeoJSON.FeatureCollection = {
-  type: 'FeatureCollection',
-  features: [],
-};
+interface HitTarget {
+  x: number;
+  y: number;
+  r: number;
+  entity: EarthEntity;
+}
 
-const CLICKABLE_LAYERS = [
-  'earth-flights-layer',
-  'earth-flights-halo',
-  'earth-satellites-layer',
-  'earth-satellites-halo',
-  'earth-earthquakes-layer',
-  'earth-earthquakes-halo',
-  'earth-disasters-layer',
-  'earth-disasters-halo',
-  'earth-launches-layer',
-  'earth-launches-halo',
-  'earth-chokepoints-layer',
-  'earth-chokepoints-halo',
-  'earth-webcams-layer',
-  'earth-webcams-halo',
-  'earth-live-news-layer',
-  'earth-live-news-halo',
-  'earth-radio-layer',
-  'earth-radio-halo',
-  'earth-cables-layer',
-  'earth-cables-glow',
-] as const;
+const DEG2RAD = Math.PI / 180;
 
 function estimateAltitudeKmFromZoom(zoom: number): number {
   const clamped = Math.max(0, Math.min(20, zoom));
@@ -71,360 +52,42 @@ function getSensorFilterStyle(mode: EarthSensorMode): string {
   }
 }
 
-function createCanvasIcon(
-  size: number,
-  draw: (ctx: CanvasRenderingContext2D, s: number) => void,
-): { width: number; height: number; data: Uint8Array } | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, size, size);
-  draw(ctx, size);
-  const img = ctx.getImageData(0, 0, size, size);
-  return {
-    width: size,
-    height: size,
-    data: new Uint8Array(img.data.buffer),
-  };
+function getSelectedEntityKey(entity: EarthEntity | null): string {
+  if (!entity) return '';
+  switch (entity.kind) {
+    case 'flight':
+      return `flight:${entity.data.hex}`;
+    case 'satellite':
+      return `satellite:${entity.data.noradId}`;
+    default:
+      return `${entity.kind}:${entity.data.id}`;
+  }
 }
 
-function drawBadgeBase(
-  ctx: CanvasRenderingContext2D,
-  c: number,
-  r: number,
-  fill: string,
-  stroke: string,
-) {
+function drawSelectionReticle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
-  ctx.shadowBlur = 6;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.arc(c, c, r, 0, Math.PI * 2);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = stroke;
+  ctx.arc(x, y, r + 5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.arc(x, y, r + 8, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
-}
-
-function drawAircraftSilhouette(
-  ctx: CanvasRenderingContext2D,
-  s: number,
-  fill: string,
-  stroke: string,
-) {
-  const c = s / 2;
-  ctx.save();
-  ctx.translate(c, c);
-  ctx.shadowColor = fill;
-  ctx.shadowBlur = 8;
-  ctx.beginPath();
-  // Nose pointing UP (north = 0 deg)
-  ctx.moveTo(0, -23);
-  ctx.lineTo(4.2, -11);
-  ctx.lineTo(23, 2);
-  ctx.lineTo(23, 7);
-  ctx.lineTo(4.5, 3);
-  ctx.lineTo(3.5, 14);
-  ctx.lineTo(11, 20);
-  ctx.lineTo(11, 23.5);
-  ctx.lineTo(0, 20);
-  ctx.lineTo(-11, 23.5);
-  ctx.lineTo(-11, 20);
-  ctx.lineTo(-3.5, 14);
-  ctx.lineTo(-4.5, 3);
-  ctx.lineTo(-23, 7);
-  ctx.lineTo(-23, 2);
-  ctx.lineTo(-4.2, -11);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.lineWidth = 2.2;
-  ctx.strokeStyle = stroke;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function registerTacticalIcons(map: maplibregl.Map): void {
-  const add = (
-    name: string,
-    draw: (ctx: CanvasRenderingContext2D, s: number) => void,
-  ) => {
-    if (map.hasImage(name)) return;
-    const icon = createCanvasIcon(64, draw);
-    if (icon) {
-      map.addImage(name, icon, { pixelRatio: 2 });
-    }
-  };
-
-  // 1. Commercial Plane (cyan, rotated by heading)
-  add('icon-plane', (ctx, s) => {
-    drawAircraftSilhouette(ctx, s, '#38bdf8', '#082f49');
-  });
-
-  // 2. Military / Tactical Plane (amber/rose, rotated by heading)
-  add('icon-plane-mil', (ctx, s) => {
-    drawAircraftSilhouette(ctx, s, '#fbbf24', '#7f1d1d');
-  });
-
-  // 3. Orbital Satellite (emerald)
-  add('icon-satellite', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 24, 'rgba(6, 78, 59, 0.92)', '#34d399');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.rotate(-Math.PI / 4);
-    ctx.fillStyle = '#6ee7b7';
-    ctx.fillRect(-19, -5.5, 11, 11);
-    ctx.fillRect(8, -5.5, 11, 11);
-    ctx.strokeStyle = '#ecfdf5';
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(-19, -5.5, 11, 11);
-    ctx.strokeRect(8, -5.5, 11, 11);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(-5, -6, 10, 12);
-    ctx.beginPath();
-    ctx.moveTo(0, 6);
-    ctx.lineTo(0, 13);
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 4. International Space Station (gold/emerald)
-  add('icon-iss', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 26, 'rgba(20, 40, 32, 0.95)', '#fbbf24');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-21, 0);
-    ctx.lineTo(21, 0);
-    ctx.stroke();
-    ctx.fillStyle = '#34d399';
-    ctx.fillRect(-19, -12, 6, 24);
-    ctx.fillRect(-11, -10, 5, 20);
-    ctx.fillRect(6, -10, 5, 20);
-    ctx.fillRect(13, -12, 6, 24);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  });
-
-  // 5. Earthquake seismic pulse ring (crimson/amber)
-  add('icon-quake', (ctx, s) => {
-    const c = s / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(c, c, 26, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.92)';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(c, c, 17, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.42)';
-    ctx.fill();
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = '#f97316';
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(c, c, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#ef4444';
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 6. Disaster / Volcano flame marker (orange)
-  add('icon-disaster', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 24, 'rgba(124, 45, 18, 0.94)', '#fb923c');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.beginPath();
-    ctx.moveTo(0, -15);
-    ctx.bezierCurveTo(10, -5, 13, 4, 8, 12);
-    ctx.bezierCurveTo(4, 16, -4, 16, -8, 12);
-    ctx.bezierCurveTo(-13, 4, -9, -5, 0, -15);
-    ctx.closePath();
-    ctx.fillStyle = '#f97316';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(0, -4);
-    ctx.bezierCurveTo(5, 2, 6, 8, 0, 12);
-    ctx.bezierCurveTo(-6, 8, -5, 2, 0, -4);
-    ctx.closePath();
-    ctx.fillStyle = '#fef08a';
-    ctx.fill();
-    ctx.restore();
-  });
-
-  // 7. Public Webcam (sky-blue camera)
-  add('icon-webcam', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 23, 'rgba(8, 47, 73, 0.94)', '#38bdf8');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.beginPath();
-    ctx.roundRect(-13, -9, 19, 18, 4);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6, -5);
-    ctx.lineTo(15, -10);
-    ctx.lineTo(15, 10);
-    ctx.lineTo(6, 5);
-    ctx.closePath();
-    ctx.fillStyle = '#38bdf8';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-4, 0, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#0284c7';
-    ctx.fill();
-    ctx.restore();
-  });
-
-  // 8. Live News TV (red broadcast)
-  add('icon-news', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 24, 'rgba(153, 27, 27, 0.95)', '#f87171');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(-6, -13);
-    ctx.lineTo(0, -7);
-    ctx.lineTo(6, -13);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(-13, -7, 26, 18, 4);
-    ctx.fill();
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath();
-    ctx.moveTo(-4, -2);
-    ctx.lineTo(6, 2.5);
-    ctx.lineTo(-4, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  });
-
-  // 9. World Radio Tower (purple)
-  add('icon-radio', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 23, 'rgba(59, 7, 100, 0.94)', '#c084fc');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#e9d5ff';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, -4, 7, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, -4, 12.5, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, -4, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(0, -1);
-    ctx.lineTo(-8, 14);
-    ctx.lineTo(8, 14);
-    ctx.closePath();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 10. Maritime Chokepoint (gold anchor)
-  add('icon-chokepoint', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 24, 'rgba(69, 26, 3, 0.95)', '#fbbf24');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, -11, 4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -7);
-    ctx.lineTo(0, 13);
-    ctx.moveTo(-8, -2);
-    ctx.lineTo(8, -2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 3, 11, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.restore();
-  });
-
-  // 11. Space Launch (white rocket)
-  add('icon-launch', (ctx, s) => {
-    const c = s / 2;
-    drawBadgeBase(ctx, c, 24, 'rgba(30, 27, 75, 0.95)', '#f43f5e');
-    ctx.save();
-    ctx.translate(c, c);
-    ctx.beginPath();
-    ctx.moveTo(0, -16);
-    ctx.quadraticCurveTo(8, -6, 6, 8);
-    ctx.lineTo(-6, 8);
-    ctx.quadraticCurveTo(-8, -6, 0, -16);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath();
-    ctx.moveTo(-6, 2);
-    ctx.lineTo(-12, 10);
-    ctx.lineTo(-5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6, 2);
-    ctx.lineTo(12, 10);
-    ctx.lineTo(5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fbbf24';
-    ctx.beginPath();
-    ctx.moveTo(-3.5, 9);
-    ctx.lineTo(0, 17);
-    ctx.lineTo(3.5, 9);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(0, -3, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  });
 }
 
 export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const layersReadyRef = useRef(false);
+  const hitTargetsRef = useRef<HitTarget[]>([]);
+  const cableHitTargetsRef = useRef<HitTarget[]>([]);
+
   const dataRef = useRef(data);
   dataRef.current = data;
 
@@ -433,189 +96,592 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
   const sensorMode = useEarthStore((s) => s.sensorMode);
   const activeLayers = useEarthStore((s) => s.activeLayers);
+  const selectedEntity = useEarthStore((s) => s.selectedEntity);
   const cameraTarget = useEarthStore((s) => s.cameraTarget);
+  const cameraAction = useEarthStore((s) => s.cameraAction);
   const cameraLock = useEarthStore((s) => s.cameraLock);
   const setViewport = useEarthStore((s) => s.setViewport);
   const setSelectedEntity = useEarthStore((s) => s.setSelectedEntity);
   const clearCameraLock = useEarthStore((s) => s.clearCameraLock);
 
+  const activeLayersRef = useRef(activeLayers);
+  activeLayersRef.current = activeLayers;
+
+  const selectedEntityRef = useRef(selectedEntity);
+  selectedEntityRef.current = selectedEntity;
+
   const lastCameraSeqRef = useRef<number>(cameraTarget.seq);
+  const lastActionSeqRef = useRef<number>(cameraAction?.seq ?? 0);
 
-  // Build GeoJSON collections memoized per data slice
-  const flightsGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.flights.map((f) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [f.lon, f.lat] },
-        properties: {
-          id: f.hex,
-          callsign: f.flight || f.hex,
-          heading: Number.isFinite(f.track) ? f.track : 0,
-          track: Number.isFinite(f.track) ? f.track : 0,
-          mil: f.mil ? 1 : 0,
-        },
-      })),
-    }),
-    [data.flights],
-  );
+  // Synced 60 FPS Canvas Overlay renderer with 3D globe back-face culling
+  const drawOverlay = useCallback(() => {
+    const map = mapRef.current;
+    const canvas = overlayCanvasRef.current;
+    if (!map || !canvas) return;
 
-  const satellitesGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.satellites.map((s) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-        properties: {
-          id: String(s.noradId),
-          name: s.name,
-          isIss: s.isIss ? 1 : 0,
-        },
-      })),
-    }),
-    [data.satellites],
-  );
+    const mapCanvas = map.getCanvas();
+    const width = mapCanvas.clientWidth || canvas.clientWidth;
+    const height = mapCanvas.clientHeight || canvas.clientHeight;
+    if (width <= 0 || height <= 0) return;
 
-  const earthquakesGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.earthquakes.map((q) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [q.lon, q.lat] },
-        properties: {
-          id: q.id,
-          mag: Math.max(0.5, Number.isFinite(q.mag) ? q.mag : 1),
-          place: q.place,
-        },
-      })),
-    }),
-    [data.earthquakes],
-  );
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
 
-  const disastersGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.disasters.map((d) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [d.lon, d.lat] },
-        properties: {
-          id: d.id,
-          title: d.title,
-          isVolcano: d.categoryId === 'volcanoes' ? 1 : 0,
-        },
-      })),
-    }),
-    [data.disasters],
-  );
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-  const chokepointsGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.chokepoints.map((c) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
-        properties: {
-          id: c.id,
-          name: c.name,
-        },
-      })),
-    }),
-    [data.chokepoints],
-  );
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
 
-  const launchesGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.launches.map((l) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [l.lon, l.lat] },
-        properties: {
-          id: l.id,
-          name: l.name,
-        },
-      })),
-    }),
-    [data.launches],
-  );
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+    const bearing = map.getBearing();
+    const cLatRad = center.lat * DEG2RAD;
+    const cLonRad = center.lng * DEG2RAD;
+    const sinCLat = Math.sin(cLatRad);
+    const cosCLat = Math.cos(cLatRad);
+    const applyBackFaceCull = zoom < 5.5;
 
-  const webcamsGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.webcams.map((w) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [w.lon, w.lat] },
-        properties: {
-          id: w.id,
-          title: w.title,
-        },
-      })),
-    }),
-    [data.webcams],
-  );
+    const isFrontFacing = (lat: number, lon: number): boolean => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+      if (!applyBackFaceCull) return true;
+      const latR = lat * DEG2RAD;
+      const lonR = lon * DEG2RAD;
+      const cosAngle =
+        sinCLat * Math.sin(latR) + cosCLat * Math.cos(latR) * Math.cos(lonR - cLonRad);
+      return cosAngle >= -0.08;
+    };
 
-  const liveNewsGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.liveNews.map((n) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [n.lon, n.lat] },
-        properties: {
-          id: n.id,
-          name: n.name,
-        },
-      })),
-    }),
-    [data.liveNews],
-  );
+    const projectVisible = (lat: number, lon: number): { x: number; y: number } | null => {
+      if (!isFrontFacing(lat, lon)) return null;
+      const pt = map.project([lon, lat]);
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) return null;
+      if (pt.x < -40 || pt.x > width + 40 || pt.y < -40 || pt.y > height + 40) return null;
+      return { x: pt.x, y: pt.y };
+    };
 
-  const radioGeoJson = useMemo<GeoJSON.FeatureCollection>(
-    () => ({
-      type: 'FeatureCollection',
-      features: data.radioStations.map((r) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
-        properties: {
-          id: r.id,
-          name: r.name,
-        },
-      })),
-    }),
-    [data.radioStations],
-  );
+    const layers = activeLayersRef.current;
+    const curData = dataRef.current;
+    const selectedKey = getSelectedEntityKey(selectedEntityRef.current);
+    const hitTargets: HitTarget[] = [];
+    const cableHitTargets: HitTarget[] = [];
 
-  const geoSnapshotRef = useRef({
-    solarTerminator: data.solarTerminator,
-    cables: data.cablesGeoJson ?? EMPTY_FC,
-    flights: flightsGeoJson,
-    satellites: satellitesGeoJson,
-    earthquakes: earthquakesGeoJson,
-    disasters: disastersGeoJson,
-    chokepoints: chokepointsGeoJson,
-    launches: launchesGeoJson,
-    webcams: webcamsGeoJson,
-    liveNews: liveNewsGeoJson,
-    radio: radioGeoJson,
-  });
-  geoSnapshotRef.current = {
-    solarTerminator: data.solarTerminator,
-    cables: data.cablesGeoJson ?? EMPTY_FC,
-    flights: flightsGeoJson,
-    satellites: satellitesGeoJson,
-    earthquakes: earthquakesGeoJson,
-    disasters: disastersGeoJson,
-    chokepoints: chokepointsGeoJson,
-    launches: launchesGeoJson,
-    webcams: webcamsGeoJson,
-    liveNews: liveNewsGeoJson,
-    radio: radioGeoJson,
-  };
+    // 1. Submarine Cables (glowing cyan/colored polylines, skipping antimeridian jumps)
+    if (layers.cables && curData.cablesGeoJson?.features?.length) {
+      const maxJump = width * 0.45;
+      const features = curData.cablesGeoJson.features;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (let i = 0; i < features.length; i++) {
+        const feat = features[i];
+        const geom = feat?.geometry;
+        if (!geom) continue;
+        const props = (feat.properties || {}) as Record<string, unknown>;
+        const color =
+          typeof props.color === 'string' && props.color.trim() ? props.color.trim() : '#22d3ee';
+        const cableId = String(props.id || props.name || `cable-${i}`);
+        const cableName = String(props.name || 'كابل ألياف ضوئية بحري');
+
+        const lines: number[][][] =
+          geom.type === 'LineString'
+            ? [geom.coordinates]
+            : geom.type === 'MultiLineString'
+              ? geom.coordinates
+              : [];
+
+        for (let j = 0; j < lines.length; j++) {
+          const coords = lines[j];
+          if (!Array.isArray(coords) || coords.length < 2) continue;
+
+          const path = new Path2D();
+          let prevPt: { x: number; y: number } | null = null;
+          let hasSegment = false;
+          const step = coords.length > 90 && zoom < 4 ? 2 : 1;
+
+          for (let k = 0; k < coords.length; k += step) {
+            const raw = coords[k];
+            const lon = raw?.[0];
+            const lat = raw?.[1];
+            if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+              prevPt = null;
+              continue;
+            }
+            if (!isFrontFacing(lat, lon)) {
+              prevPt = null;
+              continue;
+            }
+            const pt = map.project([lon, lat]);
+            if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) {
+              prevPt = null;
+              continue;
+            }
+            if (prevPt && Math.hypot(pt.x - prevPt.x, pt.y - prevPt.y) <= maxJump) {
+              path.lineTo(pt.x, pt.y);
+              hasSegment = true;
+            } else {
+              path.moveTo(pt.x, pt.y);
+            }
+            prevPt = { x: pt.x, y: pt.y };
+
+            // Register sparse hitboxes along visible cable segments inside viewport
+            if (
+              k % 6 === 0 &&
+              pt.x >= 0 &&
+              pt.x <= width &&
+              pt.y >= 0 &&
+              pt.y <= height
+            ) {
+              cableHitTargets.push({
+                x: pt.x,
+                y: pt.y,
+                r: 8,
+                entity: {
+                  kind: 'cable',
+                  data: {
+                    id: cableId,
+                    name: cableName,
+                    color,
+                    lat: Number(lat.toFixed(4)),
+                    lon: Number(lon.toFixed(4)),
+                  },
+                },
+              });
+            }
+          }
+
+          if (!hasSegment) continue;
+
+          // Subtle glow pass + crisp primary stroke
+          ctx.save();
+          ctx.globalAlpha = 0.24;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 4.2;
+          ctx.stroke(path);
+
+          ctx.globalAlpha = 0.88;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 4;
+          ctx.lineWidth = 1.6;
+          ctx.stroke(path);
+          ctx.restore();
+        }
+      }
+    }
+
+    // 2. Earthquakes (concentric amber/crimson seismic pulse rings scaled by magnitude)
+    if (layers.earthquakes && curData.earthquakes.length) {
+      for (const q of curData.earthquakes) {
+        const pt = projectVisible(q.lat, q.lon);
+        if (!pt) continue;
+        const mag = Math.max(0.5, Number.isFinite(q.mag) ? q.mag : 1);
+        const r = Math.max(5.5, Math.min(22, 4 + mag * 1.8));
+        const isMajor = mag >= 4.8;
+        const ringColor = isMajor ? '#ef4444' : '#f59e0b';
+        const outerFill = isMajor ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.2)';
+
+        ctx.save();
+        // Outer seismic ring
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = outerFill;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = ringColor;
+        ctx.stroke();
+
+        // Middle ring
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r * 0.62, 0, Math.PI * 2);
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = isMajor ? '#fca5a5' : '#fde047';
+        ctx.stroke();
+
+        // Core epicenter dot
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, Math.max(2.6, r * 0.28), 0, Math.PI * 2);
+        ctx.fillStyle = isMajor ? '#ef4444' : '#f97316';
+        ctx.fill();
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+
+        if (selectedKey === `earthquake:${q.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'earthquake', data: q } });
+      }
+    }
+
+    // 3. Disasters / Volcanoes (orange/red triangle warning beacon)
+    if (layers.disasters && curData.disasters.length) {
+      for (const d of curData.disasters) {
+        const pt = projectVisible(d.lat, d.lon);
+        if (!pt) continue;
+        const isVolcano = d.categoryId === 'volcanoes';
+        const fill = isVolcano ? '#ef4444' : '#f97316';
+        const stroke = '#fef08a';
+        const r = 10;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fillStyle = isVolcano ? 'rgba(220, 38, 38, 0.25)' : 'rgba(249, 115, 22, 0.24)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -9);
+        ctx.lineTo(8.5, 6.5);
+        ctx.lineTo(-8.5, 6.5);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+
+        // Inner exclamation dot
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-0.9, -4, 1.8, 5);
+        ctx.beginPath();
+        ctx.arc(0, 3.5, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (selectedKey === `disaster:${d.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'disaster', data: d } });
+      }
+    }
+
+    // 4. Maritime Chokepoints (golden anchor / diamond badge)
+    if (layers.chokepoints && curData.chokepoints.length) {
+      for (const c of curData.chokepoints) {
+        const pt = projectVisible(c.lat, c.lon);
+        if (!pt) continue;
+        const r = 10;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(10, 0);
+        ctx.lineTo(0, 10);
+        ctx.lineTo(-10, 0);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(69, 26, 3, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.stroke();
+
+        // Inner anchor cross/ring
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, -3, 2, 0, Math.PI * 2);
+        ctx.moveTo(0, -1);
+        ctx.lineTo(0, 5.5);
+        ctx.moveTo(-3.8, 1);
+        ctx.lineTo(3.8, 1);
+        ctx.stroke();
+        ctx.restore();
+
+        if (selectedKey === `chokepoint:${c.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'chokepoint', data: c } });
+      }
+    }
+
+    // 5. Space Launches (rose rocket badge)
+    if (layers.launches && curData.launches.length) {
+      for (const l of curData.launches) {
+        const pt = projectVisible(l.lat, l.lon);
+        if (!pt) continue;
+        const r = 10;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(49, 16, 47, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = '#f43f5e';
+        ctx.stroke();
+
+        // Rocket nose + plume
+        ctx.beginPath();
+        ctx.moveTo(0, -6.5);
+        ctx.lineTo(3.8, 2.5);
+        ctx.lineTo(0, 1);
+        ctx.lineTo(-3.8, 2.5);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(-2, 3);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(2, 3);
+        ctx.closePath();
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+        ctx.restore();
+
+        if (selectedKey === `launch:${l.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'launch', data: l } });
+      }
+    }
+
+    // 6. Webcams (sky-blue camera dot)
+    if (layers.webcams && curData.webcams.length) {
+      for (const w of curData.webcams) {
+        const pt = projectVisible(w.lat, w.lon);
+        if (!pt) continue;
+        const r = 8.5;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(8, 47, 73, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.stroke();
+
+        // Camera body + lens
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-4.5, -3, 6.2, 6);
+        ctx.beginPath();
+        ctx.moveTo(2, -1.8);
+        ctx.lineTo(5, -3.5);
+        ctx.lineTo(5, 3.5);
+        ctx.lineTo(2, 1.8);
+        ctx.closePath();
+        ctx.fillStyle = '#38bdf8';
+        ctx.fill();
+        ctx.restore();
+
+        if (selectedKey === `webcam:${w.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'webcam', data: w } });
+      }
+    }
+
+    // 7. World Radio (violet radio wave badge)
+    if (layers.radio_live && curData.radioStations.length) {
+      for (const rad of curData.radioStations) {
+        const pt = projectVisible(rad.lat, rad.lon);
+        if (!pt) continue;
+        const r = 8;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(59, 7, 100, 0.9)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#c084fc';
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f3e8ff';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 1, 4.5, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 1.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (selectedKey === `radio_live:${rad.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'radio_live', data: rad } });
+      }
+    }
+
+    // 8. Live News 24/7 (crimson live TV badge with LIVE)
+    if (layers.live_news && curData.liveNews.length) {
+      ctx.font = '700 8px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const n of curData.liveNews) {
+        const pt = projectVisible(n.lat, n.lon);
+        if (!pt) continue;
+        const r = 11;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.beginPath();
+        ctx.roundRect(-14, -7.5, 28, 15, 4);
+        ctx.fillStyle = 'rgba(185, 28, 28, 0.95)';
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = '#fca5a5';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('LIVE', 0, 0.5);
+        ctx.restore();
+
+        if (selectedKey === `live_news:${n.id}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r + 2);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r: r + 2, entity: { kind: 'live_news', data: n } });
+      }
+    }
+
+    // 9. Flights (rotated aircraft silhouettes: cyan commercial, gold military)
+    if (layers.flights && curData.flights.length) {
+      for (const f of curData.flights) {
+        const pt = projectVisible(f.lat, f.lon);
+        if (!pt) continue;
+        const headingDeg = Number.isFinite(f.track) ? f.track : 0;
+        const headingRad = (headingDeg - bearing) * DEG2RAD;
+        const fill = f.mil ? '#fbbf24' : '#38bdf8';
+        const stroke = f.mil ? '#78350f' : '#082f49';
+        const scale = zoom > 7 ? 0.95 : zoom > 4 ? 0.8 : 0.68;
+        const r = 10 * scale;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(headingRad);
+        ctx.scale(scale, scale);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -11);
+        ctx.lineTo(2, -5);
+        ctx.lineTo(10.5, 1);
+        ctx.lineTo(10.5, 3.3);
+        ctx.lineTo(2, 1.4);
+        ctx.lineTo(1.6, 6.5);
+        ctx.lineTo(5, 9.2);
+        ctx.lineTo(5, 10.8);
+        ctx.lineTo(0, 9.2);
+        ctx.lineTo(-5, 10.8);
+        ctx.lineTo(-5, 9.2);
+        ctx.lineTo(-1.6, 6.5);
+        ctx.lineTo(-2, 1.4);
+        ctx.lineTo(-10.5, 3.3);
+        ctx.lineTo(-10.5, 1);
+        ctx.lineTo(-2, -5);
+        ctx.closePath();
+
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = stroke;
+        ctx.stroke();
+        ctx.restore();
+
+        if (selectedKey === `flight:${f.hex}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r + 2);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r: Math.max(9, r), entity: { kind: 'flight', data: f } });
+      }
+    }
+
+    // 10. Satellites & ISS (emerald satellite icon + gold larger ISS badge with subtle label ISS)
+    if (layers.satellites && curData.satellites.length) {
+      for (const s of curData.satellites) {
+        const pt = projectVisible(s.lat, s.lon);
+        if (!pt) continue;
+        const r = s.isIss ? 13 : 8.5;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+
+        if (s.isIss) {
+          // Gold ISS Badge + Solar Truss + ISS Label
+          ctx.beginPath();
+          ctx.arc(0, 0, 15, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#fbbf24';
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-7.5, 0);
+          ctx.lineTo(7.5, 0);
+          ctx.stroke();
+
+          ctx.fillStyle = '#34d399';
+          ctx.fillRect(-6.5, -4.5, 2.5, 9);
+          ctx.fillRect(4, -4.5, 2.5, 9);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = '#fde68a';
+          ctx.fillText('ISS', 0, 14);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(6, 78, 59, 0.92)';
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#34d399';
+          ctx.stroke();
+
+          ctx.rotate(-Math.PI / 4);
+          ctx.fillStyle = '#6ee7b7';
+          ctx.fillRect(-6, -2, 3.5, 4);
+          ctx.fillRect(2.5, -2, 3.5, 4);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-1.5, -2.5, 3, 5);
+        }
+
+        ctx.restore();
+
+        if (selectedKey === `satellite:${s.noradId}`) {
+          drawSelectionReticle(ctx, pt.x, pt.y, r);
+        }
+        hitTargets.push({ x: pt.x, y: pt.y, r, entity: { kind: 'satellite', data: s } });
+      }
+    }
+
+    hitTargetsRef.current = hitTargets;
+    cableHitTargetsRef.current = cableHitTargets;
+    ctx.restore();
+  }, []);
 
   // Initialize MapLibre GL 3D Globe once
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
-    layersReadyRef.current = false;
     setMapLoaded(false);
 
     const initialCam = useEarthStore.getState().cameraTarget;
@@ -629,6 +695,13 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         bearing: initialCam.bearing ?? 0,
         attributionControl: false,
         maxPitch: 75,
+        dragPan: true,
+        dragRotate: true,
+        pitchWithRotate: true,
+        touchZoomRotate: true,
+        touchPitch: true,
+        scrollZoom: true,
+        doubleClickZoom: false,
         style: {
           version: 8,
           projection: { type: 'globe' },
@@ -781,383 +854,10 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     };
 
-    const setupTacticalSourcesAndLayers = () => {
-      if (disposed || layersReadyRef.current) return;
-      layersReadyRef.current = true;
-
-      try {
-        registerTacticalIcons(map);
-      } catch (e) {
-        console.warn('Earth icon registration skip:', e);
-      }
-
-      const snap = geoSnapshotRef.current;
-      const curLayers = useEarthStore.getState().activeLayers;
-      const vis = (enabled: boolean): 'visible' | 'none' => (enabled ? 'visible' : 'none');
-
-      const ensureGeoSource = (id: string, geo: GeoJSON.FeatureCollection) => {
-        try {
-          if (!map.getSource(id)) {
-            map.addSource(id, { type: 'geojson', data: geo });
-          } else {
-            const src = map.getSource(id) as maplibregl.GeoJSONSource;
-            if (typeof src.setData === 'function') src.setData(geo);
-          }
-        } catch (e) {
-          console.warn('Earth layer skip:', id, e);
-        }
-      };
-
-      ensureGeoSource('earth-cables', snap.cables);
-      ensureGeoSource('earth-chokepoints', snap.chokepoints);
-      ensureGeoSource('earth-earthquakes', snap.earthquakes);
-      ensureGeoSource('earth-disasters', snap.disasters);
-      ensureGeoSource('earth-launches', snap.launches);
-      ensureGeoSource('earth-satellites', snap.satellites);
-      ensureGeoSource('earth-flights', snap.flights);
-      ensureGeoSource('earth-webcams', snap.webcams);
-      ensureGeoSource('earth-live-news', snap.liveNews);
-      ensureGeoSource('earth-radio', snap.radio);
-
-      const ensureLayer = (spec: maplibregl.LayerSpecification) => {
-        try {
-          if (!map.getLayer(spec.id)) {
-            map.addLayer(spec);
-          }
-        } catch (e) {
-          console.warn('Earth layer skip:', spec.id, e);
-        }
-      };
-
-      // 1. Submarine Cables (glowing cyan under-halo + bright crisp line)
-      ensureLayer({
-        id: 'earth-cables-glow',
-        type: 'line',
-        source: 'earth-cables',
-        layout: { visibility: vis(curLayers.cables), 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['coalesce', ['get', 'color'], '#22d3ee'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.6, 6, 6.5],
-          'line-blur': 3,
-          'line-opacity': 0.34,
-        },
-      });
-      ensureLayer({
-        id: 'earth-cables-layer',
-        type: 'line',
-        source: 'earth-cables',
-        layout: { visibility: vis(curLayers.cables), 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['coalesce', ['get', 'color'], '#22d3ee'],
-          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.4, 6, 2.8],
-          'line-opacity': 0.85,
-        },
-      });
-
-      // 2. Maritime Chokepoints
-      ensureLayer({
-        id: 'earth-chokepoints-halo',
-        type: 'circle',
-        source: 'earth-chokepoints',
-        layout: { visibility: vis(curLayers.chokepoints) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 6, 14, 12, 18],
-          'circle-color': 'rgba(251, 191, 36, 0.26)',
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': 'rgba(251, 191, 36, 0.85)',
-        },
-      });
-      ensureLayer({
-        id: 'earth-chokepoints-layer',
-        type: 'symbol',
-        source: 'earth-chokepoints',
-        layout: {
-          visibility: vis(curLayers.chokepoints),
-          'icon-image': 'icon-chokepoint',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.62, 5, 0.82, 12, 1.05],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 3. Earthquakes (pulsing magnitude-scaled halo + seismic ring icon)
-      ensureLayer({
-        id: 'earth-earthquakes-halo',
-        type: 'circle',
-        source: 'earth-earthquakes',
-        layout: { visibility: vis(curLayers.earthquakes) },
-        paint: {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['get', 'mag'],
-            1,
-            5.5,
-            3.5,
-            9,
-            5.5,
-            15,
-            8,
-            24,
-          ],
-          'circle-color': [
-            'interpolate',
-            ['linear'],
-            ['get', 'mag'],
-            1.5,
-            'rgba(250, 204, 21, 0.45)',
-            4,
-            'rgba(249, 115, 22, 0.55)',
-            6,
-            'rgba(239, 68, 68, 0.68)',
-          ],
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#fef08a',
-        },
-      });
-      ensureLayer({
-        id: 'earth-earthquakes-layer',
-        type: 'symbol',
-        source: 'earth-earthquakes',
-        layout: {
-          visibility: vis(curLayers.earthquakes),
-          'icon-image': 'icon-quake',
-          'icon-size': [
-            'interpolate',
-            ['linear'],
-            ['get', 'mag'],
-            1,
-            0.46,
-            4,
-            0.68,
-            6,
-            0.96,
-            8,
-            1.28,
-          ],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 4. Disasters & Volcanoes
-      ensureLayer({
-        id: 'earth-disasters-halo',
-        type: 'circle',
-        source: 'earth-disasters',
-        layout: { visibility: vis(curLayers.disasters) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 7.5, 6, 11.5, 12, 15],
-          'circle-color': [
-            'case',
-            ['==', ['get', 'isVolcano'], 1],
-            'rgba(220, 38, 38, 0.38)',
-            'rgba(249, 115, 22, 0.34)',
-          ],
-          'circle-stroke-width': 1.4,
-          'circle-stroke-color': '#fdba74',
-        },
-      });
-      ensureLayer({
-        id: 'earth-disasters-layer',
-        type: 'symbol',
-        source: 'earth-disasters',
-        layout: {
-          visibility: vis(curLayers.disasters),
-          'icon-image': 'icon-disaster',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.56, 5, 0.78, 12, 1.0],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 5. Space Launches
-      ensureLayer({
-        id: 'earth-launches-halo',
-        type: 'circle',
-        source: 'earth-launches',
-        layout: { visibility: vis(curLayers.launches) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 9, 6, 13, 12, 17],
-          'circle-color': 'rgba(244, 63, 94, 0.3)',
-          'circle-stroke-width': 1.6,
-          'circle-stroke-color': '#fda4af',
-        },
-      });
-      ensureLayer({
-        id: 'earth-launches-layer',
-        type: 'symbol',
-        source: 'earth-launches',
-        layout: {
-          visibility: vis(curLayers.launches),
-          'icon-image': 'icon-launch',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.62, 5, 0.85, 12, 1.1],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 6. Live Satellites & ISS
-      ensureLayer({
-        id: 'earth-satellites-halo',
-        type: 'circle',
-        source: 'earth-satellites',
-        layout: { visibility: vis(curLayers.satellites) },
-        paint: {
-          'circle-radius': [
-            'case',
-            ['==', ['get', 'isIss'], 1],
-            14,
-            ['interpolate', ['linear'], ['zoom'], 1, 7, 6, 10, 12, 13],
-          ],
-          'circle-color': [
-            'case',
-            ['==', ['get', 'isIss'], 1],
-            'rgba(251, 191, 36, 0.34)',
-            'rgba(16, 185, 129, 0.28)',
-          ],
-          'circle-stroke-width': ['case', ['==', ['get', 'isIss'], 1], 2.2, 1.3],
-          'circle-stroke-color': ['case', ['==', ['get', 'isIss'], 1], '#fde68a', '#34d399'],
-        },
-      });
-      ensureLayer({
-        id: 'earth-satellites-layer',
-        type: 'symbol',
-        source: 'earth-satellites',
-        layout: {
-          visibility: vis(curLayers.satellites),
-          'icon-image': ['case', ['==', ['get', 'isIss'], 1], 'icon-iss', 'icon-satellite'],
-          'icon-size': [
-            'case',
-            ['==', ['get', 'isIss'], 1],
-            0.96,
-            ['interpolate', ['linear'], ['zoom'], 1, 0.58, 5, 0.78, 12, 0.98],
-          ],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 7. Live Aviation Flights (circle halo + heading-rotated aircraft silhouette)
-      ensureLayer({
-        id: 'earth-flights-halo',
-        type: 'circle',
-        source: 'earth-flights',
-        layout: { visibility: vis(curLayers.flights) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 6.5, 6, 9.5, 12, 13],
-          'circle-color': [
-            'case',
-            ['==', ['get', 'mil'], 1],
-            'rgba(251, 191, 36, 0.34)',
-            'rgba(56, 189, 248, 0.28)',
-          ],
-          'circle-stroke-width': 1.2,
-          'circle-stroke-color': [
-            'case',
-            ['==', ['get', 'mil'], 1],
-            '#fbbf24',
-            '#7dd3fc',
-          ],
-        },
-      });
-      ensureLayer({
-        id: 'earth-flights-layer',
-        type: 'symbol',
-        source: 'earth-flights',
-        layout: {
-          visibility: vis(curLayers.flights),
-          'icon-image': ['case', ['==', ['get', 'mil'], 1], 'icon-plane-mil', 'icon-plane'],
-          'icon-rotate': ['get', 'heading'],
-          'icon-rotation-alignment': 'map',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.58, 5, 0.78, 12, 1.05],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 8. Public Live Webcams
-      ensureLayer({
-        id: 'earth-webcams-halo',
-        type: 'circle',
-        source: 'earth-webcams',
-        layout: { visibility: vis(curLayers.webcams) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 7.5, 6, 11, 12, 15],
-          'circle-color': 'rgba(56, 189, 248, 0.3)',
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#7dd3fc',
-        },
-      });
-      ensureLayer({
-        id: 'earth-webcams-layer',
-        type: 'symbol',
-        source: 'earth-webcams',
-        layout: {
-          visibility: vis(curLayers.webcams),
-          'icon-image': 'icon-webcam',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.58, 5, 0.78, 12, 1.0],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 9. Live News TV Broadcasts
-      ensureLayer({
-        id: 'earth-live-news-halo',
-        type: 'circle',
-        source: 'earth-live-news',
-        layout: { visibility: vis(curLayers.live_news) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 8.5, 6, 12.5, 12, 16],
-          'circle-color': 'rgba(239, 68, 68, 0.34)',
-          'circle-stroke-width': 1.6,
-          'circle-stroke-color': '#fca5a5',
-        },
-      });
-      ensureLayer({
-        id: 'earth-live-news-layer',
-        type: 'symbol',
-        source: 'earth-live-news',
-        layout: {
-          visibility: vis(curLayers.live_news),
-          'icon-image': 'icon-news',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.62, 5, 0.84, 12, 1.05],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
-      // 10. World Radio Stations
-      ensureLayer({
-        id: 'earth-radio-halo',
-        type: 'circle',
-        source: 'earth-radio',
-        layout: { visibility: vis(curLayers.radio_live) },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, 7, 6, 10.5, 12, 14],
-          'circle-color': 'rgba(168, 85, 247, 0.3)',
-          'circle-stroke-width': 1.4,
-          'circle-stroke-color': '#d8b4fe',
-        },
-      });
-      ensureLayer({
-        id: 'earth-radio-layer',
-        type: 'symbol',
-        source: 'earth-radio',
-        layout: {
-          visibility: vis(curLayers.radio_live),
-          'icon-image': 'icon-radio',
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.56, 5, 0.76, 12, 0.98],
-          'icon-allow-overlap': true,
-          'icon-ignore-placement': true,
-        },
-      });
-
+    const markReady = () => {
+      if (disposed) return;
       setMapLoaded(true);
-      map.triggerRepaint();
-
-      // Mount optional OpenFreeMap boundaries/labels asynchronously AFTER tactical layers are already live
+      drawOverlay();
       if (ofmOverlayTimer === null) {
         ofmOverlayTimer = window.setTimeout(() => {
           ofmOverlayTimer = null;
@@ -1166,11 +866,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     };
 
-    // Attach to both style.load (instant, never blocked by slow remote vector tiles) and load
-    map.on('style.load', setupTacticalSourcesAndLayers);
-    map.on('load', () => {
-      setupTacticalSourcesAndLayers();
-      setMapLoaded(true);
+    const pushViewportTelemetry = () => {
       const center = map.getCenter();
       const zoom = map.getZoom();
       setViewport({
@@ -1178,31 +874,44 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         lon: Number(center.lng.toFixed(4)),
         zoom: Number(zoom.toFixed(2)),
         altitudeKm: estimateAltitudeKmFromZoom(zoom),
+        pitch: Number(map.getPitch().toFixed(1)),
+        bearing: Number(map.getBearing().toFixed(1)),
       });
+    };
+
+    map.on('style.load', markReady);
+    map.on('load', () => {
+      markReady();
+      pushViewportTelemetry();
     });
 
-    // Eliminate synchronous style.load race when inline raster+geojson style is already loaded
     if (map.isStyleLoaded()) {
-      setupTacticalSourcesAndLayers();
+      markReady();
     }
 
     let rafViewport = 0;
     const syncViewport = () => {
+      drawOverlay();
       if (rafViewport) return;
       rafViewport = window.requestAnimationFrame(() => {
         rafViewport = 0;
-        const center = map.getCenter();
-        const zoom = map.getZoom();
-        setViewport({
-          lat: Number(center.lat.toFixed(4)),
-          lon: Number(center.lng.toFixed(4)),
-          zoom: Number(zoom.toFixed(2)),
-          altitudeKm: estimateAltitudeKmFromZoom(zoom),
-        });
+        pushViewportTelemetry();
       });
     };
 
+    map.on('render', drawOverlay);
     map.on('move', syncViewport);
+
+    // Double-click: smooth zoom-in (+1.5) centered on clicked point
+    map.on('dblclick', (e: maplibregl.MapMouseEvent) => {
+      e.preventDefault();
+      map.easeTo({
+        center: e.lngLat,
+        zoom: Math.min(18, map.getZoom() + 1.5),
+        duration: 450,
+        essential: true,
+      });
+    });
 
     // Cancel Cockpit View / Orbit Lock immediately when user manually drags or rotates the globe
     const releaseLockOnUserDrag = (ev: { originalEvent?: Event }) => {
@@ -1213,77 +922,53 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     map.on('dragstart', releaseLockOnUserDrag);
     map.on('rotatestart', releaseLockOnUserDrag);
 
+    const findHitTarget = (px: number, py: number): HitTarget | null => {
+      let best: HitTarget | null = null;
+      let bestDist = Infinity;
+
+      for (const hit of hitTargetsRef.current) {
+        const d = Math.hypot(hit.x - px, hit.y - py);
+        if (d <= 18 && d < bestDist) {
+          bestDist = d;
+          best = hit;
+        }
+      }
+      if (best) return best;
+
+      for (const hit of cableHitTargetsRef.current) {
+        const d = Math.hypot(hit.x - px, hit.y - py);
+        if (d <= 16 && d < bestDist) {
+          bestDist = d;
+          best = hit;
+        }
+      }
+      return best;
+    };
+
     map.on('mousemove', (e: maplibregl.MapMouseEvent) => {
-      if (!layersReadyRef.current) return;
-      const existingLayers = CLICKABLE_LAYERS.filter((id) => Boolean(map.getLayer(id)));
-      if (!existingLayers.length) return;
-      const hits = map.queryRenderedFeatures(e.point, { layers: existingLayers });
-      map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : 'crosshair';
+      const hit = findHitTarget(e.point.x, e.point.y);
+      map.getCanvas().style.cursor = hit ? 'pointer' : 'crosshair';
     });
 
     map.on('click', (e: maplibregl.MapMouseEvent) => {
-      if (!layersReadyRef.current) return;
-      const existingLayers = CLICKABLE_LAYERS.filter((id) => Boolean(map.getLayer(id)));
-      if (!existingLayers.length) return;
-      const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
-        [e.point.x - 6, e.point.y - 6],
-        [e.point.x + 6, e.point.y + 6],
-      ];
-      const hits = map.queryRenderedFeatures(bbox, { layers: existingLayers });
-      if (!hits.length) return;
-      const top = hits[0];
-      const layerId = top.layer.id;
-      const propId = String(top.properties?.id ?? '');
-      const cur = dataRef.current;
-
-      let entity: EarthEntity | null = null;
-      if (layerId === 'earth-flights-layer' || layerId === 'earth-flights-halo') {
-        const item = cur.flights.find((x) => x.hex === propId);
-        if (item) entity = { kind: 'flight', data: item };
-      } else if (layerId === 'earth-satellites-layer' || layerId === 'earth-satellites-halo') {
-        const item = cur.satellites.find((x) => String(x.noradId) === propId);
-        if (item) entity = { kind: 'satellite', data: item };
-      } else if (layerId === 'earth-earthquakes-layer' || layerId === 'earth-earthquakes-halo') {
-        const item = cur.earthquakes.find((x) => x.id === propId);
-        if (item) entity = { kind: 'earthquake', data: item };
-      } else if (layerId === 'earth-disasters-layer' || layerId === 'earth-disasters-halo') {
-        const item = cur.disasters.find((x) => x.id === propId);
-        if (item) entity = { kind: 'disaster', data: item };
-      } else if (layerId === 'earth-launches-layer' || layerId === 'earth-launches-halo') {
-        const item = cur.launches.find((x) => x.id === propId);
-        if (item) entity = { kind: 'launch', data: item };
-      } else if (layerId === 'earth-chokepoints-layer' || layerId === 'earth-chokepoints-halo') {
-        const item = cur.chokepoints.find((x) => x.id === propId);
-        if (item) entity = { kind: 'chokepoint', data: item };
-      } else if (layerId === 'earth-webcams-layer' || layerId === 'earth-webcams-halo') {
-        const item = cur.webcams.find((x) => x.id === propId);
-        if (item) entity = { kind: 'webcam', data: item };
-      } else if (layerId === 'earth-live-news-layer' || layerId === 'earth-live-news-halo') {
-        const item = cur.liveNews.find((x) => x.id === propId);
-        if (item) entity = { kind: 'live_news', data: item };
-      } else if (layerId === 'earth-radio-layer' || layerId === 'earth-radio-halo') {
-        const item = cur.radioStations.find((x) => x.id === propId);
-        if (item) entity = { kind: 'radio_live', data: item };
-      } else if (layerId === 'earth-cables-layer' || layerId === 'earth-cables-glow') {
-        entity = {
-          kind: 'cable',
-          data: {
-            id: String(top.properties?.id || top.properties?.name || 'cable'),
-            name: String(top.properties?.name || 'كابل ألياف ضوئية بحري'),
-            color: typeof top.properties?.color === 'string' ? top.properties.color : '#22d3ee',
-            lat: Number(e.lngLat.lat.toFixed(4)),
-            lon: Number(e.lngLat.lng.toFixed(4)),
-          },
-        };
-      }
-
-      if (entity) {
-        setSelectedEntity(entity);
+      const hit = findHitTarget(e.point.x, e.point.y);
+      if (hit) {
+        setSelectedEntity(hit.entity);
       }
     });
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.resize();
+            drawOverlay();
+          })
+        : null;
+    resizeObserver?.observe(el);
+
     return () => {
       disposed = true;
+      resizeObserver?.disconnect();
       if (ofmOverlayTimer !== null) {
         window.clearTimeout(ofmOverlayTimer);
         ofmOverlayTimer = null;
@@ -1291,12 +976,19 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       if (rafViewport) window.cancelAnimationFrame(rafViewport);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
-      layersReadyRef.current = false;
+      hitTargetsRef.current = [];
+      cableHitTargetsRef.current = [];
       setMapLoaded(false);
       map.remove();
       mapRef.current = null;
     };
-  }, [clearCameraLock, setSelectedEntity, setViewport]);
+  }, [clearCameraLock, drawOverlay, setSelectedEntity, setViewport]);
+
+  // Redraw overlay immediately when any data slice, layer toggle, or selection changes
+  useEffect(() => {
+    if (!mapLoaded) return;
+    drawOverlay();
+  }, [mapLoaded, activeLayers, selectedEntity, data, drawOverlay]);
 
   // Sync camera flyTo targets
   useEffect(() => {
@@ -1313,7 +1005,25 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     });
   }, [cameraTarget]);
 
-  // Smooth Cockpit View (aircraft Dead Reckoning) & Satellite Orbit Lock (live SGP4)
+  // Google Earth bottom-right control actions (Zoom +, Zoom -, Compass Reset, 2D/3D Toggle)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !cameraAction || cameraAction.seq === lastActionSeqRef.current) return;
+    lastActionSeqRef.current = cameraAction.seq;
+
+    if (cameraAction.kind === 'zoomIn') {
+      map.easeTo({ zoom: Math.min(18, map.getZoom() + 1.2), duration: 380, essential: true });
+    } else if (cameraAction.kind === 'zoomOut') {
+      map.easeTo({ zoom: Math.max(1, map.getZoom() - 1.2), duration: 380, essential: true });
+    } else if (cameraAction.kind === 'resetNorth') {
+      map.easeTo({ bearing: 0, duration: 480, essential: true });
+    } else if (cameraAction.kind === 'toggleTilt') {
+      const nextPitch = map.getPitch() > 15 ? 0 : 58;
+      map.easeTo({ pitch: nextPitch, duration: 520, essential: true });
+    }
+  }, [cameraAction]);
+
+  // Smooth Inside-Cockpit View (pitch 74° forward along flight track) & Orbit Lock (live SGP4)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !cameraLock) return;
@@ -1326,7 +1036,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       map.easeTo({
         center: [flight.lon, flight.lat],
         zoom: cockpitZoom,
-        pitch: 72,
+        pitch: 74,
         bearing: Number.isFinite(flight.track) ? flight.track : 0,
         duration: 920,
         easing: (t) => t,
@@ -1350,17 +1060,15 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     }
   }, [cameraLock, data.flights, data.satellites]);
 
-  // Unified reactive flush: sync ALL GeoJSON sources, visibility, and weather radar whenever mapLoaded OR any data/toggle updates
+  // Sync Solar Terminator + RainViewer weather radar raster in MapLibre underneath overlay canvas
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded) return;
 
-    const setSrc = (id: string, geo: GeoJSON.FeatureCollection) => {
-      const src = map.getSource(id) as maplibregl.GeoJSONSource | undefined;
-      if (src && typeof src.setData === 'function') {
-        src.setData(geo);
-      }
-    };
+    const termSrc = map.getSource('earth-terminator') as maplibregl.GeoJSONSource | undefined;
+    if (termSrc && typeof termSrc.setData === 'function') {
+      termSrc.setData(data.solarTerminator);
+    }
 
     const setVis = (layerId: string, visible: boolean) => {
       if (map.getLayer(layerId)) {
@@ -1368,50 +1076,8 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       }
     };
 
-    setSrc('earth-terminator', data.solarTerminator);
-    setSrc('earth-flights', flightsGeoJson);
-    setSrc('earth-satellites', satellitesGeoJson);
-    setSrc('earth-earthquakes', earthquakesGeoJson);
-    setSrc('earth-disasters', disastersGeoJson);
-    setSrc('earth-cables', data.cablesGeoJson ?? EMPTY_FC);
-    setSrc('earth-chokepoints', chokepointsGeoJson);
-    setSrc('earth-launches', launchesGeoJson);
-    setSrc('earth-webcams', webcamsGeoJson);
-    setSrc('earth-live-news', liveNewsGeoJson);
-    setSrc('earth-radio', radioGeoJson);
-
     setVis('earth-terminator-fill', activeLayers.solar_terminator);
     setVis('earth-terminator-line', activeLayers.solar_terminator);
-
-    setVis('earth-cables-glow', activeLayers.cables);
-    setVis('earth-cables-layer', activeLayers.cables);
-
-    setVis('earth-chokepoints-halo', activeLayers.chokepoints);
-    setVis('earth-chokepoints-layer', activeLayers.chokepoints);
-
-    setVis('earth-earthquakes-halo', activeLayers.earthquakes);
-    setVis('earth-earthquakes-layer', activeLayers.earthquakes);
-
-    setVis('earth-disasters-halo', activeLayers.disasters);
-    setVis('earth-disasters-layer', activeLayers.disasters);
-
-    setVis('earth-launches-halo', activeLayers.launches);
-    setVis('earth-launches-layer', activeLayers.launches);
-
-    setVis('earth-satellites-halo', activeLayers.satellites);
-    setVis('earth-satellites-layer', activeLayers.satellites);
-
-    setVis('earth-flights-halo', activeLayers.flights);
-    setVis('earth-flights-layer', activeLayers.flights);
-
-    setVis('earth-webcams-halo', activeLayers.webcams);
-    setVis('earth-webcams-layer', activeLayers.webcams);
-
-    setVis('earth-live-news-halo', activeLayers.live_news);
-    setVis('earth-live-news-layer', activeLayers.live_news);
-
-    setVis('earth-radio-halo', activeLayers.radio_live);
-    setVis('earth-radio-layer', activeLayers.radio_live);
 
     // RainViewer raster source capped strictly at maxzoom: 7
     const radarUrl = data.weatherRadar?.tileUrlTemplate;
@@ -1441,36 +1107,26 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     }
 
     map.triggerRepaint();
-  }, [
-    mapLoaded,
-    activeLayers,
-    data.solarTerminator,
-    data.cablesGeoJson,
-    data.weatherRadar,
-    flightsGeoJson,
-    satellitesGeoJson,
-    earthquakesGeoJson,
-    disastersGeoJson,
-    chokepointsGeoJson,
-    launchesGeoJson,
-    webcamsGeoJson,
-    liveNewsGeoJson,
-    radioGeoJson,
-  ]);
+  }, [mapLoaded, activeLayers.solar_terminator, activeLayers.weather_radar, data.solarTerminator, data.weatherRadar]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04070f]">
       <div
-        ref={containerRef}
-        className="h-full w-full transition-[filter] duration-200 will-change-[filter]"
+        className="relative h-full w-full transition-[filter] duration-200 will-change-[filter]"
         style={{ filter: getSensorFilterStyle(sensorMode) }}
-      />
+      >
+        <div ref={containerRef} className="h-full w-full" />
+        <canvas
+          ref={overlayCanvasRef}
+          className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+        />
+      </div>
 
       {/* Lightweight GPU sensor visual overlays (zero canvas overhead) */}
       {sensorMode === 'nvg' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-0 z-10"
           style={{
             background:
               'radial-gradient(circle at center, transparent 48%, rgba(2, 24, 10, 0.72) 100%)',
@@ -1481,7 +1137,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       {sensorMode === 'crt' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-35"
+          className="pointer-events-none absolute inset-0 z-10 opacity-35"
           style={{
             backgroundImage:
               'repeating-linear-gradient(0deg, rgba(0,0,0,0.45) 0px, rgba(0,0,0,0.45) 1px, transparent 1px, transparent 3px)',
@@ -1492,7 +1148,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       {sensorMode === 'flir' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-0 z-10"
           style={{
             background:
               'radial-gradient(circle at center, transparent 58%, rgba(28, 8, 2, 0.55) 100%)',

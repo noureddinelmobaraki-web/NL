@@ -211,6 +211,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
+  const openAuthModal = useCallback(() => setAuthModalOpen(true), [])
+  const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
+
+  const openProfile = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      const currentParsed = parseNlLocation()
+      if (!currentParsed.profileOpen) {
+        prevUrlBeforeProfileRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      }
+    }
+    setProfileOpen(true)
+  }, [])
+
+  const closeProfile = useCallback(() => {
+    setProfileOpen(false)
+  }, [])
+
+  useBackToClose(isProfileOpen, closeProfile, {
+    priority: 25,
+    layerId: 'own-profile',
+  })
+
   // فحص حالة الحظر والقيود من جدول profiles للمستخدم الحالي (مع تجاوز تلقائي للمسؤول)
   const [welcomeNamePromptOpen, setWelcomeNamePromptOpen] = useState(false)
 
@@ -304,7 +326,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               displayNameChangedAt: rawRow.display_name_changed_at,
             })
           ) {
-            setWelcomeNamePromptOpen(true)
+            const firstOpenKey = `nl_first_profile_edit_opened_${user.id}`
+            let alreadyAutoOpened = false
+            try {
+              alreadyAutoOpened = window.localStorage.getItem(firstOpenKey) === '1'
+            } catch {
+              alreadyAutoOpened = false
+            }
+
+            if (!alreadyAutoOpened) {
+              try {
+                window.localStorage.setItem(firstOpenKey, '1')
+                window.sessionStorage.setItem('nl_focus_display_name', '1')
+              } catch {
+                // ignore storage quota errors
+              }
+              setWelcomeNamePromptOpen(false)
+              openProfile()
+            } else {
+              setWelcomeNamePromptOpen(true)
+            }
           }
         }
       } catch {
@@ -323,7 +364,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [getClient, user])
+  }, [getClient, openProfile, user])
 
   // [P-Playlists] تفعيل مزامنة قوائم تشغيل الموسيقى حسب دورة حياة المستخدم
   useEffect(() => {
@@ -361,27 +402,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
-  const openAuthModal = useCallback(() => setAuthModalOpen(true), [])
-  const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
-
-  const openProfile = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      const currentParsed = parseNlLocation()
-      if (!currentParsed.profileOpen) {
-        prevUrlBeforeProfileRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`
-      }
-    }
-    setProfileOpen(true)
-  }, [])
-
-  const closeProfile = useCallback(() => {
-    setProfileOpen(false)
-  }, [])
-
-  useBackToClose(isProfileOpen, closeProfile, {
-    priority: 25,
-    layerId: 'own-profile',
-  })
 
   // Auto-open ProfilePage when booting directly on `/NL/profile`
   useEffect(() => {
