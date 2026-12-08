@@ -105,6 +105,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true,
   );
   const [pendingIssJump, setPendingIssJump] = useState(false);
+  const [activeBookmarkId, setActiveBookmarkId] = useState<string | null>(null);
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
@@ -187,6 +188,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
   };
 
   const handleBookmarkClick = (bm: EarthBookmark) => {
+    setActiveBookmarkId(bm.id);
     if (bm.trackIss) {
       setLayerActive('satellites', true);
       const iss = data.satellites.find((s) => s.isIss || s.noradId === 25544);
@@ -254,11 +256,11 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
         className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-3 sm:px-4"
       >
       {/* Primary Tactical Bar */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/45 px-3 py-2 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_14px_36px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/48 px-3 py-2 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
         {/* Brand + Search */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10 text-cyan-300">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/12 text-cyan-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
               <GodsEyeIcon className="h-5 w-5" />
             </span>
             <div className="leading-tight">
@@ -273,7 +275,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
 
           {/* Search Input */}
           <div ref={searchBoxRef} className="relative min-w-0 flex-1 max-w-md">
-            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1.5 transition-colors focus-within:border-cyan-400/50 focus-within:bg-white/[0.11]">
+            <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors focus-within:border-cyan-400/50 focus-within:bg-white/[0.11]">
               {isSearching ? (
                 <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-300" />
               ) : (
@@ -307,7 +309,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             </div>
 
             {showDropdown && results.length > 0 && (
-              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-slate-950/85 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_18px_40px_rgba(0,0,0,0.65)] backdrop-blur-sm">
+              <div className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-xl border border-white/15 bg-slate-950/85 p-1 shadow-[0_16px_48px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
                 {results.map((place) => (
                   <button
                     key={place.id}
@@ -327,21 +329,21 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
           </div>
         </div>
 
-        {/* Engine Switcher + Drawer + Close */}
+        {/* Engine Switcher + A/B Compare + Drawer + Close */}
         <div className="flex shrink-0 items-center gap-1.5">
           {/* Engine Toggle */}
           <div
-            className="flex items-center rounded-xl border border-white/15 bg-white/[0.06] p-0.5"
+            className="flex items-center gap-0.5 rounded-xl border border-white/15 bg-white/[0.06] p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
             role="group"
             aria-label="اختيار محرك العرض"
           >
             <button
               type="button"
               onClick={() => setEngine('maplibre')}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
                 engine === 'maplibre'
-                  ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/35'
-                  : 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
+                  ? 'border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                  : 'border border-transparent text-white/85 hover:bg-white/[0.13] hover:text-white'
               }`}
             >
               <Compass className="h-3.5 w-3.5 shrink-0" />
@@ -359,12 +361,12 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
                     ? 'تحميل Google Photorealistic 3D Tiles عبر CesiumJS'
                     : 'تبديل إلى محرك CesiumJS ثلاثي الأبعاد'
               }
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
                 engine === 'cesium'
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35'
+                  ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                   : isDesktop
-                    ? 'text-slate-300 hover:bg-white/[0.08] hover:text-white'
-                    : 'cursor-not-allowed text-slate-500'
+                    ? 'border border-transparent text-white/85 hover:bg-white/[0.13] hover:text-white'
+                    : 'cursor-not-allowed border border-transparent text-slate-500'
               }`}
             >
               <Box className="h-3.5 w-3.5 shrink-0" />
@@ -379,10 +381,10 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             onClick={() => setHistoricalCompareOpen(!isHistoricalCompareOpen)}
             aria-pressed={isHistoricalCompareOpen}
             title="مقارنة صور الأقمار الصناعية التاريخية A/B عبر Esri Wayback و NASA GIBS"
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 ${
               isHistoricalCompareOpen
-                ? 'border-amber-400/45 bg-amber-500/20 text-amber-100'
-                : 'border-white/15 bg-white/[0.06] text-slate-100 hover:border-amber-400/40 hover:bg-white/[0.13]'
+                ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/30'
+                : 'border-white/15 bg-white/[0.06] text-white/95 hover:border-amber-400/40 hover:bg-white/[0.13]'
             }`}
           >
             <Columns2 className="h-3.5 w-3.5 shrink-0 text-amber-300" />
@@ -395,15 +397,15 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             type="button"
             onClick={toggleDrawer}
             aria-expanded={isDrawerOpen}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 ${
               isDrawerOpen
-                ? 'border-cyan-400/45 bg-cyan-500/20 text-cyan-100'
-                : 'border-white/15 bg-white/[0.06] text-slate-100 hover:bg-white/[0.13]'
+                ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
+                : 'border-white/15 bg-white/[0.06] text-white/95 hover:bg-white/[0.13]'
             }`}
           >
             <Layers className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden md:inline">الطبقات</span>
-            <span className="font-mono text-[11px] tabular-nums text-cyan-300">
+            <span className="rounded-full border border-cyan-400/35 bg-cyan-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200 tabular-nums">
               {activeLayerCount}
             </span>
           </button>
@@ -414,7 +416,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
               type="button"
               onClick={onClose}
               aria-label="إغلاق عين الإله"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-slate-200 transition-colors hover:border-red-400/40 hover:bg-red-500/20 hover:text-red-100"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-rose-100"
             >
               <X className="h-4 w-4" />
             </button>
@@ -422,18 +424,58 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
         </div>
       </div>
 
-      {/* Quick Bookmarks Strip */}
+      {/* Quick Bookmarks Strip + Interactive Live Space Weather Kp Button */}
       <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-        {QUICK_BOOKMARKS.map((bm) => (
-          <button
-            key={bm.id}
-            type="button"
-            onClick={() => handleBookmarkClick(bm)}
-            className="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-slate-950/45 px-2.5 py-1 text-[11px] font-medium text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-sm transition-colors hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-white"
-          >
-            {bm.label}
-          </button>
-        ))}
+        {QUICK_BOOKMARKS.map((bm) => {
+          const isActive = activeBookmarkId === bm.id;
+          return (
+            <button
+              key={bm.id}
+              type="button"
+              onClick={() => handleBookmarkClick(bm)}
+              className={`shrink-0 whitespace-nowrap rounded-xl border px-2.5 py-1 text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_8px_20px_rgba(0,0,0,0.35)] backdrop-blur-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+                isActive
+                  ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
+                  : 'border-white/15 bg-slate-950/48 text-white/95 hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-white'
+              }`}
+            >
+              {bm.label}
+            </button>
+          );
+        })}
+
+        {activeLayers.space_weather && (() => {
+          const kp = data.spaceWeather?.kpIndex ?? null;
+          const kpDisplay = kp !== null ? kp.toFixed(1) : '—';
+          const isStorm = kp !== null && kp >= 6;
+          const isActive = kp !== null && kp >= 4 && kp < 6;
+          const dotClass = isStorm
+            ? 'bg-pink-400 shadow-[0_0_8px_rgba(236,72,153,0.9)]'
+            : isActive
+              ? 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.9)]'
+              : 'bg-emerald-400 shadow-[0_0_8px_rgba(34,197,94,0.9)]';
+          const textClass = isStorm
+            ? 'border-pink-400/45 text-pink-100 ring-1 ring-pink-400/25 hover:bg-pink-500/20'
+            : isActive
+              ? 'border-amber-400/45 text-amber-100 ring-1 ring-amber-400/25 hover:bg-amber-500/20'
+              : 'border-emerald-400/45 text-emerald-100 ring-1 ring-emerald-400/25 hover:bg-emerald-500/20';
+          const stateLabel = isStorm ? 'عاصفة' : isActive ? 'نشط' : 'هادئ';
+          return (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveBookmarkId(null);
+                flyTo({ lat: 69.65, lon: 18.95, zoom: 2.7, pitch: 22, bearing: 0 });
+              }}
+              title={`انقر للانتقال إلى حلقة الشفق القطبي الشمالي · مؤشر NOAA Kp: ${kpDisplay} (${data.spaceWeather?.scale || stateLabel})`}
+              className={`mr-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border bg-slate-950/48 px-2.5 py-1 font-mono text-[11px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${textClass}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+              <span>Kp {kpDisplay}</span>
+              <span className="font-sans text-[10px] opacity-85">· {stateLabel}</span>
+            </button>
+          );
+        })()}
       </div>
       </header>
 
@@ -446,13 +488,13 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
         }`}
       >
         {/* Zoom In / Zoom Out Glass Stack */}
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/45 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/48 text-white/95 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
           <button
             type="button"
             onClick={() => dispatchCameraAction('zoomIn')}
             aria-label="تكبير الخريطة"
             title="تكبير (+)"
-            className="flex h-10 w-10 items-center justify-center border-b border-white/15 bg-white/[0.04] transition-colors hover:bg-white/[0.13] hover:text-cyan-300"
+            className="flex h-10 w-10 items-center justify-center border-b border-white/15 bg-white/[0.06] text-white/95 transition-colors hover:bg-white/[0.13] hover:text-cyan-300"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -461,20 +503,20 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             onClick={() => dispatchCameraAction('zoomOut')}
             aria-label="تصغير الخريطة"
             title="تصغير (−)"
-            className="flex h-10 w-10 items-center justify-center bg-white/[0.04] transition-colors hover:bg-white/[0.13] hover:text-cyan-300"
+            className="flex h-10 w-10 items-center justify-center bg-white/[0.06] text-white/95 transition-colors hover:bg-white/[0.13] hover:text-cyan-300"
           >
             <Minus className="h-4 w-4" />
           </button>
         </div>
 
         {/* Live Rotating Compass + 2D/3D Tilt Toggle */}
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/45 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+        <div className="flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/48 text-white/95 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
           <button
             type="button"
             onClick={() => dispatchCameraAction('resetNorth')}
             aria-label="إعادة توجيه البوصلة نحو الشمال"
             title={`الشمال الحقيقي (${Math.round(currentBearing)}°)`}
-            className="flex h-10 w-10 items-center justify-center border-b border-white/15 bg-white/[0.04] transition-colors hover:bg-white/[0.13]"
+            className="flex h-10 w-10 items-center justify-center border-b border-white/15 bg-white/[0.06] transition-colors hover:bg-white/[0.13]"
           >
             <svg
               viewBox="0 0 24 24"
@@ -495,8 +537,8 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             title={isTilted3D ? 'عرض مسطح 2D (0°)' : 'منظور مائل 3D (58°)'}
             className={`flex h-10 w-10 items-center justify-center font-mono text-[11px] font-bold transition-colors ${
               isTilted3D
-                ? 'bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30'
-                : 'bg-white/[0.04] text-slate-100 hover:bg-white/[0.13] hover:text-white'
+                ? 'bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/30'
+                : 'bg-white/[0.06] text-white/95 hover:bg-white/[0.13] hover:text-white'
             }`}
           >
             {isTilted3D ? '3D' : '2D'}
@@ -509,10 +551,10 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
           onClick={handleMyLocation}
           aria-label="موقعي الحالي"
           title="موقعي"
-          className={`flex h-10 items-center justify-center gap-1 rounded-2xl border px-2.5 text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.45)] backdrop-blur-sm transition-colors ${
+          className={`flex h-10 items-center justify-center gap-1 rounded-2xl border px-2.5 text-[11px] font-medium shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-all duration-150 ${
             userLocation
-              ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 hover:bg-cyan-500/30'
-              : 'border-white/15 bg-slate-950/45 text-slate-100 hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-cyan-200'
+              ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30 hover:bg-cyan-500/30'
+              : 'border-white/15 bg-slate-950/48 text-white/95 hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-cyan-100'
           }`}
         >
           {locating ? (

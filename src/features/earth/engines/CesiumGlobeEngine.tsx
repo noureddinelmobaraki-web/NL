@@ -185,6 +185,8 @@ function computeCesiumPitchRadians(
 }
 
 type CesiumLayerDsKey =
+  | 'terminator'
+  | 'spaceWeather'
   | 'cables'
   | 'flights'
   | 'satellites'
@@ -198,6 +200,8 @@ type CesiumLayerDsKey =
   | 'userLocation';
 
 const CESIUM_LAYER_DS_NAMES: ReadonlyArray<readonly [CesiumLayerDsKey, string]> = [
+  ['terminator', 'dsTerminator'],
+  ['spaceWeather', 'dsSpaceWeather'],
   ['cables', 'dsCables'],
   ['flights', 'dsFlights'],
   ['satellites', 'dsSatellites'],
@@ -213,6 +217,8 @@ const CESIUM_LAYER_DS_NAMES: ReadonlyArray<readonly [CesiumLayerDsKey, string]> 
 
 function createEmptyLayerEntityMaps(): Record<CesiumLayerDsKey, Map<string, EarthEntity>> {
   return {
+    terminator: new Map(),
+    spaceWeather: new Map(),
     cables: new Map(),
     flights: new Map(),
     satellites: new Map(),
@@ -225,6 +231,38 @@ function createEmptyLayerEntityMaps(): Record<CesiumLayerDsKey, Map<string, Eart
     radio: new Map(),
     userLocation: new Map(),
   };
+}
+
+const AURORA_DEG2RAD = Math.PI / 180;
+const AURORA_RAD2DEG = 180 / Math.PI;
+
+function computeAuroraRingDegreesHeights(
+  poleLatDeg: number,
+  poleLonDeg: number,
+  radiusDeg: number,
+  heightMeters: number,
+): number[] {
+  const lat1 = poleLatDeg * AURORA_DEG2RAD;
+  const lon1 = poleLonDeg * AURORA_DEG2RAD;
+  const d = radiusDeg * AURORA_DEG2RAD;
+  const sinD = Math.sin(d);
+  const cosD = Math.cos(d);
+  const sinLat1 = Math.sin(lat1);
+  const cosLat1 = Math.cos(lat1);
+
+  const flat: number[] = [];
+  for (let az = 0; az <= 360; az += 5) {
+    const brng = az * AURORA_DEG2RAD;
+    const sinLat2 = sinLat1 * cosD + cosLat1 * sinD * Math.cos(brng);
+    const lat2 = Math.asin(Math.max(-1, Math.min(1, sinLat2)));
+    const lon2 =
+      lon1 + Math.atan2(Math.sin(brng) * sinD * cosLat1, cosD - sinLat1 * sinLat2);
+    let lonDeg = lon2 * AURORA_RAD2DEG;
+    if (lonDeg > 180) lonDeg -= 360;
+    if (lonDeg < -180) lonDeg += 360;
+    flat.push(lonDeg, lat2 * AURORA_RAD2DEG, heightMeters);
+  }
+  return flat;
 }
 
 export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
@@ -241,6 +279,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
 
   const [loading, setLoading] = useState(true);
   const [viewerReady, setViewerReady] = useState(false);
+  const [isGoogle3dTileset, setIsGoogle3dTileset] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tilesetBadge, setTilesetBadge] = useState<string>('جارٍ تحميل CesiumJS 3D...');
 
@@ -317,11 +356,16 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
               viewer.scene.primitives.add(tileset);
               viewer.scene.globe.show = false;
               loadedGoogle3d = true;
+              setIsGoogle3dTileset(true);
               setTilesetBadge('Google Photorealistic 3D');
             }
           } catch {
             loadedGoogle3d = false;
           }
+        }
+
+        if (!loadedGoogle3d) {
+          setIsGoogle3dTileset(false);
         }
 
         if (!loadedGoogle3d && !cancelled && !viewer.isDestroyed()) {
@@ -683,7 +727,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
 
     const nextMap = new Map<string, EarthEntity>();
     const seenIds = new Set<string>();
-    const nearFarScale = new Cesium.NearFarScalar(1_500, 1.15, 22_000_000, 0.72);
+    const nearFarScale = new Cesium.NearFarScalar(1_500, 1.24, 20_000_000, 0.66);
 
     ds.entities.suspendEvents();
     try {
@@ -846,7 +890,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('quakes', activeLayers.earthquakes, (addBillboard) => {
       for (const q of data.earthquakes.slice(0, 260)) {
-        const size = Math.max(18, Math.min(40, 12 + q.mag * 4));
+        const size = Math.max(20, Math.min(44, 14 + q.mag * 4.2));
         addBillboard(
           `eq:${q.id}`,
           q.lat,
@@ -866,14 +910,24 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     syncBillboardDataSource('flights', activeLayers.flights, (addBillboard) => {
       const vp = useEarthStore.getState().viewport;
       const adaptive = selectZoomAdaptiveFlights(data.flights, vp.zoom, vp.lat, vp.lon);
-      for (const f of adaptive.slice(0, 900)) {
+      const prioritized =
+        adaptive.length > 900
+          ? [...adaptive]
+              .sort(
+                (a, b) =>
+                  Math.hypot(a.lat - vp.lat, a.lon - vp.lon) -
+                  Math.hypot(b.lat - vp.lat, b.lon - vp.lon),
+              )
+              .slice(0, 900)
+          : adaptive;
+      for (const f of prioritized) {
         addBillboard(
           `fl:${f.hex}`,
           f.lat,
           f.lon,
           Math.max(500, f.altBaro * 0.3048),
           f.mil ? 'militaryJetSprite' : 'commercialJetSprite',
-          f.mil ? 30 : 25,
+          f.mil ? 32 : 26,
           { kind: 'flight', data: f },
           f.track,
         );
@@ -892,7 +946,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           s.lon,
           Math.max(150_000, s.altitudeKm * 1000),
           s.isIss ? 'issSprite' : 'satelliteSprite',
-          s.isIss ? 36 : 24,
+          s.isIss ? 40 : 26,
           { kind: 'satellite', data: s },
           undefined,
           s.isIss ? 'ISS' : undefined,
@@ -932,7 +986,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('launches', activeLayers.launches, (addBillboard) => {
       for (const l of data.launches) {
-        addBillboard(`ln:${l.id}`, l.lat, l.lon, 3000, 'launchSprite', 28, {
+        addBillboard(`ln:${l.id}`, l.lat, l.lon, 3000, 'launchSprite', 30, {
           kind: 'launch',
           data: l,
         });
@@ -952,7 +1006,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           w.lon,
           1200,
           isYt ? 'youtubeWebcamSprite' : 'webcamSprite',
-          isYt ? 28 : 22,
+          isYt ? 30 : 24,
           { kind: 'webcam', data: w },
         );
       }
@@ -970,7 +1024,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           hub.lon,
           2500,
           'tvCountrySprite',
-          27,
+          28,
           { kind: 'country_tv', data: hub },
           undefined,
           `${hub.flag} ${hub.countryNameAr}`,
@@ -984,7 +1038,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   useEffect(() => {
     syncBillboardDataSource('radio', activeLayers.radio_live, (addBillboard) => {
       for (const r of data.radioStations.slice(0, 450)) {
-        addBillboard(`rad:${r.id}`, r.lat, r.lon, 1800, 'radioSprite', 22, {
+        addBillboard(`rad:${r.id}`, r.lat, r.lon, 1800, 'radioSprite', 23, {
           kind: 'radio_live',
           data: r,
         });
@@ -1032,6 +1086,149 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     }
     v.scene.requestRender();
   }, [userLocation, viewerReady]);
+
+  // Layer 12: Solar Terminator Night Polygon when Google Photorealistic 3D Tiles hide default globe
+  useEffect(() => {
+    const v = viewerRef.current;
+    const Cesium = window.Cesium;
+    const ds = dataSourcesRef.current.terminator;
+    if (!v || v.isDestroyed() || !Cesium || !viewerReady || !ds) return;
+
+    ds.entities.suspendEvents();
+    try {
+      ds.entities.removeAll();
+      if (activeLayers.solar_terminator && (isGoogle3dTileset || !v.scene.globe.show)) {
+        const nightFeat = data.solarTerminator?.features?.find(
+          (f) => (f.properties as Record<string, unknown> | undefined)?.kind === 'night_shadow',
+        );
+        const lineFeat = data.solarTerminator?.features?.find(
+          (f) => (f.properties as Record<string, unknown> | undefined)?.kind === 'terminator_line',
+        );
+
+        const polyCoords =
+          nightFeat?.geometry?.type === 'Polygon' ? nightFeat.geometry.coordinates?.[0] : null;
+        if (Array.isArray(polyCoords) && polyCoords.length >= 4) {
+          const flat: number[] = [];
+          for (const pt of polyCoords) {
+            if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+              flat.push(pt[0], pt[1]);
+            }
+          }
+          if (flat.length >= 6) {
+            ds.entities.add({
+              id: 'terminator-night-poly',
+              polygon: {
+                hierarchy: Cesium.Cartesian3.fromDegreesArray(flat),
+                material: Cesium.Color.fromCssColorString('#020616').withAlpha(0.42),
+                height: 1500,
+              },
+            });
+          }
+        }
+
+        const lineCoords =
+          lineFeat?.geometry?.type === 'LineString' ? lineFeat.geometry.coordinates : null;
+        if (Array.isArray(lineCoords) && lineCoords.length >= 2) {
+          const flatLine: number[] = [];
+          for (const pt of lineCoords) {
+            if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+              flatLine.push(pt[0], pt[1]);
+            }
+          }
+          if (flatLine.length >= 4) {
+            ds.entities.add({
+              id: 'terminator-twilight-line',
+              polyline: {
+                positions: Cesium.Cartesian3.fromDegreesArray(flatLine),
+                width: 2.2,
+                material: Cesium.Color.fromCssColorString('#fbbf24').withAlpha(0.78),
+                arcType: Cesium.ArcType.GEODESIC,
+              },
+            });
+          }
+        }
+      }
+    } finally {
+      ds.entities.resumeEvents();
+    }
+    v.scene.requestRender();
+  }, [activeLayers.solar_terminator, data.solarTerminator, isGoogle3dTileset, viewerReady]);
+
+  // Layer 13: Live Geomagnetic Space Weather (North & South Aurora Ovals in dsSpaceWeather)
+  useEffect(() => {
+    const v = viewerRef.current;
+    const Cesium = window.Cesium;
+    const ds = dataSourcesRef.current.spaceWeather;
+    if (!v || v.isDestroyed() || !Cesium || !viewerReady || !ds) return;
+
+    ds.entities.suspendEvents();
+    try {
+      ds.entities.removeAll();
+      if (activeLayers.space_weather) {
+        const kp = data.spaceWeather?.kpIndex ?? 2;
+        let radiusDeg = 18;
+        let outerHex = '#22c55e';
+        let outerAlpha = 0.55;
+        let innerHex = '#6ee7b7';
+
+        if (kp >= 6) {
+          radiusDeg = 28;
+          outerHex = '#ec4899';
+          outerAlpha = 0.78;
+          innerHex = '#f472b6';
+        } else if (kp >= 4) {
+          radiusDeg = 23;
+          outerHex = '#f59e0b';
+          outerAlpha = 0.65;
+          innerHex = '#a3e635';
+        }
+
+        const poles: ReadonlyArray<{ id: string; lat: number; lon: number }> = [
+          { id: 'north', lat: 80.65, lon: -72.68 },
+          { id: 'south', lat: -80.65, lon: 107.32 },
+        ];
+
+        for (const pole of poles) {
+          const outerDegs = computeAuroraRingDegreesHeights(pole.lat, pole.lon, radiusDeg, 110_000);
+          const innerDegs = computeAuroraRingDegreesHeights(
+            pole.lat,
+            pole.lon,
+            radiusDeg - 2.3,
+            115_000,
+          );
+
+          ds.entities.add({
+            id: `aurora-${pole.id}-outer`,
+            polyline: {
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights(outerDegs),
+              width: 7,
+              material: new Cesium.PolylineGlowMaterialProperty({
+                glowPower: 0.35,
+                color: Cesium.Color.fromCssColorString(outerHex).withAlpha(outerAlpha),
+              }),
+              arcType: Cesium.ArcType.NONE,
+            },
+          });
+
+          ds.entities.add({
+            id: `aurora-${pole.id}-inner`,
+            polyline: {
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights(innerDegs),
+              width: 3,
+              material: new Cesium.PolylineGlowMaterialProperty({
+                glowPower: 0.25,
+                color: Cesium.Color.fromCssColorString(innerHex).withAlpha(0.75),
+              }),
+              arcType: Cesium.ArcType.NONE,
+            },
+          });
+        }
+      }
+    } finally {
+      ds.entities.resumeEvents();
+    }
+    v.scene.requestRender();
+  }, [activeLayers.space_weather, data.spaceWeather, viewerReady]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04070f]">

@@ -126,8 +126,32 @@ export interface PoetryAutomationLogItem {
   verifiedInHf: boolean;
   hfPath?: string;
   fileSizeBytes?: number;
+  sizeBytes?: number;
+  charCount?: number;
   detail?: string;
   ts: number;
+  timestamp?: number;
+}
+
+export interface PoetryAutomationQueueItem {
+  index: number;
+  poemId?: string;
+  title: string;
+  poetName: string;
+  eraName?: string;
+  estimatedChars: number;
+}
+
+export interface PoetryAutomationTelemetry {
+  archivedCount: number;
+  totalTargetCount: number;
+  remainingCount: number;
+  progressPercent: number;
+  totalBytesArchived: number;
+  totalCharsArchived: number;
+  poemsPerMinute: number;
+  queuePreview: PoetryAutomationQueueItem[];
+  recentLogs: PoetryAutomationLogItem[];
 }
 
 export type PoetryAutomationPhase =
@@ -148,6 +172,8 @@ export interface PoetryAutomationState {
   skippedTodayCount: number;
   failedTodayCount: number;
   totalVerifiedArchived: number;
+  totalBytesArchived?: number;
+  totalCharsArchived?: number;
   cursorIndex: number;
   phase: PoetryAutomationPhase;
   lastRunAt: number | null;

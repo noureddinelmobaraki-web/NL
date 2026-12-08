@@ -130,6 +130,9 @@ export interface StartAiMusicJobResponse {
 export interface PollAiMusicJobResponse {
   ok: boolean;
   status: 'polling' | 'completed' | 'failed';
+  jobToken?: string;
+  authMode?: string;
+  switchedFromSlot?: string;
   audioUrl?: string;
   secondaryAudioUrl?: string | null;
   allAudioUrls: string[];
@@ -312,6 +315,9 @@ export async function pollAiMusicJob(
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
+    jobToken: typeof data.jobToken === 'string' && data.jobToken.trim() ? data.jobToken.trim() : undefined,
+    authMode: typeof data.authMode === 'string' ? data.authMode : undefined,
+    switchedFromSlot: typeof data.switchedFromSlot === 'string' ? data.switchedFromSlot : undefined,
     audioUrl: primaryAudioUrl,
     secondaryAudioUrl:
       typeof data.secondaryAudioUrl === 'string'

@@ -36,6 +36,7 @@ export interface UsePoetPortraitOptions {
   poetId?: string;
   poetName?: string;
   eraName?: string;
+  wikiSlug?: string;
   initialWiki?: WikiPoetInfo | null;
   enabled: boolean;
   /** Viewport dwell delay (ms) before triggering AI portrait generation. */
@@ -75,6 +76,7 @@ export function usePoetPortrait({
   poetId,
   poetName,
   eraName,
+  wikiSlug,
   initialWiki = null,
   enabled,
   dwellMs = 0,
@@ -165,6 +167,7 @@ export function usePoetPortrait({
     void fetchPoetWikiInfo(poetName, controller.signal, {
       poetId: poetId || undefined,
       eraName: eraName || undefined,
+      wikiSlug: wikiSlug || undefined,
     }).then((info) => {
       if (active) setWiki(info);
     });
@@ -173,7 +176,7 @@ export function usePoetPortrait({
       active = false;
       controller.abort();
     };
-  }, [enabled, poetId, poetName, eraName, wiki]);
+  }, [enabled, poetId, poetName, eraName, wikiSlug, wiki]);
 
   // 5-Tier Portrait Resolution Engine (with Instant Tier 0 & R2 Queue Bypass)
   useEffect(() => {

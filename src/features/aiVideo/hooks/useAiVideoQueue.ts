@@ -86,6 +86,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
 
         const startedAt = Date.now();
         const maxWaitMs = 240_000;
+        let activeJobToken = startRes.jobToken;
 
         await new Promise<void>((resolveJob) => {
           const pollOnce = async () => {
@@ -113,12 +114,30 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
 
             try {
               const pollRes = await pollAiVideoJob(
-                startRes.jobToken,
+                activeJobToken,
                 controller.signal,
                 adminEmail,
                 null,
                 adminTempHfKey,
               );
+
+              if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
+                activeJobToken = pollRes.jobToken;
+                setJobs((prev) =>
+                  prev.map((j) =>
+                    j.id === localId
+                      ? {
+                          ...j,
+                          jobToken: activeJobToken,
+                          diagnostics:
+                            pollRes.diagnostics ||
+                            pollRes.adminDiagnostics ||
+                            j.diagnostics,
+                        }
+                      : j,
+                  ),
+                );
+              }
 
               if (
                 (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
@@ -126,7 +145,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
               ) {
                 const completedJob: AiVideoJobItem = {
                   ...newJob,
-                  jobToken: startRes.jobToken,
+                  jobToken: activeJobToken,
                   status: 'completed',
                   statusMessageAr: 'اكتمل توليد الفيديو بنجاح',
                   videoUrl: pollRes.videoUrl,

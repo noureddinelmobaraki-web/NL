@@ -13,7 +13,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
-import { Calendar, Columns2, Layers, Loader2, MoveHorizontal, X } from 'lucide-react';
+import { ArrowLeftRight, Calendar, Columns2, Layers, Loader2, MoveHorizontal, X } from 'lucide-react';
 import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import { fetchWaybackConfig, type EarthWaybackRelease } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
@@ -126,28 +126,29 @@ function resolveDistinctWaybackPair(
 }
 
 const COMPARE_LOCATIONS = [
-  { id: 'current', label: 'الموقع الحالي', lat: null as number | null, lon: null as number | null, zoom: 11.5 },
-  { id: 'casablanca', label: 'الدار البيضاء 🇲🇦', lat: 33.5731, lon: -7.5898, zoom: 12.2 },
-  { id: 'dubai', label: 'دبي وجزر النخيل', lat: 25.1124, lon: 55.139, zoom: 12.4 },
-  { id: 'cairo', label: 'العاصمة الإدارية · مصر', lat: 30.0131, lon: 31.7378, zoom: 11.8 },
-  { id: 'neom', label: 'نيوم · السعودية', lat: 28.08, lon: 35.12, zoom: 10.6 },
-  { id: 'aral', label: 'بحر آرال', lat: 45.0, lon: 59.5, zoom: 7.2 },
+  { id: 'current', label: 'الموقع الحالي', lat: null as number | null, lon: null as number | null, zoom: 12.2 },
+  { id: 'casablanca', label: 'الدار البيضاء 2014→2026', lat: 33.5731, lon: -7.5898, zoom: 12.2 },
+  { id: 'dubai', label: 'دبي وجزر النخيل', lat: 25.1124, lon: 55.139, zoom: 12.2 },
+  { id: 'cairo', label: 'العاصمة الإدارية - مصر', lat: 30.0131, lon: 31.7378, zoom: 12.2 },
+  { id: 'neom', label: 'نيوم - السعودية', lat: 28.08, lon: 35.12, zoom: 12.2 },
+  { id: 'aral', label: 'بحر آرال', lat: 45.0, lon: 59.5, zoom: 12.2 },
 ] as const;
 
 export const EarthHistoricalCompareModal: React.FC = () => {
   const viewport = useEarthStore((s) => s.viewport);
   const setHistoricalCompareOpen = useEarthStore((s) => s.setHistoricalCompareOpen);
 
-  const maxGibsDate = getOffsetDateString(-3);
+  const maxGibsDate = getOffsetDateString(-4);
   const [sourceMode, setSourceMode] = useState<CompareSourceMode>('wayback');
   const [releases, setReleases] = useState<EarthWaybackRelease[]>([]);
   const [catalogReady, setCatalogReady] = useState(false);
 
-  const [dateA, setDateA] = useState('2019-06-15');
-  const [dateB, setDateB] = useState(() => getOffsetDateString(-3));
+  const [dateA, setDateA] = useState('2014-02-20');
+  const [dateB, setDateB] = useState(() => getOffsetDateString(-4));
   const [splitPct, setSplitPct] = useState(50);
   const [loadingA, setLoadingA] = useState(true);
   const [loadingB, setLoadingB] = useState(true);
+  const [activeLocationId, setActiveLocationId] = useState<string>('current');
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const mapAContainerRef = useRef<HTMLDivElement | null>(null);
@@ -157,6 +158,17 @@ export const EarthHistoricalCompareModal: React.FC = () => {
   const syncingRef = useRef(false);
   const draggingRef = useRef(false);
 
+  // Allow Escape key to dismiss compare modal smoothly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setHistoricalCompareOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [setHistoricalCompareOpen]);
+
   // Fetch live Esri Wayback release catalog once on modal mount (auto-fallback to GIBS if unreachable)
   useEffect(() => {
     const controller = new AbortController();
@@ -165,24 +177,30 @@ export const EarthHistoricalCompareModal: React.FC = () => {
         if (controller.signal.aborted) return;
         if (list.length >= 2) {
           setReleases(list);
-          // Default Date B to the latest real Esri Wayback release
+          // Default Date B to the latest real Esri Wayback release (2026)
           const latest = list[list.length - 1];
           if (latest?.date) setDateB(latest.date);
-          // Default Date A to ~5 years prior
-          const fiveYearsAgo = getOffsetDateString(-365 * 5);
-          const idxA = findClosestReleaseIndex(list, fiveYearsAgo);
-          if (idxA >= 0 && list[idxA]?.date && list[idxA].releaseNum !== latest.releaseNum) {
-            setDateA(list[idxA].date);
+          // Default Date A to the earliest available 2014 Wayback release (#10 / 2014-02-20)
+          const earliest2014 =
+            list.find((r) => r.releaseNum === 10) ||
+            list.find((r) => r.date.startsWith('2014-')) ||
+            list[0];
+          if (earliest2014?.date && earliest2014.releaseNum !== latest.releaseNum) {
+            setDateA(earliest2014.date);
           } else if (list[0]?.date) {
             setDateA(list[0].date);
           }
         } else {
           setSourceMode('gibs');
+          setDateA('2020-07-15');
+          setDateB(getOffsetDateString(-4));
         }
       })
       .catch(() => {
         if (!controller.signal.aborted) {
           setSourceMode('gibs');
+          setDateA('2020-07-15');
+          setDateB(getOffsetDateString(-4));
         }
       })
       .finally(() => {
@@ -207,6 +225,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
         labelA: waybackPair.releaseA.date,
         labelB: waybackPair.releaseB.date,
         maxzoom: 18,
+        rasterMaxZoom: 18,
       };
     }
     const clampedA = clampGibsDate(dateA);
@@ -216,7 +235,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       tileB: buildProxiedGibsTileUrl(clampedB),
       labelA: clampedA,
       labelB: clampedB,
-      maxzoom: 9,
+      maxzoom: 8.5,
+      rasterMaxZoom: 8,
     };
   }, [sourceMode, waybackPair, dateA, dateB]);
 
@@ -230,7 +250,10 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     const initialMaxZ = activeConfig.maxzoom;
     const initialZoom = Math.max(
       2.5,
-      Math.min(initialMaxZ - 0.5, viewport.zoom > 3 ? viewport.zoom : sourceMode === 'wayback' ? 11.2 : 5.8),
+      Math.min(
+        sourceMode === 'gibs' ? 7.5 : initialMaxZ - 0.5,
+        viewport.zoom > 3 ? viewport.zoom : sourceMode === 'wayback' ? 12.2 : 5.8,
+      ),
     );
     const initialCenter: [number, number] = [viewport.lon, viewport.lat];
 
@@ -243,7 +266,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
-      style: buildCompareStyle(activeConfig.tileA, initialMaxZ),
+      style: buildCompareStyle(activeConfig.tileA, activeConfig.rasterMaxZoom),
     });
 
     const mapB = new maplibregl.Map({
@@ -255,7 +278,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
-      style: buildCompareStyle(activeConfig.tileB, initialMaxZ),
+      style: buildCompareStyle(activeConfig.tileB, activeConfig.rasterMaxZoom),
     });
 
     const syncFromTo = (src: maplibregl.Map, dst: maplibregl.Map) => {
@@ -318,18 +341,45 @@ export const EarthHistoricalCompareModal: React.FC = () => {
 
     mapA.setMaxZoom(activeConfig.maxzoom);
     mapB.setMaxZoom(activeConfig.maxzoom);
-    if (mapA.getZoom() > activeConfig.maxzoom) {
-      mapA.setZoom(activeConfig.maxzoom - 0.5);
+    const clampTarget = sourceMode === 'gibs' ? 7.5 : activeConfig.maxzoom;
+    if (mapA.getZoom() > clampTarget) {
+      mapA.setZoom(clampTarget);
     }
-    if (mapB.getZoom() > activeConfig.maxzoom) {
-      mapB.setZoom(activeConfig.maxzoom - 0.5);
+    if (mapB.getZoom() > clampTarget) {
+      mapB.setZoom(clampTarget);
     }
 
     setLoadingA(true);
     setLoadingB(true);
-    mapA.setStyle(buildCompareStyle(activeConfig.tileA, activeConfig.maxzoom));
-    mapB.setStyle(buildCompareStyle(activeConfig.tileB, activeConfig.maxzoom));
-  }, [activeConfig.tileA, activeConfig.tileB, activeConfig.maxzoom]);
+    mapA.setStyle(buildCompareStyle(activeConfig.tileA, activeConfig.rasterMaxZoom));
+    mapB.setStyle(buildCompareStyle(activeConfig.tileB, activeConfig.rasterMaxZoom));
+  }, [activeConfig.tileA, activeConfig.tileB, activeConfig.maxzoom, activeConfig.rasterMaxZoom, sourceMode]);
+
+  const switchSourceMode = (nextMode: CompareSourceMode) => {
+    if (nextMode === 'gibs') {
+      const mapA = mapARef.current;
+      const mapB = mapBRef.current;
+      if (mapA) {
+        mapA.setMaxZoom(8.5);
+        if (mapA.getZoom() > 7.5) mapA.setZoom(Math.min(mapA.getZoom(), 7.5));
+      }
+      if (mapB) {
+        mapB.setMaxZoom(8.5);
+        if (mapB.getZoom() > 7.5) mapB.setZoom(Math.min(mapB.getZoom(), 7.5));
+      }
+      setDateA('2020-07-15');
+      setDateB(getOffsetDateString(-4));
+    } else if (releases.length >= 2) {
+      const latest = releases[releases.length - 1];
+      const earliest2014 =
+        releases.find((r) => r.releaseNum === 10) ||
+        releases.find((r) => r.date.startsWith('2014-')) ||
+        releases[0];
+      if (earliest2014?.date) setDateA(earliest2014.date);
+      if (latest?.date) setDateB(latest.date);
+    }
+    setSourceMode(nextMode);
+  };
 
   const updateSplitFromClientX = (clientX: number) => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -338,11 +388,17 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     setSplitPct(Math.max(4, Math.min(96, raw)));
   };
 
-  const handleJumpLocation = (lat: number | null, lon: number | null, zoom: number) => {
+  const handleJumpLocation = (id: string, lat: number | null, lon: number | null, zoom: number) => {
+    setActiveLocationId(id);
     const targetLon = lon ?? viewport.lon;
     const targetLat = lat ?? viewport.lat;
-    const targetZoom = Math.min(activeConfig.maxzoom - 0.5, zoom);
+    const targetZoom = Math.min(sourceMode === 'gibs' ? 7.5 : activeConfig.maxzoom - 0.5, zoom);
     mapBRef.current?.flyTo({ center: [targetLon, targetLat], zoom: targetZoom, duration: 900 });
+  };
+
+  const handleSwapDates = () => {
+    setDateA(dateB);
+    setDateB(dateA);
   };
 
   const minDate = sourceMode === 'wayback' ? (releases[0]?.date || '2014-02-20') : '2000-02-24';
@@ -360,7 +416,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       className="pointer-events-auto fixed inset-0 z-50 flex flex-col bg-[#020612]/95"
     >
       {/* Top Control Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-slate-950/75 px-4 py-2.5 text-slate-100 backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-slate-950/55 px-4 py-2.5 text-slate-100 backdrop-blur-sm">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/15 text-cyan-300">
             <Columns2 className="h-4 w-4" />
@@ -372,21 +428,21 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             <p className="font-mono text-[10px] text-slate-300/80">
               {sourceMode === 'wayback'
                 ? `Esri World Imagery Wayback (2014–2026 · ${releases.length} إصدار · دقة حتى الشوارع)`
-                : 'NASA GIBS · VIIRS SNPP & MODIS Terra Daily True Color (Level 9)'}
+                : 'NASA GIBS · VIIRS SNPP & MODIS Terra Daily True Color (Level 8.5)'}
             </p>
           </div>
         </div>
 
         {/* Source Mode Toggle Pill */}
         <div
-          className="flex items-center rounded-xl border border-white/15 bg-white/[0.06] p-0.5 text-[11px]"
+          className="flex items-center rounded-xl border border-white/15 bg-slate-950/55 p-0.5 text-[11px] backdrop-blur-sm"
           role="group"
           aria-label="مصدر صور الأقمار"
         >
           <button
             type="button"
             disabled={releases.length < 2}
-            onClick={() => setSourceMode('wayback')}
+            onClick={() => switchSourceMode('wayback')}
             className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
               sourceMode === 'wayback'
                 ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/40'
@@ -400,7 +456,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setSourceMode('gibs')}
+            onClick={() => switchSourceMode('gibs')}
             className={`flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition-colors ${
               sourceMode === 'gibs'
                 ? 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/40'
@@ -413,8 +469,8 @@ export const EarthHistoricalCompareModal: React.FC = () => {
 
         {/* Date A & Date B Pickers + Presets + Close */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-amber-200">
-            <Calendar className="h-3.5 w-3.5 shrink-0" />
+          <label className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/55 px-2.5 py-1 text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-amber-300" />
             <span className="text-[11px] font-medium">قبل (A)</span>
             <input
               type="date"
@@ -426,8 +482,18 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             />
           </label>
 
-          <label className="flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-cyan-200">
-            <Calendar className="h-3.5 w-3.5 shrink-0" />
+          <button
+            type="button"
+            onClick={handleSwapDates}
+            aria-label="تبديل تاريخ A و B"
+            title="تبديل التاريخين A ⇄ B"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/55 text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-sm transition-colors hover:border-cyan-400/45 hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" />
+          </button>
+
+          <label className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/55 px-2.5 py-1 text-cyan-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm">
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
             <span className="text-[11px] font-medium">بعد (B)</span>
             <input
               type="date"
@@ -444,10 +510,10 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setDateA('2014-03-01');
+                setDateA(sourceMode === 'wayback' ? (releases[0]?.date || '2014-02-20') : '2014-07-15');
                 setDateB(maxDate);
               }}
-              className="rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1 text-[11px] text-slate-200 hover:bg-white/[0.14]"
+              className="rounded-lg border border-white/15 bg-slate-950/55 px-2 py-1 text-[11px] text-slate-200 backdrop-blur-sm hover:bg-white/[0.14]"
             >
               2014 ⇄ الآن
             </button>
@@ -457,7 +523,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
                 setDateA(getOffsetDateString(-365 * 5));
                 setDateB(maxDate);
               }}
-              className="rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1 text-[11px] text-slate-200 hover:bg-white/[0.14]"
+              className="rounded-lg border border-white/15 bg-slate-950/55 px-2 py-1 text-[11px] text-slate-200 backdrop-blur-sm hover:bg-white/[0.14]"
             >
               5 سنوات
             </button>
@@ -467,7 +533,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
                 setDateA(getOffsetDateString(-365 * 2));
                 setDateB(maxDate);
               }}
-              className="rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1 text-[11px] text-slate-200 hover:bg-white/[0.14]"
+              className="rounded-lg border border-white/15 bg-slate-950/55 px-2 py-1 text-[11px] text-slate-200 backdrop-blur-sm hover:bg-white/[0.14]"
             >
               سنتان
             </button>
@@ -477,7 +543,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             type="button"
             onClick={() => setHistoricalCompareOpen(false)}
             aria-label="إغلاق مقارنة الأقمار"
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-slate-200 transition-colors hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-slate-950/55 text-slate-200 backdrop-blur-sm transition-colors hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -485,18 +551,25 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       </div>
 
       {/* Location Quick-Jump Strip */}
-      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-white/10 bg-slate-950/65 px-4 py-1.5 text-[11px] [scrollbar-width:none]">
+      <div className="flex items-center gap-1.5 overflow-x-auto border-b border-white/15 bg-slate-950/55 px-4 py-1.5 text-[11px] backdrop-blur-sm [scrollbar-width:none]">
         <span className="shrink-0 text-slate-400">مناطق سريعة:</span>
-        {COMPARE_LOCATIONS.map((loc) => (
-          <button
-            key={loc.id}
-            type="button"
-            onClick={() => handleJumpLocation(loc.lat, loc.lon, loc.zoom)}
-            className="shrink-0 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-slate-100 transition-colors hover:border-cyan-400/45 hover:bg-cyan-500/15"
-          >
-            {loc.label}
-          </button>
-        ))}
+        {COMPARE_LOCATIONS.map((loc) => {
+          const isActive = activeLocationId === loc.id;
+          return (
+            <button
+              key={loc.id}
+              type="button"
+              onClick={() => handleJumpLocation(loc.id, loc.lat, loc.lon, loc.zoom)}
+              className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+                isActive
+                  ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
+                  : 'border-white/15 bg-slate-950/55 text-slate-100 hover:border-cyan-400/45 hover:bg-cyan-500/15'
+              }`}
+            >
+              {loc.label}
+            </button>
+          );
+        })}
         <span className="mr-auto hidden font-mono text-[10px] text-slate-400 lg:inline">
           اسحب المقبض الأوسط للمقارنة أو كبّر حتى مستوى الشوارع (Zoom {activeConfig.maxzoom})
         </span>
@@ -545,7 +618,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
         {/* Independent Corner Date Badges + Per-Side Tile Loading Indicators */}
         <div
           dir="rtl"
-          className="pointer-events-none absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-amber-400/40 bg-slate-950/65 px-3 py-1 font-mono text-xs text-amber-200 shadow-lg backdrop-blur-sm tabular-nums"
+          className="pointer-events-none absolute top-3 left-3 z-30 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/55 px-3 py-1 font-mono text-xs text-amber-200 shadow-lg backdrop-blur-sm tabular-nums"
         >
           <span>قبل A: {activeConfig.labelA}</span>
           {sourceMode === 'wayback' && waybackPair.releaseA && (
@@ -556,7 +629,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
 
         <div
           dir="rtl"
-          className="pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-slate-950/65 px-3 py-1 font-mono text-xs text-cyan-200 shadow-lg backdrop-blur-sm tabular-nums"
+          className="pointer-events-none absolute top-3 right-3 z-30 flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/55 px-3 py-1 font-mono text-xs text-cyan-200 shadow-lg backdrop-blur-sm tabular-nums"
         >
           <span>بعد B: {activeConfig.labelB}</span>
           {sourceMode === 'wayback' && waybackPair.releaseB && (
@@ -583,10 +656,10 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             if (e.key === 'ArrowRight') setSplitPct((p) => Math.min(96, p + 3));
           }}
           style={{ left: `${splitPct}%` }}
-          className="absolute inset-y-0 z-30 flex w-8 -translate-x-1/2 cursor-ew-resize items-center justify-center touch-none focus:outline-none"
+          className="group absolute inset-y-0 z-30 flex w-8 -translate-x-1/2 cursor-ew-resize items-center justify-center touch-none focus:outline-none"
         >
           <div className="h-full w-0.5 bg-white/85 shadow-[0_0_14px_rgba(34,211,238,0.85)]" />
-          <div className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-cyan-300/60 bg-slate-950/75 text-cyan-200 shadow-xl shadow-black/70 backdrop-blur-sm">
+          <div className="absolute flex h-10 w-10 items-center justify-center rounded-full border border-cyan-300/60 bg-slate-950/75 text-cyan-200 shadow-xl shadow-black/70 backdrop-blur-sm transition-transform duration-150 group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-cyan-300">
             <MoveHorizontal className="h-4 w-4" />
           </div>
         </div>

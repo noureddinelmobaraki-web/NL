@@ -111,12 +111,13 @@ export function useStyleLabQueue(
         );
 
         const startedAt = Date.now();
+        let activeJobToken = startRes.jobToken;
         while (Date.now() - startedAt < MAX_POLL_DURATION_MS) {
           await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
           if (ctrl.signal.aborted || !isMountedRef.current) return;
 
           const pollRes = await pollStyleLabJob(
-            startRes.jobToken,
+            activeJobToken,
             ctrl.signal,
             user?.email ?? params.adminEmail,
             params.adminToken,
@@ -124,6 +125,21 @@ export function useStyleLabQueue(
           );
 
           if (!isMountedRef.current) return;
+
+          if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
+            activeJobToken = pollRes.jobToken;
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === id
+                  ? {
+                      ...j,
+                      jobToken: activeJobToken,
+                      adminDiagnostics: pollRes.adminDiagnostics || j.adminDiagnostics,
+                    }
+                  : j,
+              ),
+            );
+          }
 
           const finalRouteKey = pollRes.routeKey ?? resolvedRouteKey;
           const finalRouteLabel = pollRes.routeLabel ?? resolvedRouteLabel;
@@ -139,7 +155,7 @@ export function useStyleLabQueue(
             const completedJob: StyleLabJob = {
               ...baseJob,
               status: 'completed',
-              jobToken: startRes.jobToken,
+              jobToken: activeJobToken,
               completedAt: Date.now(),
               outputUrl: polledMediaUrl,
               routeKey: finalRouteKey,

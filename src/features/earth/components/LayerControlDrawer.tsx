@@ -27,30 +27,57 @@ import {
 import { useEarthStore } from '../store/useEarthStore';
 import type { EarthLayerId } from '../types/earth.types';
 
+type LayerAccentTone = 'cyan' | 'emerald' | 'amber';
+
 interface LayerItemDef {
   id: EarthLayerId;
   label: string;
   subtitle: string;
   accent: string;
+  tone: LayerAccentTone;
   Icon: React.ComponentType<{ className?: string }>;
 }
 
 interface LayerCategoryDef {
   id: string;
   title: string;
+  dotClass: string;
   items: readonly LayerItemDef[];
 }
+
+const ACTIVE_TONE_STYLES: Record<
+  LayerAccentTone,
+  { card: string; pill: string; switchTrack: string }
+> = {
+  cyan: {
+    card: 'border-cyan-400/45 bg-cyan-500/14 ring-1 ring-cyan-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+    pill: 'border-cyan-400/40 bg-cyan-500/20 text-cyan-100',
+    switchTrack: 'bg-cyan-500',
+  },
+  emerald: {
+    card: 'border-emerald-400/45 bg-emerald-500/14 ring-1 ring-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+    pill: 'border-emerald-400/40 bg-emerald-500/20 text-emerald-100',
+    switchTrack: 'bg-emerald-500',
+  },
+  amber: {
+    card: 'border-amber-400/45 bg-amber-500/14 ring-1 ring-amber-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+    pill: 'border-amber-400/40 bg-amber-500/20 text-amber-100',
+    switchTrack: 'bg-amber-500',
+  },
+};
 
 const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
   {
     id: 'sky-space',
     title: 'السماء والفضاء',
+    dotClass: 'bg-cyan-400',
     items: [
       {
         id: 'flights',
         label: 'حركة الطيران الحية',
         subtitle: 'OpenSky / ADS-B · طيران عالمي حي',
         accent: 'text-sky-300',
+        tone: 'cyan',
         Icon: Plane,
       },
       {
@@ -58,13 +85,15 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'الأقمار الصناعية و ISS',
         subtitle: 'CelesTrak OMM · SGP4 حي',
         accent: 'text-emerald-300',
+        tone: 'emerald',
         Icon: Orbit,
       },
       {
         id: 'launches',
         label: 'إطلاقات فضائية قادمة',
-        subtitle: 'Launch Library v2.3',
+        subtitle: 'Launch Library v2.3 · RocketLaunch',
         accent: 'text-violet-300',
+        tone: 'amber',
         Icon: Rocket,
       },
       {
@@ -72,6 +101,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'طقس الفضاء المغناطيسي',
         subtitle: 'NOAA SWPC · مؤشر Kp',
         accent: 'text-amber-300',
+        tone: 'amber',
         Icon: Sparkles,
       },
     ],
@@ -79,12 +109,14 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
   {
     id: 'earth-sea',
     title: 'الأرض والبحر',
+    dotClass: 'bg-amber-400',
     items: [
       {
         id: 'earthquakes',
         label: 'الزلازل الحية (24 ساعة)',
         subtitle: 'USGS Seismic Feed',
         accent: 'text-orange-300',
+        tone: 'amber',
         Icon: Activity,
       },
       {
@@ -92,6 +124,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'الكوارث والبراكين النشطة',
         subtitle: 'NASA EONET + USGS HANS',
         accent: 'text-rose-300',
+        tone: 'amber',
         Icon: Flame,
       },
       {
@@ -99,6 +132,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'كابلات الإنترنت البحرية',
         subtitle: 'TeleGeography Global Grid',
         accent: 'text-cyan-300',
+        tone: 'cyan',
         Icon: Cable,
       },
       {
@@ -106,6 +140,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'المضائق البحرية الاستراتيجية',
         subtitle: '10 ممرات ملاحية عالمية',
         accent: 'text-yellow-300',
+        tone: 'amber',
         Icon: Anchor,
       },
     ],
@@ -113,12 +148,14 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
   {
     id: 'media-intel',
     title: 'البث والمراقبة',
+    dotClass: 'bg-emerald-400',
     items: [
       {
         id: 'webcams',
         label: 'كاميرات المدن العامة',
         subtitle: 'Windy + TfL + Digitraffic + Caltrans + YouTube Live',
         accent: 'text-teal-300',
+        tone: 'cyan',
         Icon: Camera,
       },
       {
@@ -126,6 +163,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'تلفزيون العالم (84 دولة)',
         subtitle: 'قنوات /nl-tv المباشرة حسب الدولة',
         accent: 'text-red-300',
+        tone: 'emerald',
         Icon: Tv,
       },
       {
@@ -133,6 +171,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'راديو العالم المباشر',
         subtitle: '450+ محطة عالمية · متصل بـ NL Radio',
         accent: 'text-fuchsia-300',
+        tone: 'emerald',
         Icon: Radio,
       },
     ],
@@ -140,12 +179,14 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
   {
     id: 'atmosphere',
     title: 'الغلاف الجوي',
+    dotClass: 'bg-sky-400',
     items: [
       {
         id: 'weather_radar',
         label: 'رادار الأمطار والسحب',
         subtitle: 'RainViewer Universal Blue',
         accent: 'text-blue-300',
+        tone: 'cyan',
         Icon: CloudRain,
       },
       {
@@ -153,6 +194,7 @@ const LAYER_CATEGORIES: readonly LayerCategoryDef[] = [
         label: 'خط الليل والنهار الشمسي',
         subtitle: 'حساب فلكي فوري',
         accent: 'text-indigo-300',
+        tone: 'amber',
         Icon: SunMoon,
       },
     ],
@@ -179,7 +221,7 @@ export const LayerControlDrawer: React.FC = () => {
     <aside
       dir="rtl"
       aria-label="طبقات الخريطة الحية"
-      className="pointer-events-auto fixed right-3 top-[6.6rem] bottom-20 z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/45 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-sm"
+      className="pointer-events-auto fixed right-3 top-[6.6rem] bottom-20 z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/48 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
     >
       {/* Drawer Header */}
       <div className="flex items-center justify-between border-b border-white/15 px-3.5 py-2.5">
@@ -191,149 +233,179 @@ export const LayerControlDrawer: React.FC = () => {
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label="إغلاق لوحة الطبقات"
-          className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/[0.06] text-slate-300 transition-colors hover:bg-white/[0.14] hover:text-white"
+          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors hover:bg-white/[0.13]"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
       {/* Categories Scroll List */}
-      <div className="flex-1 space-y-4 overflow-y-auto px-3 py-3">
-        {LAYER_CATEGORIES.map((category) => (
-          <section key={category.id} className="space-y-1.5">
-            <h3 className="px-1 text-[11px] font-medium tracking-wide text-slate-300/80">
-              {category.title}
-            </h3>
+      <div className="flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
+        {LAYER_CATEGORIES.map((category, categoryIdx) => {
+          const activeInCategory = category.items.filter((it) => activeLayers[it.id]).length;
+          return (
+            <section
+              key={category.id}
+              className={`space-y-2 ${categoryIdx > 0 ? 'border-t border-white/10 pt-3.5' : ''}`}
+            >
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${category.dotClass}`}
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-[11px] font-semibold tracking-wide text-slate-200/90">
+                    {category.title}
+                  </h3>
+                </div>
+                {activeInCategory > 0 && (
+                  <span className="rounded-full border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-cyan-200 tabular-nums">
+                    {activeInCategory}
+                  </span>
+                )}
+              </div>
 
-            <div className="space-y-1">
-              {category.items.map(({ id, label, subtitle, accent, Icon }) => {
-                const isOn = activeLayers[id];
-                const isLoading = Boolean(layerLoading[id]);
-                const count = layerCounts[id] ?? 0;
+              <div className="space-y-1.5">
+                {category.items.map(({ id, label, subtitle, accent, tone, Icon }) => {
+                  const isOn = activeLayers[id];
+                  const isLoading = Boolean(layerLoading[id]);
+                  const count = layerCounts[id] ?? 0;
+                  const toneStyle = ACTIVE_TONE_STYLES[tone];
 
-                return (
-                  <div
-                    key={id}
-                    className={`rounded-xl border transition-colors ${
-                      isOn
-                        ? 'border-cyan-400/40 bg-cyan-500/15'
-                        : 'border-white/15 bg-white/[0.05] hover:bg-white/[0.11]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleLayer(id)}
-                      aria-pressed={isOn}
-                      className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-right"
+                  return (
+                    <div
+                      key={id}
+                      className={`rounded-xl border transition-all duration-150 ${
+                        isOn
+                          ? toneStyle.card
+                          : 'border-white/15 bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] hover:bg-white/[0.13]'
+                      }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Icon className={`h-4 w-4 shrink-0 ${isOn ? accent : 'text-slate-500'}`} />
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-medium text-slate-100">{label}</div>
-                          <div className="truncate text-[10px] text-slate-400">{subtitle}</div>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        {isLoading ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
-                        ) : id === 'space_weather' && isOn && spaceWeather ? (
-                          <span className="font-mono text-[11px] tabular-nums text-amber-300">
-                            Kp {spaceWeather.kpIndex}
-                          </span>
-                        ) : isOn && count > 0 ? (
-                          <span className="font-mono text-[11px] tabular-nums text-slate-300">
-                            {count}
-                          </span>
-                        ) : null}
-
-                        <span
-                          className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                            isOn ? 'bg-cyan-500' : 'bg-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
-                              isOn ? '-translate-x-3.5' : '-translate-x-0.5'
+                      <button
+                        type="button"
+                        onClick={() => toggleLayer(id)}
+                        aria-pressed={isOn}
+                        className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-right"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isOn ? accent : 'text-slate-400'
                             }`}
                           />
-                        </span>
-                      </div>
-                    </button>
-
-                    {/* Sub-mode toggles */}
-                    {id === 'flights' && isOn && (
-                      <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 text-[11px]">
-                        <span className="text-slate-400">نطاق الطائرات</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setFlightsMode('all')}
-                            className={`rounded-md px-2 py-0.5 transition-colors ${
-                              flightsMode === 'all'
-                                ? 'bg-sky-500/25 text-sky-200'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            الكل
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setFlightsMode('mil')}
-                            className={`rounded-md px-2 py-0.5 transition-colors ${
-                              flightsMode === 'mil'
-                                ? 'bg-amber-500/25 text-amber-200'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            عسكري
-                          </button>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-medium text-white/95">
+                              {label}
+                            </div>
+                            <div className="truncate text-[10px] text-slate-300/75">{subtitle}</div>
+                          </div>
                         </div>
-                      </div>
-                    )}
 
-                    {id === 'satellites' && isOn && (
-                      <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 text-[11px]">
-                        <span className="text-slate-400">المجموعة المدارية</span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => setSatelliteGroup('stations')}
-                            className={`rounded-md px-2 py-0.5 transition-colors ${
-                              satelliteGroup === 'stations'
-                                ? 'bg-emerald-500/25 text-emerald-200'
-                                : 'text-slate-400 hover:text-slate-200'
+                        <div className="flex shrink-0 items-center gap-2">
+                          {isLoading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+                          ) : id === 'space_weather' && isOn && spaceWeather ? (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${toneStyle.pill}`}
+                            >
+                              Kp {spaceWeather.kpIndex.toFixed(1)}
+                            </span>
+                          ) : isOn && count > 0 ? (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${toneStyle.pill}`}
+                            >
+                              {count}
+                            </span>
+                          ) : null}
+
+                          <span
+                            className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                              isOn ? toneStyle.switchTrack : 'bg-white/15'
                             }`}
                           >
-                            محطات
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setSatelliteGroup('active')}
-                            className={`rounded-md px-2 py-0.5 transition-colors ${
-                              satelliteGroup === 'active'
-                                ? 'bg-emerald-500/25 text-emerald-200'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            نشطة
-                          </button>
+                            <span
+                              className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
+                                isOn ? '-translate-x-3.5' : '-translate-x-0.5'
+                              }`}
+                            />
+                          </span>
                         </div>
-                      </div>
-                    )}
+                      </button>
 
-                    {id === 'space_weather' && isOn && spaceWeather && (
-                      <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 font-mono text-[10px] text-amber-200/90 tabular-nums">
-                        <span>{spaceWeather.scale}</span>
-                        <span>Kp {spaceWeather.kpIndex.toFixed(1)}</span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+                      {/* Sub-mode toggles */}
+                      {id === 'flights' && isOn && (
+                        <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 text-[11px]">
+                          <span className="text-slate-300">نطاق الطائرات</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setFlightsMode('all')}
+                              className={`rounded-lg border px-2 py-0.5 transition-colors ${
+                                flightsMode === 'all'
+                                  ? 'border-cyan-400/50 bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/30'
+                                  : 'border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.13]'
+                              }`}
+                            >
+                              الكل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFlightsMode('mil')}
+                              className={`rounded-lg border px-2 py-0.5 transition-colors ${
+                                flightsMode === 'mil'
+                                  ? 'border-amber-400/50 bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/30'
+                                  : 'border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.13]'
+                              }`}
+                            >
+                              عسكري
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {id === 'satellites' && isOn && (
+                        <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 text-[11px]">
+                          <span className="text-slate-300">المجموعة المدارية</span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setSatelliteGroup('stations')}
+                              className={`rounded-lg border px-2 py-0.5 transition-colors ${
+                                satelliteGroup === 'stations'
+                                  ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/30'
+                                  : 'border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.13]'
+                              }`}
+                            >
+                              محطات
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSatelliteGroup('active')}
+                              className={`rounded-lg border px-2 py-0.5 transition-colors ${
+                                satelliteGroup === 'active'
+                                  ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/30'
+                                  : 'border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/[0.13]'
+                              }`}
+                            >
+                              نشطة
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {id === 'space_weather' && isOn && spaceWeather && (
+                        <div className="flex items-center justify-between border-t border-white/10 px-2.5 py-1.5 font-mono text-[10px] text-amber-200/95 tabular-nums">
+                          <span>{spaceWeather.scale}</span>
+                          <span>Kp {spaceWeather.kpIndex.toFixed(1)}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </aside>
   );

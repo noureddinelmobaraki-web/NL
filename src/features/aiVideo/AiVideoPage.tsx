@@ -11,6 +11,7 @@ import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModa
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { AiVideoHeader } from './components/AiVideoHeader';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { AiVideoJobTray } from './components/AiVideoJobTray';
 import { AiVideoModelList } from './components/AiVideoModelList';
 import { AiVideoPromptAndMediaBar } from './components/AiVideoPromptAndMediaBar';
@@ -409,6 +410,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         adminManager={modelsState.adminManager}
         hiddenCount={modelsState.hiddenModels.length}
         galleryCount={completedJobs.length}
+        hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">

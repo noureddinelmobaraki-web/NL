@@ -125,6 +125,7 @@ export function PoetDetailPanel({
     poetId,
     poetName: poet?.name,
     eraName: poet?.eraName,
+    wikiSlug: poet?.wikiSlug,
     initialWiki,
     enabled: Boolean(poet?.name),
     dwellMs: 0,

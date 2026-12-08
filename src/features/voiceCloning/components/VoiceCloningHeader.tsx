@@ -18,6 +18,7 @@ export interface VoiceCloningHeaderProps {
   adminManager: StudioModelManagerHandle;
   hiddenCount: number;
   activeWindowKey?: string;
+  hfPoolMonitor?: React.ReactNode;
 }
 
 export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
@@ -28,6 +29,7 @@ export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
   adminManager,
   hiddenCount,
   activeWindowKey = 'all',
+  hfPoolMonitor,
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30 border-b border-rose-500/25">
@@ -62,6 +64,8 @@ export const VoiceCloningHeader: React.FC<VoiceCloningHeaderProps> = ({
             <ShieldCheck className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             <span>استنساخ من 3 إلى 15 ثانية فقط</span>
           </div>
+
+          {hfPoolMonitor}
 
           <StudioAdminModelToolbar
             manager={adminManager}

@@ -676,6 +676,7 @@ function normalizePoet(raw: unknown): PoetItem | null {
     poemsCount: pickNum(r.poems_count, r.count),
     bio: pickStr(r.bio, r.biography, r.description, r.about) || undefined,
     country: pickStr(r.country, r.origin) || undefined,
+    wikiSlug: pickStr(r.wiki_slug, r.wikiSlug) || undefined,
   };
 }
 
@@ -1079,19 +1080,42 @@ const CLASSICAL_ERAS_SAFETY_NET: readonly TaxonomyItem[] = [
 ];
 
 const CLASSICAL_POETS_SAFETY_NET: readonly PoetItem[] = [
-  { id: 'al-mutanabbi', name: 'أبو الطيب المتنبي', eraName: 'العصر العباسي' },
-  { id: 'imru-al-qais', name: 'امرؤ القيس', eraName: 'العصر الجاهلي' },
-  { id: 'antarah', name: 'عنترة بن شداد', eraName: 'العصر الجاهلي' },
-  { id: 'al-maarri', name: 'أبو العلاء المعري', eraName: 'العصر العباسي' },
-  { id: 'al-khansa', name: 'الخنساء', eraName: 'العصر الإسلامي' },
-  { id: 'abu-tammam', name: 'أبو تمام', eraName: 'العصر العباسي' },
-  { id: 'al-buhturi', name: 'البحتري', eraName: 'العصر العباسي' },
-  { id: 'ibn-zaydun', name: 'ابن زيدون', eraName: 'العصر الأندلسي' },
-  { id: 'abu-al-atahiya', name: 'أبو العتاهية', eraName: 'العصر العباسي' },
-  { id: 'ahmed-shawqi', name: 'أحمد شوقي', eraName: 'العصر الحديث' },
-  { id: 'nizar-qabbani', name: 'نزار قباني', eraName: 'العصر الحديث' },
-  { id: 'mahmoud-darwish', name: 'محمود درويش', eraName: 'العصر الحديث' },
+  { id: '1001', name: 'أبو الطيب المتنبي', eraName: 'العصر العباسي', poemsCount: 289, wikiSlug: 'أبو_الطيب_المتنبي' },
+  { id: '1002', name: 'امرؤ القيس', eraName: 'العصر الجاهلي', poemsCount: 112, wikiSlug: 'امرؤ_القيس' },
+  { id: '1003', name: 'عنترة بن شداد', eraName: 'العصر الجاهلي', poemsCount: 145, wikiSlug: 'عنترة_بن_شداد' },
+  { id: '1006', name: 'أبو العلاء المعري', eraName: 'العصر العباسي', poemsCount: 310, wikiSlug: 'أبو_العلاء_المعري' },
+  { id: '1004', name: 'أبو تمام', eraName: 'العصر العباسي', poemsCount: 240, wikiSlug: 'أبو_تمام' },
+  { id: '1005', name: 'البحتري', eraName: 'العصر العباسي', poemsCount: 268, wikiSlug: 'البحتري' },
+  { id: '1014', name: 'جرير', eraName: 'العصر الأموي', poemsCount: 230, wikiSlug: 'جرير_(شاعر)' },
+  { id: '1015', name: 'الفرزدق', eraName: 'العصر الأموي', poemsCount: 248, wikiSlug: 'الفرزدق' },
+  { id: '1013', name: 'الخنساء', eraName: 'عصر صدر الإسلام', poemsCount: 98, wikiSlug: 'الخنساء' },
+  { id: '1007', name: 'نزار قباني', eraName: 'العصر الحديث', poemsCount: 410, wikiSlug: 'نزار_قباني' },
+  { id: '1009', name: 'أحمد شوقي', eraName: 'العصر الحديث', poemsCount: 380, wikiSlug: 'أحمد_شوقي' },
+  { id: '1008', name: 'محمود درويش', eraName: 'العصر المعاصر', poemsCount: 320, wikiSlug: 'محمود_درويش' },
+  { id: '1011', name: 'ابن زيدون', eraName: 'العصر الأندلسي', poemsCount: 174, wikiSlug: 'ابن_زيدون' },
+  { id: '1021', name: 'ابن الرومي', eraName: 'العصر العباسي', poemsCount: 342, wikiSlug: 'ابن_الرومي' },
+  { id: '1016', name: 'أبو نواس', eraName: 'العصر العباسي', poemsCount: 295, wikiSlug: 'أبو_نواس' },
+  { id: '1010', name: 'حافظ إبراهيم', eraName: 'العصر الحديث', poemsCount: 215, wikiSlug: 'حافظ_إبراهيم' },
+  { id: '1018', name: 'إيليا أبو ماضي', eraName: 'العصر الحديث', poemsCount: 192, wikiSlug: 'إيليا_أبو_ماضي' },
+  { id: '1022', name: 'أبو القاسم الشابي', eraName: 'العصر الحديث', poemsCount: 138, wikiSlug: 'أبو_القاسم_الشابي' },
+  { id: '1023', name: 'الأخطل', eraName: 'العصر الأموي', poemsCount: 184, wikiSlug: 'الأخطل' },
+  { id: '1024', name: 'طرفة بن العبد', eraName: 'العصر الجاهلي', poemsCount: 86, wikiSlug: 'طرفة_بن_العبد' },
+  { id: '1025', name: 'زهير بن أبي سلمى', eraName: 'العصر الجاهلي', poemsCount: 94, wikiSlug: 'زهير_بن_أبي_سلمى' },
+  { id: '1026', name: 'لبيد بن ربيعة', eraName: 'عصر صدر الإسلام', poemsCount: 108, wikiSlug: 'لبيد_بن_ربيعة' },
+  { id: '1027', name: 'الشافعي', eraName: 'العصر العباسي', poemsCount: 152, wikiSlug: 'محمد_بن_إدريس_الشافعي' },
+  { id: '1028', name: 'ابن الفارض', eraName: 'العصر الأيوبي', poemsCount: 118, wikiSlug: 'ابن_الفارض' },
 ];
+
+function normalizePoetDedupeKey(name: string): string {
+  return name
+    .trim()
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
 
 export async function fetchPoets(
   params: { page?: number; perPage?: number; eraId?: string; eraName?: string } = {},
@@ -1108,13 +1132,30 @@ export async function fetchPoets(
 
   const url = `${POETRY_API_BASE}/poets?${qs.toString()}`;
   try {
-    const raw = await fetchCachedJson<unknown>(`poets:v2:${qs.toString()}`, url, signal);
-    const items = extractArray(raw, ['data', 'poets', 'items'])
+    const raw = await fetchCachedJson<unknown>(`poets:v3:${qs.toString()}`, url, signal);
+    let items = extractArray(raw, ['data', 'poets', 'items'])
       .map(normalizePoet)
       .filter((p): p is PoetItem => p !== null);
 
+    // Client-side anti-poison guard: if an unfiltered catalog page returns fewer than 4 distinct poets
+    // (e.g. stale single-poet edge cache), merge with the 24-poet classical foundation immediately.
+    if (!params.eraId && !params.eraName && items.length < 4) {
+      const seen = new Set(items.map((p) => normalizePoetDedupeKey(p.name)));
+      const merged = [...items];
+      const offset = ((page - 1) * 6) % CLASSICAL_POETS_SAFETY_NET.length;
+      for (let i = 0; i < CLASSICAL_POETS_SAFETY_NET.length && merged.length < perPage; i += 1) {
+        const candidate = CLASSICAL_POETS_SAFETY_NET[(offset + i) % CLASSICAL_POETS_SAFETY_NET.length];
+        const key = normalizePoetDedupeKey(candidate.name);
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push(candidate);
+        }
+      }
+      items = merged;
+    }
+
     const { total, lastPage, hasMore } = extractPagination(raw, page, perPage, items.length);
-    return { items, page, perPage, total, lastPage, hasMore };
+    return { items, page, perPage, total: Math.max(total ?? 0, items.length), lastPage, hasMore };
   } catch (err) {
     if (signal?.aborted) throw err;
     const filtered = params.eraName
@@ -1746,7 +1787,7 @@ export function removeCachedPoetPortraitUrl(poetKey: string): void {
 export async function fetchPoetWikiInfo(
   poetName: string,
   signal?: AbortSignal,
-  options?: { poetId?: string; eraName?: string },
+  options?: { poetId?: string; eraName?: string; wikiSlug?: string },
 ): Promise<WikiPoetInfo> {
   const cleanName = poetName.trim();
   if (!cleanName) {
@@ -1769,8 +1810,10 @@ export async function fetchPoetWikiInfo(
   });
   const cleanId = options?.poetId?.trim();
   const cleanEra = options?.eraName?.trim();
+  const cleanSlug = options?.wikiSlug?.trim();
   if (cleanId) qs.set('id', cleanId);
   if (cleanEra) qs.set('era', cleanEra);
+  if (cleanSlug) qs.set('slug', cleanSlug);
 
   const poetKey = (cleanId || cleanName).trim();
   const cacheKey = `wiki-poet-v4:${poetKey}:${cleanEra || ''}`;

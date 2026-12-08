@@ -131,6 +131,9 @@ export interface StartStyleLabJobResponse {
 export interface PollStyleLabJobResponse {
   ok: boolean;
   status: 'polling' | 'completed' | 'failed';
+  jobToken?: string;
+  authMode?: string;
+  switchedFromSlot?: string;
   imageUrl?: string;
   mediaUrl?: string;
   mediaUrls?: string[];
@@ -316,6 +319,9 @@ export async function pollStyleLabJob(
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
+    jobToken: typeof data.jobToken === 'string' && data.jobToken.trim() ? data.jobToken.trim() : undefined,
+    authMode: typeof data.authMode === 'string' ? data.authMode : undefined,
+    switchedFromSlot: typeof data.switchedFromSlot === 'string' ? data.switchedFromSlot : undefined,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : resolvedMediaUrl,
     mediaUrl: resolvedMediaUrl,
     mediaUrls: Array.isArray(data.mediaUrls) ? data.mediaUrls.filter((u: unknown): u is string => typeof u === 'string') : undefined,

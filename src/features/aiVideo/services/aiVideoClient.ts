@@ -141,6 +141,9 @@ export interface StartAiVideoJobResponse {
 export interface PollAiVideoJobResponse {
   ok: boolean;
   status: 'polling' | 'completed' | 'failed';
+  jobToken?: string;
+  authMode?: string;
+  switchedFromSlot?: string;
   videoUrl?: string;
   message?: string;
   routeKey?: string | null;
@@ -348,6 +351,9 @@ export async function pollAiVideoJob(
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
+    jobToken: typeof data.jobToken === 'string' && data.jobToken.trim() ? data.jobToken.trim() : undefined,
+    authMode: typeof data.authMode === 'string' ? data.authMode : undefined,
+    switchedFromSlot: typeof data.switchedFromSlot === 'string' ? data.switchedFromSlot : undefined,
     videoUrl: data.videoUrl || data.mediaUrl || undefined,
     message: data.message,
     routeKey: data.routeKey ?? null,

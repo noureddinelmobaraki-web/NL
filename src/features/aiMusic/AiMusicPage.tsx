@@ -12,6 +12,7 @@ import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { useVoiceRecorder } from '../voiceCloning/hooks/useVoiceRecorder';
 import { AiMusicHeader } from './components/AiMusicHeader';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { AiMusicLyricsAndStyleComposer } from './components/AiMusicLyricsAndStyleComposer';
 import { AiMusicModelSelector } from './components/AiMusicModelSelector';
 import { AiMusicPlayerStage } from './components/AiMusicPlayerStage';
@@ -336,6 +337,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
         onClose={onClose}
         adminManager={modelsState.adminManager}
         hiddenCount={modelsState.hiddenModels.length}
+        hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">

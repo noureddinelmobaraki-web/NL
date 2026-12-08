@@ -94,6 +94,7 @@ export function useAiMusicQueue(
 
         const startedAt = Date.now();
         const maxWaitMs = 190_000;
+        let activeJobToken = startRes.jobToken;
 
         await new Promise<void>((resolveJob) => {
           const pollOnce = async () => {
@@ -121,12 +122,30 @@ export function useAiMusicQueue(
 
             try {
               const pollRes = await pollAiMusicJob(
-                startRes.jobToken,
+                activeJobToken,
                 controller.signal,
                 adminEmail,
                 null,
                 adminTempHfKey,
               );
+
+              if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
+                activeJobToken = pollRes.jobToken;
+                setJobs((prev) =>
+                  prev.map((j) =>
+                    j.id === localId
+                      ? {
+                          ...j,
+                          jobToken: activeJobToken,
+                          diagnostics:
+                            pollRes.diagnostics ||
+                            pollRes.adminDiagnostics ||
+                            j.diagnostics,
+                        }
+                      : j,
+                  ),
+                );
+              }
 
               if (
                 (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
@@ -134,7 +153,7 @@ export function useAiMusicQueue(
               ) {
                 const completedJob: AiMusicJob = {
                   ...newJob,
-                  jobToken: startRes.jobToken,
+                  jobToken: activeJobToken,
                   status: 'completed',
                   statusMessageAr:
                     spec.id === 'bs_roformer_sep'

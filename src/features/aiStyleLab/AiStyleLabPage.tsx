@@ -13,6 +13,7 @@ import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { setPendingBgReHandoff } from '../sub/subHandoffStore';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { StyleLabHeader } from './components/StyleLabHeader';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { StyleLabModelGrid } from './components/StyleLabModelGrid';
 import { StyleLabResultStage } from './components/StyleLabResultStage';
 import { StyleLabWorkspacePanel } from './components/StyleLabWorkspacePanel';
@@ -325,6 +326,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         onClose={onClose}
         adminManager={modelsState.adminManager}
         hiddenCount={modelsState.hiddenModels.length}
+        hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">

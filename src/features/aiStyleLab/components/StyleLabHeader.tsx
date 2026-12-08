@@ -22,6 +22,7 @@ export interface StyleLabHeaderProps {
   onClose: () => void;
   adminManager: StudioModelManagerHandle;
   hiddenCount: number;
+  hfPoolMonitor?: React.ReactNode;
 }
 
 const WINDOW_ICONS: Record<StyleLabWindowId, React.ComponentType<{ className?: string }>> = {
@@ -39,6 +40,7 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
   onClose,
   adminManager,
   hiddenCount,
+  hfPoolMonitor,
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30">
@@ -70,6 +72,8 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {hfPoolMonitor}
+
             <StudioAdminModelToolbar
               manager={adminManager}
               hiddenCount={hiddenCount}

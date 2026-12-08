@@ -24,6 +24,7 @@ export interface AiVideoHeaderProps {
   adminManager: StudioModelManagerHandle;
   hiddenCount: number;
   galleryCount: number;
+  hfPoolMonitor?: React.ReactNode;
 }
 
 const SUB_WINDOW_TABS: readonly {
@@ -48,6 +49,7 @@ export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
   adminManager,
   hiddenCount,
   galleryCount,
+  hfPoolMonitor,
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30">
@@ -81,6 +83,8 @@ export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
 
           {/* Right Actions */}
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {hfPoolMonitor}
+
             <StudioAdminModelToolbar
               manager={adminManager}
               hiddenCount={hiddenCount}

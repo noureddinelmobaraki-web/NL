@@ -128,6 +128,7 @@ export function useVoiceCloningQueue(
 
         const startedAt = Date.now();
         const maxWaitMs = 150_000;
+        let activeJobToken = startRes.jobToken;
 
         await new Promise<void>((resolveJob) => {
           const pollOnce = async () => {
@@ -155,12 +156,16 @@ export function useVoiceCloningQueue(
 
             try {
               const pollRes = await pollVoiceCloneJob(
-                startRes.jobToken,
+                activeJobToken,
                 controller.signal,
                 adminEmail,
                 params.adminToken,
                 params.adminTempHfKey,
               );
+
+              if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
+                activeJobToken = pollRes.jobToken;
+              }
 
               if (
                 activeProfileId &&
@@ -189,7 +194,7 @@ export function useVoiceCloningQueue(
               ) {
                 const completedJob: VoiceCloneJobItem = {
                   ...baseJob,
-                  jobToken: startRes.jobToken,
+                  jobToken: activeJobToken,
                   status: 'completed',
                   statusMessageAr: 'اكتمل استنساخ الصوت وتوليد الأداء بنجاح',
                   audioUrl: pollRes.audioUrl,
@@ -250,6 +255,7 @@ export function useVoiceCloningQueue(
                   j.id === localId
                     ? {
                         ...j,
+                        jobToken: activeJobToken,
                         routeKey: nextRouteKey,
                         routeLabel: nextRouteLabel,
                         spaceId: nextSpaceId,

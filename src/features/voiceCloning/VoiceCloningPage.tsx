@@ -19,6 +19,7 @@ import { VOICE_CLONE_SAMPLE_SCRIPTS } from './constants/voicePromptPresets';
 import { ReferenceAudioStudio } from './components/ReferenceAudioStudio';
 import { SaveVoiceProfileModal } from './components/SaveVoiceProfileModal';
 import { VoiceCloningHeader } from './components/VoiceCloningHeader';
+import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { VoiceControlsPanel } from './components/VoiceControlsPanel';
 import { VoiceModelSelector } from './components/VoiceModelSelector';
 import { VoiceOutputPlayer } from './components/VoiceOutputPlayer';
@@ -402,6 +403,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         adminManager={adminManager}
         hiddenCount={hiddenModels.length}
         activeWindowKey={tierFilter}
+        hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
       <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">

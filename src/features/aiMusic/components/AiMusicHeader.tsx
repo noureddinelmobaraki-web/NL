@@ -27,6 +27,7 @@ export interface AiMusicHeaderProps {
   onClose: () => void;
   adminManager: StudioModelManagerHandle;
   hiddenCount: number;
+  hfPoolMonitor?: React.ReactNode;
 }
 
 const SUB_WINDOW_ICONS: Record<
@@ -50,6 +51,7 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
   onClose,
   adminManager,
   hiddenCount,
+  hfPoolMonitor,
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30 border-b border-emerald-500/25">
@@ -85,6 +87,8 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
               <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>أغانٍ منجزة: {completedSongsCount}</span>
             </div>
+
+            {hfPoolMonitor}
 
             <StudioAdminModelToolbar
               manager={adminManager}

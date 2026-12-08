@@ -439,6 +439,18 @@ export default {
         }
         return handleStudioAdminBatch2HealthGet(request, env);
       }
+      if (path === "/studio/admin/hf-pool-status") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return handleStudioAdminHfPoolStatusGet(request, env);
+      }
+      if (path === "/studio/admin/hf-pool-reset") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return handleStudioAdminHfPoolResetPost(request, env);
+      }
       if (path === "/studio/images/file") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -971,7 +983,7 @@ export default {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await withEarthEdgeCache(request, ctx, 3600, () => handleEarthLaunches());
+        return await withEarthEdgeCache(request, ctx, 7200, () => handleEarthLaunches());
       }
       if (path === "/earth/webcams") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -10437,26 +10449,34 @@ const POETRY_CURATED_METERS = [
 ];
 
 const POETRY_CURATED_POETS = [
-  { id: 1001, name: "أبو الطيب المتنبي", era: "العصر العباسي", country: "العراق", poems_count: 289, bio: "أعظم شعراء العربية في العصر العباسي، شاعر الحكمة والفخر والملحمة." },
-  { id: 1002, name: "امرؤ القيس", era: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 112, bio: "أمير شعراء العصر الجاهلي وصاحب أشهر المعلقات." },
-  { id: 1003, name: "عنترة بن شداد", era: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 145, bio: "فارس وشاعر جاهلي من أصحاب المعلقات، اشتهر بالفروسية والغزل العفيف." },
-  { id: 1004, name: "أبو تمام", era: "العصر العباسي", country: "الشام", poems_count: 240, bio: "حبيب بن أوس الطائي، إمام الصنعة والبديع في الشعر العباسي." },
-  { id: 1005, name: "البحتري", era: "العصر العباسي", country: "الشام", poems_count: 268, bio: "الوليد بن عبيد، عُرف بسلاسة موسيقاه ووصفه البديع." },
-  { id: 1006, name: "أبو العلاء المعري", era: "العصر العباسي", country: "سوريا", poems_count: 310, bio: "شاعر الفلاسفة وفيلسوف الشعراء، صاحب اللزوميات وسقط الزند." },
-  { id: 1007, name: "نزار قباني", era: "العصر الحديث", country: "سوريا", poems_count: 410, bio: "شاعر المرأة والحب والسياسة في الشعر العربي الحديث." },
-  { id: 1008, name: "محمود درويش", era: "العصر المعاصر", country: "فلسطين", poems_count: 320, bio: "أحد أبرز شعراء الحداثة العربية وشاعر القضية والإنسان." },
-  { id: 1009, name: "أحمد شوقي", era: "العصر الحديث", country: "مصر", poems_count: 380, bio: "أمير الشعراء في العصر الحديث ورائد المسرح الشعري العربي." },
-  { id: 1010, name: "حافظ إبراهيم", era: "العصر الحديث", country: "مصر", poems_count: 215, bio: "شاعر النيل وأحد أعمدة مدرسة الإحياء والبعث." },
-  { id: 1011, name: "ابن زيدون", era: "العصر الأندلسي", country: "الأندلس", poems_count: 174, bio: "أبو الوليد أحمد بن زيدون، صاحب النونية الأندلسية الخالدة." },
-  { id: 1012, name: "لسان الدين بن الخطيب", era: "العصر الأندلسي", country: "الأندلس", poems_count: 156, bio: "أديب ووزير غرناطة وصاحب الموشح الشهير جادك الغيث." },
-  { id: 1013, name: "الخنساء", era: "عصر صدر الإسلام", country: "الجزيرة العربية", poems_count: 98, bio: "تماضر بنت عمرو السلمية، أشهر شاعرات الرثاء في التاريخ العربي." },
-  { id: 1014, name: "جرير", era: "العصر الأموي", country: "العراق", poems_count: 230, bio: "أحد أقطاب النقائض والغزل العذري في العصر الأموي." },
-  { id: 1015, name: "الفرزدق", era: "العصر الأموي", country: "العراق", poems_count: 248, bio: "همام بن غالب، شاعر الفخر والجزالة اللغوية في العصر الأموي." },
-  { id: 1016, name: "أبو نواس", era: "العصر العباسي", country: "العراق", poems_count: 295, bio: "الحسن بن هانئ، مجدّد الأسلوب الشعري في العصر العباسي." },
-  { id: 1017, name: "بشار بن برد", era: "العصر العباسي", country: "العراق", poems_count: 188, bio: "من طليعة المولدين ومجددي القصيدة العربية." },
-  { id: 1018, name: "إيليا أبو ماضي", era: "العصر الحديث", country: "لبنان", poems_count: 192, bio: "أحد أبرز شعراء المهجر والرابطة القلمية، صاحب قصيدة الطلاسم." },
-  { id: 1019, name: "جبران خليل جبران", era: "العصر الحديث", country: "لبنان", poems_count: 134, bio: "شاعر وفيلسوف المهجر صاحب المواكب والنبي." },
-  { id: 1020, name: "بدر شاكر السياب", era: "العصر الحديث", country: "العراق", poems_count: 165, bio: "رائد شعر التفعيلة الحديث وصاحب أنشودة المطر." },
+  { id: 1001, name: "أبو الطيب المتنبي", era: "العصر العباسي", era_name: "العصر العباسي", country: "العراق", poems_count: 289, bio: "أعظم شعراء العربية في العصر العباسي، شاعر الحكمة والفخر والملحمة.", wiki_slug: "أبو_الطيب_المتنبي" },
+  { id: 1002, name: "امرؤ القيس", era: "العصر الجاهلي", era_name: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 112, bio: "أمير شعراء العصر الجاهلي وصاحب أشهر المعلقات.", wiki_slug: "امرؤ_القيس" },
+  { id: 1003, name: "عنترة بن شداد", era: "العصر الجاهلي", era_name: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 145, bio: "فارس وشاعر جاهلي من أصحاب المعلقات، اشتهر بالفروسية والغزل العفيف.", wiki_slug: "عنترة_بن_شداد" },
+  { id: 1006, name: "أبو العلاء المعري", era: "العصر العباسي", era_name: "العصر العباسي", country: "سوريا", poems_count: 310, bio: "شاعر الفلاسفة وفيلسوف الشعراء، صاحب اللزوميات وسقط الزند.", wiki_slug: "أبو_العلاء_المعري" },
+  { id: 1004, name: "أبو تمام", era: "العصر العباسي", era_name: "العصر العباسي", country: "الشام", poems_count: 240, bio: "حبيب بن أوس الطائي، إمام الصنعة والبديع في الشعر العباسي.", wiki_slug: "أبو_تمام" },
+  { id: 1005, name: "البحتري", era: "العصر العباسي", era_name: "العصر العباسي", country: "الشام", poems_count: 268, bio: "الوليد بن عبيد، عُرف بسلاسة موسيقاه ووصفه البديع.", wiki_slug: "البحتري" },
+  { id: 1014, name: "جرير", era: "العصر الأموي", era_name: "العصر الأموي", country: "العراق", poems_count: 230, bio: "أحد أقطاب النقائض والغزل العذري في العصر الأموي.", wiki_slug: "جرير_(شاعر)" },
+  { id: 1015, name: "الفرزدق", era: "العصر الأموي", era_name: "العصر الأموي", country: "العراق", poems_count: 248, bio: "همام بن غالب، شاعر الفخر والجزالة اللغوية في العصر الأموي.", wiki_slug: "الفرزدق" },
+  { id: 1013, name: "الخنساء", era: "عصر صدر الإسلام", era_name: "عصر صدر الإسلام", country: "الجزيرة العربية", poems_count: 98, bio: "تماضر بنت عمرو السلمية، أشهر شاعرات الرثاء في التاريخ العربي.", wiki_slug: "الخنساء" },
+  { id: 1007, name: "نزار قباني", era: "العصر الحديث", era_name: "العصر الحديث", country: "سوريا", poems_count: 410, bio: "شاعر المرأة والحب والسياسة في الشعر العربي الحديث.", wiki_slug: "نزار_قباني" },
+  { id: 1009, name: "أحمد شوقي", era: "العصر الحديث", era_name: "العصر الحديث", country: "مصر", poems_count: 380, bio: "أمير الشعراء في العصر الحديث ورائد المسرح الشعري العربي.", wiki_slug: "أحمد_شوقي" },
+  { id: 1008, name: "محمود درويش", era: "العصر المعاصر", era_name: "العصر المعاصر", country: "فلسطين", poems_count: 320, bio: "أحد أبرز شعراء الحداثة العربية وشاعر القضية والإنسان.", wiki_slug: "محمود_درويش" },
+  { id: 1011, name: "ابن زيدون", era: "العصر الأندلسي", era_name: "العصر الأندلسي", country: "الأندلس", poems_count: 174, bio: "أبو الوليد أحمد بن زيدون، صاحب النونية الأندلسية الخالدة.", wiki_slug: "ابن_زيدون" },
+  { id: 1021, name: "ابن الرومي", era: "العصر العباسي", era_name: "العصر العباسي", country: "العراق", poems_count: 342, bio: "علي بن العباس بن جريج، عبقري التصوير الشعري والرثاء والهجاء.", wiki_slug: "ابن_الرومي" },
+  { id: 1016, name: "أبو نواس", era: "العصر العباسي", era_name: "العصر العباسي", country: "العراق", poems_count: 295, bio: "الحسن بن هانئ، مجدّد الأسلوب الشعري في العصر العباسي.", wiki_slug: "أبو_نواس" },
+  { id: 1010, name: "حافظ إبراهيم", era: "العصر الحديث", era_name: "العصر الحديث", country: "مصر", poems_count: 215, bio: "شاعر النيل وأحد أعمدة مدرسة الإحياء والبعث.", wiki_slug: "حافظ_إبراهيم" },
+  { id: 1018, name: "إيليا أبو ماضي", era: "العصر الحديث", era_name: "العصر الحديث", country: "لبنان", poems_count: 192, bio: "أحد أبرز شعراء المهجر والرابطة القلمية، صاحب قصيدة الطلاسم.", wiki_slug: "إيليا_أبو_ماضي" },
+  { id: 1022, name: "أبو القاسم الشابي", era: "العصر الحديث", era_name: "العصر الحديث", country: "تونس", poems_count: 138, bio: "شاعر الخضراء صاحب إرادة الحياة وأغاني الحياة.", wiki_slug: "أبو_القاسم_الشابي" },
+  { id: 1023, name: "الأخطل", era: "العصر الأموي", era_name: "العصر الأموي", country: "الشام", poems_count: 184, bio: "غياث بن غوث التغلبي، ثالث أقطاب المثلث الأموي مع جرير والفرزدق.", wiki_slug: "الأخطل" },
+  { id: 1024, name: "طرفة بن العبد", era: "العصر الجاهلي", era_name: "العصر الجاهلي", country: "البحرين", poems_count: 86, bio: "الشاعر الجاهلي الشاب صاحب المعلقة الخالدة في التأمل والفروسية.", wiki_slug: "طرفة_بن_العبد" },
+  { id: 1025, name: "زهير بن أبي سلمى", era: "العصر الجاهلي", era_name: "العصر الجاهلي", country: "الجزيرة العربية", poems_count: 94, bio: "حكيم الشعراء الجاهليين وصاحب الحوليات ومعلقة السلام.", wiki_slug: "زهير_بن_أبي_سلمى" },
+  { id: 1026, name: "لبيد بن ربيعة", era: "عصر صدر الإسلام", era_name: "عصر صدر الإسلام", country: "الجزيرة العربية", poems_count: 108, bio: "شاعر مخضرم من أصحاب المعلقات، أدرك الإسلام وحسن إسلامه.", wiki_slug: "لبيد_بن_ربيعة" },
+  { id: 1027, name: "الشافعي", era: "العصر العباسي", era_name: "العصر العباسي", country: "فلسطين", poems_count: 152, bio: "الإمام محمد بن إدريس الشافعي، اشتهر بشعر الحكمة والأدب والزهد.", wiki_slug: "محمد_بن_إدريس_الشافعي" },
+  { id: 1028, name: "ابن الفارض", era: "العصر الأيوبي", era_name: "العصر الأيوبي", country: "مصر", poems_count: 118, bio: "سلطان العاشقين وأبرز شعراء التصوف في الأدب العربي.", wiki_slug: "ابن_الفارض" },
+  { id: 1012, name: "لسان الدين بن الخطيب", era: "العصر الأندلسي", era_name: "العصر الأندلسي", country: "الأندلس", poems_count: 156, bio: "أديب ووزير غرناطة وصاحب الموشح الشهير جادك الغيث.", wiki_slug: "لسان_الدين_بن_الخطيب" },
+  { id: 1017, name: "بشار بن برد", era: "العصر العباسي", era_name: "العصر العباسي", country: "العراق", poems_count: 188, bio: "من طليعة المولدين ومجددي القصيدة العربية.", wiki_slug: "بشار_بن_برد" },
+  { id: 1019, name: "جبران خليل جبران", era: "العصر الحديث", era_name: "العصر الحديث", country: "لبنان", poems_count: 134, bio: "شاعر وفيلسوف المهجر صاحب المواكب والنبي.", wiki_slug: "جبران_خليل_جبران" },
+  { id: 1020, name: "بدر شاكر السياب", era: "العصر الحديث", era_name: "العصر الحديث", country: "العراق", poems_count: 165, bio: "رائد شعر التفعيلة الحديث وصاحب أنشودة المطر.", wiki_slug: "بدر_شاكر_السياب" },
 ];
 
 const POETRY_CURATED_POEMS = [
@@ -10536,12 +10556,60 @@ function buildPoetryCatalogCacheKey(subPath, reqUrl) {
   return rawKey.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/_+/g, "_").slice(0, 120);
 }
 
+function normalizePoetryPoetNameKey(name) {
+  return String(name || "")
+    .trim()
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآٱ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
 function isNonEmptyPoetryPayload(payload) {
   if (!payload || typeof payload !== "object") return false;
   if (Array.isArray(payload.data)) return payload.data.length > 0;
   if (payload.data && typeof payload.data === "object" && Object.keys(payload.data).length > 0) return true;
   if (typeof payload.count === "number" && payload.count > 0) return true;
   return false;
+}
+
+function countDistinctPoetsInPayload(payload) {
+  if (!payload || !Array.isArray(payload.data)) return 0;
+  const seen = new Set();
+  for (const item of payload.data) {
+    const key = normalizePoetryPoetNameKey(item?.name || item?.full_name || item?.poet_name || item?.id);
+    if (key) seen.add(key);
+  }
+  return seen.size;
+}
+
+function isValidPoetryCatalogPayload(subPath, reqUrl, payload) {
+  if (!isNonEmptyPoetryPayload(payload)) return false;
+  if (subPath === "/poets") {
+    const q = (reqUrl.searchParams.get("q") || reqUrl.searchParams.get("search") || "").trim();
+    const hasEraFilter = Boolean(
+      (reqUrl.searchParams.get("era_id") || "").trim() ||
+        (reqUrl.searchParams.get("era_name") || "").trim() ||
+        (reqUrl.searchParams.get("era") || "").trim(),
+    );
+    // Never treat a poisoned 1–3 poet /poets catalog response as valid (except explicit search/era filter)
+    if (!q && !hasEraFilter) {
+      if (!Array.isArray(payload.data) || payload.data.length < 4) return false;
+      if (countDistinctPoetsInPayload(payload) < 4) return false;
+    }
+  }
+  return true;
+}
+
+function canPersistPoetryCatalogCache(subPath, payload) {
+  if (!isNonEmptyPoetryPayload(payload)) return false;
+  if (subPath === "/poets") {
+    if (!Array.isArray(payload.data) || payload.data.length < 4) return false;
+    if (countDistinctPoetsInPayload(payload) < 4) return false;
+  }
+  return true;
 }
 
 function poetryProxyJsonResponse(payload, sourceLabel, maxAge = 3600) {
@@ -10593,6 +10661,128 @@ async function synthesizeFederatedPoetryFallback(subPath, reqUrl, env) {
   // Try Qafiyah + Hugging Face arbml/ashaar rows for poets / poems / search / quotes
   const offset = (page - 1) * perPage;
   const searchTerm = q || (subPath === "/poets" ? "المتنبي" : "الحب");
+  const eraFilterRaw = (
+    reqUrl.searchParams.get("era_name") ||
+    reqUrl.searchParams.get("era") ||
+    ""
+  ).trim();
+  const eraFilterKey = eraFilterRaw ? normalizePoetryPoetNameKey(eraFilterRaw) : "";
+
+  if (subPath === "/poets") {
+    const targetCount = Math.max(18, Math.min(24, perPage));
+    const stridedBase = (page - 1) * 4800;
+    const strides = q ? [offset] : [0, 1150, 2350, 3600].map((s) => stridedBase + s);
+    const sliceLen = q ? Math.min(perPage, 25) : 12;
+
+    const [qafRes, ...ashaarSlices] = await Promise.all([
+      searchQafiyah(searchTerm, env, perPage).catch(() => ({ poets: [], poems: [] })),
+      ...strides.map(async (sliceOffset) => {
+        try {
+          const url = q
+            ? `${HF_ASHAAR_SEARCH_BASE}?dataset=${encodeURIComponent("arbml/ashaar")}&config=default&split=train&query=${encodeURIComponent(q)}&offset=${sliceOffset}&length=${sliceLen}`
+            : `https://datasets-server.huggingface.co/rows?dataset=${encodeURIComponent("arbml/ashaar")}&config=default&split=train&offset=${sliceOffset}&length=${sliceLen}`;
+          const res = await fetchWithTimeout(url, { headers: buildHfHeaders(env) }, 6500);
+          if (!res.ok) return [];
+          const json = await res.json();
+          return Array.isArray(json?.rows) ? json.rows.map((r) => r?.row).filter(Boolean) : [];
+        } catch {
+          return [];
+        }
+      }),
+    ]);
+
+    const matchesEra = (eraLabel) => {
+      if (!eraFilterKey) return true;
+      const norm = normalizePoetryPoetNameKey(eraLabel);
+      return norm.includes(eraFilterKey) || eraFilterKey.includes(norm);
+    };
+
+    const map = new Map();
+    const pushPoet = (entry) => {
+      const name = String(entry?.name || "").trim();
+      const key = normalizePoetryPoetNameKey(name);
+      if (!name || !key || map.has(key)) return;
+      const eraLabel = String(entry?.era_name || entry?.era || "التراث العربي").trim();
+      if (!matchesEra(eraLabel)) return;
+      map.set(key, {
+        id: entry.id || `fed-poet-${map.size + 1}`,
+        name,
+        era: eraLabel,
+        era_name: eraLabel,
+        country: String(entry.country || ""),
+        poems_count: Number(entry.poems_count) || 18,
+        bio: String(entry.bio || "").slice(0, 260),
+        ...(entry.wiki_slug ? { wiki_slug: entry.wiki_slug } : {}),
+      });
+    };
+
+    // On page 1 (or when searching), seed with iconic curated foundation first so every era is represented
+    if (page === 1) {
+      const qKey = q ? normalizePoetryPoetNameKey(q) : "";
+      for (const cp of POETRY_CURATED_POETS) {
+        if (qKey && !normalizePoetryPoetNameKey(`${cp.name} ${cp.era_name} ${cp.bio}`).includes(qKey)) {
+          continue;
+        }
+        pushPoet(cp);
+      }
+    }
+
+    // Merge Qafiyah poets
+    for (const p of qafRes.poets || []) {
+      pushPoet({
+        id: p.id || `qaf-poet-${map.size + 1}`,
+        name: p?.name,
+        era: p?.era || p?.era_name || "التراث العربي",
+        country: p?.country || "",
+        poems_count: Number(p?.poems_count) || 14,
+        bio: p?.bio || "",
+      });
+    }
+
+    // Merge strided arbml/ashaar slices (interleaved across strides for maximum poet diversity)
+    const maxSliceLen = ashaarSlices.reduce((m, s) => Math.max(m, s.length), 0);
+    for (let idx = 0; idx < maxSliceLen; idx += 1) {
+      for (let s = 0; s < ashaarSlices.length; s += 1) {
+        const row = ashaarSlices[s][idx];
+        if (!row) continue;
+        const name = String(row?.["poet name"] || row?.poet_name || "").trim();
+        if (!name) continue;
+        pushPoet({
+          id: `ashaar-poet-${page}-${s}-${idx}`,
+          name,
+          era: String(row?.["poet era"] || row?.era || "التراث العربي"),
+          country: "",
+          poems_count: 15,
+          bio: String(row?.["poet description"] || "").slice(0, 260),
+        });
+      }
+    }
+
+    // Guarantee every page has 18–24 distinct browsable poets (never 1 poet!) by rotating curated poets if sparse
+    if (!q && map.size < targetCount) {
+      const rot = ((page - 1) * 6) % POETRY_CURATED_POETS.length;
+      for (let i = 0; i < POETRY_CURATED_POETS.length && map.size < targetCount; i += 1) {
+        const cp = POETRY_CURATED_POETS[(rot + i) % POETRY_CURATED_POETS.length];
+        pushPoet(cp);
+      }
+    }
+
+    const list = Array.from(map.values());
+    if (list.length > 0) {
+      const finalSlice = list.slice(0, perPage);
+      return {
+        data: finalSlice,
+        meta: {
+          current_page: page,
+          per_page: perPage,
+          total: Math.max(finalSlice.length, page * perPage + 120),
+          last_page: Math.max(page + 1, 12),
+        },
+      };
+    }
+    return null;
+  }
+
   const [qafRes, ashaarRows] = await Promise.all([
     searchQafiyah(searchTerm, env, perPage).catch(() => ({ poets: [], poems: [] })),
     (async () => {
@@ -10609,42 +10799,6 @@ async function synthesizeFederatedPoetryFallback(subPath, reqUrl, env) {
       }
     })(),
   ]);
-
-  if (subPath === "/poets") {
-    const map = new Map();
-    for (const p of qafRes.poets || []) {
-      const name = String(p?.name || "").trim();
-      if (!name || map.has(name)) continue;
-      map.set(name, {
-        id: p.id || `qaf-poet-${map.size + 1}`,
-        name,
-        era: p.era || "التراث العربي",
-        country: p.country || "",
-        poems_count: Number(p.poems_count) || 12,
-        bio: p.bio || "",
-      });
-    }
-    for (const row of ashaarRows) {
-      const name = String(row?.["poet name"] || row?.poet_name || "").trim();
-      if (!name || map.has(name)) continue;
-      map.set(name, {
-        id: `ashaar-poet-${map.size + 1}`,
-        name,
-        era: String(row?.["poet era"] || row?.era || "التراث العربي"),
-        country: "",
-        poems_count: 15,
-        bio: String(row?.["poet description"] || "").slice(0, 260),
-      });
-    }
-    const list = Array.from(map.values());
-    if (list.length > 0) {
-      return {
-        data: list.slice(0, perPage),
-        meta: { current_page: page, per_page: perPage, total: Math.max(list.length, page * perPage), last_page: Math.max(page + 1, 5) },
-      };
-    }
-    return null;
-  }
 
   if (subPath === "/poems" || /^\/poets\/\d+\/poems$/.test(subPath) || subPath === "/search") {
     const poems = [];
@@ -10715,9 +10869,30 @@ function buildCuratedPoetrySafetyNet(subPath, reqUrl) {
     return { data: POETRY_CURATED_METERS, meta: { current_page: 1, last_page: 1, per_page: 20, total: POETRY_CURATED_METERS.length } };
   }
   if (subPath === "/poets") {
+    const eraFilter = normalizePoetryPoetNameKey(
+      reqUrl.searchParams.get("era_name") || reqUrl.searchParams.get("era") || "",
+    );
+    const pool = eraFilter
+      ? POETRY_CURATED_POETS.filter((p) => {
+          const k = normalizePoetryPoetNameKey(p.era_name || p.era);
+          return k.includes(eraFilter) || eraFilter.includes(k);
+        })
+      : POETRY_CURATED_POETS;
+    const effective = pool.length > 0 ? pool : POETRY_CURATED_POETS;
+    const start = ((page - 1) * perPage) % effective.length;
+    const pageData = effective.slice(start, start + perPage);
+    const padded =
+      pageData.length >= Math.min(perPage, effective.length)
+        ? pageData
+        : [...pageData, ...effective.slice(0, Math.min(perPage, effective.length) - pageData.length)];
     return {
-      data: POETRY_CURATED_POETS.slice(0, perPage),
-      meta: { current_page: page, last_page: 1, per_page: perPage, total: POETRY_CURATED_POETS.length },
+      data: padded,
+      meta: {
+        current_page: page,
+        last_page: Math.max(1, Math.ceil(effective.length / perPage)),
+        per_page: perPage,
+        total: effective.length,
+      },
     };
   }
   if (/^\/poets\/\d+$/.test(subPath)) {
@@ -10759,7 +10934,8 @@ async function handleAldiwanProxy(reqUrl, path, env, ctx = null) {
   const skipHfRead = subPath === "/quotes/random";
   if (!skipHfRead) {
     const archived = await readFromHfArchive(archivePath, env, false, null, 2800);
-    if (isNonEmptyPoetryPayload(archived)) {
+    // Auto-bypass any previously cached single-poet or sparse /poets catalog file so it refreshes cleanly
+    if (isValidPoetryCatalogPayload(subPath, reqUrl, archived)) {
       return poetryProxyJsonResponse(archived, "hf-archive", resolvePoetryCacheTtl(path));
     }
   }
@@ -10770,7 +10946,9 @@ async function handleAldiwanProxy(reqUrl, path, env, ctx = null) {
       try {
         const cloned = await filteredRes.clone().json();
         if (isNonEmptyPoetryPayload(cloned)) {
-          scheduleHfPoetryArchiveWrite(ctx, env, archivePath, cloned, `Archive poetry catalog ${safeKey}`);
+          if (canPersistPoetryCatalogCache(subPath, cloned)) {
+            scheduleHfPoetryArchiveWrite(ctx, env, archivePath, cloned, `Archive poetry catalog ${safeKey}`);
+          }
           return poetryProxyJsonResponse(cloned, "aldiwan-filtered", resolvePoetryCacheTtl(path));
         }
       } catch {}
@@ -10820,8 +10998,8 @@ async function handleAldiwanProxy(reqUrl, path, env, ctx = null) {
         try {
           parsed = JSON.parse(text);
         } catch {}
-        if (isNonEmptyPoetryPayload(parsed)) {
-          if (!skipHfRead) {
+        if (isValidPoetryCatalogPayload(subPath, reqUrl, parsed)) {
+          if (!skipHfRead && canPersistPoetryCatalogCache(subPath, parsed)) {
             scheduleHfPoetryArchiveWrite(ctx, env, archivePath, parsed, `Archive poetry ${safeKey}`);
           }
           return poetryProxyJsonResponse(parsed, "aldiwan-live", resolvePoetryCacheTtl(path));
@@ -10832,11 +11010,11 @@ async function handleAldiwanProxy(reqUrl, path, env, ctx = null) {
     }
   }
 
-  // Tier 3: Federated Free Fallbacks (Qafiyah + HF arbml/ashaar)
+  // Tier 3: Federated Free Fallbacks (Qafiyah + strided HF arbml/ashaar + curated foundation)
   try {
     const federated = await synthesizeFederatedPoetryFallback(subPath, reqUrl, env);
-    if (isNonEmptyPoetryPayload(federated)) {
-      if (!skipHfRead) {
+    if (isValidPoetryCatalogPayload(subPath, reqUrl, federated)) {
+      if (!skipHfRead && canPersistPoetryCatalogCache(subPath, federated)) {
         scheduleHfPoetryArchiveWrite(ctx, env, archivePath, federated, `Archive federated poetry ${safeKey}`);
       }
       return poetryProxyJsonResponse(federated, "federated-fallback", 3600);
@@ -11492,6 +11670,11 @@ export async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
   const name = (reqUrl.searchParams.get("name") || "").trim();
   const poetId = (reqUrl.searchParams.get("id") || "").trim();
   const era = (reqUrl.searchParams.get("era") || "").trim();
+  const rawSlug = (reqUrl.searchParams.get("slug") || "").trim();
+  const wikiSlug =
+    rawSlug && rawSlug.length <= 160 && !/[/?#\\]/.test(rawSlug)
+      ? rawSlug.replace(/_/g, " ")
+      : "";
 
   if (!name || name.length > 140) {
     return jsonResponse(
@@ -11518,8 +11701,11 @@ export async function handleWikiPoetSummary(reqUrl, env, workerOrigin) {
   let enName = null;
   let gender = null;
 
-  // Tier 1A: Arabic Wikipedia REST Summary
-  const arSummary = await fetchWikiRestSummary("ar", name);
+  // Tier 1A: Arabic Wikipedia REST Summary (prefer verified wiki_slug when supplied, fallback to name)
+  let arSummary = wikiSlug ? await fetchWikiRestSummary("ar", wikiSlug) : null;
+  if (!arSummary || arSummary.type === "disambiguation") {
+    arSummary = await fetchWikiRestSummary("ar", name);
+  }
   if (arSummary && arSummary.type !== "disambiguation") {
     wikibaseItem = arSummary.wikibase_item || null;
     extract =
@@ -17048,9 +17234,19 @@ async function resolveHfSpaceRuntimeUrl(spaceId, env) {
   return isAllowedHfSpaceUrl(fallback, env) ? fallback : "";
 }
 
-const HF_ZEROGPU_TOKEN_COOLDOWN_MS = 10 * 60 * 1000;
+const HF_ZEROGPU_TOKEN_COOLDOWN_MS = 15 * 60 * 1000;
+const HF_ZEROGPU_ESCALATING_COOLDOWNS_MS = [
+  15 * 60 * 1000,      // 1st quota hit: 15 minutes
+  45 * 60 * 1000,      // 2nd quota hit: 45 minutes
+  3 * 60 * 60 * 1000,  // 3rd+ quota hit (daily quota drained): 3 hours
+];
+const MAX_CONCURRENT_PER_TOKEN = 2;
+const HF_TOKEN_MIN_PACING_MS = 900;
+const HF_TOKEN_INFLIGHT_TTL_MS = 3 * 60 * 1000;
+
 const hfZeroGpuTokenCooldown = new Map();
-let hfZeroGpuCursor = 0;
+const hfTokenSlotStats = new Map();
+let hfActiveQueueIndex = 0;
 
 function getHfTokenFingerprint(token) {
   const clean = String(token || "").trim();
@@ -17063,27 +17259,81 @@ function getHfTokenFingerprint(token) {
   return `tok_${(hash >>> 0).toString(36)}_${clean.length}`;
 }
 
+function ensureHfTokenSlotStat(fingerprint, slotLabel, slotIndex, envName = "") {
+  if (!fingerprint || fingerprint === "anon") return null;
+  let stat = hfTokenSlotStats.get(fingerprint);
+  if (!stat) {
+    stat = {
+      slotLabel: slotLabel || "token_pool_#1",
+      slotIndex: Number.isFinite(slotIndex) ? slotIndex : 1,
+      envName: envName || "",
+      requestsTotal: 0,
+      successCount: 0,
+      quotaHits: 0,
+      inFlightCount: 0,
+      inFlightJobs: new Map(),
+      lastUsedAt: 0,
+      cooldownUntil: 0,
+      consecutiveQuotaHits: 0,
+    };
+    hfTokenSlotStats.set(fingerprint, stat);
+  } else {
+    if (slotLabel && slotLabel !== "admin_override") stat.slotLabel = slotLabel;
+    if (Number.isFinite(slotIndex) && slotIndex > 0) stat.slotIndex = slotIndex;
+    if (envName) stat.envName = envName;
+  }
+  return stat;
+}
+
+function pruneHfTokenSlotInFlight(stat, now = Date.now()) {
+  if (!stat) return 0;
+  if (stat.inFlightJobs instanceof Map && stat.inFlightJobs.size > 0) {
+    for (const [jobId, expiresAt] of stat.inFlightJobs.entries()) {
+      if (expiresAt <= now) {
+        stat.inFlightJobs.delete(jobId);
+      }
+    }
+    stat.inFlightCount = stat.inFlightJobs.size;
+  } else {
+    stat.inFlightCount = 0;
+  }
+  if (stat.cooldownUntil > 0 && stat.cooldownUntil <= now) {
+    stat.cooldownUntil = 0;
+  }
+  return stat.inFlightCount;
+}
+
 function collectZeroGpuHfTokens(env, adminOverrideToken = "") {
   const entries = [];
   const seen = new Set();
 
-  const pushToken = (rawValue, slotLabel, sortOrder) => {
+  const pushToken = (rawValue, slotLabel, sortOrder, envName = "") => {
     const clean = String(rawValue || "")
       .replace(/[\r\n\x00-\x1f\x7f]/g, "")
       .trim()
       .slice(0, 256);
     if (!clean || seen.has(clean)) return;
     seen.add(clean);
+    const fingerprint = getHfTokenFingerprint(clean);
+    const slotIndex =
+      slotLabel === "admin_override"
+        ? 0
+        : entries.filter((e) => e.slotLabel !== "admin_override").length + 1;
+    if (slotLabel !== "admin_override") {
+      ensureHfTokenSlotStat(fingerprint, slotLabel, slotIndex, envName);
+    }
     entries.push({
       token: clean,
       slotLabel,
+      slotIndex,
+      envName,
       sortOrder,
-      fingerprint: getHfTokenFingerprint(clean),
+      fingerprint,
     });
   };
 
   if (typeof adminOverrideToken === "string" && adminOverrideToken.trim()) {
-    pushToken(adminOverrideToken, "admin_override", -1);
+    pushToken(adminOverrideToken, "admin_override", -1, "ADMIN_TEMP_OVERRIDE");
   }
 
   if (env && typeof env === "object") {
@@ -17107,60 +17357,242 @@ function collectZeroGpuHfTokens(env, adminOverrideToken = "") {
     for (const item of matched) {
       const slotLabel =
         item.num === 999999 ? "token_pool_backup" : `token_pool_#${item.num}`;
-      pushToken(item.val, slotLabel, item.num);
+      pushToken(item.val, slotLabel, item.num, item.key);
     }
   }
 
   return entries;
 }
 
-function markZeroGpuHfTokenCooldown(token, durationMs = HF_ZEROGPU_TOKEN_COOLDOWN_MS) {
-  const clean = String(token || "").trim();
-  if (!clean) return;
-  const fp = getHfTokenFingerprint(clean);
-  const ttl = Math.max(1000, Number(durationMs) || HF_ZEROGPU_TOKEN_COOLDOWN_MS);
-  hfZeroGpuTokenCooldown.set(fp, Date.now() + ttl);
-  if (hfZeroGpuTokenCooldown.size > 128) {
-    const now = Date.now();
-    for (const [k, until] of hfZeroGpuTokenCooldown.entries()) {
-      if (until <= now) hfZeroGpuTokenCooldown.delete(k);
-    }
-  }
-}
-
 function isZeroGpuHfTokenCooledDown(token, now = Date.now()) {
   const clean = String(token || "").trim();
   if (!clean) return false;
   const fp = getHfTokenFingerprint(clean);
-  const until = hfZeroGpuTokenCooldown.get(fp);
+  const stat = hfTokenSlotStats.get(fp);
+  const until = Math.max(
+    Number(hfZeroGpuTokenCooldown.get(fp) || 0),
+    Number(stat?.cooldownUntil || 0),
+  );
   if (!until) return false;
   if (until <= now) {
     hfZeroGpuTokenCooldown.delete(fp);
+    if (stat) stat.cooldownUntil = 0;
     return false;
   }
   return true;
 }
 
-function selectZeroGpuTokenAttemptOrder(env, adminOverrideToken = "", maxTokenAttempts = 3) {
-  const pool = collectZeroGpuHfTokens(env, adminOverrideToken);
+function advanceHfActiveQueuePointer(env, exhaustedFingerprint = "") {
+  const poolOnly = collectZeroGpuHfTokens(env, "").filter(
+    (e) => e.slotLabel !== "admin_override",
+  );
+  if (poolOnly.length === 0) {
+    hfActiveQueueIndex = 0;
+    return;
+  }
   const now = Date.now();
-  const healthy = pool.filter((entry) => !isZeroGpuHfTokenCooledDown(entry.token, now));
+  const safeCurrent = ((hfActiveQueueIndex % poolOnly.length) + poolOnly.length) % poolOnly.length;
+  const exhaustedIdx = exhaustedFingerprint
+    ? poolOnly.findIndex((e) => e.fingerprint === exhaustedFingerprint)
+    : -1;
+  const startSearch =
+    exhaustedIdx >= 0 ? (exhaustedIdx + 1) % poolOnly.length : safeCurrent;
 
-  const ordered = [];
-  if (healthy.length > 0) {
-    const adminEntry = healthy.find((e) => e.slotLabel === "admin_override");
-    const poolHealthy = healthy.filter((e) => e.slotLabel !== "admin_override");
-    if (adminEntry) {
-      ordered.push(adminEntry);
-    }
-    if (poolHealthy.length > 0) {
-      const startIdx = hfZeroGpuCursor % poolHealthy.length;
-      hfZeroGpuCursor = (hfZeroGpuCursor + 1) % 1000000;
-      for (let i = 0; i < poolHealthy.length; i += 1) {
-        ordered.push(poolHealthy[(startIdx + i) % poolHealthy.length]);
-      }
+  for (let offset = 0; offset < poolOnly.length; offset += 1) {
+    const idx = (startSearch + offset) % poolOnly.length;
+    if (!isZeroGpuHfTokenCooledDown(poolOnly[idx].token, now)) {
+      hfActiveQueueIndex = idx;
+      return;
     }
   }
+  hfActiveQueueIndex = startSearch;
+}
+
+function resolveHfActiveQueueIndex(poolOnly, now = Date.now()) {
+  if (!Array.isArray(poolOnly) || poolOnly.length === 0) {
+    hfActiveQueueIndex = 0;
+    return -1;
+  }
+  const baseIdx = ((hfActiveQueueIndex % poolOnly.length) + poolOnly.length) % poolOnly.length;
+  // Prefer the lowest-index healthy slot starting at hfActiveQueueIndex (drains #1 cleanly while #2..#N wait fresh)
+  for (let i = baseIdx; i < poolOnly.length; i += 1) {
+    if (!isZeroGpuHfTokenCooledDown(poolOnly[i].token, now)) {
+      hfActiveQueueIndex = i;
+      return i;
+    }
+  }
+  for (let i = 0; i < baseIdx; i += 1) {
+    if (!isZeroGpuHfTokenCooledDown(poolOnly[i].token, now)) {
+      hfActiveQueueIndex = i;
+      return i;
+    }
+  }
+  return -1;
+}
+
+function registerZeroGpuHfTokenRequest(token, eventId = "", env = null) {
+  const clean = String(token || "").trim();
+  if (!clean) return;
+  const fp = getHfTokenFingerprint(clean);
+  if (env) collectZeroGpuHfTokens(env, "");
+  const stat = ensureHfTokenSlotStat(fp, "", 0, "");
+  if (!stat) return;
+  const now = Date.now();
+  pruneHfTokenSlotInFlight(stat, now);
+  stat.requestsTotal += 1;
+  stat.lastUsedAt = now;
+  const key = String(eventId || `req_${now}_${Math.random().toString(36).slice(2, 7)}`);
+  stat.inFlightJobs.set(key, now + HF_TOKEN_INFLIGHT_TTL_MS);
+  stat.inFlightCount = stat.inFlightJobs.size;
+}
+
+function releaseZeroGpuHfTokenInFlight(token, eventId = "") {
+  const clean = String(token || "").trim();
+  if (!clean) return;
+  const fp = getHfTokenFingerprint(clean);
+  const stat = hfTokenSlotStats.get(fp);
+  if (!stat) return;
+  const now = Date.now();
+  if (eventId && stat.inFlightJobs instanceof Map) {
+    stat.inFlightJobs.delete(String(eventId));
+  }
+  pruneHfTokenSlotInFlight(stat, now);
+}
+
+function recordZeroGpuHfTokenSuccess(token, eventId = "") {
+  const clean = String(token || "").trim();
+  if (!clean) return;
+  const fp = getHfTokenFingerprint(clean);
+  const stat = ensureHfTokenSlotStat(fp, "", 0, "");
+  if (!stat) return;
+  const now = Date.now();
+  if (eventId && stat.inFlightJobs instanceof Map) {
+    stat.inFlightJobs.delete(String(eventId));
+  }
+  pruneHfTokenSlotInFlight(stat, now);
+  stat.successCount += 1;
+  stat.consecutiveQuotaHits = 0;
+  stat.lastUsedAt = now;
+}
+
+function markZeroGpuHfTokenCooldown(token, durationOrOptions = null, envOpt = null) {
+  const clean = String(token || "").trim();
+  if (!clean) return;
+  const fp = getHfTokenFingerprint(clean);
+  const opts =
+    durationOrOptions && typeof durationOrOptions === "object"
+      ? durationOrOptions
+      : { durationMs: durationOrOptions, env: envOpt };
+  const env = opts.env || envOpt || null;
+  if (env) collectZeroGpuHfTokens(env, "");
+
+  const stat = ensureHfTokenSlotStat(fp, "", 0, "");
+  const now = Date.now();
+  if (stat) {
+    if (opts.eventId && stat.inFlightJobs instanceof Map) {
+      stat.inFlightJobs.delete(String(opts.eventId));
+    }
+    pruneHfTokenSlotInFlight(stat, now);
+    stat.quotaHits += 1;
+    stat.consecutiveQuotaHits = Math.min(10, (stat.consecutiveQuotaHits || 0) + 1);
+    stat.lastUsedAt = now;
+  }
+
+  const hits = stat ? stat.consecutiveQuotaHits : 1;
+  const escalatedTtl =
+    HF_ZEROGPU_ESCALATING_COOLDOWNS_MS[
+      Math.min(Math.max(0, hits - 1), HF_ZEROGPU_ESCALATING_COOLDOWNS_MS.length - 1)
+    ] || HF_ZEROGPU_TOKEN_COOLDOWN_MS;
+  const explicitDuration = Number(opts.durationMs);
+  const ttl =
+    Number.isFinite(explicitDuration) && explicitDuration >= 1000
+      ? explicitDuration
+      : escalatedTtl;
+
+  const until = now + ttl;
+  hfZeroGpuTokenCooldown.set(fp, until);
+  if (stat) {
+    stat.cooldownUntil = until;
+  }
+  if (env) {
+    advanceHfActiveQueuePointer(env, fp);
+  }
+  if (hfZeroGpuTokenCooldown.size > 128) {
+    for (const [k, exp] of hfZeroGpuTokenCooldown.entries()) {
+      if (exp <= now) hfZeroGpuTokenCooldown.delete(k);
+    }
+  }
+}
+
+function selectZeroGpuTokenAttemptOrder(
+  env,
+  adminOverrideToken = "",
+  maxTokenAttempts = 3,
+  excludeFingerprints = [],
+) {
+  const pool = collectZeroGpuHfTokens(env, adminOverrideToken);
+  const now = Date.now();
+  const excluded = new Set(
+    Array.isArray(excludeFingerprints) ? excludeFingerprints.filter(Boolean) : [],
+  );
+
+  const ordered = [];
+  const adminEntry = pool.find(
+    (e) =>
+      e.slotLabel === "admin_override" &&
+      !excluded.has(e.fingerprint) &&
+      !isZeroGpuHfTokenCooledDown(e.token, now),
+  );
+  if (adminEntry) {
+    ordered.push(adminEntry);
+  }
+
+  const poolOnly = pool.filter((e) => e.slotLabel !== "admin_override");
+  if (poolOnly.length > 0) {
+    const activeIdx = resolveHfActiveQueueIndex(poolOnly, now);
+    const startIdx = activeIdx >= 0 ? activeIdx : 0;
+
+    // Sequential rotation list starting from hfActiveQueueIndex
+    const sequentialHealthy = [];
+    for (let offset = 0; offset < poolOnly.length; offset += 1) {
+      const entry = poolOnly[(startIdx + offset) % poolOnly.length];
+      if (excluded.has(entry.fingerprint)) continue;
+      if (isZeroGpuHfTokenCooledDown(entry.token, now)) continue;
+      const stat = ensureHfTokenSlotStat(
+        entry.fingerprint,
+        entry.slotLabel,
+        entry.slotIndex,
+        entry.envName,
+      );
+      const inFlight = pruneHfTokenSlotInFlight(stat, now);
+      const elapsedSinceUse = stat?.lastUsedAt ? now - stat.lastUsedAt : Number.MAX_SAFE_INTEGER;
+      const pacingWindowMs = HF_TOKEN_MIN_PACING_MS + Math.floor(Math.random() * 220);
+      sequentialHealthy.push({
+        entry,
+        inFlight,
+        pacingReady: elapsedSinceUse >= pacingWindowMs,
+        seqOrder: offset,
+      });
+    }
+
+    // Tier 1: Healthy, under MAX_CONCURRENT_PER_TOKEN (2), and outside the 900ms+ jitter pacing window
+    const tier1 = sequentialHealthy.filter(
+      (item) => item.inFlight < MAX_CONCURRENT_PER_TOKEN && item.pacingReady,
+    );
+    // Tier 2: Healthy, under MAX_CONCURRENT_PER_TOKEN (2), currently inside short burst pacing window
+    const tier2 = sequentialHealthy
+      .filter((item) => item.inFlight < MAX_CONCURRENT_PER_TOKEN && !item.pacingReady)
+      .sort((a, b) => a.inFlight - b.inFlight || a.seqOrder - b.seqOrder);
+    // Tier 3: Healthy slots at/above concurrency cap (fallback only when all healthy slots are busy)
+    const tier3 = sequentialHealthy
+      .filter((item) => item.inFlight >= MAX_CONCURRENT_PER_TOKEN)
+      .sort((a, b) => a.inFlight - b.inFlight || a.seqOrder - b.seqOrder);
+
+    for (const item of [...tier1, ...tier2, ...tier3]) {
+      ordered.push(item.entry);
+    }
+  }
+
   return ordered.slice(0, Math.max(1, maxTokenAttempts));
 }
 
@@ -17174,6 +17606,135 @@ function resolveZeroGpuTokenBySlot(env, tokenSlotLabel, adminOverrideToken = "")
 
 function hasHealthyZeroGpuTokens(env, adminOverrideToken = "") {
   return selectZeroGpuTokenAttemptOrder(env, adminOverrideToken, 1).length > 0;
+}
+
+function buildAdminHfPoolStatusPayload(env) {
+  const poolOnly = collectZeroGpuHfTokens(env, "").filter(
+    (e) => e.slotLabel !== "admin_override",
+  );
+  const now = Date.now();
+  const activeIdx = resolveHfActiveQueueIndex(poolOnly, now);
+
+  let healthyCount = 0;
+  let cooldownCount = 0;
+  let nextQueuedIdx = -1;
+
+  if (activeIdx >= 0 && poolOnly.length > 1) {
+    for (let offset = 1; offset < poolOnly.length; offset += 1) {
+      const idx = (activeIdx + offset) % poolOnly.length;
+      if (!isZeroGpuHfTokenCooledDown(poolOnly[idx].token, now)) {
+        nextQueuedIdx = idx;
+        break;
+      }
+    }
+  }
+
+  const slots = poolOnly.map((entry, idx) => {
+    const stat = ensureHfTokenSlotStat(
+      entry.fingerprint,
+      entry.slotLabel,
+      idx + 1,
+      entry.envName,
+    );
+    const inFlight = pruneHfTokenSlotInFlight(stat, now);
+    const cooledDown = isZeroGpuHfTokenCooledDown(entry.token, now);
+    const cooldownUntil = Math.max(
+      Number(hfZeroGpuTokenCooldown.get(entry.fingerprint) || 0),
+      Number(stat?.cooldownUntil || 0),
+    );
+    const cooldownRemainingSec = cooledDown
+      ? Math.max(1, Math.ceil((cooldownUntil - now) / 1000))
+      : 0;
+
+    if (cooledDown) {
+      cooldownCount += 1;
+    } else {
+      healthyCount += 1;
+    }
+
+    const status = cooledDown
+      ? "cooldown"
+      : idx === activeIdx
+        ? "active"
+        : "queued";
+
+    return {
+      index: idx + 1,
+      envName: entry.envName || (idx === 0 ? "HF_TOKEN" : `HF_TOKEN_${idx + 1}`),
+      slotLabel: entry.slotLabel,
+      status,
+      inFlight,
+      requestsTotal: stat?.requestsTotal || 0,
+      successCount: stat?.successCount || 0,
+      quotaHits: stat?.quotaHits || 0,
+      cooldownRemainingSec,
+      lastUsedAt: stat?.lastUsedAt || 0,
+    };
+  });
+
+  const activeSlot = activeIdx >= 0 ? slots[activeIdx] : null;
+  const nextQueuedSlot = nextQueuedIdx >= 0 ? slots[nextQueuedIdx] : null;
+
+  return {
+    ok: true,
+    totalTokens: slots.length,
+    healthyCount,
+    cooldownCount,
+    activeSlotLabel: activeSlot ? activeSlot.slotLabel : "anonymous_fallback",
+    activeSlotNumber: activeSlot ? activeSlot.index : 0,
+    activeEnvName: activeSlot ? activeSlot.envName : "anonymous_fallback",
+    nextQueuedSlotLabel: nextQueuedSlot ? nextQueuedSlot.slotLabel : null,
+    nextQueuedEnvName: nextQueuedSlot ? nextQueuedSlot.envName : null,
+    anonymousFallbackActive: healthyCount === 0,
+    maxConcurrentPerToken: MAX_CONCURRENT_PER_TOKEN,
+    checkedAt: now,
+    slots,
+  };
+}
+
+function handleStudioAdminHfPoolStatusGet(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  return new Response(JSON.stringify(buildAdminHfPoolStatusPayload(env)), {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function handleStudioAdminHfPoolResetPost(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+  hfZeroGpuTokenCooldown.clear();
+  for (const stat of hfTokenSlotStats.values()) {
+    stat.cooldownUntil = 0;
+    stat.consecutiveQuotaHits = 0;
+    if (stat.inFlightJobs instanceof Map) {
+      stat.inFlightJobs.clear();
+    }
+    stat.inFlightCount = 0;
+  }
+  hfActiveQueueIndex = 0;
+
+  return new Response(
+    JSON.stringify({
+      ...buildAdminHfPoolStatusPayload(env),
+      resetApplied: true,
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    },
+  );
 }
 
 function buildHfSpaceHeaders(spaceBaseUrl, env, extraHeaders = {}, tokenOverride = null) {
@@ -18506,13 +19067,24 @@ async function callHfSpaceImage(
   let lastErr = null;
   for (let idx = 0; idx < tokenCandidates.length; idx += 1) {
     const entry = tokenCandidates[idx];
+    const reqId = `img_${Date.now()}_${idx}`;
+    if (entry.token) {
+      registerZeroGpuHfTokenRequest(entry.token, reqId, env);
+    }
     try {
-      return await runWithToken(entry.token);
+      const result = await runWithToken(entry.token);
+      if (entry.token) {
+        recordZeroGpuHfTokenSuccess(entry.token, reqId);
+      }
+      return result;
     } catch (err) {
       lastErr = err;
       if (isPublicSpace && entry.token && isZeroGpuQuotaError(err, err?.message)) {
-        markZeroGpuHfTokenCooldown(entry.token);
+        markZeroGpuHfTokenCooldown(entry.token, { env, eventId: reqId });
         continue;
+      }
+      if (entry.token) {
+        releaseZeroGpuHfTokenInFlight(entry.token, reqId);
       }
       throw err;
     }
@@ -19682,12 +20254,21 @@ async function startGenericZeroGpuGradioJob({
           collectedUploadCookies,
         );
         const safeCookieHeader = mergeCookieHeaders(collectedUploadCookies, cookieHeader, 512);
+        let retryDataArray = null;
+        try {
+          const serializedArgs = JSON.stringify(dataArray);
+          if (serializedArgs.length <= 4500) {
+            retryDataArray = dataArray;
+          }
+        } catch {}
 
         return {
           eventId,
           cookieHeader: safeCookieHeader,
           apiPrefix: finalPrefix ?? apiPrefix,
           argTypesSummary,
+          retryDataArray,
+          tokenFingerprint: getHfTokenFingerprint(tokenToUse),
           anonSpaceCall: !tokenToUse,
           authMode: authModeLabel || (!tokenToUse ? "anonymous_fallback" : "token_pool_#1"),
         };
@@ -19697,26 +20278,35 @@ async function startGenericZeroGpuGradioJob({
       const tokenAttempts = isPublicSpace
         ? [
             ...selectZeroGpuTokenAttemptOrder(env, safeOverride, 3),
-            { token: "", slotLabel: "anonymous_fallback" },
+            { token: "", slotLabel: "anonymous_fallback", fingerprint: "anon" },
           ]
         : [
             {
               token: safeOverride || getHfReadToken(env),
               slotLabel: safeOverride ? "admin_override" : "token_pool_#1",
+              fingerprint: getHfTokenFingerprint(safeOverride || getHfReadToken(env)),
             },
           ];
 
       let submission = null;
       let lastSubmitErr = null;
+      const triedTokenFps = [];
       for (let tIdx = 0; tIdx < tokenAttempts.length; tIdx += 1) {
         const attempt = tokenAttempts[tIdx];
+        const fp = attempt.fingerprint || getHfTokenFingerprint(attempt.token);
+        if (fp && !triedTokenFps.includes(fp)) {
+          triedTokenFps.push(fp);
+        }
         try {
           submission = await submitWithToken(attempt.token, attempt.slotLabel);
+          if (attempt.token) {
+            registerZeroGpuHfTokenRequest(attempt.token, submission.eventId, env);
+          }
           break;
         } catch (attemptErr) {
           lastSubmitErr = attemptErr;
           if (isPublicSpace && attempt.token && isZeroGpuQuotaError(attemptErr, attemptErr?.message)) {
-            markZeroGpuHfTokenCooldown(attempt.token);
+            markZeroGpuHfTokenCooldown(attempt.token, { env });
             continue;
           }
           throw attemptErr;
@@ -19731,6 +20321,7 @@ async function startGenericZeroGpuGradioJob({
         cookieHeader: capturedCookieHeader,
         apiPrefix: resolvedApiPrefix,
         argTypesSummary,
+        retryDataArray,
         anonSpaceCall,
         authMode,
       } = submission;
@@ -19755,6 +20346,9 @@ async function startGenericZeroGpuGradioJob({
           apiName: cleanApiName,
           apiPrefix: resolvedApiPrefix ?? "/gradio_api",
           authMode,
+          tokenRetryCount: 0,
+          triedTokenFps,
+          ...(Array.isArray(retryDataArray) ? { retryDataArray } : {}),
           ...(Array.isArray(argTypesSummary) && argTypesSummary.length > 0
             ? { argTypesSummary }
             : {}),
@@ -20375,6 +20969,10 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
       }
     }
 
+    if (hfToken) {
+      recordZeroGpuHfTokenSuccess(hfToken, jobPayload.eventId);
+    }
+
     const extraProxyToken = jobPayload.cookieHeader ? jobToken : "";
     const proxiedMediaUrl = buildProxiedZeroGpuMediaUrl(
       matchedUrl,
@@ -20434,9 +21032,109 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
   const isNotFoundHint =
     Number(pollRes.httpStatus) === 404 || /\b404\b|not found/i.test(baseErrorDetail);
 
-  // Cool down the exhausted HF token immediately so subsequent requests rotate to the next healthy pool token or Anonymous mode
+  // Cool down the exhausted HF token immediately & advance sequential queue pointer
   if (isNullOrQuotaHint && hfToken && isPublicHfSpaceUrl(jobPayload.spaceBaseUrl)) {
-    markZeroGpuHfTokenCooldown(hfToken);
+    markZeroGpuHfTokenCooldown(hfToken, { env, eventId: jobPayload.eventId });
+  } else if (hfToken) {
+    releaseZeroGpuHfTokenInFlight(hfToken, jobPayload.eventId);
+  }
+
+  // Silent mid-poll auto-retry on data: null / quota hit (up to 2 seamless slot switches)
+  const currentRetryCount = Number(jobPayload.tokenRetryCount || 0);
+  if (
+    isNullOrQuotaHint &&
+    isPublicHfSpaceUrl(jobPayload.spaceBaseUrl) &&
+    isAllowedHfSpaceUrl(jobPayload.spaceBaseUrl, env) &&
+    currentRetryCount < 2 &&
+    Array.isArray(jobPayload.retryDataArray)
+  ) {
+    const prevFp = getHfTokenFingerprint(hfToken);
+    const triedFps = Array.from(
+      new Set([
+        ...(Array.isArray(jobPayload.triedTokenFps) ? jobPayload.triedTokenFps : []),
+        prevFp,
+      ]),
+    );
+    const nextHealthy = selectZeroGpuTokenAttemptOrder(env, adminTempHfKey, 1, triedFps)[0];
+    const nextCandidate =
+      nextHealthy ||
+      (!triedFps.includes("anon")
+        ? { token: "", slotLabel: "anonymous_fallback", fingerprint: "anon" }
+        : null);
+
+    if (nextCandidate) {
+      try {
+        const resubmitted = await submitGradioCall(
+          jobPayload.spaceBaseUrl,
+          jobPayload.apiName,
+          jobPayload.retryDataArray,
+          nextCandidate.token,
+          undefined,
+          jobPayload.apiPrefix ?? "/gradio_api",
+          jobPayload.cookieHeader || "",
+        );
+        if (nextCandidate.token) {
+          registerZeroGpuHfTokenRequest(nextCandidate.token, resubmitted.eventId, env);
+        }
+        const mergedCookie = mergeCookieHeaders(
+          jobPayload.cookieHeader || "",
+          resubmitted.cookieHeader || "",
+          512,
+        );
+        const nextTriedFps = Array.from(
+          new Set([...triedFps, nextCandidate.fingerprint || getHfTokenFingerprint(nextCandidate.token)]),
+        );
+        const nextJobToken = await signStudio3dJobToken(
+          {
+            ...jobPayload,
+            eventId: resubmitted.eventId,
+            apiPrefix: resubmitted.apiPrefix ?? jobPayload.apiPrefix ?? "/gradio_api",
+            authMode: nextCandidate.slotLabel,
+            anonSpaceCall: !nextCandidate.token,
+            tokenRetryCount: currentRetryCount + 1,
+            triedTokenFps: nextTriedFps,
+            ...(mergedCookie ? { cookieHeader: mergedCookie } : {}),
+            exp: Date.now() + 20 * 60 * 1000,
+          },
+          env,
+        );
+
+        return jsonResponse(
+          {
+            ok: true,
+            status: "running",
+            stage: `processing_${domain}`,
+            jobToken: nextJobToken,
+            authMode: nextCandidate.slotLabel,
+            switchedFromSlot: authMode,
+            seed: jobPayload.seed || 0,
+            modelId: jobPayload.modelId || "",
+            routeKey,
+            routeLabel,
+            spaceId,
+            ...(isAdminReq
+              ? {
+                  adminDiagnostics: {
+                    spaceId: jobPayload.spaceId,
+                    spaceBaseUrl: jobPayload.spaceBaseUrl,
+                    apiName: jobPayload.apiName,
+                    eventId: resubmitted.eventId,
+                    authMode: nextCandidate.slotLabel,
+                    detail: `Silent mid-poll switch: ${authMode} -> ${nextCandidate.slotLabel} (retry #${currentRetryCount + 1})`,
+                    latencyMs,
+                  },
+                }
+              : {}),
+          },
+          200,
+          0,
+        );
+      } catch (retryErr) {
+        if (nextCandidate.token && isZeroGpuQuotaError(retryErr, retryErr?.message)) {
+          markZeroGpuHfTokenCooldown(nextCandidate.token, { env });
+        }
+      }
+    }
   }
 
   // Automatic non-ZeroGPU fallback recovery for Style Lab whenever HF ZeroGPU returns data: null, quota error, or 404
@@ -34233,6 +34931,8 @@ function buildDefaultPoetryAutomationState(nowMs = Date.now()) {
     skippedTodayCount: 0,
     failedTodayCount: 0,
     totalVerifiedArchived: 0,
+    totalBytesArchived: 0,
+    totalCharsArchived: 0,
     cursorIndex: 0,
     phase: "idle",
     lastRunAt: null,
@@ -34270,6 +34970,8 @@ function sanitizePoetryAutomationState(raw, nowMs = Date.now()) {
     skippedTodayCount: Math.max(0, Math.floor(Number(raw.skippedTodayCount) || 0)),
     failedTodayCount: Math.max(0, Math.floor(Number(raw.failedTodayCount) || 0)),
     totalVerifiedArchived: Math.max(0, Math.floor(Number(raw.totalVerifiedArchived) || 0)),
+    totalBytesArchived: Math.max(0, Math.floor(Number(raw.totalBytesArchived) || 0)),
+    totalCharsArchived: Math.max(0, Math.floor(Number(raw.totalCharsArchived) || 0)),
     cursorIndex: Math.max(0, Math.floor(Number(raw.cursorIndex) || 0)),
     phase: validPhases.has(raw.phase) ? raw.phase : "idle",
     lastRunAt: Number.isFinite(Number(raw.lastRunAt)) ? Number(raw.lastRunAt) : null,
@@ -34458,6 +35160,9 @@ async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep
       state.skippedTodayCount += 1;
       state.cursorIndex += 1;
       skipsThisTick += 1;
+      const nowSkipTs = Date.now();
+      const skipSize = Number(existsCheck.size) || 0;
+      const skipChars = candidate.excerpt ? candidate.excerpt.length : 0;
       pushLog({
         poemId: candidate.poemId,
         title: candidate.title,
@@ -34466,9 +35171,12 @@ async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep
         status: "skipped_existing",
         verifiedInHf: existsCheck.source === "hf",
         hfPath: `audio/${candidate.poemId}/${resolvedPreset}.wav`,
-        fileSizeBytes: existsCheck.size || undefined,
+        fileSizeBytes: skipSize || undefined,
+        sizeBytes: skipSize || undefined,
+        charCount: skipChars || undefined,
         detail: `مؤرشفة مسبقاً (${existsCheck.source})`,
-        ts: Date.now(),
+        ts: nowSkipTs,
+        timestamp: nowSkipTs,
       });
       continue;
     }
@@ -34633,14 +35341,18 @@ async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep
     }
 
     // ONLY advance cursor and increment counters after verifiedInHf === true
+    const archivedCharCount = rawBody.trim().length;
+    const nowDoneTs = Date.now();
     state.generatedTodayCount += 1;
     state.totalVerifiedArchived += 1;
+    state.totalBytesArchived = (Number(state.totalBytesArchived) || 0) + verifiedSize;
+    state.totalCharsArchived = (Number(state.totalCharsArchived) || 0) + archivedCharCount;
     state.cursorIndex += 1;
     state.lastError = null;
     state.nextAllowedRunAt =
       state.generatedTodayCount >= state.dailyLimit
         ? state.nextDailyResetAt
-        : Date.now() + state.cooldownSeconds * 1000;
+        : nowDoneTs + state.cooldownSeconds * 1000;
     state.phase =
       state.generatedTodayCount >= state.dailyLimit
         ? "waiting_daily_reset"
@@ -34657,8 +35369,11 @@ async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep
       verifiedInHf: true,
       hfPath: hfAudioPath,
       fileSizeBytes: verifiedSize,
+      sizeBytes: verifiedSize,
+      charCount: archivedCharCount,
       detail: `Verified in HF (${model})`,
-      ts: Date.now(),
+      ts: nowDoneTs,
+      timestamp: nowDoneTs,
     });
   } catch (err) {
     // Do NOT advance cursorIndex on rate limit or HF verification failure
@@ -34688,19 +35403,128 @@ async function runPoetryAutomationStep(env, workerOrigin, ctx, { forceSingleStep
   return { ok: true, state };
 }
 
+function buildPoetryAutomationTelemetry(state) {
+  const builtin = buildBuiltinOrderedPoemCatalog();
+  const rawLogs = Array.isArray(state.recentLogs) ? state.recentLogs : [];
+
+  const normalizedLogs = rawLogs.map((log) => {
+    const sizeBytes = Math.max(0, Number(log?.sizeBytes ?? log?.fileSizeBytes) || 0);
+    const charCount = Math.max(0, Number(log?.charCount) || 0);
+    const ts = Number(log?.timestamp ?? log?.ts) || Date.now();
+    return {
+      ...log,
+      sizeBytes,
+      fileSizeBytes: sizeBytes || undefined,
+      charCount,
+      timestamp: ts,
+      ts,
+    };
+  });
+
+  // Derive cumulative byte/char metrics cleanly even for logs created before this upgrade
+  let logsBytesSum = 0;
+  let logsCharsSum = 0;
+  let completedLogCount = 0;
+  const completedTimestamps = [];
+  for (const item of normalizedLogs) {
+    if (item.status === "generated_verified" || item.status === "skipped_existing") {
+      completedLogCount += 1;
+      logsBytesSum += item.sizeBytes;
+      logsCharsSum += item.charCount;
+      if (item.status === "generated_verified" && item.ts) {
+        completedTimestamps.push(item.ts);
+      }
+    }
+  }
+
+  const archivedCount = Math.max(
+    Number(state.totalVerifiedArchived) || 0,
+    completedLogCount,
+  );
+
+  // Build upcoming queue preview (next 10 items from cursorIndex)
+  const cursor = Math.max(0, Number(state.cursorIndex) || 0);
+  const queuePreview = [];
+  for (let i = 0; i < 10; i += 1) {
+    const idx = cursor + i;
+    if (idx < builtin.length) {
+      const p = builtin[idx];
+      queuePreview.push({
+        index: idx + 1,
+        poemId: p.poemId,
+        title: p.title,
+        poetName: p.poetName,
+        eraName: p.eraName || "",
+        estimatedChars: Math.max(320, (p.excerpt || "").length * 6),
+      });
+    } else {
+      break;
+    }
+  }
+
+  const totalTargetCount = Math.max(
+    builtin.length,
+    cursor + queuePreview.length,
+    archivedCount,
+  );
+  const remainingCount = Math.max(0, totalTargetCount - archivedCount);
+  const progressPercent = Number(
+    Math.min(100, (archivedCount / Math.max(1, totalTargetCount)) * 100).toFixed(1),
+  );
+
+  const totalBytesArchived = Math.max(
+    Number(state.totalBytesArchived) || 0,
+    logsBytesSum,
+  );
+  const totalCharsArchived = Math.max(
+    Number(state.totalCharsArchived) || 0,
+    logsCharsSum,
+  );
+
+  // Live rolling indexing speed (poems/minute) from recent generated_verified timestamps
+  let poemsPerMinute = 0;
+  if (completedTimestamps.length >= 2) {
+    const sorted = [...completedTimestamps].sort((a, b) => b - a).slice(0, 12);
+    const spanMs = Math.max(15000, sorted[0] - sorted[sorted.length - 1]);
+    poemsPerMinute = Number((((sorted.length - 1) / spanMs) * 60000).toFixed(2));
+  } else if (completedTimestamps.length === 1 && Date.now() - completedTimestamps[0] < 10 * 60 * 1000) {
+    const cooldownSec = Math.max(15, Number(state.cooldownSeconds) || 45);
+    poemsPerMinute = Number((60 / (cooldownSec + 12)).toFixed(2));
+  } else if (state.enabled && state.phase === "running") {
+    const cooldownSec = Math.max(15, Number(state.cooldownSeconds) || 45);
+    poemsPerMinute = Number((60 / (cooldownSec + 12)).toFixed(2));
+  }
+
+  return {
+    archivedCount,
+    totalTargetCount,
+    remainingCount,
+    progressPercent,
+    totalBytesArchived,
+    totalCharsArchived,
+    poemsPerMinute,
+    queuePreview,
+    recentLogs: normalizedLogs,
+  };
+}
+
 async function handlePoetryAutomationStatus(request, env) {
   if (!isAuthorizedPoemAudioAdmin(request, env)) {
     return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
   }
   const state = await readPoetryAutomationState(env);
-  return new Response(JSON.stringify({ ok: true, state, serverNow: Date.now() }), {
-    status: 200,
-    headers: {
-      ...CORS,
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store, no-cache, must-revalidate",
+  const telemetry = buildPoetryAutomationTelemetry(state);
+  return new Response(
+    JSON.stringify({ ok: true, state, telemetry, ...telemetry, serverNow: Date.now() }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
     },
-  });
+  );
 }
 
 async function handlePoetryAutomationConfig(request, env) {
@@ -34751,7 +35575,8 @@ async function handlePoetryAutomationConfig(request, env) {
   }
 
   await persistPoetryAutomationState(state, env);
-  return jsonResponse({ ok: true, state, serverNow: Date.now() }, 200, 0);
+  const telemetry = buildPoetryAutomationTelemetry(state);
+  return jsonResponse({ ok: true, state, telemetry, ...telemetry, serverNow: Date.now() }, 200, 0);
 }
 
 async function handlePoetryAutomationStepRoute(request, reqUrl, env, ctx) {
@@ -34761,13 +35586,18 @@ async function handlePoetryAutomationStepRoute(request, reqUrl, env, ctx) {
   let forceSingleStep = false;
   try {
     const body = await request.json();
-    forceSingleStep = body?.forceSingleStep === true;
+    forceSingleStep = body?.forceSingleStep === true || body?.force === true;
   } catch {
     forceSingleStep = false;
   }
 
   const result = await runPoetryAutomationStep(env, reqUrl.origin, ctx, { forceSingleStep });
-  return jsonResponse({ ...result, serverNow: Date.now() }, 200, 0);
+  const telemetry = result?.state ? buildPoetryAutomationTelemetry(result.state) : null;
+  return jsonResponse(
+    { ...result, ...(telemetry ? { telemetry, ...telemetry } : {}), serverNow: Date.now() },
+    200,
+    0,
+  );
 }
 
 /* ============================================================================
@@ -37779,7 +38609,101 @@ async function handleEarthWeatherRadar() {
   );
 }
 
+const EARTH_LAUNCHPAD_COORDS = [
+  { match: ["kennedy space center", "kennedy", "ksc", "lc-39"], coords: [28.5729, -80.649] },
+  { match: ["cape canaveral", "ccafs", "ccsfs", "slc-40", "slc-41", "lc-36", "slc-37"], coords: [28.4889, -80.5778] },
+  { match: ["vandenberg", "vsfb", "slc-4e", "slc-2", "slc-6"], coords: [34.742, -120.5724] },
+  { match: ["starbase", "boca chica", "south texas"], coords: [25.9972, -97.1566] },
+  { match: ["baikonur", "kazakhstan"], coords: [45.9646, 63.3052] },
+  { match: ["kourou", "guiana space", "french guiana", "ela-"], coords: [5.236, -52.768] },
+  { match: ["jiuquan"], coords: [40.9606, 100.2983] },
+  { match: ["wenchang", "hainan"], coords: [19.6145, 110.951] },
+  { match: ["xichang"], coords: [28.246, 102.0266] },
+  { match: ["taiyuan"], coords: [38.8491, 111.608] },
+  { match: ["haiyang", "yellow sea", "oriental spaceport"], coords: [36.688, 121.258] },
+  { match: ["tanegashima"], coords: [30.4008, 130.975] },
+  { match: ["uchinoura", "kagoshima"], coords: [31.251, 131.082] },
+  { match: ["kii", "kushimoto", "spaceport kii"], coords: [33.544, 135.889] },
+  { match: ["mahia", "lc-1", "rocket lab launch complex 1", "new zealand"], coords: [-39.2608, 177.8644] },
+  { match: ["satish dhawan", "sriharikota", "india"], coords: [13.7199, 80.2304] },
+  { match: ["wallops", "mid-atlantic", "mars", "lc-2", "rocket lab launch complex 2"], coords: [37.8402, -75.4664] },
+  { match: ["kodiak", "pacific spaceport", "alaska"], coords: [57.4358, -152.3378] },
+  { match: ["mojave"], coords: [35.0594, -118.1517] },
+  { match: ["corn ranch", "van horn", "west texas"], coords: [31.4229, -104.7571] },
+  { match: ["spaceport america", "new mexico"], coords: [32.9904, -106.975] },
+  { match: ["plesetsk"], coords: [62.9271, 40.5777] },
+  { match: ["vostochny"], coords: [51.8844, 128.3339] },
+  { match: ["kapustin yar"], coords: [48.5655, 46.295] },
+  { match: ["andoya", "andøya", "norway"], coords: [69.2943, 16.0207] },
+  { match: ["esrange", "kiruna", "sweden"], coords: [67.8931, 21.1069] },
+  { match: ["saxavord", "shetland", "sutherland", "scotland"], coords: [60.8185, -0.7717] },
+  { match: ["naro", "goheung", "south korea"], coords: [34.4319, 127.535] },
+  { match: ["alcantara", "alcântara", "brazil"], coords: [-2.373, -44.3964] },
+  { match: ["bowen", "arnhem", "whalers way", "australia"], coords: [-19.994, 148.245] },
+  { match: ["palmachim"], coords: [31.8848, 34.6802] },
+  { match: ["semnan", "imam khomeini", "shahrud"], coords: [35.2346, 53.9209] },
+  { match: ["sohae", "tongchang"], coords: [39.66, 124.705] },
+  { match: ["florida", "united states", "usa"], coords: [28.4889, -80.5778] },
+  { match: ["china"], coords: [40.9606, 100.2983] },
+  { match: ["russia"], coords: [51.8844, 128.3339] },
+  { match: ["japan"], coords: [30.4008, 130.975] },
+];
+
+function resolveLaunchpadCoords(padName, locationName) {
+  const haystack = `${padName || ""} ${locationName || ""}`.toLowerCase();
+  for (const entry of EARTH_LAUNCHPAD_COORDS) {
+    if (entry.match.some((m) => haystack.includes(m))) {
+      return entry.coords;
+    }
+  }
+  return null;
+}
+
+async function fetchRocketLaunchLiveFallback() {
+  const res = await fetchWithTimeout(
+    "https://fdo.rocketlaunch.live/json/launches/next/5",
+    { headers: { "User-Agent": NL_EARTH_UA, Accept: "application/json" } },
+    8500,
+  );
+  if (!res.ok) throw new Error(`rocketlaunch_${res.status}`);
+  const data = await res.json();
+  const list = Array.isArray(data?.result) ? data.result : [];
+  return list
+    .map((l) => {
+      const padName = String(l?.pad?.name || "");
+      const locationName = String(
+        l?.pad?.location?.name || l?.pad?.location?.country || "",
+      );
+      const rawLat = Number(l?.pad?.latitude);
+      const rawLon = Number(l?.pad?.longitude);
+      const resolved =
+        Number.isFinite(rawLat) && Number.isFinite(rawLon)
+          ? [rawLat, rawLon]
+          : resolveLaunchpadCoords(padName, locationName);
+      if (!resolved) return null;
+      return {
+        id: `rll-${String(l.id || l.slug || Math.random().toString(36).slice(2, 8))}`,
+        name: String(l.name || "Upcoming Launch"),
+        net: String(l.t0 || l.win_open || l.date_str || ""),
+        status: String(l?.result === 1 ? "Go" : "Scheduled"),
+        provider: String(l?.provider?.name || ""),
+        rocket: String(l?.vehicle?.name || ""),
+        mission: String(l?.name || ""),
+        missionDesc: String(l?.mission_description || l?.launch_description || "").slice(0, 260),
+        padName,
+        locationName,
+        image: "",
+        lat: resolved[0],
+        lon: resolved[1],
+      };
+    })
+    .filter(Boolean);
+}
+
 async function handleEarthLaunches() {
+  let launches = [];
+  let warning = "";
+
   try {
     const res = await fetchWithTimeout(
       "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=12",
@@ -37789,7 +38713,7 @@ async function handleEarthLaunches() {
     if (!res.ok) throw new Error(`spacedevs_${res.status}`);
     const data = await res.json();
     const results = Array.isArray(data?.results) ? data.results : [];
-    const launches = results
+    launches = results
       .map((l) => {
         const lat = Number(l?.pad?.latitude);
         const lon = Number(l?.pad?.longitude);
@@ -37816,15 +38740,27 @@ async function handleEarthLaunches() {
         };
       })
       .filter(Boolean);
-
-    return earthJson({ ok: true, count: launches.length, launches }, 200, 3600);
   } catch (err) {
-    return earthJson(
-      { ok: true, count: 0, launches: [], warning: String(err?.message || "launches_failed") },
-      200,
-      600,
-    );
+    warning = String(err?.message || "spacedevs_failed");
   }
+
+  if (launches.length === 0) {
+    try {
+      launches = await fetchRocketLaunchLiveFallback();
+    } catch (err2) {
+      warning = warning ? `${warning}; ${String(err2?.message || "rll_failed")}` : String(err2?.message || "rll_failed");
+    }
+  }
+
+  if (launches.length > 0) {
+    return earthJson({ ok: true, count: launches.length, launches }, 200, 7200);
+  }
+  return earthJson(
+    { ok: true, count: 0, launches: [], warning: warning || "launches_unavailable" },
+    200,
+    0,
+    { "Cache-Control": "no-store" },
+  );
 }
 
 const EARTH_WINDY_GLOBAL_BBOXES = [
@@ -38040,11 +38976,28 @@ async function handleEarthWebcams(reqUrl, env) {
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
             const list = Array.isArray(data?.webcams) ? data.webcams : [];
+            const extractWindyPlayerUrl = (val) => {
+              if (!val) return "";
+              if (typeof val === "string") return /^https?:\/\//i.test(val) ? val : "";
+              if (typeof val === "object") {
+                if (val.available === false) return "";
+                const candidate = val.embed || val.url || val.link || "";
+                return typeof candidate === "string" && /^https?:\/\//i.test(candidate)
+                  ? candidate
+                  : "";
+              }
+              return "";
+            };
             return list
               .map((w) => {
                 const wLat = Number(w?.location?.latitude);
                 const wLon = Number(w?.location?.longitude);
                 if (!Number.isFinite(wLat) || !Number.isFinite(wLon)) return null;
+                const liveEmbed = extractWindyPlayerUrl(w?.player?.live);
+                const dayEmbed = extractWindyPlayerUrl(w?.player?.day);
+                const detailUrl = extractWindyPlayerUrl(w?.urls?.detail);
+                const embedUrl = liveEmbed || dayEmbed || "";
+                const playerUrl = embedUrl || detailUrl || "";
                 return {
                   id: `windy-${String(w.webcamId || w.id || `${wLat.toFixed(3)}_${wLon.toFixed(3)}`)}`,
                   title: String(w.title || "Windy Webcam"),
@@ -38054,7 +39007,8 @@ async function handleEarthWebcams(reqUrl, env) {
                   lon: wLon,
                   provider: "windy",
                   imageUrl: String(w?.images?.current?.preview || w?.images?.daylight?.preview || ""),
-                  playerUrl: String(w?.player?.live || w?.player?.day || w?.urls?.detail || ""),
+                  embedUrl,
+                  playerUrl,
                   source: "Windy Webcams",
                   isLive: true,
                 };
@@ -38383,13 +39337,27 @@ async function handleEarthGibsTile(reqUrl) {
     return earthJson({ ok: false, error: "invalid_gibs_xy" }, 400, 0);
   }
 
-  const upstreamUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9/${z}/${y}/${x}.jpg`;
+  const buildGibsUrl = (targetLayer) =>
+    `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${targetLayer}/default/${date}/GoogleMapsCompatible_Level9/${z}/${y}/${x}.jpg`;
+
   try {
-    const res = await fetchWithTimeout(
-      upstreamUrl,
+    let res = await fetchWithTimeout(
+      buildGibsUrl(layer),
       { headers: { "User-Agent": NL_EARTH_UA, Accept: "image/jpeg,image/*;q=0.8" } },
       8000,
     );
+
+    if (
+      (res.status === 404 || res.status === 400) &&
+      layer === "VIIRS_SNPP_CorrectedReflectance_TrueColor"
+    ) {
+      res = await fetchWithTimeout(
+        buildGibsUrl("MODIS_Terra_CorrectedReflectance_TrueColor"),
+        { headers: { "User-Agent": NL_EARTH_UA, Accept: "image/jpeg,image/*;q=0.8" } },
+        8000,
+      );
+    }
+
     if (!res.ok) {
       return new Response(null, { status: res.status === 404 ? 404 : 502, headers: CORS });
     }

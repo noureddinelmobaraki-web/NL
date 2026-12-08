@@ -38,6 +38,7 @@ import {
   SkipForward,
   Square,
   Tv,
+  Video,
   X,
 } from 'lucide-react';
 import type { TvChannel } from '../../../components/NlTv/iptvHelper';
@@ -65,6 +66,10 @@ interface EntityTelemetryCardProps {
 }
 
 const HLS_ATTEMPT_TIMEOUT_MS = 10_000;
+const STILL_REFRESH_INTERVAL_SEC = 10;
+
+const GLASS_BTN =
+  'border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:bg-white/[0.13]';
 
 interface StreamStageProps {
   streamUrl: string;
@@ -73,6 +78,7 @@ interface StreamStageProps {
   watchUrl?: string;
   onNextChannel?: () => void;
   hasNextChannel?: boolean;
+  onFallbackToSnapshot?: () => void;
   stageRef: React.RefObject<HTMLDivElement | null>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
@@ -85,6 +91,7 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
   watchUrl,
   onNextChannel,
   hasNextChannel,
+  onFallbackToSnapshot,
   stageRef,
   isFullscreen,
   onToggleFullscreen,
@@ -250,7 +257,7 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
     <div className="space-y-2">
       <div
         ref={stageRef}
-        className="group relative overflow-hidden rounded-xl border border-white/15 bg-black"
+        className="group relative overflow-hidden rounded-xl border border-white/15 bg-black shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
       >
         {status === 'fallback' && hasYoutubeFallback && fallbackUrl ? (
           <iframe
@@ -264,9 +271,18 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
           <video
             ref={videoRef}
             controls
+            autoPlay
+            muted
             playsInline
             className="aspect-video w-full bg-black object-contain"
           />
+        )}
+
+        {status === 'playing' && (
+          <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-slate-950/60 px-2.5 py-1 font-mono text-[10px] font-semibold text-emerald-100 backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            <span>LIVE · HLS</span>
+          </div>
         )}
 
         {status === 'loading' && (
@@ -282,6 +298,16 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
               تعذّر تشغيل هذا البث حالياً (مهلة الاتصال أو تقييد المصدر).
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
+              {onFallbackToSnapshot && (
+                <button
+                  type="button"
+                  onClick={onFallbackToSnapshot}
+                  className="flex items-center gap-1.5 rounded-xl border border-teal-400/40 bg-teal-500/20 px-3 py-1.5 text-[11px] font-semibold text-teal-100 hover:bg-teal-500/30"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>عرض اللقطة المتجددة</span>
+                </button>
+              )}
               {hasNextChannel && onNextChannel && (
                 <button
                   type="button"
@@ -295,7 +321,7 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-2.5 py-1.5 text-[11px] text-white hover:bg-white/[0.15]"
+                className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] ${GLASS_BTN}`}
               >
                 <RefreshCw className="h-3 w-3" />
                 <span>إعادة المحاولة</span>
@@ -309,7 +335,7 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
           type="button"
           onClick={onToggleFullscreen}
           title={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
-          className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 rounded-lg border border-white/20 bg-slate-950/65 px-2 py-1 text-[10px] font-medium text-white backdrop-blur-sm transition-opacity hover:bg-slate-900/90"
+          className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 rounded-lg border border-white/20 bg-slate-950/60 px-2 py-1 text-[10px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-colors hover:bg-slate-900/85"
         >
           <Expand className="h-3 w-3" />
           <span>{isFullscreen ? 'تصغير' : 'ملء الشاشة'}</span>
@@ -322,10 +348,20 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
             <button
               type="button"
               onClick={onNextChannel}
-              className="flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-100 hover:bg-cyan-500/25"
+              className="flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-medium text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] transition-colors hover:bg-cyan-500/25"
             >
               <SkipForward className="h-3 w-3" />
               <span>القناة التالية</span>
+            </button>
+          )}
+          {onFallbackToSnapshot && (
+            <button
+              type="button"
+              onClick={onFallbackToSnapshot}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium ${GLASS_BTN}`}
+            >
+              <Camera className="h-3 w-3 text-teal-300" />
+              <span>اللقطة المتجددة</span>
             </button>
           )}
           {status === 'fallback' && (
@@ -427,7 +463,7 @@ const CountryTvPanel: React.FC<{
           <span className="font-semibold text-white">{hub.countryNameAr}</span>
           <span className="text-slate-400">· {hub.countryNameEn}</span>
         </div>
-        <span className="rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-cyan-200 tabular-nums">
+        <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 font-mono text-[10px] text-cyan-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] tabular-nums">
           {loading ? '...' : `${channels.length} قناة مباشرة`}
         </span>
       </div>
@@ -438,15 +474,15 @@ const CountryTvPanel: React.FC<{
           <span>جاري جلب قنوات {hub.countryNameAr} المباشرة...</span>
         </div>
       ) : activeChannel ? (
-        <>
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5">
+        <div key={activeChannel.id} className="space-y-2.5 transition-opacity duration-200">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500" />
+              <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]" />
               <span className="truncate text-xs font-semibold text-white">
                 {activeChannel.name}
               </span>
             </div>
-            <span className="shrink-0 font-mono text-[10px] text-slate-400 tabular-nums">
+            <span className="shrink-0 font-mono text-[10px] text-slate-300 tabular-nums">
               {activeIndex + 1} / {channels.length}
             </span>
           </div>
@@ -460,7 +496,7 @@ const CountryTvPanel: React.FC<{
             isFullscreen={isFullscreen}
             onToggleFullscreen={onToggleFullscreen}
           />
-        </>
+        </div>
       ) : (
         <div className="flex aspect-video flex-col items-center justify-center gap-2 rounded-xl border border-white/10 bg-black/40 p-4 text-center text-xs text-slate-300">
           <Tv className="h-6 w-6 text-slate-500" />
@@ -471,8 +507,8 @@ const CountryTvPanel: React.FC<{
       {/* Searchable Country Channel List */}
       {channels.length > 0 && (
         <div className="space-y-2 border-t border-white/10 pt-2.5">
-          <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <div className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-2.5 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] focus-within:border-cyan-400/45 focus-within:bg-white/[0.1]">
+            <Search className="h-3.5 w-3.5 shrink-0 text-slate-300" />
             <input
               type="text"
               value={searchTerm}
@@ -484,14 +520,14 @@ const CountryTvPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
-                className="text-slate-400 hover:text-white"
+                className="text-slate-300 hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto pr-0.5 sm:grid-cols-2">
+          <div className="grid max-h-44 grid-cols-1 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-2">
             {filteredChannels.slice(0, 80).map((ch) => {
               const realIdx = channels.findIndex((c) => c.id === ch.id);
               const isSelected = realIdx === activeIndex;
@@ -500,10 +536,10 @@ const CountryTvPanel: React.FC<{
                   key={ch.id}
                   type="button"
                   onClick={() => realIdx >= 0 && setActiveIndex(realIdx)}
-                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-right text-[11px] transition-colors ${
+                  className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-right text-[11px] transition-all duration-150 ${
                     isSelected
-                      ? 'border-cyan-400/50 bg-cyan-500/20 font-semibold text-white'
-                      : 'border-white/10 bg-white/[0.04] text-slate-200 hover:border-white/20 hover:bg-white/[0.1]'
+                      ? 'border-cyan-400/55 bg-cyan-500/20 font-semibold text-white ring-1 ring-cyan-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                      : 'border-white/15 bg-white/[0.06] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-white/[0.13]'
                   }`}
                 >
                   {ch.logo && isSafeHttpUrl(ch.logo) ? (
@@ -512,7 +548,7 @@ const CountryTvPanel: React.FC<{
                       alt=""
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="h-5 w-5 shrink-0 rounded object-contain bg-black/40"
+                      className="h-5 w-5 shrink-0 rounded bg-black/40 object-contain"
                     />
                   ) : (
                     <Tv className="h-3.5 w-3.5 shrink-0 text-rose-300" />
@@ -528,58 +564,225 @@ const CountryTvPanel: React.FC<{
   );
 };
 
+function resolveWebcamYoutubeEmbed(cam: EarthWebcamPoint): string {
+  if (cam.youtubeVideoId && /^[a-zA-Z0-9_-]{6,20}$/.test(cam.youtubeVideoId.trim())) {
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
+      cam.youtubeVideoId.trim(),
+    )}?autoplay=1&mute=1&rel=0&playsinline=1`;
+  }
+  if (cam.provider === 'youtube_live' && cam.embedUrl && isSafeHttpUrl(cam.embedUrl)) {
+    return cam.embedUrl;
+  }
+  return '';
+}
+
+function findWebcamUrlByExt(cam: EarthWebcamPoint, ext: '.mp4' | '.m3u8'): string {
+  const candidates = [cam.videoUrl, cam.playerUrl];
+  for (const raw of candidates) {
+    if (raw && isSafeHttpUrl(raw) && raw.toLowerCase().includes(ext)) {
+      return raw;
+    }
+  }
+  return '';
+}
+
+function resolveWindyEmbedUrl(cam: EarthWebcamPoint): string {
+  const isWindy =
+    cam.provider === 'windy' || (cam.source || '').toLowerCase().includes('windy');
+  if (!isWindy) return '';
+  const candidate = cam.embedUrl || cam.playerUrl || '';
+  if (!candidate || !isSafeHttpUrl(candidate)) return '';
+  const lower = candidate.toLowerCase();
+  if (lower.includes('.mp4') || lower.includes('.m3u8')) return '';
+  return candidate;
+}
+
 const WebcamMediaStage: React.FC<{
   cam: EarthWebcamPoint;
   stageRef: React.RefObject<HTMLDivElement | null>;
   isFullscreen: boolean;
   onToggleFullscreen: () => void;
 }> = ({ cam, stageRef, isFullscreen, onToggleFullscreen }) => {
+  const baseImg = cam.imageUrl || cam.thumbnailUrl || '';
+  const youtubeEmbedUrl = resolveWebcamYoutubeEmbed(cam);
+  const mp4Url = findWebcamUrlByExt(cam, '.mp4');
+  const hlsUrl = findWebcamUrlByExt(cam, '.m3u8');
+  const windyEmbedUrl = resolveWindyEmbedUrl(cam);
+
   const [imgFailed, setImgFailed] = useState(false);
+  const [useProxyImg, setUseProxyImg] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [mp4ReloadNonce, setMp4ReloadNonce] = useState(0);
+  const [forceSnapshotFromHls, setForceSnapshotFromHls] = useState(false);
+  const [useWindyEmbed, setUseWindyEmbed] = useState(false);
+  const [displayedImgSrc, setDisplayedImgSrc] = useState(baseImg);
+  const [refreshCountdown, setRefreshCountdown] = useState(STILL_REFRESH_INTERVAL_SEC);
+  const [autoRefreshPaused, setAutoRefreshPaused] = useState(false);
+  const [isRefreshingFrame, setIsRefreshingFrame] = useState(false);
 
-  const isYoutubeLive =
-    cam.provider === 'youtube_live' && Boolean(cam.embedUrl && isSafeHttpUrl(cam.embedUrl));
-  const isMp4Clip =
-    !isYoutubeLive &&
-    !videoFailed &&
-    Boolean(
-      cam.playerUrl &&
-        isSafeHttpUrl(cam.playerUrl) &&
-        cam.playerUrl.toLowerCase().includes('.mp4'),
-    );
-  const isHlsCam =
-    !isYoutubeLive &&
-    !isMp4Clip &&
-    Boolean(
-      cam.playerUrl &&
-        isSafeHttpUrl(cam.playerUrl) &&
-        cam.playerUrl.toLowerCase().includes('.m3u8'),
-    );
+  const preloadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  // Auto-refresh static traffic/weather camera stills every 20 seconds
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      preloadSeqRef.current += 1;
+    };
+  }, []);
+
+  // Reset per-camera playback & preload state cleanly when switching entities
+  useEffect(() => {
+    preloadSeqRef.current += 1;
+    setImgFailed(false);
+    setUseProxyImg(false);
+    setVideoFailed(false);
+    setMp4ReloadNonce(0);
+    setForceSnapshotFromHls(false);
+    setUseWindyEmbed(false);
+    setDisplayedImgSrc(baseImg);
+    setRefreshCountdown(STILL_REFRESH_INTERVAL_SEC);
+    setAutoRefreshPaused(false);
+    setIsRefreshingFrame(false);
+  }, [cam.id, baseImg]);
+
+  const isYoutubeLive = Boolean(youtubeEmbedUrl);
+  const isMp4Clip = !isYoutubeLive && !videoFailed && Boolean(mp4Url);
+  const isHlsCam = !isYoutubeLive && !isMp4Clip && !forceSnapshotFromHls && Boolean(hlsUrl);
+  const isWindyEmbedActive = !isYoutubeLive && !isMp4Clip && !isHlsCam && useWindyEmbed && Boolean(windyEmbedUrl);
+  const isStillMode = !isYoutubeLive && !isMp4Clip && !isHlsCam && !isWindyEmbedActive;
+
+  const buildStillCandidateUrl = useCallback(
+    (proxied: boolean) => {
+      if (!baseImg || !isSafeHttpUrl(baseImg)) return '';
+      const sep = baseImg.includes('?') ? '&' : '?';
+      const stamped = `${baseImg}${sep}_t=${Date.now()}`;
+      return proxied ? buildWorkerStreamProxyUrl(stamped) : stamped;
+    },
+    [baseImg],
+  );
+
+  // Offscreen zero-flicker frame preloader: swaps displayed src ONLY inside img.onload
+  const preloadFreshStillFrame = useCallback(
+    (forceProxy?: boolean) => {
+      if (!baseImg || !isSafeHttpUrl(baseImg)) return;
+      const proxied = forceProxy ?? useProxyImg;
+      const seq = ++preloadSeqRef.current;
+      const nextUrl = buildStillCandidateUrl(proxied);
+      if (!nextUrl) return;
+      setIsRefreshingFrame(true);
+
+      const offscreen = new Image();
+      offscreen.referrerPolicy = 'no-referrer';
+      offscreen.onload = () => {
+        if (!mountedRef.current || preloadSeqRef.current !== seq) return;
+        setDisplayedImgSrc(nextUrl);
+        setImgFailed(false);
+        setIsRefreshingFrame(false);
+      };
+      offscreen.onerror = () => {
+        if (!mountedRef.current || preloadSeqRef.current !== seq) return;
+        // If direct host blocked hotlinking/CORS, automatically fall back once to Worker proxy
+        if (!proxied) {
+          setUseProxyImg(true);
+          const proxiedUrl = buildStillCandidateUrl(true);
+          const proxyImg = new Image();
+          proxyImg.referrerPolicy = 'no-referrer';
+          proxyImg.onload = () => {
+            if (!mountedRef.current || preloadSeqRef.current !== seq) return;
+            setDisplayedImgSrc(proxiedUrl);
+            setImgFailed(false);
+            setIsRefreshingFrame(false);
+          };
+          proxyImg.onerror = () => {
+            if (!mountedRef.current || preloadSeqRef.current !== seq) return;
+            setIsRefreshingFrame(false);
+          };
+          proxyImg.src = proxiedUrl;
+          return;
+        }
+        // Preserve last good image on transient hiccup (zero white flash)
+        setIsRefreshingFrame(false);
+      };
+      offscreen.src = nextUrl;
+    },
+    [baseImg, useProxyImg, buildStillCandidateUrl],
+  );
+
+  // 10-second live countdown & automatic offscreen refresh for still-image webcams (pauses cleanly in hidden tabs)
+  useEffect(() => {
+    if (!isStillMode || autoRefreshPaused || !baseImg || !isSafeHttpUrl(baseImg)) {
+      return;
+    }
+
+    const tickId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setRefreshCountdown((prev) => {
+        if (prev <= 1) {
+          preloadFreshStillFrame();
+          return STILL_REFRESH_INTERVAL_SEC;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        setRefreshCountdown(STILL_REFRESH_INTERVAL_SEC);
+        preloadFreshStillFrame();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(tickId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [cam.id, isStillMode, autoRefreshPaused, baseImg, preloadFreshStillFrame]);
+
+  const handleManualRefresh = useCallback(() => {
     setImgFailed(false);
     setVideoFailed(false);
-    setRefreshNonce(0);
-    if (isYoutubeLive || isMp4Clip || isHlsCam) return;
-    const id = window.setInterval(() => {
-      setRefreshNonce(Date.now());
-    }, 20_000);
-    return () => window.clearInterval(id);
-  }, [cam.id, isYoutubeLive, isMp4Clip, isHlsCam]);
+    setRefreshCountdown(STILL_REFRESH_INTERVAL_SEC);
+    preloadFreshStillFrame();
+  }, [preloadFreshStillFrame]);
 
-  if (isHlsCam && cam.playerUrl) {
+  const handleStillImgError = useCallback(() => {
+    if (!useProxyImg && baseImg && isSafeHttpUrl(baseImg)) {
+      setUseProxyImg(true);
+      setDisplayedImgSrc(buildWorkerStreamProxyUrl(baseImg));
+      return;
+    }
+    setImgFailed(true);
+  }, [useProxyImg, baseImg]);
+
+  const activeMp4Src = useMemo(() => {
+    if (!mp4Url) return '';
+    if (mp4ReloadNonce === 0) return mp4Url;
+    const sep = mp4Url.includes('?') ? '&' : '?';
+    return `${mp4Url}${sep}_t=${mp4ReloadNonce}`;
+  }, [mp4Url, mp4ReloadNonce]);
+
+  if (isHlsCam && hlsUrl) {
     return (
-      <div className="space-y-2">
-        <div className="text-[11px] text-slate-300">
-          {cam.city}
-          {cam.country ? ` · ${cam.country}` : ''} · {cam.source}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+          <span>
+            {cam.city}
+            {cam.country ? ` · ${cam.country}` : ''} · {cam.source}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-100">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            LIVE · HLS
+          </span>
         </div>
         <HlsStreamStage
-          streamUrl={cam.playerUrl}
+          streamUrl={hlsUrl}
           title={cam.title}
-          watchUrl={cam.playerUrl}
+          watchUrl={cam.playerUrl || hlsUrl}
+          onFallbackToSnapshot={
+            isSafeHttpUrl(baseImg) ? () => setForceSnapshotFromHls(true) : undefined
+          }
           stageRef={stageRef}
           isFullscreen={isFullscreen}
           onToggleFullscreen={onToggleFullscreen}
@@ -588,11 +791,10 @@ const WebcamMediaStage: React.FC<{
     );
   }
 
-  const baseImg = cam.imageUrl || cam.thumbnailUrl || '';
-  const refreshedImg =
-    baseImg && refreshNonce > 0
-      ? `${baseImg}${baseImg.includes('?') ? '&' : '?'}t=${refreshNonce}`
-      : baseImg;
+  const externalLinkUrl =
+    (cam.playerUrl && isSafeHttpUrl(cam.playerUrl) && cam.playerUrl) ||
+    (cam.videoUrl && isSafeHttpUrl(cam.videoUrl) && cam.videoUrl) ||
+    '';
 
   return (
     <div className="space-y-2.5">
@@ -601,29 +803,45 @@ const WebcamMediaStage: React.FC<{
           {cam.city}
           {cam.country ? ` · ${cam.country}` : ''} · {cam.source}
         </span>
+
         {isYoutubeLive && (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-rose-100">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-500/25 px-2.5 py-0.5 font-mono text-[10px] font-bold text-rose-100 shadow-[0_0_12px_rgba(244,63,94,0.28)]">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
             LIVE · YouTube
+          </span>
+        )}
+
+        {isMp4Clip && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-cyan-100">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-400" />
+            LIVE · VIDEO
+          </span>
+        )}
+
+        {isWindyEmbedActive && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 font-mono text-[10px] font-bold text-amber-100">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+            WINDY · TIMELAPSE
           </span>
         )}
       </div>
 
       <div
         ref={stageRef}
-        className="relative overflow-hidden rounded-xl border border-white/15 bg-black"
+        className="relative overflow-hidden rounded-xl border border-white/15 bg-black shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
       >
-        {isYoutubeLive && cam.embedUrl ? (
+        {isYoutubeLive ? (
           <iframe
-            src={cam.embedUrl}
+            src={youtubeEmbedUrl}
             title={cam.title}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
             className="aspect-video w-full border-0 bg-black"
           />
-        ) : isMp4Clip && cam.playerUrl ? (
+        ) : isMp4Clip ? (
           <video
-            src={cam.playerUrl}
+            key={activeMp4Src}
+            src={activeMp4Src}
             poster={isSafeHttpUrl(baseImg) ? baseImg : undefined}
             controls
             autoPlay
@@ -633,60 +851,174 @@ const WebcamMediaStage: React.FC<{
             onError={() => setVideoFailed(true)}
             className="aspect-video w-full bg-black object-cover"
           />
-        ) : isSafeHttpUrl(refreshedImg) && !imgFailed ? (
+        ) : isWindyEmbedActive ? (
+          <iframe
+            src={windyEmbedUrl}
+            title={`${cam.title} — Windy Player`}
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            className="aspect-video w-full border-0 bg-black"
+          />
+        ) : isSafeHttpUrl(displayedImgSrc) && !imgFailed ? (
           <img
-            src={refreshedImg}
+            src={displayedImgSrc}
             alt={cam.title}
             referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
+            onError={handleStillImgError}
             className="aspect-video w-full object-cover"
           />
         ) : (
-          <div className="flex aspect-video items-center justify-center bg-white/[0.03] text-xs text-slate-400">
-            تعذر تحميل بث الكاميرا حالياً
+          <div className="flex aspect-video flex-col items-center justify-center gap-2.5 bg-gradient-to-b from-slate-900/70 to-slate-950/90 px-4 text-center">
+            <Camera className="h-6 w-6 text-slate-400/80" />
+            <p className="text-xs font-medium text-slate-300">
+              تعذر تحميل بث الكاميرا حالياً
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setImgFailed(false);
+                setVideoFailed(false);
+                preloadFreshStillFrame(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-medium text-cyan-100 transition-colors hover:bg-cyan-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>إعادة المحاولة عبر الوسيط</span>
+            </button>
           </div>
         )}
 
+        {/* Top-Right Live Refresh Control for MP4 Rolling Clips (e.g. TfL JamCams) */}
+        {isMp4Clip && (
+          <button
+            type="button"
+            onClick={() => setMp4ReloadNonce(Date.now())}
+            title="تحديث مقطع الفيديو المباشر"
+            className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-1 text-[10px] font-medium text-cyan-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-colors hover:bg-slate-900/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+          >
+            <RefreshCw className="h-2.5 w-2.5" />
+            <span>تحديث المقطع</span>
+          </button>
+        )}
+
+        {/* Top-Right Live Auto-Refresh Glass Pill (Still-Image Mode) */}
+        {isStillMode && isSafeHttpUrl(baseImg) && !imgFailed && (
+          <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-1 text-[10px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                autoRefreshPaused
+                  ? 'bg-amber-400'
+                  : 'animate-pulse bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+              }`}
+            />
+            <span className="tabular-nums">
+              {autoRefreshPaused ? 'التحديث متوقف' : `تحديث مباشر: ${refreshCountdown}ث`}
+            </span>
+            <span className="mx-0.5 h-3 w-px bg-white/20" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setAutoRefreshPaused((p) => !p)}
+              aria-label={autoRefreshPaused ? 'استئناف التحديث التلقائي' : 'إيقاف التحديث مؤقتاً'}
+              title={autoRefreshPaused ? 'استئناف التحديث التلقائي' : 'إيقاف التحديث مؤقتاً'}
+              className="flex h-4 w-4 items-center justify-center rounded-full text-slate-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400"
+            >
+              {autoRefreshPaused ? (
+                <Play className="h-2.5 w-2.5" />
+              ) : (
+                <Pause className="h-2.5 w-2.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              aria-label="تحديث فوري الآن"
+              title="تحديث فوري الآن"
+              className="flex h-4 w-4 items-center justify-center rounded-full text-cyan-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400"
+            >
+              <RefreshCw className={`h-2.5 w-2.5 ${isRefreshingFrame ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        )}
+
+        {/* Top-Left Floating Fullscreen Button */}
         <button
           type="button"
           onClick={onToggleFullscreen}
           title={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}
-          className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 rounded-lg border border-white/20 bg-slate-950/65 px-2 py-1 text-[10px] font-medium text-white backdrop-blur-sm hover:bg-slate-900/90"
+          className="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 rounded-lg border border-white/20 bg-slate-950/60 px-2 py-1 text-[10px] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-colors hover:bg-slate-900/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
         >
           <Expand className="h-3 w-3" />
           <span>{isFullscreen ? 'تصغير' : 'ملء الشاشة'}</span>
         </button>
       </div>
 
+      {/* Action Bar */}
       <div className="flex flex-wrap items-center gap-2">
-        {!isYoutubeLive && (
+        {/* Windy 1-click Live Snapshot <-> Embedded Timelapse/Live Player Toggle */}
+        {Boolean(windyEmbedUrl) && !isYoutubeLive && !isMp4Clip && !isHlsCam && (
           <button
             type="button"
-            onClick={() => {
-              setImgFailed(false);
-              setVideoFailed(false);
-              setRefreshNonce(Date.now());
-            }}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/15 py-2 text-xs font-medium text-teal-100 hover:bg-teal-500/25"
+            onClick={() => setUseWindyEmbed((v) => !v)}
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 ${
+              isWindyEmbedActive
+                ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/30 hover:bg-amber-500/30'
+                : 'border-cyan-400/40 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25'
+            }`}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>تحديث اللقطة</span>
+            {isWindyEmbedActive ? (
+              <>
+                <Camera className="h-3.5 w-3.5" />
+                <span>العودة للّقطة المباشرة</span>
+              </>
+            ) : (
+              <>
+                <Video className="h-3.5 w-3.5" />
+                <span>مشغل Windy التفاعلي</span>
+              </>
+            )}
           </button>
         )}
+
+        {/* Restore HLS button if user switched from Caltrans HLS to Snapshot */}
+        {forceSnapshotFromHls && Boolean(hlsUrl) && (
+          <button
+            type="button"
+            onClick={() => setForceSnapshotFromHls(false)}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-2 text-xs font-medium text-emerald-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors hover:bg-emerald-500/25"
+          >
+            <Video className="h-3.5 w-3.5" />
+            <span>تشغيل البث المباشر HLS</span>
+          </button>
+        )}
+
+        {isStillMode && (
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-teal-400/35 bg-teal-500/15 py-2 text-xs font-medium text-teal-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors hover:bg-teal-500/25"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshingFrame ? 'animate-spin' : ''}`} />
+            <span>تحديث اللقطة الآن</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onToggleFullscreen}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.06] py-2 text-xs font-medium text-slate-100 hover:bg-white/[0.14]"
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-medium ${GLASS_BTN}`}
         >
           <Expand className="h-3.5 w-3.5" />
           <span>{isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة'}</span>
         </button>
-        {isSafeHttpUrl(cam.playerUrl) && (
+
+        {externalLinkUrl && (
           <a
-            href={cam.playerUrl}
+            href={externalLinkUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs text-slate-100 hover:bg-white/[0.14]"
+            aria-label="فتح المصدر في نافذة جديدة"
+            title="فتح المصدر في نافذة جديدة"
+            className={`flex items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs ${GLASS_BTN}`}
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -749,7 +1081,7 @@ const CountryRadioSection: React.FC<{
               radio.playStation(toNlRadioStation(pin));
             }
           }}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/20 py-2.5 text-xs font-medium text-fuchsia-100 transition-colors hover:bg-fuchsia-500/30"
+          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-fuchsia-400/45 bg-fuchsia-500/20 py-2.5 text-xs font-medium text-fuchsia-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:bg-fuchsia-500/30"
         >
           {isBufferingThis ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -772,7 +1104,7 @@ const CountryRadioSection: React.FC<{
             type="button"
             onClick={() => radio.stop()}
             aria-label="إيقاف الراديو"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-slate-200 hover:bg-white/[0.14]"
+            className={`flex h-10 w-10 items-center justify-center rounded-xl ${GLASS_BTN}`}
           >
             <Square className="h-3.5 w-3.5" />
           </button>
@@ -802,14 +1134,14 @@ const CountryRadioSection: React.FC<{
                     key={st.id}
                     type="button"
                     onClick={() => radio.playStation(toNlRadioStation(st))}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-right text-[11px] transition-colors ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-right text-[11px] transition-all duration-150 ${
                       playingThis
-                        ? 'border-fuchsia-400/50 bg-fuchsia-500/20 text-white'
-                        : 'border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/[0.1]'
+                        ? 'border-fuchsia-400/55 bg-fuchsia-500/20 font-semibold text-white ring-1 ring-fuchsia-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                        : 'border-white/15 bg-white/[0.06] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-white/[0.13]'
                     }`}
                   >
                     <span className="truncate">{st.name}</span>
-                    <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                    <span className="shrink-0 font-mono text-[10px] text-slate-300">
                       {st.bitrate ? `${st.bitrate}k` : st.codec}
                     </span>
                   </button>
@@ -827,6 +1159,13 @@ const CountryRadioSection: React.FC<{
   );
 };
 
+function formatHeaderCoords(lat: number, lon: number): string {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+  const latStr = `${Math.abs(lat).toFixed(3)}°${lat >= 0 ? 'N' : 'S'}`;
+  const lonStr = `${Math.abs(lon).toFixed(3)}°${lon >= 0 ? 'E' : 'W'}`;
+  return `${latStr} · ${lonStr}`;
+}
+
 export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }) => {
   const selectedEntity = useEarthStore((s) => s.selectedEntity);
   const setSelectedEntity = useEarthStore((s) => s.setSelectedEntity);
@@ -836,6 +1175,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
   const clearCameraLock = useEarthStore((s) => s.clearCameraLock);
 
   const radio = useRadioPlayer();
+  const cardContainerRef = useRef<HTMLElement | null>(null);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [aircraftExtra, setAircraftExtra] = useState<EarthAircraftEnrichment | null>(null);
@@ -873,7 +1213,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
       document.exitFullscreen().catch(() => {});
       return;
     }
-    const target = stageContainerRef.current;
+    const target = stageContainerRef.current || cardContainerRef.current;
     if (target && typeof target.requestFullscreen === 'function') {
       target.requestFullscreen().catch(() => {});
     }
@@ -921,6 +1261,22 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
       ? data.flights.find((f) => f.hex === selectedEntity.data.hex) || selectedEntity.data
       : null;
 
+  const entityLat =
+    selectedEntity.kind === 'flight'
+      ? (liveFlight?.lat ?? selectedEntity.data.lat)
+      : selectedEntity.kind === 'satellite'
+        ? (liveSat?.lat ?? selectedEntity.data.lat)
+        : selectedEntity.data.lat;
+
+  const entityLon =
+    selectedEntity.kind === 'flight'
+      ? (liveFlight?.lon ?? selectedEntity.data.lon)
+      : selectedEntity.kind === 'satellite'
+        ? (liveSat?.lon ?? selectedEntity.data.lon)
+        : selectedEntity.data.lon;
+
+  const coordsSubtitle = formatHeaderCoords(entityLat, entityLon);
+
   const focusCoords = (lat: number, lon: number, zoom = 8.5, pitch = 42) => {
     flyTo({ lat, lon, zoom, pitch, bearing: 0 });
   };
@@ -933,60 +1289,56 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
 
   return (
     <section
+      ref={cardContainerRef}
       dir="rtl"
       aria-label="بطاقة بيانات الهدف المحدد"
-      className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/45 text-slate-100 shadow-[0_14px_44px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-[width,max-height] duration-200 ${positionAndSizeClass}`}
+      className={`pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/48 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-[width,max-height] duration-200 ${positionAndSizeClass}`}
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-white/15 px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          {selectedEntity.kind === 'flight' && <Plane className="h-4 w-4 shrink-0 text-sky-300" />}
-          {selectedEntity.kind === 'satellite' && (
-            <Orbit className="h-4 w-4 shrink-0 text-emerald-300" />
-          )}
-          {selectedEntity.kind === 'earthquake' && (
-            <Activity className="h-4 w-4 shrink-0 text-orange-300" />
-          )}
-          {selectedEntity.kind === 'disaster' && (
-            <Flame className="h-4 w-4 shrink-0 text-rose-300" />
-          )}
-          {selectedEntity.kind === 'cable' && <Cable className="h-4 w-4 shrink-0 text-cyan-300" />}
-          {selectedEntity.kind === 'chokepoint' && (
-            <Anchor className="h-4 w-4 shrink-0 text-yellow-300" />
-          )}
-          {selectedEntity.kind === 'launch' && (
-            <Rocket className="h-4 w-4 shrink-0 text-violet-300" />
-          )}
-          {selectedEntity.kind === 'webcam' && (
-            <Camera className="h-4 w-4 shrink-0 text-teal-300" />
-          )}
-          {(selectedEntity.kind === 'live_news' || selectedEntity.kind === 'country_tv') && (
-            <Tv className="h-4 w-4 shrink-0 text-rose-300" />
-          )}
-          {selectedEntity.kind === 'radio_live' && (
-            <Radio className="h-4 w-4 shrink-0 text-fuchsia-300" />
-          )}
-          {selectedEntity.kind === 'place' && (
-            <MapPin className="h-4 w-4 shrink-0 text-cyan-300" />
-          )}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+            {selectedEntity.kind === 'flight' && <Plane className="h-4 w-4 text-sky-300" />}
+            {selectedEntity.kind === 'satellite' && <Orbit className="h-4 w-4 text-emerald-300" />}
+            {selectedEntity.kind === 'earthquake' && (
+              <Activity className="h-4 w-4 text-orange-300" />
+            )}
+            {selectedEntity.kind === 'disaster' && <Flame className="h-4 w-4 text-rose-300" />}
+            {selectedEntity.kind === 'cable' && <Cable className="h-4 w-4 text-cyan-300" />}
+            {selectedEntity.kind === 'chokepoint' && <Anchor className="h-4 w-4 text-amber-300" />}
+            {selectedEntity.kind === 'launch' && <Rocket className="h-4 w-4 text-violet-300" />}
+            {selectedEntity.kind === 'webcam' && <Camera className="h-4 w-4 text-teal-300" />}
+            {(selectedEntity.kind === 'live_news' || selectedEntity.kind === 'country_tv') && (
+              <Tv className="h-4 w-4 text-rose-300" />
+            )}
+            {selectedEntity.kind === 'radio_live' && <Radio className="h-4 w-4 text-fuchsia-300" />}
+            {selectedEntity.kind === 'place' && <MapPin className="h-4 w-4 text-cyan-300" />}
+          </span>
 
-          <h2 className="truncate text-xs font-semibold text-white">
-            {selectedEntity.kind === 'flight' &&
-              (liveFlight?.flight || selectedEntity.data.hex.toUpperCase())}
-            {selectedEntity.kind === 'satellite' && (liveSat?.name || selectedEntity.data.name)}
-            {selectedEntity.kind === 'earthquake' &&
-              `زلزال بقوة ${selectedEntity.data.mag.toFixed(1)}`}
-            {selectedEntity.kind === 'disaster' && selectedEntity.data.title}
-            {selectedEntity.kind === 'cable' && selectedEntity.data.name}
-            {selectedEntity.kind === 'chokepoint' && selectedEntity.data.name}
-            {selectedEntity.kind === 'launch' && selectedEntity.data.name}
-            {selectedEntity.kind === 'webcam' && selectedEntity.data.title}
-            {selectedEntity.kind === 'country_tv' &&
-              `${selectedEntity.data.flag} تلفزيون ${selectedEntity.data.countryNameAr}`}
-            {selectedEntity.kind === 'live_news' && selectedEntity.data.name}
-            {selectedEntity.kind === 'radio_live' && selectedEntity.data.name}
-            {selectedEntity.kind === 'place' && selectedEntity.data.name}
-          </h2>
+          <div className="min-w-0 leading-tight">
+            <h2 className="truncate text-xs font-semibold text-white">
+              {selectedEntity.kind === 'flight' &&
+                (liveFlight?.flight || selectedEntity.data.hex.toUpperCase())}
+              {selectedEntity.kind === 'satellite' && (liveSat?.name || selectedEntity.data.name)}
+              {selectedEntity.kind === 'earthquake' &&
+                `زلزال بقوة ${selectedEntity.data.mag.toFixed(1)}`}
+              {selectedEntity.kind === 'disaster' && selectedEntity.data.title}
+              {selectedEntity.kind === 'cable' && selectedEntity.data.name}
+              {selectedEntity.kind === 'chokepoint' && selectedEntity.data.name}
+              {selectedEntity.kind === 'launch' && selectedEntity.data.name}
+              {selectedEntity.kind === 'webcam' && selectedEntity.data.title}
+              {selectedEntity.kind === 'country_tv' &&
+                `${selectedEntity.data.flag} تلفزيون ${selectedEntity.data.countryNameAr}`}
+              {selectedEntity.kind === 'live_news' && selectedEntity.data.name}
+              {selectedEntity.kind === 'radio_live' && selectedEntity.data.name}
+              {selectedEntity.kind === 'place' && selectedEntity.data.name}
+            </h2>
+            {coordsSubtitle && (
+              <p className="truncate font-mono text-[10px] text-slate-300/80 tabular-nums">
+                {coordsSubtitle}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -994,8 +1346,12 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
             type="button"
             onClick={() => setExpanded((e) => !e)}
             aria-label={expanded ? 'تصغير النافذة' : 'تكبير النافذة (وضع السينما)'}
-            title={expanded ? 'تصغير النافذة' : 'تكبير النافذة (وضع السينما)'}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.06] text-slate-200 transition-colors hover:bg-white/[0.15] hover:text-white"
+            title={expanded ? 'تصغير النافذة (560px)' : 'تكبير النافذة — وضع السينما (920px)'}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+              expanded
+                ? 'border border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
+                : GLASS_BTN
+            }`}
           >
             {expanded ? (
               <Minimize2 className="h-3.5 w-3.5" />
@@ -1006,9 +1362,24 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
 
           <button
             type="button"
+            onClick={handleToggleFullscreen}
+            aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة بالكامل'}
+            title={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة بالكامل'}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+              isFullscreen
+                ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30'
+                : GLASS_BTN
+            }`}
+          >
+            <Expand className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
             onClick={handleClose}
             aria-label="إغلاق البطاقة"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-white/[0.06] text-slate-300 transition-colors hover:border-rose-400/40 hover:bg-rose-500/20 hover:text-white"
+            title="إغلاق"
+            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>

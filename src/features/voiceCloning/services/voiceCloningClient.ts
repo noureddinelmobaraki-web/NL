@@ -134,6 +134,9 @@ export interface StartVoiceCloneJobResponse {
 export interface PollVoiceCloneJobResponse {
   ok: boolean;
   status: 'polling' | 'completed' | 'failed';
+  jobToken?: string;
+  authMode?: string;
+  switchedFromSlot?: string;
   audioUrl?: string;
   message?: string;
   routeKey?: string | null;
@@ -289,6 +292,9 @@ export async function pollVoiceCloneJob(
   return {
     ok: Boolean(data.ok),
     status: normalizedStatus,
+    jobToken: typeof data.jobToken === 'string' && data.jobToken.trim() ? data.jobToken.trim() : undefined,
+    authMode: typeof data.authMode === 'string' ? data.authMode : undefined,
+    switchedFromSlot: typeof data.switchedFromSlot === 'string' ? data.switchedFromSlot : undefined,
     audioUrl: data.audioUrl || data.mediaUrl || undefined,
     message: data.message,
     routeKey: data.routeKey ?? null,

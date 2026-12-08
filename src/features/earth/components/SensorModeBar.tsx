@@ -21,25 +21,29 @@ const SENSOR_OPTIONS: ReadonlyArray<{
     id: 'optical',
     label: 'Optical',
     keyHint: '1',
-    activeClass: 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/40',
+    activeClass:
+      'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   },
   {
     id: 'crt',
     label: 'CRT',
     keyHint: '2',
-    activeClass: 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/40',
+    activeClass:
+      'border-sky-400/50 bg-sky-500/20 text-sky-100 ring-1 ring-sky-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   },
   {
     id: 'nvg',
     label: 'NVG',
     keyHint: '3',
-    activeClass: 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/40',
+    activeClass:
+      'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   },
   {
     id: 'flir',
     label: 'FLIR',
     keyHint: '4',
-    activeClass: 'bg-orange-500/25 text-orange-200 ring-1 ring-orange-400/40',
+    activeClass:
+      'border-amber-400/50 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
   },
 ];
 
@@ -64,7 +68,7 @@ export const SensorModeBar: React.FC = () => {
 
   return (
     <footer className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex justify-center px-3">
-      <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-950/45 px-3 py-1.5 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-sm">
+      <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-950/48 px-3 py-1.5 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
         {/* Sensor Mode Selector */}
         <div
           className="flex items-center gap-1"
@@ -80,10 +84,10 @@ export const SensorModeBar: React.FC = () => {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setSensorMode(opt.id)}
-                className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                className={`flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition-all duration-150 ${
                   active
                     ? opt.activeClass
-                    : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.13] hover:text-white'
+                    : 'border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/[0.13]'
                 }`}
               >
                 <span>{opt.label}</span>

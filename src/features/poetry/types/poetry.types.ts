@@ -30,6 +30,7 @@ export interface PoetItem {
   poemsCount?: number;
   bio?: string;
   country?: string;
+  wikiSlug?: string;
 }
 
 export interface PoemItem {
