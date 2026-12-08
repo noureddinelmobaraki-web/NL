@@ -19,7 +19,11 @@ import {
   fetchUpcomingLaunches,
   fetchWeatherRadarAndSpaceWeather,
 } from '../services/earthApiService';
-import { extrapolateFlightsDeadReckoning, fetchFlightsNearPoint } from '../layers/aviationLayer';
+import {
+  GLOBAL_FLIGHTS_ZOOM_THRESHOLD,
+  extrapolateFlightsDeadReckoning,
+  fetchFlightsNearPoint,
+} from '../layers/aviationLayer';
 import { GLOBAL_LIVE_NEWS_CHANNELS, fetchGeoRadioStations } from '../layers/mediaLayers';
 import {
   compileOmmCatalog,
@@ -48,6 +52,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
   const satelliteGroup = useEarthStore((s) => s.satelliteGroup);
   const viewportLat = useEarthStore((s) => s.viewport.lat);
   const viewportLon = useEarthStore((s) => s.viewport.lon);
+  const viewportZoom = useEarthStore((s) => s.viewport.zoom);
   const weatherRadar = useEarthStore((s) => s.weatherRadar);
   const spaceWeather = useEarthStore((s) => s.spaceWeather);
 
@@ -78,12 +83,16 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
   const loadedDisastersRef = useRef(false);
   const loadedLaunchesRef = useRef(false);
   const loadedRadioRef = useRef(false);
-  const lastFlightsQueryRef = useRef<{ lat: number; lon: number; mode: 'all' | 'mil' } | null>(
-    null,
-  );
+  const lastFlightsQueryRef = useRef<{
+    lat: number;
+    lon: number;
+    zoom: number;
+    mode: 'all' | 'mil';
+    scope: 'global' | 'point' | 'mil';
+  } | null>(null);
   const lastWebcamsQueryRef = useRef<{ lat: number; lon: number } | null>(null);
-  const viewportRef = useRef({ lat: viewportLat, lon: viewportLon });
-  viewportRef.current = { lat: viewportLat, lon: viewportLon };
+  const viewportRef = useRef({ lat: viewportLat, lon: viewportLon, zoom: viewportZoom });
+  viewportRef.current = { lat: viewportLat, lon: viewportLon, zoom: viewportZoom };
 
   // 1. Fetch Earth runtime config once on mount (checks Cesium Ion availability)
   useEffect(() => {
@@ -135,10 +144,11 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     };
   }, [activeLayers.earthquakes, setLayerCount, setLayerLoading]);
 
-  // 4. Aviation (ADS-B + 2s local Dead Reckoning) — fetches ONLY when active
+  // 4. Aviation (Smart Sparse Global Flights <5.5 zoom ⇄ Full Local Density >=5.5 + 2s Dead Reckoning)
   useEffect(() => {
     if (!activeLayers.flights) {
       rawFlightsRef.current = [];
+      lastFlightsQueryRef.current = null;
       setFlights([]);
       return;
     }
@@ -146,13 +156,26 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     let cancelled = false;
     const controller = new AbortController();
 
-    const fetchNow = async (lat: number, lon: number) => {
+    const fetchNow = async (lat: number, lon: number, zoom: number) => {
       setLayerLoading('flights', true);
+      const scope: 'global' | 'point' | 'mil' =
+        flightsMode === 'mil'
+          ? 'mil'
+          : zoom < GLOBAL_FLIGHTS_ZOOM_THRESHOLD
+            ? 'global'
+            : 'point';
       try {
-        const list = await fetchFlightsNearPoint(lat, lon, flightsMode, 150, controller.signal);
+        const list = await fetchFlightsNearPoint(
+          lat,
+          lon,
+          flightsMode,
+          250,
+          controller.signal,
+          zoom,
+        );
         if (!cancelled) {
           rawFlightsRef.current = list;
-          lastFlightsQueryRef.current = { lat, lon, mode: flightsMode };
+          lastFlightsQueryRef.current = { lat, lon, zoom, mode: flightsMode, scope };
           setFlights(list);
           setLayerCount('flights', list.length);
         }
@@ -163,10 +186,10 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
       }
     };
 
-    void fetchNow(viewportRef.current.lat, viewportRef.current.lon);
+    void fetchNow(viewportRef.current.lat, viewportRef.current.lon, viewportRef.current.zoom);
 
     const pollId = window.setInterval(() => {
-      void fetchNow(viewportRef.current.lat, viewportRef.current.lon);
+      void fetchNow(viewportRef.current.lat, viewportRef.current.lon, viewportRef.current.zoom);
     }, 20_000);
 
     const drId = window.setInterval(() => {
@@ -183,41 +206,70 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     };
   }, [activeLayers.flights, flightsMode, setLayerCount, setLayerLoading]);
 
-  // Re-query flights cleanly when user pans camera far from last query center (mode === 'all')
+  // Re-query flights cleanly when crossing the 5.5 zoom threshold (global ⇄ local) or panning locally
   useEffect(() => {
-    if (!activeLayers.flights || flightsMode === 'mil') return;
+    if (!activeLayers.flights) return;
     const prev = lastFlightsQueryRef.current;
     if (!prev) return;
-    const distDeg = Math.hypot(viewportLat - prev.lat, viewportLon - prev.lon);
-    if (distDeg < 2.2) return;
+
+    const nextScope: 'global' | 'point' | 'mil' =
+      flightsMode === 'mil'
+        ? 'mil'
+        : viewportZoom < GLOBAL_FLIGHTS_ZOOM_THRESHOLD
+          ? 'global'
+          : 'point';
+
+    const crossedZoomMode = prev.scope !== nextScope;
+    const crossedMilDensity =
+      flightsMode === 'mil' && ((prev.zoom < 4 && viewportZoom >= 4) || (prev.zoom >= 4 && viewportZoom < 4));
+    const pannedFarLocally =
+      nextScope === 'point' && Math.hypot(viewportLat - prev.lat, viewportLon - prev.lon) >= 2.2;
+
+    if (!crossedZoomMode && !crossedMilDensity && !pannedFarLocally) return;
 
     const controller = new AbortController();
+    const delayMs = crossedZoomMode || crossedMilDensity ? 320 : 800;
     const timer = window.setTimeout(async () => {
       setLayerLoading('flights', true);
       try {
         const list = await fetchFlightsNearPoint(
           viewportLat,
           viewportLon,
-          'all',
-          150,
+          flightsMode,
+          250,
           controller.signal,
+          viewportZoom,
         );
         rawFlightsRef.current = list;
-        lastFlightsQueryRef.current = { lat: viewportLat, lon: viewportLon, mode: 'all' };
+        lastFlightsQueryRef.current = {
+          lat: viewportLat,
+          lon: viewportLon,
+          zoom: viewportZoom,
+          mode: flightsMode,
+          scope: nextScope,
+        };
         setFlights(list);
         setLayerCount('flights', list.length);
       } catch {
-        // Ignore aborted pan fetch
+        // Ignore aborted pan/zoom fetch
       } finally {
         setLayerLoading('flights', false);
       }
-    }, 850);
+    }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeLayers.flights, flightsMode, viewportLat, viewportLon, setLayerCount, setLayerLoading]);
+  }, [
+    activeLayers.flights,
+    flightsMode,
+    viewportLat,
+    viewportLon,
+    viewportZoom,
+    setLayerCount,
+    setLayerLoading,
+  ]);
 
   // 5. Satellites (CelesTrak OMM JSON + local 2s SGP4 propagation)
   useEffect(() => {

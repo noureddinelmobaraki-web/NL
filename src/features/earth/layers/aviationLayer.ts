@@ -17,22 +17,31 @@ const EARTH_RADIUS_KM = 6371;
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 
+export const GLOBAL_FLIGHTS_ZOOM_THRESHOLD = 5.5;
+
 export async function fetchFlightsNearPoint(
   lat: number,
   lon: number,
   mode: 'all' | 'mil' = 'all',
-  distNm = 150,
+  distNm = 250,
   signal?: AbortSignal,
+  zoom = 6,
 ): Promise<EarthFlightRecord[]> {
-  const qs = new URLSearchParams({
-    lat: lat.toFixed(4),
-    lon: lon.toFixed(4),
-    dist: String(Math.round(distNm)),
-  });
-  if (mode === 'mil') qs.set('mode', 'mil');
+  const qs = new URLSearchParams();
+  if (mode === 'mil') {
+    qs.set('mode', 'mil');
+    qs.set('zoom', Number(zoom).toFixed(1));
+  } else if (zoom < GLOBAL_FLIGHTS_ZOOM_THRESHOLD) {
+    qs.set('mode', 'global');
+  } else {
+    qs.set('mode', 'point');
+    qs.set('lat', lat.toFixed(4));
+    qs.set('lon', lon.toFixed(4));
+    qs.set('dist', String(Math.round(distNm)));
+  }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 8000);
+  const timer = window.setTimeout(() => controller.abort(), 9500);
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
 

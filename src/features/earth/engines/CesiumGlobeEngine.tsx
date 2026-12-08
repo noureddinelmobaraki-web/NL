@@ -456,13 +456,57 @@ function getCesiumBillboardIcon(kind: BillboardIconKind): string {
   return url;
 }
 
+type CesiumLayerDsKey =
+  | 'cables'
+  | 'flights'
+  | 'satellites'
+  | 'quakes'
+  | 'disasters'
+  | 'chokepoints'
+  | 'launches'
+  | 'webcams'
+  | 'news'
+  | 'radio';
+
+const CESIUM_LAYER_DS_NAMES: ReadonlyArray<readonly [CesiumLayerDsKey, string]> = [
+  ['cables', 'dsCables'],
+  ['flights', 'dsFlights'],
+  ['satellites', 'dsSatellites'],
+  ['quakes', 'dsQuakes'],
+  ['disasters', 'dsDisasters'],
+  ['chokepoints', 'dsChokepoints'],
+  ['launches', 'dsLaunches'],
+  ['webcams', 'dsWebcams'],
+  ['news', 'dsNews'],
+  ['radio', 'dsRadio'],
+];
+
+function createEmptyLayerEntityMaps(): Record<CesiumLayerDsKey, Map<string, EarthEntity>> {
+  return {
+    cables: new Map(),
+    flights: new Map(),
+    satellites: new Map(),
+    quakes: new Map(),
+    disasters: new Map(),
+    chokepoints: new Map(),
+    launches: new Map(),
+    webcams: new Map(),
+    news: new Map(),
+    radio: new Map(),
+  };
+}
+
 export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const viewerRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const postStageRef = useRef<any>(null);
-  const entityMapRef = useRef<Map<string, EarthEntity>>(new Map());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const dataSourcesRef = useRef<Partial<Record<CesiumLayerDsKey, any>>>({});
+  const entityMapsByLayerRef = useRef<Record<CesiumLayerDsKey, Map<string, EarthEntity>>>(
+    createEmptyLayerEntityMaps(),
+  );
 
   const [loading, setLoading] = useState(true);
   const [viewerReady, setViewerReady] = useState(false);
@@ -610,6 +654,17 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           }
         };
 
+        // Dedicated per-layer CustomDataSources so 2s flights/satellites updates never rebuild cables or other layers
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const dsMap: Partial<Record<CesiumLayerDsKey, any>> = {};
+        for (const [key, dsName] of CESIUM_LAYER_DS_NAMES) {
+          const ds = new Cesium.CustomDataSource(dsName);
+          await viewer.dataSources.add(ds);
+          dsMap[key] = ds;
+        }
+        dataSourcesRef.current = dsMap;
+        entityMapsByLayerRef.current = createEmptyLayerEntityMaps();
+
         // Entity click picking + release Cockpit/Orbit lock on manual drag
         clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
         clickHandler.setInputAction((movement: { position: unknown }) => {
@@ -617,9 +672,13 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           const picked = viewer.scene.pick(movement.position);
           const entityId = picked?.id?.id;
           if (typeof entityId === 'string') {
-            const match = entityMapRef.current.get(entityId);
-            if (match) {
-              setSelectedEntity(match);
+            const maps = entityMapsByLayerRef.current;
+            for (const [layerKey] of CESIUM_LAYER_DS_NAMES) {
+              const match = maps[layerKey].get(entityId);
+              if (match) {
+                setSelectedEntity(match);
+                break;
+              }
             }
           }
         }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
@@ -661,6 +720,8 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
       } catch {
         // ignore
       }
+      dataSourcesRef.current = {};
+      entityMapsByLayerRef.current = createEmptyLayerEntityMaps();
       postStageRef.current = null;
       const v = viewerRef.current;
       viewerRef.current = null;
@@ -744,115 +805,177 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     }
   }, [cameraLock, data.flights, data.satellites, viewerReady]);
 
-  // Sync active entities into CesiumJS as crisp Canvas billboards + submarine cable polylines
+  // Shared fault-isolated per-layer billboard sync helper
+  const syncBillboardDataSource = (
+    layerKey: CesiumLayerDsKey,
+    enabled: boolean,
+    populate: (
+      addBillboard: (
+        id: string,
+        lat: number,
+        lon: number,
+        altMeters: number,
+        kind: BillboardIconKind,
+        sizePx: number,
+        entity: EarthEntity,
+        headingDeg?: number,
+      ) => void,
+    ) => void,
+  ) => {
+    const v = viewerRef.current;
+    const Cesium = window.Cesium;
+    const ds = dataSourcesRef.current[layerKey];
+    if (!v || v.isDestroyed() || !Cesium || !viewerReady || !ds) return;
+
+    const nextMap = new Map<string, EarthEntity>();
+    const seenIds = new Set<string>();
+    const nearFarScale = new Cesium.NearFarScalar(1_500, 1.15, 22_000_000, 0.72);
+
+    ds.entities.suspendEvents();
+    try {
+      ds.entities.removeAll();
+      if (enabled) {
+        populate((id, lat, lon, altMeters, kind, sizePx, entity, headingDeg) => {
+          if (!id || seenIds.has(id)) return;
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+          const safeAlt = Number.isFinite(altMeters) ? altMeters : 1000;
+          seenIds.add(id);
+          try {
+            ds.entities.add({
+              id,
+              position: Cesium.Cartesian3.fromDegrees(lon, lat, safeAlt),
+              billboard: {
+                image: getCesiumBillboardIcon(kind),
+                width: sizePx,
+                height: sizePx,
+                rotation:
+                  typeof headingDeg === 'number' && Number.isFinite(headingDeg)
+                    ? -Cesium.Math.toRadians(headingDeg)
+                    : 0,
+                verticalOrigin: Cesium.VerticalOrigin.CENTER,
+                horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+                scaleByDistance: nearFarScale,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              },
+            });
+            nextMap.set(id, entity);
+          } catch {
+            // Skip malformed/duplicate Cesium entity cleanly
+          }
+        });
+      }
+    } finally {
+      ds.entities.resumeEvents();
+    }
+
+    entityMapsByLayerRef.current[layerKey] = nextMap;
+    v.scene.requestRender();
+  };
+
+  // Layer 1: Submarine Cables (isolated CustomDataSource, capped cleanly at 350 geodesic segments)
   useEffect(() => {
     const v = viewerRef.current;
     const Cesium = window.Cesium;
-    if (!v || v.isDestroyed() || !Cesium || !viewerReady) return;
+    const ds = dataSourcesRef.current.cables;
+    if (!v || v.isDestroyed() || !Cesium || !viewerReady || !ds) return;
 
-    v.entities.removeAll();
-    const map = new Map<string, EarthEntity>();
-    const nearFarScale = new Cesium.NearFarScalar(1_500, 1.15, 22_000_000, 0.72);
+    const nextMap = new Map<string, EarthEntity>();
+    const seenIds = new Set<string>();
 
-    const addBillboard = (
-      id: string,
-      lat: number,
-      lon: number,
-      altMeters: number,
-      kind: BillboardIconKind,
-      sizePx: number,
-      entity: EarthEntity,
-      headingDeg?: number,
-    ) => {
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-      map.set(id, entity);
-      v.entities.add({
-        id,
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, altMeters),
-        billboard: {
-          image: getCesiumBillboardIcon(kind),
-          width: sizePx,
-          height: sizePx,
-          rotation:
-            typeof headingDeg === 'number' && Number.isFinite(headingDeg)
-              ? -Cesium.Math.toRadians(headingDeg)
-              : 0,
-          verticalOrigin: Cesium.VerticalOrigin.CENTER,
-          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
-          scaleByDistance: nearFarScale,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-      });
-    };
+    ds.entities.suspendEvents();
+    try {
+      ds.entities.removeAll();
+      if (activeLayers.cables && data.cablesGeoJson?.features?.length) {
+        const features = data.cablesGeoJson.features;
+        const MAX_CABLE_SEGMENTS = 350;
+        const featStep =
+          features.length > MAX_CABLE_SEGMENTS
+            ? Math.ceil(features.length / MAX_CABLE_SEGMENTS)
+            : 1;
+        let cableSegCount = 0;
 
-    // Submarine Cables (3D cyan polylines)
-    if (activeLayers.cables && data.cablesGeoJson?.features?.length) {
-      let cableSegCount = 0;
-      const MAX_CABLE_SEGMENTS = 900;
-      for (let i = 0; i < data.cablesGeoJson.features.length && cableSegCount < MAX_CABLE_SEGMENTS; i++) {
-        const feat = data.cablesGeoJson.features[i];
-        const geom = feat.geometry;
-        if (!geom) continue;
-        const props = (feat.properties || {}) as Record<string, unknown>;
-        const cableName = String(props.name || 'كابل ألياف ضوئية بحري');
-        const cableColor = typeof props.color === 'string' && props.color ? props.color : '#22d3ee';
-        const lines: number[][][] =
-          geom.type === 'LineString'
-            ? [geom.coordinates]
-            : geom.type === 'MultiLineString'
-              ? geom.coordinates
-              : [];
+        for (let i = 0; i < features.length && cableSegCount < MAX_CABLE_SEGMENTS; i += featStep) {
+          const feat = features[i];
+          const geom = feat?.geometry;
+          if (!geom) continue;
+          const props = (feat.properties || {}) as Record<string, unknown>;
+          const cableName = String(props.name || 'كابل ألياف ضوئية بحري');
+          const cableColor =
+            typeof props.color === 'string' && props.color.trim() ? props.color.trim() : '#22d3ee';
+          const parsedColor = (
+            Cesium.Color.fromCssColorString(cableColor) ?? Cesium.Color.CYAN
+          ).withAlpha(0.78);
+          const lines: number[][][] =
+            geom.type === 'LineString'
+              ? [geom.coordinates]
+              : geom.type === 'MultiLineString'
+                ? geom.coordinates
+                : [];
 
-        for (let j = 0; j < lines.length && cableSegCount < MAX_CABLE_SEGMENTS; j++) {
-          const line = lines[j];
-          if (!Array.isArray(line) || line.length < 2) continue;
-          const flatCoords: number[] = [];
-          // Downsample very dense paths cleanly to keep Cesium 60 FPS
-          const step = line.length > 80 ? Math.ceil(line.length / 60) : 1;
-          for (let k = 0; k < line.length; k += step) {
-            const pt = line[k];
-            if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
-              flatCoords.push(pt[0], pt[1]);
+          for (let j = 0; j < lines.length && cableSegCount < MAX_CABLE_SEGMENTS; j++) {
+            const line = lines[j];
+            if (!Array.isArray(line) || line.length < 2) continue;
+            const flatCoords: number[] = [];
+            const step = line.length > 60 ? Math.ceil(line.length / 45) : 1;
+            for (let k = 0; k < line.length; k += step) {
+              const pt = line[k];
+              if (Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+                flatCoords.push(pt[0], pt[1]);
+              }
+            }
+            const lastPt = line[line.length - 1];
+            if (
+              Array.isArray(lastPt) &&
+              Number.isFinite(lastPt[0]) &&
+              Number.isFinite(lastPt[1])
+            ) {
+              flatCoords.push(lastPt[0], lastPt[1]);
+            }
+            if (flatCoords.length < 4) continue;
+
+            const cid = `cab:${String(props.id || i)}:${j}:${cableSegCount}`;
+            if (seenIds.has(cid)) continue;
+            seenIds.add(cid);
+
+            const midPt = line[Math.floor(line.length / 2)];
+            try {
+              ds.entities.add({
+                id: cid,
+                polyline: {
+                  positions: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+                  width: 2.0,
+                  material: parsedColor,
+                  arcType: Cesium.ArcType.GEODESIC,
+                },
+              });
+              nextMap.set(cid, {
+                kind: 'cable',
+                data: {
+                  id: String(props.id || cableName),
+                  name: cableName,
+                  color: cableColor,
+                  lat: Number((midPt?.[1] ?? 0).toFixed(4)),
+                  lon: Number((midPt?.[0] ?? 0).toFixed(4)),
+                },
+              });
+              cableSegCount++;
+            } catch {
+              // Skip invalid cable polyline cleanly
             }
           }
-          const lastPt = line[line.length - 1];
-          if (
-            Array.isArray(lastPt) &&
-            Number.isFinite(lastPt[0]) &&
-            Number.isFinite(lastPt[1])
-          ) {
-            flatCoords.push(lastPt[0], lastPt[1]);
-          }
-          if (flatCoords.length < 4) continue;
-
-          const cid = `cab:${String(props.id || i)}:${j}`;
-          const midPt = line[Math.floor(line.length / 2)];
-          map.set(cid, {
-            kind: 'cable',
-            data: {
-              id: String(props.id || cableName),
-              name: cableName,
-              color: cableColor,
-              lat: Number((midPt?.[1] ?? 0).toFixed(4)),
-              lon: Number((midPt?.[0] ?? 0).toFixed(4)),
-            },
-          });
-
-          v.entities.add({
-            id: cid,
-            polyline: {
-              positions: Cesium.Cartesian3.fromDegreesArray(flatCoords),
-              width: 2.0,
-              material: Cesium.Color.fromCssColorString(cableColor).withAlpha(0.78),
-              arcType: Cesium.ArcType.GEODESIC,
-            },
-          });
-          cableSegCount++;
         }
       }
+    } finally {
+      ds.entities.resumeEvents();
     }
 
-    if (activeLayers.earthquakes) {
+    entityMapsByLayerRef.current.cables = nextMap;
+    v.scene.requestRender();
+  }, [activeLayers.cables, data.cablesGeoJson, viewerReady]);
+
+  // Layer 2: Earthquakes (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('quakes', activeLayers.earthquakes, (addBillboard) => {
       for (const q of data.earthquakes.slice(0, 260)) {
         const size = Math.max(18, Math.min(38, 12 + q.mag * 3.8));
         addBillboard(
@@ -865,8 +988,13 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           { kind: 'earthquake', data: q },
         );
       }
-    }
-    if (activeLayers.flights) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.earthquakes, data.earthquakes, viewerReady]);
+
+  // Layer 3: Live Aviation (isolated CustomDataSource — 2s updates never touch cables or other layers)
+  useEffect(() => {
+    syncBillboardDataSource('flights', activeLayers.flights, (addBillboard) => {
       for (const f of data.flights.slice(0, 220)) {
         addBillboard(
           `fl:${f.hex}`,
@@ -879,8 +1007,13 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           f.track,
         );
       }
-    }
-    if (activeLayers.satellites) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.flights, data.flights, viewerReady]);
+
+  // Layer 4: Satellites & ISS (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('satellites', activeLayers.satellites, (addBillboard) => {
       for (const s of data.satellites.slice(0, 160)) {
         addBillboard(
           `sat:${s.noradId}`,
@@ -892,64 +1025,87 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           { kind: 'satellite', data: s },
         );
       }
-    }
-    if (activeLayers.disasters) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.satellites, data.satellites, viewerReady]);
+
+  // Layer 5: Disasters & Volcanoes (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('disasters', activeLayers.disasters, (addBillboard) => {
       for (const d of data.disasters.slice(0, 150)) {
-        addBillboard(
-          `dis:${d.id}`,
-          d.lat,
-          d.lon,
-          3000,
-          'disaster',
-          26,
-          { kind: 'disaster', data: d },
-        );
+        addBillboard(`dis:${d.id}`, d.lat, d.lon, 3000, 'disaster', 26, {
+          kind: 'disaster',
+          data: d,
+        });
       }
-    }
-    if (activeLayers.chokepoints) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.disasters, data.disasters, viewerReady]);
+
+  // Layer 6: Strategic Chokepoints (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('chokepoints', activeLayers.chokepoints, (addBillboard) => {
       for (const c of data.chokepoints) {
         addBillboard(`chk:${c.id}`, c.lat, c.lon, 1500, 'chokepoint', 26, {
           kind: 'chokepoint',
           data: c,
         });
       }
-    }
-    if (activeLayers.launches) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.chokepoints, data.chokepoints, viewerReady]);
+
+  // Layer 7: Upcoming Space Launches (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('launches', activeLayers.launches, (addBillboard) => {
       for (const l of data.launches) {
         addBillboard(`ln:${l.id}`, l.lat, l.lon, 3000, 'launch', 28, {
           kind: 'launch',
           data: l,
         });
       }
-    }
-    if (activeLayers.webcams) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.launches, data.launches, viewerReady]);
+
+  // Layer 8: Public Live Webcams (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('webcams', activeLayers.webcams, (addBillboard) => {
       for (const w of data.webcams) {
         addBillboard(`cam:${w.id}`, w.lat, w.lon, 1200, 'webcam', 24, {
           kind: 'webcam',
           data: w,
         });
       }
-    }
-    if (activeLayers.live_news) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.webcams, data.webcams, viewerReady]);
+
+  // Layer 9: Live News 24/7 (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('news', activeLayers.live_news, (addBillboard) => {
       for (const n of data.liveNews) {
         addBillboard(`news:${n.id}`, n.lat, n.lon, 2500, 'news', 26, {
           kind: 'live_news',
           data: n,
         });
       }
-    }
-    if (activeLayers.radio_live) {
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.live_news, data.liveNews, viewerReady]);
+
+  // Layer 10: World Radio Pins (isolated CustomDataSource)
+  useEffect(() => {
+    syncBillboardDataSource('radio', activeLayers.radio_live, (addBillboard) => {
       for (const r of data.radioStations.slice(0, 160)) {
         addBillboard(`rad:${r.id}`, r.lat, r.lon, 1800, 'radio', 23, {
           kind: 'radio_live',
           data: r,
         });
       }
-    }
-
-    entityMapRef.current = map;
-    v.scene.requestRender();
-  }, [activeLayers, data, viewerReady]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLayers.radio_live, data.radioStations, viewerReady]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#04070f]">

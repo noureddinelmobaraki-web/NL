@@ -6,9 +6,39 @@
  * + Geolocated World Radio pins (Radio-Browser API, tuned directly into NL useRadioPlayer + NotchIsland).
  */
 
+import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
 import type { RadioStation } from '../../radio/types/radio.types';
 import type { EarthLiveNewsChannel, EarthRadioPin } from '../types/earth.types';
 import { isSafeHttpUrl } from '../services/earthApiService';
+
+/**
+ * Wraps an HLS (.m3u8) or HTTP audio stream through the Cloudflare Worker `/proxy`
+ * endpoint so browser CORS blocks and HTTPS Mixed-Content errors are eliminated.
+ */
+export function buildWorkerStreamProxyUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed || !isSafeHttpUrl(trimmed)) return trimmed;
+  if (trimmed.startsWith(`${WORKER_STUDIO_BASE}/proxy?`)) return trimmed;
+  let referer = '';
+  try {
+    referer = `${new URL(trimmed).origin}/`;
+  } catch {
+    referer = '';
+  }
+  const qs = new URLSearchParams({ videoUrl: trimmed });
+  if (referer) qs.set('referer', referer);
+  return `${WORKER_STUDIO_BASE}/proxy?${qs.toString()}`;
+}
+
+/** Upgrades cleartext `http://` radio streams through the Worker's HTTPS stream proxy. */
+export function resolveRadioPlayableUrl(rawUrl: string): string {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^http:\/\//i.test(trimmed)) {
+    return buildWorkerStreamProxyUrl(trimmed);
+  }
+  return trimmed;
+}
 
 export const GLOBAL_LIVE_NEWS_CHANNELS: readonly EarthLiveNewsChannel[] = [
   {
@@ -273,7 +303,7 @@ export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<Earth
           const lon = Number(s.geo_long);
           const url = String(s.url_resolved || s.url || '').trim();
           if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-          if (!url.startsWith('https://')) continue;
+          if (!isSafeHttpUrl(url)) continue;
           out.push({
             id: String(s.stationuuid || `rad-${out.length}`),
             name: String(s.name || 'World Radio').trim(),
@@ -303,10 +333,11 @@ export async function fetchGeoRadioStations(signal?: AbortSignal): Promise<Earth
 
 /** Converts an Earth Radio Pin to NL Radio's canonical `RadioStation` so it plays seamlessly in `useRadioPlayer` + `NotchIsland`. */
 export function toNlRadioStation(pin: EarthRadioPin): RadioStation {
+  const playableUrl = resolveRadioPlayableUrl(pin.streamUrl);
   return {
     stationuuid: pin.id,
     name: pin.name,
-    urlResolved: pin.streamUrl,
+    urlResolved: playableUrl,
     favicon: pin.favicon || '',
     country: pin.country || 'World',
     countryCode: pin.countryCode || '',

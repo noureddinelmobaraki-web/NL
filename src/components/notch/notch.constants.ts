@@ -34,6 +34,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
 import { buildNlUrl } from "../../utils/nlRouter";
+import { GodsEyeIcon } from "../../features/earth/components/GodsEyeIcon";
 
 export type PageKey =
   | "home"
@@ -362,7 +363,7 @@ export function buildNotchDestinations({
       label: "عين الإله",
       title: "عين الإله — الكرة الأرضية ثلاثية الأبعاد والرادار الحي",
       href: buildNlUrl({ page: "earth" }),
-      icon: React.createElement(Globe, { size: 16 }),
+      icon: React.createElement(GodsEyeIcon, { className: "h-4 w-4" }),
       isActive: isEarthOpen,
       onClick: goto(isEarthOpen, openEarth, closeEarth),
     },
@@ -713,7 +714,7 @@ export interface NotchVisualMeta {
 
 export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   home:        { animatedIcon: 'home',                accent: '#64d2ff', g1: '#2563eb', g2: '#64d2ff', cat: 'watch'  },
-  earth:       { animatedIcon: 'globe',               accent: '#38bdf8', g1: '#0284c7', g2: '#22d3ee', cat: 'watch'  },
+  earth:       { animatedIcon: 'gods-eye',            accent: '#38bdf8', g1: '#0284c7', g2: '#22d3ee', cat: 'watch'  },
   games:       { animatedIcon: 'joystick',            accent: '#30d158', g1: '#22c55e', g2: '#a3e635', cat: 'watch'  },
   cinema:      { animatedIcon: 'popcorn',             accent: '#ff375f', g1: '#ff2d55', g2: '#ff7a2f', cat: 'watch'  },
   anime:       { animatedIcon: 'flame',               accent: '#ff453a', g1: '#ff3b30', g2: '#ff9f0a', cat: 'watch'  },

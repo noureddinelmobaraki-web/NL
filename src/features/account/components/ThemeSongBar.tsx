@@ -6,12 +6,73 @@ import { audioManager } from '../../../audio/audioManager';
 import { nowPlayingBus, type NowPlayingControls } from '../../../audio/nowPlayingBus';
 import {
   attachUniversalAudioSource,
+  isHlsStreamUrl,
   normalizeThemeSongAssetUrl,
   normalizeThemeSongMeta,
   type ThemeSongMeta,
 } from '../themeSongTypes';
 
 const FULL_VOL = 0.85;
+const MAX_DECODED_BUFFER_CACHE = 12;
+
+const decodedBufferCache = new Map<string, AudioBuffer>();
+const inflightFetchCache = new Map<string, Promise<AudioBuffer>>();
+let sharedProfileAudioCtx: AudioContext | null = null;
+
+function getSharedProfileAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (sharedProfileAudioCtx && sharedProfileAudioCtx.state !== 'closed') {
+    return sharedProfileAudioCtx;
+  }
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  sharedProfileAudioCtx = new Ctor();
+  return sharedProfileAudioCtx;
+}
+
+function rememberDecodedBuffer(src: string, buffer: AudioBuffer): void {
+  if (decodedBufferCache.has(src)) {
+    decodedBufferCache.delete(src);
+  } else if (decodedBufferCache.size >= MAX_DECODED_BUFFER_CACHE) {
+    const oldestKey = decodedBufferCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      decodedBufferCache.delete(oldestKey);
+    }
+  }
+  decodedBufferCache.set(src, buffer);
+}
+
+async function loadCachedAudioBuffer(ctx: AudioContext, src: string): Promise<AudioBuffer> {
+  const cached = decodedBufferCache.get(src);
+  if (cached) {
+    decodedBufferCache.delete(src);
+    decodedBufferCache.set(src, cached);
+    return cached;
+  }
+
+  const inflight = inflightFetchCache.get(src);
+  if (inflight) {
+    return inflight;
+  }
+
+  const pending = (async () => {
+    const res = await fetch(src, { mode: 'cors' });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} fetching profile song`);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(arrayBuffer);
+    rememberDecodedBuffer(src, decoded);
+    return decoded;
+  })().finally(() => {
+    inflightFetchCache.delete(src);
+  });
+
+  inflightFetchCache.set(src, pending);
+  return pending;
+}
 
 function stripTrackIdPrefix(id: string): string {
   return id.trim().toLowerCase().replace(/^(mysong-|nl-|song-|track-|album-)/i, '');
@@ -117,15 +178,16 @@ export function ThemeSongBar({
     return null;
   }, [normalizedMeta, fallbackTrack]);
 
-  const audioARef = useRef<HTMLAudioElement | null>(null);
-  const audioBRef = useRef<HTMLAudioElement | null>(null);
-  const destroyHlsARef = useRef<(() => void) | null>(null);
-  const destroyHlsBRef = useRef<(() => void) | null>(null);
-  const activeDeckRef = useRef<'A' | 'B'>('A');
-  const crossfadeInProgressRef = useRef(false);
-  const crossfadeRafRef = useRef<number | null>(null);
-  const monitorRafRef = useRef<number | null>(null);
+  const modeRef = useRef<'webaudio' | 'fallback' | null>(null);
+  const bufferRef = useRef<AudioBuffer | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+  const activeNodesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const schedulerTimerRef = useRef<number | null>(null);
+  const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
+  const destroyFallbackHlsRef = useRef<(() => void) | null>(null);
+  const sessionGenRef = useRef(0);
   const isPlayingRef = useRef(false);
+  const userPausedRef = useRef(false);
   const mutedRef = useRef(audioManager.isMuted());
 
   const [playing, setPlaying] = useState(false);
@@ -134,57 +196,91 @@ export function ThemeSongBar({
   const trackRef = useRef(resolvedTrack);
   trackRef.current = resolvedTrack;
 
-  const getDecks = useCallback(() => {
-    const active = activeDeckRef.current === 'A' ? audioARef.current : audioBRef.current;
-    const standby = activeDeckRef.current === 'A' ? audioBRef.current : audioARef.current;
-    return { active, standby };
-  }, []);
-
-  const cancelAllRafs = useCallback(() => {
-    if (crossfadeRafRef.current !== null) {
-      cancelAnimationFrame(crossfadeRafRef.current);
-      crossfadeRafRef.current = null;
-    }
-    if (monitorRafRef.current !== null) {
-      cancelAnimationFrame(monitorRafRef.current);
-      monitorRafRef.current = null;
+  const clearSchedulerTimer = useCallback(() => {
+    if (schedulerTimerRef.current !== null) {
+      window.clearTimeout(schedulerTimerRef.current);
+      schedulerTimerRef.current = null;
     }
   }, []);
 
-  const pauseBothDecks = useCallback(() => {
-    cancelAllRafs();
-    crossfadeInProgressRef.current = false;
-    isPlayingRef.current = false;
-    try {
-      audioARef.current?.pause();
-    } catch {
-      /* noop */
+  const stopAllWebAudioNodes = useCallback(() => {
+    clearSchedulerTimer();
+    const nodes = activeNodesRef.current;
+    nodes.forEach((node) => {
+      try {
+        node.onended = null;
+        node.stop();
+      } catch {
+        /* noop */
+      }
+      try {
+        node.disconnect();
+      } catch {
+        /* noop */
+      }
+    });
+    nodes.clear();
+  }, [clearSchedulerTimer]);
+
+  const pausePlayback = useCallback(
+    (markUserPaused: boolean) => {
+      sessionGenRef.current += 1;
+      isPlayingRef.current = false;
+      if (markUserPaused) {
+        userPausedRef.current = true;
+      }
+      stopAllWebAudioNodes();
+      if (fallbackAudioRef.current) {
+        try {
+          fallbackAudioRef.current.pause();
+        } catch {
+          /* noop */
+        }
+        audioManager.stop('profile');
+      }
+      audioManager.releaseExclusive('profile_song');
+      setPlaying(false);
+      nowPlayingBus.clear('profile');
+    },
+    [stopAllWebAudioNodes],
+  );
+
+  const syncMasterGain = useCallback((isMutedNow: boolean) => {
+    const gain = masterGainRef.current;
+    const ctx = sharedProfileAudioCtx;
+    const targetGain = isMutedNow ? 0 : FULL_VOL;
+    if (gain) {
+      gain.gain.value = targetGain;
+      if (ctx && ctx.state !== 'closed') {
+        try {
+          gain.gain.setValueAtTime(targetGain, ctx.currentTime);
+        } catch {
+          /* noop */
+        }
+      }
     }
-    try {
-      audioBRef.current?.pause();
-    } catch {
-      /* noop */
+    if (fallbackAudioRef.current) {
+      fallbackAudioRef.current.muted = isMutedNow;
+      fallbackAudioRef.current.volume = targetGain;
     }
-  }, [cancelAllRafs]);
+  }, []);
 
   useEffect(() => {
     return audioManager.subscribeMuted(() => {
       const next = audioManager.isMuted();
       mutedRef.current = next;
       setMuted(next);
-      if (audioARef.current) audioARef.current.muted = next;
-      if (audioBRef.current) audioBRef.current.muted = next;
-      if (!crossfadeInProgressRef.current) {
-        const { active } = getDecks();
-        if (active) active.volume = next ? 0 : FULL_VOL;
-      }
+      syncMasterGain(next);
     });
-  }, [getDecks]);
+  }, [syncMasterGain]);
 
   const toggleRef = useRef<() => void>(() => {});
+  const pauseExplicitRef = useRef<() => void>(() => {});
+  pauseExplicitRef.current = () => pausePlayback(true);
+
   const controlsRef = useRef<NowPlayingControls>({
     toggle: () => toggleRef.current(),
-    stop: () => toggleRef.current(),
+    stop: () => pauseExplicitRef.current(),
   });
 
   const clipStart = Math.max(0, start ?? 0);
@@ -202,385 +298,416 @@ export function ThemeSongBar({
     });
   }, []);
 
-  const startMonitorLoopRef = useRef<() => void>(() => {});
+  const startWebAudioLoop = useCallback(
+    async (ctx: AudioContext, buffer: AudioBuffer): Promise<boolean> => {
+      const expectedGen = sessionGenRef.current;
+      if (ctx.state === 'suspended') {
+        try {
+          await ctx.resume();
+        } catch {
+          return false;
+        }
+      }
+      if (sessionGenRef.current !== expectedGen || ctx.state !== 'running') {
+        return false;
+      }
+
+      stopAllWebAudioNodes();
+      const runGen = ++sessionGenRef.current;
+
+      let masterGain = masterGainRef.current;
+      if (!masterGain) {
+        masterGain = ctx.createGain();
+        masterGain.connect(ctx.destination);
+        masterGainRef.current = masterGain;
+      }
+      const isMutedNow = audioManager.isMuted();
+      mutedRef.current = isMutedNow;
+      masterGain.gain.value = isMutedNow ? 0 : FULL_VOL;
+      masterGain.gain.setValueAtTime(isMutedNow ? 0 : FULL_VOL, ctx.currentTime);
+
+      audioManager.stopAllExcept('profile');
+      audioManager.requestExclusive('profile', 'profile_song');
+
+      const clipStartSec = Math.max(0, Math.min(start ?? 0, Math.max(0, buffer.duration - 2)));
+      const clipEndSec =
+        end && end > clipStartSec + 2 ? Math.min(end, buffer.duration) : buffer.duration;
+      const clipDur = Math.max(1.5, clipEndSec - clipStartSec);
+      const fadeSec = Math.min(3.0, Math.max(0.6, clipDur * 0.25));
+      const stepSec = Math.max(0.8, clipDur - fadeSec);
+
+      isPlayingRef.current = true;
+      setPlayError(false);
+      setPlaying(true);
+      publishNowPlaying();
+
+      const scheduleIteration = (startAtCtxTime: number, isFirstIteration: boolean) => {
+        if (!isPlayingRef.current || sessionGenRef.current !== runGen) return;
+
+        const srcNode = ctx.createBufferSource();
+        srcNode.buffer = buffer;
+        const iterGain = ctx.createGain();
+        srcNode.connect(iterGain);
+        iterGain.connect(masterGain);
+
+        if (isFirstIteration) {
+          iterGain.gain.setValueAtTime(1, startAtCtxTime);
+        } else {
+          iterGain.gain.setValueAtTime(0.0001, startAtCtxTime);
+          iterGain.gain.linearRampToValueAtTime(1, startAtCtxTime + fadeSec);
+        }
+        iterGain.gain.setValueAtTime(1, startAtCtxTime + clipDur - fadeSec);
+        iterGain.gain.linearRampToValueAtTime(0.0001, startAtCtxTime + clipDur);
+
+        activeNodesRef.current.add(srcNode);
+        srcNode.onended = () => {
+          activeNodesRef.current.delete(srcNode);
+          try {
+            srcNode.disconnect();
+          } catch {
+            /* noop */
+          }
+          try {
+            iterGain.disconnect();
+          } catch {
+            /* noop */
+          }
+        };
+
+        srcNode.start(startAtCtxTime, clipStartSec, clipDur);
+
+        const nextStartAt = startAtCtxTime + stepSec;
+        const delayMs = Math.max(100, (nextStartAt - ctx.currentTime - 0.35) * 1000);
+        clearSchedulerTimer();
+        schedulerTimerRef.current = window.setTimeout(() => {
+          schedulerTimerRef.current = null;
+          if (!isPlayingRef.current || sessionGenRef.current !== runGen) return;
+          const scheduledTime = Math.max(ctx.currentTime + 0.02, nextStartAt);
+          scheduleIteration(scheduledTime, false);
+        }, delayMs);
+      };
+
+      scheduleIteration(ctx.currentTime + 0.03, true);
+      return true;
+    },
+    [start, end, clearSchedulerTimer, publishNowPlaying, stopAllWebAudioNodes],
+  );
 
   useEffect(() => {
     if (!src) return;
 
     let disposed = false;
-    setPlayError(false);
-    activeDeckRef.current = 'A';
-    crossfadeInProgressRef.current = false;
+    modeRef.current = null;
+    bufferRef.current = null;
+    userPausedRef.current = false;
     isPlayingRef.current = false;
+    setPlayError(false);
 
-    const deckA = new Audio();
-    const deckB = new Audio();
-    deckA.preload = 'auto';
-    deckB.preload = 'auto';
-    deckA.loop = false;
-    deckB.loop = false;
-    audioARef.current = deckA;
-    audioBRef.current = deckB;
+    const unregisterExternal = audioManager.registerExternal('profile', {
+      isPlaying: () => isPlayingRef.current,
+      pause: () => {
+        if (isPlayingRef.current) {
+          pausePlayback(false);
+        }
+      },
+    });
 
-    audioManager.register('profile', deckA, FULL_VOL);
-    audioManager.requestExclusive('profile', 'profile_song');
-
-    const getEffectiveBounds = (el: HTMLAudioElement) => {
-      const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
-      const effectiveEnd =
-        customClipEnd !== null
-          ? dur > 0
-            ? Math.min(customClipEnd, dur)
-            : customClipEnd
-          : dur;
-      const clipDuration = effectiveEnd > clipStart ? effectiveEnd - clipStart : 0;
-      const crossfadeSec =
-        clipDuration > 0 ? Math.min(3.0, Math.max(0.8, clipDuration * 0.25)) : 3.0;
-      return { effectiveEnd, clipDuration, crossfadeSec };
-    };
-
-    const beginCrossfade = (
-      outgoing: HTMLAudioElement,
-      incoming: HTMLAudioElement,
-      outgoingName: 'A' | 'B',
-      crossfadeSec: number,
-      remainingSec: number,
-    ) => {
-      if (disposed || crossfadeInProgressRef.current || !isPlayingRef.current) return;
-      crossfadeInProgressRef.current = true;
-
-      try {
-        incoming.currentTime = clipStart;
-      } catch {
-        /* noop */
+    const unsubAudioActive = audioManager.subscribeActive(() => {
+      if (disposed || !isPlayingRef.current) return;
+      const active = audioManager.getCurrentActive();
+      if (active && active !== 'profile' && active !== 'bg') {
+        pausePlayback(false);
       }
-      incoming.muted = mutedRef.current;
-      incoming.volume = 0;
+    });
 
-      const fadeDurationMs = Math.max(600, Math.min(crossfadeSec, Math.max(0.6, remainingSec)) * 1000);
-      const nextDeckName: 'A' | 'B' = outgoingName === 'A' ? 'B' : 'A';
+    const unsubNowPlaying = nowPlayingBus.subscribe(() => {
+      if (disposed || !isPlayingRef.current) return;
+      const np = nowPlayingBus.get();
+      if (np && np.isPlaying && np.source !== 'profile') {
+        pausePlayback(false);
+      }
+    });
 
-      const playPromise = incoming.play();
-      const startRamp = () => {
-        if (disposed || !isPlayingRef.current) {
+    let gestureListenersAttached = false;
+    let removeGestureListeners = () => {};
+
+    const attachFallbackMode = () => {
+      if (disposed) return;
+      modeRef.current = 'fallback';
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.loop = true;
+      fallbackAudioRef.current = audio;
+
+      audioManager.register('profile', audio, FULL_VOL);
+      audioManager.requestExclusive('profile', 'profile_song');
+
+      let started = false;
+      const tryStartFallback = () => {
+        if (disposed || started || userPausedRef.current) return;
+        started = true;
+        try {
+          if (clipStart > 0) audio.currentTime = clipStart;
+        } catch {
+          /* noop */
+        }
+        audioManager.stopAllExcept('profile');
+        const isMutedNow = audioManager.isMuted();
+        mutedRef.current = isMutedNow;
+        audio.muted = isMutedNow;
+        audio.volume = isMutedNow ? 0 : FULL_VOL;
+        audio
+          .play()
+          .then(() => {
+            if (disposed) return;
+            isPlayingRef.current = true;
+            setPlayError(false);
+            setPlaying(true);
+            publishNowPlaying();
+            audioManager.play('profile', { force: true }).catch(() => {});
+          })
+          .catch(() => {
+            started = false;
+          });
+      };
+
+      const onTimeUpdate = () => {
+        if (disposed || customClipEnd === null || !isPlayingRef.current) return;
+        const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : customClipEnd;
+        const capEnd = Math.min(customClipEnd, dur);
+        if (audio.currentTime >= capEnd) {
           try {
-            incoming.pause();
+            audio.currentTime = clipStart;
           } catch {
             /* noop */
           }
-          crossfadeInProgressRef.current = false;
-          return;
         }
-        const startedAt = performance.now();
-
-        const stepFade = (now: number) => {
-          if (disposed || !isPlayingRef.current) {
-            crossfadeRafRef.current = null;
-            crossfadeInProgressRef.current = false;
-            return;
-          }
-          const t = Math.min(1, Math.max(0, (now - startedAt) / fadeDurationMs));
-          const isMutedNow = mutedRef.current;
-          // Equal-power cosine/sine crossfade curve so perceived loudness stays smooth
-          outgoing.volume = isMutedNow ? 0 : Math.max(0, Math.min(1, FULL_VOL * Math.cos(t * Math.PI * 0.5)));
-          incoming.volume = isMutedNow ? 0 : Math.max(0, Math.min(1, FULL_VOL * Math.sin(t * Math.PI * 0.5)));
-          outgoing.muted = isMutedNow;
-          incoming.muted = isMutedNow;
-
-          if (t >= 1 || outgoing.ended) {
-            crossfadeRafRef.current = null;
-            try {
-              outgoing.pause();
-              outgoing.currentTime = clipStart;
-            } catch {
-              /* noop */
-            }
-            outgoing.volume = 0;
-            incoming.volume = mutedRef.current ? 0 : FULL_VOL;
-            incoming.muted = mutedRef.current;
-            activeDeckRef.current = nextDeckName;
-            audioManager.register('profile', incoming, FULL_VOL);
-            crossfadeInProgressRef.current = false;
-            return;
-          }
-          crossfadeRafRef.current = requestAnimationFrame(stepFade);
-        };
-
-        crossfadeRafRef.current = requestAnimationFrame(stepFade);
       };
 
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.then(startRamp).catch(() => {
-          crossfadeInProgressRef.current = false;
-        });
-      } else {
-        startRamp();
-      }
-    };
-
-    const monitorTick = () => {
-      if (disposed || !isPlayingRef.current) {
-        monitorRafRef.current = null;
-        return;
-      }
-      const activeName = activeDeckRef.current;
-      const activeEl = activeName === 'A' ? deckA : deckB;
-      const standbyEl = activeName === 'A' ? deckB : deckA;
-
-      if (!activeEl.paused && !crossfadeInProgressRef.current) {
-        const { effectiveEnd, crossfadeSec } = getEffectiveBounds(activeEl);
-        if (effectiveEnd > clipStart + 3) {
-          const remaining = effectiveEnd - activeEl.currentTime;
-          if (remaining <= crossfadeSec && remaining > 0.05) {
-            beginCrossfade(activeEl, standbyEl, activeName, crossfadeSec, remaining);
-          } else if (remaining <= 0.05) {
-            try {
-              activeEl.currentTime = clipStart;
-            } catch {
-              /* noop */
-            }
-          }
+      const onEnded = () => {
+        if (disposed || !isPlayingRef.current) return;
+        try {
+          audio.currentTime = clipStart;
+        } catch {
+          /* noop */
         }
-      }
-      monitorRafRef.current = requestAnimationFrame(monitorTick);
-    };
-
-    const startMonitorLoop = () => {
-      if (monitorRafRef.current !== null) cancelAnimationFrame(monitorRafRef.current);
-      if (!disposed && isPlayingRef.current) {
-        monitorRafRef.current = requestAnimationFrame(monitorTick);
-      }
-    };
-    startMonitorLoopRef.current = startMonitorLoop;
-
-    let started = false;
-
-    const startOnce = () => {
-      if (started || disposed) return;
-      const el = activeDeckRef.current === 'A' ? deckA : deckB;
-      started = true;
-      try {
-        if (clipStart) el.currentTime = clipStart;
-      } catch {
-        /* noop */
-      }
-      audioManager.stopAllExcept('profile');
-      const isMutedNow = audioManager.isMuted();
-      mutedRef.current = isMutedNow;
-      el.muted = isMutedNow;
-      el.volume = isMutedNow ? 0 : FULL_VOL;
-      const p = el.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          if (disposed) return;
-          isPlayingRef.current = true;
-          setPlayError(false);
-          setPlaying(true);
-          publishNowPlaying();
-          startMonitorLoop();
-          audioManager.play('profile', { force: true }).catch(() => {});
-        }).catch(() => {
-          started = false;
+        audio.play().catch(() => {
+          if (!disposed) {
+            isPlayingRef.current = false;
+            setPlaying(false);
+            nowPlayingBus.clear('profile');
+          }
         });
-      } else {
-        isPlayingRef.current = true;
-        setPlayError(false);
-        setPlaying(true);
-        publishNowPlaying();
-        startMonitorLoop();
-      }
-    };
+      };
 
-    const handleDeckEnded = (deckName: 'A' | 'B') => () => {
-      if (disposed) return;
-      const deckEl = deckName === 'A' ? deckA : deckB;
-      // Only act if this is the active deck and not currently finishing a crossfade
-      if (activeDeckRef.current !== deckName || crossfadeInProgressRef.current) return;
-      if (!isPlayingRef.current) return;
-
-      // Background-tab fallback: restart seamlessly from clipStart so loop never dies
-      try {
-        deckEl.currentTime = clipStart;
-      } catch {
-        /* noop */
-      }
-      deckEl.muted = mutedRef.current;
-      deckEl.volume = mutedRef.current ? 0 : FULL_VOL;
-      deckEl.play().catch(() => {
-        if (!disposed) {
+      const onPause = () => {
+        if (disposed) return;
+        if (isPlayingRef.current) {
           isPlayingRef.current = false;
           setPlaying(false);
           nowPlayingBus.clear('profile');
         }
-      });
-    };
+      };
 
-    const handleDeckPause = (deckName: 'A' | 'B') => () => {
-      if (disposed) return;
-      // Ignore outgoing deck pause during/after crossfade handoff
-      if (activeDeckRef.current !== deckName || crossfadeInProgressRef.current) return;
-      if (isPlayingRef.current) {
-        pauseBothDecks();
-        setPlaying(false);
-        nowPlayingBus.clear('profile');
-      }
-    };
-
-    const handleDeckPlay = (deckName: 'A' | 'B') => () => {
-      if (disposed) return;
-      if (activeDeckRef.current === deckName) {
+      const onPlay = () => {
+        if (disposed) return;
         isPlayingRef.current = true;
         setPlayError(false);
         setPlaying(true);
-        startMonitorLoop();
+        publishNowPlaying();
+      };
+
+      audio.addEventListener('canplay', tryStartFallback, { once: true });
+      audio.addEventListener('timeupdate', onTimeUpdate);
+      audio.addEventListener('ended', onEnded);
+      audio.addEventListener('pause', onPause);
+      audio.addEventListener('play', onPlay);
+
+      void attachUniversalAudioSource(audio, src).then((cleanup) => {
+        if (disposed) {
+          cleanup();
+          return;
+        }
+        destroyFallbackHlsRef.current = cleanup;
+        tryStartFallback();
+      });
+
+      const kickFallback = () => tryStartFallback();
+      window.addEventListener('pointerdown', kickFallback, { once: true });
+      window.addEventListener('touchend', kickFallback, { once: true });
+      window.addEventListener('keydown', kickFallback, { once: true });
+
+      const prevRemove = removeGestureListeners;
+      removeGestureListeners = () => {
+        prevRemove();
+        audio.removeEventListener('canplay', tryStartFallback);
+        audio.removeEventListener('timeupdate', onTimeUpdate);
+        audio.removeEventListener('ended', onEnded);
+        audio.removeEventListener('pause', onPause);
+        audio.removeEventListener('play', onPlay);
+        window.removeEventListener('pointerdown', kickFallback);
+        window.removeEventListener('touchend', kickFallback);
+        window.removeEventListener('keydown', kickFallback);
+      };
+    };
+
+    const boot = async () => {
+      if (isHlsStreamUrl(src)) {
+        attachFallbackMode();
+        return;
+      }
+      const ctx = getSharedProfileAudioContext();
+      if (!ctx) {
+        attachFallbackMode();
+        return;
+      }
+
+      try {
+        const buffer = await loadCachedAudioBuffer(ctx, src);
+        if (disposed) return;
+        modeRef.current = 'webaudio';
+        bufferRef.current = buffer;
+        if (userPausedRef.current) return;
+
+        const startedNow = await startWebAudioLoop(ctx, buffer);
+        if (disposed || startedNow || userPausedRef.current) return;
+
+        // Browser autoplay blocked AudioContext: start cleanly on first user gesture
+        const kickWebAudio = () => {
+          removeGestureListeners();
+          if (disposed || userPausedRef.current || isPlayingRef.current) return;
+          void startWebAudioLoop(ctx, buffer);
+        };
+        gestureListenersAttached = true;
+        window.addEventListener('pointerdown', kickWebAudio, { once: true });
+        window.addEventListener('touchend', kickWebAudio, { once: true });
+        window.addEventListener('keydown', kickWebAudio, { once: true });
+        removeGestureListeners = () => {
+          if (!gestureListenersAttached) return;
+          gestureListenersAttached = false;
+          window.removeEventListener('pointerdown', kickWebAudio);
+          window.removeEventListener('touchend', kickWebAudio);
+          window.removeEventListener('keydown', kickWebAudio);
+        };
+      } catch (err) {
+        if (disposed) return;
+        console.warn('[ThemeSongBar] Web Audio fetch/decode failed, falling back to <audio>:', err);
+        attachFallbackMode();
       }
     };
 
-    const onCanPlayA = () => startOnce();
-    const onEndedA = handleDeckEnded('A');
-    const onEndedB = handleDeckEnded('B');
-    const onPauseA = handleDeckPause('A');
-    const onPauseB = handleDeckPause('B');
-    const onPlayA = handleDeckPlay('A');
-    const onPlayB = handleDeckPlay('B');
-
-    deckA.addEventListener('canplay', onCanPlayA, { once: true });
-    deckA.addEventListener('ended', onEndedA);
-    deckB.addEventListener('ended', onEndedB);
-    deckA.addEventListener('pause', onPauseA);
-    deckB.addEventListener('pause', onPauseB);
-    deckA.addEventListener('play', onPlayA);
-    deckB.addEventListener('play', onPlayB);
-
-    void Promise.all([
-      attachUniversalAudioSource(deckA, src),
-      attachUniversalAudioSource(deckB, src),
-    ]).then(([cleanupA, cleanupB]) => {
-      if (disposed) {
-        cleanupA();
-        cleanupB();
-        return;
-      }
-      destroyHlsARef.current = cleanupA;
-      destroyHlsBRef.current = cleanupB;
-      startOnce();
-    });
-
-    const kick = () => startOnce();
-    window.addEventListener('pointerdown', kick, { once: true });
-    window.addEventListener('touchend', kick, { once: true });
-    window.addEventListener('keydown', kick, { once: true });
+    void boot();
 
     return () => {
       disposed = true;
-      startMonitorLoopRef.current = () => {};
-      pauseBothDecks();
-      deckA.removeEventListener('canplay', onCanPlayA);
-      deckA.removeEventListener('ended', onEndedA);
-      deckB.removeEventListener('ended', onEndedB);
-      deckA.removeEventListener('pause', onPauseA);
-      deckB.removeEventListener('pause', onPauseB);
-      deckA.removeEventListener('play', onPlayA);
-      deckB.removeEventListener('play', onPlayB);
-      window.removeEventListener('pointerdown', kick);
-      window.removeEventListener('touchend', kick);
-      window.removeEventListener('keydown', kick);
+      sessionGenRef.current += 1;
+      isPlayingRef.current = false;
+      removeGestureListeners();
+      unregisterExternal();
+      unsubAudioActive();
+      unsubNowPlaying();
+      stopAllWebAudioNodes();
+      if (masterGainRef.current) {
+        try {
+          masterGainRef.current.disconnect();
+        } catch {
+          /* noop */
+        }
+        masterGainRef.current = null;
+      }
+      bufferRef.current = null;
+      modeRef.current = null;
+
       audioManager.stop('profile');
       audioManager.unregister('profile');
       audioManager.releaseExclusive('profile_song');
       nowPlayingBus.clear('profile');
+
       try {
-        destroyHlsARef.current?.();
+        destroyFallbackHlsRef.current?.();
       } catch {
         /* noop */
       }
-      try {
-        destroyHlsBRef.current?.();
-      } catch {
-        /* noop */
-      }
-      destroyHlsARef.current = null;
-      destroyHlsBRef.current = null;
-      for (const deck of [deckA, deckB]) {
+      destroyFallbackHlsRef.current = null;
+
+      if (fallbackAudioRef.current) {
         try {
-          deck.pause();
+          fallbackAudioRef.current.pause();
         } catch {
           /* noop */
         }
-        deck.src = '';
-        deck.load();
+        fallbackAudioRef.current.src = '';
+        fallbackAudioRef.current.load();
+        fallbackAudioRef.current = null;
       }
-      audioARef.current = null;
-      audioBRef.current = null;
       setPlaying(false);
     };
-  }, [src, clipStart, customClipEnd, publishNowPlaying, pauseBothDecks]);
+  }, [src, clipStart, customClipEnd, pausePlayback, publishNowPlaying, startWebAudioLoop, stopAllWebAudioNodes]);
 
   const togglePlay = useCallback(() => {
-    const { active } = getDecks();
-    if (!active || !src) return;
-    if (!isPlayingRef.current || active.paused) {
-      setPlayError(false);
+    if (!src) return;
+
+    if (isPlayingRef.current) {
+      pausePlayback(true);
+      return;
+    }
+
+    userPausedRef.current = false;
+    setPlayError(false);
+
+    if (modeRef.current === 'webaudio' && bufferRef.current) {
+      const ctx = getSharedProfileAudioContext();
+      if (ctx) {
+        void startWebAudioLoop(ctx, bufferRef.current).then((ok) => {
+          if (!ok) setPlayError(true);
+        });
+      }
+      return;
+    }
+
+    if (modeRef.current === 'fallback' && fallbackAudioRef.current) {
+      const audio = fallbackAudioRef.current;
       audioManager.stopAllExcept('profile');
       audioManager.requestExclusive('profile', 'profile_song');
       const isMutedNow = audioManager.isMuted();
       mutedRef.current = isMutedNow;
-      active.muted = isMutedNow;
-      active.volume = isMutedNow ? 0 : FULL_VOL;
-      const attemptPlay = async () => {
-        try {
-          if (active.readyState === 0 && !active.src) {
-            const isA = activeDeckRef.current === 'A';
-            if (isA) {
-              destroyHlsARef.current?.();
-              destroyHlsARef.current = await attachUniversalAudioSource(active, src);
-            } else {
-              destroyHlsBRef.current?.();
-              destroyHlsBRef.current = await attachUniversalAudioSource(active, src);
-            }
-          }
-          await active.play();
+      audio.muted = isMutedNow;
+      audio.volume = isMutedNow ? 0 : FULL_VOL;
+      void audio
+        .play()
+        .then(() => {
           isPlayingRef.current = true;
           setPlaying(true);
           publishNowPlaying();
-          startMonitorLoopRef.current();
           audioManager.play('profile', { force: true }).catch(() => {});
-        } catch (err) {
-          console.warn('[ThemeSongBar] playback failed, retrying source attach:', err);
-          try {
-            const isA = activeDeckRef.current === 'A';
-            if (isA) {
-              destroyHlsARef.current?.();
-              destroyHlsARef.current = await attachUniversalAudioSource(active, src);
-            } else {
-              destroyHlsBRef.current?.();
-              destroyHlsBRef.current = await attachUniversalAudioSource(active, src);
-            }
-            active.muted = mutedRef.current;
-            active.volume = mutedRef.current ? 0 : FULL_VOL;
-            await active.play();
-            isPlayingRef.current = true;
-            setPlaying(true);
-            publishNowPlaying();
-            startMonitorLoopRef.current();
-            audioManager.play('profile', { force: true }).catch(() => {});
-          } catch (retryErr) {
-            console.warn('[ThemeSongBar] retry playback failed:', retryErr);
-            isPlayingRef.current = false;
-            setPlaying(false);
-            setPlayError(true);
-            nowPlayingBus.clear('profile');
-          }
-        }
-      };
-      void attemptPlay();
-    } else {
-      pauseBothDecks();
-      audioManager.stop('profile');
-      setPlaying(false);
-      nowPlayingBus.clear('profile');
+        })
+        .catch(() => {
+          isPlayingRef.current = false;
+          setPlaying(false);
+          setPlayError(true);
+          nowPlayingBus.clear('profile');
+        });
+      return;
     }
-  }, [src, getDecks, publishNowPlaying, pauseBothDecks]);
+
+    if (!isHlsStreamUrl(src)) {
+      const ctx = getSharedProfileAudioContext();
+      if (ctx) {
+        void loadCachedAudioBuffer(ctx, src)
+          .then((buffer) => {
+            modeRef.current = 'webaudio';
+            bufferRef.current = buffer;
+            return startWebAudioLoop(ctx, buffer);
+          })
+          .then((ok) => {
+            if (!ok) setPlayError(true);
+          })
+          .catch(() => {
+            setPlayError(true);
+          });
+      }
+    }
+  }, [src, pausePlayback, publishNowPlaying, startWebAudioLoop]);
   toggleRef.current = togglePlay;
 
   const toggleMute = useCallback(() => {
@@ -588,13 +715,8 @@ export function ThemeSongBar({
     mutedRef.current = nextMuted;
     setMuted(nextMuted);
     audioManager.setMuted(nextMuted);
-    if (audioARef.current) audioARef.current.muted = nextMuted;
-    if (audioBRef.current) audioBRef.current.muted = nextMuted;
-    if (!crossfadeInProgressRef.current) {
-      const { active } = getDecks();
-      if (active) active.volume = nextMuted ? 0 : FULL_VOL;
-    }
-  }, [muted, getDecks]);
+    syncMasterGain(nextMuted);
+  }, [muted, syncMasterGain]);
 
   if (!resolvedTrack) return null;
 

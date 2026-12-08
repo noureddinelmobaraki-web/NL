@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import { useRadioPlayer } from '../../radio/hooks/useRadioPlayer';
 import { fetchAircraftEnrichment } from '../layers/aviationLayer';
-import { toNlRadioStation } from '../layers/mediaLayers';
+import { buildWorkerStreamProxyUrl, toNlRadioStation } from '../layers/mediaLayers';
 import { isSafeHttpUrl } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type {
@@ -68,14 +68,59 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
 
     let destroyed = false;
     let hlsCleanup: (() => void) | null = null;
+    let removeNativeListeners: (() => void) | null = null;
     setStatus('loading');
 
-    const startStream = async () => {
+    // Route through Cloudflare Worker HLS proxy first to avoid CORS blocks, with automatic fallback to direct URL (or vice versa)
+    const proxiedUrl = buildWorkerStreamProxyUrl(channel.streamUrl);
+    const candidates = Array.from(new Set([proxiedUrl, channel.streamUrl].filter(Boolean)));
+
+    const cleanupCurrentAttempt = () => {
+      hlsCleanup?.();
+      hlsCleanup = null;
+      removeNativeListeners?.();
+      removeNativeListeners = null;
+    };
+
+    const startAttempt = async (attemptIdx: number) => {
+      if (destroyed) return;
+      const targetUrl = candidates[attemptIdx];
+      if (!targetUrl) {
+        setStatus('error');
+        return;
+      }
+
+      cleanupCurrentAttempt();
+
+      const retryNextOrFail = () => {
+        if (destroyed) return;
+        if (attemptIdx + 1 < candidates.length) {
+          void startAttempt(attemptIdx + 1);
+        } else {
+          setStatus('error');
+        }
+      };
+
       try {
         if (video.canPlayType('application/vnd.apple.mpegurl')) {
-          video.src = channel.streamUrl;
+          const onPlaying = () => {
+            if (!destroyed) setStatus('playing');
+          };
+          const onError = () => {
+            retryNextOrFail();
+          };
+          video.addEventListener('playing', onPlaying);
+          video.addEventListener('loadedmetadata', onPlaying);
+          video.addEventListener('error', onError);
+          removeNativeListeners = () => {
+            video.removeEventListener('playing', onPlaying);
+            video.removeEventListener('loadedmetadata', onPlaying);
+            video.removeEventListener('error', onError);
+          };
+
+          video.src = targetUrl;
+          video.load();
           await video.play().catch(() => {});
-          if (!destroyed) setStatus('playing');
           return;
         }
 
@@ -109,22 +154,22 @@ const HlsLivePlayer: React.FC<{ channel: EarthLiveNewsChannel }> = ({ channel })
         hls.on(HlsCtor.Events.ERROR, (_evt, errData) => {
           if (destroyed) return;
           if (errData?.fatal) {
-            setStatus('error');
+            retryNextOrFail();
           }
         });
 
-        hls.loadSource(channel.streamUrl);
+        hls.loadSource(targetUrl);
         hls.attachMedia(video);
       } catch {
-        if (!destroyed) setStatus('error');
+        retryNextOrFail();
       }
     };
 
-    void startStream();
+    void startAttempt(0);
 
     return () => {
       destroyed = true;
-      hlsCleanup?.();
+      cleanupCurrentAttempt();
       try {
         video.pause();
         video.removeAttribute('src');
@@ -721,7 +766,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
                       ? 'جاري الاتصال بالإذاعة...'
                       : isPlayingThis
                         ? 'إيقاف مؤقت'
-                        : 'استماع مباشر عبر NL Radio'}
+                        : 'تشغيل المحطة الآن'}
                   </span>
                 </button>
 
@@ -736,6 +781,12 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
                   </button>
                 )}
               </div>
+
+              {isThisStation && radio.error && (
+                <p className="rounded-lg border border-rose-400/25 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                  {radio.error}
+                </p>
+              )}
 
               <p className="text-[10px] text-slate-400">
                 يستمر البث تلقائياً في شريط Dynamic Island حتى بعد إغلاق الخريطة.

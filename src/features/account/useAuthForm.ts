@@ -19,6 +19,7 @@ export function useAuthForm() {
   } = useAuth()
 
   const [tab, setTab] = useState<AuthTab>('signin')
+  const [displayName, setDisplayName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [otpSent, setOtpSent] = useState(false)
@@ -71,11 +72,16 @@ export function useAuthForm() {
         setError('Enter email and password.')
         return
       }
+      const trimmedName = displayName.trim()
+      if (tab === 'signup' && trimmedName.length > 0 && trimmedName.length < 2) {
+        setError('الاسم الظاهر يجب أن يتكون من حرفين على الأقل.')
+        return
+      }
       setBusy(true)
       const res =
         tab === 'signin'
           ? await signInWithPassword(email, password)
-          : await signUpWithPassword(email, password)
+          : await signUpWithPassword(email, password, trimmedName)
       setBusy(false)
       if (!res.ok) {
         setError(res.error ?? 'Operation failed.')
@@ -85,7 +91,7 @@ export function useAuthForm() {
         setNotice('Confirmation sent to your email. Check it to complete registration.')
       }
     },
-    [tab, email, password, signInWithPassword, signUpWithPassword, clearMsg],
+    [tab, displayName, email, password, signInWithPassword, signUpWithPassword, clearMsg],
   )
 
   const handleSendOtp = useCallback(async () => {
@@ -162,6 +168,8 @@ export function useAuthForm() {
     closeAuthModal,
     tab,
     selectTab,
+    displayName,
+    setDisplayName,
     email,
     setEmail,
     password,

@@ -590,7 +590,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
   {
     id: 'earth',
     label: 'عين الإله',
-    icon: 'globe',
+    icon: 'gods-eye',
     animId: 'watch',
     primaryWedge: 'watch',
     tethers: ['watch', 'ai-tools'],

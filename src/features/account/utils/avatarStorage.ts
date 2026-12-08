@@ -246,6 +246,110 @@ export async function uploadProfileCoverFile(
 }
 
 /**
+ * Regular user (or Admin on own profile): uploads a single photo or video profile cover
+ * to Hugging Face (`profiles/{userId}/covers/{photos|videos}/{ts}.{ext}`) and saves metadata
+ * via `set_my_profile_cover` (or `admin_set_profile_cover` if adminEmail is provided).
+ */
+export async function uploadMyProfileCoverFile(
+  userId: string,
+  file: File,
+  adminEmail?: string | null,
+): Promise<{ publicUrl: string; archivePath: string }> {
+  if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
+    throw new Error('صيغة الملف غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF أو فيديو MP4, WebM, MOV).');
+  }
+  if (file.size > COVER_MAX_BYTES) {
+    throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
+  }
+
+  const compressed = await compressCoverImageToWebp(file);
+  const uploadFile = compressed.file;
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const accessToken = session?.access_token ?? '';
+  if (!accessToken && !adminEmail) {
+    throw new Error('يرجى تسجيل الدخول لرفع غلاف البروفايل.');
+  }
+
+  const form = new FormData();
+  form.append('file', uploadFile, uploadFile.name || 'cover');
+  form.append('targetUserId', userId);
+  form.append('kind', 'cover');
+
+  const headers: Record<string, string> = {
+    'X-NL-User-Id': userId,
+  };
+  if (accessToken) {
+    headers['Authorization'] = `Bearer ${accessToken}`;
+  }
+  if (adminEmail) {
+    headers['X-NL-Admin-Email'] = adminEmail;
+  }
+
+  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
+    method: 'POST',
+    headers,
+    body: form,
+  });
+
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+    publicUrl?: string;
+    archivePath?: string;
+  } | null;
+
+  if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
+    throw new Error(data?.error || `Cover upload failed (${res.status})`);
+  }
+
+  if (adminEmail) {
+    const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
+      target: userId,
+      p_cover_url: data.publicUrl,
+      p_cover_archive_path: data.archivePath,
+      p_clear_cover: false,
+    });
+    if (rpcError) {
+      throw new Error(rpcError.message || 'Failed to save profile cover metadata');
+    }
+  } else {
+    const { error: rpcError } = await supabase.rpc('set_my_profile_cover', {
+      p_cover_url: data.publicUrl,
+      p_cover_archive_path: data.archivePath,
+      p_clear_cover: false,
+    });
+    if (rpcError) {
+      throw new Error(rpcError.message || 'Failed to save profile cover metadata');
+    }
+  }
+
+  invalidateProfile(userId);
+
+  return {
+    publicUrl: data.publicUrl,
+    archivePath: data.archivePath,
+  };
+}
+
+/**
+ * Regular user: clears their own profile cover metadata in Supabase without deleting the file from HF archive.
+ */
+export async function clearMyProfileCover(userId: string): Promise<void> {
+  const { error: rpcError } = await supabase.rpc('set_my_profile_cover', {
+    p_cover_url: null,
+    p_cover_archive_path: null,
+    p_clear_cover: true,
+  });
+  if (rpcError) {
+    throw new Error(rpcError.message || 'Failed to clear profile cover');
+  }
+  invalidateProfile(userId);
+}
+
+/**
  * Admin-only: clears a user's profile cover metadata in Supabase.
  */
 export async function clearProfileCover(targetUserId: string): Promise<void> {

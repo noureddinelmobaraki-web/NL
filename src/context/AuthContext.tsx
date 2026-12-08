@@ -27,6 +27,11 @@ import type {
 const AuthModal = lazy(() => import('../features/account/AuthModal'))
 const ProfilePage = lazy(() => import('../features/account/ProfilePage'))
 const SongFavoritesSync = lazy(() => import('../features/account/SongFavoritesSync'))
+const WelcomeDisplayNameModal = lazy(() =>
+  import('../features/account/components/WelcomeDisplayNameModal').then((m) => ({
+    default: m.WelcomeDisplayNameModal,
+  })),
+)
 import '../styles/components/profile-orb.css';
 import '../styles/components/bubble-system.css';
 
@@ -68,7 +73,7 @@ export interface AuthContextType {
   accountEnforcement: AccountEnforcementState
   // دوال المصادقة
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
-  signUpWithPassword: (email: string, password: string) => Promise<AuthResult>
+  signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
   sendEmailOtp: (email: string) => Promise<AuthResult>
   verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>
   signInWithOAuth: (provider: OAuthProvider) => Promise<AuthResult>
@@ -207,9 +212,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   // فحص حالة الحظر والقيود من جدول profiles للمستخدم الحالي (مع تجاوز تلقائي للمسؤول)
+  const [welcomeNamePromptOpen, setWelcomeNamePromptOpen] = useState(false)
+
   useEffect(() => {
-    if (!isConfigured || !user) return
+    if (!isConfigured || !user) {
+      setWelcomeNamePromptOpen(false)
+      return
+    }
     if (isAdmin(user.email)) {
+      setWelcomeNamePromptOpen(false)
       setAccountEnforcement({
         checked: true,
         isBanned: false,
@@ -237,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         const { data, error } = await client
           .from('profiles')
-          .select('is_banned, ban_reason, banned_until, restricted_features')
+          .select('display_name, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features')
           .eq('id', user.id)
           .maybeSingle()
 
@@ -254,6 +265,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         const rawRow = data as {
+          display_name?: string | null
+          display_name_changed_at?: string | null
           is_banned?: boolean | null
           ban_reason?: string | null
           banned_until?: string | null
@@ -276,6 +289,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               ? rawRow.restricted_features
               : {},
         })
+
+        if (!effectiveBan) {
+          const { shouldPromptWelcomeDisplayName } = await import(
+            '../features/account/components/WelcomeDisplayNameModal'
+          )
+          if (
+            !cancelled &&
+            shouldPromptWelcomeDisplayName({
+              userId: user.id,
+              userEmail: user.email,
+              isAdminUser: false,
+              displayName: rawRow.display_name,
+              displayNameChangedAt: rawRow.display_name_changed_at,
+            })
+          ) {
+            setWelcomeNamePromptOpen(true)
+          }
+        }
       } catch {
         if (!cancelled) {
           setAccountEnforcement({
@@ -413,15 +444,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const signUpWithPassword = useCallback(
-    async (email: string, password: string): Promise<AuthResult> => {
+    async (email: string, password: string, displayName?: string): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
-      const { error } = await client.auth.signUp({
+      const trimmedName = (displayName ?? '').trim().slice(0, 48)
+      const { data, error } = await client.auth.signUp({
         email,
         password,
-        options: { emailRedirectTo: getRedirectTo() },
+        options: {
+          emailRedirectTo: getRedirectTo(),
+          ...(trimmedName.length >= 2
+            ? { data: { display_name: trimmedName, full_name: trimmedName } }
+            : {}),
+        },
       })
-      return error ? { ok: false, error: error.message } : { ok: true }
+      if (error) return { ok: false, error: error.message }
+      if (trimmedName.length >= 2 && data?.session && typeof client.rpc === 'function') {
+        try {
+          await client.rpc('set_display_name', { p_name: trimmedName })
+        } catch {
+          /* silent fallback if session not yet active */
+        }
+      }
+      return { ok: true }
     },
     [getClient],
   )
@@ -556,6 +601,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           {isConfigured && isProfileOpen && (
             <Suspense fallback={null}>
               <ProfilePage />
+            </Suspense>
+          )}
+          {isConfigured && user && welcomeNamePromptOpen && !isProfileOpen && (
+            <Suspense fallback={null}>
+              <WelcomeDisplayNameModal
+                userId={user.id}
+                onSaved={() => setWelcomeNamePromptOpen(false)}
+                onDismiss={() => setWelcomeNamePromptOpen(false)}
+              />
             </Suspense>
           )}
         </>

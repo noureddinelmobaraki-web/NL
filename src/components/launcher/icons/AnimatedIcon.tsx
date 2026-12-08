@@ -37,6 +37,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ensureAnimatedIconStyles, getAnimatedIconDef } from './iconRegistry';
+import { GodsEyeIcon } from '../../../features/earth/components/GodsEyeIcon';
 
 export type AnimatedIconVariant = 'wedge' | 'orb' | 'hud' | 'dock';
 
@@ -128,6 +129,20 @@ export const AnimatedIcon = memo(function AnimatedIcon({
   }, [animatedDef]);
 
   const cls = `nl-icon${hovered ? ' is-hovered' : ''}${className ? ` ${className}` : ''}`;
+
+  if (name === 'gods-eye') {
+    return (
+      <span
+        className={cls}
+        data-variant={variant}
+        data-icon-name={name}
+        aria-hidden="true"
+        style={{ width: size, height: size }}
+      >
+        <GodsEyeIcon className="h-full w-full" alt="" />
+      </span>
+    );
+  }
 
   if (animatedDef) {
     return (

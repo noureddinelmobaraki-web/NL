@@ -33,7 +33,16 @@ import { AvatarCropModal } from './components/AvatarCropModal';
 import { ProfileActivityReport } from './components/ProfileActivityReport';
 import { useProfileViewport } from './hooks/useProfileViewport';
 import { useCoverPlaylistRotator } from './hooks/useCoverPlaylistRotator';
-import { useProfilePageState, BIO_MAX, AVATAR_TYPES } from './useProfilePageState';
+import {
+  useProfilePageState,
+  BIO_MAX,
+  AVATAR_TYPES,
+  NAME_COOLDOWN_MS,
+} from './useProfilePageState';
+import {
+  WelcomeDisplayNameModal,
+  shouldPromptWelcomeDisplayName,
+} from './components/WelcomeDisplayNameModal';
 import { acquireProfileFullscreenLock } from './utils/fullscreenLayerLock';
 import { openAdminCommandCenter } from '../admin/adminCommandCenterBus';
 import '../../styles/components/profile-page.css';
@@ -83,6 +92,9 @@ export default function ProfilePage() {
     loading,
     displayName,
     setDisplayName,
+    displayNameChangedAt,
+    setDisplayNameChangedAt,
+    setNameLockUntil,
     bio,
     setBio,
     avatarUrl,
@@ -127,7 +139,7 @@ export default function ProfilePage() {
     fetchProfile,
     handleRemoveThemeSong,
     locked,
-    daysLeft,
+    minutesLeft,
     handleSave,
     handleAvatarChange,
     handleCroppedBlob,
@@ -139,6 +151,7 @@ export default function ProfilePage() {
   const { isMobile } = useProfileViewport();
   const [publicViewOpen, setPublicViewOpen] = useState(false);
   const [coverPlaylistOpen, setCoverPlaylistOpen] = useState(false);
+  const [welcomeDismissedInSession, setWelcomeDismissedInSession] = useState(false);
   const coverRotator = useCoverPlaylistRotator(coverUrl, coverPlaylist);
 
   useEffect(() => {
@@ -152,6 +165,17 @@ export default function ProfilePage() {
   }, [user]);
 
   if (!user) return null;
+
+  const showWelcomeNameModal =
+    !loading &&
+    !welcomeDismissedInSession &&
+    shouldPromptWelcomeDisplayName({
+      userId: user.id,
+      userEmail: user.email,
+      isAdminUser: admin,
+      displayName,
+      displayNameChangedAt,
+    });
 
   return createPortal(
     <div className="nl-profile-overlay" onMouseDown={closeProfile}>
@@ -252,18 +276,18 @@ export default function ProfilePage() {
                       onRemove={handleRemoveThemeSong}
                     />
                   )}
-                  {admin && (
-                    <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => coverFileRef.current?.click()}
-                        disabled={coverUploading}
-                        title="تغيير غلاف البروفايل"
-                        aria-label="تغيير غلاف البروفايل"
-                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
-                      >
-                        {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
-                      </button>
+                  <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => coverFileRef.current?.click()}
+                      disabled={coverUploading}
+                      title="تغيير الغلاف (صورة أو فيديو)"
+                      aria-label="تغيير الغلاف (صورة أو فيديو)"
+                      className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                    >
+                      {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
+                    </button>
+                    {admin && (
                       <button
                         type="button"
                         onClick={() => setCoverPlaylistOpen(true)}
@@ -274,27 +298,27 @@ export default function ProfilePage() {
                       >
                         <Layers size={14} />
                       </button>
-                      {coverRotator.activeUrl && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveCover()}
-                          disabled={coverUploading}
-                          title="إزالة الغلاف"
-                          aria-label="إزالة الغلاف"
-                          className="h-8 w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                      <input
-                        ref={coverFileRef}
-                        type="file"
-                        accept="image/webp,image/png,image/jpeg,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
-                        hidden
-                        onChange={(e) => void handleCoverChange(e)}
-                      />
-                    </div>
-                  )}
+                    )}
+                    {coverRotator.activeUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveCover()}
+                        disabled={coverUploading}
+                        title="إزالة الغلاف"
+                        aria-label="إزالة الغلاف"
+                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                    <input
+                      ref={coverFileRef}
+                      type="file"
+                      accept="image/webp,image/png,image/jpeg,image/avif,image/gif,video/mp4,video/webm,video/quicktime"
+                      hidden
+                      onChange={(e) => void handleCoverChange(e)}
+                    />
+                  </div>
                   <div className="relative z-10 pointer-events-none flex flex-col items-center text-center gap-3 w-full">
                     <div className="profile-avatar-wrap pointer-events-auto">
                       <AvatarFrame frame={frame} size={104} withMist>
@@ -412,14 +436,14 @@ export default function ProfilePage() {
                       aria-label="Display Name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={40}
+                      maxLength={48}
                       disabled={locked}
                       placeholder="Your display name"
                     />
                   </label>
                   {locked && (
-                    <p className="profile-name-lock m-0">
-                      <Clock size={13} /> You can change name after {daysLeft} day.
+                    <p className="profile-name-lock m-0" dir="rtl">
+                      <Clock size={13} /> يمكنك تغيير الاسم مجدداً بعد {minutesLeft} دقيقة.
                     </p>
                   )}
 
@@ -604,6 +628,24 @@ export default function ProfilePage() {
             }}
           />
         </Suspense>
+      )}
+
+      {showWelcomeNameModal && (
+        <WelcomeDisplayNameModal
+          userId={user.id}
+          onSaved={(savedName) => {
+            setDisplayName(savedName);
+            setDisplayNameChangedAt(new Date().toISOString());
+            if (!admin) {
+              setNameLockUntil(new Date(Date.now() + NAME_COOLDOWN_MS));
+            }
+            setWelcomeDismissedInSession(true);
+            void fetchProfile();
+          }}
+          onDismiss={() => {
+            setWelcomeDismissedInSession(true);
+          }}
+        />
       )}
     </div>,
     document.body,

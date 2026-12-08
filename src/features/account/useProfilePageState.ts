@@ -14,7 +14,9 @@ import {
   uploadAvatarBlob,
   deleteOldAvatarIfOwned,
   uploadProfileCoverFile,
+  uploadMyProfileCoverFile,
   clearProfileCover,
+  clearMyProfileCover,
   saveProfileCoverPlaylist,
 } from './utils/avatarStorage';
 import {
@@ -27,6 +29,7 @@ import { recordUniversalVaultItem } from '../universalVault/universalVaultClient
 export const BIO_MAX = 280;
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const AVATAR_MAX = 2 * 1024 * 1024;
+export const NAME_COOLDOWN_MS = 5 * 60 * 1000;
 
 export interface ProfileRow {
   display_name: string | null;
@@ -54,6 +57,7 @@ export function useProfilePageState() {
 
   const [loading, setLoading] = useState(true);
   const [displayName, setDisplayName] = useState('');
+  const [displayNameChangedAt, setDisplayNameChangedAt] = useState<string | null>(null);
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
@@ -186,6 +190,7 @@ export function useProfilePageState() {
       setError(error.message);
     } else if (data) {
       setDisplayName(data.display_name ?? '');
+      setDisplayNameChangedAt(data.display_name_changed_at ?? null);
       setBio(data.bio ?? '');
       setAvatarUrl(data.avatar_url);
       setAvatarArchivePath(data.avatar_archive_path ?? null);
@@ -201,8 +206,10 @@ export function useProfilePageState() {
       setThemeSongStart(data.theme_song_start);
       setThemeSongEnd(data.theme_song_end);
       if (data.display_name_changed_at) {
-        const next = new Date(new Date(data.display_name_changed_at).getTime() + 7 * 864e5);
-        if (next > new Date()) setNameLockUntil(next);
+        const next = new Date(new Date(data.display_name_changed_at).getTime() + NAME_COOLDOWN_MS);
+        setNameLockUntil(next > new Date() ? next : null);
+      } else {
+        setNameLockUntil(null);
       }
     }
     setLoading(false);
@@ -257,8 +264,8 @@ export function useProfilePageState() {
   };
 
   const locked = !!nameLockUntil && !admin;
-  const daysLeft = nameLockUntil
-    ? Math.max(1, Math.ceil((nameLockUntil.getTime() - Date.now()) / 864e5))
+  const minutesLeft = nameLockUntil
+    ? Math.max(1, Math.ceil((nameLockUntil.getTime() - Date.now()) / 60_000))
     : 0;
 
   const handleSave = async (e: React.FormEvent) => {
@@ -281,8 +288,10 @@ export function useProfilePageState() {
       const r = res as { ok: boolean; error?: string; next_allowed_at?: string };
       if (r.ok === false) {
         if (r.error === 'rate_limited' && r.next_allowed_at) {
-          setNameLockUntil(new Date(r.next_allowed_at));
-          setError('You can change the name only once a week.');
+          const nextDate = new Date(r.next_allowed_at);
+          setNameLockUntil(nextDate);
+          const mins = Math.max(1, Math.ceil((nextDate.getTime() - Date.now()) / 60_000));
+          setError(`يمكنك تغيير الاسم مجدداً بعد ${mins} دقيقة.`);
         } else if (r.error === 'invalid_name') {
           setError('Name is too short (min 2 characters).');
         } else {
@@ -290,8 +299,10 @@ export function useProfilePageState() {
         }
       } else {
         setNotice('Saved');
+        setDisplayNameChangedAt(new Date().toISOString());
+        invalidateProfile(user.id);
         if (!admin) {
-          const next = new Date(Date.now() + 7 * 864e5);
+          const next = new Date(Date.now() + NAME_COOLDOWN_MS);
           setNameLockUntil(next);
         }
       }
@@ -422,12 +433,15 @@ export function useProfilePageState() {
   const handleCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (coverFileRef.current) coverFileRef.current.value = '';
-    if (!file || !user || !admin || !user.email) return;
+    if (!file || !user) return;
     setCoverUploading(true);
     setError(null);
     setNotice(null);
     try {
-      const { publicUrl } = await uploadProfileCoverFile(user.id, file, user.email);
+      const { publicUrl } =
+        admin && user.email
+          ? await uploadProfileCoverFile(user.id, file, user.email)
+          : await uploadMyProfileCoverFile(user.id, file);
       setCoverUrl(publicUrl);
       setCoverPlaylist(null);
       setNotice('تم تحديث غلاف البروفايل');
@@ -439,15 +453,19 @@ export function useProfilePageState() {
   };
 
   const handleRemoveCover = async () => {
-    if (!user || !admin) return;
+    if (!user) return;
     setCoverUploading(true);
     setError(null);
     setNotice(null);
     try {
-      if (coverPlaylist) {
-        await saveProfileCoverPlaylist(user.id, null);
+      if (admin) {
+        if (coverPlaylist) {
+          await saveProfileCoverPlaylist(user.id, null);
+        } else {
+          await clearProfileCover(user.id);
+        }
       } else {
-        await clearProfileCover(user.id);
+        await clearMyProfileCover(user.id);
       }
       setCoverUrl(null);
       setCoverPlaylist(null);
@@ -467,6 +485,9 @@ export function useProfilePageState() {
     loading,
     displayName,
     setDisplayName,
+    displayNameChangedAt,
+    setDisplayNameChangedAt,
+    setNameLockUntil,
     bio,
     setBio,
     avatarUrl,
@@ -513,7 +534,7 @@ export function useProfilePageState() {
     fetchProfile,
     handleRemoveThemeSong,
     locked,
-    daysLeft,
+    minutesLeft,
     handleSave,
     handleAvatarChange,
     handleCroppedBlob,

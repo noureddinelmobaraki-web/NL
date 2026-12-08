@@ -14,13 +14,13 @@ import {
   Box,
   Columns2,
   Compass,
-  Globe,
   Layers,
   Loader2,
   MapPin,
   Search,
   X,
 } from 'lucide-react';
+import { GodsEyeIcon } from './GodsEyeIcon';
 import { enrichPlaceWithWikipedia, searchEarthPlaces } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type { EarthBookmark, EarthLayerDataBundle, EarthPlaceResult } from '../types/earth.types';
@@ -210,7 +210,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-500/10 text-cyan-300">
-              <Globe className="h-4 w-4" />
+              <GodsEyeIcon className="h-5 w-5" />
             </span>
             <div className="leading-tight">
               <h1 className="whitespace-nowrap text-sm font-semibold tracking-tight text-white">

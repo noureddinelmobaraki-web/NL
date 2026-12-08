@@ -49,25 +49,65 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
   const [selectedModelIds, setSelectedModelIds] = useState<AiVideoModelId[]>(['ltx_2_5']);
   const [fanOutAllRoutes, setFanOutAllRoutes] = useState<boolean>(false);
   const [adminTempHfKey, setAdminTempHfKey] = useState<string>('');
+  const [skippedI2vRunCount, setSkippedI2vRunCount] = useState<number>(0);
 
   useEffect(() => {
     if (!isAdminUser) {
       setMultiSelectMode(false);
       setFanOutAllRoutes(false);
       setAdminTempHfKey('');
+      setSkippedI2vRunCount(0);
     }
   }, [isAdminUser]);
 
-  const plannedBatchJobCount = useMemo(() => {
-    if (!isAdminUser || !multiSelectMode) return 0;
-    return selectedModelIds.reduce((sum, mId) => {
+  useEffect(() => {
+    if (mediaInputs.firstFrameFile || !multiSelectMode) {
+      setSkippedI2vRunCount(0);
+    }
+  }, [mediaInputs.firstFrameFile, multiSelectMode]);
+
+  const isImageOnlyVideoModel = (mSpec: ReturnType<typeof getAiVideoModelById>): boolean => {
+    const modes = mSpec.supportedModes || [];
+    if (modes.length > 0 && modes.every((m) => m === 'i2v' || m === 'first_last')) {
+      return true;
+    }
+    return Boolean(mSpec.requiresFirstFrame && !modes.includes('t2v'));
+  };
+
+  const batchPlan = useMemo(() => {
+    if (!isAdminUser || !multiSelectMode) {
+      return { plannedJobCount: 0, skippedI2vCount: 0 };
+    }
+    const hasInputImage = Boolean(mediaInputs.firstFrameFile);
+    let skippedI2vCount = 0;
+    let plannedJobCount = 0;
+    for (const mId of selectedModelIds) {
+      const mSpec = getAiVideoModelById(mId);
+      if (!hasInputImage && isImageOnlyVideoModel(mSpec)) {
+        skippedI2vCount += 1;
+        continue;
+      }
       if (fanOutAllRoutes) {
         const routes = modelsState.adminManager.adminRoutesByModel[mId] || [];
-        return sum + Math.max(1, routes.length);
+        plannedJobCount += Math.max(1, routes.length);
+      } else {
+        plannedJobCount += 1;
       }
-      return sum + 1;
-    }, 0);
-  }, [isAdminUser, multiSelectMode, selectedModelIds, fanOutAllRoutes, modelsState.adminManager.adminRoutesByModel]);
+    }
+    return { plannedJobCount, skippedI2vCount };
+  }, [
+    isAdminUser,
+    multiSelectMode,
+    selectedModelIds,
+    fanOutAllRoutes,
+    mediaInputs.firstFrameFile,
+    modelsState.adminManager.adminRoutesByModel,
+  ]);
+
+  const plannedBatchJobCount = batchPlan.plannedJobCount;
+  const skippedI2vDisplayCount = !mediaInputs.firstFrameFile
+    ? Math.max(skippedI2vRunCount, batchPlan.skippedI2vCount)
+    : 0;
 
   useOverlayPageFrame({ onClose });
 
@@ -116,19 +156,29 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
     const sessionTempHfKey =
       isAdminUser && adminTempHfKey.trim() ? adminTempHfKey.trim() : undefined;
 
-    // Admin-only Multi-Model & Route Fan-Out parallel launcher
+    // Admin-only Multi-Model & Multi-Route Fan-Out parallel launcher
     if (isAdminUser && multiSelectMode) {
       if (selectedModelIds.length === 0) {
         queueState.setErrorBanner('يرجى تحديد موديل واحد على الأقل للتوليد المتوازي.');
         return;
       }
 
+      const hasInputImage = Boolean(mediaInputs.firstFrameFile);
+      let skippedImageOnlyCount = 0;
       const batchRequests: BatchAiVideoJobRequest[] = [];
       for (const mId of selectedModelIds) {
         const mSpec = getAiVideoModelById(mId);
-        const modeForModel = mSpec.supportedModes.includes(modelsState.selectedMode)
-          ? modelsState.selectedMode
-          : mSpec.supportedModes[0] || 't2v';
+        // Smart I2V Guard: skip Image-to-Video only models when no reference image is uploaded
+        if (!hasInputImage && isImageOnlyVideoModel(mSpec)) {
+          skippedImageOnlyCount += 1;
+          continue;
+        }
+        const modeForModel =
+          !hasInputImage && mSpec.supportedModes.includes('t2v')
+            ? 't2v'
+            : mSpec.supportedModes.includes(modelsState.selectedMode)
+              ? modelsState.selectedMode
+              : mSpec.supportedModes[0] || 't2v';
         const usesCamera =
           mSpec.id === 'ltx_2_camera_dolly' ||
           modeForModel === 'camera_control' ||
@@ -194,6 +244,15 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
             initialSpaceId: matchedPinned?.spaceId ?? null,
           });
         }
+      }
+
+      setSkippedI2vRunCount(skippedImageOnlyCount);
+
+      if (batchRequests.length === 0) {
+        queueState.setErrorBanner(
+          'تم تجاوز جميع الموديلات المحددة لأنها تتطلب صورة مرجعية (I2V). يرجى رفع صورة أولاً أو تحديد موديلات تدعم النص إلى فيديو.',
+        );
+        return;
       }
 
       void queueState.enqueueMultiVideoJobs(batchRequests, 3);
@@ -357,6 +416,18 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
           <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-emerald-400/35 bg-emerald-500/10 text-xs text-emerald-100 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
             <span>{noticeBanner}</span>
+          </div>
+        )}
+
+        {isAdminUser && multiSelectMode && skippedI2vDisplayCount > 0 && (
+          <div className="flex items-center">
+            <span
+              data-testid="smart-i2v-skip-pill"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-400/35 bg-amber-500/15 text-[11px] font-bold text-amber-100"
+            >
+              <AlertCircle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>تم تجاوز {skippedI2vDisplayCount} موديلات تتطلب صورة مرجعية</span>
+            </span>
           </div>
         )}
 

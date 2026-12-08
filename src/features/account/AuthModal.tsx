@@ -13,6 +13,8 @@ export default function AuthModal() {
     closeAuthModal,
     tab,
     selectTab,
+    displayName,
+    setDisplayName,
     email,
     setEmail,
     password,
@@ -62,9 +64,11 @@ export default function AuthModal() {
         {!otpSent ? (
           <AuthPasswordForm
             tab={tab}
+            displayName={displayName}
             email={email}
             password={password}
             busy={busy}
+            onDisplayName={setDisplayName}
             onEmail={setEmail}
             onPassword={setPassword}
             onSubmit={handlePasswordSubmit}

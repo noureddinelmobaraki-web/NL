@@ -4,9 +4,11 @@ import type { AuthTab } from './useAuthForm'
 
 type Props = {
   tab: AuthTab
+  displayName?: string
   email: string
   password: string
   busy: boolean
+  onDisplayName?: (value: string) => void
   onEmail: (value: string) => void
   onPassword: (value: string) => void
   onSubmit: (e: FormEvent) => void
@@ -14,9 +16,11 @@ type Props = {
 
 export default function AuthPasswordForm({
   tab,
+  displayName = '',
   email,
   password,
   busy,
+  onDisplayName,
   onEmail,
   onPassword,
   onSubmit,
@@ -25,6 +29,19 @@ export default function AuthPasswordForm({
 
   return (
     <form className="auth-form" onSubmit={onSubmit}>
+      {tab === 'signup' && (
+        <input
+          type="text"
+          autoComplete="name"
+          minLength={2}
+          maxLength={48}
+          placeholder="الاسم الظاهر (Display Name)"
+          aria-label="الاسم الظاهر (Display Name)"
+          value={displayName}
+          onChange={(e) => onDisplayName?.(e.target.value)}
+          disabled={busy}
+        />
+      )}
       <input
         type="email"
         inputMode="email"

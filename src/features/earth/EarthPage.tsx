@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { Navigation, Orbit, X } from 'lucide-react';
+import { AlertTriangle, Navigation, Orbit, RotateCcw, X } from 'lucide-react';
 import { MapLibreGlobeEngine } from './engines/MapLibreGlobeEngine';
 import { CesiumGlobeEngine } from './engines/CesiumGlobeEngine';
 import { useEarthDataLayers } from './hooks/useEarthDataLayers';
@@ -19,10 +19,97 @@ import { SensorModeBar } from './components/SensorModeBar';
 import { EntityTelemetryCard } from './components/EntityTelemetryCard';
 import { EarthHistoricalCompareModal } from './components/EarthHistoricalCompareModal';
 import { useEarthStore } from './store/useEarthStore';
-import type { EarthSensorMode } from './types/earth.types';
+import type { EarthEngine, EarthSensorMode } from './types/earth.types';
 
 export interface EarthPageProps {
   onClose?: () => void;
+}
+
+interface EarthEngineErrorBoundaryProps {
+  engine: EarthEngine;
+  onSwitchToLightGlobe: () => void;
+  children: React.ReactNode;
+}
+
+interface EarthEngineErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class EarthEngineErrorBoundary extends React.Component<
+  EarthEngineErrorBoundaryProps,
+  EarthEngineErrorBoundaryState
+> {
+  constructor(props: EarthEngineErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: unknown): EarthEngineErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error instanceof Error ? error.message : 'حدث تعطل مؤقت في محرك الخريطة.',
+    };
+  }
+
+  componentDidCatch(error: unknown): void {
+    console.warn('EarthEngineErrorBoundary caught render error:', error);
+  }
+
+  componentDidUpdate(prevProps: EarthEngineErrorBoundaryProps): void {
+    if (prevProps.engine !== this.props.engine && this.state.hasError) {
+      this.setState({ hasError: false, errorMessage: '' });
+    }
+  }
+
+  render(): React.ReactNode {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div
+        dir="rtl"
+        className="flex h-full w-full items-center justify-center bg-[#020612] p-6 text-center text-slate-100"
+      >
+        <div className="max-w-md rounded-2xl border border-amber-400/30 bg-slate-950/92 p-6 shadow-2xl shadow-black/80 backdrop-blur-xl">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-400/30 bg-amber-500/15 text-amber-300">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h2 className="text-base font-semibold text-white">
+            توقف محرك العرض ثلاثي الأبعاد مؤقتاً
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-slate-300">
+            تعذر استكمال العرض على محرك{' '}
+            {this.props.engine === 'cesium' ? 'CesiumJS 3D' : 'MapLibre Globe'}. يمكنك العودة فوراً
+            إلى الكرة الأرضية الخفيفة (60 FPS) أو إعادة المحاولة.
+          </p>
+          {this.state.errorMessage && (
+            <p className="mt-2 truncate rounded-lg bg-black/40 px-2.5 py-1 font-mono text-[10px] text-slate-400">
+              {this.state.errorMessage}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                this.setState({ hasError: false, errorMessage: '' });
+                this.props.onSwitchToLightGlobe();
+              }}
+              className="rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-500"
+            >
+              التبديل إلى الكرة الخفيفة (MapLibre 60FPS)
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+              className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>إعادة المحاولة</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 }
 
 const KEY_TO_SENSOR: Record<string, EarthSensorMode> = {
@@ -36,6 +123,7 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
   const engine = useEarthStore((s) => s.engine);
   const cameraLock = useEarthStore((s) => s.cameraLock);
   const isHistoricalCompareOpen = useEarthStore((s) => s.isHistoricalCompareOpen);
+  const setEngine = useEarthStore((s) => s.setEngine);
   const setSensorMode = useEarthStore((s) => s.setSensorMode);
   const setSelectedEntity = useEarthStore((s) => s.setSelectedEntity);
   const setDrawerOpen = useEarthStore((s) => s.setDrawerOpen);
@@ -81,12 +169,18 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
       aria-label="عين الإله — NL Earth"
       className="fixed inset-0 z-40 h-screen w-screen overflow-hidden bg-[#020612] select-none"
     >
-      {/* Active 3D Globe Engine — strictly exclusive mount */}
-      {engine === 'cesium' ? (
-        <CesiumGlobeEngine key="cesium-engine" data={data} />
-      ) : (
-        <MapLibreGlobeEngine key="maplibre-engine" data={data} />
-      )}
+      {/* Active 3D Globe Engine — strictly exclusive mount inside crash-proof ErrorBoundary */}
+      <EarthEngineErrorBoundary
+        key={`boundary-${engine}`}
+        engine={engine}
+        onSwitchToLightGlobe={() => setEngine('maplibre')}
+      >
+        {engine === 'cesium' ? (
+          <CesiumGlobeEngine key="cesium-engine" data={data} />
+        ) : (
+          <MapLibreGlobeEngine key="maplibre-engine" data={data} />
+        )}
+      </EarthEngineErrorBoundary>
 
       {/* Tactical Liquid Glass HUD */}
       <EarthHudOverlay data={data} onClose={onClose} />

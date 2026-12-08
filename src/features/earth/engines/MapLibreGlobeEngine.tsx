@@ -651,10 +651,6 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
               tileSize: 256,
               maxzoom: 19,
             },
-            'openfreemap-planet': {
-              type: 'vector',
-              url: 'https://tiles.openfreemap.org/planet',
-            },
             'earth-terminator': { type: 'geojson', data: dataRef.current.solarTerminator },
           },
           layers: [
@@ -668,55 +664,6 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
               type: 'raster',
               source: 'esri-satellite',
               paint: { 'raster-opacity': 1 },
-            },
-            {
-              id: 'ofm-boundaries',
-              type: 'line',
-              source: 'openfreemap-planet',
-              'source-layer': 'boundary',
-              filter: ['<=', ['get', 'admin_level'], 2],
-              paint: {
-                'line-color': 'rgba(148, 197, 255, 0.34)',
-                'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.2],
-              },
-            },
-            {
-              id: 'ofm-roads',
-              type: 'line',
-              source: 'openfreemap-planet',
-              'source-layer': 'transportation',
-              minzoom: 7,
-              filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
-              paint: {
-                'line-color': 'rgba(226, 232, 240, 0.28)',
-                'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.6, 13, 2],
-              },
-            },
-            {
-              id: 'ofm-place-labels',
-              type: 'symbol',
-              source: 'openfreemap-planet',
-              'source-layer': 'place',
-              filter: ['in', ['get', 'class'], ['literal', ['country', 'city', 'state']]],
-              layout: {
-                'text-field': ['coalesce', ['get', 'name:ar'], ['get', 'name:en'], ['get', 'name']],
-                'text-font': ['Noto Sans Regular'],
-                'text-size': [
-                  'match',
-                  ['get', 'class'],
-                  'country',
-                  12,
-                  'city',
-                  10.5,
-                  9.5,
-                ],
-                'text-max-width': 8,
-              },
-              paint: {
-                'text-color': 'rgba(241, 245, 249, 0.9)',
-                'text-halo-color': 'rgba(4, 7, 15, 0.85)',
-                'text-halo-width': 1.2,
-              },
             },
             {
               id: 'earth-terminator-fill',
@@ -763,22 +710,101 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     canvas.addEventListener('webglcontextlost', onContextLost);
     canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+    let ofmOverlayTimer: number | null = null;
+    let disposed = false;
+
+    const mountOptionalOpenFreeMapOverlay = () => {
+      if (disposed) return;
+      try {
+        if (!map.getSource('openfreemap-planet')) {
+          map.addSource('openfreemap-planet', {
+            type: 'vector',
+            url: 'https://tiles.openfreemap.org/planet',
+          });
+        }
+        const beforeLayerId = map.getLayer('earth-terminator-fill')
+          ? 'earth-terminator-fill'
+          : undefined;
+        const addOptionalLayer = (spec: maplibregl.LayerSpecification) => {
+          try {
+            if (!map.getLayer(spec.id)) {
+              map.addLayer(spec, beforeLayerId);
+            }
+          } catch (e) {
+            console.warn('Earth optional overlay skip:', spec.id, e);
+          }
+        };
+
+        addOptionalLayer({
+          id: 'ofm-boundaries',
+          type: 'line',
+          source: 'openfreemap-planet',
+          'source-layer': 'boundary',
+          filter: ['<=', ['get', 'admin_level'], 2],
+          paint: {
+            'line-color': 'rgba(148, 197, 255, 0.34)',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.2],
+          },
+        });
+        addOptionalLayer({
+          id: 'ofm-roads',
+          type: 'line',
+          source: 'openfreemap-planet',
+          'source-layer': 'transportation',
+          minzoom: 7,
+          filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
+          paint: {
+            'line-color': 'rgba(226, 232, 240, 0.28)',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.6, 13, 2],
+          },
+        });
+        addOptionalLayer({
+          id: 'ofm-place-labels',
+          type: 'symbol',
+          source: 'openfreemap-planet',
+          'source-layer': 'place',
+          filter: ['in', ['get', 'class'], ['literal', ['country', 'city', 'state']]],
+          layout: {
+            'text-field': ['coalesce', ['get', 'name:ar'], ['get', 'name:en'], ['get', 'name']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': ['match', ['get', 'class'], 'country', 12, 'city', 10.5, 9.5],
+            'text-max-width': 8,
+          },
+          paint: {
+            'text-color': 'rgba(241, 245, 249, 0.9)',
+            'text-halo-color': 'rgba(4, 7, 15, 0.85)',
+            'text-halo-width': 1.2,
+          },
+        });
+      } catch (e) {
+        console.warn('Earth optional OpenFreeMap skip:', e);
+      }
+    };
+
     const setupTacticalSourcesAndLayers = () => {
-      if (layersReadyRef.current) return;
+      if (disposed || layersReadyRef.current) return;
       layersReadyRef.current = true;
 
-      registerTacticalIcons(map);
+      try {
+        registerTacticalIcons(map);
+      } catch (e) {
+        console.warn('Earth icon registration skip:', e);
+      }
 
       const snap = geoSnapshotRef.current;
       const curLayers = useEarthStore.getState().activeLayers;
       const vis = (enabled: boolean): 'visible' | 'none' => (enabled ? 'visible' : 'none');
 
       const ensureGeoSource = (id: string, geo: GeoJSON.FeatureCollection) => {
-        if (!map.getSource(id)) {
-          map.addSource(id, { type: 'geojson', data: geo });
-        } else {
-          const src = map.getSource(id) as maplibregl.GeoJSONSource;
-          if (typeof src.setData === 'function') src.setData(geo);
+        try {
+          if (!map.getSource(id)) {
+            map.addSource(id, { type: 'geojson', data: geo });
+          } else {
+            const src = map.getSource(id) as maplibregl.GeoJSONSource;
+            if (typeof src.setData === 'function') src.setData(geo);
+          }
+        } catch (e) {
+          console.warn('Earth layer skip:', id, e);
         }
       };
 
@@ -794,8 +820,12 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       ensureGeoSource('earth-radio', snap.radio);
 
       const ensureLayer = (spec: maplibregl.LayerSpecification) => {
-        if (!map.getLayer(spec.id)) {
-          map.addLayer(spec);
+        try {
+          if (!map.getLayer(spec.id)) {
+            map.addLayer(spec);
+          }
+        } catch (e) {
+          console.warn('Earth layer skip:', spec.id, e);
         }
       };
 
@@ -1126,6 +1156,14 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
       setMapLoaded(true);
       map.triggerRepaint();
+
+      // Mount optional OpenFreeMap boundaries/labels asynchronously AFTER tactical layers are already live
+      if (ofmOverlayTimer === null) {
+        ofmOverlayTimer = window.setTimeout(() => {
+          ofmOverlayTimer = null;
+          mountOptionalOpenFreeMapOverlay();
+        }, 120);
+      }
     };
 
     // Attach to both style.load (instant, never blocked by slow remote vector tiles) and load
@@ -1142,6 +1180,11 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         altitudeKm: estimateAltitudeKmFromZoom(zoom),
       });
     });
+
+    // Eliminate synchronous style.load race when inline raster+geojson style is already loaded
+    if (map.isStyleLoaded()) {
+      setupTacticalSourcesAndLayers();
+    }
 
     let rafViewport = 0;
     const syncViewport = () => {
@@ -1240,6 +1283,11 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     });
 
     return () => {
+      disposed = true;
+      if (ofmOverlayTimer !== null) {
+        window.clearTimeout(ofmOverlayTimer);
+        ofmOverlayTimer = null;
+      }
       if (rafViewport) window.cancelAnimationFrame(rafViewport);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
