@@ -38,6 +38,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'music',
   'radio',
   'earth',
+  'room',
   'albums',
   'movies',
   'series',
@@ -172,6 +173,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'earth',
     'عين الإله — NL Earth | خريطة الأرض 3D الحية والفضاء والطيران',
     'استكشف الكرة الأرضية ثلاثية الأبعاد بـ 60 إطاراً في الثانية مع بث مباشر لحركة الطيران والأقمار الصناعية ISS والزلازل ورادار الأمطار وكاميرات المدن وقنوات الأخبار 24/7 في NL Earth.',
+  ),
+  room: routeEntry(
+    'room',
+    'Room — The Eternal Wall | NL',
+    'An endless lit plaster memory wall in NL where notes, photos, voice recordings, songs, and videos live together forever.',
   ),
   albums: routeEntry(
     'albums',
@@ -325,6 +331,8 @@ export function resolveActiveSeoKey(params: {
       return 'radio';
     case 'earth':
       return 'earth';
+    case 'room':
+      return 'room';
     case 'cinema':
       return isSeriesOpen ? 'series' : 'movies';
     case 'anime':

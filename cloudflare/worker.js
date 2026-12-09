@@ -926,6 +926,24 @@ export default {
         }
         return await handleProfileLibraryRead(request, env, ctx);
       }
+      if (path === "/api/room/youtube-meta") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleRoomYouTubeMeta(reqUrl, env);
+      }
+      if (path === "/api/room/upload") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleRoomUpload(request, env);
+      }
+      if (path === "/api/room/delete-media") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleRoomDeleteMedia(request, env);
+      }
       if (path === "/earth/config") {
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -40216,10 +40234,11 @@ async function verifySupabaseUserFromRequest(request, env) {
         }
         const userJson = await res.json();
         const uid = String(userJson?.id || "").trim().toLowerCase();
+        const email = String(userJson?.email || "").trim().toLowerCase();
         if (!STRICT_SUPABASE_UUID_RE.test(uid)) {
           return { ok: false, status: 401, error: "invalid_supabase_user" };
         }
-        return { ok: true, userId: uid };
+        return { ok: true, userId: uid, email };
       } catch {
         return { ok: false, status: 502, error: "supabase_auth_unreachable" };
       }
@@ -40231,7 +40250,15 @@ async function verifySupabaseUserFromRequest(request, env) {
     if (!uid) {
       return { ok: false, status: 401, error: "invalid_supabase_token" };
     }
-    return { ok: true, userId: uid };
+    let email = "";
+    try {
+      const parts = token.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
+        email = String(payload?.email || "").trim().toLowerCase();
+      }
+    } catch {}
+    return { ok: true, userId: uid, email };
   }
 
   return { ok: false, status: 503, error: "supabase_auth_not_configured" };
@@ -40447,11 +40474,229 @@ async function handleProfileLibraryRead(request, env, ctx) {
   return response;
 }
 
+/* ---------------- Room (Eternal Wall) API Routes ---------------- */
 
+const ROOM_ALLOWED_FOLDERS = new Set(["photo", "photos", "card", "voice", "audio", "video"]);
+const ROOM_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const ROOM_YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
+function parseRoomIsoDuration(iso) {
+  const raw = String(iso || "").trim();
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i.exec(raw);
+  if (!match) return "";
+  const hours = Number(match[1] || 0);
+  const mins = Number(match[2] || 0);
+  const secs = Number(match[3] || 0);
+  const pad = (n) => (n < 10 ? `0${n}` : String(n));
+  if (hours > 0) return `${hours}:${pad(mins)}:${pad(secs)}`;
+  return `${mins}:${pad(secs)}`;
+}
 
+async function handleRoomYouTubeMeta(reqUrl, env) {
+  const videoId = String(reqUrl.searchParams.get("id") || "").trim();
+  if (!ROOM_YT_ID_RE.test(videoId)) {
+    return jsonResponse({ ok: false, error: "invalid_youtube_id" }, 400, 0);
+  }
 
+  const fallbackThumb = `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+  const ytKey =
+    env && typeof env.YOUTUBE_API_KEY === "string" ? env.YOUTUBE_API_KEY.trim() : "";
 
+  if (ytKey) {
+    try {
+      const apiRes = await fetchWithTimeout(
+        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${encodeURIComponent(videoId)}&key=${encodeURIComponent(ytKey)}`,
+        { headers: { Accept: "application/json", "User-Agent": WIKI_UA } },
+        7000,
+      );
+      if (apiRes.ok) {
+        const json = await apiRes.json();
+        const entry = Array.isArray(json?.items) ? json.items[0] : null;
+        if (entry?.snippet) {
+          const thumbs = entry.snippet.thumbnails || {};
+          const thumbnailUrl =
+            thumbs.high?.url || thumbs.medium?.url || thumbs.default?.url || fallbackThumb;
+          return jsonResponse(
+            {
+              ok: true,
+              videoId,
+              title: String(entry.snippet.title || "").trim(),
+              channelTitle: String(entry.snippet.channelTitle || "").trim(),
+              duration: parseRoomIsoDuration(entry.contentDetails?.duration),
+              thumbnailUrl,
+            },
+            200,
+            86400,
+          );
+        }
+      } else {
+        try { await apiRes.body?.cancel(); } catch {}
+      }
+    } catch {
+      // Fallback to oEmbed below
+    }
+  }
 
+  try {
+    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
+    const oRes = await fetchWithTimeout(
+      oembedUrl,
+      { headers: { Accept: "application/json", "User-Agent": WIKI_UA } },
+      7000,
+    );
+    if (oRes.ok) {
+      const data = await oRes.json();
+      return jsonResponse(
+        {
+          ok: true,
+          videoId,
+          title: String(data?.title || "").trim(),
+          channelTitle: String(data?.author_name || "").trim(),
+          duration: "",
+          thumbnailUrl: String(data?.thumbnail_url || "").trim() || fallbackThumb,
+        },
+        200,
+        86400,
+      );
+    }
+    try { await oRes.body?.cancel(); } catch {}
+  } catch {
+    // Fallback to deterministic thumbnail metadata
+  }
 
+  return jsonResponse(
+    {
+      ok: true,
+      videoId,
+      title: "",
+      channelTitle: "",
+      duration: "",
+      thumbnailUrl: fallbackThumb,
+    },
+    200,
+    86400,
+  );
+}
 
+function decodeRoomBase64ToBytes(rawBase64) {
+  const clean = String(rawBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+  if (!clean) return new Uint8Array(0);
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+async function handleRoomUpload(request, env) {
+  const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+  let folder = "";
+  let rawFilename = "upload.bin";
+  let bytes = new Uint8Array(0);
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      folder = String(form.get("folder") || "").trim().toLowerCase();
+      const file = form.get("file");
+      if (!file || typeof file.arrayBuffer !== "function") {
+        return jsonResponse({ ok: false, error: "missing_file" }, 400, 0);
+      }
+      if (typeof file.size === "number" && file.size > ROOM_MAX_UPLOAD_BYTES) {
+        return jsonResponse({ ok: false, error: "file_too_large" }, 413, 0);
+      }
+      rawFilename = file.name || `${folder || "room"}.bin`;
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      const body = await request.json();
+      folder = String(body?.folder || "").trim().toLowerCase();
+      rawFilename = String(body?.filename || `${folder || "room"}.bin`);
+      bytes = decodeRoomBase64ToBytes(body?.contentBase64);
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_upload_payload" }, 400, 0);
+  }
+
+  if (!ROOM_ALLOWED_FOLDERS.has(folder)) {
+    return jsonResponse({ ok: false, error: "invalid_folder" }, 400, 0);
+  }
+  if (!bytes || bytes.byteLength === 0) {
+    return jsonResponse({ ok: false, error: "empty_file" }, 400, 0);
+  }
+  if (bytes.byteLength > ROOM_MAX_UPLOAD_BYTES) {
+    return jsonResponse({ ok: false, error: "file_too_large" }, 413, 0);
+  }
+
+  const safeName = sanitizeEditorialCloudFilename(rawFilename, `${folder}.bin`);
+  const hfPath = `room-wall/${folder}/${Date.now()}_${crypto.randomUUID().slice(0, 8)}_${safeName}`;
+  const dataset = getEditorialCloudHfRepo(env);
+
+  const commitRes = await commitFilesToHfArchive(
+    [{ path: hfPath, bytes, isBinary: true }],
+    `Room upload ${folder}`,
+    env,
+    dataset,
+  );
+  if (!commitRes || !commitRes.ok) {
+    return jsonResponse(
+      { ok: false, error: commitRes?.skipped ? "hf_token_missing" : "hf_upload_failed" },
+      502,
+      0,
+    );
+  }
+
+  const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodeHfRepoPath(hfPath)}`;
+  return jsonResponse({ ok: true, hfPath, url }, 200, 0);
+}
+
+async function handleRoomDeleteMedia(request, env) {
+  const auth = await verifySupabaseUserFromRequest(request, env);
+  if (!auth.ok) {
+    return jsonResponse({ ok: false, error: auth.error }, auth.status || 401, 0);
+  }
+  if (auth.email !== POEM_AUDIO_ADMIN_EMAIL) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const rawPaths = Array.isArray(body?.hfPaths) ? body.hfPaths.slice(0, 50) : [];
+  const validPaths = [];
+  const seen = new Set();
+  for (const raw of rawPaths) {
+    const clean = typeof raw === "string" ? raw.trim().replace(/^\/+/, "") : "";
+    if (!clean || !clean.startsWith("room-wall/") || clean.includes("..") || clean.includes("\\")) {
+      continue;
+    }
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    validPaths.push(clean);
+  }
+
+  if (validPaths.length === 0) {
+    return jsonResponse({ ok: true, deletedCount: 0 }, 200, 0);
+  }
+
+  const dataset = getEditorialCloudHfRepo(env);
+  const delRes = await deleteFilesFromHfDataset(
+    validPaths,
+    "Room admin delete",
+    env,
+    dataset,
+  );
+  if (!delRes || !delRes.ok) {
+    return jsonResponse(
+      { ok: false, error: "hf_delete_failed", status: delRes?.status || 502 },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse({ ok: true, deletedCount: validPaths.length }, 200, 0);
+}

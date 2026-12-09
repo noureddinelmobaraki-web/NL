@@ -110,6 +110,10 @@ interface AppContextType {
   isEarthOpen: boolean;
   openEarth: () => void;
   closeEarth: () => void;
+  // ── الغرفة Room (The Eternal Wall) ─────────────────────
+  isRoomOpen: boolean;
+  openRoom: () => void;
+  closeRoom: () => void;
   // ── الحسابات Accounts ──────────────────────────────────
   isAccountsOpen: boolean;
   openAccounts: () => void;
@@ -323,6 +327,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isMusicOpen = nav.activePage === 'music';
   const isRadioOpen = nav.activePage === 'radio';
   const isEarthOpen = nav.activePage === 'earth';
+  const isRoomOpen = nav.activePage === 'room';
   const isAccountsOpen = nav.activePage === 'accounts';
   const isPortraitOpen = nav.activePage === 'portrait';
   const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
@@ -544,6 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'xp') { try { audioManager.releaseBg('xp_mode'); audioManager.stop('xp'); } catch {} }
     if (prev === 'music') { try { audioManager.releaseBg('music_mode'); } catch {} }
     if (prev === 'radio') { try { audioManager.releaseBg('radio_mode'); } catch {} }
+    if (prev === 'room') { try { audioManager.releaseBg('room_mode'); } catch {} }
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
     if (prev === 'liquidGlass') { try { audioManager.releaseBg('liquidGlass_mode'); audioManager.stop('liquidGlass'); } catch {} }
     if (prev === 'magazines') { try { audioManager.releaseBg('magazines_mode'); } catch {} }
@@ -781,6 +787,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openEarth = useCallback(() => navigateWithRoute('earth'), [navigateWithRoute]);
   const closeEarth = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openRoom = useCallback(() => navigateWithRoute('room'), [navigateWithRoute]);
+  const closeRoom = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -971,6 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isMusicOpen, openMusic, closeMusic,
       isRadioOpen, openRadio, closeRadio,
       isEarthOpen, openEarth, closeEarth,
+      isRoomOpen, openRoom, closeRoom,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
@@ -1012,6 +1022,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isMusicOpen, openMusic, closeMusic,
       isRadioOpen, openRadio, closeRadio,
       isEarthOpen, openEarth, closeEarth,
+      isRoomOpen, openRoom, closeRoom,
       isAccountsOpen, openAccounts, closeAccounts,
       isPortraitOpen, openPortrait, closePortrait,
       isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,

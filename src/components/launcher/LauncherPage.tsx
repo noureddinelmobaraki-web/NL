@@ -123,6 +123,9 @@ export default function LauncherPage() {
         case 'openEarth':
           app.openEarth();
           break;
+        case 'openRoom':
+          app.openRoom();
+          break;
         case 'openLiquidAlbums':
           app.openLiquidGlass('sun');
           break;

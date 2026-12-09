@@ -31,6 +31,7 @@ export const VALID_ROUTE_ROOTS = [
   'radio',
   'earth',
   'globe',
+  'room',
   'song',
   'portal',
   'liquid-glass',
@@ -165,6 +166,7 @@ const LEGACY_VIEW_MAP: Record<
   earth: { page: 'earth' },
   globe: { page: 'earth' },
   'gods-eye': { page: 'earth' },
+  room: { page: 'room' },
   about: { page: 'portrait' },
   accounts: { page: 'accounts' },
   portrait: { page: 'portrait' },
@@ -435,6 +437,13 @@ export function parseNlLocation(
       };
     }
 
+    if (root === 'room') {
+      return {
+        page: 'room',
+        itemId: segs[1] || undefined,
+      };
+    }
+
     if (root === 'song') {
       const domSongId =
         !loc && typeof document !== 'undefined'
@@ -642,6 +651,7 @@ export function parseNlLocation(
     ['radio', { page: 'radio', isLegacyQuery: true }],
     ['earth', { page: 'earth', isLegacyQuery: true }],
     ['globe', { page: 'earth', isLegacyQuery: true }],
+    ['room', { page: 'room', isLegacyQuery: true }],
     ['games', { page: 'games', isLegacyQuery: true }],
     ['anime', { page: 'anime', isLegacyQuery: true }],
     ['cartoon', { page: 'cartoon', isLegacyQuery: true }],
@@ -812,6 +822,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     music: 'music',
     radio: 'radio',
     earth: 'earth',
+    room: 'room',
     retro: 'retro',
     xp: 'xp',
     accounts: 'accounts',

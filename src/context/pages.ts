@@ -52,6 +52,10 @@ export const EarthPage = lazyWithRetry(
   () => import('../features/earth/EarthPage').then((m) => ({ default: m.EarthPage || m.default })),
   'EarthPage',
 );
+export const RoomPage = lazyWithRetry(
+  () => import('../features/room/RoomPage').then((m) => ({ default: m.default })),
+  'RoomPage',
+);
 export const AccountsPage = lazyWithRetry(
   () => import('../features/accounts/AccountsPage').then((m) => ({ default: m.default })),
   'AccountsPage',
@@ -354,6 +358,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: EarthPage,
+  },
+  room: {
+    id: 'room',
+    key: 'room-screen',
+    sectionName: 'room',
+    loaderType: 'cinema',
+    wrapperClassName: 'relative w-full min-h-screen z-[8500]',
+    component: RoomPage,
   },
   accounts: {
     id: 'accounts',

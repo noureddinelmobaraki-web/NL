@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { X, Search, Play, Pause, Check, Music2, Loader2 } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthOptional } from '../../../context/AuthContext';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { useMusicStore } from '../../music/store/musicStore';
 import { selectDisplayTracks } from '../../music/store/selectors';
@@ -178,15 +178,19 @@ export function ThemeSongPicker({
   open,
   onClose,
   onSaved,
+  mode = 'profile',
+  onSelectSong,
 }: {
   open: boolean;
   onClose: () => void;
   onSaved?: () => void;
+  mode?: 'profile' | 'select';
+  onSelectSong?: (song: ThemeSongMeta) => void;
 }) {
   const nlTracks = useMusicStore(useShallow(selectDisplayTracks));
   const rawTrackCount = useMusicStore((s) => s.tracks.length);
   const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
-  const { user } = useAuth();
+  const user = useAuthOptional()?.user ?? null;
   const [sourceTab, setSourceTab] = useState<PickerSourceTab>('all');
   const [q, setQ] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -245,16 +249,29 @@ export function ThemeSongPicker({
     setPreviewId(null);
   }, []);
 
+  const handleClose = useCallback(() => {
+    stopPreview();
+    setQ('');
+    setSavingId(null);
+    setSaveError(null);
+    onClose();
+  }, [onClose, stopPreview]);
+
   // Clean up audio preview only when modal closes or unmounts
   useEffect(() => {
     if (!open) {
       stopPreview();
       return;
     }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('keydown', onKeyDown);
       stopPreview();
     };
-  }, [open, stopPreview]);
+  }, [open, handleClose, stopPreview]);
 
   const rawTrackCountRef = useRef(rawTrackCount);
   rawTrackCountRef.current = rawTrackCount;
@@ -519,13 +536,7 @@ export function ThemeSongPicker({
 
   if (!open) return null;
 
-  const close = () => {
-    stopPreview();
-    setQ('');
-    setSavingId(null);
-    setSaveError(null);
-    onClose();
-  };
+  const close = handleClose;
 
   const togglePreview = async (item: PickerSongItem) => {
     if (previewId === item.id) {
@@ -560,10 +571,7 @@ export function ThemeSongPicker({
   };
 
   const choose = async (item: PickerSongItem) => {
-    if (!user || savingId) return;
-    setSavingId(item.id);
-    setSaveError(null);
-    stopPreview();
+    if (savingId) return;
     const meta: ThemeSongMeta = {
       source: item.source,
       id: item.id,
@@ -572,6 +580,18 @@ export function ThemeSongPicker({
       url: item.url,
       coverUrl: item.coverUrl,
     };
+
+    if (mode === 'select' && onSelectSong) {
+      stopPreview();
+      onSelectSong(meta);
+      close();
+      return;
+    }
+
+    if (!user) return;
+    setSavingId(item.id);
+    setSaveError(null);
+    stopPreview();
     try {
       // Always persist the full normalized ThemeSongMeta + id/autoplay/start/end columns
       const { error: updErr } = await supabase
@@ -627,7 +647,7 @@ export function ThemeSongPicker({
       <div className="nl-tsp" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
         <header className="nl-tsp__head">
           <h3>
-            <Music2 size={17} /> أغنية البروفايل
+            <Music2 size={17} /> {mode === 'select' ? 'اختيار أغنية' : 'أغنية البروفايل'}
           </h3>
           <button
             type="button"
@@ -798,13 +818,13 @@ export function ThemeSongPicker({
                       className="nl-tsp__choose"
                       onClick={() => void choose(t)}
                       disabled={Boolean(savingId)}
-                      aria-label="تعيين كأغنية البروفايل"
+                      aria-label={mode === 'select' ? 'اختيار هذه الأغنية' : 'تعيين كأغنية البروفايل'}
                     >
                       {isSaving ? (
                         <Loader2 size={14} className="animate-spin" />
                       ) : (
                         <>
-                          <span>تعيين</span>
+                          <span>{mode === 'select' ? 'اختيار' : 'تعيين'}</span>
                           <Check size={14} />
                         </>
                       )}

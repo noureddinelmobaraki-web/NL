@@ -1,0 +1,543 @@
+/* ============================================================
+   NL Room (Eternal Wall) — Stage, Lighting, Torches, Clock & Pins
+   Strictly scoped under .nl-room-root
+   ============================================================ */
+
+.nl-room-root {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  overflow-x: clip;
+  direction: ltr;
+  color: #f6ead6;
+  background-color: #2b1a0e;
+  font-family: 'Readex Pro', 'Cairo', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------
+   1. 3-Layer Hand-Troweled Warm Plaster Wall
+   ------------------------------------------------------------ */
+.nl-room-root .nl-room-stage {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  background-color: #77533a;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(156, 112, 74, 0.24) 0%,
+      rgba(119, 83, 58, 0.05) 38%,
+      rgba(74, 46, 28, 0.28) 78%,
+      rgba(36, 20, 10, 0.44) 100%
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cfilter id='patina'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='4' seed='17' result='n'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.85  0 0 0 0 0.68  0 0 0 0 0.50  0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23patina)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Cfilter id='plaster'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' seed='9' result='noise'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23f4d8ba' surfaceScale='1.65'%3E%3CfeDistantLight azimuth='52' elevation='54'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23plaster)' opacity='0.24'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, repeat, repeat;
+  background-size: 100% 100%, 420px 420px, 260px 260px;
+  background-attachment: scroll;
+  transition: filter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ------------------------------------------------------------
+   2. Quarter-Res GPU-Upscaled Shadow & Bloom Canvases
+   ------------------------------------------------------------ */
+.nl-room-root #nlRoomShadowCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 18;
+  image-rendering: auto;
+}
+
+.nl-room-root #nlRoomBloomCanvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 21;
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-room-root.lamp-on #nlRoomBloomCanvas {
+  opacity: 1;
+}
+
+/* ------------------------------------------------------------
+   3. 3D Preserve-3D Pixel Torches (Lit vs Unlit Abyss)
+   ------------------------------------------------------------ */
+.nl-room-root .nl-torch-mount {
+  position: absolute;
+  right: clamp(14px, 2.2vw, 34px);
+  width: 56px;
+  height: 112px;
+  transform-style: preserve-3d;
+  perspective: 540px;
+  pointer-events: none;
+  transition:
+    filter 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.35s ease;
+}
+
+.nl-room-root .nl-torch-mount.torch-lit {
+  z-index: 26;
+  pointer-events: auto;
+}
+
+.nl-room-root .nl-torch-mount.torch-unlit {
+  z-index: 15;
+  opacity: 0.68;
+  filter: brightness(0.42) saturate(0.48);
+}
+
+.nl-room-root .torch-rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateY(-12deg) rotateX(4deg);
+}
+
+.nl-room-root .torch-bracket {
+  position: absolute;
+  top: 44px;
+  right: 2px;
+  width: 24px;
+  height: 14px;
+  background: linear-gradient(180deg, #4b3d35 0%, #241b16 100%);
+  border: 1px solid rgba(255, 224, 178, 0.14);
+  border-radius: 2px;
+  box-shadow:
+    3px 5px 7px rgba(10, 4, 1, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transform: translateZ(4px);
+}
+
+.nl-room-root .torch-shaft {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  width: 14px;
+  height: 62px;
+  margin-left: -7px;
+  background: linear-gradient(
+    90deg,
+    #3f2818 0%,
+    #70492b 42%,
+    #4c301c 80%,
+    #2b1a0e 100%
+  );
+  border-radius: 2px 2px 4px 4px;
+  box-shadow:
+    4px 7px 10px rgba(10, 4, 1, 0.65),
+    inset 1px 0 0 rgba(255, 219, 170, 0.15);
+  transform: rotateZ(-8deg) translateZ(10px);
+}
+
+.nl-room-root .torch-bowl {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  width: 24px;
+  height: 16px;
+  margin-left: -12px;
+  background: linear-gradient(180deg, #56463b 0%, #2b211b 68%, #1a130f 100%);
+  border-radius: 3px 3px 6px 6px;
+  border-top: 2px solid #8c7056;
+  box-shadow:
+    3px 5px 8px rgba(8, 3, 0, 0.62),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.55);
+  transform: translateZ(14px);
+}
+
+.nl-room-root .torch-ember {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 16px;
+  height: 8px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: #3a2315;
+  transform: translateZ(15px);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.nl-room-root .torch-flame,
+.nl-room-root .torch-halo {
+  opacity: 0;
+  transform: translateZ(18px) scale(0.35);
+  transition:
+    opacity 0.32s ease,
+    transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.nl-room-root .torch-flame {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 18px;
+  height: 28px;
+  margin-left: -9px;
+  background: linear-gradient(
+    180deg,
+    #fff7cc 0%,
+    #ffd15c 35%,
+    #ff8426 74%,
+    #d9480f 100%
+  );
+  clip-path: polygon(
+    50% 0%,
+    76% 32%,
+    92% 64%,
+    74% 96%,
+    26% 96%,
+    8% 64%,
+    24% 32%
+  );
+  transform-origin: 50% 90%;
+}
+
+.nl-room-root .torch-flame-core {
+  position: absolute;
+  inset: 7px 4px 3px;
+  background: linear-gradient(180deg, #ffffff 0%, #ffe885 60%, #ff9f2e 100%);
+  clip-path: polygon(50% 0%, 82% 55%, 65% 100%, 35% 100%, 18% 55%);
+}
+
+.nl-room-root .torch-halo {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 206, 108, 0.62) 0%,
+    rgba(255, 146, 48, 0.28) 45%,
+    rgba(255, 110, 20, 0) 75%
+  );
+}
+
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-ember {
+  background: #ff9c38;
+  box-shadow: 0 0 10px #ff7b1c, 0 -2px 8px #ffd166;
+}
+
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-flame {
+  opacity: 1;
+  transform: translateZ(18px) scale(1);
+  animation: nlTorchFlicker 2.4s ease-in-out infinite alternate;
+}
+
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-halo {
+  opacity: 1;
+  transform: translateZ(12px) scale(1);
+  animation: nlTorchHaloPulse 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes nlTorchFlicker {
+  0% {
+    transform: translateZ(18px) scale(0.96, 0.98) skewX(-2deg);
+  }
+  33% {
+    transform: translateZ(18px) scale(1.04, 1.07) skewX(2deg);
+  }
+  66% {
+    transform: translateZ(18px) scale(0.94, 1.03) skewX(-1deg);
+  }
+  100% {
+    transform: translateZ(18px) scale(1.03, 0.96) skewX(2.5deg);
+  }
+}
+
+@keyframes nlTorchHaloPulse {
+  0% {
+    opacity: 0.82;
+    transform: translateZ(12px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateZ(12px) scale(1.08);
+  }
+}
+
+/* ------------------------------------------------------------
+   4. Top-Left Brushed Metallic Analog Wall Clock
+   ------------------------------------------------------------ */
+.nl-room-root .nl-clock-mount {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  z-index: 16;
+  width: 148px;
+  height: 148px;
+  user-select: none;
+  pointer-events: none;
+  transition: filter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-room-root .watch-bezel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 9px;
+  background: conic-gradient(
+    from 210deg,
+    #7f7265 0deg,
+    #d6cbbd 55deg,
+    #63564b 130deg,
+    #c6b9a8 215deg,
+    #4c4138 300deg,
+    #7f7265 360deg
+  );
+  box-shadow:
+    2px 4px 6px rgba(14, 7, 2, 0.54),
+    5px 9px 14px rgba(10, 5, 1, 0.36),
+    inset 0 1px 2px rgba(255, 250, 240, 0.55),
+    inset 0 -2px 4px rgba(32, 22, 14, 0.5);
+}
+
+.nl-room-root .watch-face {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 38% 32%,
+    #f9f2e4 0%,
+    #ebe0c9 62%,
+    #d6c4a4 100%
+  );
+  border: 1px solid rgba(72, 50, 32, 0.35);
+  box-shadow:
+    inset 0 3px 9px rgba(42, 24, 10, 0.32),
+    inset 0 -2px 5px rgba(255, 248, 232, 0.6);
+  color: #2f2014;
+}
+
+.nl-room-root .watch-roman {
+  position: absolute;
+  font-family: 'Scheherazade New', 'Times New Roman', Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: #2d1e12;
+  letter-spacing: 0.02em;
+}
+
+.nl-room-root .watch-index-12 {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.nl-room-root .watch-index-3 {
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+}
+
+.nl-room-root .watch-index-6 {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.nl-room-root .watch-index-9 {
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+}
+
+.nl-room-root .watch-tick {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 1.5px;
+  height: 6px;
+  margin-left: -0.75px;
+  background: rgba(54, 36, 20, 0.52);
+  transform-origin: 50% 60px;
+}
+
+.nl-room-root .watch-hand {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform-origin: 50% 100%;
+  border-radius: 999px;
+}
+
+.nl-room-root .watch-hand-hour {
+  width: 4px;
+  height: 34px;
+  margin-left: -2px;
+  background: #23160d;
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.nl-room-root .watch-hand-min {
+  width: 2.5px;
+  height: 46px;
+  margin-left: -1.25px;
+  background: #2c1c11;
+  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.nl-room-root .watch-hand-sec {
+  width: 1.5px;
+  height: 50px;
+  margin-left: -0.75px;
+  background: #a62c1e;
+}
+
+.nl-room-root .watch-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f1d38a, #7d5b24);
+  border: 1px solid #3c2814;
+  z-index: 4;
+}
+
+/* ------------------------------------------------------------
+   5. Wall Item Wrapper, Flush Shadows & Physical Pushpin
+   ------------------------------------------------------------ */
+.nl-room-root .nl-wall-item-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 12;
+  contain: layout style;
+  transform-origin: 50% 14px;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.nl-room-root .nl-wall-item-wrap:hover {
+  z-index: 25;
+  transform: rotate(0deg) scale(1.025);
+}
+
+.nl-room-root .nl-wall-item-inner {
+  position: relative;
+  width: 100%;
+  animation: nlVirtFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nl-room-root .nl-wall-item-surface {
+  box-shadow:
+    var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.38);
+}
+
+@keyframes nlVirtFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.nl-room-root .nl-pushpin {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  z-index: 14;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 34% 30%,
+    rgba(255, 255, 255, 0.85) 0%,
+    var(--pin-color, #dc2626) 34%,
+    rgba(20, 8, 4, 0.88) 100%
+  );
+  box-shadow:
+    var(--pin-sx, 2.5px) var(--pin-sy, 2.5px) 4px rgba(12, 5, 1, 0.68),
+    inset 0 1px 1px rgba(255, 255, 255, 0.55);
+}
+
+.nl-room-root .nl-pushpin::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* ------------------------------------------------------------
+   6. Airy Overlay Focus Blur State
+   ------------------------------------------------------------ */
+.nl-room-root.overlay-open .nl-room-stage,
+.nl-room-root.overlay-open .nl-torch-mount,
+.nl-room-root.overlay-open .nl-clock-mount {
+  filter: blur(11px);
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .nl-room-root .nl-torch-mount {
+    right: 10px;
+    width: 44px;
+    height: 92px;
+  }
+
+  .nl-room-root .nl-clock-mount {
+    top: 14px;
+    left: 12px;
+    width: 112px;
+    height: 112px;
+  }
+
+  .nl-room-root .watch-tick {
+    transform-origin: 50% 42px;
+  }
+
+  .nl-room-root .watch-roman {
+    font-size: 11px;
+  }
+
+  .nl-room-root .watch-hand-hour {
+    height: 25px;
+  }
+
+  .nl-room-root .watch-hand-min {
+    height: 34px;
+  }
+
+  .nl-room-root .watch-hand-sec {
+    height: 37px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-flame,
+  .nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-halo,
+  .nl-room-root .nl-wall-item-inner {
+    animation: none;
+  }
+}

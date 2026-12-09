@@ -26,6 +26,9 @@ export function useNotchNavigationActions({
     isEarthOpen,
     openEarth,
     closeEarth,
+    isRoomOpen,
+    openRoom,
+    closeRoom,
     openGames,
     closeGames,
     isGamesOpen,
@@ -146,10 +149,17 @@ export function useNotchNavigationActions({
     openEarth();
   }, [hiddenSolarOrbs, openEarth]);
 
+  const openRoomSafe = useCallback(() => {
+    if (isPageBlockedByHiddenOrbs('room', hiddenSolarOrbs)) return;
+    openRoom();
+  }, [hiddenSolarOrbs, openRoom]);
+
   const pageKey: PageKey = isEarthOpen
     ? 'earth'
-    : isGamesOpen
-      ? 'games'
+    : isRoomOpen
+      ? 'room'
+      : isGamesOpen
+        ? 'games'
     : isMoviesOpen || isSeriesOpen
       ? 'cinema'
       : isAnimeOpen
@@ -247,6 +257,9 @@ export function useNotchNavigationActions({
     isEarthOpen,
     openEarth: openEarthSafe,
     closeEarth,
+    isRoomOpen,
+    openRoom: openRoomSafe,
+    closeRoom,
     isGamesOpen,
     openGames,
     closeGames,

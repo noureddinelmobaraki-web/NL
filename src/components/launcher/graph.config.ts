@@ -14,6 +14,7 @@ export type OpenHandler =
   | "openMusic"
   | "openRadio"
   | "openEarth"
+  | "openRoom"
   | "openMovies"
   | "openTv"
   | "openAnime"
@@ -64,6 +65,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "radio" });
     case "openEarth":
       return buildNlUrl({ page: "earth" });
+    case "openRoom":
+      return buildNlUrl({ page: "room" });
     case "openMovies":
       return buildNlUrl({ page: "cinema", cinemaTab: "movies" });
     case "openTv":

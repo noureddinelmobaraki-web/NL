@@ -600,6 +600,19 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     warpStyle: 'iris',
     action: { kind: 'open', handler: 'openEarth' },
   },
+  {
+    id: 'room',
+    label: 'Room',
+    icon: 'flame',
+    animId: 'art',
+    primaryWedge: 'art',
+    tethers: ['art', 'nostalgia'],
+    orbitRing: 3,
+    baseAngleDeg: -42,
+    orbitSpeed: -0.009,
+    warpStyle: 'pages',
+    action: { kind: 'open', handler: 'openRoom' },
+  },
 ] as const;
 
 export function getOrbsForWedge(wedgeId: CapsuleId): SolarOrbSpec[] {

@@ -249,6 +249,7 @@ export const MAINTENANCE_SECTION_OPTIONS: readonly { id: string; labelAr: string
   { id: 'manga', labelAr: 'المانجا والويب-تون' },
   { id: 'poetry', labelAr: 'الشعر والقصائد' },
   { id: 'art', labelAr: 'منظومة الفنون' },
+  { id: 'room', labelAr: 'الغرفة Room' },
   { id: 'chat', labelAr: 'المحادثة الذكية' },
   { id: 'aiImages', labelAr: 'استوديو الصور AI' },
   { id: 'aiVideo', labelAr: 'استوديو الفيديو AI' },

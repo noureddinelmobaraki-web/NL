@@ -43,6 +43,7 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   // Nostalgia extras
   xp: '#00e676',
   retro: '#ff9100',
+  room: '#f59e0b',
 };
 
 export function getOrbJewelColor(orbId: string, fallbackHex = '#00e5ff'): string {

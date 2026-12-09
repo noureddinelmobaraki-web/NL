@@ -18,6 +18,9 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openEarth':
       void import('../../features/earth/EarthPage').catch(() => undefined);
       break;
+    case 'openRoom':
+      void import('../../features/room/RoomPage').catch(() => undefined);
+      break;
     case 'openMovies':
       void import('../Movies/MoviesPage').catch(() => undefined);
       break;

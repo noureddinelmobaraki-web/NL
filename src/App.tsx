@@ -89,6 +89,8 @@ function AppStageRouter() {
     closeRadio,
     isEarthOpen,
     closeEarth,
+    isRoomOpen,
+    closeRoom,
     activeSong,
     setActiveSong,
     isAccountsOpen,
@@ -203,7 +205,9 @@ function AppStageRouter() {
                           ? 'radio'
                           : isEarthOpen
                             ? 'earth'
-                            : isAccountsOpen
+                            : isRoomOpen
+                              ? 'room'
+                              : isAccountsOpen
                           ? 'accounts'
                           : isPortraitOpen
                             ? 'portrait'
@@ -300,7 +304,9 @@ function AppStageRouter() {
                           ? { onClose: closeRadio }
                           : activeOverlayId === 'earth'
                             ? { onClose: closeEarth }
-                            : activeOverlayId === 'accounts'
+                            : activeOverlayId === 'room'
+                              ? { onClose: closeRoom }
+                              : activeOverlayId === 'accounts'
                           ? { onClose: closeAccounts }
                           : activeOverlayId === 'liquidGlass'
                             ? { onClose: closeLiquidGlass, initialMode: liquidGlassMode }

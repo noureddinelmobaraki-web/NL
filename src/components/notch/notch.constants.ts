@@ -30,6 +30,7 @@ import {
   Mic,
   Music,
   Radio,
+  Flame,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
@@ -39,6 +40,7 @@ import { GodsEyeIcon } from "../../features/earth/components/GodsEyeIcon";
 export type PageKey =
   | "home"
   | "earth"
+  | "room"
   | "games"
   | "cinema"
   | "anime"
@@ -81,6 +83,7 @@ export type PageKey =
 export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = {
   home: { icon: Home, accent: "#7fd0ff" },
   earth: { icon: Globe, accent: "#38bdf8" },
+  room: { icon: Flame, accent: "#f59e0b" },
   games: { icon: Gamepad2, accent: "#8affc1" },
   cinema: { icon: Film, accent: "#ff9fc0" },
   anime: { icon: Sparkles, accent: "#f87171" },
@@ -127,6 +130,9 @@ export interface BuildNotchDestinationsArgs {
   isEarthOpen?: boolean;
   openEarth?: () => void;
   closeEarth?: () => void;
+  isRoomOpen?: boolean;
+  openRoom?: () => void;
+  closeRoom?: () => void;
   isGamesOpen: boolean;
   openGames: () => void;
   closeGames: () => void;
@@ -236,6 +242,9 @@ export function buildNotchDestinations({
   isEarthOpen = false,
   openEarth = () => {},
   closeEarth = () => {},
+  isRoomOpen = false,
+  openRoom = () => {},
+  closeRoom = () => {},
   isGamesOpen,
   openGames,
   closeGames,
@@ -366,6 +375,15 @@ export function buildNotchDestinations({
       icon: React.createElement(GodsEyeIcon, { className: "h-4 w-4" }),
       isActive: isEarthOpen,
       onClick: goto(isEarthOpen, openEarth, closeEarth),
+    },
+    {
+      id: "room",
+      label: "Room",
+      title: "Room — The Eternal Wall",
+      href: buildNlUrl({ page: "room" }),
+      icon: React.createElement(Flame, { size: 16 }),
+      isActive: isRoomOpen,
+      onClick: goto(isRoomOpen, openRoom, closeRoom),
     },
     {
       id: "games",
@@ -697,7 +715,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (38)' },
+  { id: 'all', label: 'All (39)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -715,6 +733,7 @@ export interface NotchVisualMeta {
 export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   home:        { animatedIcon: 'home',                accent: '#64d2ff', g1: '#2563eb', g2: '#64d2ff', cat: 'watch'  },
   earth:       { animatedIcon: 'gods-eye',            accent: '#38bdf8', g1: '#0284c7', g2: '#22d3ee', cat: 'watch'  },
+  room:        { animatedIcon: 'flame',               accent: '#f59e0b', g1: '#f59e0b', g2: '#fde68a', cat: 'listen' },
   games:       { animatedIcon: 'joystick',            accent: '#30d158', g1: '#22c55e', g2: '#a3e635', cat: 'watch'  },
   cinema:      { animatedIcon: 'popcorn',             accent: '#ff375f', g1: '#ff2d55', g2: '#ff7a2f', cat: 'watch'  },
   anime:       { animatedIcon: 'flame',               accent: '#ff453a', g1: '#ff3b30', g2: '#ff9f0a', cat: 'watch'  },
