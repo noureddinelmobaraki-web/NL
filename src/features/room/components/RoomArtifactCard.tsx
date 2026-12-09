@@ -1,7 +1,9 @@
-import { memo, type CSSProperties } from 'react';
-import type { RoomAudioPlayerState } from '../hooks/useRoomAudioPlayer';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { Loader2 } from 'lucide-react';
+import type { RoomWallAudioControl } from '../hooks/useRoomAudioPlayer';
 import type { RoomItem, RoomLayoutEntry } from '../types/roomTypes';
 import { AudioArtifact } from './artifacts/AudioArtifact';
+import { CatalogPosterArtifact } from './artifacts/CatalogPosterArtifact';
 import { CollectorCardArtifact } from './artifacts/CollectorCardArtifact';
 import { FlowersSignature } from './artifacts/FlowersSignature';
 import { NoteArtifact } from './artifacts/NoteArtifact';
@@ -10,19 +12,66 @@ import { VideoArtifact } from './artifacts/VideoArtifact';
 
 export interface RoomArtifactCardProps {
   entry: RoomLayoutEntry;
-  audioPlayer: RoomAudioPlayerState;
+  audioControl: RoomWallAudioControl;
   onSelect: (item: RoomItem) => void;
+  onMeasureHeight?: (id: string, height: number) => void;
 }
+
+const AUDIO_HOVER_INTENT_MS = 220;
 
 export const RoomArtifactCard = memo(function RoomArtifactCard({
   entry,
-  audioPlayer,
+  audioControl,
   onSelect,
+  onMeasureHeight,
 }: RoomArtifactCardProps) {
   const { item } = entry;
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
   const usesWashiTape = item.type === 'photo' && item.style === 'washi_tape';
   const isAudioType =
     item.type === 'audio' || item.type === 'voice' || item.type === 'song';
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || !onMeasureHeight) return;
+
+    const measureKey = item.clientSeed || item.id;
+    const report = (rawHeight: number) => {
+      const h = Math.ceil(rawHeight);
+      if (h > 40) {
+        onMeasureHeight(measureKey, h);
+      }
+    };
+
+    // Use unrotated offsetHeight to avoid inflated height from CSS rotate(--tilt)
+    if (el.offsetHeight > 40) {
+      report(el.offsetHeight);
+    }
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      for (let i = 0; i < entries.length; i += 1) {
+        const rectH = entries[i].contentRect.height;
+        if (rectH > 40) {
+          report(rectH);
+        }
+      }
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [item.clientSeed, item.id, onMeasureHeight]);
 
   const cardStyle = {
     left: `${entry.x}px`,
@@ -40,7 +89,25 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
     '--cass-scale': entry.cassScale,
   } as CSSProperties;
 
-  const isPlaying = audioPlayer.playingItemId === item.id;
+  const isPlaying = audioControl.playingItemId === item.id;
+
+  const handleAudioMouseEnter = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+    }
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null;
+      audioControl.startHoverPreview(item);
+    }, AUDIO_HOVER_INTENT_MS);
+  };
+
+  const handleAudioMouseLeave = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    audioControl.stopHoverPreview(item.id);
+  };
 
   const renderArtifact = () => {
     switch (item.type) {
@@ -57,34 +124,38 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
         return (
           <AudioArtifact
             item={item}
+            isFocus={false}
             isPlaying={isPlaying}
-            isMuted={audioPlayer.isMuted}
-            progress={isPlaying ? audioPlayer.progress : 0}
-            currentTimeText={isPlaying ? audioPlayer.currentTimeText : '0:00'}
-            onTogglePlay={audioPlayer.togglePlay}
-            onSetMuted={audioPlayer.setMuted}
+            isMuted={audioControl.isMuted}
+            progress={0}
+            currentTimeText="0:00"
+            onTogglePlay={audioControl.togglePlay}
+            onSetMuted={audioControl.setMuted}
           />
         );
       case 'video':
       case 'youtube':
         return <VideoArtifact item={item} />;
+      case 'movie':
+      case 'series':
+      case 'anime':
+      case 'manga':
+      case 'art':
+        return <CatalogPosterArtifact item={item} isFocus={false} />;
     }
   };
 
   return (
     <div
+      ref={cardRef}
       className="nl-wall-item-wrap"
       style={cardStyle}
       role="button"
       tabIndex={0}
       aria-label={item.title || item.caption || `${item.type} memory`}
       onClick={() => onSelect(item)}
-      onMouseEnter={
-        isAudioType ? () => audioPlayer.startHoverPreview(item) : undefined
-      }
-      onMouseLeave={
-        isAudioType ? () => audioPlayer.stopHoverPreview(item.id) : undefined
-      }
+      onMouseEnter={isAudioType ? handleAudioMouseEnter : undefined}
+      onMouseLeave={isAudioType ? handleAudioMouseLeave : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -94,8 +165,17 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
     >
       <div className="nl-wall-item-inner">
         {!usesWashiTape && <div className="nl-pushpin" aria-hidden="true" />}
+        {item.isPendingUpload && (
+          <div
+            className="nl-wall-sync-pill"
+            title="Saving to cloud..."
+            aria-label="Saving to cloud"
+          >
+            <Loader2 className="nl-spin" size={14} />
+          </div>
+        )}
         {renderArtifact()}
-        <FlowersSignature signature={item.signature} seed={item.id} />
+        <FlowersSignature signature={item.signature} seed={item.clientSeed || item.id} />
       </div>
     </div>
   );

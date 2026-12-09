@@ -19,6 +19,7 @@ import {
   isMangaDexUuid,
   resolveAnimeAdaptationForManga,
   resolveMangaDexIdForWork,
+  resolveSafeMangaImageFallback,
 } from '../services/mangaCatalogService';
 import type {
   MangaAnimeAdaptation,
@@ -27,6 +28,8 @@ import type {
   MangaWork,
 } from '../types/manga.types';
 import { MangaCoverArtwork } from './MangaCoverArtwork';
+import { PinToRoomButton } from '../../room/components/PinToRoomButton';
+import { buildNlUrl } from '../../../utils/nlRouter';
 
 export interface MangaDetailModalProps {
   work: MangaWork | null;
@@ -278,6 +281,23 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
                   <Star size={15} className={isFavorited ? 'fill-amber-300 text-amber-300' : ''} />
                   <span>{isFavorited ? 'في المفضلة' : 'إضافة للمفضلة'}</span>
                 </button>
+
+                <PinToRoomButton
+                  variant="manga"
+                  meta={{
+                    kind: 'manga',
+                    sourceId: work.mangadexId || work.id,
+                    title: displayTitle,
+                    originalTitle: secondaryTitle || undefined,
+                    posterUrl: resolveSafeMangaImageFallback(work.coverUrl) || work.coverUrl,
+                    rating: work.rating || undefined,
+                    year: work.year ? String(work.year) : undefined,
+                    overview: work.description || undefined,
+                    genres: work.genres?.length ? work.genres : undefined,
+                    artist: work.author || undefined,
+                    routeUrl: buildNlUrl({ page: 'manga', itemId: work.mangadexId || work.id }),
+                  }}
+                />
 
                 <button
                   type="button"

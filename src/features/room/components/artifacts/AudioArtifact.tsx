@@ -13,6 +13,7 @@ import type { AudioPlayerStyle, RoomItem } from '../../types/roomTypes';
 
 export interface AudioArtifactProps {
   item: RoomItem;
+  isFocus?: boolean;
   isPlaying: boolean;
   isMuted: boolean;
   progress: number;
@@ -23,6 +24,7 @@ export interface AudioArtifactProps {
 
 interface SubPlayerProps {
   item: RoomItem;
+  isFocus: boolean;
   title: string;
   artist: string;
   coverUrl?: string;
@@ -49,6 +51,7 @@ function getAudioTitles(item: RoomItem): { title: string; artist: string } {
 
 function VoiceCardPlayer({
   item,
+  isFocus,
   title,
   isPlaying,
   isMuted,
@@ -76,43 +79,49 @@ function VoiceCardPlayer({
           >
             {isPlaying ? <Pause size={14} /> : <Play size={14} />}
           </button>
-          <div className="voice-progress-wrap">
-            <div
-              className="voice-progress-fill"
-              style={{ width: `${isPlaying ? progress : 0}%` }}
-            />
-          </div>
-          <span className="voice-time-label">
-            {isPlaying ? currentTimeText : item.duration || '0:00'}
-          </span>
+          {isFocus === true && (
+            <>
+              <div className="voice-progress-wrap">
+                <div
+                  className="voice-progress-fill"
+                  style={{ width: `${isPlaying ? progress : 0}%` }}
+                />
+              </div>
+              <span className="voice-time-label">
+                {isPlaying ? currentTimeText : item.duration || '0:00'}
+              </span>
+            </>
+          )}
         </div>
 
-        <div className="voice-mute-group">
-          <button
-            type="button"
-            className={`voice-mute-btn ${!isMuted ? 'is-active' : ''}`}
-            aria-label="Unmute voice"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSetMuted(false);
-            }}
-          >
-            <Volume2 size={13} />
-            <span>Unmute</span>
-          </button>
-          <button
-            type="button"
-            className={`voice-mute-btn ${isMuted ? 'is-muted' : ''}`}
-            aria-label="Mute voice"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSetMuted(true);
-            }}
-          >
-            <VolumeX size={13} />
-            <span>Mute</span>
-          </button>
-        </div>
+        {isFocus === true && (
+          <div className="voice-mute-group">
+            <button
+              type="button"
+              className={`voice-mute-btn ${!isMuted ? 'is-active' : ''}`}
+              aria-label="Unmute voice"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSetMuted(false);
+              }}
+            >
+              <Volume2 size={13} />
+              <span>Unmute</span>
+            </button>
+            <button
+              type="button"
+              className={`voice-mute-btn ${isMuted ? 'is-muted' : ''}`}
+              aria-label="Mute voice"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSetMuted(true);
+              }}
+            >
+              <VolumeX size={13} />
+              <span>Mute</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -120,6 +129,7 @@ function VoiceCardPlayer({
 
 function VinylPlayer({
   item,
+  isFocus,
   title,
   artist,
   isPlaying,
@@ -128,7 +138,11 @@ function VinylPlayer({
   onTogglePlay,
 }: SubPlayerProps) {
   return (
-    <div className={`vinyl-player-wrap ${isPlaying ? 'is-playing' : ''}`}>
+    <div
+      className={`vinyl-player-wrap ${isPlaying ? 'is-playing' : ''} ${
+        isFocus ? 'is-focus' : ''
+      }`}
+    >
       <div className="vinyl-disc-slot" aria-hidden="true">
         <svg viewBox="0 0 120 120" className="vinyl-disc-svg">
           <defs>
@@ -156,16 +170,18 @@ function VinylPlayer({
         <div className="vinyl-artist">{artist || 'NL Music'}</div>
 
         <div className="vinyl-reveal-zone">
-          <div className="vinyl-seek-row">
-            <span className="vinyl-time">{isPlaying ? currentTimeText : '0:00'}</span>
-            <div className="vinyl-seek-bar">
-              <div
-                className="vinyl-seek-fill"
-                style={{ width: `${isPlaying ? progress : 0}%` }}
-              />
+          {isFocus === true && (
+            <div className="vinyl-seek-row">
+              <span className="vinyl-time">{isPlaying ? currentTimeText : '0:00'}</span>
+              <div className="vinyl-seek-bar">
+                <div
+                  className="vinyl-seek-fill"
+                  style={{ width: `${isPlaying ? progress : 0}%` }}
+                />
+              </div>
+              <span className="vinyl-time">{item.duration || '3:20'}</span>
             </div>
-            <span className="vinyl-time">{item.duration || '3:20'}</span>
-          </div>
+          )}
 
           <div className="vinyl-transport">
             <span className="vinyl-step-icon" aria-hidden="true">
@@ -194,6 +210,7 @@ function VinylPlayer({
 
 function GlassPlayer({
   item,
+  isFocus,
   title,
   artist,
   coverUrl,
@@ -235,22 +252,26 @@ function GlassPlayer({
           {isPlaying ? <Pause size={16} /> : <Play size={16} />}
         </button>
       </div>
-      <div className="audio-progress-track">
-        <div
-          className="audio-progress-fill"
-          style={{ width: `${isPlaying ? progress : 0}%` }}
-        />
-      </div>
-      <div className="glass-time-row">
-        <span>{isPlaying ? currentTimeText : '0:00'}</span>
-        <span>{item.duration || 'Audio'}</span>
-      </div>
+      {isFocus === true && (
+        <>
+          <div className="audio-progress-track">
+            <div
+              className="audio-progress-fill"
+              style={{ width: `${isPlaying ? progress : 0}%` }}
+            />
+          </div>
+          <div className="glass-time-row">
+            <span>{isPlaying ? currentTimeText : '0:00'}</span>
+            <span>{item.duration || 'Audio'}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactProps) {
-  const { item, isPlaying, onTogglePlay } = props;
+  const { item, isFocus = false, isPlaying, onTogglePlay } = props;
   const defaultStyle: AudioPlayerStyle =
     item.type === 'voice' ? 'voice_card' : 'cassette';
   const style: AudioPlayerStyle =
@@ -266,6 +287,7 @@ export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactPro
 
   const subProps: SubPlayerProps = {
     ...props,
+    isFocus,
     title,
     artist,
     coverUrl,
@@ -292,7 +314,11 @@ export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactPro
         <div className="card_top_label" dir="auto">
           <div className="cassette-label-top">
             <span>A · 90 MIN</span>
-            <span>{isPlaying ? props.currentTimeText : item.duration || 'NL TAPE'}</span>
+            <span>
+              {isFocus && isPlaying
+                ? props.currentTimeText
+                : item.duration || 'NL TAPE'}
+            </span>
           </div>
           <div className="cassette-title">{title}</div>
           {artist && <div className="cassette-artist">{artist}</div>}

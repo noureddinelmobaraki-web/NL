@@ -38,12 +38,15 @@ import { clockReset } from "../../../features/cinema/player/playbackClock";
 import {
   TMDB_IMAGE_BASE,
   getPosterSrc_static,
+  getBackdropSrc_static,
   MOVIE_ROW_SCROLL_STYLE,
   type Media,
   type CastMember,
   type CinemaItem,
 } from "../moviesDataClient";
 import { CinemaPlayerStage } from "./CinemaPlayerStage";
+import { PinToRoomButton } from "../../../features/room/components/PinToRoomButton";
+import { buildNlUrl } from "../../../utils/nlRouter";
 
 interface CinemaDetailModalProps {
   selectedItemId: number | null;
@@ -348,139 +351,191 @@ export function CinemaDetailModal({
                         )}
                       </div>
 
-                      {detailedItem && (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {user ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  toggle(
-                                    detailedItem.id,
-                                    detailedItem.mediaType,
-                                    "watchlist",
-                                    detailedItem.title,
-                                    detailedItem.posterPath,
-                                  )
-                                }
-                                aria-pressed={has(detailedItem.id, detailedItem.mediaType, "watchlist")}
-                                aria-label={
-                                  has(detailedItem.id, detailedItem.mediaType, "watchlist")
-                                    ? currentLang === "ar"
-                                      ? "في قائمتي"
-                                      : "In Watchlist"
-                                    : currentLang === "ar"
-                                      ? "للمشاهدة لاحقاً"
-                                      : "Watchlist"
-                                }
-                                className={[
-                                  "lg-cinema-action-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full",
-                                  "text-xs font-extrabold border transition-all duration-200 cursor-pointer backdrop-blur-md",
-                                  has(detailedItem.id, detailedItem.mediaType, "watchlist")
-                                    ? "!bg-amber-500/35 !border-amber-300/65 text-amber-100 shadow-md"
-                                    : "bg-white/8 border-white/20 text-white/85 hover:border-amber-400/55 hover:text-amber-200",
-                                ].join(" ")}
-                              >
-                                {has(detailedItem.id, detailedItem.mediaType, "watchlist") ? (
-                                  <BookmarkCheck size={14} strokeWidth={2.2} className="text-amber-300" />
-                                ) : (
-                                  <Bookmark size={14} strokeWidth={2} />
-                                )}
-                                <span>
-                                  {has(detailedItem.id, detailedItem.mediaType, "watchlist")
-                                    ? currentLang === "ar"
-                                      ? "في قائمتي"
-                                      : "In Watchlist"
-                                    : currentLang === "ar"
-                                      ? "للمشاهدة لاحقاً"
-                                      : "Watchlist"}
-                                </span>
-                              </button>
+                      {detailedItem && (() => {
+                        const pinToRoomButton = (
+                          <PinToRoomButton
+                            variant="cinema"
+                            meta={{
+                              kind:
+                                (detailedItem.hub || playerStageProps.hub) === "anime"
+                                  ? "anime"
+                                  : detailedItem.mediaType === "tv"
+                                    ? "series"
+                                    : "movie",
+                              sourceId: String(detailedItem.id),
+                              title: detailedItem.title,
+                              originalTitle:
+                                detailedItem.originalTitle &&
+                                detailedItem.originalTitle !== detailedItem.title
+                                  ? detailedItem.originalTitle
+                                  : undefined,
+                              posterUrl: getPosterSrc_static(
+                                detailedItem.posterPath,
+                                detailedItem.trailerKey,
+                                detailedItem.backdropPath,
+                              ),
+                              logoUrl: activeClearLogo || undefined,
+                              backdropUrl: getBackdropSrc_static(
+                                detailedItem.backdropPath,
+                                detailedItem.trailerKey,
+                                detailedItem.posterPath,
+                              ),
+                              rating: detailedItem.rating || undefined,
+                              year: detailedItem.year ? String(detailedItem.year) : undefined,
+                              overview: detailedItem.overview || undefined,
+                              genres: detailedItem.genreNames?.length ? detailedItem.genreNames : undefined,
+                              routeUrl:
+                                (detailedItem.hub || playerStageProps.hub) === "anime"
+                                  ? buildNlUrl({ page: "anime", itemId: String(detailedItem.id) })
+                                  : buildNlUrl({
+                                      page: "cinema",
+                                      cinemaTab: detailedItem.mediaType === "tv" ? "series" : "movies",
+                                      itemId: String(detailedItem.id),
+                                    }),
+                            }}
+                          />
+                        );
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  toggle(
-                                    detailedItem.id,
-                                    detailedItem.mediaType,
-                                    "favorite",
-                                    detailedItem.title,
-                                    detailedItem.posterPath,
-                                  )
-                                }
-                                aria-pressed={has(detailedItem.id, detailedItem.mediaType, "favorite")}
-                                aria-label="Add to favorites"
-                                className={[
-                                  "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full",
-                                  "text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md",
-                                  has(detailedItem.id, detailedItem.mediaType, "favorite")
-                                    ? "bg-rose-600/40 border-rose-400/60 text-white shadow-md"
-                                    : "bg-white/6 border-white/15 text-white/75 hover:border-rose-400/50 hover:text-rose-200",
-                                ].join(" ")}
-                              >
-                                <Heart
-                                  size={13}
-                                  strokeWidth={2}
-                                  fill={has(detailedItem.id, detailedItem.mediaType, "favorite") ? "currentColor" : "none"}
-                                />
-                                <span>{currentLang === "ar" ? "مفضل" : "Favorite"}</span>
-                              </button>
+                        return (
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {user ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggle(
+                                      detailedItem.id,
+                                      detailedItem.mediaType,
+                                      "watchlist",
+                                      detailedItem.title,
+                                      detailedItem.posterPath,
+                                    )
+                                  }
+                                  aria-pressed={has(detailedItem.id, detailedItem.mediaType, "watchlist")}
+                                  aria-label={
+                                    has(detailedItem.id, detailedItem.mediaType, "watchlist")
+                                      ? currentLang === "ar"
+                                        ? "في قائمتي"
+                                        : "In Watchlist"
+                                      : currentLang === "ar"
+                                        ? "للمشاهدة لاحقاً"
+                                        : "Watchlist"
+                                  }
+                                  className={[
+                                    "lg-cinema-action-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full",
+                                    "text-xs font-extrabold border transition-all duration-200 cursor-pointer backdrop-blur-md",
+                                    has(detailedItem.id, detailedItem.mediaType, "watchlist")
+                                      ? "!bg-amber-500/35 !border-amber-300/65 text-amber-100 shadow-md"
+                                      : "bg-white/8 border-white/20 text-white/85 hover:border-amber-400/55 hover:text-amber-200",
+                                  ].join(" ")}
+                                >
+                                  {has(detailedItem.id, detailedItem.mediaType, "watchlist") ? (
+                                    <BookmarkCheck size={14} strokeWidth={2.2} className="text-amber-300" />
+                                  ) : (
+                                    <Bookmark size={14} strokeWidth={2} />
+                                  )}
+                                  <span>
+                                    {has(detailedItem.id, detailedItem.mediaType, "watchlist")
+                                      ? currentLang === "ar"
+                                        ? "في قائمتي"
+                                        : "In Watchlist"
+                                      : currentLang === "ar"
+                                        ? "للمشاهدة لاحقاً"
+                                        : "Watchlist"}
+                                  </span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  toggle(
-                                    detailedItem.id,
-                                    detailedItem.mediaType,
-                                    "watched",
-                                    detailedItem.title,
-                                    detailedItem.posterPath,
-                                  )
-                                }
-                                aria-pressed={has(detailedItem.id, detailedItem.mediaType, "watched")}
-                                aria-label="Mark as watched"
-                                className={[
-                                  "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full",
-                                  "text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md",
-                                  has(detailedItem.id, detailedItem.mediaType, "watched")
-                                    ? "bg-emerald-600/40 border-emerald-400/60 text-white shadow-md"
-                                    : "bg-white/6 border-white/15 text-white/75 hover:border-emerald-400/50 hover:text-emerald-200",
-                                ].join(" ")}
-                              >
-                                <Eye
-                                  size={13}
-                                  strokeWidth={2}
-                                  fill={has(detailedItem.id, detailedItem.mediaType, "watched") ? "currentColor" : "none"}
-                                />
-                                <span>{currentLang === "ar" ? "تمت مشاهدته" : "Watched"}</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggle(
+                                      detailedItem.id,
+                                      detailedItem.mediaType,
+                                      "favorite",
+                                      detailedItem.title,
+                                      detailedItem.posterPath,
+                                    )
+                                  }
+                                  aria-pressed={has(detailedItem.id, detailedItem.mediaType, "favorite")}
+                                  aria-label="Add to favorites"
+                                  className={[
+                                    "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full",
+                                    "text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md",
+                                    has(detailedItem.id, detailedItem.mediaType, "favorite")
+                                      ? "bg-rose-600/40 border-rose-400/60 text-white shadow-md"
+                                      : "bg-white/6 border-white/15 text-white/75 hover:border-rose-400/50 hover:text-rose-200",
+                                  ].join(" ")}
+                                >
+                                  <Heart
+                                    size={13}
+                                    strokeWidth={2}
+                                    fill={has(detailedItem.id, detailedItem.mediaType, "favorite") ? "currentColor" : "none"}
+                                  />
+                                  <span>{currentLang === "ar" ? "مفضل" : "Favorite"}</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() => setQuickLogOpen(true)}
-                                aria-label="Log to diary or add to custom list"
-                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md bg-amber-400/15 border-amber-300/45 text-amber-100 hover:bg-amber-400/25 hover:border-amber-300/70"
-                              >
-                                <ListPlus size={13} strokeWidth={2} />
-                                <span>{currentLang === "ar" ? "+ سجل / قائمة" : "+ Log / List"}</span>
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => auth?.openAuthModal()}
-                              className="lg-cinema-action-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-white/85 hover:text-white border border-white/20 cursor-pointer backdrop-blur-md"
-                            >
-                              <LogIn size={13} className="text-amber-300" />
-                              <span>
-                                {currentLang === "ar"
-                                  ? "سجل الدخول لحفظ في قائمتي"
-                                  : "Sign in to save to Watchlist"}
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                      )}
+                                {pinToRoomButton}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    toggle(
+                                      detailedItem.id,
+                                      detailedItem.mediaType,
+                                      "watched",
+                                      detailedItem.title,
+                                      detailedItem.posterPath,
+                                    )
+                                  }
+                                  aria-pressed={has(detailedItem.id, detailedItem.mediaType, "watched")}
+                                  aria-label="Mark as watched"
+                                  className={[
+                                    "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full",
+                                    "text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md",
+                                    has(detailedItem.id, detailedItem.mediaType, "watched")
+                                      ? "bg-emerald-600/40 border-emerald-400/60 text-white shadow-md"
+                                      : "bg-white/6 border-white/15 text-white/75 hover:border-emerald-400/50 hover:text-emerald-200",
+                                  ].join(" ")}
+                                >
+                                  <Eye
+                                    size={13}
+                                    strokeWidth={2}
+                                    fill={has(detailedItem.id, detailedItem.mediaType, "watched") ? "currentColor" : "none"}
+                                  />
+                                  <span>{currentLang === "ar" ? "تمت مشاهدته" : "Watched"}</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setQuickLogOpen(true)}
+                                  aria-label="Log to diary or add to custom list"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md bg-amber-400/15 border-amber-300/45 text-amber-100 hover:bg-amber-400/25 hover:border-amber-300/70"
+                                >
+                                  <ListPlus size={13} strokeWidth={2} />
+                                  <span>{currentLang === "ar" ? "+ سجل / قائمة" : "+ Log / List"}</span>
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => auth?.openAuthModal()}
+                                  className="lg-cinema-action-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-white/85 hover:text-white border border-white/20 cursor-pointer backdrop-blur-md"
+                                >
+                                  <LogIn size={13} className="text-amber-300" />
+                                  <span>
+                                    {currentLang === "ar"
+                                      ? "سجل الدخول لحفظ في قائمتي"
+                                      : "Sign in to save to Watchlist"}
+                                  </span>
+                                </button>
+
+                                {pinToRoomButton}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
 

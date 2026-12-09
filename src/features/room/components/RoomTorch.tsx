@@ -30,6 +30,9 @@ export const RoomTorch = memo(function RoomTorch({
         {torch.index === 0 && (
           <div className="simple-text">{lightsOn ? 'Turn Off' : 'Click to Light'}</div>
         )}
+        <div className="torch-wall-wash" aria-hidden="true" />
+        <div className="torch-wall-shadow" aria-hidden="true" />
+        <div className="torch-sconce-shadow" aria-hidden="true" />
         <div className="torch">
           <div className="light-effect" />
           <div className="glow-effect" />

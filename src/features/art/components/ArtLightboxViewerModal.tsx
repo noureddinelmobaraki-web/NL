@@ -18,6 +18,8 @@ import { getMuseumBadgeLabel } from '../services/artMuseumService';
 import { downloadArtworkDirect } from '../services/artDownloadHelper';
 import { artAmbientAudioController } from '../services/artAmbientAudioController';
 import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
+import { PinToRoomButton } from '../../room/components/PinToRoomButton';
+import { buildNlUrl } from '../../../utils/nlRouter';
 
 export interface ArtLightboxViewerModalProps {
   artwork: ArtMuseumPiece | null;
@@ -309,6 +311,23 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
             {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
           </button>
         )}
+        <PinToRoomButton
+          variant="art"
+          meta={{
+            kind: 'art',
+            sourceId: artwork.id,
+            title: artwork.title,
+            posterUrl: artwork.thumbnailUrl || artwork.imageUrl,
+            backdropUrl: artwork.highResUrl || artwork.imageUrl,
+            year: artwork.dateDisplay || undefined,
+            overview:
+              [artwork.mediumDisplay, artwork.dimensions].filter(Boolean).join(' · ') ||
+              undefined,
+            artist: artwork.artist || undefined,
+            museum: getMuseumBadgeLabel(artwork.source),
+            routeUrl: buildNlUrl({ page: 'art', itemId: artwork.id }),
+          }}
+        />
         <button
           type="button"
           onClick={(e) => {

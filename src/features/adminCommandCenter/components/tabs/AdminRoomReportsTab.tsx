@@ -77,6 +77,18 @@ function getItemTypeMeta(type: RoomItemType): {
       return { label: 'Video', Icon: Clapperboard };
     case 'youtube':
       return { label: 'YouTube', Icon: Youtube };
+    case 'movie':
+      return { label: 'Movie', Icon: Clapperboard };
+    case 'series':
+      return { label: 'Series', Icon: Clapperboard };
+    case 'anime':
+      return { label: 'Anime', Icon: Clapperboard };
+    case 'manga':
+      return { label: 'Manga', Icon: StickyNote };
+    case 'art':
+      return { label: 'Art', Icon: ImageIcon };
+    default:
+      return { label: 'Note', Icon: StickyNote };
   }
 }
 

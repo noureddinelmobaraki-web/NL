@@ -141,5 +141,7 @@ export function DirectArtifactBody({
           onOpenSongPicker={onOpenSongPicker}
         />
       );
+    default:
+      return <DirectNoteBody form={form} onPatch={onPatch} />;
   }
 }

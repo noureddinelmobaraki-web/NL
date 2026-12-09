@@ -1,3 +1,5 @@
+export type RoomCatalogKind = 'movie' | 'series' | 'anime' | 'manga' | 'art';
+
 export type RoomItemType =
   | 'note'
   | 'photo'
@@ -7,7 +9,8 @@ export type RoomItemType =
   | 'audio'
   | 'song'
   | 'video'
-  | 'youtube';
+  | 'youtube'
+  | RoomCatalogKind;
 
 export type RoomUploadFolder =
   | 'photo'
@@ -48,6 +51,23 @@ export interface RoomSongMeta {
   coverUrl?: string;
 }
 
+export interface RoomCatalogMeta {
+  kind: RoomCatalogKind;
+  sourceId: string;
+  title: string;
+  originalTitle?: string;
+  posterUrl: string;
+  logoUrl?: string;
+  backdropUrl?: string;
+  rating?: number;
+  year?: string;
+  overview?: string;
+  genres?: string[];
+  artist?: string;
+  museum?: string;
+  routeUrl: string;
+}
+
 export interface RoomItem {
   id: string;
   type: RoomItemType;
@@ -59,12 +79,17 @@ export interface RoomItem {
   caption?: string;
   artist?: string;
   duration?: string;
+  aspectRatio?: number;
+  isHidden?: boolean;
   mediaUrls: string[];
   posterUrl?: string;
   youtubeId?: string;
   youtubeMeta?: RoomYouTubeMeta;
   songMeta?: RoomSongMeta;
   signature?: string;
+  catalogMeta?: RoomCatalogMeta;
+  isPendingUpload?: boolean;
+  clientSeed?: string;
   hfPaths: string[];
   authorUserId?: string | null;
   createdAt: string;
@@ -99,12 +124,6 @@ export interface RoomWallLayoutResult {
   spatialBuckets: Map<number, RoomLayoutEntry[]>;
   contentMaxY: number;
   litTorchCount: number;
-}
-
-export interface RoomClockAngles {
-  hourDeg: number;
-  minDeg: number;
-  secDeg: number;
 }
 
 export interface RoomRadialAction {

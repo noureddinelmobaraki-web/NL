@@ -925,6 +925,12 @@ export type AdminTempProviderKind =
 
 export type AdminTempApiKeysMap = Partial<Record<AdminTempProviderKind, string>>;
 
+export const ADMIN_ZEROGPU_MODEL_IDS: readonly AiImageModelId[] = [
+  'qwen_image_2_1',
+  'minimax_h3_image',
+  'ming_image_02',
+] as const;
+
 export interface ImageGenerationJobRetryPayload {
   prompt: string;
   negativePrompt: string;
@@ -944,6 +950,7 @@ export interface ImageGenerationJobRetryPayload {
   forceProvider?: AdminTempProviderKind | 'workers_ai';
   adminTempProvider?: AdminTempProviderKind;
   displayLabelOverride?: string;
+  zeroGpuMode?: boolean;
 }
 
 export interface ImageGenerationJob {

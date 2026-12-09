@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Play } from 'lucide-react';
 import type { RoomItem } from '../../types/roomTypes';
 
@@ -7,11 +7,24 @@ export interface VideoArtifactProps {
   isFocus?: boolean;
 }
 
+const YOUTUBE_HOVER_INTENT_MS = 260;
+
 export const VideoArtifact = memo(function VideoArtifact({
   item,
   isFocus = false,
 }: VideoArtifactProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ytHoverTimerRef = useRef<number | null>(null);
+  const [isHovered, setIsHovered] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (ytHoverTimerRef.current !== null) {
+        window.clearTimeout(ytHoverTimerRef.current);
+        ytHoverTimerRef.current = null;
+      }
+    };
+  }, []);
 
   if (item.type === 'youtube') {
     const ytId = item.youtubeId || item.youtubeMeta?.videoId || '';
@@ -36,8 +49,31 @@ export const VideoArtifact = memo(function VideoArtifact({
       );
     }
 
+    const handleYtEnter = () => {
+      if (ytHoverTimerRef.current !== null) {
+        window.clearTimeout(ytHoverTimerRef.current);
+      }
+      ytHoverTimerRef.current = window.setTimeout(() => {
+        ytHoverTimerRef.current = null;
+        setIsHovered(true);
+      }, YOUTUBE_HOVER_INTENT_MS);
+    };
+
+    const handleYtLeave = () => {
+      if (ytHoverTimerRef.current !== null) {
+        window.clearTimeout(ytHoverTimerRef.current);
+        ytHoverTimerRef.current = null;
+      }
+      setIsHovered(false);
+    };
+
     return (
-      <div className="card-video" dir="auto">
+      <div
+        className={`card-video ${isHovered ? 'is-playing' : ''}`}
+        dir="auto"
+        onMouseEnter={handleYtEnter}
+        onMouseLeave={handleYtLeave}
+      >
         <div className="card-video-frame">
           {thumb && (
             <img
@@ -47,6 +83,15 @@ export const VideoArtifact = memo(function VideoArtifact({
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
+            />
+          )}
+          {isHovered && ytId && (
+            <iframe
+              className="yt-hover-preview-iframe"
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&mute=1&controls=0&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&playsinline=1`}
+              title={title}
+              allow="autoplay; encrypted-media"
+              tabIndex={-1}
             />
           )}
           <div className="card-video-play is-youtube" aria-hidden="true">
@@ -80,6 +125,7 @@ export const VideoArtifact = memo(function VideoArtifact({
   }
 
   const handleMouseEnter = () => {
+    setIsHovered(true);
     const vid = videoRef.current;
     if (!vid || isFocus) return;
     vid.muted = false;
@@ -91,6 +137,7 @@ export const VideoArtifact = memo(function VideoArtifact({
   };
 
   const handleMouseLeave = () => {
+    setIsHovered(false);
     const vid = videoRef.current;
     if (!vid || isFocus) return;
     vid.pause();
@@ -98,7 +145,7 @@ export const VideoArtifact = memo(function VideoArtifact({
 
   return (
     <div
-      className="card-video"
+      className={`card-video ${isHovered ? 'is-playing' : ''}`}
       dir="auto"
       onMouseEnter={videoUrl ? handleMouseEnter : undefined}
       onMouseLeave={videoUrl ? handleMouseLeave : undefined}

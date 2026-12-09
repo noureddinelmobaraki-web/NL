@@ -49,6 +49,7 @@ import {
   Upload,
   Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -75,6 +76,7 @@ import {
   type Studio3dProgressStage,
 } from './aiImagesClient';
 import {
+  ADMIN_ZEROGPU_MODEL_IDS,
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
   AI_IMAGE_MODELS,
@@ -311,6 +313,15 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     loadSessionMultiOutputFlag(),
   );
   const [isTempKeysModalOpen, setIsTempKeysModalOpen] = useState<boolean>(false);
+  const [adminZeroGpuMode, setAdminZeroGpuMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('nl_ai_images_admin_zero_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const effectiveAdminZeroGpuMode = Boolean(isAdminUser && adminZeroGpuMode);
 
   const activeTempKeyCount = useMemo(
     () =>
@@ -500,12 +511,28 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       setShowTrashBinModal(false);
       setEditingModelId(null);
       setIsTempKeysModalOpen(false);
+      setAdminZeroGpuMode(false);
       if (!auth?.loading) {
         setAdminTempKeys({});
         saveSessionAdminTempKeys({});
       }
     }
   }, [auth?.loading, isAdminUser]);
+
+  // When Admin ZeroGPU mode is active, keep selected models within ADMIN_ZEROGPU_MODEL_IDS
+  useEffect(() => {
+    if (!effectiveAdminZeroGpuMode) return;
+    if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedTextTier)) {
+      setSelectedTextTier('qwen_image_2_1');
+    }
+    if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedEditTier)) {
+      setSelectedEditTier('qwen_image_2_1');
+    }
+    setSelectedMultiModelIds((ids) => {
+      const filtered = ids.filter((id) => ADMIN_ZEROGPU_MODEL_IDS.includes(id));
+      return filtered.length > 0 ? filtered : ['qwen_image_2_1'];
+    });
+  }, [effectiveAdminZeroGpuMode, selectedEditTier, selectedTextTier]);
 
   useEffect(() => {
     const onAgentTab = (ev: Event) => {
@@ -600,18 +627,48 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   );
 
   const visiblePrimaryModels: readonly ResolvedStudioModel[] = useMemo(() => {
+    if (effectiveAdminZeroGpuMode) {
+      return ADMIN_ZEROGPU_MODEL_IDS.map((id, idx) => {
+        const base =
+          resolvedCatalog.byId[id] ??
+          ({
+            ...resolveUnifiedModelSpec(id),
+            displayName: resolveUnifiedModelSpec(id).name,
+            displayDescAr: resolveUnifiedModelSpec(id).descAr,
+            isHidden: false,
+            hasCustomOverride: false,
+            displayRank: idx + 1,
+          } as ResolvedStudioModel);
+        return {
+          ...base,
+          badge:
+            activeTab === 'edit' && base.maxReferenceImages > 0
+              ? 'Zero 14-HF · تعديل'
+              : 'Zero 14-HF',
+          displayRank: idx + 1,
+        };
+      });
+    }
     if (activeTab === 'edit') {
       return resolvedCatalog.primaryModels.filter((m) => m.maxReferenceImages > 0);
     }
     return resolvedCatalog.primaryModels;
-  }, [activeTab, resolvedCatalog.primaryModels]);
+  }, [
+    activeTab,
+    effectiveAdminZeroGpuMode,
+    resolvedCatalog.byId,
+    resolvedCatalog.primaryModels,
+  ]);
 
   const visibleExtendedModels: readonly ResolvedStudioModel[] = useMemo(() => {
+    if (effectiveAdminZeroGpuMode) {
+      return [];
+    }
     if (activeTab === 'edit') {
       return resolvedCatalog.extendedModels.filter((m) => m.maxReferenceImages > 0);
     }
     return resolvedCatalog.extendedModels;
-  }, [activeTab, resolvedCatalog.extendedModels]);
+  }, [activeTab, effectiveAdminZeroGpuMode, resolvedCatalog.extendedModels]);
 
   const visibleModelsForCurrentTab: readonly ResolvedStudioModel[] = useMemo(
     () => [...visiblePrimaryModels, ...visibleExtendedModels],
@@ -1351,11 +1408,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         resolvedCatalog.byId[modelSpec.id]?.displayName || modelSpec.name;
       const displayModelName = payload.displayLabelOverride || baseDisplayName;
       const schedulerLaneId = (
-        payload.forceProvider
-          ? payload.adminTempProvider
-            ? `${modelSpec.id}:${payload.forceProvider}:temp`
-            : `${modelSpec.id}:${payload.forceProvider}`
-          : modelSpec.id
+        payload.zeroGpuMode
+          ? `${modelSpec.id}:zerogpu`
+          : payload.forceProvider
+            ? payload.adminTempProvider
+              ? `${modelSpec.id}:${payload.forceProvider}:temp`
+              : `${modelSpec.id}:${payload.forceProvider}`
+            : modelSpec.id
       ) as AiImageModelId;
       const jobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const enqueuedAt = Date.now();
@@ -1473,6 +1532,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               adminEmail: isAdminUser ? signedInEmail : null,
               forceProvider: isAdminUser ? payload.forceProvider : undefined,
               adminTempKey: isAdminUser ? transientAdminTempKey : undefined,
+              zeroGpuMode: Boolean(isAdminUser && payload.zeroGpuMode),
               signal: controller.signal,
             });
 
@@ -1733,17 +1793,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         referenceImages: activeRefs.length > 0 ? activeRefs.map((r) => r.base64) : undefined,
         beforePreviewUrl: activeRefs[0]?.previewUrl,
         mode: activeRefs.length > 0 ? 'image_edit' : 'text_to_image',
+        zeroGpuMode: Boolean(isAdminUser && adminZeroGpuMode),
       };
 
       const supportedTempProviders = MODEL_TEMP_PROVIDERS_MAP[modelSpec.id] || [];
-      const matchingTempEntries = isAdminUser
-        ? supportedTempProviders
-            .map((prov) => ({
-              provider: prov,
-              key: (adminTempKeys[prov] || '').trim(),
-            }))
-            .filter((entry) => entry.key.length > 0)
-        : [];
+      const matchingTempEntries =
+        isAdminUser && !effectiveAdminZeroGpuMode
+          ? supportedTempProviders
+              .map((prov) => ({
+                provider: prov,
+                key: (adminTempKeys[prov] || '').trim(),
+              }))
+              .filter((entry) => entry.key.length > 0)
+          : [];
 
       if (matchingTempEntries.length > 0) {
         if (multiOutputWithDefault) {
@@ -1805,9 +1867,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         transparentBg: job.transparentBg,
         styleChipIds: [],
         mode: 'text_to_image',
+        zeroGpuMode: Boolean(isAdminUser && adminZeroGpuMode),
       });
     },
-    [adminTempKeys, autoEnhancePrompt, executeImageJob, isAdminUser],
+    [adminTempKeys, adminZeroGpuMode, autoEnhancePrompt, executeImageJob, isAdminUser],
   );
 
   const handleOpenJobInViewer = useCallback(
@@ -2261,6 +2324,53 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 </div>
 
                 <AdminHfTokenPoolPill />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminZeroGpuMode((prev) => {
+                      const next = !prev;
+                      try {
+                        window.localStorage.setItem(
+                          'nl_ai_images_admin_zero_mode',
+                          next ? '1' : '0',
+                        );
+                      } catch {
+                        /* ignore storage errors */
+                      }
+                      if (next) {
+                        if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedTextTier)) {
+                          setSelectedTextTier('qwen_image_2_1');
+                        }
+                        if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedEditTier)) {
+                          setSelectedEditTier('qwen_image_2_1');
+                        }
+                        setSelectedMultiModelIds((ids) => {
+                          const filtered = ids.filter((id) =>
+                            ADMIN_ZEROGPU_MODEL_IDS.includes(id),
+                          );
+                          return filtered.length > 0 ? filtered : ['qwen_image_2_1'];
+                        });
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-pressed={adminZeroGpuMode}
+                  title="توجيه مهام Qwen 2.1 و MiniMax H3 و Ming 0.2 عبر مجمع 14 رمز HF ZeroGPU"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    adminZeroGpuMode
+                      ? 'border-amber-400 bg-amber-400 text-black shadow-[0_0_24px_rgba(251,191,36,0.45)]'
+                      : 'border-white/20 bg-white/[0.06] text-white hover:border-amber-400/50 hover:bg-white/10'
+                  }`}
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>Zero</span>
+                  {adminZeroGpuMode && (
+                    <span className="rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-extrabold">
+                      14-HF
+                    </span>
+                  )}
+                </button>
               </>
             )}
 

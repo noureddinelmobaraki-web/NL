@@ -37,6 +37,7 @@ export interface UseRoomVirtualWallResult {
   visibleTorches: RoomVirtualTorch[];
   contentMaxY: number;
   litTorchCount: number;
+  reportItemHeight: (id: string, height: number) => void;
 }
 
 function collectVisibleSlice(
@@ -73,7 +74,7 @@ function collectVisibleSlice(
 
   entries.sort((a, b) => a.y - b.y || a.x - b.x);
   const entriesKey = entries
-    .map((e) => `${e.item.id}@${e.x},${e.y}`)
+    .map((e) => `${e.item.id}@${e.x},${e.y},${e.h}`)
     .join('|');
 
   const t0 = Math.max(
@@ -112,11 +113,40 @@ export function useRoomVirtualWall({
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280,
   );
+  const measuredHeightsRef = useRef<Map<string, number>>(new Map());
+  const [layoutMeasureRev, setLayoutMeasureRev] = useState<number>(0);
+  const measureDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const layout = useMemo(
-    () => computeRoomWallLayout(items, viewportWidth),
-    [items, viewportWidth],
-  );
+  const reportItemHeight = useCallback((id: string, height: number) => {
+    if (!id || !Number.isFinite(height) || height <= 40) return;
+    const roundedH = Math.ceil(height);
+    const prev = measuredHeightsRef.current.get(id);
+    if (prev !== undefined && Math.abs(prev - roundedH) < 6) {
+      return;
+    }
+    measuredHeightsRef.current.set(id, roundedH);
+    if (measureDebounceTimerRef.current !== null) {
+      clearTimeout(measureDebounceTimerRef.current);
+    }
+    measureDebounceTimerRef.current = setTimeout(() => {
+      measureDebounceTimerRef.current = null;
+      setLayoutMeasureRev((rev) => rev + 1);
+    }, 80);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (measureDebounceTimerRef.current !== null) {
+        clearTimeout(measureDebounceTimerRef.current);
+        measureDebounceTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const layout = useMemo(() => {
+    void layoutMeasureRev;
+    return computeRoomWallLayout(items, viewportWidth, measuredHeightsRef.current);
+  }, [items, viewportWidth, layoutMeasureRev]);
 
   const initialWallHeight = useMemo(() => {
     const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
@@ -235,5 +265,6 @@ export function useRoomVirtualWall({
     visibleTorches,
     contentMaxY: layout.contentMaxY,
     litTorchCount: layout.litTorchCount,
+    reportItemHeight,
   };
 }

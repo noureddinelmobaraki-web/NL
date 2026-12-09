@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioManager } from '../../../audio/audioManager';
 import { attachUniversalAudioSource } from '../../account/themeSongTypes';
 import type { RoomItem } from '../types/roomTypes';
@@ -23,16 +23,20 @@ function resolveRoomItemAudioUrl(item: RoomItem): string | null {
   return null;
 }
 
-export interface RoomAudioPlayerState {
+export interface RoomWallAudioControl {
   playingItemId: string | null;
   isMuted: boolean;
-  progress: number;
-  currentTimeText: string;
   togglePlay: (item: RoomItem) => void;
   startHoverPreview: (item: RoomItem) => void;
   stopHoverPreview: (itemId: string) => void;
   setMuted: (muted: boolean) => void;
   stopPlayback: () => void;
+}
+
+export interface RoomAudioPlayerState extends RoomWallAudioControl {
+  progress: number;
+  currentTimeText: string;
+  wallControl: RoomWallAudioControl;
 }
 
 export function useRoomAudioPlayer(): RoomAudioPlayerState {
@@ -215,6 +219,27 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     [stopPlayback],
   );
 
+  const wallControl = useMemo<RoomWallAudioControl>(
+    () => ({
+      playingItemId,
+      isMuted,
+      togglePlay,
+      startHoverPreview,
+      stopHoverPreview,
+      setMuted,
+      stopPlayback,
+    }),
+    [
+      playingItemId,
+      isMuted,
+      togglePlay,
+      startHoverPreview,
+      stopHoverPreview,
+      setMuted,
+      stopPlayback,
+    ],
+  );
+
   return {
     playingItemId,
     isMuted,
@@ -225,5 +250,6 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     stopHoverPreview,
     setMuted,
     stopPlayback,
+    wallControl,
   };
 }

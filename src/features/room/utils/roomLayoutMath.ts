@@ -56,7 +56,8 @@ export function getOrganicWidth(item: RoomItem, vw: number): number {
       ? Math.max(240, Math.min(344, vw - 110))
       : 356;
 
-  const h = hashStr(`${item.id}:w`);
+  const layoutKey = item.clientSeed || item.id;
+  const h = hashStr(`${layoutKey}:w`);
 
   switch (item.type) {
     case 'note': {
@@ -95,6 +96,14 @@ export function getOrganicWidth(item: RoomItem, vw: number): number {
       const base = 308 + (h % 40);
       return Math.min(base, maxContentW);
     }
+    case 'movie':
+    case 'series':
+    case 'anime':
+    case 'manga':
+    case 'art': {
+      const base = 220 + (h % 29);
+      return Math.min(base, maxContentW);
+    }
   }
 }
 
@@ -111,8 +120,9 @@ function countWrappedLines(text: string | undefined, charsPerLine: number): numb
 }
 
 export function estimateItemHeight(item: RoomItem, w: number): number {
+  const layoutKey = item.clientSeed || item.id;
   const sigExtra = item.signature && item.signature.trim().length > 0 ? 56 : 0;
-  const hSeed = hashStr(`${item.id}:h`);
+  const hSeed = hashStr(`${layoutKey}:h`);
   let baseHeight = 220;
 
   switch (item.type) {
@@ -132,24 +142,46 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
       const style = item.style ?? 'polaroid';
       const captionLines = countWrappedLines(item.caption, Math.floor((w - 32) / 7.6));
       const captionH = captionLines > 0 ? captionLines * 20 + 10 : 0;
-      const ratio = 0.78 + ((hSeed % 34) / 100);
+      const hasStoredAr =
+        typeof item.aspectRatio === 'number' &&
+        Number.isFinite(item.aspectRatio) &&
+        item.aspectRatio > 0;
+      const arHeightFactor = hasStoredAr
+        ? Math.max(0.5, Math.min(1.8, 1 / item.aspectRatio!))
+        : 0.92 + ((hSeed % 34) / 100);
       if (style === 'gold_museum') {
-        baseHeight = Math.round(48 + (w - 44) * ratio + captionH);
+        const imgH = Math.min(360, Math.round((w - 52) * arHeightFactor));
+        baseHeight = Math.round(56 + imgH + captionH);
       } else if (style === 'walnut_wood') {
-        baseHeight = Math.round(40 + (w - 36) * ratio + captionH);
+        const imgH = Math.min(360, Math.round((w - 50) * arHeightFactor));
+        baseHeight = Math.round(52 + imgH + captionH);
       } else if (style === 'film_35mm') {
-        baseHeight = Math.round(54 + (w - 24) * 0.72 + captionH);
+        const imgH = Math.min(360, Math.round((w - 24) * (hasStoredAr ? arHeightFactor : 0.82)));
+        baseHeight = Math.round(64 + imgH + captionH);
       } else if (style === 'washi_tape') {
-        baseHeight = Math.round(28 + (w - 16) * ratio + captionH);
+        const imgH = Math.min(360, Math.round((w - 18) * arHeightFactor));
+        baseHeight = Math.round(30 + imgH + captionH);
+      } else if (style === 'bw_stack') {
+        const imgH = Math.min(360, Math.round((w - 44) * arHeightFactor));
+        baseHeight = Math.round(48 + imgH + captionH);
       } else {
-        baseHeight = Math.round(26 + (w - 28) * 0.96 + Math.max(44, captionH + 20));
+        const wellH = Math.round((w - 26) * 0.75);
+        baseHeight = Math.round(52 + wellH + captionH);
       }
       break;
     }
     case 'photos': {
       const captionLines = countWrappedLines(item.caption, Math.floor((w - 30) / 7.6));
       const captionH = captionLines > 0 ? captionLines * 20 + 10 : 0;
-      baseHeight = Math.round(w * 0.88 + 46 + captionH);
+      const hasStoredAr =
+        typeof item.aspectRatio === 'number' &&
+        Number.isFinite(item.aspectRatio) &&
+        item.aspectRatio > 0;
+      const arHeightFactor = hasStoredAr
+        ? Math.max(0.5, Math.min(1.8, 1 / item.aspectRatio!))
+        : 0.95;
+      const imgH = Math.min(360, Math.round((w - 44) * arHeightFactor));
+      baseHeight = Math.round(66 + imgH + captionH);
       break;
     }
     case 'card': {
@@ -160,20 +192,20 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
     }
     case 'voice': {
       const capLines = countWrappedLines(item.caption ?? item.title, Math.floor((w - 40) / 8));
-      baseHeight = Math.round(130 + Math.min(3, capLines) * 20);
+      baseHeight = Math.round(104 + Math.min(3, capLines) * 20);
       break;
     }
     case 'audio':
     case 'song': {
       const style = item.style ?? 'cassette';
       if (style === 'vinyl') {
-        baseHeight = Math.round(w + 68);
+        baseHeight = 204;
       } else if (style === 'glass') {
-        baseHeight = 178;
+        baseHeight = 86;
       } else if (style === 'voice_card') {
-        baseHeight = 144;
+        baseHeight = 104;
       } else {
-        baseHeight = Math.round(196 * Math.min(1, w / 304));
+        baseHeight = Math.round(200 * Math.min(1, w / 304));
       }
       break;
     }
@@ -184,8 +216,26 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
         Math.floor((w - 28) / 8.2),
       );
       const capLines = countWrappedLines(item.caption, Math.floor((w - 28) / 7.8));
-      const posterH = Math.round((w - 16) * 0.5625);
-      baseHeight = Math.round(28 + posterH + Math.max(1, titleLines) * 21 + capLines * 19);
+      const posterH = Math.round((w - 20) * 0.5625);
+      baseHeight = Math.round(34 + posterH + Math.max(1, titleLines) * 21 + capLines * 19);
+      break;
+    }
+    case 'movie':
+    case 'series':
+    case 'anime':
+    case 'manga':
+    case 'art': {
+      const hasStoredAr =
+        typeof item.aspectRatio === 'number' &&
+        Number.isFinite(item.aspectRatio) &&
+        item.aspectRatio > 0;
+      const ar = hasStoredAr
+        ? item.aspectRatio!
+        : item.type === 'art'
+          ? 0.78
+          : 0.6667;
+      const heightFactor = Math.max(0.55, Math.min(1.75, 1 / ar));
+      baseHeight = Math.round(w * heightFactor + 4);
       break;
     }
   }
@@ -297,6 +347,7 @@ interface PlacedRect {
 export function computeRoomWallLayout(
   items: readonly RoomItem[],
   vw: number,
+  measuredHeights?: ReadonlyMap<string, number>,
 ): RoomWallLayoutResult {
   const safeVw = Math.max(320, Math.round(vw));
   const isMobile = safeVw < 640;
@@ -308,26 +359,30 @@ export function computeRoomWallLayout(
   const topPad = isMobile ? 18 : 28;
   const gapX = isMobile ? 18 : 26;
   const gapY = isMobile ? 22 : 28;
+  const padX = 14;
+  const padY = 16;
 
   const cols = Math.max(1, Math.floor(safeVw / SKYLINE_STEP));
   const skyline = new Float64Array(cols);
   skyline.fill(topPad);
 
-  const clockClearX = isMobile ? 144 : 204;
-  const clockClearY = isMobile ? 150 : 206;
-  const clockEndCol = Math.min(cols, Math.ceil(clockClearX / SKYLINE_STEP));
-  for (let c = 0; c < clockEndCol; c += 1) {
-    skyline[c] = clockClearY;
-  }
-
   const placed: PlacedRect[] = [];
+  const COLLISION_BUCKET_H = 240;
+  const placedBuckets = new Map<number, PlacedRect[]>();
   let contentMaxY = 0;
 
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
+    const layoutKey = item.clientSeed || item.id;
     const w = getOrganicWidth(item, safeVw);
-    const h = estimateItemHeight(item, w);
-    const hSeed = hashStr(`${item.id}:pos`);
+    const measured =
+      measuredHeights?.get(item.id) ??
+      (item.clientSeed ? measuredHeights?.get(item.clientSeed) : undefined);
+    const h =
+      typeof measured === 'number' && Number.isFinite(measured) && measured > 40
+        ? Math.ceil(measured)
+        : estimateItemHeight(item, w);
+    const hSeed = hashStr(`${layoutKey}:pos`);
 
     const usableMaxX = Math.max(leftMargin, safeVw - rightMargin - w);
     const cMin = Math.max(0, Math.floor(leftMargin / SKYLINE_STEP));
@@ -349,7 +404,7 @@ export function computeRoomWallLayout(
       const adjustedY =
         candX + w > torchZoneLeft ? resolveTorchClearY(maxColY, h) : maxColY;
 
-      const organicBias = ((hashStr(`${item.id}:${c}`) % 17) - 8) * 1.1;
+      const organicBias = ((hashStr(`${layoutKey}:${c}`) % 17) - 8) * 1.1;
       const score = adjustedY + organicBias;
 
       if (score < bestScore) {
@@ -361,11 +416,42 @@ export function computeRoomWallLayout(
 
     const jitterX = cMax > cMin ? (hSeed % 7) - 3 : 0;
     const jitterY = hSeed % 11;
-    const finalX = Math.max(
-      leftMargin,
-      Math.min(Math.max(leftMargin, safeVw - rightMargin - w), bestCol * SKYLINE_STEP + jitterX),
+    const finalX = Math.round(
+      Math.max(
+        leftMargin,
+        Math.min(Math.max(leftMargin, safeVw - rightMargin - w), bestCol * SKYLINE_STEP + jitterX),
+      ),
     );
-    const finalY = Math.round(bestY + jitterY);
+    let finalY = Math.round(bestY + jitterY);
+    if (finalX + w > torchZoneLeft) {
+      finalY = resolveTorchClearY(finalY, h);
+    }
+
+    // O(1) amortized bucketed AABB collision-free nudge against nearby placed rects
+    let hasCollision = true;
+    let guard = 0;
+    while (hasCollision && guard < 64) {
+      hasCollision = false;
+      guard += 1;
+      const cb0 = Math.max(0, Math.floor((finalY - padY) / COLLISION_BUCKET_H));
+      const cb1 = Math.max(cb0, Math.floor((finalY + h + padY) / COLLISION_BUCKET_H));
+      for (let cb = cb0; cb <= cb1; cb += 1) {
+        const nearby = placedBuckets.get(cb);
+        if (!nearby) continue;
+        for (let p = 0; p < nearby.length; p += 1) {
+          const prev = nearby[p];
+          const overlapsX = finalX < prev.x + prev.w + padX && finalX + w + padX > prev.x;
+          const overlapsY = finalY < prev.y + prev.h + padY && finalY + h + padY > prev.y;
+          if (overlapsX && overlapsY) {
+            finalY = Math.max(finalY, prev.y + prev.h + padY);
+            if (finalX + w > torchZoneLeft) {
+              finalY = resolveTorchClearY(finalY, h);
+            }
+            hasCollision = true;
+          }
+        }
+      }
+    }
 
     const occupyStart = Math.max(0, Math.floor(finalX / SKYLINE_STEP));
     const occupyEnd = Math.min(cols, Math.ceil((finalX + w + gapX) / SKYLINE_STEP));
@@ -377,7 +463,19 @@ export function computeRoomWallLayout(
     if (finalY + h > contentMaxY) {
       contentMaxY = finalY + h;
     }
-    placed.push({ item, x: Math.round(finalX), y: finalY, w, h });
+    const newRect: PlacedRect = { item, x: finalX, y: finalY, w, h };
+    placed.push(newRect);
+
+    const pb0 = Math.max(0, Math.floor(finalY / COLLISION_BUCKET_H));
+    const pb1 = Math.max(pb0, Math.floor((finalY + h) / COLLISION_BUCKET_H));
+    for (let pb = pb0; pb <= pb1; pb += 1) {
+      let list = placedBuckets.get(pb);
+      if (!list) {
+        list = [];
+        placedBuckets.set(pb, list);
+      }
+      list.push(newRect);
+    }
   }
 
   const litTorchCount =
@@ -407,8 +505,8 @@ export function computeRoomWallLayout(
       y: rect.y,
       w: rect.w,
       h: rect.h,
-      tiltDeg: getItemTiltDeg(rect.item.id),
-      pinColor: getPinColor(rect.item.id),
+      tiltDeg: getItemTiltDeg(rect.item.clientSeed || rect.item.id),
+      pinColor: getPinColor(rect.item.clientSeed || rect.item.id),
       cx: shadow.cx,
       cy: shadow.cy,
       sx: shadow.sx,

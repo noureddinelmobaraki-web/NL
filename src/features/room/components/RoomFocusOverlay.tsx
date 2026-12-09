@@ -13,6 +13,7 @@ import { useAuthOptional } from '../../../context/AuthContext';
 import type { RoomAudioPlayerState } from '../hooks/useRoomAudioPlayer';
 import type { RoomItem } from '../types/roomTypes';
 import { AudioArtifact } from './artifacts/AudioArtifact';
+import { CatalogPosterArtifact } from './artifacts/CatalogPosterArtifact';
 import { CollectorCardArtifact } from './artifacts/CollectorCardArtifact';
 import { FlowersSignature } from './artifacts/FlowersSignature';
 import { NoteArtifact } from './artifacts/NoteArtifact';
@@ -32,10 +33,12 @@ function FocusedArtifactContent({
   item,
   slideIndex,
   audioPlayer,
+  onClose,
 }: {
   item: RoomItem;
   slideIndex: number;
   audioPlayer: RoomAudioPlayerState;
+  onClose: () => void;
 }) {
   const isPlaying = audioPlayer.playingItemId === item.id;
   switch (item.type) {
@@ -52,6 +55,7 @@ function FocusedArtifactContent({
       return (
         <AudioArtifact
           item={item}
+          isFocus={true}
           isPlaying={isPlaying}
           isMuted={audioPlayer.isMuted}
           progress={isPlaying ? audioPlayer.progress : 0}
@@ -63,6 +67,12 @@ function FocusedArtifactContent({
     case 'video':
     case 'youtube':
       return <VideoArtifact item={item} isFocus />;
+    case 'movie':
+    case 'series':
+    case 'anime':
+    case 'manga':
+    case 'art':
+      return <CatalogPosterArtifact item={item} isFocus onNavigate={onClose} />;
   }
 }
 
@@ -128,32 +138,40 @@ function FocusActionBar({
         </button>
       )}
 
-      {!userIsAdmin && (
-        <button type="button" className="nl-bar-pill" onClick={onToggleReport}>
-          <Flag size={16} />
-          <span>Report</span>
-        </button>
-      )}
+      {item.isPendingUpload ? (
+        <span className="nl-bar-pill" aria-live="polite">
+          <span>Saving to cloud...</span>
+        </span>
+      ) : (
+        <>
+          {!userIsAdmin && (
+            <button type="button" className="nl-bar-pill" onClick={onToggleReport}>
+              <Flag size={16} />
+              <span>Report</span>
+            </button>
+          )}
 
-      {userIsAdmin && (
-        <div className="nl-admin-inline-group">
-          <input
-            type="text"
-            className="nl-admin-sig-input"
-            value={sigDraft}
-            maxLength={48}
-            placeholder="Signature..."
-            aria-label="Edit signature"
-            onChange={(e) => onSigChange(e.target.value)}
-          />
-          <button type="button" className="nl-bar-pill is-accent" disabled={busy} onClick={onSaveName}>
-            <span>Edit Name</span>
-          </button>
-          <button type="button" className="nl-bar-pill is-danger" disabled={busy} onClick={onDelete}>
-            <Trash2 size={16} />
-            <span>Delete</span>
-          </button>
-        </div>
+          {userIsAdmin && (
+            <div className="nl-admin-inline-group">
+              <input
+                type="text"
+                className="nl-admin-sig-input"
+                value={sigDraft}
+                maxLength={48}
+                placeholder="Signature..."
+                aria-label="Edit signature"
+                onChange={(e) => onSigChange(e.target.value)}
+              />
+              <button type="button" className="nl-bar-pill is-accent" disabled={busy} onClick={onSaveName}>
+                <span>Edit Name</span>
+              </button>
+              <button type="button" className="nl-bar-pill is-danger" disabled={busy} onClick={onDelete}>
+                <Trash2 size={16} />
+                <span>Delete</span>
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -196,6 +214,12 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
   if (!item) return null;
 
   const isPlaying = audioPlayer.playingItemId === item.id;
+  const isCatalogType =
+    item.type === 'movie' ||
+    item.type === 'series' ||
+    item.type === 'anime' ||
+    item.type === 'manga' ||
+    item.type === 'art';
   const isMediaWide = item.type === 'video' || item.type === 'youtube';
 
   const handleReportSubmit = async () => {
@@ -245,12 +269,21 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
       </button>
 
       <div
-        className={`nl-frameless-stage nl-focus-stage ${isMediaWide ? 'is-media-wide' : ''}`}
+        className={`nl-frameless-stage nl-focus-stage ${isMediaWide ? 'is-media-wide' : ''} ${
+          isCatalogType ? 'is-catalog-wide' : ''
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="nl-focus-object-shell">
-          <FocusedArtifactContent item={item} slideIndex={slideIndex} audioPlayer={audioPlayer} />
-          <FlowersSignature signature={item.signature} seed={item.id} />
+          <FocusedArtifactContent
+            item={item}
+            slideIndex={slideIndex}
+            audioPlayer={audioPlayer}
+            onClose={onClose}
+          />
+          {!isCatalogType && (
+            <FlowersSignature signature={item.signature} seed={item.id} />
+          )}
         </div>
 
         <FocusActionBar

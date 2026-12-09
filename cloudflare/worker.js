@@ -26,7 +26,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
+    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Admin-ZeroGPU, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-NL-Poetry-Source, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Auth-Mode, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
@@ -937,6 +937,10 @@ export default {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
         return await handleRoomUpload(request, env);
+      }
+      if (path === "/api/room/upload-batch") {
+        if (request.method !== "POST") return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        return await handleRoomUploadBatch(request, env);
       }
       if (path === "/api/room/delete-media") {
         if (request.method !== "POST") {
@@ -5817,7 +5821,11 @@ async function commitFilesToHfArchiveAttempt(files, commitSummary, env, datasetO
     }
   }
 
-  // Step 4: Commit atomically via NDJSON
+  // Step 4: Commit atomically via NDJSON (commit-only retry on transient 409/412/429/5xx)
+  return await commitNdjsonOpsToHfWithRetry(opLines, commitSummary, dataset, token);
+}
+
+async function commitNdjsonOpsToHfWithRetry(opLines, commitSummary, dataset, token) {
   const headerLine = JSON.stringify({
     key: "header",
     value: {
@@ -5827,41 +5835,135 @@ async function commitFilesToHfArchiveAttempt(files, commitSummary, env, datasetO
   });
   const ndjsonBody = `${headerLine}\n${opLines.join("\n")}`;
 
-  const commitRes = await fetchWithTimeout(
-    `https://huggingface.co/api/datasets/${dataset}/commit/main`,
+  let lastStatus = 0;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const commitRes = await fetchWithTimeout(
+      `https://huggingface.co/api/datasets/${dataset}/commit/main`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/x-ndjson",
+          "User-Agent": WIKI_UA,
+        },
+        body: ndjsonBody,
+      },
+      15000,
+    );
+    const ok = commitRes.ok;
+    lastStatus = commitRes.status;
+    try { await commitRes.body?.cancel(); } catch {}
+    if (ok) {
+      return { ok: true, status: lastStatus };
+    }
+    const retryable =
+      lastStatus === 409 ||
+      lastStatus === 412 ||
+      lastStatus === 429 ||
+      lastStatus === 502 ||
+      lastStatus === 503 ||
+      lastStatus === 504;
+    if (!retryable || attempt === 3) {
+      return { ok: false, step: "commit", status: lastStatus };
+    }
+    const backoffMs = 350 * (attempt + 1) + Math.floor(Math.random() * 240);
+    await new Promise((resolve) => setTimeout(resolve, backoffMs));
+  }
+  return { ok: false, step: "commit", status: lastStatus };
+}
+
+async function uploadSingleFileToHfLfs(filePath, bytes, dataset, token) {
+  const cleanPath = String(filePath || "").replace(/^\/+/, "");
+  const oid = await sha256Hex(bytes);
+  const batchRes = await fetchWithTimeout(
+    `https://huggingface.co/datasets/${dataset}.git/info/lfs/objects/batch`,
     {
       method: "POST",
       headers: {
+        Accept: "application/vnd.git-lfs+json",
+        "Content-Type": "application/vnd.git-lfs+json",
         Authorization: `Bearer ${token}`,
-        "Content-Type": "application/x-ndjson",
         "User-Agent": WIKI_UA,
       },
-      body: ndjsonBody,
+      body: JSON.stringify({
+        operation: "upload",
+        transfers: ["basic"],
+        objects: [{ oid, size: bytes.byteLength }],
+      }),
     },
-    15000,
+    12000,
   );
-  const ok = commitRes.ok;
-  try { await commitRes.body?.cancel(); } catch {}
-  return { ok, status: commitRes.status };
+  if (!batchRes.ok) {
+    try { await batchRes.body?.cancel(); } catch {}
+    return { ok: false, step: "lfs_batch", status: batchRes.status };
+  }
+  const batchJson = await batchRes.json();
+  const obj = Array.isArray(batchJson?.objects) ? batchJson.objects[0] : null;
+  const uploadAction = obj?.actions?.upload;
+  if (uploadAction && uploadAction.href) {
+    const putHeaders = { ...(uploadAction.header || {}) };
+    const putRes = await fetchWithTimeout(
+      uploadAction.href,
+      {
+        method: "PUT",
+        headers: putHeaders,
+        body: bytes,
+      },
+      Math.max(25000, Math.min(90000, Math.round(bytes.byteLength / 1024) + 15000)),
+    );
+    if (!putRes.ok) {
+      try { await putRes.body?.cancel(); } catch {}
+      return { ok: false, step: "lfs_upload", status: putRes.status };
+    }
+    try { await putRes.body?.cancel(); } catch {}
+  }
+  const verifyAction = obj?.actions?.verify;
+  if (verifyAction && verifyAction.href) {
+    const verifyRes = await fetchWithTimeout(
+      verifyAction.href,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/vnd.git-lfs+json",
+          ...(verifyAction.header || {}),
+        },
+        body: JSON.stringify({ oid, size: bytes.byteLength }),
+      },
+      10000,
+    );
+    try { await verifyRes.body?.cancel(); } catch {}
+  }
+  return {
+    ok: true,
+    opLine: JSON.stringify({
+      key: "lfsFile",
+      value: { path: cleanPath, algo: "sha256", oid, size: bytes.byteLength },
+    }),
+  };
 }
 
 async function commitFilesToHfArchive(files, commitSummary, env, datasetOverride = null) {
   let lastResult = { ok: false, status: 0 };
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     lastResult = await commitFilesToHfArchiveAttempt(files, commitSummary, env, datasetOverride);
     if (lastResult.ok || lastResult.skipped) {
       return lastResult;
     }
+    // Commit-step transient errors were already retried inside commitNdjsonOpsToHfWithRetry
+    if (lastResult.step === "commit") {
+      return lastResult;
+    }
     const retryable =
       lastResult.status === 409 ||
+      lastResult.status === 412 ||
       lastResult.status === 429 ||
       lastResult.status === 502 ||
       lastResult.status === 503 ||
       lastResult.status === 504;
-    if (!retryable || attempt === 2) {
+    if (!retryable || attempt === 1) {
       return lastResult;
     }
-    const backoffMs = 400 * (attempt + 1) + Math.floor(Math.random() * 220);
+    const backoffMs = 450 * (attempt + 1) + Math.floor(Math.random() * 220);
     await new Promise((resolve) => setTimeout(resolve, backoffMs));
   }
   return lastResult;
@@ -19059,7 +19161,7 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
 
 async function callHfSpaceImage(
   env,
-  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, apiKeyOverride, signal },
+  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, maxRetries, apiKeyOverride, signal },
 ) {
   const effectivePollMs = Math.max(22000, Math.min(80000, Number(pollTimeoutMs) || 75000));
   const baseUrl = normalizeSpaceBaseUrl(spaceUrl);
@@ -19180,7 +19282,7 @@ async function callHfSpaceImage(
     {
       isPublic: isPublicSpace,
       adminOverrideToken: overrideClean,
-      maxRetries: 6,
+      maxRetries: Number.isFinite(maxRetries) ? maxRetries : 6,
       allowAnonymousFallback: isPublicSpace,
       reqTag: "img",
     },
@@ -24743,6 +24845,35 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
   },
 };
 
+const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
+  qwen_image_2_1: {
+    modelId: "qwen_image_2_1",
+    label: "Qwen-Image 2.1",
+    spaces: [
+      { spaceUrl: "https://qwen-qwen-image-2-1.hf.space", label: "Qwen/Qwen-Image-2.1" },
+      { spaceUrl: "https://qwen-qwen-image.hf.space", label: "Qwen/Qwen-Image" },
+    ],
+    pollTimeoutMs: 80000,
+  },
+  minimax_h3_image: {
+    modelId: "minimax_h3_image",
+    label: "MiniMax H3-Image 4K",
+    spaces: [
+      { spaceUrl: "https://minimaxai-minimax-h3-image.hf.space", label: "MiniMaxAI/minimax-h3-image" },
+    ],
+    pollTimeoutMs: 80000,
+  },
+  ming_image_02: {
+    modelId: "ming_image_02",
+    label: "Ming-Image-0.2-Design",
+    spaces: [
+      { spaceUrl: "https://nordinegb-ming-image-0-2-design.hf.space", spaceUrlEnvKey: "HF_MING_SPACE_URL", label: "Nordinegb/Ming-Image-0.2-Design" },
+      { spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space", label: "inclusionAI/Ming-Image-0.2-Design" },
+    ],
+    pollTimeoutMs: 80000,
+  },
+};
+
 const LEGACY_TIER_ALIAS_MAP = {
   flux_1_schnell_cf: "flux_1_schnell",
   flux_2_klein_cf: "flux_2_klein",
@@ -26070,6 +26201,7 @@ async function handleStudioImageGenerate(request, env) {
   let seed = null;
   let enhancePrompt = false;
   let forceProviderBody = "";
+  let zeroGpuMode = request.headers.get("X-NL-Admin-ZeroGPU") === "1";
   const referenceBase64List = [];
 
   if (ct.includes("multipart/form-data")) {
@@ -26099,6 +26231,7 @@ async function handleStudioImageGenerate(request, env) {
     }
     enhancePrompt = String(formData.get("enhancePrompt") || "") === "true";
     forceProviderBody = String(formData.get("forceProvider") || "").trim().toLowerCase();
+    zeroGpuMode = zeroGpuMode || String(formData.get("zeroGpuMode") || "") === "true";
 
     for (let i = 0; i < 4; i++) {
       const f = formData.get(`image_${i}`) || (i === 0 ? formData.get("image") : null);
@@ -26137,6 +26270,7 @@ async function handleStudioImageGenerate(request, env) {
     }
     enhancePrompt = Boolean(body?.enhancePrompt);
     forceProviderBody = String(body?.forceProvider || "").trim().toLowerCase();
+    zeroGpuMode = zeroGpuMode || Boolean(body?.zeroGpuMode);
 
     if (Array.isArray(body?.referenceImages)) {
       for (const ref of body.referenceImages.slice(0, 4)) {
@@ -26154,6 +26288,9 @@ async function handleStudioImageGenerate(request, env) {
     return jsonResponse({ error: "prompt_too_long", maxChars: 3000 }, 413, 0);
   }
 
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  const adminZeroGpuActive = isAdminCaller && zeroGpuMode;
+
   if (rawMode === "story" && requestedTier !== "instant" && requestedTier !== "flux_1_schnell") {
     requestedTier = "flux_2_klein";
   }
@@ -26165,7 +26302,7 @@ async function handleStudioImageGenerate(request, env) {
     STUDIO_UNIFIED_IMAGE_MODELS[requestedTier] || STUDIO_UNIFIED_IMAGE_MODELS.flux_1_schnell;
 
   const hasReferences = referenceBase64List.length > 0;
-  if (hasReferences && modelSpec.maxReferenceImages === 0) {
+  if (hasReferences && modelSpec.maxReferenceImages === 0 && !adminZeroGpuActive) {
     modelSpec = STUDIO_UNIFIED_IMAGE_MODELS.flux_2_dev;
   }
 
@@ -26202,12 +26339,112 @@ async function handleStudioImageGenerate(request, env) {
     ? rawNegativePrompt.slice(0, 500)
     : "";
 
-  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
   const rawAdminTempHeader = request.headers.get("X-NL-Admin-Temp-Key");
   const rawAdminWaveSpeedHeader = request.headers.get("X-NL-Admin-WaveSpeed-Key");
   const adminTempKey = isAdminCaller
     ? String(rawAdminTempHeader || rawAdminWaveSpeedHeader || "").trim()
     : "";
+
+  if (adminZeroGpuActive) {
+    const zeroSpec = ADMIN_ZEROGPU_IMAGE_SPACE_MAP[modelSpec.id];
+    if (!zeroSpec) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "zerogpu_model_not_enabled",
+          modelId: modelSpec.id,
+          message:
+            "Only Qwen-Image 2.1, MiniMax H3-Image 4K, and Ming-Image-0.2-Design are enabled in Admin Zero mode.",
+        },
+        400,
+        0,
+      );
+    }
+    const poolSize = collectZeroGpuHfTokens(env).length;
+    const zeroRetries = Math.max(6, Math.min(14, poolSize || 14));
+    const activeRefs =
+      modelSpec.maxReferenceImages > 0
+        ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
+        : [];
+    const ZERO_GPU_DEADLINE_MS = 128000;
+    const zeroDeadlineAt = startedAt + ZERO_GPU_DEADLINE_MS;
+    const attempts = [];
+    for (const space of zeroSpec.spaces) {
+      if (request.signal?.aborted) {
+        return jsonResponse({ ok: false, error: "client_aborted", modelId: modelSpec.id }, 499, 0);
+      }
+      const remainingBudgetMs = zeroDeadlineAt - Date.now();
+      if (remainingBudgetMs < 12000) {
+        attempts.push({
+          provider: `HF ZeroGPU (${space.label})`,
+          model: zeroSpec.modelId,
+          status: 504,
+          reason: "Skipped space due to remaining request deadline budget",
+          elapsedMs: 0,
+        });
+        break;
+      }
+      const effectivePollTimeoutMs = Math.max(
+        22000,
+        Math.min(zeroSpec.pollTimeoutMs || 80000, remainingBudgetMs - 2500),
+      );
+      const targetUrl =
+        space.spaceUrlEnvKey && env?.[space.spaceUrlEnvKey]
+          ? String(env[space.spaceUrlEnvKey]).trim()
+          : space.spaceUrl;
+      const t0 = Date.now();
+      try {
+        const res = await callHfSpaceImage(env, {
+          spaceUrl: targetUrl,
+          prompt: effectivePrompt,
+          negativePrompt: effectiveNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+          seed: resolvedSeed,
+          referenceBase64List: activeRefs,
+          pollTimeoutMs: effectivePollTimeoutMs,
+          maxRetries: zeroRetries,
+          apiKeyOverride: adminTempKey || undefined,
+          signal: request.signal,
+        });
+        if (res && res.bytes && res.bytes.byteLength > 256) {
+          return buildStudioImageSuccessResponse(res.bytes, {
+            tierId: modelSpec.id,
+            modelName: `${modelSpec.name} (Zero 14-HF)`,
+            providerName: `HF ZeroGPU 14-Pool (${space.label})`,
+            authMode: res.authMode || "token_pool",
+            seed: res.seed || resolvedSeed,
+            startedAt,
+            enhancedPrompt: enhancedPromptHeader,
+            adminDebugAttempts: attempts,
+            contentType: res.contentType,
+          });
+        }
+      } catch (err) {
+        attempts.push({
+          provider: `HF ZeroGPU (${space.label})`,
+          model: zeroSpec.modelId,
+          status: Number(err?.status || err?.httpStatus || 502),
+          reason: String(err?.message || err || "ZeroGPU call failed").slice(0, 260),
+          elapsedMs: Date.now() - t0,
+        });
+      }
+    }
+    return jsonResponse(
+      {
+        ok: false,
+        error: "zerogpu_pool_failed",
+        modelId: modelSpec.id,
+        detail: `All 14 HF ZeroGPU pool attempts failed for ${zeroSpec.label}.`,
+        attempts,
+      },
+      502,
+      0,
+    );
+  }
+
   const rawForceProvider = isAdminCaller ? forceProviderBody : "";
   const adminForceProvider = ADMIN_FORCEABLE_IMAGE_PROVIDERS.has(rawForceProvider)
     ? rawForceProvider
@@ -40640,7 +40877,12 @@ async function handleRoomUpload(request, env) {
   );
   if (!commitRes || !commitRes.ok) {
     return jsonResponse(
-      { ok: false, error: commitRes?.skipped ? "hf_token_missing" : "hf_upload_failed" },
+      {
+        ok: false,
+        error: commitRes?.skipped ? "hf_token_missing" : "hf_upload_failed",
+        status: commitRes?.status || 502,
+        step: commitRes?.step || "commit",
+      },
       502,
       0,
     );
@@ -40648,6 +40890,117 @@ async function handleRoomUpload(request, env) {
 
   const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodeHfRepoPath(hfPath)}`;
   return jsonResponse({ ok: true, hfPath, url }, 200, 0);
+}
+
+const ROOM_MAX_BATCH_FILES = 6;
+const ROOM_MAX_BATCH_TOTAL_BYTES = 45 * 1024 * 1024;
+
+async function handleRoomUploadBatch(request, env) {
+  const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (!contentType.includes("multipart/form-data")) {
+    return jsonResponse({ ok: false, error: "invalid_upload_payload" }, 400, 0);
+  }
+
+  let folder = "";
+  let rawFiles = [];
+  try {
+    const form = await request.formData();
+    folder = String(form.get("folder") || "").trim().toLowerCase();
+    const fromFiles = form.getAll("files");
+    const fromFile = form.getAll("file");
+    rawFiles = (fromFiles.length > 0 ? fromFiles : fromFile).filter(
+      (f) => f && typeof f.arrayBuffer === "function",
+    );
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_upload_payload" }, 400, 0);
+  }
+
+  if (!ROOM_ALLOWED_FOLDERS.has(folder)) {
+    return jsonResponse({ ok: false, error: "invalid_folder" }, 400, 0);
+  }
+  if (rawFiles.length === 0) {
+    return jsonResponse({ ok: false, error: "missing_file" }, 400, 0);
+  }
+  if (rawFiles.length > ROOM_MAX_BATCH_FILES) {
+    return jsonResponse({ ok: false, error: "too_many_files" }, 400, 0);
+  }
+
+  const token = getHfWriteToken(env);
+  if (!token) {
+    return jsonResponse({ ok: false, error: "hf_token_missing", status: 500, step: "auth" }, 502, 0);
+  }
+
+  const dataset = getEditorialCloudHfRepo(env);
+  const nowTs = Date.now();
+  const opLines = [];
+  const committedPaths = [];
+  let totalBytes = 0;
+
+  // Stream one file at a time into LFS and immediately release its Uint8Array from Worker RAM
+  for (let idx = 0; idx < rawFiles.length; idx += 1) {
+    const file = rawFiles[idx];
+    if (typeof file.size === "number" && file.size > ROOM_MAX_UPLOAD_BYTES) {
+      return jsonResponse({ ok: false, error: "file_too_large" }, 413, 0);
+    }
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    if (!bytes || bytes.byteLength === 0) {
+      return jsonResponse({ ok: false, error: "empty_file" }, 400, 0);
+    }
+    if (bytes.byteLength > ROOM_MAX_UPLOAD_BYTES) {
+      return jsonResponse({ ok: false, error: "file_too_large" }, 413, 0);
+    }
+    totalBytes += bytes.byteLength;
+    if (totalBytes > ROOM_MAX_BATCH_TOTAL_BYTES) {
+      return jsonResponse({ ok: false, error: "batch_too_large" }, 413, 0);
+    }
+
+    const rawFilename = file.name || `${folder}_${idx}.bin`;
+    const safeName = sanitizeEditorialCloudFilename(rawFilename, `${folder}.bin`);
+    const hfPath = `room-wall/${folder}/${nowTs}_${idx}_${crypto.randomUUID().slice(0, 8)}_${safeName}`;
+
+    const lfsRes = await uploadSingleFileToHfLfs(hfPath, bytes, dataset, token);
+    bytes = null; // Release buffer reference immediately to keep peak Worker RAM low
+    if (!lfsRes.ok || !lfsRes.opLine) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: "hf_upload_failed",
+          status: lfsRes.status || 502,
+          step: lfsRes.step || "lfs_upload",
+        },
+        502,
+        0,
+      );
+    }
+    opLines.push(lfsRes.opLine);
+    committedPaths.push(hfPath);
+  }
+
+  const commitRes = await commitNdjsonOpsToHfWithRetry(
+    opLines,
+    `Room batch upload ${folder}`,
+    dataset,
+    token,
+  );
+  if (!commitRes || !commitRes.ok) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: "hf_upload_failed",
+        status: commitRes?.status || 502,
+        step: commitRes?.step || "commit",
+      },
+      502,
+      0,
+    );
+  }
+
+  const items = committedPaths.map((hfPath) => ({
+    hfPath,
+    url: `https://huggingface.co/datasets/${dataset}/resolve/main/${encodeHfRepoPath(hfPath)}`,
+  }));
+
+  return jsonResponse({ ok: true, items }, 200, 0);
 }
 
 async function handleRoomDeleteMedia(request, env) {

@@ -7,6 +7,7 @@ import {
   type VoiceRecorderState,
 } from '../hooks/useVoiceRecorder';
 import type {
+  RoomCatalogMeta,
   RoomItemStyle,
   RoomItemType,
   RoomSongMeta,
@@ -30,6 +31,10 @@ export interface RoomDraftPayload {
   caption?: string;
   artist?: string;
   duration?: string;
+  posterUrl?: string;
+  aspectRatio?: number;
+  isHidden?: boolean;
+  catalogMeta?: RoomCatalogMeta;
   youtubeId?: string;
   youtubeMeta?: RoomYouTubeMeta;
   songMeta?: RoomSongMeta;

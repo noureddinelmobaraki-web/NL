@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, RotateCw, X } from 'lucide-react';
 import { ThemeSongPicker } from '../account/components/ThemeSongPicker';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import { RoomArtifactCard } from './components/RoomArtifactCard';
 import { ROOM_SONG_PREVIEW_ID } from './components/editor/DirectNoteAndAudioBodies';
+import { RoomCatalogPickerOverlay } from './components/editor/RoomCatalogPickerOverlay';
 import {
   RoomDirectEditor,
   type RoomDraftPayload,
@@ -11,7 +12,6 @@ import {
 import { RoomFocusOverlay } from './components/RoomFocusOverlay';
 import { RoomRadialDock } from './components/RoomRadialDock';
 import { RoomTorch } from './components/RoomTorch';
-import { RoomWallClock } from './components/RoomWallClock';
 import {
   useRoomAudioPlayer,
   type RoomAudioPlayerState,
@@ -37,7 +37,7 @@ function useRoomToast() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 3200) => {
     setToastMsg(message);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -45,7 +45,7 @@ function useRoomToast() {
     timerRef.current = window.setTimeout(() => {
       setToastMsg(null);
       timerRef.current = null;
-    }, 3200);
+    }, durationMs);
   }, []);
 
   useEffect(() => {
@@ -163,8 +163,11 @@ export default function RoomPage({ onClose }: RoomPageProps) {
   const {
     items,
     isSubmitting,
+    lastFailedPin,
     loadNextPage,
     pinItem,
+    retryLastFailedPin,
+    clearLastFailedPin,
     reportItem,
     updateSignature,
     deleteItem,
@@ -173,6 +176,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
   const { lightsOn, toggleLights: handleToggleLights } = useRoomLights();
   const [dockOpen, setDockOpen] = useState<boolean>(false);
   const [creatingType, setCreatingType] = useState<RoomItemType | null>(null);
+  const [catalogPickerOpen, setCatalogPickerOpen] = useState<boolean>(false);
   const [focusedItem, setFocusedItem] = useState<RoomItem | null>(null);
 
   const shadowCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -197,6 +201,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     visibleItems,
     visibleTorches,
     litTorchCount,
+    reportItemHeight,
   } = useRoomVirtualWall({
     items,
     lightsOn,
@@ -213,10 +218,18 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     (type: RoomItemType) => {
       resetSongSelection();
       setDockOpen(false);
+      setCatalogPickerOpen(false);
       setCreatingType(type);
     },
     [resetSongSelection],
   );
+
+  const handleOpenCatalogPicker = useCallback(() => {
+    resetSongSelection();
+    setDockOpen(false);
+    setCreatingType(null);
+    setCatalogPickerOpen(true);
+  }, [resetSongSelection]);
 
   const handleCloseEditor = useCallback(() => {
     resetSongSelection();
@@ -235,18 +248,40 @@ export default function RoomPage({ onClose }: RoomPageProps) {
   );
 
   const handleCommitDraft = useCallback(
-    async (draft: RoomDraftPayload, files: File[]) => {
-      try {
-        await pinItem(draft, files);
-        resetSongSelection();
-        setCreatingType(null);
-        showToast('Pinned to the Eternal Wall.');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Failed to pin memory.');
-      }
+    (draft: RoomDraftPayload, files: File[]) => {
+      resetSongSelection();
+      setCreatingType(null);
+      setCatalogPickerOpen(false);
+      showToast('Pinned! Saving to cloud...');
+      void pinItem(draft, files)
+        .then(() => {
+          showToast('Saved permanently to the Eternal Wall.');
+        })
+        .catch((err) => {
+          showToast(
+            err instanceof Error ? err.message : 'Failed to pin memory.',
+            9500,
+          );
+        });
     },
     [pinItem, resetSongSelection, showToast],
   );
+
+  const handleRetryFailedPin = useCallback(() => {
+    showToast('Retrying cloud save...');
+    void retryLastFailedPin()
+      .then((created) => {
+        if (created) {
+          showToast('Saved permanently to the Eternal Wall.');
+        }
+      })
+      .catch((err) => {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to pin memory.',
+          9500,
+        );
+      });
+  }, [retryLastFailedPin, showToast]);
 
   const handleReportItem = useCallback(
     async (itemId: string, reason: string) => {
@@ -288,7 +323,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     [deleteItem, items, showToast],
   );
 
-  const hasOverlayOpen = Boolean(creatingType || focusedItem);
+  const hasOverlayOpen = Boolean(creatingType || catalogPickerOpen || focusedItem);
   const rootClasses = [
     'nl-room-root',
     lightsOn ? 'lamp-on' : '',
@@ -316,9 +351,30 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         </button>
       )}
 
-      {toastMsg && (
+      {(toastMsg || lastFailedPin) && (
         <div className="nl-room-toast" role="status" aria-live="polite">
-          {toastMsg}
+          <span>{toastMsg || lastFailedPin?.error}</span>
+          {lastFailedPin && !isSubmitting && (
+            <>
+              <button
+                type="button"
+                className="nl-toast-retry-btn"
+                onClick={handleRetryFailedPin}
+              >
+                <RotateCw size={12} />
+                <span>Retry</span>
+              </button>
+              <button
+                type="button"
+                className="nl-toast-retry-btn"
+                aria-label="Dismiss"
+                onClick={clearLastFailedPin}
+                style={{ padding: '4px 6px' }}
+              >
+                <X size={12} />
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -326,8 +382,6 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         className="nl-room-stage"
         style={{ height: `${wallTotalHeight}px` }}
       >
-        <RoomWallClock />
-
         {visibleTorches.map((torch) => (
           <RoomTorch
             key={torch.index}
@@ -340,10 +394,11 @@ export default function RoomPage({ onClose }: RoomPageProps) {
 
         {visibleItems.map((entry) => (
           <RoomArtifactCard
-            key={entry.item.id}
+            key={entry.item.clientSeed || entry.item.id}
             entry={entry}
-            audioPlayer={audioPlayer}
+            audioControl={audioPlayer.wallControl}
             onSelect={setFocusedItem}
+            onMeasureHeight={reportItemHeight}
           />
         ))}
       </main>
@@ -352,6 +407,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         isOpen={dockOpen}
         onToggleOpen={() => setDockOpen((prev) => !prev)}
         onSelectType={handleSelectCreateType}
+        onOpenCatalogPicker={handleOpenCatalogPicker}
       />
 
       <RoomFocusOverlay
@@ -373,6 +429,13 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         onOpenSongPicker={() => setIsSongPickerOpen(true)}
         onStyleChange={handleStyleChange}
         onResolveYouTube={handleResolveYouTube}
+        onCommit={handleCommitDraft}
+      />
+
+      <RoomCatalogPickerOverlay
+        open={catalogPickerOpen}
+        isCommitting={isSubmitting}
+        onClose={() => setCatalogPickerOpen(false)}
         onCommit={handleCommitDraft}
       />
 

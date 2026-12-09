@@ -105,6 +105,7 @@ export interface GenerateStudioImageParams {
   forceProvider?: AdminTempProviderKind | 'workers_ai';
   adminTempKey?: string;
   adminWaveSpeedKey?: string;
+  zeroGpuMode?: boolean;
   signal?: AbortSignal;
 }
 
@@ -201,9 +202,12 @@ export async function generateStudioImage(
     if (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) {
       reqHeaders['X-NL-Admin-WaveSpeed-Key'] = params.adminWaveSpeedKey.trim();
     }
+    if (params.zeroGpuMode) {
+      reqHeaders['X-NL-Admin-ZeroGPU'] = '1';
+    }
   }
 
-  const STUDIO_IMAGE_FETCH_TIMEOUT_MS = 95_000;
+  const STUDIO_IMAGE_FETCH_TIMEOUT_MS = params.zeroGpuMode ? 140_000 : 95_000;
   const internalController = new AbortController();
   let timedOut = false;
   const timeoutHandle = setTimeout(() => {
@@ -245,6 +249,7 @@ export async function generateStudioImage(
         ...(params.forceProvider && params.forceProvider.trim()
           ? { forceProvider: params.forceProvider.trim() }
           : {}),
+        ...(params.zeroGpuMode && params.adminEmail ? { zeroGpuMode: true } : {}),
       }),
       signal: internalController.signal,
     });
