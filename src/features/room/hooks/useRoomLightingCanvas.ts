@@ -127,8 +127,8 @@ export function useRoomLightingCanvas({
     const vh = window.innerHeight;
     const sy = window.scrollY;
 
-    const holeRDoc = vw < 640 ? 450 : Math.min(760, Math.max(540, vw * 0.58));
-    const bloomRDoc = holeRDoc * 0.88;
+    const holeRDoc = vw < 640 ? vw * 1.15 : Math.max(960, vw * 1.05);
+    const bloomRDoc = holeRDoc * 0.78;
     const maxRDoc = Math.max(holeRDoc, bloomRDoc);
 
     const firstIdx = Math.max(

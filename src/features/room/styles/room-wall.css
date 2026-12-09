@@ -16,26 +16,20 @@
 }
 
 /* ------------------------------------------------------------
-   1. 3-Layer Hand-Troweled Warm Plaster Wall
+   1. Seamless 3-Layer Infinite Plaster Wall
    ------------------------------------------------------------ */
 .nl-room-root .nl-room-stage {
   position: relative;
+  min-height: 240vh;
   width: 100%;
-  min-height: 100vh;
   background-color: #77533a;
   background-image:
-    linear-gradient(
-      180deg,
-      rgba(156, 112, 74, 0.24) 0%,
-      rgba(119, 83, 58, 0.05) 38%,
-      rgba(74, 46, 28, 0.28) 78%,
-      rgba(36, 20, 10, 0.44) 100%
-    ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cfilter id='patina'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='4' seed='17' result='n'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.85  0 0 0 0 0.68  0 0 0 0 0.50  0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='420' height='420' filter='url(%23patina)'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Cfilter id='plaster'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' seed='9' result='noise'/%3E%3CfeDiffuseLighting in='noise' lighting-color='%23f4d8ba' surfaceScale='1.65'%3E%3CfeDistantLight azimuth='52' elevation='54'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23plaster)' opacity='0.24'/%3E%3C/svg%3E");
-  background-repeat: no-repeat, repeat, repeat;
-  background-size: 100% 100%, 420px 420px, 260px 260px;
-  background-attachment: scroll;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='plasterRelief' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.52' numOctaves='4' seed='14' stitchTiles='stitch' result='fine'/%3E%3CfeDiffuseLighting in='fine' lighting-color='%23f5e0c2' surfaceScale='1.65' result='lit'%3E%3CfeDistantLight azimuth='38' elevation='56'/%3E%3C/feDiffuseLighting%3E%3CfeColorMatrix in='lit' type='matrix' values='0.34 0 0 0 0  0 0.25 0 0 0  0 0 0.18 0 0  0 0 0 0.42 0'/%3E%3C/filter%3E%3Crect width='360' height='360' filter='url(%23plasterRelief)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='trowelCloud' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.014 0.018' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.45 0 0 0 0.26  0 0.30 0 0 0.16  0 0 0.18 0 0.09  0 0 0 0.36 0'/%3E%3C/filter%3E%3Crect width='520' height='520' filter='url(%23trowelCloud)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(180deg, rgba(255, 224, 178, 0.03) 0px, rgba(40, 20, 8, 0.04) 240px, rgba(255, 224, 178, 0.03) 480px);
+  background-repeat: repeat, repeat, repeat;
+  background-attachment: scroll, scroll, scroll;
+  background-size: 360px 360px, 520px 520px, 100% 480px;
   transition: filter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -69,350 +63,98 @@
 }
 
 /* ------------------------------------------------------------
-   3. 3D Preserve-3D Pixel Torches (Lit vs Unlit Abyss)
+   3. Exact 3D Pixel Torches
    ------------------------------------------------------------ */
 .nl-room-root .nl-torch-mount {
   position: absolute;
   right: clamp(14px, 2.2vw, 34px);
-  width: 56px;
-  height: 112px;
-  transform-style: preserve-3d;
-  perspective: 540px;
-  pointer-events: none;
-  transition:
-    filter 0.26s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.35s ease;
-}
-
-.nl-room-root .nl-torch-mount.torch-lit {
   z-index: 26;
+  transform: scale(0.74);
+  transform-origin: top right;
+  direction: ltr;
   pointer-events: auto;
 }
-
-.nl-room-root .nl-torch-mount.torch-unlit {
-  z-index: 15;
-  opacity: 0.68;
-  filter: brightness(0.42) saturate(0.48);
+.nl-room-root .nl-torch-mount.torch-unlit { z-index: 15; pointer-events: auto; }
+.nl-room-root .torch-container { display: flex; flex-direction: column; align-items: center; position: relative; cursor: pointer; user-select: none; }
+.nl-room-root .torch-container .simple-text {
+  position: absolute; bottom: -40px; width: 130px; text-align: center; color: #ffd700;
+  font-size: 11px; font-weight: 800; text-shadow: 0 0 8px rgba(255, 215, 0, 0.5); white-space: nowrap; opacity: 0.85;
 }
-
-.nl-room-root .torch-rig {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-  transform: rotateY(-12deg) rotateX(4deg);
+.nl-room-root .torch-container .torch { display: flex; justify-content: center; height: 150px; position: relative; transition: transform 0.2s ease; }
+.nl-room-root .torch-container .head, .nl-room-root .torch-container .stick { position: absolute; width: 30px; transform-style: preserve-3d; transform: rotateX(-30deg) rotateY(45deg); }
+.nl-room-root .torch-container .stick { position: relative; height: 120px; }
+.nl-room-root .torch-container .face {
+  position: absolute; transform-style: preserve-3d; width: 30px; height: 30px;
+  display: grid; grid-template-columns: 50% 50%; grid-template-rows: 50% 50%;
+  background-color: #000; filter: brightness(0.42) saturate(0.35); transition: filter 0.2s ease;
 }
-
-.nl-room-root .torch-bracket {
-  position: absolute;
-  top: 44px;
-  right: 2px;
-  width: 24px;
-  height: 14px;
-  background: linear-gradient(180deg, #4b3d35 0%, #241b16 100%);
-  border: 1px solid rgba(255, 224, 178, 0.14);
-  border-radius: 2px;
-  box-shadow:
-    3px 5px 7px rgba(10, 4, 1, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  transform: translateZ(4px);
+.nl-room-root .torch-container .top { transform: rotateX(90deg) translateZ(15px); }
+.nl-room-root .torch-container .left { transform: rotateY(-90deg) translateZ(15px); }
+.nl-room-root .torch-container .right { transform: rotateY(0deg) translateZ(15px); }
+.nl-room-root .torch-container .top div, .nl-room-root .torch-container .left div, .nl-room-root .torch-container .right div { width: 102%; height: 102%; }
+.nl-room-root .torch-container .top div:nth-child(1), .nl-room-root .torch-container .left div:nth-child(3), .nl-room-root .torch-container .right div:nth-child(3) { background-color: #ffff97aa; }
+.nl-room-root .torch-container .top div:nth-child(2), .nl-room-root .torch-container .left div:nth-child(1), .nl-room-root .torch-container .right div:nth-child(1) { background-color: #ffd800aa; }
+.nl-room-root .torch-container .top div:nth-child(3), .nl-room-root .torch-container .left div:nth-child(4), .nl-room-root .torch-container .right div:nth-child(4) { background-color: #ffffffaa; }
+.nl-room-root .torch-container .top div:nth-child(4), .nl-room-root .torch-container .left div:nth-child(2), .nl-room-root .torch-container .right div:nth-child(2) { background-color: #ff8f00aa; }
+.nl-room-root .torch-container .side { position: absolute; width: 30px; height: 120px; display: grid; grid-template-columns: 50% 50%; grid-template-rows: repeat(8, 12.5%); cursor: pointer; translate: 0 12px; }
+.nl-room-root .torch-container .side-left { transform: rotateY(-90deg) translateZ(15px) translateY(8px); }
+.nl-room-root .torch-container .side-right { transform: rotateY(0deg) translateZ(15px) translateY(8px); }
+.nl-room-root .torch-container .side-left div, .nl-room-root .torch-container .side-right div { width: 103%; height: 103%; }
+.nl-room-root .torch-container .side div:nth-child(1) { background-color: #443622; }
+.nl-room-root .torch-container .side div:nth-child(2) { background-color: #2e2517; }
+.nl-room-root .torch-container .side div:nth-child(3), .nl-room-root .torch-container .side div:nth-child(5) { background-color: #4b3b23; }
+.nl-room-root .torch-container .side div:nth-child(4), .nl-room-root .torch-container .side div:nth-child(10) { background-color: #251e12; }
+.nl-room-root .torch-container .side div:nth-child(6), .nl-room-root .torch-container .side div:nth-child(8) { background-color: #292115; }
+.nl-room-root .torch-container .side div:nth-child(7) { background-color: #4b3c26; }
+.nl-room-root .torch-container .side div:nth-child(9) { background-color: #4b3a21; }
+.nl-room-root .torch-container .side div:nth-child(11), .nl-room-root .torch-container .side div:nth-child(15) { background-color: #3d311d; }
+.nl-room-root .torch-container .side div:nth-child(12) { background-color: #2c2315; }
+.nl-room-root .torch-container .side div:nth-child(13) { background-color: #493a22; }
+.nl-room-root .torch-container .side div:nth-child(14) { background-color: #2b2114; }
+.nl-room-root .torch-container .side div:nth-child(16) { background-color: #271e10; }
+.nl-room-root .torch-container .light-effect {
+  position: absolute; top: -20px; left: -35px; width: 100px; height: 100px;
+  background: radial-gradient(circle at center, rgba(255, 223, 89, 0.92) 0%, rgba(255, 183, 43, 0.4) 38%, transparent 72%);
+  opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
 }
-
-.nl-room-root .torch-shaft {
-  position: absolute;
-  top: 32px;
-  left: 50%;
-  width: 14px;
-  height: 62px;
-  margin-left: -7px;
-  background: linear-gradient(
-    90deg,
-    #3f2818 0%,
-    #70492b 42%,
-    #4c301c 80%,
-    #2b1a0e 100%
-  );
-  border-radius: 2px 2px 4px 4px;
-  box-shadow:
-    4px 7px 10px rgba(10, 4, 1, 0.65),
-    inset 1px 0 0 rgba(255, 219, 170, 0.15);
-  transform: rotateZ(-8deg) translateZ(10px);
+.nl-room-root .torch-container .glow-effect {
+  position: absolute; top: -36px; left: -52px; width: 136px; height: 136px;
+  background: radial-gradient(circle at center, rgba(255, 170, 20, 0.48) 0%, rgba(255, 115, 0, 0.18) 38%, transparent 72%);
+  opacity: 0; transition: opacity 0.2s ease; pointer-events: none;
 }
-
-.nl-room-root .torch-bowl {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  width: 24px;
-  height: 16px;
-  margin-left: -12px;
-  background: linear-gradient(180deg, #56463b 0%, #2b211b 68%, #1a130f 100%);
-  border-radius: 3px 3px 6px 6px;
-  border-top: 2px solid #8c7056;
-  box-shadow:
-    3px 5px 8px rgba(8, 3, 0, 0.62),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.55);
-  transform: translateZ(14px);
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-container .light-effect,
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-container .glow-effect { opacity: 1; }
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-container .face {
+  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 22px rgba(255, 225, 120, 0.8));
 }
-
-.nl-room-root .torch-ember {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  width: 16px;
-  height: 8px;
-  margin-left: -8px;
-  border-radius: 2px;
-  background: #3a2315;
-  transform: translateZ(15px);
-  transition: background 0.3s ease, box-shadow 0.3s ease;
-}
-
-.nl-room-root .torch-flame,
-.nl-room-root .torch-halo {
-  opacity: 0;
-  transform: translateZ(18px) scale(0.35);
-  transition:
-    opacity 0.32s ease,
-    transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-}
-
-.nl-room-root .torch-flame {
-  position: absolute;
-  top: -10px;
-  left: 50%;
-  width: 18px;
-  height: 28px;
-  margin-left: -9px;
-  background: linear-gradient(
-    180deg,
-    #fff7cc 0%,
-    #ffd15c 35%,
-    #ff8426 74%,
-    #d9480f 100%
-  );
-  clip-path: polygon(
-    50% 0%,
-    76% 32%,
-    92% 64%,
-    74% 96%,
-    26% 96%,
-    8% 64%,
-    24% 32%
-  );
-  transform-origin: 50% 90%;
-}
-
-.nl-room-root .torch-flame-core {
-  position: absolute;
-  inset: 7px 4px 3px;
-  background: linear-gradient(180deg, #ffffff 0%, #ffe885 60%, #ff9f2e 100%);
-  clip-path: polygon(50% 0%, 82% 55%, 65% 100%, 35% 100%, 18% 55%);
-}
-
-.nl-room-root .torch-halo {
-  position: absolute;
-  top: -26px;
-  left: 50%;
-  width: 68px;
-  height: 68px;
-  margin-left: -34px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(255, 206, 108, 0.62) 0%,
-    rgba(255, 146, 48, 0.28) 45%,
-    rgba(255, 110, 20, 0) 75%
-  );
-}
-
-.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-ember {
-  background: #ff9c38;
-  box-shadow: 0 0 10px #ff7b1c, 0 -2px 8px #ffd166;
-}
-
-.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-flame {
-  opacity: 1;
-  transform: translateZ(18px) scale(1);
-  animation: nlTorchFlicker 2.4s ease-in-out infinite alternate;
-}
-
-.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-halo {
-  opacity: 1;
-  transform: translateZ(12px) scale(1);
-  animation: nlTorchHaloPulse 2.8s ease-in-out infinite alternate;
-}
-
-@keyframes nlTorchFlicker {
-  0% {
-    transform: translateZ(18px) scale(0.96, 0.98) skewX(-2deg);
-  }
-  33% {
-    transform: translateZ(18px) scale(1.04, 1.07) skewX(2deg);
-  }
-  66% {
-    transform: translateZ(18px) scale(0.94, 1.03) skewX(-1deg);
-  }
-  100% {
-    transform: translateZ(18px) scale(1.03, 0.96) skewX(2.5deg);
-  }
-}
-
-@keyframes nlTorchHaloPulse {
-  0% {
-    opacity: 0.82;
-    transform: translateZ(12px) scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: translateZ(12px) scale(1.08);
-  }
-}
+.nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-container .side div { filter: brightness(1.25); }
+.nl-room-root .torch-container:hover .torch { transform: scale(1.04); }
 
 /* ------------------------------------------------------------
-   4. Top-Left Brushed Metallic Analog Wall Clock
+   4. Exact Brushed Metallic Analog Wall Clock
    ------------------------------------------------------------ */
 .nl-room-root .nl-clock-mount {
-  position: absolute;
-  top: 22px;
-  left: 22px;
-  z-index: 16;
-  width: 148px;
-  height: 148px;
-  user-select: none;
-  pointer-events: none;
-  transition: filter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  position: absolute; top: 22px; left: clamp(14px, 2vw, 34px); z-index: 24;
+  transform: scale(0.62); transform-origin: top left; direction: ltr; pointer-events: none;
 }
-
-.nl-room-root .watch-bezel {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  padding: 9px;
-  background: conic-gradient(
-    from 210deg,
-    #7f7265 0deg,
-    #d6cbbd 55deg,
-    #63564b 130deg,
-    #c6b9a8 215deg,
-    #4c4138 300deg,
-    #7f7265 360deg
-  );
-  box-shadow:
-    2px 4px 6px rgba(14, 7, 2, 0.54),
-    5px 9px 14px rgba(10, 5, 1, 0.36),
-    inset 0 1px 2px rgba(255, 250, 240, 0.55),
-    inset 0 -2px 4px rgba(32, 22, 14, 0.5);
-}
-
 .nl-room-root .watch-face {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 38% 32%,
-    #f9f2e4 0%,
-    #ebe0c9 62%,
-    #d6c4a4 100%
-  );
-  border: 1px solid rgba(72, 50, 32, 0.35);
-  box-shadow:
-    inset 0 3px 9px rgba(42, 24, 10, 0.32),
-    inset 0 -2px 5px rgba(255, 248, 232, 0.6);
-  color: #2f2014;
+  position: relative; width: 180px; height: 180px; border-radius: 50%; outline: 10px solid #333;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(200,200,200,.2) 0%, rgba(200,200,200,.2) 2%, transparent 2%, transparent 3%, rgba(200,200,200,.2) 3%, transparent 3%),
+    conic-gradient(white 0%, silver 10%, white 35%, silver 45%, white 60%, silver 70%, white 80%, silver 95%, white 100%);
+  box-shadow: inset 0 0 20px #0007, -3px 4px 6px rgba(14, 7, 2, 0.45);
+  transition: box-shadow 0.25s ease;
 }
-
-.nl-room-root .watch-roman {
-  position: absolute;
-  font-family: 'Scheherazade New', 'Times New Roman', Georgia, serif;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  color: #2d1e12;
-  letter-spacing: 0.02em;
+.nl-room-root.lamp-on .watch-face {
+  box-shadow: inset 0 0 20px #0007, -6px 7px 9px rgba(12, 5, 1, 0.62), -12px 14px 18px rgba(14, 6, 1, 0.34);
 }
-
-.nl-room-root .watch-index-12 {
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.nl-room-root .watch-index-3 {
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
-}
-
-.nl-room-root .watch-index-6 {
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.nl-room-root .watch-index-9 {
-  top: 50%;
-  left: 10px;
-  transform: translateY(-50%);
-}
-
-.nl-room-root .watch-tick {
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  width: 1.5px;
-  height: 6px;
-  margin-left: -0.75px;
-  background: rgba(54, 36, 20, 0.52);
-  transform-origin: 50% 60px;
-}
-
-.nl-room-root .watch-hand {
-  position: absolute;
-  left: 50%;
-  bottom: 50%;
-  transform-origin: 50% 100%;
-  border-radius: 999px;
-}
-
-.nl-room-root .watch-hand-hour {
-  width: 4px;
-  height: 34px;
-  margin-left: -2px;
-  background: #23160d;
-  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.25);
-}
-
-.nl-room-root .watch-hand-min {
-  width: 2.5px;
-  height: 46px;
-  margin-left: -1.25px;
-  background: #2c1c11;
-  box-shadow: 1px 1px 2px rgba(0, 0, 0, 0.22);
-}
-
-.nl-room-root .watch-hand-sec {
-  width: 1.5px;
-  height: 50px;
-  margin-left: -0.75px;
-  background: #a62c1e;
-}
-
-.nl-room-root .watch-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 8px;
-  margin: -4px 0 0 -4px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f1d38a, #7d5b24);
-  border: 1px solid #3c2814;
-  z-index: 4;
-}
+.nl-room-root .watch-face .hour { position: absolute; width: 5px; height: 60px; background: #aaa; left: 87.5px; top: 43px; border-radius: 3px 3px 1px 1px; transform-origin: 2.5px 47px; box-shadow: 0 0 5px #0005, inset 1.5px 3px 0px #333, inset -1.5px -3px 0px #333; z-index: 1; }
+.nl-room-root .watch-face .minute { position: absolute; width: 4px; height: 78px; background: #aaa; left: 88px; top: 25px; border-radius: 3px 3px 1px 1px; transform-origin: 2px 65px; box-shadow: 0 0 5px #0005, inset 1.5px 3px 0px #333, inset -1.5px -3px 0px #333; z-index: 2; }
+.nl-room-root .watch-face .second { position: absolute; width: 10px; height: 10px; background: red; left: 85px; top: 85px; border-radius: 50%; border: 1px solid #eee; z-index: 3; transform-origin: 5px 5px; }
+.nl-room-root .watch-face .second::before { content: ""; position: absolute; width: 1.5px; height: 85px; left: 3.5px; bottom: -10px; background: red; border-radius: 2px; box-shadow: 5px 0 2px rgba(128, 128, 128, 0.2); }
+.nl-room-root .watch-face .second::after { content: ""; position: absolute; width: 4px; height: 4px; left: 2px; top: 2px; background: #555; border-radius: 50%; }
+.nl-room-root .watch-face .v-index { position: absolute; color: #333; font-size: 24px; font-family: Georgia, serif; left: 83.5px; top: -3px; text-shadow: 0 157px 0 #333; z-index: 1; margin: 0; }
+.nl-room-root .watch-face .h-index { position: absolute; color: #333; font-size: 24px; font-family: Georgia, serif; top: 72px; left: 5px; transform: rotate(-90deg); text-shadow: 0 158px 0 #333; z-index: 1; margin: 0; }
 
 /* ------------------------------------------------------------
    5. Wall Item Wrapper, Flush Shadows & Physical Pushpin
@@ -427,6 +169,7 @@
   transform: rotate(var(--tilt, 0deg));
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
+  cursor: pointer;
 }
 
 .nl-room-root .nl-wall-item-wrap:hover {
@@ -502,41 +245,17 @@
 @media (max-width: 640px) {
   .nl-room-root .nl-torch-mount {
     right: 10px;
-    width: 44px;
-    height: 92px;
+    transform: scale(0.62);
   }
 
   .nl-room-root .nl-clock-mount {
     top: 14px;
     left: 12px;
-    width: 112px;
-    height: 112px;
-  }
-
-  .nl-room-root .watch-tick {
-    transform-origin: 50% 42px;
-  }
-
-  .nl-room-root .watch-roman {
-    font-size: 11px;
-  }
-
-  .nl-room-root .watch-hand-hour {
-    height: 25px;
-  }
-
-  .nl-room-root .watch-hand-min {
-    height: 34px;
-  }
-
-  .nl-room-root .watch-hand-sec {
-    height: 37px;
+    transform: scale(0.5);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-flame,
-  .nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-halo,
   .nl-room-root .nl-wall-item-inner {
     animation: none;
   }

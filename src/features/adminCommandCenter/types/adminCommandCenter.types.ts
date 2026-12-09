@@ -22,6 +22,7 @@ export type AdminSectionId =
   | 'broadcast'
   | 'siteControl'
   | 'moderation'
+  | 'roomReports'
   | 'logs';
 
 export type AnnouncementSeverity = 'info' | 'success' | 'warning' | 'urgent';

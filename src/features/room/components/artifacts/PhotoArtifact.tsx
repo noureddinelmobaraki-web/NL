@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { Image as ImageIcon, Images } from 'lucide-react';
 import type { PhotoFrameStyle, RoomItem } from '../../types/roomTypes';
 import { hashStr } from '../../utils/roomLayoutMath';
 
@@ -22,7 +23,6 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   if (item.type === 'photos') {
     return (
       <div className="bw-stack">
-        {urls.length > 1 && <div className="bw-card-back" aria-hidden="true" />}
         <div className="bw-card">
           {src ? (
             <img
@@ -34,7 +34,10 @@ export const PhotoArtifact = memo(function PhotoArtifact({
               referrerPolicy="no-referrer"
             />
           ) : (
-            <div className="frame-empty-well">Photos</div>
+            <div className="frame-empty-well">
+              <Images size={22} strokeWidth={1.9} />
+              <span>Photos</span>
+            </div>
           )}
           <div className="bw-stack-meta">
             <span>
@@ -73,14 +76,23 @@ export const PhotoArtifact = memo(function PhotoArtifact({
       referrerPolicy="no-referrer"
     />
   ) : (
-    <div className="frame-empty-well">Photo</div>
+    <div className="frame-empty-well">
+      <ImageIcon size={22} strokeWidth={1.9} />
+      <span>Photo</span>
+    </div>
   );
 
   if (style === 'gold_museum') {
     return (
       <figure className="frame-gold-museum">
-        <div className="frame-mat">{imgEl}</div>
-        {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+        <div className="frame-mat">
+          <div className="frame-glass-well">{imgEl}</div>
+        </div>
+        {item.caption && (
+          <figcaption className="frame-caption" dir="auto">
+            {item.caption}
+          </figcaption>
+        )}
       </figure>
     );
   }
@@ -88,8 +100,14 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   if (style === 'walnut_wood') {
     return (
       <figure className="frame-walnut">
-        {imgEl}
-        {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+        <div className="walnut-outer-mat">
+          <div className="walnut-inner-mat">{imgEl}</div>
+        </div>
+        {item.caption && (
+          <figcaption className="frame-caption" dir="auto">
+            {item.caption}
+          </figcaption>
+        )}
       </figure>
     );
   }
@@ -98,9 +116,13 @@ export const PhotoArtifact = memo(function PhotoArtifact({
     const frameNo = String((hashStr(item.id) % 36) + 1).padStart(2, '0');
     return (
       <figure className="frame-film35">
-        {imgEl}
-        <div className="frame-film35-code">NL 400TX · {frameNo}A</div>
-        {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+        <div className="film35-well">{imgEl}</div>
+        <div className="frame-film35-code">{frameNo}A · NL FILM 400</div>
+        {item.caption && (
+          <figcaption className="frame-caption" dir="auto">
+            {item.caption}
+          </figcaption>
+        )}
       </figure>
     );
   }
@@ -108,10 +130,14 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   if (style === 'washi_tape') {
     return (
       <figure className="frame-washi">
-        <span className="washi-tape-strip washi-tape-left" aria-hidden="true" />
-        <span className="washi-tape-strip washi-tape-right" aria-hidden="true" />
-        {imgEl}
-        {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+        <span className="washi-tl" aria-hidden="true" />
+        <span className="washi-tr" aria-hidden="true" />
+        <div className="washi-well">{imgEl}</div>
+        {item.caption && (
+          <figcaption className="frame-caption" dir="auto">
+            {item.caption}
+          </figcaption>
+        )}
       </figure>
     );
   }
@@ -119,10 +145,13 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   if (style === 'bw_stack') {
     return (
       <div className="bw-stack">
-        <div className="bw-card-back" aria-hidden="true" />
         <figure className="bw-card">
           {imgEl}
-          {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+          {item.caption && (
+            <figcaption className="frame-caption" dir="auto">
+              {item.caption}
+            </figcaption>
+          )}
         </figure>
       </div>
     );
@@ -130,8 +159,12 @@ export const PhotoArtifact = memo(function PhotoArtifact({
 
   return (
     <figure className="card-polaroid">
-      {imgEl}
-      {item.caption && <figcaption className="frame-caption" dir="auto">{item.caption}</figcaption>}
+      <div className="polaroid-well">{imgEl}</div>
+      {item.caption && (
+        <figcaption className="frame-caption" dir="auto">
+          {item.caption}
+        </figcaption>
+      )}
     </figure>
   );
 });

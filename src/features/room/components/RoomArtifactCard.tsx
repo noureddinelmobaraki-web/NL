@@ -21,6 +21,8 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
 }: RoomArtifactCardProps) {
   const { item } = entry;
   const usesWashiTape = item.type === 'photo' && item.style === 'washi_tape';
+  const isAudioType =
+    item.type === 'audio' || item.type === 'voice' || item.type === 'song';
 
   const cardStyle = {
     left: `${entry.x}px`,
@@ -77,6 +79,12 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
       tabIndex={0}
       aria-label={item.title || item.caption || `${item.type} memory`}
       onClick={() => onSelect(item)}
+      onMouseEnter={
+        isAudioType ? () => audioPlayer.startHoverPreview(item) : undefined
+      }
+      onMouseLeave={
+        isAudioType ? () => audioPlayer.stopHoverPreview(item.id) : undefined
+      }
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

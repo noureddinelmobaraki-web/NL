@@ -106,7 +106,7 @@ function FocusActionBar({
       {isPhotosStack && (
         <>
           <button type="button" className="nl-bar-pill" disabled={slideIndex <= 0} onClick={onPrev}>
-            <ChevronLeft size={15} />
+            <ChevronLeft size={16} />
             <span>Prev</span>
           </button>
           <button
@@ -116,21 +116,21 @@ function FocusActionBar({
             onClick={onNext}
           >
             <span>Next</span>
-            <ChevronRight size={15} />
+            <ChevronRight size={16} />
           </button>
         </>
       )}
 
       {isAudioItem && (
         <button type="button" className="nl-bar-pill is-accent" onClick={onTogglePlay}>
-          {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+          {isPlaying ? <Pause size={16} /> : <Play size={16} />}
           <span>{isPlaying ? 'Pause' : 'Play'}</span>
         </button>
       )}
 
       {!userIsAdmin && (
         <button type="button" className="nl-bar-pill" onClick={onToggleReport}>
-          <Flag size={14} />
+          <Flag size={16} />
           <span>Report</span>
         </button>
       )}
@@ -150,7 +150,7 @@ function FocusActionBar({
             <span>Edit Name</span>
           </button>
           <button type="button" className="nl-bar-pill is-danger" disabled={busy} onClick={onDelete}>
-            <Trash2 size={14} />
+            <Trash2 size={16} />
             <span>Delete</span>
           </button>
         </div>
@@ -196,6 +196,7 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
   if (!item) return null;
 
   const isPlaying = audioPlayer.playingItemId === item.id;
+  const isMediaWide = item.type === 'video' || item.type === 'youtube';
 
   const handleReportSubmit = async () => {
     const trimmed = reportReason.trim();
@@ -240,10 +241,13 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
       onClick={onClose}
     >
       <button type="button" className="nl-overlay-close-btn" aria-label="Close" onClick={onClose}>
-        <X size={20} />
+        <X size={18} />
       </button>
 
-      <div className="nl-frameless-stage nl-focus-stage" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`nl-frameless-stage nl-focus-stage ${isMediaWide ? 'is-media-wide' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="nl-focus-object-shell">
           <FocusedArtifactContent item={item} slideIndex={slideIndex} audioPlayer={audioPlayer} />
           <FlowersSignature signature={item.signature} seed={item.id} />
@@ -282,6 +286,7 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
               disabled={busy || !reportReason.trim()}
               onClick={() => void handleReportSubmit()}
             >
+              <Flag size={16} />
               <span>Report</span>
             </button>
           </div>

@@ -1,5 +1,14 @@
 import { memo } from 'react';
-import { Disc3, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import {
+  Headphones,
+  Mic,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { AudioPlayerStyle, RoomItem } from '../../types/roomTypes';
 
 export interface AudioArtifactProps {
@@ -50,24 +59,34 @@ function VoiceCardPlayer({
 }: SubPlayerProps) {
   return (
     <div className={`voice-chat-card ${isPlaying ? 'is-playing' : ''}`} dir="auto">
-      <div className="voice-chat-header">
-        <button
-          type="button"
-          className="audio-play-circle"
-          aria-label={isPlaying ? 'Pause voice' : 'Play voice'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onTogglePlay(item);
-          }}
-        >
-          {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-        </button>
-        <div className="voice-chat-meta">
-          <div className="voice-chat-title">{title}</div>
-          <div className="voice-chat-sub">
-            {isPlaying ? currentTimeText : item.duration || 'Voice'}
+      <div className="voice-card-top">
+        <Mic size={15} />
+        <span className="voice-card-header-title">{title}</span>
+      </div>
+      <div className="voice-card-body">
+        <div className="voice-pill-bar">
+          <button
+            type="button"
+            className="voice-play-btn"
+            aria-label={isPlaying ? 'Pause voice' : 'Play voice'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePlay(item);
+            }}
+          >
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <div className="voice-progress-wrap">
+            <div
+              className="voice-progress-fill"
+              style={{ width: `${isPlaying ? progress : 0}%` }}
+            />
           </div>
+          <span className="voice-time-label">
+            {isPlaying ? currentTimeText : item.duration || '0:00'}
+          </span>
         </div>
+
         <div className="voice-mute-group">
           <button
             type="button"
@@ -95,12 +114,6 @@ function VoiceCardPlayer({
           </button>
         </div>
       </div>
-      <div className="audio-progress-track">
-        <div
-          className="audio-progress-fill"
-          style={{ width: `${isPlaying ? progress : 0}%` }}
-        />
-      </div>
     </div>
   );
 }
@@ -109,54 +122,70 @@ function VinylPlayer({
   item,
   title,
   artist,
-  coverUrl,
   isPlaying,
+  progress,
+  currentTimeText,
   onTogglePlay,
 }: SubPlayerProps) {
   return (
     <div className={`vinyl-player-wrap ${isPlaying ? 'is-playing' : ''}`}>
-      <div className="vinyl-stage">
-        <div className="vinyl-disc" aria-hidden="true">
-          <svg viewBox="0 0 100 100" className="vinyl-disc-svg">
-            <circle cx="50" cy="50" r="48" fill="#141210" stroke="#2c2622" strokeWidth="1" />
-            <circle cx="50" cy="50" r="36" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="0.6" />
-            <circle cx="50" cy="50" r="26" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="0.6" />
-            <circle cx="50" cy="50" r="16" fill="#c96b2c" />
-            <circle cx="50" cy="50" r="3.5" fill="#141210" />
-          </svg>
-        </div>
-        <div className="vinyl-sleeve">
-          {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt={title}
-              className="vinyl-cover-img"
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="vinyl-cover-fallback">
-              <Disc3 size={40} />
-            </div>
-          )}
-        </div>
+      <div className="vinyl-disc-slot" aria-hidden="true">
+        <svg viewBox="0 0 120 120" className="vinyl-disc-svg">
+          <defs>
+            <radialGradient id="vinylStarryCenter" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fde047" />
+              <stop offset="38%" stopColor="#2563eb" />
+              <stop offset="78%" stopColor="#1e1b4b" />
+              <stop offset="100%" stopColor="#090d16" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="58" fill="#121316" stroke="#2e323b" strokeWidth="1.5" />
+          <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="0.7" />
+          <circle cx="60" cy="60" r="42" fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="0.7" />
+          <circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="0.7" />
+          <circle cx="60" cy="60" r="22" fill="url(#vinylStarryCenter)" />
+          <circle cx="53" cy="52" r="1.4" fill="#fffbeb" />
+          <circle cx="68" cy="56" r="1.1" fill="#fef08a" />
+          <circle cx="62" cy="68" r="1.2" fill="#e0f2fe" />
+          <circle cx="60" cy="60" r="4.2" fill="#121316" />
+        </svg>
       </div>
-      <div className="vinyl-controls" dir="auto">
-        <button
-          type="button"
-          className="audio-play-circle"
-          aria-label={isPlaying ? 'Pause' : 'Play'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onTogglePlay(item);
-          }}
-        >
-          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-        </button>
-        <div className="audio-track-copy">
-          <div className="audio-track-title">{title}</div>
-          {artist && <div className="audio-track-artist">{artist}</div>}
+
+      <div className="vinyl-body" dir="auto">
+        <div className="vinyl-title">{title}</div>
+        <div className="vinyl-artist">{artist || 'NL Music'}</div>
+
+        <div className="vinyl-reveal-zone">
+          <div className="vinyl-seek-row">
+            <span className="vinyl-time">{isPlaying ? currentTimeText : '0:00'}</span>
+            <div className="vinyl-seek-bar">
+              <div
+                className="vinyl-seek-fill"
+                style={{ width: `${isPlaying ? progress : 0}%` }}
+              />
+            </div>
+            <span className="vinyl-time">{item.duration || '3:20'}</span>
+          </div>
+
+          <div className="vinyl-transport">
+            <span className="vinyl-step-icon" aria-hidden="true">
+              <SkipBack size={14} />
+            </span>
+            <button
+              type="button"
+              className="vinyl-play-btn"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePlay(item);
+              }}
+            >
+              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
+            </button>
+            <span className="vinyl-step-icon" aria-hidden="true">
+              <SkipForward size={14} />
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -170,6 +199,7 @@ function GlassPlayer({
   coverUrl,
   isPlaying,
   progress,
+  currentTimeText,
   onTogglePlay,
 }: SubPlayerProps) {
   return (
@@ -186,12 +216,12 @@ function GlassPlayer({
           />
         ) : (
           <div className="glass-player-thumb glass-thumb-fallback">
-            <Disc3 size={22} />
+            <Headphones size={22} />
           </div>
         )}
         <div className="audio-track-copy">
           <div className="audio-track-title">{title}</div>
-          {artist && <div className="audio-track-artist">{artist}</div>}
+          <div className="audio-track-artist">{artist || 'NL Audio'}</div>
         </div>
         <button
           type="button"
@@ -210,6 +240,10 @@ function GlassPlayer({
           className="audio-progress-fill"
           style={{ width: `${isPlaying ? progress : 0}%` }}
         />
+      </div>
+      <div className="glass-time-row">
+        <span>{isPlaying ? currentTimeText : '0:00'}</span>
+        <span>{item.duration || 'Audio'}</span>
       </div>
     </div>
   );
@@ -242,29 +276,52 @@ export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactPro
   if (style === 'glass') return <GlassPlayer {...subProps} />;
 
   return (
-    <div className={`cassette-card ${isPlaying ? 'is-playing' : ''}`}>
-      <div className="cassette-label" dir="auto">
-        <div className="cassette-label-top">
-          <span className="cassette-side-tag">SIDE A · 90 MIN</span>
-          {item.duration && <span className="cassette-dur">{item.duration}</span>}
+    <div
+      className={`cassette-card ${isPlaying ? 'is-playing' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onTogglePlay(item);
+      }}
+    >
+      <span className="cassette-screw tl" aria-hidden="true" />
+      <span className="cassette-screw tr" aria-hidden="true" />
+      <span className="cassette-screw bl" aria-hidden="true" />
+      <span className="cassette-screw br" aria-hidden="true" />
+
+      <div className="card_top">
+        <div className="card_top_label" dir="auto">
+          <div className="cassette-label-top">
+            <span>A · 90 MIN</span>
+            <span>{isPlaying ? props.currentTimeText : item.duration || 'NL TAPE'}</span>
+          </div>
+          <div className="cassette-title">{title}</div>
+          {artist && <div className="cassette-artist">{artist}</div>}
         </div>
-        <div className="cassette-title">{title}</div>
-        {artist && <div className="cassette-artist">{artist}</div>}
+
+        <div className="cassette-reel-bay">
+          <div className="s_wheel" aria-hidden="true" />
+          <button
+            type="button"
+            className="cassette-play-trigger"
+            aria-label={isPlaying ? 'Pause cassette' : 'Play cassette'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePlay(item);
+            }}
+          >
+            {isPlaying ? <Pause size={14} /> : <Play size={14} />}
+          </button>
+          <div className="e_wheel" aria-hidden="true" />
+        </div>
       </div>
-      <div className="cassette-window">
-        <div className="cassette-reel" aria-hidden="true" />
-        <button
-          type="button"
-          className="audio-play-circle"
-          aria-label={isPlaying ? 'Pause cassette' : 'Play cassette'}
-          onClick={(e) => {
-            e.stopPropagation();
-            onTogglePlay(item);
-          }}
-        >
-          {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-        </button>
-        <div className="cassette-reel" aria-hidden="true" />
+
+      <div className="card_bottom">
+        <div className="card_bottom_trapezoid">
+          <span className="hole_1" aria-hidden="true" />
+          <span className="hole_2" aria-hidden="true" />
+          <span className="hole_3" aria-hidden="true" />
+          <span className="hole_4" aria-hidden="true" />
+        </div>
       </div>
     </div>
   );

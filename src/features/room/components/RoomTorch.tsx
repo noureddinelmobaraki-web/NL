@@ -14,45 +14,36 @@ export const RoomTorch = memo(function RoomTorch({
   onToggleLights,
   onUnlitAbyssClick,
 }: RoomTorchProps) {
-  const handleClick = () => {
-    if (!lightsOn || torch.isLit) {
-      onToggleLights();
-    } else {
-      onUnlitAbyssClick();
-    }
-  };
-
   return (
-    <button
-      type="button"
+    <div
       className={`nl-torch-mount ${torch.isLit ? 'torch-lit' : 'torch-unlit'}`}
       style={{ top: `${torch.topPx}px` }}
-      onClick={handleClick}
-      aria-label={
-        torch.isLit
-          ? lightsOn
-            ? 'Extinguish wall torches'
-            : 'Ignite wall torches'
-          : 'Unlit abyss torch'
-      }
-      title={
-        torch.isLit
-          ? lightsOn
-            ? 'Turn off torches'
-            : 'Ignite torches'
-          : 'Unlit torch — ignites when memories reach this depth'
-      }
     >
-      <span className="torch-rig" aria-hidden="true">
-        <span className="torch-halo" />
-        <span className="torch-flame">
-          <span className="torch-flame-core" />
-        </span>
-        <span className="torch-ember" />
-        <span className="torch-bowl" />
-        <span className="torch-shaft" />
-        <span className="torch-bracket" />
-      </span>
-    </button>
+      <label
+        className="torch-container"
+        onClick={(e) => {
+          e.preventDefault();
+          if (!lightsOn || torch.isLit) onToggleLights();
+          else onUnlitAbyssClick();
+        }}
+      >
+        {torch.index === 0 && (
+          <div className="simple-text">{lightsOn ? 'Turn Off' : 'Click to Light'}</div>
+        )}
+        <div className="torch">
+          <div className="light-effect" />
+          <div className="glow-effect" />
+          <div className="head">
+            <div className="face top"><div /><div /><div /><div /></div>
+            <div className="face left"><div /><div /><div /><div /></div>
+            <div className="face right"><div /><div /><div /><div /></div>
+          </div>
+          <div className="stick">
+            <div className="side side-left">{Array.from({ length: 16 }).map((_, i) => <div key={i} />)}</div>
+            <div className="side side-right">{Array.from({ length: 16 }).map((_, i) => <div key={i} />)}</div>
+          </div>
+        </div>
+      </label>
+    </div>
   );
 });

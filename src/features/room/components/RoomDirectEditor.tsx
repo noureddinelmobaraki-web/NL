@@ -213,6 +213,7 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
   const styleChoices = getStyleChoicesForType(activeType);
   const busy = isCommitting || submitting;
   const canCommit = isDraftReady(activeType, form, voiceRecorder, busy);
+  const isWideEditor = activeType === 'video' || activeType === 'youtube';
 
   const handlePatch = (patch: Partial<DirectEditorFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }));
@@ -275,10 +276,13 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
       onClick={onClose}
     >
       <button type="button" className="nl-overlay-close-btn" aria-label="Close" onClick={onClose}>
-        <X size={20} />
+        <X size={18} />
       </button>
 
-      <div className="nl-frameless-stage" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`nl-frameless-stage ${isWideEditor ? 'is-editor-media-wide' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {styleChoices.length > 0 && (
           <div className="nl-floating-bar">
             {styleChoices.map((choice) => (
@@ -316,7 +320,7 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
             disabled={!canCommit}
             onClick={() => void handleSubmit()}
           >
-            {busy ? <Loader2 size={15} className="nl-spin" /> : <Pin size={15} />}
+            {busy ? <Loader2 size={16} className="nl-spin" /> : <Pin size={16} />}
             <span>{busy ? 'Pinning...' : 'Pin to Wall'}</span>
           </button>
         </div>

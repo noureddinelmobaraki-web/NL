@@ -8,7 +8,8 @@
  * for any non-admin user or unauthenticated guest.
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { isSupabaseConfigured, supabase } from '../../config/supabase';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { useAdminCommandCenter } from './hooks/useAdminCommandCenter';
 import { AdminSidebarNav } from './components/AdminSidebarNav';
@@ -19,6 +20,7 @@ import { AdminAiStudiosTab } from './components/tabs/AdminAiStudiosTab';
 import { AdminBroadcastTab } from './components/tabs/AdminBroadcastTab';
 import { AdminSiteControlTab } from './components/tabs/AdminSiteControlTab';
 import { AdminModerationTab } from './components/tabs/AdminModerationTab';
+import { AdminRoomReportsTab } from './components/tabs/AdminRoomReportsTab';
 import { AdminErrorAuditLogTab } from './components/tabs/AdminErrorAuditLogTab';
 
 export interface AdminCommandCenterPageProps {
@@ -29,12 +31,30 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
   onClose,
 }) => {
   const cc = useAdminCommandCenter();
+  const [openRoomReportsCount, setOpenRoomReportsCount] = useState<number>(0);
 
   useEffect(() => {
     if (!cc.adminAuthorized) {
       onClose?.();
     }
   }, [cc.adminAuthorized, onClose]);
+
+  useEffect(() => {
+    if (!cc.adminAuthorized || !isSupabaseConfigured) return;
+    let cancelled = false;
+    void supabase
+      .from('room_wall_reports')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'open')
+      .then(({ count }) => {
+        if (!cancelled && typeof count === 'number') {
+          setOpenRoomReportsCount(count);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cc.adminAuthorized]);
 
   // Strict Stealth Zero-Leakage: render ZERO DOM for non-admins
   if (!cc.adminAuthorized || !cc.adminEmail) {
@@ -63,6 +83,7 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
             maintenanceGlobal={cc.siteControl.maintenance_global}
             activeAnnouncementsCount={activeAnnouncementsCount}
             bannedUsersCount={bannedUsersCount}
+            openRoomReportsCount={openRoomReportsCount}
             totalUsersCount={cc.users.length}
             onExit={() => onClose?.()}
           />
@@ -134,6 +155,10 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
             )}
 
             {cc.activeSection === 'moderation' && <AdminModerationTab />}
+
+            {cc.activeSection === 'roomReports' && (
+              <AdminRoomReportsTab onOpenCountChange={setOpenRoomReportsCount} />
+            )}
 
             {cc.activeSection === 'logs' && (
               <AdminErrorAuditLogTab

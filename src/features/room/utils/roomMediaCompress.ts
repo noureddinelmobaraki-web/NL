@@ -1,5 +1,3 @@
-import { compressCoverImageToWebp } from '../../account/utils/coverImageCompress';
-
 const VIDEO_PASSTHROUGH_BYTES = 3 * 1024 * 1024;
 const AUDIO_PASSTHROUGH_BYTES = 1.5 * 1024 * 1024;
 const MAX_VIDEO_WIDTH = 720;
@@ -10,8 +8,7 @@ interface CaptureableVideoElement extends HTMLVideoElement {
 }
 
 export async function compressRoomImage(file: File): Promise<File> {
-  const result = await compressCoverImageToWebp(file);
-  return result.file;
+  return file;
 }
 
 function getPreferredVideoMime(): string {

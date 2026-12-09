@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  Flag,
   LayoutDashboard,
   Megaphone,
   ShieldAlert,
@@ -74,6 +75,12 @@ const ADMIN_NAV_ITEMS: readonly NavItemDef[] = [
     Icon: ShieldAlert,
   },
   {
+    id: 'roomReports',
+    labelAr: 'بلاغات الغرفة',
+    hintAr: 'مراجعة البلاغات وحذف عناصر الجدار',
+    Icon: Flag,
+  },
+  {
     id: 'logs',
     labelAr: 'سجل الأخطاء والتدقيق',
     hintAr: 'الأحداث الحية والعمليات الإدارية',
@@ -89,6 +96,7 @@ export interface AdminSidebarNavProps {
   maintenanceGlobal: boolean;
   activeAnnouncementsCount: number;
   bannedUsersCount: number;
+  openRoomReportsCount?: number;
   totalUsersCount: number;
   onExit: () => void;
 }
@@ -101,6 +109,7 @@ export const AdminSidebarNav: React.FC<AdminSidebarNavProps> = ({
   maintenanceGlobal,
   activeAnnouncementsCount,
   bannedUsersCount,
+  openRoomReportsCount = 0,
   totalUsersCount,
   onExit,
 }) => {
@@ -174,7 +183,9 @@ export const AdminSidebarNav: React.FC<AdminSidebarNavProps> = ({
               ? activeAnnouncementsCount
               : item.id === 'users' && bannedUsersCount > 0
                 ? bannedUsersCount
-                : null;
+                : item.id === 'roomReports' && openRoomReportsCount > 0
+                  ? openRoomReportsCount
+                  : null;
 
           return (
             <button
@@ -204,7 +215,7 @@ export const AdminSidebarNav: React.FC<AdminSidebarNavProps> = ({
                     {badgeCount !== null && (
                       <span
                         className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                          item.id === 'users'
+                          item.id === 'users' || item.id === 'roomReports'
                             ? 'bg-rose-500/25 text-rose-200 border border-rose-400/35'
                             : 'bg-sky-500/25 text-sky-100 border border-sky-400/35'
                         }`}

@@ -29,6 +29,8 @@ export interface RoomAudioPlayerState {
   progress: number;
   currentTimeText: string;
   togglePlay: (item: RoomItem) => void;
+  startHoverPreview: (item: RoomItem) => void;
+  stopHoverPreview: (itemId: string) => void;
   setMuted: (muted: boolean) => void;
   stopPlayback: () => void;
 }
@@ -42,6 +44,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const cleanupSourceRef = useRef<(() => void) | null>(null);
   const playingIdRef = useRef<string | null>(null);
+  const hoverPreviewIdRef = useRef<string | null>(null);
   const isMutedRef = useRef<boolean>(false);
   const playTokenRef = useRef<number>(0);
 
@@ -50,6 +53,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
 
   const stopPlayback = useCallback(() => {
     playTokenRef.current += 1;
+    hoverPreviewIdRef.current = null;
     if (cleanupSourceRef.current) {
       try {
         cleanupSourceRef.current();
@@ -129,13 +133,8 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     }
   }, []);
 
-  const togglePlay = useCallback(
-    (item: RoomItem) => {
-      if (playingIdRef.current === item.id) {
-        stopPlayback();
-        return;
-      }
-
+  const launchPlayback = useCallback(
+    (item: RoomItem, isHoverPreview: boolean) => {
       const url = resolveRoomItemAudioUrl(item);
       if (!url) return;
 
@@ -148,6 +147,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
       audioManager.requestExclusive('preview', 'room_audio');
       audio.muted = isMutedRef.current;
       playingIdRef.current = item.id;
+      hoverPreviewIdRef.current = isHoverPreview ? item.id : null;
       setPlayingItemId(item.id);
       setProgress(0);
       setCurrentTimeText('0:00');
@@ -178,12 +178,51 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     [ensureAudioElement, stopPlayback],
   );
 
+  const togglePlay = useCallback(
+    (item: RoomItem) => {
+      if (playingIdRef.current === item.id) {
+        if (hoverPreviewIdRef.current === item.id) {
+          hoverPreviewIdRef.current = null;
+          return;
+        }
+        stopPlayback();
+        return;
+      }
+      launchPlayback(item, false);
+    },
+    [launchPlayback, stopPlayback],
+  );
+
+  const startHoverPreview = useCallback(
+    (item: RoomItem) => {
+      if (playingIdRef.current !== null && hoverPreviewIdRef.current === null) {
+        return;
+      }
+      if (playingIdRef.current === item.id) {
+        return;
+      }
+      launchPlayback(item, true);
+    },
+    [launchPlayback],
+  );
+
+  const stopHoverPreview = useCallback(
+    (itemId: string) => {
+      if (hoverPreviewIdRef.current === itemId && playingIdRef.current === itemId) {
+        stopPlayback();
+      }
+    },
+    [stopPlayback],
+  );
+
   return {
     playingItemId,
     isMuted,
     progress,
     currentTimeText,
     togglePlay,
+    startHoverPreview,
+    stopHoverPreview,
     setMuted,
     stopPlayback,
   };

@@ -28,6 +28,7 @@ export const NoteArtifact = memo(function NoteArtifact({
       style={{ fontSize: `${isFocus ? 21 : fontSize}px` }}
       dir="auto"
     >
+      {noteStyle === 'curled' && <div className="margin-line" aria-hidden="true" />}
       {item.title && item.title.trim().length > 0 && (
         <h3 className="note-title">{item.title}</h3>
       )}

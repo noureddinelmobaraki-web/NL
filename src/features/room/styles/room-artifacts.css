@@ -4,80 +4,69 @@
    ============================================================ */
 
 /* ------------------------------------------------------------
-   1. Auto-Sizing Note Papers (SVG #nlRoomWavy on ::before)
+   1. 3 Exact Note Papers
    ------------------------------------------------------------ */
 .nl-room-root .note-page-curled,
 .nl-room-root .note-page-pink,
 .nl-room-root .note-page-parchment {
   position: relative;
-  isolation: isolate;
-  padding: 26px 22px 24px;
+  width: 100%;
+  min-height: 175px;
   color: #24170c;
   font-family: 'Patrick Hand', 'Comic Neue', 'Scheherazade New', cursive, serif;
   line-height: 1.52;
   overflow-wrap: anywhere;
-}
-
-.nl-room-root .note-page-curled::before,
-.nl-room-root .note-page-pink::before,
-.nl-room-root .note-page-parchment::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 3px;
-  filter: url(#nlRoomWavy);
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.36);
 }
 
-.nl-room-root .note-page-curled::before {
-  background-color: #faf0da;
-  background-image:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(235, 214, 174, 0.35) 100%),
-    repeating-linear-gradient(
-      180deg,
-      transparent 0px,
-      transparent 26px,
-      rgba(124, 96, 62, 0.14) 26px,
-      rgba(124, 96, 62, 0.14) 27px
-    );
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
+.nl-room-root .note-page-curled {
+  padding: 24px 20px 24px 3.1rem;
+  background-color: #fff;
+  background-image: linear-gradient(#f5f5f0 1.45rem, #ccc 1.55rem);
+  background-size: 100% 1.55rem;
+  border-radius: 3px;
 }
 
-.nl-room-root .note-page-curled::after {
-  content: '';
+.nl-room-root .note-page-curled .margin-line {
   position: absolute;
-  right: 0;
+  top: 0;
   bottom: 0;
-  width: 22px;
-  height: 22px;
-  background: linear-gradient(135deg, #e5d2ad 0%, #c8ad7c 60%, #9b7d4e 100%);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-  box-shadow: -2px -2px 4px rgba(32, 18, 6, 0.22);
+  left: 2.45rem;
+  border-left: 1.5px solid #d88;
   pointer-events: none;
 }
 
-.nl-room-root .note-page-pink::before {
-  background-color: #f9dde2;
+.nl-room-root .note-page-pink {
+  padding: 24px 20px 24px 56px;
+  background-color: #f1f1f1;
   background-image:
-    linear-gradient(90deg, transparent 34px, rgba(206, 102, 124, 0.28) 34px, rgba(206, 102, 124, 0.28) 35.5px, transparent 35.5px),
-    repeating-linear-gradient(
-      180deg,
-      transparent 0px,
-      transparent 26px,
-      rgba(176, 98, 114, 0.14) 26px,
-      rgba(176, 98, 114, 0.14) 27px
-    );
+    linear-gradient(90deg, transparent 44px, #ffb4b8 44px, #ffb4b8 46px, transparent 46px),
+    linear-gradient(#e1e1e1 0.1em, transparent 0.1em);
+  background-size: 100% 30px;
+  border-radius: 3px;
+}
+
+.nl-room-root .note-page-parchment {
+  isolation: isolate;
+  padding: 26px 22px 24px;
+  background: transparent;
+  box-shadow: none;
 }
 
 .nl-room-root .note-page-parchment::before {
-  background-color: #ecd6ae;
-  background-image:
-    radial-gradient(circle at 18% 22%, rgba(164, 116, 64, 0.16), transparent 55%),
-    radial-gradient(circle at 82% 78%, rgba(142, 92, 42, 0.2), transparent 50%),
-    linear-gradient(180deg, rgba(255, 245, 222, 0.25) 0%, rgba(188, 146, 90, 0.18) 100%);
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fffef0;
+  box-shadow:
+    0 0 46px #8a4d0f inset,
+    var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.36);
+  filter: url(#nlRoomWavy);
+  z-index: -1;
+  border-radius: 3px;
 }
 
 .nl-room-root .note-title {
@@ -103,54 +92,98 @@
 }
 
 /* ------------------------------------------------------------
-   2. Six Authentic Physical Photo Frames
+   2. 6 Real Picture Frames
    ------------------------------------------------------------ */
 .nl-room-root .frame-gold-museum {
   position: relative;
-  padding: 12px;
-  background: linear-gradient(145deg, #d7b45a 0%, #8e6920 45%, #e6c66f 70%, #6f4f14 100%);
-  border: 2px solid #593e0e;
+  width: 100%;
+  margin: 0;
+  padding: 14px;
+  background: linear-gradient(
+    135deg,
+    #f1d78e 0%,
+    #c89f4a 28%,
+    #7e5b22 54%,
+    #f1d78e 76%,
+    #6b2d1f 100%
+  );
+  border: 2px solid #593b14;
   border-radius: 3px;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.4),
-    inset 0 1px 1px rgba(255, 244, 200, 0.65),
-    inset 0 -2px 3px rgba(48, 30, 4, 0.55);
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.44),
+    inset 0 1px 1px rgba(255, 247, 212, 0.72),
+    inset 0 -2px 4px rgba(56, 24, 14, 0.65);
 }
 
 .nl-room-root .frame-gold-museum .frame-mat {
   padding: 12px;
-  background: #f5eddb;
+  background: #f4efe4;
+  border: 1px solid #d5cab6;
   box-shadow: inset 0 2px 6px rgba(34, 20, 8, 0.34);
+}
+
+.nl-room-root .frame-gold-museum .frame-glass-well {
+  position: relative;
+  overflow: hidden;
+}
+
+.nl-room-root .frame-gold-museum .frame-glass-well::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.04) 38%,
+    transparent 52%
+  );
+  pointer-events: none;
 }
 
 .nl-room-root .frame-walnut {
   position: relative;
+  width: 100%;
+  margin: 0;
   padding: 13px;
   background:
     repeating-linear-gradient(
       92deg,
-      rgba(36, 18, 8, 0.22) 0px,
-      rgba(86, 48, 24, 0.14) 6px,
-      rgba(44, 22, 10, 0.24) 14px
+      rgba(66, 41, 26, 0.36) 0px,
+      rgba(111, 67, 42, 0.22) 6px,
+      rgba(90, 56, 40, 0.32) 13px
     ),
-    linear-gradient(155deg, #62391f 0%, #3d2110 55%, #512d17 100%);
-  border: 1.5px solid #2b1509;
+    linear-gradient(155deg, #6f432a 0%, #5a3828 52%, #42291a 100%);
+  border: 1.5px solid #2b180e;
   border-radius: 4px;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.4),
-    inset 0 0 0 2px rgba(201, 152, 98, 0.22);
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.42),
+    inset 0 0 0 2px rgba(216, 174, 128, 0.2);
+}
+
+.nl-room-root .frame-walnut .walnut-outer-mat {
+  padding: 8px;
+  background: #f6f2e9;
+  box-shadow: inset 0 1px 4px rgba(30, 16, 6, 0.28);
+}
+
+.nl-room-root .frame-walnut .walnut-inner-mat {
+  padding: 4px;
+  background: #d8cebe;
+  border: 1px solid rgba(72, 48, 28, 0.24);
 }
 
 .nl-room-root .frame-film35 {
   position: relative;
-  padding: 24px 12px;
+  width: 100%;
+  margin: 0;
+  padding: 24px 12px 22px;
   background: #161412;
   border-radius: 2px;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.4);
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.42);
 }
 
 .nl-room-root .frame-film35::before,
@@ -162,13 +195,13 @@
   height: 11px;
   background-image: repeating-linear-gradient(
     90deg,
-    rgba(240, 226, 200, 0.84) 0px,
-    rgba(240, 226, 200, 0.84) 9px,
+    rgba(244, 232, 208, 0.86) 0px,
+    rgba(244, 232, 208, 0.86) 9px,
     transparent 9px,
     transparent 18px
   );
   border-radius: 1px;
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 .nl-room-root .frame-film35::before {
@@ -183,33 +216,36 @@
   margin-top: 6px;
   font-family: 'Share Tech Mono', monospace;
   font-size: 10px;
+  font-weight: 700;
   letter-spacing: 0.14em;
-  color: #e8a45c;
+  color: #d4943a;
   text-align: right;
-  opacity: 0.85;
 }
 
 .nl-room-root .frame-washi {
   position: relative;
-  padding: 8px 8px 12px;
-  background: #fbf6ec;
+  width: 100%;
+  margin: 0;
+  padding: 9px 9px 13px;
+  background: #f9f6ee;
   border-radius: 2px;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.54),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.34);
 }
 
-.nl-room-root .washi-tape-strip {
+.nl-room-root .washi-tl,
+.nl-room-root .washi-tr {
   position: absolute;
   top: -10px;
-  width: 66px;
-  height: 20px;
+  width: 68px;
+  height: 21px;
   background: repeating-linear-gradient(
     -45deg,
-    rgba(232, 168, 124, 0.78) 0px,
-    rgba(232, 168, 124, 0.78) 6px,
-    rgba(248, 224, 188, 0.82) 6px,
-    rgba(248, 224, 188, 0.82) 12px
+    rgba(232, 168, 124, 0.82) 0px,
+    rgba(232, 168, 124, 0.82) 6px,
+    rgba(248, 224, 188, 0.85) 6px,
+    rgba(248, 224, 188, 0.85) 12px
   );
   clip-path: polygon(
     2% 10%, 10% 0%, 90% 4%, 98% 12%,
@@ -219,55 +255,80 @@
   z-index: 4;
 }
 
-.nl-room-root .washi-tape-left {
+.nl-room-root .washi-tl {
   left: -12px;
   transform: rotate(-28deg);
 }
 
-.nl-room-root .washi-tape-right {
+.nl-room-root .washi-tr {
   right: -12px;
   transform: rotate(26deg);
 }
 
 .nl-room-root .bw-stack {
   position: relative;
-  padding: 6px;
+  width: 100%;
+  padding: 8px;
+  isolation: isolate;
 }
 
 .nl-room-root .bw-card {
   position: relative;
+  margin: 0;
   padding: 10px 10px 14px;
-  background: #f3f1ed;
-  border: 1px solid rgba(30, 24, 20, 0.18);
+  background: #f7f5f0;
+  border: 4px solid #141414;
   border-radius: 2px;
   box-shadow:
-    var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.52),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.36);
+    var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.54),
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.38);
 }
 
-.nl-room-root .bw-card-back {
+.nl-room-root .bw-card::before,
+.nl-room-root .bw-card::after {
+  content: '';
   position: absolute;
-  inset: 4px;
-  background: #dedad2;
-  border: 1px solid rgba(30, 24, 20, 0.22);
+  inset: -4px;
+  background: #ece9e1;
+  border: 4px solid #141414;
   border-radius: 2px;
-  transform: rotate(4.2deg) translate(6px, 4px);
   z-index: -1;
+  pointer-events: none;
 }
 
-.nl-room-root .bw-card img {
-  filter: grayscale(100%) contrast(1.08);
+.nl-room-root .bw-card::before {
+  transform: rotate(-6deg);
+}
+
+.nl-room-root .bw-card::after {
+  transform: rotate(6deg);
 }
 
 .nl-room-root .card-polaroid {
   position: relative;
-  padding: 13px 13px 40px;
-  background: linear-gradient(180deg, #fcfaf4 0%, #f1eadc 100%);
+  width: 100%;
+  margin: 0;
+  padding: 13px 13px 38px;
+  background: linear-gradient(180deg, #f7f4ec 0%, #ebe5d8 100%);
   border-radius: 2px;
   color: #2c1e12;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.55),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.38);
+}
+
+.nl-room-root .polaroid-well {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #1d1712;
+}
+
+.nl-room-root .polaroid-well .frame-media-img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
 }
 
 .nl-room-root .frame-media-img {
@@ -295,27 +356,34 @@
 }
 
 /* ------------------------------------------------------------
-   3. Static Golden Collector Card (Zero Hover / Float Motion)
+   3. Static Golden Collector Card (.collector-card)
    ------------------------------------------------------------ */
 .nl-room-root .collector-card {
   position: relative;
-  padding: 24px 22px;
-  border-radius: 6px;
-  color: #291a06;
+  width: 100%;
+  padding: 20px 18px 18px;
+  border-radius: 8px;
+  color: #1f1404;
   background: linear-gradient(
     135deg,
-    #f2db8f 0%,
-    #cfa13c 28%,
-    #f8eab2 54%,
-    #b78626 82%,
-    #e4c269 100%
+    #6f4205 0%,
+    #a86d12 10%,
+    #e2b84a 20%,
+    #fff7bd 30%,
+    #d49e2a 40%,
+    #8b5608 50%,
+    #cfa032 60%,
+    #fff7bd 70%,
+    #c69224 80%,
+    #f3d26b 90%,
+    #8b5608 100%
   );
-  border: 1.5px solid #755312;
+  border: 2px solid #4c2d03;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.42),
-    inset 0 1px 2px rgba(255, 252, 232, 0.78),
-    inset 0 -2px 5px rgba(84, 56, 12, 0.45);
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.44),
+    inset 0 1px 2px rgba(255, 252, 232, 0.82),
+    inset 0 -2px 5px rgba(72, 42, 4, 0.55);
   transform: none;
   transition: none;
 }
@@ -323,11 +391,11 @@
 .nl-room-root .collector-card::after {
   content: '';
   position: absolute;
-  inset: 8px;
-  border: 1px solid rgba(92, 60, 14, 0.45);
-  outline: 1px solid rgba(255, 246, 204, 0.35);
+  inset: 11px;
+  border: 2px solid #1f1f1f;
+  outline: 1px solid rgba(255, 247, 189, 0.45);
   outline-offset: -4px;
-  border-radius: 3px;
+  border-radius: 4px;
   pointer-events: none;
 }
 
@@ -336,10 +404,9 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff3c4, #87631b);
-  border: 1px solid #593f0b;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  z-index: 2;
+  background: radial-gradient(circle at 35% 35%, #fff7bd, #6f4205);
+  border: 1px solid #2b1a02;
+  z-index: 3;
 }
 
 .nl-room-root .collector-screw::after {
@@ -349,200 +416,551 @@
   left: 1px;
   right: 1px;
   height: 1px;
-  background: #473107;
+  background: #2b1a02;
   transform: rotate(-32deg);
 }
 
-.nl-room-root .collector-screw.tl { top: 11px; left: 11px; }
-.nl-room-root .collector-screw.tr { top: 11px; right: 11px; }
-.nl-room-root .collector-screw.bl { bottom: 11px; left: 11px; }
-.nl-room-root .collector-screw.br { bottom: 11px; right: 11px; }
+.nl-room-root .collector-screw.tl { top: 4px; left: 4px; }
+.nl-room-root .collector-screw.tr { top: 4px; right: 4px; }
+.nl-room-root .collector-screw.bl { bottom: 4px; left: 4px; }
+.nl-room-root .collector-screw.br { bottom: 4px; right: 4px; }
 
-.nl-room-root .collector-badge {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #4f3407;
-  margin-bottom: 6px;
+.nl-room-root .collector-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  margin-bottom: 8px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 249, 219, 0.86), rgba(226, 198, 118, 0.86));
+  border: 1.5px solid #1f1f1f;
 }
 
 .nl-room-root .collector-title {
-  margin: 0 0 8px;
-  font-size: 19px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #1a1103;
+  line-height: 1.2;
+}
+
+.nl-room-root .collector-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
   font-weight: 700;
-  color: #211303;
-  line-height: 1.25;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3a2304;
+  flex-shrink: 0;
+}
+
+.nl-room-root .collector-art {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 9px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 2px solid #1f1f1f;
+  background: rgba(31, 20, 4, 0.22);
+}
+
+.nl-room-root .collector-art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nl-room-root .collector-art-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #4f3105;
+}
+
+.nl-room-root .collector-textbox {
+  position: relative;
+  z-index: 2;
+  padding: 9px 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f1f0df 0%, #d6d2bd 100%);
+  border: 1.5px solid #1f1f1f;
+  min-height: 62px;
+}
+
+.nl-room-root .collector-subtitle {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3e2807;
+  margin-bottom: 4px;
 }
 
 .nl-room-root .collector-body {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #352108;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #211605;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 /* ------------------------------------------------------------
-   4. Four Audio Players (Cassette, Vinyl, Glass, Voice Card)
+   4. 4 Exact Audio Players
    ------------------------------------------------------------ */
+/* 4A. Cassette Tape (.cassette-card) */
 .nl-room-root .cassette-card {
   position: relative;
-  width: 304px;
-  padding: 14px 16px 16px;
-  border-radius: 9px;
-  background: linear-gradient(175deg, #2d2622 0%, #1a1513 100%);
-  border: 1.5px solid #483b33;
-  color: #f4e6d0;
+  width: 300px;
+  height: 200px;
+  padding: 12px 14px 10px;
+  border-radius: 10px;
+  background: #252525;
+  border: 2px solid #3b3b3b;
+  color: #1f150c;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   transform: scale(var(--cass-scale, 1));
   transform-origin: top left;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
-    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.42),
-    inset 0 1px 0 rgba(255, 232, 200, 0.14);
+    var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.nl-room-root .cassette-label {
-  padding: 10px 12px 12px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #f3e4c3 0%, #e5cf9f 44%, #d66837 44%, #bf5024 100%);
-  color: #23150b;
+.nl-room-root .cassette-screw {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #525252;
+  border: 1px solid #141414;
 }
 
-.nl-room-root .cassette-window {
+.nl-room-root .cassette-screw.tl { top: 6px; left: 6px; }
+.nl-room-root .cassette-screw.tr { top: 6px; right: 6px; }
+.nl-room-root .cassette-screw.bl { bottom: 6px; left: 6px; }
+.nl-room-root .cassette-screw.br { bottom: 6px; right: 6px; }
+
+.nl-room-root .cassette-card .card_top {
+  position: relative;
+  width: 100%;
+  height: 134px;
+  padding: 10px 12px 10px;
+  background: #fffdd0;
+  border-radius: 6px;
+  clip-path: polygon(4% 0%, 96% 0%, 100% 14%, 100% 100%, 0% 100%, 0% 14%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-bottom: 8px solid #f15a25;
+}
+
+.nl-room-root .cassette-label-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #4a3419;
+}
+
+.nl-room-root .cassette-title {
+  font-family: 'Patrick Hand', 'Comic Neue', cursive;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #1c1106;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nl-room-root .cassette-artist {
+  font-size: 11px;
+  color: #5a3e1b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nl-room-root .cassette-reel-bay {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 10px;
-  padding: 7px 14px;
-  border-radius: 5px;
-  background: #14100e;
-  border: 1px solid rgba(255, 224, 180, 0.16);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #f2bc00;
+  border: 2px solid #252525;
 }
 
-.nl-room-root .cassette-reel {
-  width: 30px;
-  height: 30px;
+.nl-room-root .cassette-card .s_wheel,
+.nl-room-root .cassette-card .e_wheel {
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 3px dashed #e9d9ba;
-  background: radial-gradient(circle, #2a211c 0%, #2a211c 38%, #0e0b0a 40%);
+  border: 3px dashed #ffffff;
+  background: #252525;
 }
 
-.nl-room-root .is-playing .cassette-reel {
-  animation: nlRoomSpin 2.6s linear infinite;
+.nl-room-root .cassette-card.is-playing .s_wheel,
+.nl-room-root .cassette-card.is-playing .e_wheel {
+  animation: nlRoomSpin 2.4s linear infinite;
 }
 
+.nl-room-root .cassette-play-trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid #252525;
+  background: #f15a25;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nl-room-root .cassette-card .card_bottom {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: 34px;
+}
+
+.nl-room-root .cassette-card .card_bottom_trapezoid {
+  width: 76%;
+  height: 28px;
+  background: #1a1a1a;
+  border-top: 2px solid #3c3c3c;
+  clip-path: polygon(8% 0%, 92% 0%, 100% 100%, 0% 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 18px;
+}
+
+.nl-room-root .cassette-card .hole_1,
+.nl-room-root .cassette-card .hole_2,
+.nl-room-root .cassette-card .hole_3,
+.nl-room-root .cassette-card .hole_4 {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0b0b0b;
+  border: 1px solid #444;
+}
+
+/* 4B. Vinyl Player (.vinyl-player-wrap) */
 .nl-room-root .vinyl-player-wrap {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 12px;
-  border-radius: 6px;
-  background: linear-gradient(160deg, #271b13 0%, #160f0a 100%);
-  border: 1px solid rgba(242, 204, 148, 0.22);
-  color: #f8ebd7;
+  width: 100%;
+  height: 196px;
+  padding-top: 42px;
+  transition: height 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-room-root .vinyl-player-wrap:hover,
+.nl-room-root .vinyl-player-wrap.is-playing {
+  height: 274px;
+}
+
+.nl-room-root .vinyl-disc-slot {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 118px;
+  height: 118px;
+  margin-left: -59px;
+  z-index: 1;
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-room-root .vinyl-player-wrap:hover .vinyl-disc-slot,
+.nl-room-root .vinyl-player-wrap.is-playing .vinyl-disc-slot {
+  transform: translateY(16px) scale(0.92);
+}
+
+.nl-room-root .vinyl-disc-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+  animation: nlRoomSpin 4.5s linear infinite;
+  animation-play-state: paused;
+}
+
+.nl-room-root .vinyl-player-wrap:hover .vinyl-disc-svg,
+.nl-room-root .vinyl-player-wrap.is-playing .vinyl-disc-svg {
+  animation-play-state: running;
+}
+
+.nl-room-root .vinyl-body {
+  position: relative;
+  z-index: 2;
+  margin-top: 28px;
+  padding: 18px 14px 14px;
+  border-radius: 12px;
+  background: linear-gradient(165deg, #271d16 0%, #16100c 100%);
+  border: 1px solid rgba(255, 224, 178, 0.24);
+  color: #f9edd9;
+  text-align: center;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.56),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.42);
 }
 
-.nl-room-root .vinyl-stage {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  overflow: visible;
-}
-
-.nl-room-root .vinyl-disc {
-  position: absolute;
-  top: 6%;
-  right: 4%;
-  width: 88%;
-  height: 88%;
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(
-      circle,
-      #141211 0px,
-      #141211 2px,
-      #221f1c 3px,
-      #141211 4px
-    );
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
-  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
-  z-index: 1;
-}
-
-.nl-room-root .vinyl-player-wrap.is-playing .vinyl-disc {
-  transform: translateX(22%);
-  animation: nlRoomSpin 3.4s linear infinite;
-}
-
-.nl-room-root .vinyl-sleeve {
-  position: relative;
-  width: 84%;
-  height: 100%;
-  border-radius: 3px;
+.nl-room-root .vinyl-title {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
   overflow: hidden;
-  background: #2f2016;
-  z-index: 2;
-  box-shadow: 3px 4px 10px rgba(0, 0, 0, 0.55);
+  text-overflow: ellipsis;
 }
 
+.nl-room-root .vinyl-artist {
+  font-size: 11.5px;
+  color: rgba(249, 237, 217, 0.72);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nl-room-root .vinyl-reveal-zone {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  margin-top: 0;
+  transition:
+    max-height 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.26s ease,
+    margin-top 0.26s ease;
+}
+
+.nl-room-root .vinyl-player-wrap:hover .vinyl-reveal-zone,
+.nl-room-root .vinyl-player-wrap.is-playing .vinyl-reveal-zone {
+  max-height: 110px;
+  opacity: 1;
+  margin-top: 12px;
+}
+
+.nl-room-root .vinyl-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: rgba(249, 237, 217, 0.75);
+}
+
+.nl-room-root .vinyl-seek-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.nl-room-root .vinyl-seek-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
+.nl-room-root .vinyl-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.nl-room-root .vinyl-step-icon {
+  color: rgba(249, 237, 217, 0.65);
+  display: inline-flex;
+}
+
+.nl-room-root .vinyl-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 230, 178, 0.45);
+  background: linear-gradient(145deg, #f59e0b, #b45309);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* 4C. Dark Liquid Glass Player (.glass-player-card) */
 .nl-room-root .glass-player-card {
   position: relative;
+  width: 100%;
   padding: 16px;
   border-radius: 14px;
   color: #f8efe2;
-  background: linear-gradient(
-    165deg,
-    rgba(28, 19, 13, 0.84) 0%,
-    rgba(14, 9, 6, 0.9) 100%
-  );
+  background: rgba(12, 12, 15, 0.8);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 224, 180, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.54),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.38),
-    inset 0 1px 0 rgba(255, 236, 206, 0.16);
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
+.nl-room-root .glass-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nl-room-root .glass-player-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nl-room-root .glass-thumb-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 235, 200, 0.78);
+}
+
+.nl-room-root .glass-time-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: rgba(248, 239, 226, 0.65);
+}
+
+/* 4D. Voice Chat Card (.voice-chat-card) */
 .nl-room-root .voice-chat-card {
   position: relative;
-  padding: 14px 16px;
+  width: 100%;
   border-radius: 12px;
-  color: #24160b;
-  background: linear-gradient(180deg, #f8edd9 0%, #ead6b6 100%);
-  border: 1px solid rgba(114, 76, 38, 0.32);
+  overflow: hidden;
+  background: #ffffff;
+  color: #1f1f1f;
+  border: 1px solid #d4d4d4;
   box-shadow:
     var(--cx, 2.5px) var(--cy, 2.5px) 3px rgba(14, 7, 2, 0.54),
     var(--sx, 7px) var(--sy, 8px) var(--sb, 10px) rgba(10, 4, 1, 0.36);
 }
 
+.nl-room-root .voice-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  background: #333333;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.nl-room-root .voice-card-header-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nl-room-root .voice-card-body {
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nl-room-root .voice-pill-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f1f1f1;
+  border: 1px solid #dcdcdc;
+}
+
+.nl-room-root .voice-play-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: #333333;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nl-room-root .voice-progress-wrap {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: #d4d4d4;
+  overflow: hidden;
+}
+
+.nl-room-root .voice-progress-fill {
+  height: 100%;
+  background: #333333;
+  transition: width 0.15s linear;
+}
+
+.nl-room-root .voice-time-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  color: #444;
+}
+
+.nl-room-root .voice-mute-group {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .nl-room-root .voice-mute-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(84, 52, 24, 0.28);
-  background: rgba(94, 60, 28, 0.1);
-  color: #36200e;
-  font-size: 12px;
-  font-weight: 600;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #cccccc;
+  background: #f7f7f7;
+  color: #333333;
+  font-size: 11.5px;
+  font-weight: 700;
   cursor: pointer;
-  transition: background 0.18s ease, transform 0.15s ease;
 }
 
-.nl-room-root .voice-mute-btn:hover {
-  background: rgba(94, 60, 28, 0.18);
+.nl-room-root .voice-mute-btn.is-active {
+  background: #333333;
+  border-color: #333333;
+  color: #ffffff;
 }
 
 .nl-room-root .voice-mute-btn.is-muted {
-  background: #8f2d22;
-  border-color: #6b1d14;
-  color: #fff5eb;
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
 }
 
 @keyframes nlRoomSpin {
@@ -551,10 +969,11 @@
 }
 
 /* ------------------------------------------------------------
-   5. Video & YouTube Cards
+   5. Video & YouTube Cards + 100% Frameless Focus Player
    ------------------------------------------------------------ */
 .nl-room-root .card-video {
   position: relative;
+  width: 100%;
   padding: 10px 10px 14px;
   border-radius: 6px;
   background: linear-gradient(180deg, #241a14 0%, #150f0b 100%);
@@ -574,6 +993,17 @@
   background: #0d0906;
 }
 
+.nl-room-root .nl-focus-frameless-player {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #000;
+  border: none;
+  padding: 0;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+}
+
 .nl-room-root .card-video-play {
   position: absolute;
   top: 50%;
@@ -589,125 +1019,168 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  pointer-events: none;
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), background 0.18s ease;
 }
 
-.nl-room-root .card-video-play:hover {
+.nl-room-root .card-video:hover .card-video-play {
   transform: scale(1.08);
-  background: rgba(180, 74, 28, 0.88);
 }
 
 /* ------------------------------------------------------------
-   6. Optional Flowers Signature Badge
+   6. Exact 6-Flower Signature Badge (.flower-sig-btn)
    ------------------------------------------------------------ */
 .nl-room-root .flower-sig-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 5px 11px;
-  border-radius: 6px;
-  border: 1px solid rgba(132, 86, 44, 0.32);
-  background: rgba(255, 245, 228, 0.65);
-  color: #4b2d15;
+  justify-content: center;
+  margin-top: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nl-room-root .flower-sig-btn .wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  min-height: 34px;
+}
+
+.nl-room-root .flower-sig-btn .text {
+  position: relative;
+  z-index: 4;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(4px);
+  color: #182b3a;
   font-family: 'Patrick Hand', 'Scheherazade New', cursive;
   font-size: 14px;
-  line-height: 1.2;
-  cursor: pointer;
-  transition: background 0.18s ease;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(7, 166, 215, 0.25);
+  transition: background 0.2s ease, transform 0.2s ease;
 }
 
-.nl-room-root .flower-sig-btn:hover {
-  background: rgba(255, 245, 228, 0.88);
+.nl-room-root .flower-sig-btn:hover .text {
+  background: rgba(255, 255, 255, 0.92);
+  transform: scale(1.03);
+}
+
+.nl-room-root .flower-sig-btn .flower {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  z-index: 2;
+  opacity: 0.92;
+  pointer-events: none;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-room-root .flower-sig-btn .petal {
+  width: 6.5px;
+  height: 6.5px;
+  background: linear-gradient(#07a6d7, #93e0ee);
+  border-radius: 50%;
+}
+
+.nl-room-root .flower-sig-btn .petal.one { border-radius: 50% 50% 0 50%; }
+.nl-room-root .flower-sig-btn .petal.two { border-radius: 50% 50% 50% 0; }
+.nl-room-root .flower-sig-btn .petal.three { border-radius: 50% 0 50% 50%; }
+.nl-room-root .flower-sig-btn .petal.four { border-radius: 0 50% 50% 50%; }
+
+.nl-room-root .flower-sig-btn .flower1 { top: -6px; left: 4px; transform: rotate(12deg); }
+.nl-room-root .flower-sig-btn .flower2 { top: -7px; right: 12px; transform: rotate(-18deg) scale(0.9); }
+.nl-room-root .flower-sig-btn .flower3 { bottom: -6px; left: 14px; transform: rotate(28deg) scale(0.88); }
+.nl-room-root .flower-sig-btn .flower4 { bottom: -5px; right: 4px; transform: rotate(-14deg); }
+.nl-room-root .flower-sig-btn .flower5 { top: 50%; left: -8px; transform: translateY(-50%) rotate(42deg) scale(0.85); }
+.nl-room-root .flower-sig-btn .flower6 { top: 50%; right: -8px; transform: translateY(-50%) rotate(-35deg) scale(0.85); }
+
+.nl-room-root .flower-sig-btn:hover .flower1 { transform: translate(-3px, -3px) rotate(36deg); }
+.nl-room-root .flower-sig-btn:hover .flower2 { transform: translate(3px, -3px) rotate(-42deg); }
+.nl-room-root .flower-sig-btn:hover .flower3 { transform: translate(-3px, 3px) rotate(54deg); }
+.nl-room-root .flower-sig-btn:hover .flower4 { transform: translate(3px, 3px) rotate(-38deg); }
+.nl-room-root .flower-sig-btn:hover .flower5 { transform: translate(-4px, -50%) rotate(68deg); }
+.nl-room-root .flower-sig-btn:hover .flower6 { transform: translate(4px, -50%) rotate(-62deg); }
+
+.nl-room-root .flower-sig-btn.is-editable .wrapper {
+  width: min(320px, 86vw);
+}
+
+.nl-room-root .nl-sig-direct-input {
+  width: 100%;
+  border: 1px solid rgba(7, 166, 215, 0.38);
+  outline: none;
+  text-align: center;
 }
 
 /* ------------------------------------------------------------
-   7. Fixed Bottom-Center 9-Action Radial Dock
+   7. Exact Original Radial + Dock
    ------------------------------------------------------------ */
-.nl-room-root .nl-radial-dock {
-  position: fixed;
-  left: 50%;
-  bottom: max(22px, env(safe-area-inset-bottom, 22px));
-  z-index: 40;
-  width: 58px;
-  height: 58px;
-  margin-left: -29px;
+.nl-room-root .radial-dock-wrap { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 48; direction: ltr; }
+.nl-room-root .menu-tooltip { --toggle-color: #fff; width: 244px; height: 244px; position: relative; display: flex; justify-content: center; align-items: center; font-size: 16px; user-select: none; pointer-events: none; }
+.nl-room-root .menu-tooltip .toggle {
+  pointer-events: auto; width: 58px; height: 58px; background-color: #fff; color: #1c1004; border: none;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+  z-index: 999; position: absolute; transition: transform 0.55s ease-in-out; cursor: pointer;
+  box-shadow: inset -2px -2px 4px 0 #0006, inset 2px 2px 4px 0 #0008, 0 8px 24px rgba(0, 0, 0, 0.45);
 }
-
-.nl-room-root .nl-radial-toggle {
+.nl-room-root .menu-tooltip.is-open .toggle { transform: rotate(315deg); }
+.nl-room-root .menu-tooltip .circle-box {
+  position: absolute; left: 0; list-style-type: none;
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  transform-origin: 122px; transition-delay: calc(0.03s * var(--i));
+  transform: rotate(0deg) translateX(96px) scale(0.2); opacity: 0; pointer-events: none;
+}
+.nl-room-root .menu-tooltip.is-open .circle-box { transform: rotate(calc(360deg / 9 * var(--i))) translateX(0px) scale(1); opacity: 1; pointer-events: auto; }
+.nl-room-root .menu-tooltip .anchor {
   position: relative;
-  z-index: 3;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 228, 178, 0.52);
-  background: radial-gradient(circle at 35% 30%, #d87a38 0%, #8f3e16 70%, #5c240a 100%);
-  color: #fff7ea;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow:
-    0 8px 22px rgba(8, 3, 0, 0.58),
-    inset 0 1px 2px rgba(255, 240, 212, 0.45);
-  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  width: 44px; height: 44px; display: flex; justify-content: center; align-items: center;
+  border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.45);
+  cursor: pointer; transform: rotate(calc(360deg / -9 * var(--i))); box-shadow: 0 5px 14px rgba(0, 0, 0, 0.4);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
-
-.nl-room-root .nl-radial-dock.is-open .nl-radial-toggle {
-  transform: rotate(45deg);
+.nl-room-root .menu-tooltip .anchor:hover {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(255, 255, 255, 0.35);
 }
-
-.nl-room-root .nl-radial-action {
+.nl-room-root .dock-hover-pill {
   position: absolute;
-  top: 50%;
+  bottom: -22px;
   left: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 244, 224, 0.36);
-  color: #fff9f0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(18, 10, 4, 0.9);
+  color: #fff5e4;
   font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
+  font-weight: 700;
+  white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transform: translate(0, 0) scale(0.45);
-  box-shadow: 0 6px 16px rgba(8, 3, 0, 0.5);
-  transition:
-    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.22s ease;
+  transition: opacity 0.16s ease;
 }
-
-.nl-room-root .nl-radial-dock.is-open .nl-radial-action {
+.nl-room-root .menu-tooltip .anchor:hover .dock-hover-pill {
   opacity: 1;
-  pointer-events: auto;
-  --angle: calc(360deg / 9 * var(--i, 0) - 90deg);
-  --radius: 108px;
-  transform:
-    translate(
-      calc(cos(var(--angle)) * var(--radius)),
-      calc(sin(var(--angle)) * var(--radius))
-    )
-    scale(1);
 }
-
-.nl-room-root .grad-note { background: linear-gradient(145deg, #f3c868, #b87c1e); }
-.nl-room-root .grad-photo { background: linear-gradient(145deg, #52b788, #1b6b4b); }
-.nl-room-root .grad-photos { background: linear-gradient(145deg, #4895ef, #2155a8); }
-.nl-room-root .grad-card { background: linear-gradient(145deg, #e7c258, #8c6314); }
-.nl-room-root .grad-voice { background: linear-gradient(145deg, #f07167, #b23229); }
-.nl-room-root .grad-audio { background: linear-gradient(145deg, #f48c06, #9d4502); }
-.nl-room-root .grad-song { background: linear-gradient(145deg, #b565d9, #672a8f); }
-.nl-room-root .grad-video { background: linear-gradient(145deg, #2ec4b6, #14746f); }
-.nl-room-root .grad-youtube { background: linear-gradient(145deg, #ef233c, #9b0f22); }
+.nl-room-root .grad-note { background: linear-gradient(45deg, #fef08a, #f59e0b); }
+.nl-room-root .grad-photo { background: linear-gradient(45deg, #62daca, #10d4a9); }
+.nl-room-root .grad-stack { background: linear-gradient(45deg, #60a5fa, #2563eb); }
+.nl-room-root .grad-collector { background: linear-gradient(45deg, #fde047, #b45309); }
+.nl-room-root .grad-voice { background: linear-gradient(45deg, #f97d98, #d41f46); }
+.nl-room-root .grad-upload { background: linear-gradient(45deg, #34d399, #047857); }
+.nl-room-root .grad-song { background: linear-gradient(45deg, #f0abfc, #9333ea); }
+.nl-room-root .grad-video { background: linear-gradient(45deg, #38bdf8, #0284c7); }
+.nl-room-root .grad-youtube { background: linear-gradient(45deg, #fb923c, #dc2626); }
 
 /* ------------------------------------------------------------
-   8. Frameless Direct-on-Wall Composer & Manifesto Overlays
+   8. Frameless Direct-on-Wall Composer & Focus Overlays
    ------------------------------------------------------------ */
 .nl-room-root .nl-frameless-backdrop {
   position: fixed;
@@ -725,12 +1198,22 @@
 
 .nl-room-root .nl-frameless-stage {
   position: relative;
-  width: 100%;
-  max-width: 480px;
+  width: min(440px, 92vw);
+  max-width: min(440px, 92vw);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 16px;
+}
+
+.nl-room-root .nl-frameless-stage.is-editor-media-wide {
+  width: min(720px, 94vw);
+  max-width: min(720px, 94vw);
+}
+
+.nl-room-root .nl-frameless-stage.is-media-wide {
+  width: min(940px, 94vw);
+  max-width: min(940px, 94vw);
 }
 
 .nl-room-root .nl-floating-bar {
@@ -763,7 +1246,7 @@
 
 .nl-room-root .nl-direct-input::placeholder,
 .nl-room-root .nl-direct-textarea::placeholder {
-  color: rgba(62, 38, 18, 0.45);
+  color: rgba(62, 38, 18, 0.48);
 }
 
 .nl-room-root .nl-upload-click-overlay {
@@ -772,10 +1255,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 180px;
+  width: 100%;
+  min-height: 190px;
   border: 1.5px dashed rgba(94, 58, 24, 0.45);
   border-radius: 6px;
-  background: rgba(255, 244, 226, 0.28);
+  background: rgba(255, 244, 226, 0.34);
   cursor: pointer;
   text-align: center;
   padding: 18px;
@@ -783,88 +1267,22 @@
 }
 
 .nl-room-root .nl-upload-click-overlay:hover {
-  background: rgba(255, 244, 226, 0.45);
+  background: rgba(255, 244, 226, 0.52);
   border-color: rgba(168, 92, 28, 0.75);
 }
 
-.nl-room-root .nl-sig-direct-input {
-  width: 100%;
-  padding: 6px 10px;
-  background: rgba(255, 245, 228, 0.5);
-  border: 1px solid rgba(116, 76, 38, 0.28);
-  border-radius: 6px;
-  color: #2c1a0c;
-  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
-  font-size: 15px;
-  outline: none;
-}
-
-.nl-room-root .nl-manifesto-card {
-  position: relative;
-  width: 100%;
-  max-width: 460px;
-  padding: 28px 26px 24px;
-  border-radius: 8px;
-  background: linear-gradient(175deg, #faf0dc 0%, #ead3ac 100%);
-  border: 1px solid rgba(124, 82, 38, 0.4);
-  color: #24160a;
-  box-shadow: 0 18px 44px rgba(10, 4, 1, 0.48);
-}
-
 /* ------------------------------------------------------------
-   9. Responsive Mobile Rules
-   ------------------------------------------------------------ */
-@media (max-width: 640px) {
-  .nl-room-root .nl-radial-dock {
-    bottom: max(16px, env(safe-area-inset-bottom, 16px));
-  }
-
-  .nl-room-root .nl-radial-dock.is-open .nl-radial-action {
-    --radius: 88px;
-    width: 42px;
-    height: 42px;
-    margin: -21px 0 0 -21px;
-    font-size: 9px;
-  }
-
-  .nl-room-root .nl-floating-bar {
-    gap: 8px;
-    padding: 8px 10px;
-    width: 100%;
-  }
-
-  .nl-room-root .note-page-curled,
-  .nl-room-root .note-page-pink,
-  .nl-room-root .note-page-parchment {
-    padding: 22px 18px 20px;
-  }
-
-  .nl-room-root .collector-card {
-    padding: 20px 18px;
-  }
-
-  .nl-room-root .nl-manifesto-card {
-    padding: 22px 18px 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nl-room-root .is-playing .cassette-reel,
-  .nl-room-root .vinyl-player-wrap.is-playing .vinyl-disc {
-    animation: none;
-  }
-}
-
-/* ------------------------------------------------------------
-   10. Artifact Internals, Floating Controls & Wall Chrome
+   9. Artifact Internals, Direct Editor Sizing & Wall Chrome
    ------------------------------------------------------------ */
 .nl-room-root .frame-empty-well {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 150px;
+  gap: 6px;
+  min-height: 160px;
   background: rgba(42, 26, 14, 0.12);
-  color: rgba(46, 28, 12, 0.6);
+  color: rgba(46, 28, 12, 0.65);
   font-size: 13px;
   font-weight: 600;
 }
@@ -878,35 +1296,13 @@
   text-align: center;
 }
 
-.nl-room-root .collector-subtitle {
-  font-size: 12px;
-  font-weight: 600;
-  color: #54370a;
-  margin-bottom: 10px;
-}
-
-.nl-room-root .collector-art-box {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  margin: 10px 0 12px;
-  border-radius: 4px;
-  overflow: hidden;
-  border: 1px solid rgba(92, 60, 14, 0.42);
-  background: rgba(68, 42, 10, 0.14);
-}
-
-.nl-room-root .collector-art-img {
-  display: block;
+.nl-room-root .collector-art-upload {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-}
-
-.nl-room-root .collector-art-upload {
-  aspect-ratio: 4 / 3;
-  min-height: 140px;
-  margin: 8px 0 12px;
+  min-height: 170px;
+  margin: 0;
   padding: 6px;
+  border: none;
 }
 
 .nl-room-root .audio-play-circle {
@@ -934,7 +1330,7 @@
   height: 4px;
   margin-top: 10px;
   border-radius: 999px;
-  background: rgba(120, 86, 52, 0.25);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 
@@ -964,113 +1360,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.nl-room-root .cassette-label-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  opacity: 0.76;
-  margin-bottom: 4px;
-}
-
-.nl-room-root .cassette-title {
-  font-family: 'Patrick Hand', 'Comic Neue', cursive;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nl-room-root .cassette-artist {
-  font-size: 12px;
-  opacity: 0.85;
-  margin-top: 2px;
-}
-
-.nl-room-root .vinyl-cover-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.nl-room-root .vinyl-cover-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 224, 178, 0.45);
-}
-
-.nl-room-root .vinyl-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.nl-room-root .glass-player-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.nl-room-root .glass-player-thumb {
-  width: 46px;
-  height: 46px;
-  border-radius: 8px;
-  object-fit: cover;
-  flex-shrink: 0;
-  background: rgba(255, 232, 200, 0.08);
-}
-
-.nl-room-root .glass-thumb-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 230, 190, 0.65);
-}
-
-.nl-room-root .voice-chat-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.nl-room-root .voice-chat-meta {
-  flex: 1;
-  min-width: 90px;
-}
-
-.nl-room-root .voice-chat-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #24160b;
-}
-
-.nl-room-root .voice-chat-sub {
-  font-family: 'Share Tech Mono', monospace;
-  font-size: 11px;
-  color: #6b4828;
-}
-
-.nl-room-root .voice-mute-group {
-  display: inline-flex;
-  gap: 5px;
-}
-
-.nl-room-root .voice-mute-btn.is-active {
-  background: rgba(18, 114, 72, 0.16);
-  border-color: rgba(18, 114, 72, 0.45);
-  color: #114b30;
 }
 
 .nl-room-root .card-video-poster,
@@ -1108,13 +1397,6 @@
   margin-top: 2px;
   font-size: 12px;
   color: rgba(246, 224, 192, 0.68);
-}
-
-.nl-room-root .nl-radial-label {
-  font-size: 8.5px;
-  line-height: 1;
-  margin-top: 2px;
-  letter-spacing: 0.01em;
 }
 
 .nl-room-root .nl-room-back-btn {
@@ -1176,17 +1458,16 @@
   cursor: pointer;
 }
 
-.nl-room-root .nl-focus-stage {
-  max-width: 560px;
-}
-
 .nl-room-root .nl-focus-object-shell {
   width: 100%;
-  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
-.nl-room-root .nl-focus-object-shell .cassette-card {
-  width: 100%;
+.nl-room-root .nl-focus-object-shell .cassette-card,
+.nl-room-root .nl-editor-audio-shell .cassette-card {
+  margin: 0 auto;
   transform: none;
 }
 
@@ -1244,25 +1525,13 @@
   min-width: 150px;
 }
 
-.nl-room-root .nl-flower-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  max-width: 340px;
-}
-
-.nl-room-root .flower-emblem {
-  font-size: 18px;
-}
-
 .nl-room-root .nl-editor-note-shell,
 .nl-room-root .nl-editor-card-shell,
 .nl-room-root .nl-editor-photo-shell,
 .nl-room-root .nl-editor-video-shell,
 .nl-room-root .nl-editor-audio-shell {
   width: 100%;
-  max-width: 380px;
+  min-height: 200px;
 }
 
 .nl-room-root .nl-editor-audio-stack {
@@ -1273,51 +1542,21 @@
   gap: 12px;
 }
 
-.nl-room-root .nl-editor-audio-header {
+.nl-room-root .nl-editor-audio-inputs {
+  width: 100%;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.78;
-  margin-bottom: 10px;
-}
-
-.nl-room-root .nl-audio-title-input {
-  font-size: 16px;
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-
-.nl-room-root .nl-audio-sub-input {
-  font-size: 13px;
-  opacity: 0.84;
-  margin-bottom: 10px;
-}
-
-.nl-room-root .nl-audio-file-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border-radius: 7px;
-  border: 1px dashed rgba(255, 224, 178, 0.4);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.nl-room-root .nl-editor-song-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 10px;
 }
 
-.nl-room-root .nl-editor-song-info {
-  min-width: 0;
-  flex: 1;
+.nl-room-root .nl-audio-dropzone {
+  min-height: 84px;
+  background: rgba(24, 14, 7, 0.65);
+  border-color: rgba(255, 224, 178, 0.32);
+}
+
+.nl-room-root .nl-audio-meta-bar {
+  width: 100%;
 }
 
 .nl-room-root .nl-upload-hint {
@@ -1333,13 +1572,13 @@
 }
 
 .nl-room-root .nl-upload-hint.is-light {
-  color: rgba(255, 236, 206, 0.8);
+  color: rgba(255, 236, 206, 0.88);
 }
 
 .nl-room-root .nl-video-upload-box {
   width: 100%;
   height: 100%;
-  min-height: 190px;
+  min-height: 210px;
   border-color: rgba(255, 224, 178, 0.35);
   background: rgba(255, 240, 214, 0.06);
 }
@@ -1353,6 +1592,7 @@
   border-radius: 6px;
   background: rgba(255, 244, 226, 0.08);
   border: 1px solid rgba(255, 224, 178, 0.22);
+  color: #ff6b6b;
 }
 
 .nl-room-root .nl-yt-url-input {
@@ -1377,59 +1617,27 @@
   color: #4b2d14;
 }
 
-.nl-room-root .voice-preview-audio {
-  height: 32px;
-  max-width: 220px;
-}
-
 .nl-room-root .nl-voice-err {
   font-size: 12px;
   color: #fecaca;
 }
 
-.nl-room-root .nl-manifesto-title {
-  margin: 0 0 12px;
-  font-size: 20px;
-  font-weight: 700;
-  color: #231408;
-}
-
-.nl-room-root .nl-manifesto-copy {
-  margin: 0 0 10px;
-  font-size: 14px;
-  line-height: 1.6;
-  color: #3d2612;
-}
-
-.nl-room-root .nl-manifesto-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.nl-room-root .nl-manifesto-btn {
-  flex: 1 1 160px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.nl-room-root .nl-manifesto-btn.is-dark {
-  background: #2b1a0e;
-  color: #f6e7cf;
-  border-color: #543720;
-}
-
-.nl-room-root .nl-manifesto-btn.is-lit {
-  background: linear-gradient(145deg, #d87a38, #9b4316);
-  color: #fff8ed;
-  border-color: rgba(255, 228, 178, 0.45);
-}
-
 .nl-room-root .nl-spin {
   animation: nlRoomSpin 1s linear infinite;
+}
+
+@media (max-width: 640px) {
+  .nl-room-root .nl-floating-bar {
+    gap: 8px;
+    padding: 8px 10px;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-room-root .cassette-card.is-playing .s_wheel,
+  .nl-room-root .cassette-card.is-playing .e_wheel,
+  .nl-room-root .vinyl-disc-svg {
+    animation: none;
+  }
 }

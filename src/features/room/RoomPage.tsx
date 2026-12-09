@@ -9,11 +9,9 @@ import {
   type RoomDraftPayload,
 } from './components/RoomDirectEditor';
 import { RoomFocusOverlay } from './components/RoomFocusOverlay';
-import { RoomManifestoModal } from './components/RoomManifestoModal';
 import { RoomRadialDock } from './components/RoomRadialDock';
 import { RoomTorch } from './components/RoomTorch';
 import { RoomWallClock } from './components/RoomWallClock';
-import { ROOM_MANIFESTO_SEEN_KEY } from './constants/roomConfig';
 import {
   useRoomAudioPlayer,
   type RoomAudioPlayerState,
@@ -91,32 +89,14 @@ function RoomWavyFilterSvg() {
   );
 }
 
-function useRoomLightsAndManifesto() {
+function useRoomLights() {
   const [lightsOn, setLightsOn] = useState<boolean>(true);
-  const [manifestoOpen, setManifestoOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return !window.localStorage.getItem(ROOM_MANIFESTO_SEEN_KEY);
-    } catch {
-      return false;
-    }
-  });
-
-  const dismissManifesto = useCallback((ignite: boolean) => {
-    setLightsOn(ignite);
-    setManifestoOpen(false);
-    try {
-      window.localStorage.setItem(ROOM_MANIFESTO_SEEN_KEY, '1');
-    } catch {
-      // ignore storage quota errors
-    }
-  }, []);
 
   const toggleLights = useCallback(() => {
     setLightsOn((prev) => !prev);
   }, []);
 
-  return { lightsOn, manifestoOpen, dismissManifesto, toggleLights };
+  return { lightsOn, toggleLights };
 }
 
 function useRoomSongSelection(audioPlayer: RoomAudioPlayerState) {
@@ -190,8 +170,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     deleteItem,
   } = useRoomItems();
 
-  const { lightsOn, manifestoOpen, dismissManifesto, toggleLights: handleToggleLights } =
-    useRoomLightsAndManifesto();
+  const { lightsOn, toggleLights: handleToggleLights } = useRoomLights();
   const [dockOpen, setDockOpen] = useState<boolean>(false);
   const [creatingType, setCreatingType] = useState<RoomItemType | null>(null);
   const [focusedItem, setFocusedItem] = useState<RoomItem | null>(null);
@@ -309,7 +288,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     [deleteItem, items, showToast],
   );
 
-  const hasOverlayOpen = Boolean(creatingType || focusedItem || manifestoOpen);
+  const hasOverlayOpen = Boolean(creatingType || focusedItem);
   const rootClasses = [
     'nl-room-root',
     lightsOn ? 'lamp-on' : '',
@@ -373,12 +352,6 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         isOpen={dockOpen}
         onToggleOpen={() => setDockOpen((prev) => !prev)}
         onSelectType={handleSelectCreateType}
-      />
-
-      <RoomManifestoModal
-        open={manifestoOpen}
-        onEnterDark={() => dismissManifesto(false)}
-        onEnterLit={() => dismissManifesto(true)}
       />
 
       <RoomFocusOverlay
