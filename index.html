@@ -324,48 +324,78 @@
   </head>
   <body style="margin:0;background:#080a14;color:#e8eaf0">
     <div id="root">
-      <main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:960px;margin:0 auto;line-height:1.8">
-        <h1 style="font-size:1.75rem;margin:0 0 8px">Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</h1>
-        <p style="color:#d0d6e4;margin:0 0 10px">نور الدين المباركي (Noureddin El Mobaraki)، يُعرف على منصات التواصل بـ Nordine GB وعلى سبوتيفاي بـ NL. مبتكر مستقل متعدد التخصصات — يخوض المجال، يتقنه، ثم ينتقل إلى التالي. في مكان ما في إفريقيا.</p>
-        <p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 24px">Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. An independent multidisciplinary creator who enters a field, masters it, and moves to the next. Somewhere in Africa. All in One, One in All.</p>
-        <nav aria-label="NL Sections">
-          <ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">
-            <li><a href="/bg-re/" style="color:#93c5fd">إزالة خلفية الصور (BG RE)</a></li>
-            <li><a href="/ai-images/" style="color:#93c5fd">توليد الصور بالذكاء الاصطناعي (AI Images)</a></li>
-            <li><a href="/txt-to-audio/" style="color:#93c5fd">تحويل النص إلى صوت (Txt to Audio)</a></li>
-            <li><a href="/vid-edit/" style="color:#93c5fd">استوديو مونتاج الفيديو (Vid Edit)</a></li>
-            <li><a href="/design/" style="color:#93c5fd">استوديو التصميم (Design)</a></li>
-            <li><a href="/converter/" style="color:#93c5fd">محوّل الملفات الشامل (Converter)</a></li>
-            <li><a href="/sub/" style="color:#93c5fd">استوديو الترجمة والمحاذاة (Sub)</a></li>
-            <li><a href="/chat/" style="color:#93c5fd">المحادثة الذكية (AI Chat)</a></li>
-            <li><a href="/call/" style="color:#93c5fd">المكالمات الفورية (NL Call)</a></li>
-            <li><a href="/music/" style="color:#93c5fd">موسيقى NL (NL Music)</a></li>
-            <li><a href="/radio/" style="color:#93c5fd">إذاعة العالم (Live Radio)</a></li>
-            <li><a href="/earth/" style="color:#93c5fd">عين الإله — خريطة الأرض 3D (NL Earth)</a></li>
-            <li><a href="/albums/" style="color:#93c5fd">الألبومات (Albums)</a></li>
-            <li><a href="/movies/" style="color:#93c5fd">السينما والأفلام (Movies)</a></li>
-            <li><a href="/series/" style="color:#93c5fd">المسلسلات (Series)</a></li>
-            <li><a href="/anime/" style="color:#93c5fd">الأنمي (Anime)</a></li>
-            <li><a href="/cartoon/" style="color:#93c5fd">الكرتون وسبيستون (Cartoon)</a></li>
-            <li><a href="/sharat/" style="color:#93c5fd">شارات الكرتون (Sharat)</a></li>
-            <li><a href="/noir/" style="color:#93c5fd">السينما الكلاسيكية (Noir)</a></li>
-            <li><a href="/commercials/" style="color:#93c5fd">إعلانات الزمن الجميل (Commercials)</a></li>
-            <li><a href="/tv/" style="color:#93c5fd">البث المباشر (NL TV)</a></li>
-            <li><a href="/poetry/" style="color:#93c5fd">الشعر العربي (Poetry)</a></li>
-            <li><a href="/books/" style="color:#93c5fd">مكتبة الكتب (Books)</a></li>
-            <li><a href="/manga/" style="color:#93c5fd">مكتبة المانجا والمانهوا (Manga)</a></li>
-            <li><a href="/quran/" style="color:#93c5fd">القرآن الكريم (Quran)</a></li>
-            <li><a href="/audiobooks/" style="color:#93c5fd">الكتب الصوتية (Audiobooks)</a></li>
-            <li><a href="/magazines/" style="color:#93c5fd">المجلات (Magazines)</a></li>
-            <li><a href="/art/" style="color:#93c5fd">معرض الفنون (Art Hub)</a></li>
-            <li><a href="/videos/" style="color:#93c5fd">فيديوهات الرسم (Videos)</a></li>
-            <li><a href="/games/" style="color:#93c5fd">الألعاب الكلاسيكية (Games)</a></li>
-            <li><a href="/retro/" style="color:#93c5fd">عالم التسعينات (Retro)</a></li>
-            <li><a href="/xp/" style="color:#93c5fd">محاكي ويندوز XP</a></li>
-            <li><a href="/about/" style="color:#93c5fd">عن نور الدين المباركي (About)</a></li>
-          </ul>
-        </nav>
-      </main>
+      <style>
+        .nl-boot-splash{position:relative;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;overflow:hidden;direction:ltr;background:radial-gradient(circle at 38% 46%,rgba(255,138,43,.15),transparent 42%),radial-gradient(circle at 62% 52%,rgba(79,140,255,.14),transparent 46%),radial-gradient(circle at 50% 50%,rgba(220,31,26,.16),transparent 54%),#050507;color:#f8fafc;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;box-sizing:border-box}
+        .nl-boot-mark{display:block;width:96px;height:56px;animation:nl-boot-pulse 2.2s ease-in-out infinite;will-change:opacity}
+        .nl-boot-caption{font-size:10px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:rgba(248,250,252,.48);text-align:center;user-select:none}
+        .nl-boot-bar{position:relative;width:120px;height:2px;border-radius:999px;background:rgba(248,250,252,.12);overflow:hidden}
+        .nl-boot-bar-fill{position:absolute;top:0;left:0;width:44px;height:100%;border-radius:999px;background:linear-gradient(90deg,transparent,#e52521 30%,#ff8a2b 70%,transparent);animation:nl-boot-slide 1.5s cubic-bezier(.45,.05,.55,.95) infinite;will-change:transform}
+        .nl-seo-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+        @keyframes nl-boot-pulse{0%,100%{opacity:.78}50%{opacity:1}}
+        @keyframes nl-boot-slide{0%{transform:translateX(-48px)}100%{transform:translateX(124px)}}
+        @media (prefers-reduced-motion:reduce){.nl-boot-mark,.nl-boot-bar-fill{animation:none}.nl-boot-mark{opacity:1}.nl-boot-bar-fill{transform:translateX(38px)}}
+      </style>
+      <div class="nl-boot-splash" aria-hidden="true">
+        <svg class="nl-boot-mark" viewBox="0 0 120 70" fill="none" xmlns="http://www.w3.org/2000/svg" role="presentation">
+          <defs>
+            <linearGradient id="nl-boot-brush-grad" x1="16" y1="60" x2="106" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#dc1f1a" />
+              <stop offset="58%" stop-color="#ff6a1a" />
+              <stop offset="100%" stop-color="#ff9b3d" />
+            </linearGradient>
+          </defs>
+          <path d="M22 48V14H31.5L51.5 38.2V14H60.5V48H51.2L31 23.6V48H22Z" fill="#F8FAFC" />
+          <path d="M70 14H79.2V40.2H98.5V48H70V14Z" fill="#F8FAFC" />
+          <path d="M16 58.6C35 55.2 66 54.4 103.5 57.1C105.8 57.3 106.4 59.1 103.8 59.6C72 62.1 38.5 62.6 17.2 61.2C14.7 61 14.2 58.9 16 58.6Z" fill="url(#nl-boot-brush-grad)" />
+          <path d="M97 56.2C101.8 56.1 106.4 56.5 109.5 57.3C106.2 57.9 101.8 58 97.4 57.6L97 56.2Z" fill="#ff8a2b" opacity="0.82" />
+        </svg>
+        <div class="nl-boot-caption">ALL IN ONE &middot; ONE IN ALL</div>
+        <div class="nl-boot-bar"><span class="nl-boot-bar-fill"></span></div>
+      </div>
+      <div class="nl-seo-only">
+        <main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:960px;margin:0 auto;line-height:1.8">
+          <h1 style="font-size:1.75rem;margin:0 0 8px">Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</h1>
+          <p style="color:#d0d6e4;margin:0 0 10px">نور الدين المباركي (Noureddin El Mobaraki)، يُعرف على منصات التواصل بـ Nordine GB وعلى سبوتيفاي بـ NL. مبتكر مستقل متعدد التخصصات — يخوض المجال، يتقنه، ثم ينتقل إلى التالي. في مكان ما في إفريقيا.</p>
+          <p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 24px">Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. An independent multidisciplinary creator who enters a field, masters it, and moves to the next. Somewhere in Africa. All in One, One in All.</p>
+          <nav aria-label="NL Sections">
+            <ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">
+              <li><a href="/bg-re/" style="color:#93c5fd">إزالة خلفية الصور (BG RE)</a></li>
+              <li><a href="/ai-images/" style="color:#93c5fd">توليد الصور بالذكاء الاصطناعي (AI Images)</a></li>
+              <li><a href="/txt-to-audio/" style="color:#93c5fd">تحويل النص إلى صوت (Txt to Audio)</a></li>
+              <li><a href="/vid-edit/" style="color:#93c5fd">استوديو مونتاج الفيديو (Vid Edit)</a></li>
+              <li><a href="/design/" style="color:#93c5fd">استوديو التصميم (Design)</a></li>
+              <li><a href="/converter/" style="color:#93c5fd">محوّل الملفات الشامل (Converter)</a></li>
+              <li><a href="/sub/" style="color:#93c5fd">استوديو الترجمة والمحاذاة (Sub)</a></li>
+              <li><a href="/chat/" style="color:#93c5fd">المحادثة الذكية (AI Chat)</a></li>
+              <li><a href="/call/" style="color:#93c5fd">المكالمات الفورية (NL Call)</a></li>
+              <li><a href="/music/" style="color:#93c5fd">موسيقى NL (NL Music)</a></li>
+              <li><a href="/radio/" style="color:#93c5fd">إذاعة العالم (Live Radio)</a></li>
+              <li><a href="/earth/" style="color:#93c5fd">عين الإله — خريطة الأرض 3D (NL Earth)</a></li>
+              <li><a href="/albums/" style="color:#93c5fd">الألبومات (Albums)</a></li>
+              <li><a href="/movies/" style="color:#93c5fd">السينما والأفلام (Movies)</a></li>
+              <li><a href="/series/" style="color:#93c5fd">المسلسلات (Series)</a></li>
+              <li><a href="/anime/" style="color:#93c5fd">الأنمي (Anime)</a></li>
+              <li><a href="/cartoon/" style="color:#93c5fd">الكرتون وسبيستون (Cartoon)</a></li>
+              <li><a href="/sharat/" style="color:#93c5fd">شارات الكرتون (Sharat)</a></li>
+              <li><a href="/noir/" style="color:#93c5fd">السينما الكلاسيكية (Noir)</a></li>
+              <li><a href="/commercials/" style="color:#93c5fd">إعلانات الزمن الجميل (Commercials)</a></li>
+              <li><a href="/tv/" style="color:#93c5fd">البث المباشر (NL TV)</a></li>
+              <li><a href="/poetry/" style="color:#93c5fd">الشعر العربي (Poetry)</a></li>
+              <li><a href="/books/" style="color:#93c5fd">مكتبة الكتب (Books)</a></li>
+              <li><a href="/manga/" style="color:#93c5fd">مكتبة المانجا والمانهوا (Manga)</a></li>
+              <li><a href="/quran/" style="color:#93c5fd">القرآن الكريم (Quran)</a></li>
+              <li><a href="/audiobooks/" style="color:#93c5fd">الكتب الصوتية (Audiobooks)</a></li>
+              <li><a href="/magazines/" style="color:#93c5fd">المجلات (Magazines)</a></li>
+              <li><a href="/art/" style="color:#93c5fd">معرض الفنون (Art Hub)</a></li>
+              <li><a href="/videos/" style="color:#93c5fd">فيديوهات الرسم (Videos)</a></li>
+              <li><a href="/games/" style="color:#93c5fd">الألعاب الكلاسيكية (Games)</a></li>
+              <li><a href="/retro/" style="color:#93c5fd">عالم التسعينات (Retro)</a></li>
+              <li><a href="/xp/" style="color:#93c5fd">محاكي ويندوز XP</a></li>
+              <li><a href="/about/" style="color:#93c5fd">عن نور الدين المباركي (About)</a></li>
+            </ul>
+          </nav>
+        </main>
+      </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

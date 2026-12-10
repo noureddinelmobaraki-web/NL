@@ -24,6 +24,33 @@
   box-sizing: border-box;
 }
 
+/* ── Permanent Cached Moire Backdrop ────────────────────────────────────── */
+
+.mwh-backdrop-img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.78;
+  transform: translateZ(0);
+}
+
+.mwh-backdrop-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(5, 5, 10, 0.14) 0%,
+    rgba(5, 5, 10, 0.46) 66%,
+    rgba(3, 3, 7, 0.78) 100%
+  );
+}
+
 /* ── Top Bar ─────────────────────────────────────────────────────────────── */
 
 .mwh-topbar {
@@ -811,36 +838,6 @@
   color: rgba(248, 250, 252, 0.72);
   letter-spacing: 0.01em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
-}
-
-.mwh-backdrop-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 0 13px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(12, 13, 20, 0.82);
-  color: rgba(248, 250, 252, 0.9);
-  font-size: 11px;
-  font-weight: 700;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  clip-path: polygon(3% 10%, 52% 2%, 97% 9%, 99% 52%, 96% 92%, 48% 98%, 4% 91%, 1% 48%);
-  cursor: pointer;
-  outline: none;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: transform 130ms ease, background-color 130ms ease;
-}
-
-.mwh-backdrop-toggle:active {
-  transform: scale(0.95);
-}
-
-.mwh-backdrop-toggle:focus,
-.mwh-backdrop-toggle:focus-visible {
-  outline: none;
 }
 
 /* ── Quick Search Frosted-White Sheet ────────────────────────────────────── */

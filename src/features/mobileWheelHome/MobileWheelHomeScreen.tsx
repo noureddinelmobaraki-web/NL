@@ -36,7 +36,6 @@ import { playExpandSound, playLaunchChord, playWheelNote } from './wheelAudioEng
 import './mobileWheelHome.css';
 
 const SOUND_STORAGE_KEY = 'nl_mwh_sound_v1';
-const BACKDROP_STORAGE_KEY = 'nl_mwh_backdrop_v1';
 
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
@@ -45,8 +44,6 @@ const WEDGE_OUTER_R = 148;
 const WEDGE_ICON_R = 104;
 const CRIMSON_ARC_R = 152;
 const HUB_RADIUS = 54;
-
-type BackdropMode = 'moire' | 'obsidian';
 
 interface SliceGeometry {
   slice: MobileWheelSlice;
@@ -67,17 +64,6 @@ function readStoredSound(): boolean {
     /* ignore storage errors */
   }
   return true;
-}
-
-function readStoredBackdrop(): BackdropMode {
-  if (typeof window === 'undefined') return 'moire';
-  try {
-    const raw = window.localStorage.getItem(BACKDROP_STORAGE_KEY);
-    if (raw === 'obsidian' || raw === 'moire') return raw;
-  } catch {
-    /* ignore storage errors */
-  }
-  return 'moire';
 }
 
 function hashSeed(input: string): number {
@@ -139,7 +125,6 @@ export function MobileWheelHomeScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readStoredSound);
-  const [backdropMode, setBackdropMode] = useState<BackdropMode>(readStoredBackdrop);
 
   const safeActiveIdx = slices.length > 0 ? Math.min(activeIdx, slices.length - 1) : 0;
   const activeSlice = slices[safeActiveIdx] ?? null;
@@ -314,18 +299,6 @@ export function MobileWheelHomeScreen() {
     });
   }, []);
 
-  const toggleBackdrop = useCallback(() => {
-    setBackdropMode((prev) => {
-      const next: BackdropMode = prev === 'moire' ? 'obsidian' : 'moire';
-      try {
-        window.localStorage.setItem(BACKDROP_STORAGE_KEY, next);
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }, []);
-
   const handleAccountsClick = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
       playLaunchChord(soundEnabledRef.current);
@@ -342,7 +315,7 @@ export function MobileWheelHomeScreen() {
 
   return (
     <div className="mwh-root" aria-label="NL Mobile Radial Home">
-      <MoireBackdropCanvas mode={backdropMode} />
+      <MoireBackdropCanvas />
 
       <header className="mwh-topbar">
         <div className="mwh-brand-pill">
@@ -501,9 +474,6 @@ export function MobileWheelHomeScreen() {
 
       <div ref={spring.bottomHintRef} className="mwh-bottom-hint">
         <span className="mwh-hint-text">Tap or drag wheel to explore</span>
-        <button type="button" className="mwh-backdrop-toggle" onClick={toggleBackdrop}>
-          Backdrop: {backdropMode === 'moire' ? 'Moire' : 'Obsidian'}
-        </button>
       </div>
 
       {searchOpen && (
