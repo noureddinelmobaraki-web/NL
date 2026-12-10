@@ -9,21 +9,18 @@ import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { PageLoader } from "./components/layout/PageLoader";
 import { PAGES } from './context/pages';
-import { NotchIsland } from "./components/notch/NotchIsland";
 import { NowPlayingBridge } from './audio/NowPlayingBridge';
-import { MusicEngineHost } from './features/music/MusicEngineHost';
 import { AppProvider, useAppContext } from './context/AppContext';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
-import { MainHomeScreen } from './components/app/MainHomeScreen';
+import { useDeviceType } from './hooks/useDeviceType';
 import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
 import { useCloudProgressHydrator } from './features/account/useCloudProgress';
 import { LuminousFlashOverlay } from './transitions/luminousFlash';
 import { CallEngineHost } from './features/call/CallEngineHost';
 import { isAdmin } from './config/admin';
 import { useAuthOptional } from './context/AuthContext';
-import { GlobalBroadcastBanner } from './features/adminCommandCenter/components/GlobalBroadcastBanner';
 import {
   MaintenanceScreen,
   RestrictedStudioScreen,
@@ -43,9 +40,39 @@ const LazyCinemaDownloadHost = lazy(() =>
   })),
 );
 
+const LazyMainHomeScreen = lazy(() =>
+  import('./components/app/MainHomeScreen').then((m) => ({
+    default: m.MainHomeScreen,
+  })),
+);
+
+const LazyMobileWheelHomeScreen = lazy(() =>
+  import('./features/mobileWheelHome/MobileWheelHomeScreen').then((m) => ({
+    default: m.MobileWheelHomeScreen,
+  })),
+);
+
 const LazyAdminArchiveWindowHost = lazy(() =>
   import('./features/universalVault/adminWindows/AdminArchiveWindowHost').then((m) => ({
     default: m.AdminArchiveWindowHost,
+  })),
+);
+
+const LazyNotchIsland = lazy(() =>
+  import('./components/notch/NotchIsland').then((m) => ({
+    default: m.NotchIsland,
+  })),
+);
+
+const LazyMusicEngineHost = lazy(() =>
+  import('./features/music/MusicEngineHost').then((m) => ({
+    default: m.MusicEngineHost,
+  })),
+);
+
+const LazyGlobalBroadcastBanner = lazy(() =>
+  import('./features/adminCommandCenter/components/GlobalBroadcastBanner').then((m) => ({
+    default: m.GlobalBroadcastBanner,
   })),
 );
 
@@ -147,6 +174,7 @@ function AppStageRouter() {
   const auth = useAuthOptional();
   const adminUser = isAdmin(auth?.user?.email);
   const siteControl = useSiteControlRuntime();
+  const { isMobile } = useDeviceType();
 
   usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
@@ -389,12 +417,22 @@ function AppStageRouter() {
       <Suspense fallback={null}>
         <LazyAdminArchiveWindowHost />
       </Suspense>
-      {loaded && !isAdminPageOpen && !showGlobalMaintenance && <GlobalBroadcastBanner />}
+      {loaded && !isAdminPageOpen && !showGlobalMaintenance && (
+        <Suspense fallback={null}>
+          <LazyGlobalBroadcastBanner />
+        </Suspense>
+      )}
       {loaded && !showGlobalMaintenance && (
         <>
-          <NotchIsland />
+          {!(isMobile && !isAnyPageActive) && (
+            <Suspense fallback={null}>
+              <LazyNotchIsland />
+            </Suspense>
+          )}
           <NowPlayingBridge />
-          <MusicEngineHost />
+          <Suspense fallback={null}>
+            <LazyMusicEngineHost />
+          </Suspense>
           <Suspense fallback={null}>
             <LazyCinemaDownloadHost />
           </Suspense>
@@ -447,7 +485,11 @@ function AppStageRouter() {
           </SectionErrorBoundary>
         </div>
       ) : (
-        <MainHomeScreen />
+        <SectionErrorBoundary sectionName={isMobile ? 'MobileWheelHome' : 'MainHomeScreen'}>
+          <Suspense fallback={<div className="fixed inset-0 bg-[#050507]" />}>
+            {isMobile ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
+          </Suspense>
+        </SectionErrorBoundary>
       )}
     </>
   );
