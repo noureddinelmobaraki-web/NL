@@ -659,11 +659,6 @@
   text-overflow: ellipsis;
 }
 
-.mwh-card-arrow {
-  color: #64748b;
-  flex-shrink: 0;
-}
-
 /* SVG Rim + Brush-Lift Corner Tails Overlay */
 .mwh-card-brush-overlay {
   position: absolute;

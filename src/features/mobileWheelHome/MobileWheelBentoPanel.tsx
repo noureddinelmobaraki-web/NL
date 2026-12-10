@@ -1,5 +1,5 @@
 import { memo, useMemo, type MouseEvent, type RefObject } from 'react';
-import { ArrowUpRight, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { PaintedCardFrame } from './painterlyGeometry';
 import type {
@@ -128,40 +128,26 @@ export const MobileWheelBentoPanel = memo(function MobileWheelBentoPanel({
                       onClick={(e) => onLaunchItem(item, e)}
                     >
                       {isSpan2 ? (
-                        <>
-                          <div className="mwh-card-lead">
-                            <MobileWheelIcon
-                              name={item.icon}
-                              size={isSingleItemWorld ? 28 : 22}
-                              active={expanded}
-                            />
-                            <div className="mwh-card-copy">
-                              <span className="mwh-card-title">
-                                {item.label}
-                                {isAdminHidden && (
-                                  <span className="mwh-admin-hidden-tag"> · Hidden</span>
-                                )}
-                              </span>
-                              <span className="mwh-card-sub">{item.sub}</span>
-                            </div>
-                          </div>
-                          <ArrowUpRight
-                            size={16}
-                            strokeWidth={2.2}
-                            className="mwh-card-arrow"
-                            aria-hidden="true"
+                        <div className="mwh-card-lead">
+                          <MobileWheelIcon
+                            name={item.icon}
+                            size={isSingleItemWorld ? 28 : 22}
+                            active={expanded}
                           />
-                        </>
+                          <div className="mwh-card-copy">
+                            <span className="mwh-card-title">
+                              {item.label}
+                              {isAdminHidden && (
+                                <span className="mwh-admin-hidden-tag"> · Hidden</span>
+                              )}
+                            </span>
+                            <span className="mwh-card-sub">{item.sub}</span>
+                          </div>
+                        </div>
                       ) : (
                         <>
                           <div className="mwh-card-head">
                             <MobileWheelIcon name={item.icon} size={21} active={expanded} />
-                            <ArrowUpRight
-                              size={13}
-                              strokeWidth={2.2}
-                              className="mwh-card-arrow"
-                              aria-hidden="true"
-                            />
                           </div>
                           <div className="mwh-card-copy">
                             <span className="mwh-card-title">

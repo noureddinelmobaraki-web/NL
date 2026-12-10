@@ -79,6 +79,7 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     });
 
     // Open the Notch switcher and navigate to /converter/ via SPA link
+    await expect(page.locator('[aria-label="NL Dynamic Island"]')).toBeVisible({ timeout: 15000 });
     await page.keyboard.press('Shift+M');
     const converterLink = page.locator('a[href$="/converter/"], a[aria-label="Converter"]').first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });

@@ -267,6 +267,13 @@ export function MobileWheelHomeScreen() {
   }, [spring]);
 
   useEffect(() => {
+    document.documentElement.setAttribute('data-mobile-wheel-home', 'true');
+    return () => {
+      document.documentElement.removeAttribute('data-mobile-wheel-home');
+    };
+  }, []);
+
+  useEffect(() => {
     if (activeSlice && activeSlice.items.length === 1) {
       warmHandlerOnce(activeSlice.items[0].handler);
     }
