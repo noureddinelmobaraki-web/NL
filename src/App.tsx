@@ -8,6 +8,7 @@ import { savePrefs } from './utils/userPrefs';
 import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { PageLoader } from "./components/layout/PageLoader";
+import { NlStagLoader } from './components/common/NlStagLoader';
 import { PAGES } from './context/pages';
 import { NowPlayingBridge } from './audio/NowPlayingBridge';
 import { AppProvider, useAppContext } from './context/AppContext';
@@ -486,7 +487,7 @@ function AppStageRouter() {
         </div>
       ) : (
         <SectionErrorBoundary sectionName={isMobile ? 'MobileWheelHome' : 'MainHomeScreen'}>
-          <Suspense fallback={<div className="fixed inset-0 bg-[#050507]" />}>
+          <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
             {isMobile ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
           </Suspense>
         </SectionErrorBoundary>

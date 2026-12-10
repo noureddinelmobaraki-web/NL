@@ -1,0 +1,304 @@
+/* ============================================================================
+ * Unified NL Low-Poly Stag + Faceted NL + 18-Bar Candlestick Loader
+ * Pure CSS custom-property keyframes — zero JS animation loops
+ * ============================================================================ */
+
+.nl-stag-loader--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 99980;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      rgba(229, 37, 33, 0.13) 0%,
+      rgba(41, 31, 108, 0.18) 38%,
+      rgba(5, 5, 7, 1) 76%
+    ),
+    #050507;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  direction: ltr;
+  user-select: none;
+}
+
+.nl-stag-loader--compact {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px;
+  background: transparent;
+  direction: ltr;
+  user-select: none;
+}
+
+.nl-stag-loader .nl-stag-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(248, 250, 252, 0.66);
+  user-select: none;
+  text-align: center;
+}
+
+.nl-stag-loader .nl-stag-top::before,
+.nl-stag-loader .nl-stag-top::after {
+  content: '';
+  width: 22px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 138, 43, 0.65), transparent);
+}
+
+.nl-stag-loader .nl-stag-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: auto 0;
+}
+
+.nl-stag-loader .nl-stag-svg {
+  width: min(250px, 64vw);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.65));
+}
+
+.nl-stag-loader .nl-poly {
+  stroke: #ffffff;
+  stroke-width: 2.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: var(--cf);
+  animation: nl-poly-assemble 6s cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0s) infinite;
+  will-change: transform, fill;
+}
+
+.nl-stag-loader .nl-poly--nl {
+  stroke-width: 1.45px;
+}
+
+@keyframes nl-poly-assemble {
+  0% {
+    fill: var(--c0);
+    transform: translate(var(--x1), var(--y1));
+    opacity: 0.25;
+  }
+  12% {
+    fill: var(--c1);
+    transform: translate(var(--x2), var(--y2));
+    opacity: 0.92;
+  }
+  24% {
+    fill: var(--c2);
+    transform: translate(calc(var(--x2) * 0.18), calc(var(--y2) * 0.18));
+    opacity: 1;
+  }
+  36%,
+  88% {
+    fill: var(--cf);
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  100% {
+    fill: var(--c0);
+    transform: translate(var(--x1), var(--y1));
+    opacity: 0.25;
+  }
+}
+
+.nl-stag-loader .nl-monogram-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 240px;
+  height: 106px;
+  margin-top: -6px;
+}
+
+.nl-stag-loader .nl-candle-chart {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 0;
+  opacity: 0.34;
+  pointer-events: none;
+}
+
+.nl-stag-loader .nl-candle {
+  width: 6px;
+  height: 100%;
+  position: relative;
+  animation: nl-candle-fade 2.6s ease-in-out var(--cd, 0s) infinite;
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.85));
+  will-change: transform, opacity;
+}
+
+.nl-stag-loader .nl-candle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #ffffff;
+  bottom: var(--b);
+  height: var(--h);
+  box-sizing: border-box;
+}
+
+.nl-stag-loader .nl-candle::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 1px;
+  background: #ffffff;
+  bottom: var(--wb);
+  height: var(--wh);
+}
+
+@keyframes nl-candle-fade {
+  0% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  12% {
+    opacity: 1;
+    transform: scaleY(1.35);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.18);
+  }
+  72% {
+    opacity: 0;
+    transform: scaleY(1.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+}
+
+.nl-stag-loader .nl-nl-svg {
+  position: relative;
+  z-index: 2;
+  width: 186px;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.78));
+}
+
+.nl-stag-loader .nl-stag-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.nl-stag-loader .nl-stag-label {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(248, 250, 252, 0.52);
+  text-align: center;
+}
+
+.nl-stag-loader .nl-stag-bar {
+  position: relative;
+  width: 132px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.12);
+  overflow: hidden;
+}
+
+.nl-stag-loader .nl-stag-bar-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #e52521 30%, #ff8a2b 65%, #00b1eb 100%);
+  animation: nl-stag-slide 1.5s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+@keyframes nl-stag-slide {
+  0% {
+    transform: translateX(-50px);
+  }
+  100% {
+    transform: translateX(136px);
+  }
+}
+
+/* Compact variant overrides for in-section / modal / player overlays */
+.nl-stag-loader--compact .nl-stag-top,
+.nl-stag-loader--compact .nl-stag-bottom,
+.nl-stag-loader--compact .nl-stag-bar {
+  display: none;
+}
+
+.nl-stag-loader--compact .nl-stag-svg {
+  width: 128px;
+}
+
+.nl-stag-loader--compact .nl-monogram-stage {
+  width: 156px;
+  height: 70px;
+  margin-top: -4px;
+}
+
+.nl-stag-loader--compact .nl-candle-chart {
+  gap: 3px;
+  padding: 5px 0;
+}
+
+.nl-stag-loader--compact .nl-candle {
+  width: 4px;
+}
+
+.nl-stag-loader--compact .nl-nl-svg {
+  width: 122px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-stag-loader .nl-poly,
+  .nl-stag-loader .nl-candle,
+  .nl-stag-loader .nl-stag-bar-fill {
+    animation: none;
+  }
+  .nl-stag-loader .nl-poly {
+    transform: none;
+    opacity: 1;
+    fill: var(--cf);
+  }
+  .nl-stag-loader .nl-candle {
+    opacity: 0.35;
+    transform: scaleY(1);
+  }
+  .nl-stag-loader .nl-stag-bar-fill {
+    transform: translateX(42px);
+  }
+}

@@ -82,6 +82,9 @@ export default defineConfig(({ mode }) => {
         '@': path.resolve(__dirname, './src'),
       },
     },
+    optimizeDeps: {
+      exclude: ['satellite.js'],
+    },
     esbuild: {
       pure: mode === 'production' 
         ? ['console.log', 'console.debug', 'console.info', 'console.trace'] 

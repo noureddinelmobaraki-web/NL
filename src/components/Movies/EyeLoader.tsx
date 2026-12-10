@@ -1,11 +1,9 @@
-import React from "react";
+import type React from 'react';
+import { NlStagLoader } from '../common/NlStagLoader';
 
 export const EyeLoader: React.FC = () => {
-  return (
-    <div className="nl-eye-loader-wrap" aria-hidden="true">
-      <div className="nl-cinema-orbit-loader" />
-    </div>
-  );
+  return <NlStagLoader variant="compact" />;
 };
 
 export default EyeLoader;
+
