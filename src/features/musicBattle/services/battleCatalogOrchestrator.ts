@@ -1,6 +1,6 @@
 import { FALLBACK_BATTLE_COUNTRIES } from '../data/countryRegistry';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
-import { normalizeArtistName } from '../selection';
+import { matchesStrictBattleGenre, normalizeArtistName } from '../selection';
 import type { BattleCompetitor } from '../types/battleTypes';
 import {
   resolveBatchPreviewsViaWorker,
@@ -107,6 +107,20 @@ function filterToStrictCountry(
   });
 }
 
+function filterToStrictGenre(
+  items: readonly BattleCompetitor[],
+  genreId: string,
+  countryCode: string,
+): BattleCompetitor[] {
+  const targetGenre = genreId.trim().toLowerCase();
+  if (!targetGenre || targetGenre === 'all') {
+    return [...items];
+  }
+  return items.filter((item) =>
+    matchesStrictBattleGenre(item, targetGenre, countryCode),
+  );
+}
+
 function mergeCompetitorRosters(
   primary: readonly BattleCompetitor[],
   fallback: readonly BattleCompetitor[],
@@ -129,18 +143,27 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
   const ordered = sortProviders();
   let lastError: unknown = null;
   let partialFallback: BattleCatalogResult | null = null;
-  const isAnimeOst = query.genreId.trim().toLowerCase() === 'anime_ost';
+  const normalizedGenre = query.genreId.trim().toLowerCase() || 'all';
+  const isAnimeOst = normalizedGenre === 'anime_ost';
   const normalizedCountry = query.countryCode.trim().toUpperCase() || 'ALL';
   const isCountrySpecific = normalizedCountry !== 'ALL' && normalizedCountry.length === 2;
 
   for (const provider of ordered) {
+    const applyStrictFilters = (items: readonly BattleCompetitor[]): BattleCompetitor[] => {
+      const countryFiltered = filterToStrictCountry(items, normalizedCountry);
+      if (provider.id === 'openverse') {
+        return countryFiltered;
+      }
+      return filterToStrictGenre(countryFiltered, normalizedGenre, normalizedCountry);
+    };
+
     try {
       const primaryResult = await runProviderQuery(provider, query);
-      let competitors = filterToStrictCountry(primaryResult.items, normalizedCountry);
+      let competitors = applyStrictFilters(primaryResult.items);
       let fromCache = primaryResult.fromCache;
       let eraExpandedNotice: string | undefined;
 
-      // Never fall back to global/US tracks for a country filter: relax ONLY the era window.
+      // Never fall back to foreign countries or genres: relax ONLY the era window.
       if (query.yearFilter && competitors.length < MIN_PLAYABLE_ROSTER_THRESHOLD) {
         const eraRelaxedQuery: BattleCatalogQuery = {
           ...query,
@@ -148,7 +171,7 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
         };
         try {
           const relaxedResult = await runProviderQuery(provider, eraRelaxedQuery);
-          const strictRelaxed = filterToStrictCountry(relaxedResult.items, normalizedCountry);
+          const strictRelaxed = applyStrictFilters(relaxedResult.items);
           if (strictRelaxed.length > 0) {
             const beforeCount = competitors.length;
             competitors = mergeCompetitorRosters(competitors, strictRelaxed, query);
@@ -182,7 +205,10 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
         };
       }
 
-      if (competitors.length > 0 && !partialFallback) {
+      if (
+        competitors.length > 0 &&
+        (!partialFallback || competitors.length > partialFallback.competitors.length)
+      ) {
         partialFallback = {
           competitors,
           provider: provider.id,

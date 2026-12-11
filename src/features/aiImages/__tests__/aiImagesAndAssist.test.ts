@@ -153,7 +153,7 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     }
 
     expect(AI_IMAGE_EXTENDED_MODELS.map((m) => m.id)).toEqual([
-      'ming_image_02',
+      'flux_1_krea_dev',
       'minimax_h3_image',
       'ideogram_4_6_dev',
       'seedream_5_5',
@@ -238,7 +238,14 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(editTierIds).toContain('qwen_image_2_1');
     expect(editTierIds).toContain('minimax_h3_image');
     expect(editTierIds).toContain('ideogram_4_6_dev');
-    expect(ADMIN_ZEROGPU_MODEL_IDS).toContain('ideogram_4_6_dev');
+    expect(ADMIN_ZEROGPU_MODEL_IDS).toEqual([
+      'qwen_image_2_1',
+      'minimax_h3_image',
+      'flux_1_krea_dev',
+      'ideogram_4_6_dev',
+    ]);
+    expect(resolveUnifiedModelSpec('qwen_image_2_1').name).toBe('Qwen-Image 2512');
+    expect(resolveUnifiedModelSpec('flux_1_krea_dev').name).toBe('FLUX.1 Krea Dev');
     for (const editTier of AI_IMAGE_EDIT_TIERS) {
       expect(editTier.maxReferenceImages).toBeGreaterThanOrEqual(2);
     }
@@ -250,6 +257,7 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(normalizeUnifiedModelId('edit_fast')).toBe('flux_2_klein');
     expect(normalizeUnifiedModelId('nextgen_ultra')).toBe('flux_2_dev');
     expect(normalizeUnifiedModelId('instant')).toBe('flux_1_schnell');
+    expect(normalizeUnifiedModelId('ming_image_02')).toBe('flux_1_krea_dev');
     expect(resolveUnifiedModelSpec('design_covers').id).toBe('leonardo_lucid');
 
     expect(AI_IMAGE_ASPECT_PRESETS).toHaveLength(5);
@@ -700,8 +708,14 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('pollGradioCallOnce');
     expect(workerSrc).toContain('buildGradioNamedObjectFromSchema');
     expect(workerSrc).toContain('@cf/black-forest-labs/flux-2-klein-9b');
-    expect(workerSrc).toContain('https://inclusionai-ming-image-0-2-design.hf.space');
+    expect(workerSrc).toContain('https://qwen-qwen-image-2512.hf.space');
+    expect(workerSrc).toContain('https://black-forest-labs-flux-1-krea-dev.hf.space');
+    expect(workerSrc).toContain('https://minimaxai-minimax-h3-image.hf.space');
     expect(workerSrc).toContain('https://ideogram-ai-ideogram-4-6.hf.space');
+    expect(workerSrc).toContain('/studio/zerogpu/start');
+    expect(workerSrc).toContain('/studio/zerogpu/poll');
+    expect(workerSrc).toContain('signAdminZeroGpuJobToken');
+    expect(workerSrc).toContain('verifyAdminZeroGpuJobToken');
     expect(workerSrc).toContain('/studio/3d/start');
     expect(workerSrc).toContain('/studio/3d/poll');
     expect(workerSrc).not.toContain('ai.api.nvidia.com/v1/genai/microsoft/trellis');
@@ -936,9 +950,126 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     ).toBe(AI_IMAGE_MODELS.length);
   });
 
+  it('routes zeroGpuMode through async POST /studio/zerogpu/start -> POST /studio/zerogpu/poll with token rotation and error detail propagation', async () => {
+    const fakePngBytes = new Uint8Array(128);
+    fakePngBytes[0] = 0x89;
+    fakePngBytes[1] = 0x50;
+    fakePngBytes[2] = 0x4e;
+    fakePngBytes[3] = 0x47;
+
+    const seenPollTokens: string[] = [];
+    let pollAttempt = 0;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/studio/zerogpu/start')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            status: 'pending',
+            jobToken: 'zg_token_initial.sig1',
+            modelId: 'ideogram_4_6_dev',
+            modelName: 'Ideogram 4.6 Dev',
+            spaceHost: 'ideogram-ai-ideogram-4-6.hf.space',
+          }),
+          {
+            status: 202,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      if (url.endsWith('/studio/zerogpu/poll')) {
+        const parsed = JSON.parse(String(init?.body || '{}')) as { jobToken?: string };
+        seenPollTokens.push(parsed.jobToken || '');
+        pollAttempt += 1;
+        if (pollAttempt === 1) {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              status: 'pending',
+              jobToken: 'zg_token_rotated.sig2',
+            }),
+            {
+              status: 202,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          );
+        }
+        return new Response(fakePngBytes, {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/png',
+            'X-Studio-Image-Tier': 'ideogram_4_6_dev',
+            'X-Studio-Image-Model': 'Ideogram 4.6 Dev',
+            'X-Studio-Image-Provider': 'HF ZeroGPU (Ideogram 4.6 Dev)',
+            'X-Image-Seed': '2512',
+          },
+        });
+      }
+      return new Response('unexpected route', { status: 404 });
+    });
+
+    try {
+      const res = await generateStudioImage({
+        prompt: 'editorial poster with bold crisp typography',
+        tier: 'ideogram_4_6_dev',
+        width: 1024,
+        height: 1024,
+        zeroGpuMode: true,
+        zeroGpuPollIntervalMs: 1,
+        zeroGpuMaxPollMs: 5000,
+      });
+
+      expect(res.usedTier).toBe('ideogram_4_6_dev');
+      expect(res.usedModelName).toBe('Ideogram 4.6 Dev');
+      expect(res.usedProvider).toContain('HF ZeroGPU');
+      expect(res.seed).toBe(2512);
+      expect(res.blob.size).toBe(128);
+      expect(seenPollTokens).toEqual(['zg_token_initial.sig1', 'zg_token_rotated.sig2']);
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: 'admin_zerogpu_failed',
+            modelId: 'flux_1_krea_dev',
+            detail: 'ZeroGPU daily quota exceeded across all configured HF tokens.',
+          }),
+          {
+            status: 502,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+      let caughtErr: unknown = null;
+      try {
+        await generateStudioImage({
+          prompt: 'architectural glass pavilion at sunrise',
+          tier: 'flux_1_krea_dev',
+          width: 1024,
+          height: 1024,
+          zeroGpuMode: true,
+          zeroGpuPollIntervalMs: 1,
+          zeroGpuMaxPollMs: 5000,
+        });
+      } catch (err) {
+        caughtErr = err;
+      }
+
+      expect(caughtErr).toBeInstanceOf(StudioImageError);
+      const studioErr = caughtErr as StudioImageError;
+      expect(studioErr.httpStatus).toBe(502);
+      expect(studioErr.adminDetail).toContain('ZeroGPU daily quota exceeded');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('contains zero Unicode emojis across all AI Images UI components', () => {
     const uiFiles = [
       'src/features/aiImages/AiImagesPage.tsx',
+      'src/features/aiImages/aiImagesTypes.ts',
+      'src/features/aiImages/aiImagesClient.ts',
       'src/features/aiImages/aiImagesVaultClient.ts',
       'src/features/aiImages/components/GenerationProgressCard.tsx',
       'src/features/aiImages/components/ImageJobQueueTray.tsx',

@@ -92,7 +92,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
   };
 
   return (
-    <header className="mb-topbar mb-glass">
+    <header className="mb-topbar mb-glass w-full">
       {/* Row 1: Arena Brand, ISO Badge, Navigation Tabs, Restart */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
         <div className="flex items-center gap-2 min-w-0">
@@ -202,17 +202,29 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
 
         <BattleEraSelect eraPreset={config.eraPreset} onUpdateConfig={onUpdateConfig} />
 
-        <div className="mb-segmented shrink-0" role="group" aria-label="Listen gate duration">
-          {DURATION_TIERS.map((sec) => (
-            <button
-              key={sec}
-              type="button"
-              aria-pressed={config.durationTierSec === sec}
-              onClick={() => onUpdateConfig({ durationTierSec: sec })}
-            >
-              {sec}s
-            </button>
-          ))}
+        <div
+          className="mb-segmented inline-flex items-center gap-0.5 p-1 rounded-full bg-slate-950/60 border border-white/15 shrink-0"
+          role="group"
+          aria-label="Listen gate duration"
+        >
+          {DURATION_TIERS.map((sec) => {
+            const selected = config.durationTierSec === sec;
+            return (
+              <button
+                key={sec}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onUpdateConfig({ durationTierSec: sec })}
+                className={`min-h-[30px] px-2.5 rounded-full font-mono text-xs font-bold transition-colors cursor-pointer ${
+                  selected
+                    ? 'bg-[#f59e0b] text-[#070a12] shadow-sm'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {sec}s
+              </button>
+            );
+          })}
         </div>
 
         <BattleOptionsMenu

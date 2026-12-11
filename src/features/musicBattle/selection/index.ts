@@ -1,6 +1,7 @@
 export * from './normalizeArtistName';
 export * from './subgenreLexicon';
 export * from './resolveGenre';
+export * from './strictGenreGate';
 export * from './resolveCountry';
 export * from './eligibility';
 export * from './popularityAndSeeding';

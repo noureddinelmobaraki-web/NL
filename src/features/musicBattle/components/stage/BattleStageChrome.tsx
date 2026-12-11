@@ -157,7 +157,7 @@ export const BattleVsCore: React.FC<{
         </svg>
         <span className="mb-vs-text">VS</span>
       </div>
-      <span className="mb-gate-label">
+      <span className="mb-gate-label" data-open={deck.gateStatus.valid ? 'true' : 'false'}>
         {deck.gateStatus.valid ? 'VOTE OPEN' : `${durationTierSec}s GATE`}
       </span>
     </div>
@@ -191,7 +191,7 @@ export const BattleAudioDeckBar: React.FC<{
         onClick={() => onToggleSide('A')}
         className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
           deck.activeSide === 'A'
-            ? 'bg-cyan-400 text-slate-950'
+            ? 'bg-[#22d3ee] text-[#070a12]'
             : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
         }`}
       >
@@ -202,7 +202,7 @@ export const BattleAudioDeckBar: React.FC<{
         onClick={() => onToggleSide('B')}
         className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
           deck.activeSide === 'B'
-            ? 'bg-rose-400 text-slate-950'
+            ? 'bg-[#f43f5e] text-[#070a12]'
             : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
         }`}
       >

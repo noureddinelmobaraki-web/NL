@@ -106,6 +106,8 @@ export interface GenerateStudioImageParams {
   adminTempKey?: string;
   adminWaveSpeedKey?: string;
   zeroGpuMode?: boolean;
+  zeroGpuPollIntervalMs?: number;
+  zeroGpuMaxPollMs?: number;
   signal?: AbortSignal;
 }
 
@@ -156,209 +158,99 @@ export interface GenerateStudio3dResult {
   previewImageDataUrl?: string;
 }
 
-/**
- * Calls `POST /studio/image` and returns the binary image Blob + resolved model, provider, and seed.
- */
-export async function generateStudioImage(
+async function buildStudioImageErrorFromResponse(res: Response): Promise<StudioImageError> {
+  let errCode = '';
+  let errDetail = '';
+  let modelId: string | undefined;
+  let attempts: ProviderAttemptDiagnostic[] = [];
+
+  try {
+    const errJson = (await res.json()) as {
+      error?: string;
+      modelId?: string;
+      detail?: string;
+      adminDetail?: string;
+      message?: string;
+      attempts?: Array<{
+        provider?: string;
+        model?: string;
+        status?: number;
+        reason?: string;
+        elapsedMs?: number;
+      }>;
+    };
+    errCode = String(errJson.error || '').trim();
+    errDetail = String(errJson.adminDetail || errJson.detail || errJson.message || '').trim();
+    modelId = errJson.modelId ? String(errJson.modelId).trim() : undefined;
+    if (Array.isArray(errJson.attempts)) {
+      attempts = errJson.attempts.map((a) => ({
+        provider: String(a.provider || a.model || 'Unknown Provider').trim(),
+        model: a.model ? String(a.model).trim() : undefined,
+        status:
+          typeof a.status === 'number' && Number.isFinite(a.status)
+            ? a.status
+            : undefined,
+        reason: String(a.reason || 'Failed').trim(),
+        elapsedMs:
+          typeof a.elapsedMs === 'number' && Number.isFinite(a.elapsedMs)
+            ? Math.round(a.elapsedMs)
+            : undefined,
+      }));
+    }
+  } catch {
+    try {
+      errDetail = (await res.text()).slice(0, 300).trim();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const userMessage =
+    errCode === 'prompt_too_long' || res.status === 413
+      ? 'وصف الصورة طويل جداً، يرجى اختصاره قليلاً.'
+      : FRIENDLY_TRY_ANOTHER_MODEL_ERROR;
+
+  const diagnosticParts = [
+    `HTTP ${res.status}`,
+    errCode,
+    errDetail,
+    attempts.length > 0
+      ? attempts
+          .map(
+            (a) =>
+              `${a.provider}${a.status ? ` (${a.status})` : ''}: ${a.reason}`,
+          )
+          .join(' | ')
+      : '',
+  ].filter(Boolean);
+
+  return new StudioImageError({
+    userMessage,
+    adminDetail: diagnosticParts.join(' — '),
+    attempts,
+    httpStatus: res.status,
+    errorCode: errCode || `http_${res.status}`,
+    modelId,
+  });
+}
+
+async function parseStudioImageSuccessResponse(
+  res: Response,
   params: GenerateStudioImageParams,
 ): Promise<GenerateStudioImageResult> {
-  const cleanPrompt = String(params.prompt || '').trim();
-  if (!cleanPrompt) {
+  const rawContentType = (res.headers.get('Content-Type') || '').toLowerCase();
+  const rawBlob = await res.blob();
+  const blob =
+    rawContentType.includes('image/svg+xml') && rawBlob.type !== 'image/svg+xml'
+      ? new Blob([rawBlob], { type: 'image/svg+xml' })
+      : rawBlob;
+  if (!blob || blob.size < 64) {
     throw new StudioImageError({
-      userMessage: 'يرجى كتابة وصف الصورة أولاً.',
-      adminDetail: 'Empty prompt submitted.',
-      httpStatus: 400,
-      errorCode: 'empty_prompt',
+      userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+      adminDetail: 'Received incomplete or empty image binary payload (< 64 bytes).',
+      httpStatus: 502,
+      errorCode: 'empty_image_blob',
     });
-  }
-
-  const reqHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  const resolvedAdminTempKey =
-    (params.adminTempKey && params.adminTempKey.trim()) ||
-    (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) ||
-    '';
-  if (params.adminEmail && params.adminEmail.trim()) {
-    reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
-    try {
-      const envAdminToken = (
-        import.meta as unknown as { env?: Record<string, string | undefined> }
-      ).env?.VITE_ADMIN_AUDIO_TOKEN;
-      const storedAdminToken =
-        typeof window !== 'undefined'
-          ? (window.localStorage.getItem('nl_admin_token') || '').trim()
-          : '';
-      const resolvedAdminToken = (envAdminToken && envAdminToken.trim()) || storedAdminToken;
-      if (resolvedAdminToken) {
-        reqHeaders['X-NL-Admin-Token'] = resolvedAdminToken;
-      }
-    } catch {
-      // ignore storage errors
-    }
-    if (resolvedAdminTempKey) {
-      reqHeaders['X-NL-Admin-Temp-Key'] = resolvedAdminTempKey;
-    }
-    if (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) {
-      reqHeaders['X-NL-Admin-WaveSpeed-Key'] = params.adminWaveSpeedKey.trim();
-    }
-    if (params.zeroGpuMode) {
-      reqHeaders['X-NL-Admin-ZeroGPU'] = '1';
-    }
-  }
-
-  const STUDIO_IMAGE_FETCH_TIMEOUT_MS = params.zeroGpuMode ? 140_000 : 95_000;
-  const internalController = new AbortController();
-  let timedOut = false;
-  const timeoutHandle = setTimeout(() => {
-    timedOut = true;
-    internalController.abort();
-  }, STUDIO_IMAGE_FETCH_TIMEOUT_MS);
-
-  const onExternalAbort = () => internalController.abort();
-  if (params.signal) {
-    if (params.signal.aborted) {
-      clearTimeout(timeoutHandle);
-      internalController.abort();
-    } else {
-      params.signal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-  }
-
-  let res!: Response;
-  let blob!: Blob;
-  try {
-    res = await fetch(`${WORKER_STUDIO_BASE}/studio/image`, {
-      method: 'POST',
-      headers: reqHeaders,
-      body: JSON.stringify({
-        prompt: cleanPrompt,
-        negativePrompt: params.negativePrompt ? params.negativePrompt.trim() : '',
-        tier: params.tier,
-        width: params.width,
-        height: params.height,
-        steps: params.steps,
-        guidance: params.guidance,
-        ...(typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
-          ? { seed: Math.round(params.seed) }
-          : {}),
-        enhancePrompt: Boolean(params.enhancePrompt),
-        ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
-          ? { referenceImages: params.referenceImages.slice(0, 4) }
-          : {}),
-        ...(params.forceProvider && params.forceProvider.trim()
-          ? { forceProvider: params.forceProvider.trim() }
-          : {}),
-        ...(params.zeroGpuMode && params.adminEmail ? { zeroGpuMode: true } : {}),
-      }),
-      signal: internalController.signal,
-    });
-
-    if (!res.ok) {
-      let errCode = '';
-      let errDetail = '';
-      let modelId: string | undefined;
-      let attempts: ProviderAttemptDiagnostic[] = [];
-
-      try {
-        const errJson = (await res.json()) as {
-          error?: string;
-          modelId?: string;
-          detail?: string;
-          attempts?: Array<{
-            provider?: string;
-            model?: string;
-            status?: number;
-            reason?: string;
-            elapsedMs?: number;
-          }>;
-        };
-        errCode = String(errJson.error || '').trim();
-        errDetail = String(errJson.detail || '').trim();
-        modelId = errJson.modelId ? String(errJson.modelId).trim() : undefined;
-        if (Array.isArray(errJson.attempts)) {
-          attempts = errJson.attempts.map((a) => ({
-            provider: String(a.provider || a.model || 'Unknown Provider').trim(),
-            model: a.model ? String(a.model).trim() : undefined,
-            status:
-              typeof a.status === 'number' && Number.isFinite(a.status)
-                ? a.status
-                : undefined,
-            reason: String(a.reason || 'Failed').trim(),
-            elapsedMs:
-              typeof a.elapsedMs === 'number' && Number.isFinite(a.elapsedMs)
-                ? Math.round(a.elapsedMs)
-                : undefined,
-          }));
-        }
-      } catch {
-        try {
-          errDetail = (await res.text()).slice(0, 300).trim();
-        } catch {
-          /* ignore */
-        }
-      }
-
-      const userMessage =
-        errCode === 'prompt_too_long' || res.status === 413
-          ? 'وصف الصورة طويل جداً، يرجى اختصاره قليلاً.'
-          : FRIENDLY_TRY_ANOTHER_MODEL_ERROR;
-
-      const diagnosticParts = [
-        `HTTP ${res.status}`,
-        errCode,
-        errDetail,
-        attempts.length > 0
-          ? attempts
-              .map(
-                (a) =>
-                  `${a.provider}${a.status ? ` (${a.status})` : ''}: ${a.reason}`,
-              )
-              .join(' | ')
-          : '',
-      ].filter(Boolean);
-
-      throw new StudioImageError({
-        userMessage,
-        adminDetail: diagnosticParts.join(' — '),
-        attempts,
-        httpStatus: res.status,
-        errorCode: errCode || `http_${res.status}`,
-        modelId,
-      });
-    }
-
-    const rawContentType = (res.headers.get('Content-Type') || '').toLowerCase();
-    const rawBlob = await res.blob();
-    blob =
-      rawContentType.includes('image/svg+xml') && rawBlob.type !== 'image/svg+xml'
-        ? new Blob([rawBlob], { type: 'image/svg+xml' })
-        : rawBlob;
-    if (!blob || blob.size < 64) {
-      throw new StudioImageError({
-        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
-        adminDetail: 'Received incomplete or empty image binary payload (< 64 bytes).',
-        httpStatus: 502,
-        errorCode: 'empty_image_blob',
-      });
-    }
-  } catch (err) {
-    if (
-      timedOut &&
-      !params.signal?.aborted &&
-      (err as Error)?.name === 'AbortError'
-    ) {
-      throw new StudioImageError({
-        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
-        adminDetail: `Worker image request timed out after ${Math.round(STUDIO_IMAGE_FETCH_TIMEOUT_MS / 1000)}s.`,
-        httpStatus: 504,
-        errorCode: 'client_timeout',
-      });
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutHandle);
-    params.signal?.removeEventListener('abort', onExternalAbort);
   }
 
   const rawTierHeader = (res.headers.get('X-Studio-Image-Tier') || params.tier).trim();
@@ -433,6 +325,285 @@ export async function generateStudioImage(
     enhancedPrompt,
     debugAttempts,
   };
+}
+
+async function fetchWithBoundTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): Promise<{ res: Response; timedOut: false }> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timer);
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  try {
+    const res = await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+    return { res, timedOut: false };
+  } catch (err) {
+    if (timedOut && !externalSignal?.aborted && (err as Error)?.name === 'AbortError') {
+      throw new StudioImageError({
+        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+        adminDetail: `Worker image request timed out after ${Math.round(timeoutMs / 1000)}s.`,
+        httpStatus: 504,
+        errorCode: 'client_timeout',
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function generateStudioZeroGpuAsync(
+  params: GenerateStudioImageParams,
+  reqHeaders: Record<string, string>,
+  requestBodyJson: string,
+): Promise<GenerateStudioImageResult> {
+  const START_TIMEOUT_MS = 30_000;
+  const POLL_REQUEST_TIMEOUT_MS = 25_000;
+  const POLL_INTERVAL_MS =
+    typeof params.zeroGpuPollIntervalMs === 'number' && params.zeroGpuPollIntervalMs >= 0
+      ? params.zeroGpuPollIntervalMs
+      : 3000;
+  const MAX_POLL_MS =
+    typeof params.zeroGpuMaxPollMs === 'number' && params.zeroGpuMaxPollMs > 0
+      ? params.zeroGpuMaxPollMs
+      : 180_000;
+  const deadline = Date.now() + MAX_POLL_MS;
+
+  const startJob = async (): Promise<string> => {
+    const { res: startRes } = await fetchWithBoundTimeout(
+      `${WORKER_STUDIO_BASE}/studio/zerogpu/start`,
+      {
+        method: 'POST',
+        headers: reqHeaders,
+        body: requestBodyJson,
+      },
+      START_TIMEOUT_MS,
+      params.signal,
+    );
+
+    if (!startRes.ok) {
+      throw await buildStudioImageErrorFromResponse(startRes);
+    }
+
+    const startJson = (await startRes.json()) as {
+      ok?: boolean;
+      status?: string;
+      jobToken?: string;
+      adminDetail?: string;
+      detail?: string;
+      error?: string;
+    };
+    const token = String(startJson?.jobToken || '').trim();
+    if (startJson?.ok === false || startJson?.status !== 'pending' || !token) {
+      throw new StudioImageError({
+        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+        adminDetail:
+          String(startJson?.adminDetail || startJson?.detail || startJson?.error || '').trim() ||
+          'HF ZeroGPU start did not return a valid pending jobToken.',
+        httpStatus: 502,
+        errorCode: String(startJson?.error || 'zerogpu_start_invalid'),
+      });
+    }
+    return token;
+  };
+
+  let activeJobToken = await startJob();
+  let clientRestarts = 0;
+
+  while (Date.now() < deadline) {
+    if (params.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const { res: pollRes } = await fetchWithBoundTimeout(
+      `${WORKER_STUDIO_BASE}/studio/zerogpu/poll`,
+      {
+        method: 'POST',
+        headers: reqHeaders,
+        body: JSON.stringify({ jobToken: activeJobToken }),
+      },
+      POLL_REQUEST_TIMEOUT_MS,
+      params.signal,
+    );
+
+    const contentType = (pollRes.headers.get('Content-Type') || '').toLowerCase();
+    if (pollRes.ok && contentType.startsWith('image/')) {
+      return await parseStudioImageSuccessResponse(pollRes, params);
+    }
+
+    if (!pollRes.ok) {
+      throw await buildStudioImageErrorFromResponse(pollRes);
+    }
+
+    const pollJson = (await pollRes.json()) as {
+      ok?: boolean;
+      status?: string;
+      jobToken?: string;
+      stage?: string;
+      reason?: string;
+      adminDetail?: string;
+      detail?: string;
+      error?: string;
+    };
+
+    if (pollJson?.ok === false || pollJson?.status === 'error') {
+      throw new StudioImageError({
+        userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+        adminDetail:
+          String(pollJson?.adminDetail || pollJson?.detail || pollJson?.reason || pollJson?.error || '').trim() ||
+          'HF ZeroGPU poll returned an error.',
+        httpStatus: 502,
+        errorCode: String(pollJson?.error || 'zerogpu_failed'),
+      });
+    }
+
+    if (pollJson?.status === 'retry_next_token' && clientRestarts < 4) {
+      clientRestarts += 1;
+      activeJobToken = await startJob();
+      continue;
+    }
+
+    if (pollJson?.status === 'pending') {
+      if (typeof pollJson.jobToken === 'string' && pollJson.jobToken.trim()) {
+        activeJobToken = pollJson.jobToken.trim();
+      }
+      if (Date.now() + POLL_INTERVAL_MS >= deadline) {
+        break;
+      }
+      await sleepAbortable(POLL_INTERVAL_MS, params.signal);
+      continue;
+    }
+
+    throw new StudioImageError({
+      userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+      adminDetail: `Unexpected HF ZeroGPU poll status: ${String(pollJson?.status || 'unknown')}.`,
+      httpStatus: 502,
+      errorCode: 'zerogpu_unexpected_status',
+    });
+  }
+
+  throw new StudioImageError({
+    userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+    adminDetail: 'HF ZeroGPU job stayed queued beyond 180s.',
+    httpStatus: 504,
+    errorCode: 'zerogpu_poll_timeout',
+  });
+}
+
+/**
+ * Calls `POST /studio/image` (or async `POST /studio/zerogpu/start` + `POST /studio/zerogpu/poll`
+ * when `zeroGpuMode === true`) and returns the binary image Blob + resolved model, provider, and seed.
+ */
+export async function generateStudioImage(
+  params: GenerateStudioImageParams,
+): Promise<GenerateStudioImageResult> {
+  const cleanPrompt = String(params.prompt || '').trim();
+  if (!cleanPrompt) {
+    throw new StudioImageError({
+      userMessage: 'يرجى كتابة وصف الصورة أولاً.',
+      adminDetail: 'Empty prompt submitted.',
+      httpStatus: 400,
+      errorCode: 'empty_prompt',
+    });
+  }
+
+  const reqHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const resolvedAdminTempKey =
+    (params.adminTempKey && params.adminTempKey.trim()) ||
+    (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) ||
+    '';
+  if (params.adminEmail && params.adminEmail.trim()) {
+    reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
+    try {
+      const envAdminToken = (
+        import.meta as unknown as { env?: Record<string, string | undefined> }
+      ).env?.VITE_ADMIN_AUDIO_TOKEN;
+      const storedAdminToken =
+        typeof window !== 'undefined'
+          ? (window.localStorage.getItem('nl_admin_token') || '').trim()
+          : '';
+      const resolvedAdminToken = (envAdminToken && envAdminToken.trim()) || storedAdminToken;
+      if (resolvedAdminToken) {
+        reqHeaders['X-NL-Admin-Token'] = resolvedAdminToken;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (resolvedAdminTempKey) {
+      reqHeaders['X-NL-Admin-Temp-Key'] = resolvedAdminTempKey;
+    }
+    if (params.adminWaveSpeedKey && params.adminWaveSpeedKey.trim()) {
+      reqHeaders['X-NL-Admin-WaveSpeed-Key'] = params.adminWaveSpeedKey.trim();
+    }
+    if (params.zeroGpuMode) {
+      reqHeaders['X-NL-Admin-ZeroGPU'] = '1';
+    }
+  }
+
+  const requestBodyJson = JSON.stringify({
+    prompt: cleanPrompt,
+    negativePrompt: params.negativePrompt ? params.negativePrompt.trim() : '',
+    tier: params.tier,
+    width: params.width,
+    height: params.height,
+    steps: params.steps,
+    guidance: params.guidance,
+    ...(typeof params.seed === 'number' && Number.isFinite(params.seed) && params.seed >= 0
+      ? { seed: Math.round(params.seed) }
+      : {}),
+    enhancePrompt: Boolean(params.enhancePrompt),
+    ...(Array.isArray(params.referenceImages) && params.referenceImages.length > 0
+      ? { referenceImages: params.referenceImages.slice(0, 4) }
+      : {}),
+    ...(params.forceProvider && params.forceProvider.trim()
+      ? { forceProvider: params.forceProvider.trim() }
+      : {}),
+    ...(params.zeroGpuMode && params.adminEmail ? { zeroGpuMode: true } : {}),
+  });
+
+  if (params.zeroGpuMode === true) {
+    return await generateStudioZeroGpuAsync(params, reqHeaders, requestBodyJson);
+  }
+
+  const STUDIO_IMAGE_FETCH_TIMEOUT_MS = 95_000;
+  const { res } = await fetchWithBoundTimeout(
+    `${WORKER_STUDIO_BASE}/studio/image`,
+    {
+      method: 'POST',
+      headers: reqHeaders,
+      body: requestBodyJson,
+    },
+    STUDIO_IMAGE_FETCH_TIMEOUT_MS,
+    params.signal,
+  );
+
+  if (!res.ok) {
+    throw await buildStudioImageErrorFromResponse(res);
+  }
+
+  return await parseStudioImageSuccessResponse(res, params);
 }
 
 /**

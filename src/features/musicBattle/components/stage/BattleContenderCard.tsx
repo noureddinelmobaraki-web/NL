@@ -114,8 +114,10 @@ const ContenderArtworkStage: React.FC<{
       )}
 
       <span className="mb-corner-overlay">
-        {side}
-        {competitor.seed ? ` · #${competitor.seed}` : ''}
+        <span>
+          {side}
+          {competitor.seed ? ` · #${competitor.seed}` : ''}
+        </span>
       </span>
 
       {!blindMode ? (
@@ -283,10 +285,10 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         disabled={!gateStatus.valid}
         data-unlocked={gateStatus.valid ? 'true' : 'false'}
         onClick={onVote}
-        className="mb-vote-cta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+        className="mb-btn-pick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
       >
         <span
-          className="mb-vote-cta-fill"
+          className="mb-btn-pick-fill"
           style={{ '--gate-p': clampedScale } as React.CSSProperties}
           aria-hidden="true"
         />

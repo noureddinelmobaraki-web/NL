@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  extractLeadArtistName,
+  isArtistVerifiedForCountry,
+  isLeadArtistSeededForGenre,
+} from '../../data/countryArtistSeeds';
 import type { BattleCompetitor } from '../../types/battleTypes';
 import {
   assignInitialNewcomerElo,
@@ -6,6 +11,7 @@ import {
   drawWithPots,
   filterEligibleCompetitors,
   makeCanonicalTrackKey,
+  matchesStrictBattleGenre,
   normalizeArtistName,
   repairSameArtistProximity,
   resolveCountry,
@@ -219,5 +225,150 @@ describe('Music Battle Selection Engine', () => {
     const selected = selectSignatureTracks(tracks, 3);
     expect(selected).toHaveLength(3);
     expect(selected.map((s) => s.externalId)).toEqual(['s1', 's3', 's4']);
+  });
+
+  it('extracts lead artist name across featuring and collaborator separators', () => {
+    expect(extractLeadArtistName('DYSTINCT feat. 3robi, Inkonnu & YAM')).toBe('DYSTINCT');
+    expect(extractLeadArtistName('DYSTINCT (feat. 3robi, Inkonnu & YAM)')).toBe('DYSTINCT');
+    expect(extractLeadArtistName('ElGrandeToto ft. SmallX')).toBe('ElGrandeToto');
+    expect(extractLeadArtistName('Saad Lamjarred & Zouhair Bahaoui')).toBe('Saad Lamjarred');
+    expect(extractLeadArtistName('Rosalia x Rauw Alejandro')).toBe('Rosalia');
+    expect(extractLeadArtistName('Artist A × Artist B')).toBe('Artist A');
+    expect(extractLeadArtistName('Artist A / Artist B; Artist C')).toBe('Artist A');
+    expect(extractLeadArtistName('SmallX')).toBe('SmallX');
+  });
+
+  it('prevents cross-genre seed contamination and featured guest leaks for country+genre verification', () => {
+    expect(isArtistVerifiedForCountry('DYSTINCT feat. Inkonnu', 'MA', 'hiphop_rap')).toBe(false);
+    expect(isArtistVerifiedForCountry('DYSTINCT, 3robi, Inkonnu & YAM', 'MA', 'hiphop_rap')).toBe(false);
+    expect(isArtistVerifiedForCountry('Saad Lamjarred', 'MA', 'hiphop_rap')).toBe(false);
+    expect(isArtistVerifiedForCountry('ElGrandeToto feat. Draganov', 'MA', 'hiphop_rap')).toBe(true);
+    expect(isArtistVerifiedForCountry('DYSTINCT', 'MA', 'pop')).toBe(true);
+    expect(isLeadArtistSeededForGenre('ElGrandeToto', 'MA', 'hiphop_rap')).toBe(true);
+    expect(isLeadArtistSeededForGenre('DYSTINCT feat. Inkonnu', 'MA', 'hiphop_rap')).toBe(false);
+  });
+
+  it('enforces strict mutual-exclusion genre gating for hiphop_rap and curated MA lead artists', () => {
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Pop', artistName: 'DYSTINCT', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Afro-Pop', artistName: 'DYSTINCT', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Rock', artistName: 'Arctic Monkeys', countryCode: 'GB' },
+        'hiphop_rap',
+        'GB',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Electronic', artistName: 'Amine K', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Music', artistName: 'DYSTINCT feat. Inkonnu', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'World', artistName: 'Random Artist', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Hip-Hop/Rap', artistName: 'ElGrandeToto', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(true);
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: undefined,
+          genreConfidence: 0.25,
+          artistName: 'Dizzy DROS',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(true);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Alternative', artistName: 'Radiohead', countryCode: 'GB' },
+        'rock_alt',
+        'GB',
+      ),
+    ).toBe(true);
+  });
+
+  it('strips out Pop and Rai tracks in filterEligibleCompetitors when strict genreId is hiphop_rap', () => {
+    const candidates = [
+      makeCompetitor({
+        id: 'rap-1',
+        artistName: 'ElGrandeToto',
+        title: 'Diplomatico',
+        countryCode: 'MA',
+        primaryGenre: 'hiphop_rap',
+        genreConfidence: 1,
+      }),
+      makeCompetitor({
+        id: 'rap-2',
+        artistName: 'Dizzy DROS',
+        title: 'M3a L3echrane',
+        countryCode: 'MA',
+        primaryGenre: undefined,
+        genreConfidence: 0.25,
+      }),
+      makeCompetitor({
+        id: 'pop-leak',
+        artistName: 'DYSTINCT feat. 3robi, Inkonnu & YAM',
+        title: 'Pikala',
+        countryCode: 'MA',
+        primaryGenre: 'Pop',
+        genreConfidence: 1,
+      }),
+      makeCompetitor({
+        id: 'rai-leak',
+        artistName: 'Cheb Hasni',
+        title: 'Mazal Souvenir Andi',
+        countryCode: 'MA',
+        primaryGenre: 'arab_oriental',
+        subgenre: 'rai_chaabi',
+        genreConfidence: 1,
+      }),
+      makeCompetitor({
+        id: 'generic-leak',
+        artistName: 'Saad Lamjarred',
+        title: 'Lm3allem',
+        countryCode: 'MA',
+        primaryGenre: 'Music',
+      }),
+    ];
+
+    const filtered = filterEligibleCompetitors(candidates, {
+      genreId: 'hiphop_rap',
+      countryCode: 'MA',
+    });
+
+    expect(filtered.map((c) => c.id)).toEqual(['rap-1', 'rap-2']);
   });
 });

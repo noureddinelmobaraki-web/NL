@@ -1,5 +1,6 @@
 import type { BattleCompetitor, BattleYearFilter } from '../types/battleTypes';
 import { makeCanonicalTrackKey } from './normalizeArtistName';
+import { matchesStrictBattleGenre } from './strictGenreGate';
 
 export const VERSION_NOISE_RE =
   /\b(remix|sped\s?up|slowed|reverb|live|instrumental|karaoke|acoustic\s+version|8d|nightcore|tribute\s+to|ringtone|lullaby)\b/i;
@@ -9,6 +10,8 @@ export type ExplicitPolicy = 'allow' | 'prefer_clean' | 'exclude';
 export interface EligibilityOptions {
   explicitPolicy?: ExplicitPolicy;
   yearFilter?: BattleYearFilter | null;
+  genreId?: string;
+  countryCode?: string;
   minGenreConfidence?: number;
   minCountryConfidence?: number;
   allowVersionNoise?: boolean;
@@ -33,6 +36,8 @@ export function filterEligibleCompetitors(
   const minCountryConfidence = options?.minCountryConfidence ?? 0;
   const allowVersionNoise = options?.allowVersionNoise ?? false;
   const yearFilter = options?.yearFilter ?? null;
+  const genreId = options?.genreId?.trim().toLowerCase();
+  const countryCode = options?.countryCode?.trim().toUpperCase();
 
   const deduped = new Map<string, BattleCompetitor>();
 
@@ -44,6 +49,9 @@ export function filterEligibleCompetitors(
     if (yearFilter) {
       if (typeof item.releaseYear !== 'number') continue;
       if (item.releaseYear < yearFilter.from || item.releaseYear > yearFilter.to) continue;
+    }
+    if (genreId && genreId !== 'all' && !matchesStrictBattleGenre(item, genreId, countryCode)) {
+      continue;
     }
     if (typeof item.genreConfidence === 'number' && item.genreConfidence < minGenreConfidence) {
       continue;

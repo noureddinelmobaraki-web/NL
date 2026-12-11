@@ -3,23 +3,40 @@ import type { Page } from '@playwright/test';
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
-function createMockItunesTracks() {
+interface MockItunesTrack {
+  wrapperType: 'track';
+  kind: 'song';
+  artistId: number;
+  collectionId: number;
+  trackId: number;
+  artistName: string;
+  collectionName: string;
+  trackName: string;
+  trackViewUrl: string;
+  previewUrl: string;
+  artworkUrl100: string;
+  releaseDate: string;
+  country: string;
+  primaryGenreName: string;
+}
+
+function createMockItunesTracks(options?: { injectConflictingPop?: boolean }): MockItunesTrack[] {
   const artists = [
-    'Cheb Khaled',
     'ElGrandeToto',
-    'Amr Diab',
-    'Stormae',
     'Kendrick Lamar',
-    'Burna Boy',
-    'Fairouz',
-    'Daft Punk',
-    'Rosalia',
-    'Yoasobi',
-    'Tinariwen',
-    'Tamer Hosny',
+    'Inkonnu',
+    'Stormzy',
+    'Dizzy DROS',
+    'Travis Scott',
+    'Freeze Corleone',
+    'J. Cole',
+    'Booba',
+    'Drake',
+    '7liwa',
+    'Future',
   ];
 
-  return artists.map((artistName, index) => {
+  const tracks: MockItunesTrack[] = artists.map((artistName, index) => {
     const trackId = 710000 + index;
     return {
       wrapperType: 'track',
@@ -35,13 +52,37 @@ function createMockItunesTracks() {
       artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg',
       releaseDate: '2024-05-01T00:00:00Z',
       country: 'USA',
-      primaryGenreName: 'Music',
+      primaryGenreName: 'Hip-Hop/Rap',
     };
   });
+
+  if (options?.injectConflictingPop) {
+    tracks.unshift({
+      wrapperType: 'track',
+      kind: 'song',
+      artistId: 59999,
+      collectionId: 69999,
+      trackId: 799999,
+      artistName: 'DYSTINCT feat. Inkonnu',
+      collectionName: 'Pop Crossover Single',
+      trackName: 'Leaked Pop Single',
+      trackViewUrl: 'https://music.apple.com/track/799999',
+      previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/mock-preview.m4a',
+      artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg',
+      releaseDate: '2024-06-15T00:00:00Z',
+      country: 'MAR',
+      primaryGenreName: 'Pop',
+    });
+  }
+
+  return tracks;
 }
 
-async function mockItunesBattleApi(page: Page): Promise<void> {
-  const results = createMockItunesTracks();
+async function mockItunesBattleApi(
+  page: Page,
+  options?: { injectConflictingPop?: boolean },
+): Promise<void> {
+  const results = createMockItunesTracks(options);
   const workerItems = results.map((track) => ({
     id: `itunes:${track.trackId}`,
     provider: 'itunes',
@@ -53,6 +94,8 @@ async function mockItunesBattleApi(page: Page): Promise<void> {
     albumTitle: track.collectionName,
     releaseYear: 2024,
     countryCode: 'ALL',
+    primaryGenre: track.primaryGenreName,
+    genreConfidence: 0.9,
     coverUrl: track.artworkUrl100.replace('/100x100bb.', '/600x600bb.'),
     storeUrl: track.trackViewUrl,
     previewUrl: track.previewUrl,
@@ -125,10 +168,10 @@ test.describe('NL Music Battle Arena E2E', () => {
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'musicBattle', {
       timeout: 30000,
     });
-    await expect(page.locator('header.nl-mb-topbar')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
 
     const contenderCards = page.locator(
-      'section[aria-label="Active Music Duel"] article.nl-mb-card',
+      'section[aria-label="Active Music Duel"] article.mb-fighter',
     );
     await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
     await expect(contenderCards.nth(0)).toBeVisible();
@@ -141,7 +184,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./music-battle/');
 
     await expect(
-      page.locator('section[aria-label="Active Music Duel"] article.nl-mb-card'),
+      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
     ).toHaveCount(2, { timeout: 20000 });
 
     const bodyText = await page.evaluate(() => document.body.innerText);
@@ -153,7 +196,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./music-battle/');
 
     await expect(
-      page.locator('section[aria-label="Active Music Duel"] article.nl-mb-card'),
+      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
     ).toHaveCount(2, { timeout: 20000 });
 
     await page.locator('button[aria-haspopup="listbox"]').click();
@@ -191,7 +234,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./music-battle/');
 
     await expect(
-      page.locator('section[aria-label="Active Music Duel"] article.nl-mb-card'),
+      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
     ).toHaveCount(2, { timeout: 20000 });
 
     const nav = page.locator('nav[aria-label="Music Battle views"]');
@@ -233,5 +276,48 @@ test.describe('NL Music Battle Arena E2E', () => {
     await listenSlice.click();
 
     await expect(page.getByText('Music Battle').first()).toBeVisible({ timeout: 15000 });
+  });
+
+  test('6. Strict genre gate blocks injected Pop track from Active Music Duel and League Standings', async ({ page }) => {
+    await mockItunesBattleApi(page, { injectConflictingPop: true });
+    await page.goto('./music-battle/');
+
+    const contenderCards = page.locator(
+      'section[aria-label="Active Music Duel"] article.mb-fighter',
+    );
+    await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
+
+    const duelText = await page.locator('section[aria-label="Active Music Duel"]').innerText();
+    expect(duelText).not.toContain('Leaked Pop Single');
+    expect(duelText).not.toContain('DYSTINCT');
+
+    const nav = page.locator('nav[aria-label="Music Battle views"]');
+    await nav.getByRole('button', { name: 'Standings' }).click();
+    await expect(page.getByRole('heading', { name: /League Standings/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    const standingsText = await page.evaluate(() => document.body.innerText);
+    expect(standingsText).not.toContain('Leaked Pop Single');
+    expect(standingsText).not.toContain('DYSTINCT');
+  });
+
+  test('7. Mobile 390x844 viewport renders both fighter cards with zero horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockItunesBattleApi(page);
+    await page.goto('./music-battle/');
+
+    await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    const contenderCards = page.locator(
+      'section[aria-label="Active Music Duel"] article.mb-fighter',
+    );
+    await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
+    await expect(contenderCards.nth(0)).toBeVisible();
+    await expect(contenderCards.nth(1)).toBeVisible();
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
   });
 });

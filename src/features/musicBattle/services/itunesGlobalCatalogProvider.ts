@@ -7,6 +7,7 @@ import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
 import {
   assignInitialNewcomerElo,
   filterEligibleCompetitors,
+  matchesStrictBattleGenre,
   normalizeArtistName,
   resolveGenre,
 } from '../selection';
@@ -279,6 +280,23 @@ function normalizeTrackItem(
     [{ source: 'apple', rawLabel: raw.primaryGenreName || '' }],
     normalizedCountry,
   );
+  const normalizedGenre = genreId.trim().toLowerCase() || 'all';
+  if (
+    normalizedGenre !== 'all' &&
+    !matchesStrictBattleGenre(
+      {
+        primaryGenre: resolvedGenre.superGenre,
+        subgenre: resolvedGenre.subgenre,
+        genreConfidence: resolvedGenre.confidence,
+        artistName,
+        countryCode: normalizedCountry,
+      },
+      normalizedGenre,
+      normalizedCountry,
+    )
+  ) {
+    return null;
+  }
 
   return assignInitialNewcomerElo({
     id: `itunes:${externalId}`,
@@ -392,6 +410,8 @@ export async function fetchItunesCatalogWithMeta(
 
   const eligible = filterEligibleCompetitors(rawItems, {
     yearFilter: query.yearFilter,
+    genreId: query.genreId,
+    countryCode: query.countryCode,
   });
 
   const scoped = buildTrackVsArtistRoster(eligible, query.scope);

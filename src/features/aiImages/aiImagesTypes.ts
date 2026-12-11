@@ -42,7 +42,7 @@ export type AiImageModelId =
   | 'z_image_turbo'
   | 'qwen_image_2_1'
   | 'flux_kontext_edit'
-  | 'ming_image_02'
+  | 'flux_1_krea_dev'
   | 'minimax_h3_image'
   | 'ideogram_4_6_dev'
   | 'seedream_5_5'
@@ -80,7 +80,8 @@ export type AiImageLegacyTierId =
   | 'edit_smart_balanced'
   | 'edit_fast'
   | 'smart_edit'
-  | 'fast_edit';
+  | 'fast_edit'
+  | 'ming_image_02';
 
 export type AiImageTextTierId = AiImageModelId;
 export type AiImageEditTierId =
@@ -406,8 +407,8 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     id: 'qwen_image_2_1',
     rank: 12,
     tierGroup: 'primary',
-    name: 'Qwen-Image 2.1',
-    labelAr: 'Qwen-Image 2.1',
+    name: 'Qwen-Image 2512',
+    labelAr: 'Qwen-Image 2512',
     badge: 'كتابة ونصوص متقنة',
     badgeAr: 'كتابة ونصوص متقنة',
     providerBadge: 'Pollinations + SiliconFlow + ZeroGPU',
@@ -455,25 +456,25 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
 
   // ---- Extended / Experimental Secondary Models (Ranks 14–25) ----
   {
-    id: 'ming_image_02',
+    id: 'flux_1_krea_dev',
     rank: 14,
     tierGroup: 'extended',
-    name: 'Ming-Image-0.2-Design',
-    labelAr: 'Ming-Image-0.2-Design',
-    badge: 'مساحة خاصة ZeroGPU',
-    badgeAr: 'مساحة خاصة ZeroGPU',
-    providerBadge: 'HF ZeroGPU (Private Space)',
-    providerCountLabel: 'مساحتان ZeroGPU',
+    name: 'FLUX.1 Krea Dev',
+    labelAr: 'FLUX.1 Krea Dev',
+    badge: 'واقعية وتصميم ZeroGPU',
+    badgeAr: 'واقعية وتصميم ZeroGPU',
+    providerBadge: 'HF ZeroGPU',
+    providerCountLabel: 'مساحة ZeroGPU رسمية',
     descAr:
-      'محرك تصميم بصري وإعلاني متقدم يعمل عبر مساحتك المباشرة على Hugging Face ZeroGPU مع تبديل احتياطي.',
-    etaLabelAr: '8–22 ثانية',
+      'نموذج FLUX.1 Krea Dev المفتوح للتصوير الفوتوغرافي الفائق والجماليات التحريرية الطبيعية عبر Hugging Face ZeroGPU.',
+    etaLabelAr: '8–25 ثانية',
     etaMinSec: 8,
-    etaMaxSec: 22,
+    etaMaxSec: 25,
     supportsNegativePrompt: true,
     maxReferenceImages: 0,
     supportsGuidance: true,
-    steps: { min: 8, default: 20, max: 40 },
-    defaultSteps: 20,
+    steps: { min: 12, default: 28, max: 40 },
+    defaultSteps: 28,
     maxSteps: 40,
     defaultGuidance: 4.5,
     supportsReferences: false,
@@ -798,6 +799,7 @@ export const LEGACY_TO_UNIFIED_MODEL_MAP: Readonly<Record<string, AiImageModelId
   edit_fast: 'flux_2_klein',
   smart_edit: 'flux_2_klein',
   fast_edit: 'flux_2_klein',
+  ming_image_02: 'flux_1_krea_dev',
 };
 
 export function normalizeUnifiedModelId(rawId?: string | null): AiImageModelId {
@@ -956,7 +958,7 @@ export type AdminTempApiKeysMap = Partial<Record<AdminTempProviderKind, string>>
 export const ADMIN_ZEROGPU_MODEL_IDS: readonly AiImageModelId[] = [
   'qwen_image_2_1',
   'minimax_h3_image',
-  'ming_image_02',
+  'flux_1_krea_dev',
   'ideogram_4_6_dev',
 ] as const;
 

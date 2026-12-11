@@ -80,10 +80,10 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   return (
     <StudioGlassShell studioTone="musicBattle" layoutMode="scroll">
       <div
-        className="nl-mb-root"
+        className="nl-mb-root w-full min-h-dvh pt-[76px] pb-12 px-3 sm:px-6"
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
-        <div className="mb-shell">
+        <div className="mb-shell w-full max-w-[1240px] mx-auto flex flex-col gap-4">
           <BattleTopControlBar
             countries={arena.countries}
             config={arena.config}

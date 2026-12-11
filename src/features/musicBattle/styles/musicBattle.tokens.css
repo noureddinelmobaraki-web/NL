@@ -1,9 +1,9 @@
 /* ==========================================================================
    NL Music Battle Arena — Design Tokens & Studio Optical Glass Skin
-   Strictly layered inside @layer components and scoped under .nl-mb-root
+   Strictly layered inside @layer features and scoped under .nl-mb-root
    ========================================================================== */
 
-@layer components {
+@layer features {
   .nl-studio-dna-root[data-studio-tone="musicBattle"] {
     --nl-beam-a: #22d3ee;
     --nl-beam-b: #f43f5e;
@@ -13,8 +13,8 @@
   .nl-mb-root {
     --mb-bg: #070a12;
     --mb-bg-elevated: #0e1422;
-    --mb-surface: rgba(14, 19, 34, 0.64);
-    --mb-surface-strong: rgba(10, 14, 26, 0.84);
+    --mb-surface: rgba(14, 19, 34, 0.68);
+    --mb-surface-strong: rgba(10, 14, 26, 0.86);
     --mb-border: rgba(255, 255, 255, 0.13);
     --mb-border-strong: rgba(255, 255, 255, 0.24);
 
@@ -22,10 +22,10 @@
     --mb-ink-muted: #94a3b8;
     --mb-ink-subtle: #64748b;
 
-    --mb-side-a: #38bdf8;
-    --mb-side-a-glow: rgba(56, 189, 248, 0.34);
-    --mb-side-b: #fb7185;
-    --mb-side-b-glow: rgba(251, 113, 133, 0.34);
+    --mb-side-a: #22d3ee;
+    --mb-side-a-glow: rgba(34, 211, 238, 0.34);
+    --mb-side-b: #f43f5e;
+    --mb-side-b-glow: rgba(244, 63, 94, 0.34);
     --mb-gold: #f59e0b;
     --mb-gold-hi: #fde68a;
     --mb-gold-glow: rgba(245, 158, 11, 0.42);
@@ -41,8 +41,8 @@
     --mb-font-ui: 'Archivo', 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif;
     --mb-font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
 
-    --mb-gutter: clamp(14px, 2.5vw, 32px);
-    --mb-notch-safe-top: 64px;
+    --mb-gutter: clamp(12px, 2.4vw, 28px);
+    --mb-notch-safe-top: 76px;
     --mb-radius-sm: 10px;
     --mb-radius-md: 16px;
     --mb-radius-lg: 22px;
@@ -59,8 +59,8 @@
     color: var(--mb-ink);
     font-family: var(--mb-font-ui);
     overflow-x: clip;
-    padding-top: max(var(--mb-notch-safe-top), calc(env(safe-area-inset-top, 0px) + 56px));
-    padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+    padding-top: max(var(--mb-notch-safe-top), calc(env(safe-area-inset-top, 0px) + 64px));
+    padding-bottom: calc(44px + env(safe-area-inset-bottom, 0px));
   }
 
   .nl-mb-root::before {
@@ -70,8 +70,8 @@
     z-index: -2;
     pointer-events: none;
     background:
-      radial-gradient(54% 44% at 14% 8%, rgba(56, 189, 248, 0.16), transparent 64%),
-      radial-gradient(52% 46% at 86% 88%, rgba(251, 113, 133, 0.15), transparent 64%),
+      radial-gradient(54% 44% at 14% 8%, rgba(34, 211, 238, 0.16), transparent 64%),
+      radial-gradient(52% 46% at 86% 88%, rgba(244, 63, 94, 0.15), transparent 64%),
       radial-gradient(42% 32% at 50% 0%, color-mix(in srgb, var(--mb-scene-accent) 16%, transparent), transparent 72%),
       var(--mb-bg);
   }
@@ -109,14 +109,16 @@
     .nl-mb-root .mb-glass,
     .nl-mb-root .mb-topbar,
     .nl-mb-root .mb-fighter,
-    .nl-mb-root .mb-deck {
+    .nl-mb-root .mb-deck,
+    .nl-mb-root .mb-popover,
+    .nl-mb-root .nl-mb-popover {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       background: linear-gradient(
         180deg,
-        rgba(24, 34, 54, 0.94) 0%,
-        rgba(15, 22, 38, 0.96) 52%,
-        rgba(10, 15, 28, 0.98) 100%
+        rgba(24, 34, 54, 0.96) 0%,
+        rgba(15, 22, 38, 0.97) 52%,
+        rgba(10, 15, 28, 0.99) 100%
       );
       border-top: 1px solid rgba(255, 255, 255, 0.22);
       box-shadow:

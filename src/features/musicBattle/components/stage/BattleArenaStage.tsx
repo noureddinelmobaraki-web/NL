@@ -245,7 +245,11 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     : 'idle';
 
   return (
-    <section aria-label="Active Music Duel" className="mb-duel-wrap" data-final={isFinalRound ? 'true' : 'false'}>
+    <section
+      aria-label="Active Music Duel"
+      className="mb-duel-wrap max-w-[1080px] mx-auto w-full flex flex-col items-center gap-3.5"
+      data-final={isFinalRound ? 'true' : 'false'}
+    >
       {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
       <RoundProgressRibbon session={session} onViewPath={onViewPath} />
 
@@ -282,7 +286,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         ) : null}
       </div>
 
-      <div className="mb-arena">
+      <div className="mb-arena w-full">
         <BattleContenderCard
           side="A"
           competitor={currentMatchup.competitorA}

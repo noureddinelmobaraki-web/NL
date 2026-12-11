@@ -118,11 +118,15 @@ function useArenaRosterLoader(
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
-        if (result.competitors.length < 2) {
+        if (result.competitors.length < 8) {
           setSession(null);
           setStatus('error');
+          const foundPrefix =
+            result.competitors.length > 0
+              ? `Only ${result.competitors.length} verified playable ${result.competitors.length === 1 ? 'track' : 'tracks'} matched this strict genre and country filter (8 required for a bracket).`
+              : 'Not enough verified playable tracks matched this strict genre and country filter.';
           setErrorMessage(
-            'Not enough playable previews matched this filter. Try expanding the era or clearing search.',
+            `${foundPrefix} Try widening the era/decade filter or choosing a different genre or country.`,
           );
           return;
         }

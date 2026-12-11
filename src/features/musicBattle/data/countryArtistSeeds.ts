@@ -158,8 +158,35 @@ export const COUNTRY_GENRE_ARTIST_SEEDS: Record<string, Partial<Record<string, r
   },
 };
 
+const LEAD_ARTIST_PAREN_FEAT_RE =
+  /\s*[([](?:\s*(?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b[^)\]]*)[)\]]/gi;
+const LEAD_ARTIST_SPLIT_RE =
+  /(?:\b(?:featuring|feat|ft|with|prod\.?\s*by)\b\.?|[&,;/×]|\s+x\s+)/i;
+
+export function extractLeadArtistName(rawArtistName: string): string {
+  const cleaned = String(rawArtistName || '')
+    .replace(LEAD_ARTIST_PAREN_FEAT_RE, ' ')
+    .trim();
+  if (!cleaned) return '';
+
+  const segments = cleaned
+    .split(LEAD_ARTIST_SPLIT_RE)
+    .map((segment) => segment.replace(/[([{]+$/, '').trim())
+    .filter(Boolean);
+
+  return segments[0] ?? cleaned;
+}
+
 export function isJunkChannelOrCompilation(artistName: string, title: string): boolean {
   return JUNK_CHANNEL_OR_COMPILATION_RE.test(artistName) || JUNK_CHANNEL_OR_COMPILATION_RE.test(title);
+}
+
+export function getGenreSpecificSeedArtists(countryCode: string, genreId: string): string[] {
+  const cc = countryCode.trim().toUpperCase();
+  const genre = genreId.trim().toLowerCase();
+  if (!cc || !genre || genre === 'all') return [];
+  const specific = COUNTRY_GENRE_ARTIST_SEEDS[cc]?.[genre];
+  return specific && specific.length > 0 ? [...specific] : [];
 }
 
 export function getSeedArtistsForCountryGenre(countryCode: string, genreId: string): string[] {
@@ -168,10 +195,11 @@ export function getSeedArtistsForCountryGenre(countryCode: string, genreId: stri
   const entry = COUNTRY_GENRE_ARTIST_SEEDS[cc];
   if (!entry) return [];
 
-  const specific = entry[genre];
-  if (specific && specific.length > 0) {
-    return [...specific];
+  if (genre !== 'all') {
+    const specific = entry[genre];
+    return specific && specific.length > 0 ? [...specific] : [];
   }
+
   const allSeeds = entry.all;
   if (allSeeds && allSeeds.length > 0) {
     return [...allSeeds];
@@ -196,6 +224,39 @@ export function getAllSeededArtistsForCountry(countryCode: string): string[] {
   return [...merged];
 }
 
+function matchesLeadArtistSeedPool(
+  artistName: string,
+  seedPool: readonly string[],
+): boolean {
+  const leadName = extractLeadArtistName(artistName);
+  const leadNorm = normalizeArtistName(leadName);
+  if (!leadNorm) return false;
+  const fullNorm = normalizeArtistName(artistName);
+
+  for (const seed of seedPool) {
+    const seedNorm = normalizeArtistName(seed);
+    if (!seedNorm) continue;
+    if (leadNorm === seedNorm) return true;
+    if (fullNorm && fullNorm === seedNorm) return true;
+    if (seedNorm.length >= 4 && leadNorm.includes(seedNorm)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isLeadArtistSeededForGenre(
+  artistName: string,
+  countryCode: string,
+  genreId: string,
+): boolean {
+  const genreSeeds = getGenreSpecificSeedArtists(countryCode, genreId);
+  if (genreSeeds.length === 0) {
+    return false;
+  }
+  return matchesLeadArtistSeedPool(artistName, genreSeeds);
+}
+
 export function isArtistVerifiedForCountry(
   artistName: string,
   countryCode: string,
@@ -206,19 +267,13 @@ export function isArtistVerifiedForCountry(
     return true;
   }
 
-  const candidateNorm = normalizeArtistName(artistName);
-  if (!candidateNorm) return false;
-
-  const genreSeeds = getSeedArtistsForCountryGenre(countryCode, genreId);
-  const seedPool = genreSeeds.length > 0 ? [...genreSeeds, ...allCountrySeeds] : allCountrySeeds;
-
-  for (const seed of seedPool) {
-    const seedNorm = normalizeArtistName(seed);
-    if (!seedNorm) continue;
-    if (candidateNorm === seedNorm) return true;
-    if (seedNorm.length >= 4 && (candidateNorm.includes(seedNorm) || seedNorm.includes(candidateNorm))) {
-      return true;
+  const normalizedGenre = genreId.trim().toLowerCase() || 'all';
+  if (normalizedGenre !== 'all') {
+    const genreSeeds = getGenreSpecificSeedArtists(countryCode, normalizedGenre);
+    if (genreSeeds.length > 0) {
+      return matchesLeadArtistSeedPool(artistName, genreSeeds);
     }
   }
-  return false;
+
+  return matchesLeadArtistSeedPool(artistName, allCountrySeeds);
 }

@@ -606,6 +606,18 @@ export default {
         }
         return await handleStudioStyleLabPoll(request, env);
       }
+      if (path === "/studio/zerogpu/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioZeroGpuStart(request, env);
+      }
+      if (path === "/studio/zerogpu/poll") {
+        if (request.method !== "POST") {
+          return jsonResponse({ error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioZeroGpuPoll(request, env);
+      }
       if (path === "/studio/creative-lab/start") {
         if (request.method !== "POST") {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
@@ -16541,6 +16553,8 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
     const u = new URL(normalized);
     const host = u.hostname.toLowerCase();
     if (
+      host === "qwen-qwen-image-2512.hf.space" ||
+      host === "black-forest-labs-flux-1-krea-dev.hf.space" ||
       host === "nordinegb-qwen-image-2-1-workflow.hf.space" ||
       host === "qwen-qwen-image-2-1-workflow.hf.space" ||
       host.endsWith(".hf.space") ||
@@ -16553,6 +16567,9 @@ function isAllowedHfSpaceUrl(rawUrl, env) {
       env && typeof env.HF_TRELLIS_SPACE_URL === "string" ? env.HF_TRELLIS_SPACE_URL : "",
       env && typeof env.HF_MING_SPACE_URL === "string" ? env.HF_MING_SPACE_URL : "",
       env && typeof env.HF_QWEN_SPACE_URL === "string" ? env.HF_QWEN_SPACE_URL : "",
+      env && typeof env.HF_QWEN_IMAGE_SPACE_URL === "string" ? env.HF_QWEN_IMAGE_SPACE_URL : "",
+      env && typeof env.HF_FLUX_KREA_SPACE_URL === "string" ? env.HF_FLUX_KREA_SPACE_URL : "",
+      env && typeof env.HF_IDEOGRAM_46_SPACE_URL === "string" ? env.HF_IDEOGRAM_46_SPACE_URL : "",
       env && typeof env.HF_VIDEO_SPACE_URL === "string" ? env.HF_VIDEO_SPACE_URL : "",
       env && typeof env.HF_VOICE_SPACE_URL === "string" ? env.HF_VOICE_SPACE_URL : "",
     ];
@@ -19304,7 +19321,15 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
     if (values.slCfgScale && /slat_guidance|slat_cfg|structured_latent.*guidance/.test(combined)) {
       return Number(values.slCfgScale);
     }
-    if (values.aspectRatio && /aspect_ratio|aspect/.test(combined) && typeof defaultVal === "string") {
+    if (
+      values.aspectRatio &&
+      /aspect_ratio|aspect/.test(combined) &&
+      (typeof defaultVal === "string" ||
+        defaultVal === null ||
+        pComp.includes("dropdown") ||
+        pComp.includes("radio") ||
+        pComp.includes("textbox"))
+    ) {
       return String(values.aspectRatio);
     }
 
@@ -24906,7 +24931,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
   },
   qwen_image_2_1: {
     id: "qwen_image_2_1",
-    name: "Qwen-Image 2.1",
+    name: "Qwen-Image 2512",
     tierGroup: "primary",
     supportsNegativePrompt: true,
     maxReferenceImages: 2,
@@ -24915,19 +24940,22 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     providers: [
       {
         kind: "hf_space",
-        providerLabel: "HF ZeroGPU (Private Space)",
-        model: "Nordinegb/Qwen-Image-2.1-workflow",
-        spaceUrlEnvKey: "HF_QWEN_SPACE_URL",
-        spaceUrl: "https://nordinegb-qwen-image-2-1-workflow.hf.space",
+        providerLabel: "HF ZeroGPU",
+        model: "Qwen/Qwen-Image-2512",
+        spaceUrlEnvKey: "HF_QWEN_IMAGE_SPACE_URL",
+        spaceUrl: "https://qwen-qwen-image-2512.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate_image", "/predict"],
+        pollTimeoutMs: 55000,
         wave: 1,
       },
       {
         kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "Qwen/Qwen-Image-2.1",
-        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
-        preferGradioV2: true,
-        preferredEndpoints: ["/infer", "/generate_image", "/generate", "/predict"],
+        model: "Qwen/Qwen-Image (Fallback)",
+        spaceUrl: "https://qwen-qwen-image.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate_image", "/predict"],
         pollTimeoutMs: 55000,
         wave: 2,
       },
@@ -24952,25 +24980,25 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     ],
   },
   // ---- Extended Secondary Models (Ranks 14-24) ----
-  ming_image_02: {
-    id: "ming_image_02",
-    name: "Ming-Image-0.2-Design",
+  flux_1_krea_dev: {
+    id: "flux_1_krea_dev",
+    name: "FLUX.1 Krea Dev",
     tierGroup: "extended",
     supportsNegativePrompt: true,
     maxReferenceImages: 0,
     supportsGuidance: true,
-    steps: { min: 8, default: 20, max: 40 },
+    steps: { min: 12, default: 28, max: 40 },
     providers: [
       {
         kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "inclusionAI/ming-image-0-2-design",
-        spaceUrlEnvKey: "HF_MING_SPACE_URL",
-        spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space",
-        preferGradioV2: true,
-        preferredEndpoints: ["/generate", "/infer", "/predict"],
-        forceSteps: 12,
-        pollTimeoutMs: 60000,
+        model: "black-forest-labs/FLUX.1-Krea-dev",
+        spaceUrlEnvKey: "HF_FLUX_KREA_SPACE_URL",
+        spaceUrl: "https://black-forest-labs-flux-1-krea-dev.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        forceSteps: 28,
+        pollTimeoutMs: 65000,
         wave: 1,
       },
     ],
@@ -25133,17 +25161,18 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
 const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
   qwen_image_2_1: {
     modelId: "qwen_image_2_1",
-    label: "Qwen-Image 2.1",
+    label: "Qwen-Image 2512",
     spaces: [
       {
-        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
-        label: "Qwen/Qwen-Image-2.1",
-        preferGradioV2: true,
-        preferredEndpoints: ["/infer", "/generate_image", "/generate", "/predict"],
+        spaceUrl: "https://qwen-qwen-image-2512.hf.space",
+        spaceUrlEnvKey: "HF_QWEN_IMAGE_SPACE_URL",
+        label: "Qwen/Qwen-Image-2512",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate_image", "/predict"],
       },
       {
         spaceUrl: "https://qwen-qwen-image.hf.space",
-        label: "Qwen/Qwen-Image (Gradio 5 Fallback)",
+        label: "Qwen/Qwen-Image (Fallback)",
         preferGradioV2: false,
       },
     ],
@@ -25161,20 +25190,20 @@ const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
     ],
     pollTimeoutMs: 75000,
   },
-  ming_image_02: {
-    modelId: "ming_image_02",
-    label: "Ming-Image-0.2-Design",
+  flux_1_krea_dev: {
+    modelId: "flux_1_krea_dev",
+    label: "FLUX.1 Krea Dev",
     spaces: [
       {
-        spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space",
-        spaceUrlEnvKey: "HF_MING_SPACE_URL",
-        label: "inclusionAI/ming-image-0-2-design",
-        preferGradioV2: true,
-        preferredEndpoints: ["/generate", "/infer", "/predict"],
-        forceSteps: 12,
+        spaceUrl: "https://black-forest-labs-flux-1-krea-dev.hf.space",
+        spaceUrlEnvKey: "HF_FLUX_KREA_SPACE_URL",
+        label: "black-forest-labs/FLUX.1-Krea-dev",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        forceSteps: 28,
       },
     ],
-    pollTimeoutMs: 60000,
+    pollTimeoutMs: 65000,
   },
   ideogram_4_6_dev: {
     modelId: "ideogram_4_6_dev",
@@ -25218,6 +25247,7 @@ const LEGACY_TIER_ALIAS_MAP = {
   fast_edit: "flux_2_klein",
   fast_story: "flux_2_klein",
   story: "flux_2_klein",
+  ming_image_02: "flux_1_krea_dev",
 };
 
 function clampAndSnapImageDimensions(rawW, rawH) {
@@ -26506,6 +26536,678 @@ const ADMIN_FORCEABLE_IMAGE_PROVIDERS = new Set([
   "workers_ai",
 ]);
 
+const ADMIN_ZEROGPU_JOB_TTL_MS = 210_000;
+const ADMIN_ZEROGPU_MAX_ROTATIONS = 4;
+const ADMIN_ZEROGPU_POLL_WINDOW_MS = 8000;
+
+async function getAdminZeroGpuHmacKey(env) {
+  const secretMaterial =
+    (env && typeof env.ADMIN_SECRET === "string" && env.ADMIN_SECRET.trim()) ||
+    (env && typeof env.AUTH_SECRET === "string" && env.AUTH_SECRET.trim()) ||
+    (env && typeof env.STUDIO_3D_JOB_SECRET === "string" && env.STUDIO_3D_JOB_SECRET.trim()) ||
+    "nl-zerogpu-job-v1";
+  return crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`nl-zerogpu-job-v1::${secretMaterial}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+}
+
+async function signAdminZeroGpuJobToken(payloadObj, env) {
+  const payloadBytes = new TextEncoder().encode(JSON.stringify(payloadObj));
+  const payloadB64 = bytesToBase64Url(payloadBytes);
+  const key = await getAdminZeroGpuHmacKey(env);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payloadB64));
+  const sigB64 = bytesToBase64Url(new Uint8Array(sigBuf));
+  return `${payloadB64}.${sigB64}`;
+}
+
+async function verifyAdminZeroGpuJobToken(token, env) {
+  const raw = String(token || "").trim();
+  const dotIdx = raw.indexOf(".");
+  if (dotIdx <= 0 || dotIdx === raw.length - 1) return null;
+  const payloadB64 = raw.slice(0, dotIdx);
+  const sigB64 = raw.slice(dotIdx + 1);
+  if (payloadB64.length > 8192 || sigB64.length > 128) return null;
+  try {
+    const key = await getAdminZeroGpuHmacKey(env);
+    const sigBytes = base64UrlToBytes(sigB64);
+    const ok = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      sigBytes,
+      new TextEncoder().encode(payloadB64),
+    );
+    if (!ok) return null;
+    const payloadBytes = base64UrlToBytes(payloadB64);
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes));
+    if (!parsed || typeof parsed !== "object" || parsed.v !== 1) return null;
+    const now = Date.now();
+    if (
+      typeof parsed.startedAt !== "number" ||
+      !Number.isFinite(parsed.startedAt) ||
+      now - parsed.startedAt > ADMIN_ZEROGPU_JOB_TTL_MS
+    ) {
+      return null;
+    }
+    if (typeof parsed.exp === "number" && now > parsed.exp) return null;
+    if (!ADMIN_ZEROGPU_IMAGE_SPACE_MAP[parsed.modelId]) return null;
+    if (!isAllowedHfSpaceUrl(parsed.spaceBaseUrl, env)) return null;
+    if (!GRADIO_SAFE_API_NAME_RE.test(String(parsed.apiName || ""))) return null;
+    if (!GRADIO_SAFE_EVENT_ID_RE.test(String(parsed.eventId || ""))) return null;
+    if (!Number.isInteger(parsed.tokenIndex) || parsed.tokenIndex < -1 || parsed.tokenIndex > 128) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function submitAdminZeroGpuSpaceJob(env, {
+  space,
+  hfToken,
+  prompt,
+  negativePrompt,
+  width,
+  height,
+  steps,
+  guidance,
+  seed,
+  referenceBase64List,
+  signal,
+}) {
+  const rawTargetUrl =
+    space.spaceUrlEnvKey && env?.[space.spaceUrlEnvKey]
+      ? String(env[space.spaceUrlEnvKey]).trim()
+      : space.spaceUrl;
+  const baseUrl = normalizeSpaceBaseUrl(rawTargetUrl);
+  if (!isAllowedHfSpaceUrl(baseUrl, env)) {
+    throw createProviderError("Invalid HF Space URL", 400);
+  }
+  const hasReferenceImages = Array.isArray(referenceBase64List) && referenceBase64List.length > 0;
+  const defaultPreferredNames = hasReferenceImages
+    ? ["/edit_image", "/image_to_image", "/infer", "/generate", "/predict", "/run"]
+    : ["/infer", "/generate_image", "/text_to_image", "/generate", "/predict", "/run"];
+  const preferredNames =
+    Array.isArray(space.preferredEndpoints) && space.preferredEndpoints.length > 0
+      ? [...space.preferredEndpoints, ...defaultPreferredNames]
+      : defaultPreferredNames;
+
+  const { apiName, apiPrefix, parameters, isGradio6 } = await discoverGradioSpaceEndpoint(
+    baseUrl,
+    env,
+    preferredNames,
+  );
+  const useGradioV2 = space.preferGradioV2 === false ? false : Boolean(space.preferGradioV2 || isGradio6);
+  const effectiveSteps =
+    Number.isFinite(space.forceSteps) && Number(space.forceSteps) > 0
+      ? Math.floor(Number(space.forceSteps))
+      : steps;
+
+  const imageFileDataList = [];
+  if (hasReferenceImages) {
+    for (let idx = 0; idx < Math.min(4, referenceBase64List.length); idx += 1) {
+      const rawB64 = String(referenceBase64List[idx] || "")
+        .replace(/^data:[^;]+;base64,/, "")
+        .trim();
+      if (rawB64.length > 64) {
+        const refBytes = decodeBase64ToBytes(rawB64);
+        if (refBytes && refBytes.byteLength > 64) {
+          const mime = detectImageMimeFromBytes(refBytes);
+          const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+          const uploaded = await uploadBlobToGradioSpace(
+            baseUrl,
+            refBytes,
+            `ref_${idx + 1}.${ext}`,
+            mime,
+            hfToken,
+            signal,
+          );
+          if (uploaded) imageFileDataList.push(uploaded);
+        }
+      }
+    }
+  }
+
+  const schemaValues = {
+    prompt: String(prompt || "").slice(0, 1800),
+    negativePrompt: negativePrompt ? String(negativePrompt).slice(0, 500) : "",
+    width,
+    height,
+    steps: effectiveSteps,
+    guidance,
+    seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+    aspectRatio: mapDimensionsToNvidiaAspectRatio(width, height),
+    imageFileData: imageFileDataList[0] || null,
+    imageFileDataList,
+  };
+  const dataArray = buildGradioDataArrayFromSchema(parameters, schemaValues);
+  const namedPayload = useGradioV2
+    ? buildGradioNamedObjectFromSchema(parameters, schemaValues)
+    : null;
+
+  const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
+    baseUrl,
+    apiName,
+    dataArray,
+    hfToken,
+    signal,
+    apiPrefix ?? "/gradio_api",
+    "",
+    namedPayload,
+  );
+
+  if (hfToken) {
+    registerZeroGpuHfTokenRequest(hfToken, eventId, env);
+  }
+
+  return {
+    spaceBaseUrl: baseUrl,
+    apiName,
+    apiPrefix: finalPrefix ?? apiPrefix ?? "/gradio_api",
+    eventId,
+    cookieHeader: cookieHeader || "",
+  };
+}
+
+async function handleStudioZeroGpuStart(request, env) {
+  const startedAt = Date.now();
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  if (!isAdminCaller) {
+    return jsonResponse(
+      {
+        ok: false,
+        status: "error",
+        error: "admin_auth_required",
+        adminDetail: "Admin authorization is required for async HF ZeroGPU mode.",
+      },
+      403,
+      0,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, status: "error", error: "invalid_json" }, 400, 0);
+  }
+
+  const rawPrompt = String(body?.prompt || "").trim();
+  const rawNegativePrompt = String(body?.negativePrompt || "").trim();
+  let requestedTier = String(body?.tier || body?.modelId || "qwen_image_2_1").trim();
+  if (!rawPrompt) {
+    return jsonResponse({ ok: false, status: "error", error: "empty_prompt" }, 400, 0);
+  }
+  if (rawPrompt.length > 3000) {
+    return jsonResponse(
+      { ok: false, status: "error", error: "prompt_too_long", maxChars: 3000 },
+      413,
+      0,
+    );
+  }
+
+  if (LEGACY_TIER_ALIAS_MAP[requestedTier]) {
+    requestedTier = LEGACY_TIER_ALIAS_MAP[requestedTier];
+  }
+  const modelSpec = STUDIO_UNIFIED_IMAGE_MODELS[requestedTier];
+  const zeroSpec = modelSpec ? ADMIN_ZEROGPU_IMAGE_SPACE_MAP[modelSpec.id] : null;
+  if (!modelSpec || !zeroSpec) {
+    return jsonResponse(
+      {
+        ok: false,
+        status: "error",
+        error: "zerogpu_model_not_enabled",
+        modelId: requestedTier,
+        message:
+          "Only Qwen-Image 2512, MiniMax H3-Image 4K, FLUX.1 Krea Dev, and Ideogram 4.6 Dev are enabled in Admin Zero mode.",
+        adminDetail:
+          "Only Qwen-Image 2512, MiniMax H3-Image 4K, FLUX.1 Krea Dev, and Ideogram 4.6 Dev are enabled in Admin Zero mode.",
+      },
+      400,
+      0,
+    );
+  }
+
+  const { width, height } = clampAndSnapImageDimensions(body?.width, body?.height);
+  const rawSeed = body?.seed !== undefined && body?.seed !== null && body?.seed !== "" ? Number(body.seed) : null;
+  const resolvedSeed =
+    Number.isFinite(rawSeed) && rawSeed > 0
+      ? Math.floor(rawSeed)
+      : Math.floor(Math.random() * 2147483647) + 1;
+  const rawSteps = body?.steps !== undefined && body?.steps !== null ? Number(body.steps) : null;
+  const safeSteps = Number.isFinite(rawSteps)
+    ? Math.max(modelSpec.steps.min, Math.min(modelSpec.steps.max, Math.round(rawSteps)))
+    : modelSpec.steps.default;
+  const rawGuidance =
+    body?.cfg_scale !== undefined && body?.cfg_scale !== null
+      ? Number(body.cfg_scale)
+      : body?.guidance !== undefined && body?.guidance !== null
+        ? Number(body.guidance)
+        : null;
+  const safeGuidance = Number.isFinite(rawGuidance)
+    ? Math.max(1.1, Math.min(15, Number(rawGuidance)))
+    : 3.5;
+
+  const rawRefs = Array.isArray(body?.referenceImages)
+    ? body.referenceImages
+    : Array.isArray(body?.referenceBase64List)
+      ? body.referenceBase64List
+      : [];
+  const referenceBase64List = [];
+  for (const ref of rawRefs.slice(0, 4)) {
+    if (typeof ref === "string" && ref.trim().length > 64) {
+      referenceBase64List.push(ref.trim().replace(/^data:[^;]+;base64,/, ""));
+    }
+  }
+  const activeRefs =
+    modelSpec.maxReferenceImages > 0
+      ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
+      : [];
+
+  let effectivePrompt = rawPrompt;
+  let enhancedPromptHeader = "";
+  const hasArabicChars = /[\u0600-\u06FF]/.test(rawPrompt);
+  if (Boolean(body?.enhancePrompt) || hasArabicChars) {
+    try {
+      const fastEnhanced = await enhanceImagePromptFastGroq(env, rawPrompt);
+      if (fastEnhanced && fastEnhanced.length > 8) {
+        effectivePrompt = fastEnhanced;
+        enhancedPromptHeader = fastEnhanced.slice(0, 600);
+      }
+    } catch {
+      // Non-fatal: proceed with raw prompt
+    }
+  }
+  const effectiveNegativePrompt = modelSpec.supportsNegativePrompt
+    ? rawNegativePrompt.slice(0, 500)
+    : "";
+
+  const rawAdminTempHeader = request.headers.get("X-NL-Admin-Temp-Key");
+  const rawAdminWaveSpeedHeader = request.headers.get("X-NL-Admin-WaveSpeed-Key");
+  const adminTempKey = String(rawAdminTempHeader || rawAdminWaveSpeedHeader || "").trim();
+  const tokens = collectZeroGpuHfTokens(env, adminTempKey);
+
+  const startIdx = tokens.length > 0 ? Math.max(0, resolveHfActiveQueueIndex(tokens)) : -1;
+  const attempts = [];
+
+  for (let spaceIndex = 0; spaceIndex < zeroSpec.spaces.length; spaceIndex += 1) {
+    const space = zeroSpec.spaces[spaceIndex];
+    const maxTokenRotations = tokens.length > 0 ? Math.min(ADMIN_ZEROGPU_MAX_ROTATIONS, tokens.length) : 1;
+
+    for (let rot = 0; rot < maxTokenRotations; rot += 1) {
+      if (request.signal?.aborted) {
+        return jsonResponse({ ok: false, status: "error", error: "client_aborted" }, 499, 0);
+      }
+      const tokenIndex = tokens.length > 0 ? (startIdx + rot) % tokens.length : -1;
+      const hfToken = tokenIndex >= 0 ? tokens[tokenIndex].token : "";
+      const t0 = Date.now();
+      try {
+        const submitted = await submitAdminZeroGpuSpaceJob(env, {
+          space,
+          hfToken,
+          prompt: effectivePrompt,
+          negativePrompt: effectiveNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+          seed: resolvedSeed,
+          referenceBase64List: activeRefs,
+          signal: request.signal,
+        });
+
+        const payloadObj = {
+          v: 1,
+          modelId: modelSpec.id,
+          modelName: modelSpec.name,
+          spaceIndex,
+          spaceBaseUrl: submitted.spaceBaseUrl,
+          spaceLabel: space.label,
+          apiName: submitted.apiName,
+          apiPrefix: submitted.apiPrefix,
+          eventId: submitted.eventId,
+          cookieHeader: submitted.cookieHeader,
+          tokenIndex,
+          rotations: rot,
+          seed: resolvedSeed,
+          startedAt,
+          exp: startedAt + ADMIN_ZEROGPU_JOB_TTL_MS,
+          enhancedPrompt: enhancedPromptHeader,
+          retryParams: {
+            prompt: effectivePrompt.slice(0, 1800),
+            negativePrompt: effectiveNegativePrompt,
+            width,
+            height,
+            steps: safeSteps,
+            guidance: modelSpec.supportsGuidance ? safeGuidance : null,
+            hasRefs: activeRefs.length > 0,
+          },
+        };
+        const jobToken = await signAdminZeroGpuJobToken(payloadObj, env);
+        return jsonResponse(
+          {
+            ok: true,
+            status: "pending",
+            jobToken,
+            modelId: modelSpec.id,
+            modelName: modelSpec.name,
+            spaceLabel: space.label,
+            tokenSlot: tokenIndex >= 0 ? tokenIndex + 1 : 0,
+            seed: resolvedSeed,
+          },
+          200,
+          0,
+        );
+      } catch (err) {
+        const errStatus = Number(err?.status || err?.httpStatus || 502);
+        const errMsg = sanitizeErrorSnippet(String(err?.message || err || "ZeroGPU start failed")).slice(0, 260);
+        attempts.push({
+          provider: `HF ZeroGPU (${space.label})`,
+          model: zeroSpec.modelId,
+          status: errStatus,
+          reason: errMsg,
+          elapsedMs: Date.now() - t0,
+        });
+        const isQuota = isZeroGpuQuotaError(errStatus, errMsg);
+        if (isQuota && hfToken) {
+          markZeroGpuHfTokenCooldown(hfToken, { env });
+          continue;
+        }
+        // Non-quota Space error: break out to fallback Space (if any)
+        break;
+      }
+    }
+  }
+
+  const detail =
+    attempts.map((a) => `${a.provider}${a.status ? ` (${a.status})` : ""}: ${a.reason}`).join(" | ") ||
+    `Failed to submit async ZeroGPU job for ${zeroSpec.label}.`;
+  return jsonResponse(
+    {
+      ok: false,
+      status: "error",
+      error: "zerogpu_start_failed",
+      modelId: modelSpec.id,
+      detail,
+      adminDetail: detail,
+      attempts,
+    },
+    502,
+    0,
+  );
+}
+
+async function handleStudioZeroGpuPoll(request, env) {
+  const isAdminCaller = isAuthorizedPoemAudioAdmin(request, env);
+  if (!isAdminCaller) {
+    return jsonResponse(
+      {
+        ok: false,
+        status: "error",
+        error: "admin_auth_required",
+        adminDetail: "Admin authorization is required for async HF ZeroGPU polling.",
+      },
+      403,
+      0,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, status: "error", error: "invalid_json" }, 400, 0);
+  }
+
+  const rawJobToken = String(body?.jobToken || "").trim();
+  const payload = await verifyAdminZeroGpuJobToken(rawJobToken, env);
+  if (!payload) {
+    return jsonResponse(
+      {
+        ok: false,
+        status: "error",
+        error: "invalid_or_expired_job_token",
+        adminDetail: "HF ZeroGPU job token is invalid or expired (>210s).",
+      },
+      400,
+      0,
+    );
+  }
+
+  const rawAdminTempHeader = request.headers.get("X-NL-Admin-Temp-Key");
+  const rawAdminWaveSpeedHeader = request.headers.get("X-NL-Admin-WaveSpeed-Key");
+  const adminTempKey = String(rawAdminTempHeader || rawAdminWaveSpeedHeader || "").trim();
+  const tokens = collectZeroGpuHfTokens(env, adminTempKey);
+  const hfToken =
+    payload.tokenIndex >= 0 && payload.tokenIndex < tokens.length
+      ? tokens[payload.tokenIndex].token
+      : "";
+
+  const pollRes = await pollGradioCallOnce(
+    payload.spaceBaseUrl,
+    payload.apiName,
+    payload.eventId,
+    hfToken,
+    ADMIN_ZEROGPU_POLL_WINDOW_MS,
+    request.signal,
+    true,
+    {
+      apiPrefix: payload.apiPrefix,
+      cookieHeader: payload.cookieHeader,
+    },
+  );
+
+  if (pollRes.status === "complete") {
+    if (hfToken) {
+      recordZeroGpuHfTokenSuccess(hfToken, payload.eventId);
+    }
+    if (pollRes.inlineDataUri && typeof pollRes.inlineDataUri === "string") {
+      const match = pollRes.inlineDataUri
+        .trim()
+        .match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (match) {
+        const inlineMime =
+          match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+        const inlineBytes = decodeBase64ToBytes(match[2].replace(/\s+/g, ""));
+        if (inlineBytes && inlineBytes.byteLength > 256) {
+          return buildStudioImageSuccessResponse(inlineBytes, {
+            tierId: payload.modelId,
+            modelName: `${payload.modelName} (Zero 14-HF)`,
+            providerName: `HF ZeroGPU 14-Pool (${payload.spaceLabel})`,
+            authMode: "token_pool",
+            seed: payload.seed,
+            startedAt: payload.startedAt,
+            enhancedPrompt: payload.enhancedPrompt || "",
+            contentType: inlineMime,
+          });
+        }
+      }
+    }
+
+    const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+    const imageUrl =
+      candidateUrls.find((u) => /\.(?:png|jpe?g|webp|svg)(?:\?|$)/i.test(u)) ||
+      pollRes.fileUrl ||
+      "";
+    if (!imageUrl || !isSafePublicHttpsUrl(imageUrl)) {
+      return jsonResponse(
+        {
+          ok: false,
+          status: "error",
+          error: "zerogpu_no_image",
+          modelId: payload.modelId,
+          detail: "HF ZeroGPU Space completed without returning a downloadable image URL.",
+          adminDetail: "HF ZeroGPU Space completed without returning a downloadable image URL.",
+        },
+        502,
+        0,
+      );
+    }
+
+    try {
+      const imgRes = await fetchWithSignalTimeout(
+        imageUrl,
+        {
+          method: "GET",
+          headers: {
+            "User-Agent": UA,
+            ...buildHfTokenHeaderIfSafe(imageUrl, hfToken, payload.spaceBaseUrl),
+          },
+        },
+        14000,
+        request.signal,
+      );
+      if (!imgRes.ok) {
+        const msg = `HF ZeroGPU image download failed with HTTP ${imgRes.status}.`;
+        return jsonResponse(
+          { ok: false, status: "error", error: "zerogpu_download_failed", modelId: payload.modelId, detail: msg, adminDetail: msg },
+          502,
+          0,
+        );
+      }
+      const ct = (imgRes.headers.get("Content-Type") || "").toLowerCase();
+      const bytes = new Uint8Array(await imgRes.arrayBuffer());
+      const minBytes = ct.includes("svg") ? 128 : 512;
+      if (bytes.byteLength <= minBytes) {
+        const msg = "HF ZeroGPU Space returned an empty image payload.";
+        return jsonResponse(
+          { ok: false, status: "error", error: "zerogpu_empty_image", modelId: payload.modelId, detail: msg, adminDetail: msg },
+          502,
+          0,
+        );
+      }
+      return buildStudioImageSuccessResponse(bytes, {
+        tierId: payload.modelId,
+        modelName: `${payload.modelName} (Zero 14-HF)`,
+        providerName: `HF ZeroGPU 14-Pool (${payload.spaceLabel})`,
+        authMode: "token_pool",
+        seed: payload.seed,
+        startedAt: payload.startedAt,
+        enhancedPrompt: payload.enhancedPrompt || "",
+        contentType: ct.includes("svg") ? "image/svg+xml" : undefined,
+      });
+    } catch (err) {
+      const msg = sanitizeErrorSnippet(String(err?.message || err || "HF ZeroGPU download failed"));
+      return jsonResponse(
+        { ok: false, status: "error", error: "zerogpu_download_failed", modelId: payload.modelId, detail: msg, adminDetail: msg },
+        502,
+        0,
+      );
+    }
+  }
+
+  if (pollRes.status === "error") {
+    if (hfToken) {
+      releaseZeroGpuHfTokenInFlight(hfToken, payload.eventId);
+    }
+    const errDetail = sanitizeErrorSnippet(
+      String(pollRes.detail || pollRes.rawDetail || "HF ZeroGPU space returned an error"),
+    ).slice(0, 320);
+    const isQuota = isZeroGpuQuotaError(pollRes.httpStatus || 0, pollRes.rawDetail || errDetail);
+    const currentRotations = Number(payload.rotations || 0);
+
+    if (isQuota && currentRotations < ADMIN_ZEROGPU_MAX_ROTATIONS) {
+      if (hfToken) {
+        markZeroGpuHfTokenCooldown(hfToken, { env, eventId: payload.eventId });
+      }
+      const zeroSpec = ADMIN_ZEROGPU_IMAGE_SPACE_MAP[payload.modelId];
+      const space = zeroSpec?.spaces?.[payload.spaceIndex] || zeroSpec?.spaces?.[0];
+      if (!payload.retryParams?.hasRefs && space && tokens.length > 1) {
+        const nextTokenIndex = (Math.max(0, payload.tokenIndex) + 1) % tokens.length;
+        const nextHfToken = tokens[nextTokenIndex].token;
+        try {
+          const resubmitted = await submitAdminZeroGpuSpaceJob(env, {
+            space,
+            hfToken: nextHfToken,
+            prompt: payload.retryParams?.prompt || "",
+            negativePrompt: payload.retryParams?.negativePrompt || "",
+            width: payload.retryParams?.width || 1024,
+            height: payload.retryParams?.height || 1024,
+            steps: payload.retryParams?.steps || 20,
+            guidance: payload.retryParams?.guidance ?? undefined,
+            seed: payload.seed,
+            referenceBase64List: [],
+            signal: request.signal,
+          });
+          const nextPayload = {
+            ...payload,
+            spaceBaseUrl: resubmitted.spaceBaseUrl,
+            apiName: resubmitted.apiName,
+            apiPrefix: resubmitted.apiPrefix,
+            eventId: resubmitted.eventId,
+            cookieHeader: resubmitted.cookieHeader,
+            tokenIndex: nextTokenIndex,
+            rotations: currentRotations + 1,
+          };
+          const nextJobToken = await signAdminZeroGpuJobToken(nextPayload, env);
+          return jsonResponse(
+            {
+              ok: true,
+              status: "pending",
+              jobToken: nextJobToken,
+              stage: "retrying_token",
+              tokenSlot: nextTokenIndex + 1,
+            },
+            200,
+            0,
+          );
+        } catch {
+          // Fall through to structured error or retry_next_token
+        }
+      }
+      if (payload.retryParams?.hasRefs) {
+        return jsonResponse(
+          {
+            ok: true,
+            status: "retry_next_token",
+            reason: errDetail,
+          },
+          200,
+          0,
+        );
+      }
+    }
+
+    const adminDetail = `${payload.spaceLabel}: ${errDetail}`;
+    return jsonResponse(
+      {
+        ok: false,
+        status: "error",
+        error: "zerogpu_failed",
+        modelId: payload.modelId,
+        detail: adminDetail,
+        adminDetail,
+        attempts: [
+          {
+            provider: `HF ZeroGPU (${payload.spaceLabel})`,
+            model: payload.modelId,
+            status: Number(pollRes.httpStatus || 502),
+            reason: errDetail,
+            elapsedMs: Math.max(1, Date.now() - payload.startedAt),
+          },
+        ],
+      },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      status: "pending",
+      stage: "queued",
+      jobToken: rawJobToken,
+    },
+    200,
+    0,
+  );
+}
+
 async function handleStudioImageGenerate(request, env) {
   const startedAt = Date.now();
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
@@ -26673,7 +27375,7 @@ async function handleStudioImageGenerate(request, env) {
           error: "zerogpu_model_not_enabled",
           modelId: modelSpec.id,
           message:
-            "Only Qwen-Image 2.1, MiniMax H3-Image 4K, Ming-Image-0.2-Design, and Ideogram 4.6 Dev are enabled in Admin Zero mode.",
+            "Only Qwen-Image 2512, MiniMax H3-Image 4K, FLUX.1 Krea Dev, and Ideogram 4.6 Dev are enabled in Admin Zero mode.",
         },
         400,
         0,
@@ -41513,6 +42215,23 @@ const BATTLE_COUNTRY_GENRE_ARTIST_SEEDS = {
   },
 };
 
+const WORKER_LEAD_ARTIST_PAREN_FEAT_RE =
+  /\s*[([](?:\s*(?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b[^)\]]*)[)\]]/gi;
+const WORKER_LEAD_ARTIST_SPLIT_RE =
+  /(?:\b(?:featuring|feat|ft|with|prod\.?\s*by)\b\.?|[&,;/×]|\s+x\s+)/i;
+
+function extractWorkerLeadArtist(rawArtistName) {
+  const cleaned = String(rawArtistName || "")
+    .replace(WORKER_LEAD_ARTIST_PAREN_FEAT_RE, " ")
+    .trim();
+  if (!cleaned) return "";
+  const segments = cleaned
+    .split(WORKER_LEAD_ARTIST_SPLIT_RE)
+    .map((segment) => segment.replace(/[([{]+$/, "").trim())
+    .filter(Boolean);
+  return segments[0] || cleaned;
+}
+
 function normalizeWorkerArtistName(raw) {
   return String(raw || "")
     .normalize("NFKD")
@@ -41523,11 +42242,21 @@ function normalizeWorkerArtistName(raw) {
     .replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
 }
 
-function getWorkerSeedsForCountryGenre(country, genre) {
+function getWorkerGenreSpecificSeeds(country, genre) {
+  if (!country || !genre || genre === "all") return [];
   const entry = BATTLE_COUNTRY_GENRE_ARTIST_SEEDS[country];
   if (!entry) return [];
   const specific = entry[genre];
-  if (Array.isArray(specific) && specific.length > 0) return specific;
+  return Array.isArray(specific) && specific.length > 0 ? specific : [];
+}
+
+function getWorkerSeedsForCountryGenre(country, genre) {
+  const entry = BATTLE_COUNTRY_GENRE_ARTIST_SEEDS[country];
+  if (!entry) return [];
+  if (genre && genre !== "all") {
+    const specific = entry[genre];
+    return Array.isArray(specific) && specific.length > 0 ? specific : [];
+  }
   if (Array.isArray(entry.all) && entry.all.length > 0) return entry.all;
   return [];
 }
@@ -41543,21 +42272,38 @@ function getAllWorkerSeedsForCountry(country) {
   return Array.from(set);
 }
 
-function isWorkerArtistVerifiedForCountry(artistName, country, genre) {
-  const allSeeds = getAllWorkerSeedsForCountry(country);
-  if (allSeeds.length === 0) return true;
-  const candidate = normalizeWorkerArtistName(artistName);
-  if (!candidate) return false;
-  const pool = [...getWorkerSeedsForCountryGenre(country, genre), ...allSeeds];
+function matchesWorkerLeadSeedPool(artistName, pool) {
+  const leadNorm = normalizeWorkerArtistName(extractWorkerLeadArtist(artistName));
+  if (!leadNorm) return false;
+  const fullNorm = normalizeWorkerArtistName(artistName);
   for (const seed of pool) {
     const seedNorm = normalizeWorkerArtistName(seed);
     if (!seedNorm) continue;
-    if (candidate === seedNorm) return true;
-    if (seedNorm.length >= 4 && (candidate.includes(seedNorm) || seedNorm.includes(candidate))) {
+    if (leadNorm === seedNorm) return true;
+    if (fullNorm && fullNorm === seedNorm) return true;
+    if (seedNorm.length >= 4 && leadNorm.includes(seedNorm)) {
       return true;
     }
   }
   return false;
+}
+
+function isWorkerLeadArtistSeededForGenre(artistName, country, genre) {
+  const genreSeeds = getWorkerGenreSpecificSeeds(country, genre);
+  if (genreSeeds.length === 0) return false;
+  return matchesWorkerLeadSeedPool(artistName, genreSeeds);
+}
+
+function isWorkerArtistVerifiedForCountry(artistName, country, genre) {
+  const allSeeds = getAllWorkerSeedsForCountry(country);
+  if (allSeeds.length === 0) return true;
+  if (genre && genre !== "all") {
+    const genreSeeds = getWorkerGenreSpecificSeeds(country, genre);
+    if (genreSeeds.length > 0) {
+      return matchesWorkerLeadSeedPool(artistName, genreSeeds);
+    }
+  }
+  return matchesWorkerLeadSeedPool(artistName, allSeeds);
 }
 
 const BATTLE_APPLE_ONLY_COUNTRIES = new Set(["IN", "CN"]);
@@ -41604,16 +42350,73 @@ const BATTLE_DEEZER_COUNTRY_PLAYLISTS = {
   AU: "1313615765",
 };
 
+const BATTLE_GENRE_GENERIC_LABELS = new Set([
+  "",
+  "all",
+  "music",
+  "world",
+  "worldwide",
+  "other",
+  "unknown",
+]);
+
 const BATTLE_GENRE_MATCH_TOKENS = {
-  hiphop_rap: ["hip-hop", "hip hop", "rap", "trap", "drill", "grime"],
+  hiphop_rap: ["hiphop_rap", "hip-hop", "hip hop", "rap", "trap", "drill", "grime"],
   pop: ["pop", "k-pop", "j-pop", "chanson"],
-  rock_alt: ["rock", "alternative", "indie", "metal", "punk"],
-  rnb_soul: ["r&b", "rnb", "soul", "funk"],
+  rock_alt: ["rock_alt", "rock", "alternative", "indie", "metal", "punk"],
+  rnb_soul: ["rnb_soul", "r&b", "rnb", "soul", "funk"],
   electronic: ["electronic", "dance", "house", "techno", "edm"],
-  arab_oriental: ["arabic", "rai", "chaabi", "khaliji", "tarab", "middle east"],
-  afrobeats: ["afrobeats", "afropop", "amapiano", "african"],
-  latin: ["latin", "reggaeton", "urbano", "salsa", "bachata", "funk"],
-  anime_ost: ["anime", "soundtrack", "score", "j-pop"],
+  arab_oriental: ["arab_oriental", "arabic", "rai", "chaabi", "khaliji", "tarab", "middle east"],
+  afrobeats: ["afrobeats", "afro-pop", "afropop", "amapiano", "african"],
+  latin: ["latin", "reggaeton", "urbano", "salsa", "bachata"],
+  anime_ost: ["anime_ost", "anime", "soundtrack", "score", "ost"],
+};
+
+const BATTLE_GENRE_EXCLUDE_TOKENS = {
+  hiphop_rap: [
+    "pop", "rock", "metal", "jazz", "classical", "country", "folk", "latin",
+    "reggaeton", "afrobeats", "afropop", "afro-pop", "electronic", "house",
+    "techno", "soundtrack", "anime", "arabic", "rai", "chaabi", "r&b", "rnb", "soul",
+  ],
+  pop: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "metal", "punk", "rock",
+    "techno", "house", "soundtrack", "anime", "afrobeats", "afropop", "afro-pop",
+    "reggaeton", "classical", "jazz", "rai", "chaabi",
+  ],
+  rock_alt: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "pop", "electronic", "house",
+    "techno", "r&b", "rnb", "soul", "arabic", "rai", "chaabi", "afrobeats",
+    "reggaeton", "latin", "anime", "soundtrack",
+  ],
+  rnb_soul: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "rock", "metal", "punk",
+    "electronic", "house", "techno", "arabic", "rai", "chaabi", "latin",
+    "reggaeton", "anime", "soundtrack", "country", "classical",
+  ],
+  electronic: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "rock", "metal", "punk",
+    "r&b", "rnb", "soul", "arabic", "rai", "chaabi", "afrobeats", "latin",
+    "reggaeton", "anime", "soundtrack", "country", "classical", "jazz",
+  ],
+  arab_oriental: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "rock", "metal", "punk",
+    "electronic", "house", "techno", "afrobeats", "latin", "reggaeton",
+    "anime", "soundtrack", "country", "classical", "k-pop", "j-pop",
+  ],
+  afrobeats: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "rock", "metal", "punk",
+    "electronic", "house", "techno", "arabic", "rai", "chaabi", "latin",
+    "reggaeton", "anime", "soundtrack", "country", "classical",
+  ],
+  latin: [
+    "hip-hop", "hip hop", "rap", "drill", "rock", "metal", "punk",
+    "electronic", "house", "techno", "arabic", "rai", "chaabi", "afrobeats",
+    "anime", "soundtrack", "country", "classical", "k-pop", "j-pop",
+  ],
+  anime_ost: [
+    "hip-hop", "hip hop", "rap", "trap", "drill", "metal", "house", "techno",
+    "arabic", "rai", "chaabi", "afrobeats", "latin", "reggaeton", "r&b", "rnb", "soul",
+  ],
 };
 
 function resolveBattleAppleStorefront(country) {
@@ -41626,11 +42429,29 @@ function resolveBattleAppleStorefront(country) {
 function itemMatchesBattleGenre(primaryGenre, genre) {
   if (!genre || genre === "all") return true;
   if (!primaryGenre) return false;
-  const lower = String(primaryGenre).toLowerCase();
-  if (lower === "world" || lower === "worldwide") return false;
+  const lower = String(primaryGenre).trim().toLowerCase();
+  if (BATTLE_GENRE_GENERIC_LABELS.has(lower)) return false;
+  if (lower === genre) return true;
+
   const tokens = BATTLE_GENRE_MATCH_TOKENS[genre];
-  if (!tokens) return true;
-  return tokens.some((tok) => lower.includes(tok));
+  if (!tokens) return false;
+
+  const hasPositive = tokens.some((tok) => lower.includes(tok));
+  if (!hasPositive) return false;
+
+  const excluded = BATTLE_GENRE_EXCLUDE_TOKENS[genre];
+  if (excluded) {
+    if (genre === "hiphop_rap") {
+      const explicitHipHop = ["hip-hop", "hip hop", "rap", "trap", "drill"].some((tok) =>
+        lower.includes(tok),
+      );
+      if (explicitHipHop) return true;
+    }
+    if (excluded.some((tok) => lower.includes(tok))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function sanitizeBattleCountry(raw) {
@@ -41899,6 +42720,9 @@ async function fetchDeezerBattleItems(country, genre, q, scope, eraHint = "") {
           const mapped = mapDeezerRowToBattleItem(row, country, scope);
           if (!mapped) continue;
           if (!isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) continue;
+          if (genre && genre !== "all" && !mapped.primaryGenre) {
+            mapped.primaryGenre = genre;
+          }
           out.push(mapped);
         }
         return out;
@@ -41957,12 +42781,23 @@ async function fetchDeezerBattleItems(country, genre, q, scope, eraHint = "") {
     if (!q && seeds.length > 0 && !isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) {
       continue;
     }
+    if (genre && genre !== "all") {
+      if (mapped.primaryGenre) {
+        if (!itemMatchesBattleGenre(mapped.primaryGenre, genre)) {
+          continue;
+        }
+      } else if (isWorkerLeadArtistSeededForGenre(mapped.artistName, country, genre)) {
+        mapped.primaryGenre = genre;
+      } else {
+        continue;
+      }
+    }
     out.push(mapped);
   }
   return out;
 }
 
-function mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, rawYearTo) {
+function mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, rawYearTo, genre, country) {
   const byKey = new Map();
   const ordered = [];
 
@@ -42008,30 +42843,44 @@ function mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, r
     }
   }
 
+  // Enforce strict genre gate on merged catalog so neither Deezer nor iTunes can leak mismatched genres
+  const strictOrdered =
+    genre && genre !== "all"
+      ? ordered.filter((item) => {
+          const rawLabel = String(item.primaryGenre || "").trim().toLowerCase();
+          if (rawLabel && !BATTLE_GENRE_GENERIC_LABELS.has(rawLabel)) {
+            return itemMatchesBattleGenre(item.primaryGenre, genre);
+          }
+          const effectiveCountry =
+            country && country !== "ALL" ? country : item.countryCode || "ALL";
+          return isWorkerLeadArtistSeededForGenre(item.artistName, effectiveCountry, genre);
+        })
+      : ordered;
+
   // Prioritize items matching active year window first, then balance max 1 track per artist on primary pass
   const hasYearWindow = Number.isFinite(rawYearFrom) && Number.isFinite(rawYearTo);
   const ranked = hasYearWindow
     ? [
-        ...ordered.filter(
+        ...strictOrdered.filter(
           (item) =>
             typeof item.releaseYear === "number" &&
             item.releaseYear >= rawYearFrom &&
             item.releaseYear <= rawYearTo,
         ),
-        ...ordered.filter(
+        ...strictOrdered.filter(
           (item) =>
             typeof item.releaseYear !== "number" ||
             item.releaseYear < rawYearFrom ||
             item.releaseYear > rawYearTo,
         ),
       ]
-    : ordered;
+    : strictOrdered;
 
   const primaryArtists = [];
   const overflowTracks = [];
   const seenArtistKeys = new Set();
   for (const item of ranked) {
-    const artistKey = normalizeWorkerArtistName(item.artistName) || item.id;
+    const artistKey = normalizeWorkerArtistName(extractWorkerLeadArtist(item.artistName)) || item.id;
     if (!seenArtistKeys.has(artistKey)) {
       seenArtistKeys.add(artistKey);
       primaryArtists.push(item);
@@ -42074,7 +42923,14 @@ async function handleBattleCatalog(reqUrl) {
 
   const deezerItems = deezerSettled.status === "fulfilled" ? deezerSettled.value : [];
   const itunesItems = appleSettled.status === "fulfilled" ? appleSettled.value : [];
-  const merged = mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, rawYearTo);
+  const merged = mergeAndDeduplicateBattleItems(
+    deezerItems,
+    itunesItems,
+    rawYearFrom,
+    rawYearTo,
+    genre,
+    country,
+  );
 
   return jsonResponse(
     {

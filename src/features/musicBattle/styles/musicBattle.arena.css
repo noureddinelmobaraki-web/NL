@@ -1,23 +1,23 @@
 /* ==========================================================================
    NL Music Battle Arena — Centered Pro Athletic Stage Layout CSS
+   Strictly layered inside @layer features and scoped under .nl-mb-root
    ========================================================================== */
 
-@layer components {
+@layer features {
   .nl-mb-root .mb-shell {
     width: 100%;
-    max-width: 1200px;
+    max-width: 1240px;
     margin-inline: auto;
-    padding-inline: var(--mb-gutter);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 16px;
   }
 
-  /* 1. Centered Topbar (clears floating NL pill cleanly) */
+  /* 1. Centered Topbar (clears floating NL Dynamic Island cleanly) */
   .nl-mb-root .mb-topbar {
     position: sticky;
-    top: 56px;
+    top: 72px;
     z-index: 30;
     width: 100%;
     display: flex;
@@ -46,15 +46,16 @@
   .nl-mb-root .mb-segmented {
     display: inline-flex;
     align-items: center;
+    gap: 2px;
     padding: 3px;
     border-radius: var(--mb-radius-pill);
-    background: rgba(0, 0, 0, 0.36);
+    background: rgba(7, 10, 18, 0.56);
     border: 1px solid var(--mb-border);
   }
 
   .nl-mb-root .mb-segmented button {
     min-height: 30px;
-    padding: 0 10px;
+    padding: 0 11px;
     border: 0;
     border-radius: var(--mb-radius-pill);
     background: transparent;
@@ -63,12 +64,17 @@
     font-size: 11.5px;
     font-weight: 700;
     cursor: pointer;
-    transition: background 0.18s ease, color 0.18s ease;
+    transition: background-color 0.18s ease, color 0.18s ease;
+  }
+
+  .nl-mb-root .mb-segmented button:hover {
+    color: var(--mb-ink);
   }
 
   .nl-mb-root .mb-segmented button[aria-pressed="true"] {
     background: var(--mb-gold);
     color: #070a12;
+    box-shadow: 0 2px 10px -2px var(--mb-gold-glow);
   }
 
   /* 2. Weighted Live Round Progress Ribbon */
@@ -89,7 +95,7 @@
     padding: 8px 12px;
     border-radius: 13px;
     border: 1px solid var(--mb-border);
-    background: rgba(10, 14, 26, 0.62);
+    background: rgba(10, 14, 26, 0.68);
     cursor: pointer;
     text-align: start;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -101,7 +107,7 @@
   }
 
   .nl-mb-root .mb-round-chip[data-state="done"] {
-    border-color: rgba(16, 185, 129, 0.45);
+    border-color: rgba(16, 185, 129, 0.48);
   }
 
   .nl-mb-root .mb-round-chip-head {
@@ -141,7 +147,7 @@
     height: 4px;
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.12);
-    transition: background 0.25s ease, box-shadow 0.25s ease;
+    transition: background-color 0.25s ease, box-shadow 0.25s ease;
   }
 
   .nl-mb-root .mb-pips i[data-on="true"] {
@@ -176,7 +182,7 @@
     padding: 10px 16px;
     border-radius: var(--mb-radius-md);
     border-inline-start: 4px solid var(--mb-gold);
-    background: rgba(12, 16, 28, 0.72);
+    background: rgba(12, 16, 28, 0.76);
     border-top: 1px solid var(--mb-border);
     border-bottom: 1px solid var(--mb-border);
     border-inline-end: 1px solid var(--mb-border);
@@ -186,10 +192,10 @@
     position: relative;
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 460px) 76px minmax(0, 460px);
+    grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
     justify-content: center;
     align-items: stretch;
-    gap: 20px;
+    gap: 18px;
   }
 
   .nl-mb-root .mb-duel-wrap[data-final="true"] .mb-arena::before {
@@ -214,10 +220,10 @@
     min-width: 0;
     padding: 16px;
     border-radius: 20px;
-    border: 1.5px solid color-mix(in srgb, var(--side-color) 36%, rgba(255, 255, 255, 0.14));
+    border: 1.5px solid color-mix(in srgb, var(--side-color) 38%, rgba(255, 255, 255, 0.14));
     background:
       radial-gradient(100% 60% at 15% 0%, color-mix(in srgb, var(--side-color) 14%, transparent), transparent 60%),
-      linear-gradient(170deg, rgba(19, 25, 43, 0.84), rgba(9, 13, 24, 0.94));
+      linear-gradient(170deg, rgba(19, 25, 43, 0.86), rgba(9, 13, 24, 0.95));
     box-shadow:
       0 20px 44px -14px rgba(0, 0, 0, 0.65),
       0 0 36px -14px var(--side-glow),
@@ -306,8 +312,8 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 4px 10px;
-    border-radius: 999px;
+    padding: 4px 11px;
+    border-radius: 7px;
     background: var(--side-color);
     color: #070a12;
     font-family: var(--mb-font-mono);
@@ -315,7 +321,13 @@
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+    transform: skewX(-10deg);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  }
+
+  .nl-mb-root .mb-corner-overlay > span {
+    display: inline-block;
+    transform: skewX(10deg);
   }
 
   .nl-mb-root .mb-country-overlay {
@@ -325,7 +337,7 @@
     z-index: 4;
     padding: 3px 8px;
     border-radius: 7px;
-    background: rgba(7, 10, 18, 0.78);
+    background: rgba(7, 10, 18, 0.82);
     border: 1px solid rgba(255, 255, 255, 0.18);
     color: #f8fafc;
     font-family: var(--mb-font-mono);
@@ -345,7 +357,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(9, 13, 24, 0.72);
+    background: rgba(9, 13, 24, 0.74);
     border: 1.5px solid rgba(255, 255, 255, 0.34);
     color: #ffffff;
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
@@ -356,7 +368,7 @@
   .nl-mb-root .mb-fighter[data-state="playing"] .mb-play-fab {
     transform: scale(1.06);
     border-color: var(--side-color);
-    background: rgba(9, 13, 24, 0.86);
+    background: rgba(9, 13, 24, 0.88);
   }
 
   .nl-mb-root .mb-art-progress {
@@ -392,7 +404,7 @@
     height: 24px;
     padding: 4px 6px;
     border-radius: 8px;
-    background: rgba(7, 10, 18, 0.76);
+    background: rgba(7, 10, 18, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.14);
   }
 
@@ -495,8 +507,8 @@
     background: color-mix(in srgb, var(--side-color) 18%, transparent);
   }
 
-  /* Full-width Sleek Vote CTA with Inline Progress Fill when Locked */
-  .nl-mb-root .mb-vote-cta {
+  /* Gold Pick Winner CTA with Inline Progress Fill when Locked */
+  .nl-mb-root .mb-btn-pick {
     position: relative;
     overflow: hidden;
     width: 100%;
@@ -505,7 +517,7 @@
     padding: 0 16px;
     border-radius: 13px;
     border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(15, 23, 42, 0.88);
+    background: rgba(15, 23, 42, 0.9);
     color: #e2e8f0;
     font-size: 13.5px;
     font-weight: 700;
@@ -518,7 +530,7 @@
     transition: transform 0.16s var(--mb-ease-snap), filter 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   }
 
-  .nl-mb-root .mb-vote-cta-fill {
+  .nl-mb-root .mb-btn-pick-fill {
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
@@ -534,21 +546,21 @@
     pointer-events: none;
   }
 
-  .nl-mb-root .mb-vote-cta[data-unlocked="true"] {
+  .nl-mb-root .mb-btn-pick[data-unlocked="true"] {
     cursor: pointer;
-    border-color: rgba(16, 185, 129, 0.65);
-    background: linear-gradient(135deg, #10b981 0%, #f59e0b 100%);
-    color: #06131a;
+    border-color: rgba(253, 230, 138, 0.72);
+    background: linear-gradient(135deg, var(--mb-gold-hi) 0%, var(--mb-gold) 100%);
+    color: #070a12;
     font-weight: 800;
-    box-shadow: 0 10px 26px -8px rgba(16, 185, 129, 0.45);
+    box-shadow: 0 10px 28px -8px var(--mb-gold-glow);
   }
 
-  .nl-mb-root .mb-vote-cta[data-unlocked="true"]:hover {
+  .nl-mb-root .mb-btn-pick[data-unlocked="true"]:hover {
     transform: translateY(-2px);
-    filter: brightness(1.06);
+    filter: brightness(1.05);
   }
 
-  /* Center VS Core + Circular Listening Gate Ring */
+  /* Center VS Core + 96px Circular Listening Gate Ring */
   .nl-mb-root .mb-vs-core {
     position: relative;
     z-index: 5;
@@ -556,14 +568,14 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     text-align: center;
   }
 
   .nl-mb-root .mb-vs-ring {
     position: relative;
-    width: 72px;
-    height: 72px;
+    width: 96px;
+    height: 96px;
     display: grid;
     place-items: center;
     border-radius: 50%;
@@ -583,7 +595,7 @@
 
   .nl-mb-root .mb-vs-text {
     font-family: var(--mb-font-display);
-    font-size: 30px;
+    font-size: 36px;
     font-weight: 900;
     font-style: italic;
     line-height: 1;
@@ -598,6 +610,10 @@
     font-weight: 700;
     color: var(--mb-ink-muted);
     letter-spacing: 0.05em;
+  }
+
+  .nl-mb-root .mb-gate-label[data-open="true"] {
+    color: var(--mb-emerald);
   }
 
   /* Centered Floating Bottom Audio Deck */
@@ -659,29 +675,11 @@
     height: 88px;
   }
 
-  /* 5. Mobile Above-The-Fold Collapse (<= 899px): BOTH Fighters Visible Together */
+  /* 5. Tablet & Mobile Collapse (<= 899px): BOTH Fighters Visible Together */
   @media (max-width: 899px) {
-    .nl-mb-root {
-      --mb-notch-safe-top: 56px;
-    }
-
-    .nl-mb-root .mb-topbar {
-      top: 50px;
-      padding: 10px 12px;
-    }
-
-    .nl-mb-root .mb-progress-ribbon {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 5px;
-    }
-
-    .nl-mb-root .mb-round-chip {
-      padding: 6px 7px;
-    }
-
     .nl-mb-root .mb-arena {
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+      gap: 10px;
     }
 
     .nl-mb-root .mb-vs-core {
@@ -690,17 +688,38 @@
     }
 
     .nl-mb-root .mb-vs-ring {
-      width: 52px;
-      height: 52px;
+      width: 56px;
+      height: 56px;
     }
 
     .nl-mb-root .mb-vs-text {
-      font-size: 20px;
+      font-size: 22px;
+    }
+  }
+
+  @media (max-width: 767px) {
+    .nl-mb-root {
+      --mb-notch-safe-top: 64px;
+    }
+
+    .nl-mb-root .mb-topbar {
+      position: relative;
+      top: 0;
+      padding: 10px 12px;
+    }
+
+    .nl-mb-root .mb-progress-ribbon {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .nl-mb-root .mb-round-chip {
+      padding: 6px 9px;
     }
 
     .nl-mb-root .mb-fighter {
       display: grid;
-      grid-template-columns: 104px minmax(0, 1fr);
+      grid-template-columns: 112px minmax(0, 1fr);
       align-items: center;
       column-gap: 12px;
       row-gap: 8px;
@@ -718,8 +737,8 @@
     }
 
     .nl-mb-root .mb-play-fab {
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
     }
 
     .nl-mb-root .mb-corner-overlay {
@@ -734,7 +753,7 @@
     }
 
     .nl-mb-root .mb-track-pills,
-    .nl-mb-root .mb-vote-cta {
+    .nl-mb-root .mb-btn-pick {
       grid-column: 1 / -1;
     }
 
@@ -742,7 +761,7 @@
       font-size: 16px;
     }
 
-    .nl-mb-root .mb-vote-cta {
+    .nl-mb-root .mb-btn-pick {
       min-height: 42px;
       font-size: 13px;
     }

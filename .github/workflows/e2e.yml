@@ -25,7 +25,18 @@ jobs:
     - name: Install dependencies
       run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
     - name: Install Playwright Browsers
-      run: npx playwright install --with-deps chromium
+      run: |
+        sudo grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | xargs -r sudo rm -f
+        for attempt in 1 2; do
+          if npx playwright install --with-deps chromium; then
+            break
+          fi
+          if [ "$attempt" -eq 2 ]; then
+            exit 1
+          fi
+          echo "Playwright browser install failed on attempt ${attempt}; retrying in 10s..."
+          sleep 10
+        done
     - name: Run Playwright tests
       run: npm run e2e -- --project=chromium
     - uses: actions/upload-artifact@v4
@@ -34,3 +45,4 @@ jobs:
         name: playwright-report
         path: playwright-report/
         retention-days: 7
+        if-no-files-found: ignore

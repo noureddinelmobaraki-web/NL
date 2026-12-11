@@ -190,7 +190,7 @@ const MODEL_TEMP_PROVIDERS_MAP: Record<AiImageModelId, readonly AdminTempProvide
   z_image_turbo: ['pollinations', 'deapi', 'siliconflow'],
   qwen_image_2_1: ['hf_space', 'pollinations', 'siliconflow'],
   flux_kontext_edit: ['pollinations', 'wavespeed', 'siliconflow'],
-  ming_image_02: ['hf_space'],
+  flux_1_krea_dev: ['hf_space'],
   minimax_h3_image: ['hf_space', 'wavespeed', 'pollinations'],
   ideogram_4_6_dev: ['hf_space'],
   seedream_5_5: ['pollinations', 'wavespeed'],
