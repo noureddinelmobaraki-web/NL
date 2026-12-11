@@ -9,16 +9,16 @@
  *   and destroys HLS instances cleanly on track change or close.
  * - Runs smooth ~250ms automatic audio ducking:
  *     * `fullListenMode === true`               -> 1.00
- *     * `phase === 'speaking'` or mic energy high -> 0.15
- *     * `phase === 'listening'` / `'idle'`        -> 0.55
+ *     * `phase === 'speaking'` or mic energy high -> 0.08
+ *     * `phase === 'listening'` / `'idle'`        -> 0.28
  */
 
 import type Hls from 'hls.js';
 import type { CallOrbAudioPayload } from './callTypes';
 import { getCallMeterSnapshot, useCallSessionStore } from './callSessionStore';
 
-export const ORB_DUCKED_VOLUME = 0.15;
-export const ORB_IDLE_VOLUME = 0.55;
+export const ORB_DUCKED_VOLUME = 0.08;
+export const ORB_IDLE_VOLUME = 0.28;
 export const ORB_FULL_LISTEN_VOLUME = 1.0;
 export const ORB_MIC_DUCK_THRESHOLD = 0.08;
 

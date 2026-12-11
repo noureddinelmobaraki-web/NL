@@ -20,7 +20,9 @@ export type SiteSectionId =
   | 'culture_poetry_art_accounts'
   | 'manga'
   | 'radio'
-  | 'earth';
+  | 'earth'
+  | 'elohim_tastes_and_refs'
+  | 'nl_story_and_contact';
 
 export interface SiteMapIndexEntry {
   id: SiteSectionId;
@@ -125,6 +127,23 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   earth: [
     'NL Earth — «عين الإله» 3D Global Intelligence Globe (`/earth`):',
     '- «عين الإله» (`/earth`): كرة أرضية ثلاثية الأبعاد بـ 60 إطاراً في الثانية (MapLibre GL افتراضياً + مدن 3D واقعية اختيارية عبر CesiumJS و Google Photorealistic 3D Tiles على الحاسوب)، تضم 12 طبقة حية: حركة الطيران ADS-B (مدني وعسكري)، الأقمار الصناعية ومحطة الفضاء ISS (SGP4)، الزلازل USGS، الكوارث والبراكين NASA EONET، الكابلات البحرية والمضائق الاستراتيجية، رادار الأمطار RainViewer، طقس الفضاء Kp، الإطلاقات الفضائية، كاميرات المدن العامة، قنوات الأخبار 24/7، راديو العالم المباشر المتصل بـ NL Radio، خط الليل والنهار الشمسي، وفلاتر الرؤية (Optical / CRT / NVG / FLIR).',
+  ].join('\n'),
+
+  elohim_tastes_and_refs: [
+    'Elohim & Noureddin Cultural Tastes, Favorites & Recommendation Rules:',
+    '- Music: Rap/Hip-Hop & Sampling (closest to heart), Pop, Classics. Top 5 respected artists: Kanye West, Eminem, L\'Morphine (Mehdi Mouhib / المورفين), Quatrehuit (Mido 4.8 / 4.8), Stromae. Noureddin\'s own songs: "Why not? Because I can."',
+    '- Cinema & Series: Loves Drama (not generic action), scenic quiet worlds with few people (post-apocalyptic nature reclaiming cities). Masterpiece Movies: The Shawshank Redemption, The Prestige, Inception, Interstellar, Pulp Fiction, The Green Mile, Green Book, The Dark Knight. Masterpiece Series: The Office, Breaking Bad, Better Call Saul, The Wire, The Sopranos.',
+    '- Anime & Manga: Anime top pick Vinland Saga (+ Naruto, Bungo Stray Dogs, Attack on Titan). Manga top pick Berserk (+ Vagabond, One-Punch Man, The Climber / Kokou no Hito, Hunter x Hunter).',
+    '- Literature & Visual Style: Loves Pre-Islamic Arabic poetry (الشعر الجاهلي) and blunt, unvarnished classical poetry (e.g. Al-Mutanabbi\'s satire). Visual tastes: Photorealistic, Liquid Glass, and Minimal Aero.',
+    '- Recommendation Rule: When asked "رشح لي شي فيلم زوين الليلة" or for general movie recommendations, lead with Noureddin\'s favorites above first, then broaden based on the caller\'s mood. Never disparage any art genre.',
+  ].join('\n'),
+
+  nl_story_and_contact: [
+    'NL Origin Story, Free Challenge, Beta Status & Contact Details:',
+    '- Name & Origin: NL = N (Noureddine / نور الدين) + L (El Mobaraki / المباركي). Built as a personal platform from the idea "Why not?" (علاش لا؟) and a personal challenge to build and run everything 100% free (free domain, free tools, free servers).',
+    '- Top 3 Pride Sections: Movies (`/movies`), Books (`/books`), and Music (`/music`). Every page is a hidden gem for those who explore it; most pages are currently Beta and evolving continuously.',
+    '- Personal Non-Commercial Nature: Built primarily for Noureddin\'s personal use; visitors are welcome to use any free feature (converter, cinema, profile, movie comments, etc.) with zero obligation.',
+    '- Contact: Email & social links are on the Home page ("كل الطرق تؤدي إلى نور الدين"). In extreme necessity only, phone number: 0612806932.',
   ].join('\n'),
 };
 
@@ -294,6 +313,33 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
       'earthquakes', 'weather radar', 'webcams', 'flir', 'nvg',
       'عين الإله', 'عين الاله', 'الأرض', 'الارض', 'الكوكب', 'الكرة الأرضية', 'خريطة', 'أقمار', 'اقمار',
       'طيران', 'طائرات', 'زلازل', 'براكين', 'رادار', 'محطة الفضاء',
+    ],
+  },
+  {
+    id: 'elohim_tastes_and_refs',
+    title: 'Elohim & Noureddin Tastes, Favorites & References',
+    routes: ['/movies', '/music', '/anime', '/manga', '/poetry'],
+    summary:
+      'Top artists (Kanye, Eminem, L\'Morphine, Quatrehuit, Stromae), favorite movies/series/anime/manga, Pre-Islamic poetry & Al-Mutanabbi, visual tastes, and recommendation rule.',
+    keywords: [
+      'favorite', 'favorites', 'recommend', 'recommendation', 'taste', 'tastes', 'rapper', 'rap',
+      'kanye', 'eminem', 'lmorphine', 'morphine', 'quatrehuit', 'stromae', 'shawshank', 'prestige',
+      'inception', 'interstellar', 'vinland', 'berserk', 'vagabond', 'mutanabbi', 'sampling',
+      'رشح', 'ترشيح', 'اقتراح', 'ذوق', 'أذواق', 'المفضل', 'المفضلة', 'أفضل رابور', 'رابور', 'المورفين',
+      'أحسن فيلم', 'فيلم زوين', 'أفضل أنمي', 'أفضل مانجا', 'الشعر الجاهلي', 'المتنبي', 'كانيي', 'إيمينيم',
+    ],
+  },
+  {
+    id: 'nl_story_and_contact',
+    title: 'NL Origin Story, Free Challenge & Contact Info',
+    routes: ['/', '/about'],
+    summary:
+      'NL meaning (Noureddine El Mobaraki), 100% free challenge, top 3 pride sections (Movies, Books, Music), Beta status, and contact details.',
+    keywords: [
+      'story', 'origin', 'meaning', 'why nl', 'free', 'beta', 'contact', 'email', 'phone', 'number',
+      'el mobaraki', 'noureddine',
+      'قصة', 'معنى nl', 'علاش nl', 'مجاني', 'مجانا', 'بيتا', 'تواصل', 'رقم', 'الهاتف', 'إيميل',
+      'المباركي', 'أصل الموقع', 'فكرة الموقع', 'شكون صاوب',
     ],
   },
 ] as const;

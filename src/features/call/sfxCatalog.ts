@@ -165,7 +165,7 @@ export const CALL_SFX_CATALOG = [
     durationSec: 3.0,
     maxPlaySec: 3.0,
     cooldownCategory: 'greeting',
-    rule: 'Optional opening greeting at the start of a call — ONLY occasionally when the model chooses (never every single call!).',
+    rule: 'Opening greeting for a first-time caller visiting NL for the first time (do NOT repeat Salam Alaykum afterward).',
     alreadyExpressed:
       'Already greeted the user with Salam Alaykum — do NOT say Salam Alaykum or greet again; move directly to welcoming them or asking what they need.',
   },
@@ -225,9 +225,9 @@ export const CALL_SFX_CATALOG = [
     durationSec: 34.3,
     maxPlaySec: 6.5,
     cooldownCategory: 'standard',
-    rule: 'When the user threatens to report/complain about the model to an authority or to the site owner.',
+    rule: 'When the user threatens to report/complain about the model to an authority or to the site owner, OR when there is a general site error/lag.',
     alreadyExpressed:
-      'Already reacted sarcastically to the threat to report you — keep it lighthearted and get back on track.',
+      'Already reacted sarcastically to the report threat or site error/lag — keep it candid and get back on track.',
   },
   {
     id: 'darija_complaint',

@@ -19,9 +19,21 @@ const LEGACY_CALL_SETTINGS_STORAGE_KEY = 'nl_call_studio_settings_v1';
 
 const VALID_VOICE_IDS = new Set<CallVoiceName>(CALL_VOICE_OPTIONS.map((v) => v.id));
 
+const MAX_CUSTOM_PERSONA_NOTES_LENGTH = 2000;
+
+function sanitizeCustomPersonaNotes(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.slice(0, MAX_CUSTOM_PERSONA_NOTES_LENGTH);
+}
+
 export function saveCallSettings(settings: CallSettings): void {
   try {
-    window.localStorage.setItem(CALL_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    const sanitized: CallSettings = {
+      ...settings,
+      customPersonaNotes: sanitizeCustomPersonaNotes(settings.customPersonaNotes),
+      smartAudioIsolation: settings.smartAudioIsolation !== false,
+    };
+    window.localStorage.setItem(CALL_SETTINGS_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore storage quota or private browsing errors
   }
@@ -69,6 +81,11 @@ export function loadSavedCallSettings(): CallSettings {
           typeof parsed.personaMode === 'boolean'
             ? parsed.personaMode
             : DEFAULT_CALL_SETTINGS.personaMode,
+        customPersonaNotes: sanitizeCustomPersonaNotes(parsed.customPersonaNotes),
+        smartAudioIsolation:
+          typeof parsed.smartAudioIsolation === 'boolean'
+            ? parsed.smartAudioIsolation
+            : DEFAULT_CALL_SETTINGS.smartAudioIsolation,
       };
     }
 
@@ -86,6 +103,8 @@ export function loadSavedCallSettings(): CallSettings {
         typeof legacy.showCaptions === 'boolean'
           ? legacy.showCaptions
           : DEFAULT_CALL_SETTINGS.showCaptions,
+      customPersonaNotes: sanitizeCustomPersonaNotes(legacy.customPersonaNotes),
+      smartAudioIsolation: true,
     };
     saveCallSettings(migrated);
     return migrated;

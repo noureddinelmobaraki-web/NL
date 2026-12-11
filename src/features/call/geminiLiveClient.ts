@@ -25,12 +25,18 @@ import {
   type GroundingLink,
 } from './callTypes';
 import { stopActiveSfx } from './sfxPlayer';
+import { isAnySiteMediaPlaying } from './callAudioIsolation';
 
 const INPUT_SAMPLE_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
 const CHUNK_SAMPLES_16K = 1600; // 100ms at 16 kHz
 const VIDEO_FPS_INTERVAL_MS = 1000;
 const MAX_VIDEO_DIM = 640;
+const MEDIA_PLAYING_GATE_THRESHOLD = 0.022;
+const MEDIA_AND_SPEAKING_GATE_THRESHOLD = 0.032;
+const SPEAKING_ONLY_GATE_THRESHOLD = 0.018;
+const MIC_GATE_HANGOVER_MS = 320;
+const SILENT_PCM_16K_BASE64 = uint8ToBase64(new Uint8Array(CHUNK_SAMPLES_16K * 2));
 
 export interface LiveConnectionDiagnostic {
   stage: 'token' | 'direct' | 'relay';
@@ -153,6 +159,16 @@ function shouldFallbackSiteTool(diagnostic?: LiveConnectionDiagnostic | null): b
       diagnostic.reason || '',
     )
   );
+}
+
+function getWorkerHttpOrigin(): string {
+  const envBase =
+    typeof import.meta !== 'undefined' &&
+    import.meta.env &&
+    typeof import.meta.env.VITE_AI_WORKER_URL === 'string'
+      ? import.meta.env.VITE_AI_WORKER_URL.trim()
+      : '';
+  return (envBase || WORKER_STUDIO_BASE).replace(/\/+$/, '');
 }
 
 function getWorkerRelayWsUrl(): string {
@@ -292,14 +308,56 @@ export class GeminiLiveCallClient {
   private archiveUserTurnBuffer = '';
   private archiveAssistantTurnBuffer = '';
   private lastActivityEmitAt = 0;
+  private memoryContext = '';
+  private micGateOpenUntilMs = 0;
 
-  constructor(settings: CallSettings, callbacks: LiveClientCallbacks = {}) {
+  constructor(settings: CallSettings, callbacks: LiveClientCallbacks = {}, memoryContext = '') {
     this.settings = { ...settings };
     this.callbacks = callbacks;
+    this.memoryContext = typeof memoryContext === 'string' ? memoryContext : '';
+  }
+
+  public setMemoryContext(memoryContext: string): void {
+    this.memoryContext = typeof memoryContext === 'string' ? memoryContext : '';
   }
 
   public getPhase(): CallPhase {
     return this.phase;
+  }
+
+  private get isModelCurrentlySpeaking(): boolean {
+    return this.activeOutputSources.size > 0 || this.phase === 'speaking';
+  }
+
+  public sendSystemEvent(text: string): boolean {
+    const cleanText = typeof text === 'string' ? text.trim() : '';
+    if (
+      !cleanText ||
+      !this.ws ||
+      this.ws.readyState !== WebSocket.OPEN ||
+      !this.setupComplete ||
+      this.intentionalClose
+    ) {
+      return false;
+    }
+    try {
+      this.ws.send(
+        JSON.stringify({
+          clientContent: {
+            turns: [
+              {
+                role: 'user',
+                parts: [{ text: `[LIVE_SITE_EVENT] ${cleanText}` }],
+              },
+            ],
+            turnComplete: true,
+          },
+        }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public isMuted(): boolean {
@@ -507,8 +565,41 @@ export class GeminiLiveCallClient {
 
         while (this.pending16kSamples.length >= CHUNK_SAMPLES_16K) {
           const chunk = new Float32Array(this.pending16kSamples.splice(0, CHUNK_SAMPLES_16K));
-          const pcmBytes = float32ToInt16LeBytes(chunk);
-          const base64 = uint8ToBase64(pcmBytes);
+          let base64: string;
+
+          const isolationEnabled = this.settings.smartAudioIsolation !== false;
+          const mediaPlaying = isolationEnabled ? isAnySiteMediaPlaying() : false;
+          const modelSpeaking = this.isModelCurrentlySpeaking;
+
+          if (isolationEnabled && (mediaPlaying || modelSpeaking)) {
+            let chunkSq = 0;
+            for (let i = 0; i < chunk.length; i += 1) {
+              const s = chunk[i];
+              chunkSq += s * s;
+            }
+            const chunkRms = Math.sqrt(chunkSq / chunk.length);
+            const threshold =
+              mediaPlaying && modelSpeaking
+                ? MEDIA_AND_SPEAKING_GATE_THRESHOLD
+                : mediaPlaying
+                  ? MEDIA_PLAYING_GATE_THRESHOLD
+                  : SPEAKING_ONLY_GATE_THRESHOLD;
+            const nowMs = Date.now();
+            if (chunkRms >= threshold) {
+              this.micGateOpenUntilMs = nowMs + MIC_GATE_HANGOVER_MS;
+              const pcmBytes = float32ToInt16LeBytes(chunk);
+              base64 = uint8ToBase64(pcmBytes);
+            } else if (nowMs < this.micGateOpenUntilMs) {
+              const pcmBytes = float32ToInt16LeBytes(chunk);
+              base64 = uint8ToBase64(pcmBytes);
+            } else {
+              base64 = SILENT_PCM_16K_BASE64;
+            }
+          } else {
+            const pcmBytes = float32ToInt16LeBytes(chunk);
+            base64 = uint8ToBase64(pcmBytes);
+          }
+
           try {
             this.ws.send(
               JSON.stringify({
@@ -763,6 +854,8 @@ export class GeminiLiveCallClient {
           resumeHandle: this.resumeHandle,
           personaMode: attemptSettings.personaMode,
           enableSiteTool,
+          customPersonaNotes: attemptSettings.customPersonaNotes,
+          memoryContext: this.memoryContext,
         });
         try {
           ws.send(JSON.stringify(payload));
@@ -820,7 +913,8 @@ export class GeminiLiveCallClient {
             (fc) =>
               fc?.name === 'control_nl_site' ||
               fc?.name === 'present_nl_content' ||
-              fc?.name === 'play_sound_effect',
+              fc?.name === 'play_sound_effect' ||
+              (fc?.name === 'get_nl_site_info' && fc.args?.section === 'web_search'),
           );
           if (!hasAsyncTool) {
             const functionResponses: Array<{
@@ -1019,11 +1113,113 @@ export class GeminiLiveCallClient {
         if (fc?.name === 'get_nl_site_info') {
           const sectionArg =
             typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
+          if (sectionArg === 'web_search') {
+            const webQuery =
+              typeof fc.args?.webQuery === 'string' ? fc.args.webQuery.trim().slice(0, 200) : '';
+            if (!webQuery) {
+              const fallback = {
+                ok: false,
+                query: '',
+                summary: 'Missing webQuery parameter for web_search.',
+              };
+              this.callbacks.onToolLogged?.(
+                'get_nl_site_info',
+                fc.args ?? { section: 'web_search' },
+                'web_search:missing_query',
+              );
+              return {
+                id: fc.id,
+                name: fc.name,
+                response: {
+                  result: fallback,
+                  scheduling: 'WHEN_IDLE' as const,
+                },
+              };
+            }
+
+            const workerHttpOrigin = getWorkerHttpOrigin();
+            const controller = new AbortController();
+            const timer = window.setTimeout(() => controller.abort(), 4500);
+            try {
+              const res = await fetch(
+                `${workerHttpOrigin}/call/web-search?q=${encodeURIComponent(webQuery)}`,
+                {
+                  method: 'GET',
+                  headers: { Accept: 'application/json' },
+                  signal: controller.signal,
+                },
+              );
+              window.clearTimeout(timer);
+              let data: { ok?: boolean; summary?: string; results?: unknown[]; error?: string } | null = null;
+              try {
+                data = (await res.json()) as {
+                  ok?: boolean;
+                  summary?: string;
+                  results?: unknown[];
+                  error?: string;
+                };
+              } catch {
+                data = null;
+              }
+              const summaryText =
+                res.ok && data?.ok && typeof data.summary === 'string' && data.summary.trim()
+                  ? data.summary.trim().slice(0, 1200)
+                  : 'Live web search returned no results right now; answer candidly from your knowledge or let the caller know.';
+              const resultPayload = {
+                ok: Boolean(res.ok && data?.ok),
+                section: 'web_search',
+                query: webQuery,
+                summary: summaryText,
+              };
+              this.callbacks.onToolLogged?.(
+                'get_nl_site_info',
+                fc.args ?? { section: 'web_search', webQuery },
+                `web_search:${webQuery.slice(0, 60)}`,
+              );
+              return {
+                id: fc.id,
+                name: fc.name,
+                response: {
+                  result: resultPayload,
+                  scheduling: 'WHEN_IDLE' as const,
+                },
+              };
+            } catch {
+              window.clearTimeout(timer);
+              const offlinePayload = {
+                ok: false,
+                section: 'web_search',
+                query: webQuery,
+                summary:
+                  'Live web search timed out or is currently offline; answer briefly from general knowledge or tell the caller candidly.',
+              };
+              this.callbacks.onToolLogged?.(
+                'get_nl_site_info',
+                fc.args ?? { section: 'web_search', webQuery },
+                `web_search_error:${webQuery.slice(0, 60)}`,
+              );
+              return {
+                id: fc.id,
+                name: fc.name,
+                response: {
+                  result: offlinePayload,
+                  scheduling: 'WHEN_IDLE' as const,
+                },
+              };
+            }
+          }
+
+          const localData = getSiteSectionById(sectionArg);
+          this.callbacks.onToolLogged?.(
+            'get_nl_site_info',
+            fc.args ?? { section: sectionArg },
+            `section=${sectionArg}`,
+          );
           return {
             id: fc.id,
             name: fc.name,
             response: {
-              result: getSiteSectionById(sectionArg),
+              result: localData,
               scheduling: 'WHEN_IDLE' as const,
             },
           };

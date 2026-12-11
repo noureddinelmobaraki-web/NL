@@ -21,7 +21,8 @@ export type NlAgentActionType =
   | 'inspect_screen'
   | 'click_element'
   | 'fill_input'
-  | 'cinema_play';
+  | 'cinema_play'
+  | 'page_command';
 
 export type AgentScrollDirection = 'up' | 'down' | 'top' | 'bottom';
 
@@ -53,6 +54,14 @@ export interface ControlNlSiteArgs {
   elementId?: string;
   text?: string;
   index?: number;
+  command?: string;
+  params?: Record<string, unknown>;
+  payload?: string;
+  surah?: string | number;
+  ayah?: number;
+  reciter?: string;
+  aspectRatio?: string;
+  autoSubmit?: boolean;
 }
 
 export interface AgentExecutionResult {
@@ -61,6 +70,7 @@ export interface AgentExecutionResult {
   resolvedTarget?: string;
   resolvedTab?: string;
   message: string;
+  data?: Record<string, unknown>;
   snapshot?: AgentWorkspaceSnapshot;
   screenPreview?: CompactScreenPreview;
   errorCode?:
@@ -103,6 +113,9 @@ export interface AgentMacroStep {
   elementId?: string;
   text?: string;
   index?: number;
+  command?: string;
+  params?: Record<string, unknown>;
+  payload?: string;
   waitForSelector?: string;
   waitMs?: number;
 }

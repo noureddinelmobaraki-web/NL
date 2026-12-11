@@ -40,6 +40,11 @@ import {
   type ControlNlSiteArgs,
   type DispatchAgentEventDetail,
 } from './types';
+import {
+  createPageCommandId,
+  enqueuePageCommand,
+  type AgentCommandPage,
+} from './pageCommandBus';
 
 const VALID_ACTIONS = new Set<string>([
   'navigate',
@@ -55,6 +60,7 @@ const VALID_ACTIONS = new Set<string>([
   'click_element',
   'fill_input',
   'cinema_play',
+  'page_command',
 ]);
 
 const SCREEN_PREVIEW_SETTLE_MS = 180;
@@ -705,6 +711,118 @@ export class AgentActionDispatcher {
             inputEl.getAttribute('data-nl-agent-idx') ||
             'input',
           message: `Filled input with "${value}".`,
+        };
+      }
+
+      case 'page_command': {
+        const rawTarget = (rawArgs.target || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+        let commandPage: AgentCommandPage | null = null;
+        if (rawTarget === 'cinema' || rawTarget === 'movies' || rawTarget === 'series') {
+          commandPage = 'cinema';
+        } else if (rawTarget === 'ai_images' || rawTarget === 'aiimages' || rawTarget === 'images') {
+          commandPage = 'ai_images';
+        } else if (rawTarget === 'quran') {
+          commandPage = 'quran';
+        }
+
+        if (!commandPage) {
+          return {
+            ok: false,
+            action,
+            message: `page_command is exclusively supported for cinema, ai_images, and quran (got "${rawArgs.target || ''}").`,
+            errorCode: 'FORBIDDEN_TARGET',
+          };
+        }
+
+        const command = (rawArgs.command || '').trim();
+        if (!command) {
+          return {
+            ok: false,
+            action,
+            message: 'Missing command name for page_command.',
+            errorCode: 'INVALID_ACTION',
+          };
+        }
+
+        let parsedPayload: Record<string, unknown> = {};
+        if (typeof rawArgs.payload === 'string' && rawArgs.payload.trim()) {
+          try {
+            const parsed = JSON.parse(rawArgs.payload);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              parsedPayload = parsed as Record<string, unknown>;
+            }
+          } catch {
+            // Ignore malformed optional payload JSON; fallback to structured fields
+          }
+        }
+
+        const params: Record<string, unknown> = {
+          ...parsedPayload,
+          ...(rawArgs.params && typeof rawArgs.params === 'object' ? rawArgs.params : {}),
+        };
+        if (typeof rawArgs.query === 'string' && rawArgs.query.trim()) {
+          params.query = rawArgs.query.trim();
+        }
+        if (typeof rawArgs.text === 'string' && rawArgs.text.trim()) {
+          params.text = rawArgs.text.trim();
+        }
+        if (typeof rawArgs.serverNumber === 'number' && Number.isFinite(rawArgs.serverNumber)) {
+          params.serverNumber = Math.max(1, Math.round(rawArgs.serverNumber));
+        }
+        if (typeof rawArgs.surah === 'string' && rawArgs.surah.trim()) {
+          params.surah = rawArgs.surah.trim();
+        }
+        if (typeof rawArgs.ayah === 'number' && Number.isFinite(rawArgs.ayah)) {
+          params.ayah = Math.max(1, Math.round(rawArgs.ayah));
+        }
+        if (typeof rawArgs.reciter === 'string' && rawArgs.reciter.trim()) {
+          params.reciter = rawArgs.reciter.trim();
+        }
+        if (typeof rawArgs.aspectRatio === 'string' && rawArgs.aspectRatio.trim()) {
+          params.aspectRatio = rawArgs.aspectRatio.trim();
+        }
+        if (typeof rawArgs.autoSubmit === 'boolean') {
+          params.autoSubmit = rawArgs.autoSubmit;
+        }
+
+        const runtimePageId: PageId =
+          commandPage === 'cinema'
+            ? 'cinema'
+            : commandPage === 'ai_images'
+              ? 'aiImages'
+              : 'quran';
+
+        if (this.runtime.getCurrentPage() !== runtimePageId) {
+          this.ensureCallFloatsBeforeLeavingCallPage(runtimePageId);
+          this.runtime.closeGlobalSearch();
+          if (runtimePageId === 'cinema') {
+            const cinemaTab = rawTarget === 'series' ? 'series' : 'movies';
+            this.runtime.navigateTo('cinema', cinemaTab);
+          } else {
+            this.runtime.navigateTo(runtimePageId);
+          }
+        }
+
+        const ack = await enqueuePageCommand({
+          id: createPageCommandId(commandPage, command),
+          page: commandPage,
+          command,
+          params,
+          createdAt: Date.now(),
+        });
+
+        if (commandPage === 'cinema' && command === 'play_movie' && ack.ok) {
+          this.runtime.onAgentInitiatedPlayback?.();
+        }
+
+        const screenPreview = await captureSettledScreenPreview();
+        return {
+          ok: ack.ok,
+          action,
+          resolvedTarget: commandPage,
+          message: ack.message,
+          ...(ack.data ? { data: ack.data } : {}),
+          screenPreview,
         };
       }
 

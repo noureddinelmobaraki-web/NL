@@ -23,7 +23,13 @@ import { QuranProgressDrawer } from './components/QuranProgressDrawer';
 import { QuranTopControlBar } from './components/QuranTopControlBar';
 import { SurahMatrixModal } from './components/SurahMatrixModal';
 import { TafsirBookStandaloneView } from './components/TafsirBookStandaloneView';
-import { getSurahForPage } from './constants/quranSurahMeta';
+import { QURAN_SURAH_META, getSurahForPage } from './constants/quranSurahMeta';
+import {
+  AGENT_PAGE_COMMAND_EVENT,
+  ackPageCommand,
+  consumePendingPageCommands,
+  type AgentPageCommandDetail,
+} from '../agentControl';
 import { useQuranAudioEngine } from './hooks/useQuranAudioEngine';
 import { useQuranKhatmahProgress } from './hooks/useQuranKhatmahProgress';
 import { useQuranMushafState } from './hooks/useQuranMushafState';
@@ -36,6 +42,58 @@ import type {
   TafsirBookId,
 } from './types/quran.types';
 import './styles/quran-mushaf.css';
+
+const VALID_TAFSIR_BOOKS = new Set<TafsirBookId>([
+  'ibn_kathir',
+  'muyassar',
+  'sadi',
+  'jalalayn',
+  'tabari',
+]);
+
+function normalizeQuranLookupText(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/^سوره\s+/i, '')
+    .replace(/^surah\s+/i, '')
+    .replace(/^al[-\s]+/i, '')
+    .replace(/^ال/i, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+function resolveSurahMetaByInput(input: unknown) {
+  if (typeof input === 'number' && Number.isFinite(input)) {
+    const n = Math.round(input);
+    return QURAN_SURAH_META.find((s) => s.number === n) ?? null;
+  }
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw) return null;
+  const asNum = Number(raw);
+  if (Number.isInteger(asNum) && asNum >= 1 && asNum <= 114) {
+    return QURAN_SURAH_META.find((s) => s.number === asNum) ?? null;
+  }
+  const norm = normalizeQuranLookupText(raw);
+  if (!norm) return null;
+
+  for (const s of QURAN_SURAH_META) {
+    const ar = normalizeQuranLookupText(s.arabicName);
+    const en = normalizeQuranLookupText(s.englishName);
+    if (ar === norm || en === norm) return s;
+  }
+  for (const s of QURAN_SURAH_META) {
+    const ar = normalizeQuranLookupText(s.arabicName);
+    const en = normalizeQuranLookupText(s.englishName);
+    if (ar.includes(norm) || norm.includes(ar) || en.includes(norm) || norm.includes(en)) {
+      return s;
+    }
+  }
+  return null;
+}
 
 const PRIMARY_BG_URL = 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/quran.webp';
 const FALLBACK_BG_URL =
@@ -236,6 +294,226 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     },
     [audio, activeQueue],
   );
+
+  const handleQuranPageCommand = useCallback(
+    (detail: AgentPageCommandDetail) => {
+      if (!detail || detail.page !== 'quran') return;
+      const cmd = (detail.command || '').trim().toLowerCase();
+      const params = detail.params || {};
+
+      if (cmd === 'open_surah') {
+        const surahInput = params.surah ?? params.query ?? params.text;
+        const meta = resolveSurahMetaByInput(surahInput);
+        if (!meta) {
+          ackPageCommand(detail.id, {
+            ok: false,
+            message: `Could not identify Surah "${String(surahInput || '')}".`,
+          });
+          return;
+        }
+        const targetPage = meta.startPage;
+        const requestedAyah =
+          typeof params.ayah === 'number' && Number.isFinite(params.ayah)
+            ? Math.max(1, Math.min(meta.ayahCount, Math.round(params.ayah)))
+            : undefined;
+        const autoPlay = params.autoPlay === true || params.autoSubmit === true;
+
+        setViewMode('mushaf');
+        setStandaloneTafsirSurah(meta.number);
+
+        const loadedPage =
+          mushaf.rightPageData?.pageNumber === targetPage
+            ? mushaf.rightPageData
+            : mushaf.leftPageData?.pageNumber === targetPage
+              ? mushaf.leftPageData
+              : null;
+
+        if (autoPlay) {
+          if (loadedPage && loadedPage.ayahs.length > 0) {
+            pendingAutoPlayPageRef.current = null;
+            const targetAyahItem =
+              (requestedAyah
+                ? loadedPage.ayahs.find(
+                    (a) => a.surahNumber === meta.number && a.ayahInSurah === requestedAyah,
+                  )
+                : loadedPage.ayahs.find((a) => a.surahNumber === meta.number)) ??
+              loadedPage.ayahs[0];
+            const queue = isMobileViewport ? loadedPage.ayahs : mushaf.spreadAyahsQueue;
+            audio.playAyah(targetAyahItem, queue);
+          } else {
+            pendingAutoPlayPageRef.current = targetPage;
+          }
+        }
+
+        mushaf.goToPage(
+          targetPage,
+          requestedAyah ? { surah: meta.number, ayah: requestedAyah } : undefined,
+        );
+
+        const currentReciter = mushaf.reciters.find((r) => r.id === mushaf.selectedReciterId);
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Opened Surah ${meta.arabicName} (page ${targetPage})${autoPlay ? ' and started recitation' : ''}.`,
+          data: {
+            surahNumber: meta.number,
+            surahName: meta.arabicName,
+            englishName: meta.englishName,
+            page: targetPage,
+            reciterName: currentReciter?.nameAr || currentReciter?.nameEn || '',
+          },
+        });
+        return;
+      }
+
+      if (cmd === 'play_recitation') {
+        if (viewMode === 'shelf') {
+          setViewMode('mushaf');
+        }
+        if (audio.isPlaying) {
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: 'Quran recitation is already playing.',
+          });
+          return;
+        }
+        const targetAyah = mushaf.selectedAyah ?? activeQueue[0];
+        if (targetAyah) {
+          audio.playAyah(targetAyah, activeQueue);
+          const targetSurahName =
+            QURAN_SURAH_META.find((s) => s.number === targetAyah.surahNumber)?.arabicName ||
+            String(targetAyah.surahNumber);
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: `Started Quran recitation from Surah ${targetSurahName}, Ayah ${targetAyah.ayahInSurah}.`,
+          });
+        } else {
+          pendingAutoPlayPageRef.current = mushaf.currentPage;
+          mushaf.goToPage(mushaf.currentPage);
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: `Queued Quran recitation for page ${mushaf.currentPage}.`,
+          });
+        }
+        return;
+      }
+
+      if (cmd === 'pause_recitation') {
+        if (audio.isPlaying) {
+          audio.togglePlayPause();
+        }
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: 'Paused Quran recitation.',
+        });
+        return;
+      }
+
+      if (cmd === 'stop_recitation') {
+        audio.stopAudio();
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: 'Stopped Quran recitation.',
+        });
+        return;
+      }
+
+      if (cmd === 'select_reciter') {
+        const rawReciter =
+          typeof params.reciter === 'string'
+            ? params.reciter
+            : typeof params.query === 'string'
+              ? params.query
+              : typeof params.text === 'string'
+                ? params.text
+                : '';
+        const normReciter = normalizeQuranLookupText(rawReciter);
+        const matched = normReciter
+          ? mushaf.reciters.find((r) => {
+              const ar = normalizeQuranLookupText(r.nameAr || '');
+              const en = normalizeQuranLookupText(r.nameEn || '');
+              const idNorm = normalizeQuranLookupText(r.id || '');
+              return (
+                ar.includes(normReciter) ||
+                normReciter.includes(ar) ||
+                en.includes(normReciter) ||
+                normReciter.includes(en) ||
+                idNorm.includes(normReciter)
+              );
+            })
+          : null;
+
+        if (!matched) {
+          ackPageCommand(detail.id, {
+            ok: false,
+            message: `Could not find reciter matching "${rawReciter}".`,
+          });
+          return;
+        }
+        mushaf.setSelectedReciterId(matched.id);
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Selected reciter ${matched.nameAr}.`,
+          data: { reciterId: matched.id, reciterName: matched.nameAr },
+        });
+        return;
+      }
+
+      if (cmd === 'open_tafsir') {
+        const rawBook =
+          typeof params.book === 'string'
+            ? params.book.trim().toLowerCase()
+            : typeof params.tab === 'string'
+              ? params.tab.trim().toLowerCase()
+              : '';
+        const chosenBook: TafsirBookId = VALID_TAFSIR_BOOKS.has(rawBook as TafsirBookId)
+          ? (rawBook as TafsirBookId)
+          : standaloneTafsirBook;
+
+        const surahMeta = resolveSurahMetaByInput(params.surah ?? params.query);
+        const targetSurah = surahMeta ? surahMeta.number : getSurahForPage(mushaf.currentPage).number;
+
+        setStandaloneTafsirBook(chosenBook);
+        setStandaloneTafsirSurah(targetSurah);
+        setViewMode('tafsir_book');
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Opened Tafsir (${chosenBook}) for Surah #${targetSurah}.`,
+          data: { book: chosenBook, surahNumber: targetSurah },
+        });
+        return;
+      }
+
+      ackPageCommand(detail.id, {
+        ok: false,
+        message: `Unsupported quran command "${cmd}".`,
+      });
+    },
+    [
+      activeQueue,
+      audio,
+      isMobileViewport,
+      mushaf,
+      standaloneTafsirBook,
+      viewMode,
+    ],
+  );
+
+  const handleQuranPageCommandRef = useRef(handleQuranPageCommand);
+  handleQuranPageCommandRef.current = handleQuranPageCommand;
+
+  useEffect(() => {
+    const pending = consumePendingPageCommands('quran');
+    for (const item of pending) {
+      handleQuranPageCommandRef.current(item);
+    }
+    const onPageCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
+      if (!detail || detail.page !== 'quran') return;
+      handleQuranPageCommandRef.current(detail);
+    };
+    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+    return () => window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+  }, []);
 
   const handleRepeatAyah = useCallback(
     (ayah: QuranAyahItem) => {

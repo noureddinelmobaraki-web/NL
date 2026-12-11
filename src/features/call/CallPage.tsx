@@ -10,15 +10,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Brain,
   Captions,
+  ChevronDown,
   ExternalLink,
+  FileText,
   Globe,
+  Headphones,
+  Loader2,
   Mic,
   MicOff,
   Minimize2,
   MonitorUp,
   Phone,
   PhoneOff,
+  Plus,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -38,6 +44,14 @@ import {
   CALL_SETTINGS_STORAGE_KEY,
   loadSavedCallSettings,
 } from './callSettingsStorage';
+import {
+  appendElohimMemory,
+  deleteElohimMemory,
+  fetchElohimMemoryEntries,
+  readCachedElohimMemory,
+  type ElohimMemoryCategory,
+  type ElohimMemoryEntry,
+} from './callMemoryClient';
 import {
   getActiveCallVideoStream,
   getCallMeterSnapshot,
@@ -93,9 +107,62 @@ export function CallPage({ onClose }: CallPageProps) {
   const bgUrls = getCallBgUrls();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [personaEditorOpen, setPersonaEditorOpen] = useState(false);
+  const [personaNotesDraft, setPersonaNotesDraft] = useState(
+    () => settings.customPersonaNotes || '',
+  );
+  const [memoryDrawerOpen, setMemoryDrawerOpen] = useState(false);
+  const [memoryEntries, setMemoryEntries] = useState<ElohimMemoryEntry[]>(
+    () => readCachedElohimMemory().entries,
+  );
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memorySaving, setMemorySaving] = useState(false);
+  const [memoryDraftText, setMemoryDraftText] = useState('');
+  const [memoryDraftCategory, setMemoryDraftCategory] = useState<ElohimMemoryCategory>('fact');
 
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setPersonaNotesDraft(settings.customPersonaNotes || '');
+  }, [settings.customPersonaNotes]);
+
+  useEffect(() => {
+    if (!isAdminUser || !memoryDrawerOpen) return;
+    let active = true;
+    setMemoryLoading(true);
+    void fetchElohimMemoryEntries(true)
+      .then((snap) => {
+        if (active) setMemoryEntries(snap.entries);
+      })
+      .finally(() => {
+        if (active) setMemoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdminUser, memoryDrawerOpen]);
+
+  const handleAddMemoryEntry = useCallback(async () => {
+    const clean = memoryDraftText.trim();
+    if (!clean || memorySaving) return;
+    setMemorySaving(true);
+    try {
+      const res = await appendElohimMemory({
+        category: memoryDraftCategory,
+        text: clean,
+      });
+      setMemoryEntries(res.entries);
+      setMemoryDraftText('');
+    } finally {
+      setMemorySaving(false);
+    }
+  }, [memoryDraftCategory, memoryDraftText, memorySaving]);
+
+  const handleDeleteMemoryEntry = useCallback(async (id: string) => {
+    const res = await deleteElohimMemory(id);
+    setMemoryEntries(res.entries);
+  }, []);
 
   const isCallActive = isCallPhaseActive(phase);
 
@@ -381,7 +448,7 @@ export function CallPage({ onClose }: CallPageProps) {
           <div
             role="dialog"
             aria-label="إعدادات المكالمة"
-            className="mb-3 w-[304px] sm:w-[328px] bg-neutral-950/80 backdrop-blur-2xl border border-amber-100/15 shadow-[0_18px_48px_rgba(0,0,0,0.45)] rounded-3xl p-4 space-y-4 text-right text-amber-50"
+            className="mb-3 w-[304px] sm:w-[328px] max-h-[75dvh] overflow-y-auto bg-neutral-950/80 backdrop-blur-2xl border border-amber-100/15 shadow-[0_18px_48px_rgba(0,0,0,0.45)] rounded-3xl p-4 space-y-4 text-right text-amber-50"
           >
             {/* Mode Selector */}
             <div className="space-y-1.5">
@@ -521,37 +588,256 @@ export function CallPage({ onClose }: CallPageProps) {
                 </span>
               </button>
 
-              {isAdminUser && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={settings.personaMode !== false}
-                  onClick={() =>
-                    applySettingChange(
-                      (prev) => ({ ...prev, personaMode: prev.personaMode === false }),
-                      true,
-                    )
-                  }
-                  className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.smartAudioIsolation !== false}
+                onClick={() =>
+                  applySettingChange(
+                    (prev) => ({
+                      ...prev,
+                      smartAudioIsolation: prev.smartAudioIsolation === false,
+                    }),
+                    false,
+                  )
+                }
+                className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Headphones className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
+                  <span>عزل صوت الموسيقى عن المايك</span>
+                </span>
+                <span
+                  className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                    settings.smartAudioIsolation !== false
+                      ? 'bg-amber-100 justify-start'
+                      : 'bg-white/20 justify-end'
+                  }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
-                    <span>شخصية مساعد NL</span>
-                  </span>
                   <span
-                    className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
-                      settings.personaMode !== false
-                        ? 'bg-amber-100 justify-start'
-                        : 'bg-white/20 justify-end'
+                    className={`w-5 h-5 rounded-full shadow-sm block ${
+                      settings.smartAudioIsolation !== false ? 'bg-neutral-950' : 'bg-amber-50'
                     }`}
+                  />
+                </span>
+              </button>
+
+              {isAdminUser && (
+                <>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.personaMode !== false}
+                    onClick={() =>
+                      applySettingChange(
+                        (prev) => ({ ...prev, personaMode: prev.personaMode === false }),
+                        true,
+                      )
+                    }
+                    className="w-full flex items-center justify-between py-1.5 text-xs text-amber-50 cursor-pointer"
                   >
+                    <span className="flex items-center gap-2">
+                      <UserCheck className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
+                      <span>شخصية مساعد NL</span>
+                    </span>
                     <span
-                      className={`w-5 h-5 rounded-full shadow-sm block ${
-                        settings.personaMode !== false ? 'bg-neutral-950' : 'bg-amber-50'
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center ${
+                        settings.personaMode !== false
+                          ? 'bg-amber-100 justify-start'
+                          : 'bg-white/20 justify-end'
                       }`}
-                    />
-                  </span>
-                </button>
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full shadow-sm block ${
+                          settings.personaMode !== false ? 'bg-neutral-950' : 'bg-amber-50'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  <div className="rounded-2xl bg-white/5 border border-amber-100/15 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setPersonaEditorOpen((prev) => !prev)}
+                      aria-expanded={personaEditorOpen}
+                      className="w-full flex items-center justify-between px-3 py-2 text-xs text-amber-50 hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
+                        <span>محرر شخصية ومعارف إيلوهيم</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-amber-100/70 transition-transform ${
+                          personaEditorOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {personaEditorOpen && (
+                      <div className="px-3 pb-3 pt-1 space-y-2 border-t border-amber-100/10">
+                        <textarea
+                          rows={4}
+                          dir="auto"
+                          maxLength={2000}
+                          value={personaNotesDraft}
+                          onChange={(e) => setPersonaNotesDraft(e.target.value.slice(0, 2000))}
+                          placeholder="أضف ملاحظات، معلومات مخصصة، أو تعديلات لشخصية إيلوهيم..."
+                          aria-label="محرر شخصية ومعارف إيلوهيم"
+                          className="w-full rounded-xl bg-white/5 border border-amber-100/15 px-2.5 py-2 text-xs leading-relaxed text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 resize-none select-text"
+                        />
+                        <div className="flex items-center justify-between gap-2">
+                          <span dir="ltr" className="text-[10.5px] font-mono text-amber-100/60">
+                            {`${personaNotesDraft.length} / 2000`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPersonaNotesDraft('');
+                                applySettingChange(
+                                  (prev) => ({ ...prev, customPersonaNotes: '' }),
+                                  true,
+                                );
+                              }}
+                              className="h-7 px-2.5 rounded-lg text-[11px] font-medium bg-white/10 text-amber-50/85 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
+                            >
+                              مسح
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                applySettingChange(
+                                  (prev) => ({
+                                    ...prev,
+                                    customPersonaNotes: personaNotesDraft.trim().slice(0, 2000),
+                                  }),
+                                  true,
+                                )
+                              }
+                              className="h-7 px-3 rounded-lg text-[11px] font-semibold bg-amber-50 text-neutral-950 hover:bg-white transition-colors cursor-pointer"
+                            >
+                              حفظ وتطبيق
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-2xl bg-white/5 border border-amber-100/15 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setMemoryDrawerOpen((prev) => !prev)}
+                      aria-expanded={memoryDrawerOpen}
+                      className="w-full flex items-center justify-between px-3 py-2 text-xs text-amber-50 hover:bg-white/5 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Brain className="w-4 h-4 text-amber-100/70" aria-hidden="true" />
+                        <span>ذاكرة إيلوهيم المتنامية (HF)</span>
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-amber-100/70 transition-transform ${
+                          memoryDrawerOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {memoryDrawerOpen && (
+                      <div className="px-3 pb-3 pt-2 space-y-2 border-t border-amber-100/10">
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            aria-label="تصنيف الذاكرة"
+                            value={memoryDraftCategory}
+                            onChange={(e) =>
+                              setMemoryDraftCategory(e.target.value as ElohimMemoryCategory)
+                            }
+                            className="h-8 rounded-lg bg-neutral-900 border border-amber-100/15 px-1.5 text-[11px] text-amber-50 focus:outline-none focus:border-amber-100/40"
+                          >
+                            <option value="fact">حقيقة</option>
+                            <option value="preference">تفضيل</option>
+                            <option value="project">مشروع</option>
+                            <option value="taste">ذوق</option>
+                          </select>
+                          <input
+                            type="text"
+                            dir="auto"
+                            maxLength={180}
+                            value={memoryDraftText}
+                            onChange={(e) => setMemoryDraftText(e.target.value.slice(0, 180))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleAddMemoryEntry();
+                              }
+                            }}
+                            placeholder="أضف معلومة دائمة للذاكرة..."
+                            aria-label="إضافة معلومة للذاكرة"
+                            className="flex-1 min-w-0 h-8 rounded-lg bg-white/5 border border-amber-100/15 px-2.5 text-xs text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 select-text"
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={memorySaving || !memoryDraftText.trim()}
+                          onClick={() => void handleAddMemoryEntry()}
+                          className="w-full h-7 rounded-lg text-[11px] font-semibold bg-amber-50 text-neutral-950 hover:bg-white disabled:opacity-45 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          {memorySaving ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>إضافة للذاكرة</span>
+                        </button>
+
+                        <div className="max-h-36 overflow-y-auto space-y-1.5 pt-1">
+                          {memoryLoading ? (
+                            <div className="flex items-center justify-center py-2 text-[11px] text-amber-100/60 gap-1.5">
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              <span>جاري تحميل الذاكرة...</span>
+                            </div>
+                          ) : memoryEntries.length === 0 ? (
+                            <p className="text-[11px] text-amber-100/50 text-center py-2">
+                              لا توجد ذكريات محفوظة بعد.
+                            </p>
+                          ) : (
+                            memoryEntries.map((entry) => (
+                              <div
+                                key={entry.id}
+                                className="flex items-start justify-between gap-2 rounded-lg bg-white/5 border border-amber-100/10 px-2 py-1.5"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <span
+                                    dir="ltr"
+                                    className="inline-block text-[9.5px] uppercase tracking-wider text-amber-200/70 mb-0.5"
+                                  >
+                                    {entry.category}
+                                  </span>
+                                  <p
+                                    dir="auto"
+                                    className="text-[11px] leading-snug text-amber-50/90 break-words"
+                                  >
+                                    {entry.text}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteMemoryEntry(entry.id)}
+                                  aria-label="حذف من الذاكرة"
+                                  className="shrink-0 p-1 rounded-md text-amber-100/55 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
 
               {canScreenShare && (

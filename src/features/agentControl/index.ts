@@ -12,3 +12,4 @@ export * from './macroRegistry';
 export * from './dispatcher';
 export * from './domObserver';
 export * from './useAgentTabListener';
+export * from './pageCommandBus';

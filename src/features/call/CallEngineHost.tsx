@@ -13,11 +13,13 @@ import { useAppContext } from '../../context/AppContext';
 import type { PageId } from '../../context/navigationController';
 import { useAuthOptional } from '../../context/AuthContext';
 import {
+  AGENT_TASK_COMPLETED_EVENT,
   AgentActionDispatcher,
   closeGlobalSearch,
   getGlobalSearchState,
   openGlobalSearch,
   subscribeGlobalSearch,
+  type AgentTaskCompletedDetail,
   type ControlNlSiteArgs,
 } from '../agentControl';
 import { setVaultActivityUser } from '../universalVault/vaultActivityQueue';
@@ -31,6 +33,7 @@ import {
   startCallQuotaGuard,
 } from './callQuotaGuard';
 import {
+  getCallMeterSnapshot,
   isCallPhaseActive,
   registerCallSiteControlBridge,
   resumeActiveCallAudioContexts,
@@ -41,8 +44,98 @@ import {
   type PresentNlContentArgs,
 } from './callMediaCatalog';
 import { syncOrbAudioWithPayload } from './callOrbAudioController';
+import {
+  restoreAllDuckedSiteMedia,
+  startCallAudioIsolationCoordinator,
+} from './callAudioIsolation';
 import { playCallSfx } from './sfxPlayer';
+import { CallActionHud } from './CallActionHud';
 import { CallAutoEndToast } from './CallAutoEndToast';
+
+function deriveArabicStepLabel(args: ControlNlSiteArgs): string {
+  const action = args?.action;
+  const target = (args?.target || '').trim().toLowerCase();
+  const cmd = (args?.command || '').trim().toLowerCase();
+
+  if (action === 'page_command') {
+    if (target === 'ai_images' || target === 'aiimages' || target === 'images') {
+      if (cmd === 'fill_and_generate') {
+        return 'فتح استوديو الصور وكتابة البرومت وتجهيز التوليد...';
+      }
+      return 'كتابة الوصف داخل استوديو الصور...';
+    }
+    if (target === 'quran') {
+      if (cmd === 'open_surah') return 'فتح السورة في المصحف الشريف...';
+      if (cmd === 'play_recitation') return 'تشغيل التلاوة القرآنية...';
+      if (cmd === 'pause_recitation') return 'إيقاف التلاوة مؤقتاً...';
+      if (cmd === 'stop_recitation') return 'إيقاف التلاوة...';
+      if (cmd === 'select_reciter') return 'تغيير القارئ...';
+      if (cmd === 'open_tafsir') return 'فتح كتاب التفسير...';
+      return 'التحكم في صفحة القرآن الكريم...';
+    }
+    if (target === 'cinema' || target === 'movies' || target === 'series') {
+      if (cmd === 'search_and_list') return 'البحث في مكتبة السينما...';
+      if (cmd === 'open_movie') return 'فتح تفاصيل العمل السينمائي...';
+      if (cmd === 'play_movie') return 'تشغيل العرض في السينما...';
+      if (cmd === 'play_trailer') return 'تشغيل الإعلان الرسمي...';
+      if (cmd === 'select_server') return 'تبديل سيرفر التشغيل...';
+      if (cmd === 'close_detail') return 'إغلاق نافذة التفاصيل...';
+      return 'تنفيذ أمر في السينما...';
+    }
+  }
+
+  if (action === 'navigate') {
+    if (target === 'ai_images' || target === 'aiimages') return 'فتح استوديو الصور...';
+    if (target === 'quran') return 'فتح القرآن الكريم...';
+    if (target === 'movies' || target === 'series' || target === 'cinema') return 'فتح السينما...';
+    return 'الانتقال إلى الصفحة المطلوبة...';
+  }
+  if (action === 'cinema_play') {
+    if (target === 'play_trailer') return 'تشغيل الإعلان الرسمي...';
+    if (target === 'close_detail') return 'إغلاق نافذة التفاصيل...';
+    if (target === 'open_movie') return 'فتح تفاصيل العمل...';
+    return 'تشغيل العرض في السينما...';
+  }
+  if (action === 'open_search' || action === 'type_and_search') return 'جاري البحث...';
+  if (action === 'fill_input') return 'جاري الكتابة في الحقل...';
+  if (action === 'click_element' || action === 'click_control') return 'جاري تفعيل العنصر...';
+  if (action === 'switch_tab') return 'التبديل بين التبويبات...';
+  if (action === 'scroll') return 'تمرير الصفحة...';
+  if (action === 'run_macro') return 'تنفيذ المهمة خطوة بخطوة...';
+  if (action === 'inspect_screen') return 'قراءة محتوى الشاشة...';
+  return 'جاري تنفيذ الأمر...';
+}
+
+function deriveArabicDoneLabel(args: ControlNlSiteArgs, ok: boolean): string {
+  if (!ok) return 'تعذّر تنفيذ الخطوة المطلوبة';
+  const action = args?.action;
+  const target = (args?.target || '').trim().toLowerCase();
+  const cmd = (args?.command || '').trim().toLowerCase();
+
+  if (action === 'page_command') {
+    if (target === 'ai_images' || target === 'aiimages' || target === 'images') {
+      return cmd === 'fill_and_generate'
+        ? 'تم إدخال البرومت وبدء التوليد'
+        : 'تم تجهيز البرومت في الاستوديو';
+    }
+    if (target === 'quran') {
+      if (cmd === 'open_surah') return 'تم فتح السورة في المصحف';
+      if (cmd === 'play_recitation') return 'التلاوة تعمل الآن';
+      if (cmd === 'pause_recitation') return 'تم إيقاف التلاوة مؤقتاً';
+      if (cmd === 'stop_recitation') return 'تم إيقاف التلاوة';
+      if (cmd === 'select_reciter') return 'تم تغيير القارئ';
+      if (cmd === 'open_tafsir') return 'تم فتح التفسير';
+    }
+    if (target === 'cinema' || target === 'movies' || target === 'series') {
+      if (cmd === 'search_and_list') return 'تم عرض نتائج البحث';
+      if (cmd === 'open_movie') return 'تم فتح التفاصيل';
+      if (cmd === 'play_movie') return 'تم بدء التشغيل';
+      if (cmd === 'play_trailer') return 'تم تشغيل الإعلان';
+      if (cmd === 'close_detail') return 'تم إغلاق النافذة';
+    }
+  }
+  return 'تم التنفيذ بنجاح';
+}
 
 const LazySearchOverlay = lazy(() => import('../search/SearchOverlay'));
 
@@ -139,6 +232,58 @@ export function CallEngineHost() {
   // Start quota guard (silence + media playback) once at root
   useEffect(() => {
     return startCallQuotaGuard();
+  }, []);
+
+  // Global Smart Audio Isolation coordinator (ducks playing page <audio>/<video> while call is active)
+  useEffect(() => {
+    if (!isCallActive) {
+      restoreAllDuckedSiteMedia();
+      return undefined;
+    }
+    return startCallAudioIsolationCoordinator(() => {
+      const s = useCallSessionStore.getState();
+      const meter = getCallMeterSnapshot();
+      return {
+        isCallActive: isCallPhaseActive(s.phase),
+        phase: s.phase,
+        fullListenMode: s.fullListenMode,
+        inputLevel: s.muted ? 0 : meter.inputLevel,
+        smartAudioIsolation: s.settings.smartAudioIsolation !== false,
+      };
+    });
+  }, [isCallActive]);
+
+  // Listen for asynchronous background task completions (e.g. AI image finished generating)
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onTaskCompleted = (ev: Event) => {
+      const detail = (ev as CustomEvent<AgentTaskCompletedDetail>).detail;
+      if (!detail) return;
+      const store = useCallSessionStore.getState();
+      const callRunning = isCallPhaseActive(store.phase);
+
+      if (callRunning) {
+        store.setActionHud({
+          id: `task_${detail.page}_${Date.now()}`,
+          label:
+            detail.status === 'success'
+              ? detail.page === 'ai_images'
+                ? 'اكتمل التوليد — الصورة جاهزة الآن!'
+                : 'اكتملت المهمة بنجاح'
+              : detail.page === 'ai_images'
+                ? 'تعذّر إكمال توليد الصورة'
+                : 'تعذّر إكمال المهمة',
+          status: detail.status === 'success' ? 'done' : 'error',
+          page: detail.page,
+          updatedAt: Date.now(),
+        });
+        if (detail.summary) {
+          store.notifyLiveEvent(detail.summary);
+        }
+      }
+    };
+    window.addEventListener(AGENT_TASK_COMPLETED_EVENT, onTaskCompleted);
+    return () => window.removeEventListener(AGENT_TASK_COMPLETED_EVENT, onTaskCompleted);
   }, []);
 
   // Terminate floating call when external iframe media players become active
@@ -312,8 +457,58 @@ export function CallEngineHost() {
       };
     };
 
+    const handleSiteControl = async (rawArgs: Record<string, unknown>) => {
+      const typedArgs = rawArgs as unknown as ControlNlSiteArgs;
+      const store = useCallSessionStore.getState();
+      const stepId = `hud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const isSilentInspect = typedArgs.action === 'inspect_screen' || typedArgs.action === 'minimize_call';
+
+      if (!isSilentInspect) {
+        store.setActionHud({
+          id: stepId,
+          label: deriveArabicStepLabel(typedArgs),
+          status: 'running',
+          page: typedArgs.target,
+          updatedAt: Date.now(),
+        });
+      }
+
+      const result = await dispatcher.dispatch(typedArgs);
+
+      if (!isSilentInspect) {
+        const targetNorm = (typedArgs.target || '').trim().toLowerCase();
+        const cmdNorm = (typedArgs.command || '').trim().toLowerCase();
+        const isBackgroundImageGen =
+          typedArgs.action === 'page_command' &&
+          (targetNorm === 'ai_images' || targetNorm === 'aiimages' || targetNorm === 'images') &&
+          cmdNorm === 'fill_and_generate' &&
+          result.ok &&
+          typedArgs.autoSubmit !== false;
+
+        if (isBackgroundImageGen) {
+          store.setActionHud({
+            id: stepId,
+            label: 'جاري توليد الصورة في الخلفية...',
+            status: 'running',
+            page: 'ai_images',
+            updatedAt: Date.now(),
+          });
+        } else {
+          store.setActionHud({
+            id: stepId,
+            label: deriveArabicDoneLabel(typedArgs, result.ok),
+            status: result.ok ? 'done' : 'error',
+            page: result.resolvedTarget || typedArgs.target,
+            updatedAt: Date.now(),
+          });
+        }
+      }
+
+      return result;
+    };
+
     registerCallSiteControlBridge(
-      (args) => dispatcher.dispatch(args as unknown as ControlNlSiteArgs),
+      handleSiteControl,
       () => appRef.current.openCall(),
       handlePresentMedia,
       handlePlaySfx,
@@ -382,6 +577,7 @@ export function CallEngineHost() {
 
   return (
     <>
+      <CallActionHud />
       <CallAutoEndToast />
       {globalSearch.open && !homeQuerySearchOpen && (
         <Suspense fallback={null}>

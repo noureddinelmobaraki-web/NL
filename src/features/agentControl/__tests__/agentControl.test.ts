@@ -569,4 +569,126 @@ describe('NL Agent Control Engine', () => {
       vi.useRealTimers();
     }
   });
+
+  it('queues page_command before mount, drains via consumePendingPageCommands, and resolves via ackPageCommand', async () => {
+    const {
+      ackPageCommand,
+      consumePendingPageCommands,
+      createPageCommandId,
+      enqueuePageCommand,
+      resetPageCommandBus,
+    } = await import('../pageCommandBus');
+
+    resetPageCommandBus();
+    try {
+      const cmdId = createPageCommandId('ai_images', 'fill_and_generate');
+      const ackPromise = enqueuePageCommand({
+        id: cmdId,
+        page: 'ai_images',
+        command: 'fill_and_generate',
+        params: { query: 'A neon cyberpunk street in Tangier', aspectRatio: '16:9' },
+        createdAt: Date.now(),
+      });
+
+      // Simulated lazy page mount drains the pending queue
+      const drained = consumePendingPageCommands('ai_images');
+      expect(drained).toHaveLength(1);
+      expect(drained[0].id).toBe(cmdId);
+      expect(drained[0].command).toBe('fill_and_generate');
+
+      // Draining again returns empty
+      expect(consumePendingPageCommands('ai_images')).toHaveLength(0);
+
+      ackPageCommand(cmdId, {
+        ok: true,
+        message: 'Prompt inserted and generation started.',
+        data: { aspectRatio: '16:9' },
+      });
+
+      const result = await ackPromise;
+      expect(result.ok).toBe(true);
+      expect(result.data?.aspectRatio).toBe('16:9');
+    } finally {
+      resetPageCommandBus();
+    }
+  });
+
+  it('routes page_command exclusively for cinema, ai_images, and quran and rejects unsupported pages', async () => {
+    const {
+      AGENT_PAGE_COMMAND_EVENT,
+      ackPageCommand,
+      resetPageCommandBus,
+    } = await import('../pageCommandBus');
+
+    resetPageCommandBus();
+
+    const received: Array<{ page: string; command: string; params?: Record<string, unknown> }> = [];
+    const onPageCmd = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        id: string;
+        page: string;
+        command: string;
+        params?: Record<string, unknown>;
+      }>).detail;
+      if (!detail) return;
+      received.push({ page: detail.page, command: detail.command, params: detail.params });
+      ackPageCommand(detail.id, {
+        ok: true,
+        message: `Handled ${detail.page}:${detail.command}`,
+        data: { handledPage: detail.page, command: detail.command },
+      });
+    };
+    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCmd);
+
+    try {
+      const runtime = createMockRuntime({ getCurrentPage: () => 'call', getIsCallOpen: () => true });
+      const dispatcher = new AgentActionDispatcher(runtime);
+
+      const aiRes = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'ai_images',
+        command: 'fill_and_generate',
+        query: 'Cinematic golden desert sunset over Atlas mountains',
+        aspectRatio: '16:9',
+        autoSubmit: true,
+      });
+      expect(aiRes.ok).toBe(true);
+      expect(aiRes.resolvedTarget).toBe('ai_images');
+      expect(aiRes.data?.handledPage).toBe('ai_images');
+      expect(runtime.navigateTo).toHaveBeenCalledWith('aiImages');
+
+      const quranRes = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'quran',
+        command: 'open_surah',
+        surah: 'الكهف',
+        autoSubmit: true,
+      });
+      expect(quranRes.ok).toBe(true);
+      expect(quranRes.resolvedTarget).toBe('quran');
+      expect(runtime.navigateTo).toHaveBeenCalledWith('quran');
+
+      const cinemaRes = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'cinema',
+        command: 'search_and_list',
+        query: 'Interstellar',
+      });
+      expect(cinemaRes.ok).toBe(true);
+      expect(cinemaRes.resolvedTarget).toBe('cinema');
+      expect(runtime.onAgentInitiatedPlayback).not.toHaveBeenCalled();
+
+      const rejectedRes = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'music_battle',
+        command: 'start_battle',
+      });
+      expect(rejectedRes.ok).toBe(false);
+      expect(rejectedRes.errorCode).toBe('FORBIDDEN_TARGET');
+      expect(received).toHaveLength(3);
+    } finally {
+      window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCmd);
+      resetPageCommandBus();
+    }
+  });
 });

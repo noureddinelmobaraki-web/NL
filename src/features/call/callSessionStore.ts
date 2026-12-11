@@ -24,6 +24,11 @@ import {
   finalizeCallArchiveSession,
 } from './callArchiveRecorder';
 import { resetCallSfxSession, stopActiveSfx } from './sfxPlayer';
+import { restoreAllDuckedSiteMedia } from './callAudioIsolation';
+import {
+  extractEnduringCallMemories,
+  loadElohimMemoryFast,
+} from './callMemoryClient';
 
 export type CallViewMode = 'full' | 'floating';
 export type CallEndReason = 'user' | 'silence' | 'media_playback';
@@ -36,6 +41,14 @@ export interface AutoEndNotice {
 
 export interface StartCallOptions {
   startFloating?: boolean;
+}
+
+export interface CallActionHudStep {
+  id: string;
+  label: string;
+  status: 'running' | 'done' | 'error';
+  page?: string;
+  updatedAt: number;
 }
 
 export interface CallSessionState {
@@ -56,6 +69,7 @@ export interface CallSessionState {
   autoEndNotice: AutoEndNotice | null;
   activeMedia: CallOrbMediaPayload | null;
   fullListenMode: boolean;
+  actionHud: CallActionHudStep | null;
 
   setAdminUser: (isAdmin: boolean) => void;
   setViewMode: (mode: CallViewMode) => void;
@@ -64,6 +78,9 @@ export interface CallSessionState {
   setActiveMedia: (media: CallOrbMediaPayload | null) => void;
   clearActiveMedia: () => void;
   setFullListenMode: (enabled: boolean) => void;
+  setActionHud: (step: CallActionHudStep | null) => void;
+  clearActionHud: () => void;
+  notifyLiveEvent: (text: string) => boolean;
   touchActivity: () => void;
   keepActive: () => void;
   startCall: (options?: StartCallOptions) => Promise<void>;
@@ -104,6 +121,16 @@ let registeredPlaySfxHandler:
   | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
   | null = null;
 let restoreNavigateHandler: (() => void) | null = null;
+let actionHudAutoClearTimer: ReturnType<typeof setTimeout> | null = null;
+let activeCallStartedAtMs = 0;
+let activeUserTranscriptLines: string[] = [];
+
+function clearActionHudTimer(): void {
+  if (actionHudAutoClearTimer !== null) {
+    clearTimeout(actionHudAutoClearTimer);
+    actionHudAutoClearTimer = null;
+  }
+}
 
 function isSafeExternalUrl(uri: string): boolean {
   try {
@@ -168,40 +195,53 @@ function createBoundClient(
   cfg: CallSettings,
   isAdminUser: boolean,
   epoch: number,
+  memoryContext: string,
 ): GeminiLiveCallClient {
   const effectiveCfg: CallSettings = {
     ...cfg,
     personaMode: isAdminUser ? cfg.personaMode !== false : true,
+    customPersonaNotes:
+      typeof cfg.customPersonaNotes === 'string' ? cfg.customPersonaNotes.slice(0, 2000) : '',
+    smartAudioIsolation: cfg.smartAudioIsolation !== false,
   };
   let clientRef: GeminiLiveCallClient | null = null;
-  clientRef = new GeminiLiveCallClient(effectiveCfg, {
-    onPhaseChange: (nextPhase) => {
-      if (epoch !== sessionEpoch) return;
-      if (nextPhase === 'listening' && clientRef) {
-        attachCallAudioStreamsForArchive(clientRef.getAudioStreamsForRecording());
-      } else if (nextPhase === 'idle' || nextPhase === 'error') {
-        void finalizeCallArchiveSession(nextPhase === 'error' ? 'error' : 'disconnect');
-      }
-      useCallSessionStore.setState((state) => ({
-        phase: nextPhase,
-        errorText: nextPhase !== 'error' ? null : state.errorText,
-        diagnostic: nextPhase === 'listening' ? null : state.diagnostic,
-        silenceWarningSecondsLeft:
-          nextPhase === 'idle' || nextPhase === 'error' ? null : state.silenceWarningSecondsLeft,
-      }));
-    },
-    onUserTranscript: (text) => {
-      if (epoch !== sessionEpoch) return;
-      useCallSessionStore.setState({ userTranscript: text });
-    },
-    onAssistantTranscript: (text) => {
-      if (epoch !== sessionEpoch) return;
-      useCallSessionStore.setState({ assistantTranscript: text });
-    },
-    onTurnCommitted: (role, text) => {
-      if (epoch !== sessionEpoch) return;
-      appendCallArchiveTurn({ role, text });
-    },
+  clientRef = new GeminiLiveCallClient(
+    effectiveCfg,
+    {
+      onPhaseChange: (nextPhase) => {
+        if (epoch !== sessionEpoch) return;
+        if (nextPhase === 'listening' && clientRef) {
+          attachCallAudioStreamsForArchive(clientRef.getAudioStreamsForRecording());
+        } else if (nextPhase === 'idle' || nextPhase === 'error') {
+          restoreAllDuckedSiteMedia();
+          void finalizeCallArchiveSession(nextPhase === 'error' ? 'error' : 'disconnect');
+        }
+        useCallSessionStore.setState((state) => ({
+          phase: nextPhase,
+          errorText: nextPhase !== 'error' ? null : state.errorText,
+          diagnostic: nextPhase === 'listening' ? null : state.diagnostic,
+          silenceWarningSecondsLeft:
+            nextPhase === 'idle' || nextPhase === 'error' ? null : state.silenceWarningSecondsLeft,
+        }));
+      },
+      onUserTranscript: (text) => {
+        if (epoch !== sessionEpoch) return;
+        useCallSessionStore.setState({ userTranscript: text });
+      },
+      onAssistantTranscript: (text) => {
+        if (epoch !== sessionEpoch) return;
+        useCallSessionStore.setState({ assistantTranscript: text });
+      },
+      onTurnCommitted: (role, text) => {
+        if (epoch !== sessionEpoch) return;
+        if (role === 'user' && text.trim()) {
+          activeUserTranscriptLines.push(text.trim());
+          if (activeUserTranscriptLines.length > 60) {
+            activeUserTranscriptLines = activeUserTranscriptLines.slice(-60);
+          }
+        }
+        appendCallArchiveTurn({ role, text });
+      },
     onToolLogged: (toolName, args, resultSummary) => {
       if (epoch !== sessionEpoch) return;
       appendCallArchiveTurn({
@@ -256,7 +296,9 @@ function createBoundClient(
       }
       return registeredPlaySfxHandler(args);
     },
-  });
+    },
+    memoryContext,
+  );
   return clientRef;
 }
 
@@ -278,6 +320,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
   autoEndNotice: null,
   activeMedia: null,
   fullListenMode: false,
+  actionHud: null,
 
   setAdminUser: (isAdmin) => set({ isAdminUser: isAdmin }),
 
@@ -314,7 +357,37 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   clearActiveMedia: () => set({ activeMedia: null, fullListenMode: false }),
 
-  setFullListenMode: (enabled) => set({ fullListenMode: enabled }),
+  setFullListenMode: (enabled) => {
+    if (enabled) {
+      restoreAllDuckedSiteMedia();
+    }
+    set({ fullListenMode: enabled });
+  },
+
+  setActionHud: (step) => {
+    clearActionHudTimer();
+    set({ actionHud: step });
+    if (step && (step.status === 'done' || step.status === 'error')) {
+      const targetId = step.id;
+      const targetUpdatedAt = step.updatedAt;
+      actionHudAutoClearTimer = setTimeout(() => {
+        actionHudAutoClearTimer = null;
+        const cur = get().actionHud;
+        if (cur && cur.id === targetId && cur.updatedAt === targetUpdatedAt) {
+          set({ actionHud: null });
+        }
+      }, 4500);
+    }
+  },
+
+  clearActionHud: () => {
+    clearActionHudTimer();
+    set({ actionHud: null });
+  },
+
+  notifyLiveEvent: (text) => {
+    return activeClient?.sendSystemEvent(text) ?? false;
+  },
 
   touchActivity: () => {
     const now = Date.now();
@@ -369,12 +442,26 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     }
 
     const latest = get();
+    activeCallStartedAtMs = Date.now();
+    activeUserTranscriptLines = [];
+
+    let memoryContext = '';
+    try {
+      memoryContext = await loadElohimMemoryFast();
+    } catch {
+      memoryContext = '';
+    }
+
+    if (myEpoch !== sessionEpoch) {
+      return;
+    }
+
     beginCallArchiveSession({
       voice: latest.settings.voiceName,
       personaMode: latest.isAdminUser ? latest.settings.personaMode !== false : true,
       initialPage: shouldFloat ? 'floating' : 'call',
     });
-    const client = createBoundClient(latest.settings, latest.isAdminUser, myEpoch);
+    const client = createBoundClient(latest.settings, latest.isAdminUser, myEpoch, memoryContext);
     client.setMuted(latest.muted);
     activeClient = client;
 
@@ -395,10 +482,19 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   endCall: async (reason: CallEndReason = 'user', options?: { preserveAudioMedia?: boolean }) => {
     activeClient?.flushArchiveTurns();
+    const callDurationMs = activeCallStartedAtMs > 0 ? Date.now() - activeCallStartedAtMs : 0;
+    const capturedUserLines = [...activeUserTranscriptLines];
+    const shouldDistillMemory =
+      get().isAdminUser && callDurationMs >= 25_000 && capturedUserLines.length > 0;
+    activeCallStartedAtMs = 0;
+    activeUserTranscriptLines = [];
+
     ++sessionEpoch;
     stopActiveSfx();
     resetCallSfxSession();
     stopAndClearVideoStream();
+    restoreAllDuckedSiteMedia();
+
     const notice: AutoEndNotice | null =
       reason === 'silence'
         ? {
@@ -418,6 +514,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     const preserveAudio = Boolean(options?.preserveAudioMedia && currentMedia?.kind === 'audio');
     const nextMedia = preserveAudio ? currentMedia : null;
 
+    clearActionHudTimer();
     set({
       videoMode: 'none',
       userTranscript: '',
@@ -431,6 +528,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       viewMode: 'full',
       activeMedia: nextMedia,
       fullListenMode: preserveAudio,
+      actionHud: null,
     });
 
     if (activeClient) {
@@ -439,6 +537,9 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       await toStop.stop();
     }
     void finalizeCallArchiveSession(reason);
+    if (shouldDistillMemory) {
+      void extractEnduringCallMemories(capturedUserLines);
+    }
   },
 
   toggleMute: () => {

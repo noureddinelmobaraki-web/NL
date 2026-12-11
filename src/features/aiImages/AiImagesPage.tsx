@@ -65,6 +65,17 @@ import {
   setPendingBgReHandoff,
   setPendingEditorialCoverHandoff,
 } from '../sub/subHandoffStore';
+import {
+  AGENT_PAGE_COMMAND_EVENT,
+  ackPageCommand,
+  consumePendingPageCommands,
+  emitAgentTaskCompleted,
+  type AgentPageCommandDetail,
+} from '../agentControl';
+import {
+  isCallPhaseActive,
+  useCallSessionStore,
+} from '../call/callSessionStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
 import {
   analyzeImageToPrompt,
@@ -369,6 +380,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [guidance, setGuidance] = useState<number>(3.5);
   const [seedInput, setSeedInput] = useState<string>('');
   const [isSeedLocked, setIsSeedLocked] = useState<boolean>(false);
+  const agentTriggeredGenerationRef = useRef<boolean>(false);
+  const handleGenerateImageRef = useRef<() => void>(() => {});
 
   // Saved Prompts persisted in Cloud Vault (`category: 'prompts'`)
   const [savedPrompts, setSavedPrompts] = useState<UniversalVaultRecord[]>([]);
@@ -1688,6 +1701,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             showTransientNotice(
               `تم توليد الصورة عبر ${displayModelName} خلال ${secStr} ثانية${cutoutSuffix}.`,
             );
+            if (
+              agentTriggeredGenerationRef.current ||
+              isCallPhaseActive(useCallSessionStore.getState().phase)
+            ) {
+              agentTriggeredGenerationRef.current = false;
+              emitAgentTaskCompleted({
+                page: 'ai_images',
+                status: 'success',
+                summary: `Image generation finished successfully in ${secStr}s on AI Images Studio for prompt "${payload.prompt.slice(0, 140)}". The image is now visible on screen — inform the caller naturally!`,
+              });
+            }
           } catch (err) {
             const wasCancelled =
               cancelledJobIdsRef.current.has(jobId) ||
@@ -1715,6 +1739,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               ),
             );
             setErrorMessage(formatted.message);
+            if (
+              agentTriggeredGenerationRef.current ||
+              isCallPhaseActive(useCallSessionStore.getState().phase)
+            ) {
+              agentTriggeredGenerationRef.current = false;
+              emitAgentTaskCompleted({
+                page: 'ai_images',
+                status: 'error',
+                summary: `Image generation failed on AI Images Studio (${formatted.message.slice(0, 140)}). Tell the caller candidly and offer to retry or adjust.`,
+              });
+            }
           } finally {
             signal.removeEventListener('abort', onExternalAbort);
             jobControllersRef.current.delete(jobId);
@@ -1843,6 +1878,102 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       );
     }
   };
+  handleGenerateImageRef.current = handleGenerateImage;
+
+  useEffect(() => {
+    const validAspects = new Set<AiImageAspectId>(['1:1', '16:9', '9:16', '4:3', '3:4']);
+
+    const handleAiImagesPageCommand = (detail: AgentPageCommandDetail) => {
+      if (!detail || detail.page !== 'ai_images') return;
+      const cmd = (detail.command || '').trim().toLowerCase();
+      const params = detail.params || {};
+      const rawPrompt =
+        typeof params.prompt === 'string'
+          ? params.prompt
+          : typeof params.query === 'string'
+            ? params.query
+            : typeof params.text === 'string'
+              ? params.text
+              : '';
+      const cleanPrompt = rawPrompt.trim().slice(0, 1500);
+      const rawAspect =
+        typeof params.aspectRatio === 'string'
+          ? params.aspectRatio.trim()
+          : typeof params.aspectId === 'string'
+            ? params.aspectId.trim()
+            : '';
+      const chosenAspect: AiImageAspectId | null = validAspects.has(rawAspect as AiImageAspectId)
+        ? (rawAspect as AiImageAspectId)
+        : null;
+
+      if (cmd === 'set_prompt' || cmd === 'fill_and_generate') {
+        if (!cleanPrompt) {
+          ackPageCommand(detail.id, {
+            ok: false,
+            message: 'Missing prompt text for AI Images Studio.',
+          });
+          return;
+        }
+
+        setActiveTab('create');
+        setPrompt(cleanPrompt);
+        if (chosenAspect) {
+          setAspectId(chosenAspect);
+        }
+
+        const shouldAutoGenerate =
+          cmd === 'fill_and_generate' &&
+          params.autoGenerate !== false &&
+          params.autoSubmit !== false;
+
+        if (shouldAutoGenerate) {
+          agentTriggeredGenerationRef.current = true;
+          window.setTimeout(() => {
+            handleGenerateImageRef.current();
+          }, 60);
+          ackPageCommand(detail.id, {
+            ok: true,
+            message:
+              'Prompt inserted into AI Images Studio and image generation started in background. Wait for [LIVE_SITE_EVENT] before telling the caller the image is ready.',
+            data: {
+              prompt: cleanPrompt,
+              ...(chosenAspect ? { aspectRatio: chosenAspect } : {}),
+              generating: true,
+            },
+          });
+        } else {
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: 'Prompt inserted into AI Images Studio.',
+            data: {
+              prompt: cleanPrompt,
+              ...(chosenAspect ? { aspectRatio: chosenAspect } : {}),
+              generating: false,
+            },
+          });
+        }
+        return;
+      }
+
+      ackPageCommand(detail.id, {
+        ok: false,
+        message: `Unsupported ai_images command "${cmd}".`,
+      });
+    };
+
+    const pending = consumePendingPageCommands('ai_images');
+    for (const item of pending) {
+      handleAiImagesPageCommand(item);
+    }
+
+    const onPageCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
+      if (!detail || detail.page !== 'ai_images') return;
+      handleAiImagesPageCommand(detail);
+    };
+    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+    return () => window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+  }, []);
 
   const handleRetryJob = useCallback(
     (job: ImageGenerationJob) => {

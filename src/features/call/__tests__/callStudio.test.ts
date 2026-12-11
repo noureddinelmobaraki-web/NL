@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LAUNCHER } from '../../../components/launcher/launcher.config';
 import { ROOTS, getUrlForOpenHandler } from '../../../components/launcher/graph.config';
 import { PAGE_META, buildNotchDestinations } from '../../../components/notch/notch.constants';
@@ -573,9 +573,12 @@ describe('GeminiLiveCallClient Resilient Fallback & Quota Error Diagnostics', ()
 });
 
 describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Execution', () => {
-  it('enforces core NL_PERSONA_CORE identity, Moroccan Darija default, location rule, Brave+Desktop tip, and Admin moderation', async () => {
+  it('enforces core Elohim NL_PERSONA_CORE identity, Moroccan Darija default, no-French rule, location rule, Brave+Desktop tip, and Admin moderation', async () => {
     const { NL_PERSONA_CORE } = await import('../../../config/nlPersona');
+    expect(NL_PERSONA_CORE).toContain('إيلوهيم');
+    expect(NL_PERSONA_CORE).toContain('Elohim');
     expect(NL_PERSONA_CORE).toContain('Moroccan Darija');
+    expect(NL_PERSONA_CORE).toContain('NEVER use French');
     expect(NL_PERSONA_CORE).toContain('شي بلاصة فإفريقيا');
     expect(NL_PERSONA_CORE).toContain('Somewhere in Africa');
     expect(NL_PERSONA_CORE).toContain('Brave Browser');
@@ -591,11 +594,85 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     expect(NL_CALL_VOICE_ADDON).not.toContain('وسط الفقاعة');
   });
 
+  it('keeps exactly 4 functionDeclarations, exposes web_search + webQuery inside get_nl_site_info, and appends customPersonaNotes when provided', () => {
+    const { setup } = buildLiveSetupPayload({
+      model: 'gemini-4-live',
+      thinkingLevel: 'MEDIUM',
+      googleSearch: false,
+      voiceName: 'Zephyr',
+      personaMode: true,
+      customPersonaNotes: '  تذكّر أن ترحّب بمشروع الموسم الجديد.  ',
+    });
+
+    const tools = setup.tools as Array<Record<string, unknown>>;
+    expect(tools).toHaveLength(1);
+    const fnDecls = tools[0].functionDeclarations as Array<Record<string, unknown>>;
+    expect(fnDecls).toHaveLength(4);
+    expect(fnDecls.map((d) => d.name)).toEqual([
+      'get_nl_site_info',
+      'control_nl_site',
+      'present_nl_content',
+      'play_sound_effect',
+    ]);
+
+    const siteInfoDecl = fnDecls[0] as {
+      parameters: {
+        properties: {
+          section: { enum: string[] };
+          webQuery: { type: string; description: string };
+        };
+      };
+    };
+    expect(siteInfoDecl.parameters.properties.section.enum).toContain('web_search');
+    expect(siteInfoDecl.parameters.properties.section.enum).toContain('elohim_tastes_and_refs');
+    expect(siteInfoDecl.parameters.properties.section.enum).toContain('nl_story_and_contact');
+    expect(siteInfoDecl.parameters.properties.webQuery?.type).toBe('STRING');
+
+    const sysParts = (setup.systemInstruction as { parts: Array<{ text: string }> }).parts;
+    expect(sysParts[0].text).toContain('[CUSTOM KNOWLEDGE & PERSONA NOTES]');
+    expect(sysParts[0].text).toContain('تذكّر أن ترحّب بمشروع الموسم الجديد.');
+
+    const neutralPayload = buildLiveSetupPayload({
+      model: 'gemini-4-live',
+      thinkingLevel: 'MEDIUM',
+      googleSearch: false,
+      voiceName: 'Zephyr',
+      personaMode: false,
+      customPersonaNotes: 'Should not inject when personaMode is false',
+    });
+    const neutralSys = (
+      neutralPayload.setup.systemInstruction as { parts: Array<{ text: string }> }
+    ).parts[0].text;
+    expect(neutralSys).not.toContain('[CUSTOM KNOWLEDGE & PERSONA NOTES]');
+  });
+
+  it('persists and caps customPersonaNotes at 2000 chars in callSettingsStorage', async () => {
+    const { loadSavedCallSettings, saveCallSettings } = await import('../callSettingsStorage');
+    window.localStorage.clear();
+
+    const oversized = 'أ'.repeat(2500);
+    saveCallSettings({
+      ...DEFAULT_CALL_SETTINGS,
+      customPersonaNotes: oversized,
+    });
+
+    const loaded = loadSavedCallSettings();
+    expect(loaded.customPersonaNotes).toHaveLength(2000);
+    expect(loaded.customPersonaNotes).toBe('أ'.repeat(2000));
+
+    saveCallSettings({
+      ...DEFAULT_CALL_SETTINGS,
+      customPersonaNotes: 'ملاحظة خاصة لإيلوهيم',
+    });
+    expect(loadSavedCallSettings().customPersonaNotes).toBe('ملاحظة خاصة لإيلوهيم');
+    window.localStorage.clear();
+  });
+
   it('routes site queries in < 1 ms while injecting 0 tokens on casual greetings', async () => {
     const { routeSiteKnowledgeByQuery, getSiteSectionById, VALID_SITE_SECTION_IDS } = await import(
       '../../../config/nlSiteKnowledge'
     );
-    expect(VALID_SITE_SECTION_IDS).toHaveLength(13);
+    expect(VALID_SITE_SECTION_IDS).toHaveLength(15);
 
     // Casual greetings must return [] (zero extra tokens)
     expect(routeSiteKnowledgeByQuery('السلام')).toEqual([]);
@@ -633,6 +710,19 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     const exact = getSiteSectionById('anime_cartoon_sharat');
     expect(exact.found).toBe(true);
     expect(exact.content).toContain('/sharat');
+
+    const tastes = getSiteSectionById('elohim_tastes_and_refs');
+    expect(tastes.found).toBe(true);
+    expect(tastes.content).toContain("L'Morphine");
+    expect(tastes.content).toContain('Quatrehuit');
+    expect(tastes.content).toContain('Vinland Saga');
+    expect(tastes.content).toContain('Berserk');
+
+    const story = getSiteSectionById('nl_story_and_contact');
+    expect(story.found).toBe(true);
+    expect(story.content).toContain('El Mobaraki');
+    expect(story.content).toContain('100% free');
+    expect(story.content).toContain('0612806932');
   });
 
   it('handles local NON_BLOCKING get_nl_site_info toolCall with WHEN_IDLE and falls back on 1007 before setupComplete', async () => {
@@ -785,5 +875,187 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
         value: origMediaDevices,
       });
     }
+  });
+});
+
+describe('Phase 4B & 4C — Action HUD, Persistent HF Memory & Smart Audio Isolation', () => {
+  it('keeps strictly 4 top-level functionDeclarations, exposes page_command, and injects capped memoryContext', () => {
+    const oversizedMemory = 'x'.repeat(2400);
+    const { setup } = buildLiveSetupPayload({
+      model: 'gemini-4-live',
+      thinkingLevel: 'MEDIUM',
+      googleSearch: false,
+      voiceName: 'Zephyr',
+      personaMode: true,
+      enableSiteTool: true,
+      memoryContext: oversizedMemory,
+    });
+
+    const tools = setup.tools as Array<{ functionDeclarations?: Array<Record<string, unknown>> }>;
+    const fnDecls = tools[0]?.functionDeclarations ?? [];
+    expect(fnDecls).toHaveLength(4);
+
+    const controlDecl = fnDecls.find((f) => f.name === 'control_nl_site');
+    expect(controlDecl).toBeDefined();
+    const actionEnum = (
+      (controlDecl?.parameters as { properties: { action: { enum: string[] } } }).properties.action
+        .enum
+    );
+    expect(actionEnum).toContain('page_command');
+
+    const sysInstruction = (setup.systemInstruction as { parts: Array<{ text: string }> }).parts[0]
+      .text;
+    expect(sysInstruction).toContain('[ELOHIM LONG-TERM MEMORY — GROWS OVER TIME]');
+    const memorySection = sysInstruction.split('[ELOHIM LONG-TERM MEMORY — GROWS OVER TIME]\n')[1] ?? '';
+    expect(memorySection.length).toBeLessThanOrEqual(1600);
+  });
+
+  it('transitions actionHud (running -> done) and auto-clears after 4500ms', async () => {
+    vi.useFakeTimers();
+    try {
+      const { useCallSessionStore } = await import('../callSessionStore');
+      useCallSessionStore.getState().clearActionHud();
+
+      useCallSessionStore.getState().setActionHud({
+        id: 'step_1',
+        label: 'فتح استوديو الصور...',
+        status: 'running',
+        page: 'ai_images',
+        updatedAt: 1000,
+      });
+      expect(useCallSessionStore.getState().actionHud?.status).toBe('running');
+
+      // Running steps do not auto-clear
+      vi.advanceTimersByTime(6000);
+      expect(useCallSessionStore.getState().actionHud?.status).toBe('running');
+
+      // Completed step auto-clears after 4500ms
+      useCallSessionStore.getState().setActionHud({
+        id: 'step_1',
+        label: 'اكتمل التوليد — الصورة جاهزة الآن!',
+        status: 'done',
+        page: 'ai_images',
+        updatedAt: 7000,
+      });
+      expect(useCallSessionStore.getState().actionHud?.status).toBe('done');
+
+      vi.advanceTimersByTime(4400);
+      expect(useCallSessionStore.getState().actionHud).not.toBeNull();
+
+      vi.advanceTimersByTime(200);
+      expect(useCallSessionStore.getState().actionHud).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ducks playing document <audio> elements to 0.08 while speaking, 0.28 while listening, and restores original volume on call end', async () => {
+    const {
+      ISOLATION_LISTENING_DUCK_VOLUME,
+      ISOLATION_SPEAKING_DUCK_VOLUME,
+      applySiteMediaDuckingStep,
+      isAnySiteMediaPlaying,
+      restoreAllDuckedSiteMedia,
+    } = await import('../callAudioIsolation');
+
+    const audioEl = document.createElement('audio');
+    audioEl.volume = 0.85;
+    Object.defineProperty(audioEl, 'paused', { configurable: true, value: false });
+    Object.defineProperty(audioEl, 'ended', { configurable: true, value: false });
+    document.body.appendChild(audioEl);
+
+    try {
+      expect(isAnySiteMediaPlaying()).toBe(true);
+
+      // While Elohim is speaking -> duck to 0.08
+      applySiteMediaDuckingStep(
+        {
+          isCallActive: true,
+          phase: 'speaking',
+          fullListenMode: false,
+          inputLevel: 0,
+          smartAudioIsolation: true,
+        },
+        0.05,
+        true,
+      );
+      expect(audioEl.volume).toBeCloseTo(ISOLATION_SPEAKING_DUCK_VOLUME, 2);
+
+      // While listening and user is quiet -> hold at 0.28
+      applySiteMediaDuckingStep(
+        {
+          isCallActive: true,
+          phase: 'listening',
+          fullListenMode: false,
+          inputLevel: 0.02,
+          smartAudioIsolation: true,
+        },
+        0.05,
+        true,
+      );
+      expect(audioEl.volume).toBeCloseTo(ISOLATION_LISTENING_DUCK_VOLUME, 2);
+
+      // When user speaks loudly (> 0.10) -> duck back to 0.08
+      applySiteMediaDuckingStep(
+        {
+          isCallActive: true,
+          phase: 'listening',
+          fullListenMode: false,
+          inputLevel: 0.18,
+          smartAudioIsolation: true,
+        },
+        0.05,
+        true,
+      );
+      expect(audioEl.volume).toBeCloseTo(ISOLATION_SPEAKING_DUCK_VOLUME, 2);
+
+      // When call ends -> restore exact pre-call original volume (0.85)
+      applySiteMediaDuckingStep(
+        {
+          isCallActive: false,
+          phase: 'idle',
+          fullListenMode: false,
+          inputLevel: 0,
+          smartAudioIsolation: true,
+        },
+        0.05,
+        true,
+      );
+      expect(audioEl.volume).toBeCloseTo(0.85, 2);
+    } finally {
+      restoreAllDuckedSiteMedia();
+      audioEl.remove();
+    }
+  });
+
+  it('persists smartAudioIsolation in callSettingsStorage (default true) and keeps CallActionHud clean of emojis/branding', async () => {
+    const {
+      CALL_SETTINGS_STORAGE_KEY,
+      loadSavedCallSettings,
+      saveCallSettings,
+    } = await import('../callSettingsStorage');
+    const { DEFAULT_CALL_SETTINGS } = await import('../callTypes');
+
+    window.localStorage.removeItem(CALL_SETTINGS_STORAGE_KEY);
+    expect(loadSavedCallSettings().smartAudioIsolation).toBe(true);
+
+    saveCallSettings({
+      ...DEFAULT_CALL_SETTINGS,
+      smartAudioIsolation: false,
+    });
+    expect(loadSavedCallSettings().smartAudioIsolation).toBe(false);
+
+    saveCallSettings({
+      ...DEFAULT_CALL_SETTINGS,
+      smartAudioIsolation: true,
+    });
+    expect(loadSavedCallSettings().smartAudioIsolation).toBe(true);
+
+    const hudSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/call/CallActionHud.tsx'),
+      'utf8',
+    );
+    expect(/\p{Extended_Pictographic}/u.test(hudSrc)).toBe(false);
+    expect(hudSrc).not.toMatch(/\b(Google|Gemini|Live API|Cloudflare)\b/i);
   });
 });

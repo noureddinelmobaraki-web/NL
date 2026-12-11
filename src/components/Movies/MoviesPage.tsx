@@ -85,11 +85,15 @@ import {
   recordSearchQuerySilently,
 } from "../../features/universalVault/components/RecentSearchDropdown";
 import {
+  AGENT_PAGE_COMMAND_EVENT,
   AGENT_SWITCH_TAB_EVENT,
   CINEMA_AGENT_COMMAND_EVENT,
+  ackPageCommand,
+  consumePendingPageCommands,
+  type AgentPageCommandDetail,
   type CinemaAgentCommandDetail,
   type DispatchAgentEventDetail,
-} from "../../features/agentControl/types";
+} from "../../features/agentControl";
 import { normalizeSearchText } from "../../features/agentControl/domObserver";
 
 export { fetchWithCache, normalizeItem };
@@ -999,6 +1003,168 @@ export function MoviesPage({
     ],
   );
 
+  const pendingSearchListAckRef = useRef<{
+    id: string;
+    query: string;
+    timerId: number | null;
+  } | null>(null);
+
+  const serializeCinemaItem = useCallback((item: CinemaItem) => ({
+    title: item.title,
+    year: item.year,
+    rating: item.rating,
+    overview: (item.overview || "").slice(0, 200),
+    genres: item.genreNames || [],
+    mediaType: item.mediaType,
+  }), []);
+
+  const handleCinemaPageCommand = useCallback(
+    (detail: AgentPageCommandDetail) => {
+      if (!detail || detail.page !== "cinema") return;
+      const cmd = (detail.command || "").trim().toLowerCase();
+      const params = detail.params || {};
+      const query =
+        typeof params.query === "string"
+          ? params.query.trim()
+          : typeof params.text === "string"
+            ? params.text.trim()
+            : "";
+      const serverNumber =
+        typeof params.serverNumber === "number" && Number.isFinite(params.serverNumber)
+          ? Math.max(1, Math.round(params.serverNumber))
+          : undefined;
+
+      if (cmd === "search_and_list") {
+        if (pendingSearchListAckRef.current?.timerId !== null && pendingSearchListAckRef.current?.timerId !== undefined) {
+          window.clearTimeout(pendingSearchListAckRef.current.timerId);
+        }
+        pendingAgentSearchCmdRef.current = null;
+        persistCurrentProgress();
+        setIsWatchingInGallery(false);
+        setShowHeroTrailer(false);
+        setTrailerFallbackToYoutube(false);
+        setSelectedItemId(null);
+        setShowWatchlist(false);
+        setSearchOpen(true);
+        setSearchQuery(query);
+
+        if (!query) {
+          const fallbackItems = (filteredList.length > 0 ? filteredList : topMovies).slice(0, 5);
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: `Showing ${fallbackItems.length} featured Cinema titles.`,
+            data: { query: "", results: fallbackItems.map(serializeCinemaItem) },
+          });
+          return;
+        }
+
+        const timerId = window.setTimeout(() => {
+          const cur = pendingSearchListAckRef.current;
+          if (!cur || cur.id !== detail.id) return;
+          pendingSearchListAckRef.current = null;
+          const localMatch = findCinemaItemByQuery(query);
+          const fallback = localMatch ? [serializeCinemaItem(localMatch)] : [];
+          ackPageCommand(detail.id, {
+            ok: true,
+            message:
+              fallback.length > 0
+                ? `Found "${fallback[0].title}" for "${query}". Discuss with the caller before playing.`
+                : `Opened Cinema search for "${query}".`,
+            data: { query, results: fallback },
+          });
+        }, 1800);
+
+        pendingSearchListAckRef.current = { id: detail.id, query, timerId };
+        return;
+      }
+
+      if (cmd === "open_movie") {
+        const matched = findCinemaItemByQuery(query) || detailedItem;
+        executeCinemaAgentCommand({ command: "open_movie", query });
+        if (matched) {
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: `Opened details for "${matched.title}".`,
+            data: serializeCinemaItem(matched),
+          });
+        } else {
+          ackPageCommand(detail.id, {
+            ok: true,
+            message: query
+              ? `Searching and opening "${query}" in Cinema.`
+              : "Opened Cinema detail view.",
+          });
+        }
+        return;
+      }
+
+      if (cmd === "play_movie") {
+        const srv = serverNumber ?? 7;
+        executeCinemaAgentCommand({ command: "play_movie", query, serverNumber: srv });
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Started Cinema playback${query ? ` for "${query}"` : ""} on Server #${srv}.`,
+          data: { query: query || detailedItem?.title || "", serverNumber: srv },
+        });
+        return;
+      }
+
+      if (cmd === "play_trailer") {
+        executeCinemaAgentCommand({ command: "play_trailer", query });
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Playing Official Trailer${query ? ` for "${query}"` : ""} (voice call stays active).`,
+          data: { query: query || detailedItem?.title || "" },
+        });
+        return;
+      }
+
+      if (cmd === "select_server") {
+        const srv = serverNumber ?? 7;
+        executeCinemaAgentCommand({ command: "select_server", serverNumber: srv });
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: `Switched Cinema server to #${srv}.`,
+          data: { serverNumber: srv },
+        });
+        return;
+      }
+
+      if (cmd === "close_detail") {
+        executeCinemaAgentCommand({ command: "close_detail" });
+        ackPageCommand(detail.id, {
+          ok: true,
+          message: "Closed Cinema detail modal.",
+        });
+        return;
+      }
+
+      ackPageCommand(detail.id, {
+        ok: false,
+        message: `Unsupported cinema command "${cmd}".`,
+      });
+    },
+    [
+      detailedItem,
+      executeCinemaAgentCommand,
+      filteredList,
+      findCinemaItemByQuery,
+      persistCurrentProgress,
+      serializeCinemaItem,
+      setIsWatchingInGallery,
+      setSearchOpen,
+      setSearchQuery,
+      setSelectedItemId,
+      setShowHeroTrailer,
+      setShowWatchlist,
+      setTrailerFallbackToYoutube,
+      topMovies,
+    ],
+  );
+
+  const handleCinemaPageCommandRef = useRef(handleCinemaPageCommand);
+  handleCinemaPageCommandRef.current = handleCinemaPageCommand;
+
   useEffect(() => {
     const onCinemaAgentCommand = (ev: Event) => {
       const detail = (ev as CustomEvent<CinemaAgentCommandDetail>).detail;
@@ -1008,6 +1174,41 @@ export function MoviesPage({
     window.addEventListener(CINEMA_AGENT_COMMAND_EVENT, onCinemaAgentCommand);
     return () => window.removeEventListener(CINEMA_AGENT_COMMAND_EVENT, onCinemaAgentCommand);
   }, [executeCinemaAgentCommand]);
+
+  useEffect(() => {
+    const pendingList = consumePendingPageCommands("cinema");
+    for (const item of pendingList) {
+      handleCinemaPageCommandRef.current(item);
+    }
+    const onPageCommand = (ev: Event) => {
+      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
+      if (!detail || detail.page !== "cinema") return;
+      handleCinemaPageCommandRef.current(detail);
+    };
+    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+    return () => {
+      window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+      if (pendingSearchListAckRef.current?.timerId !== null && pendingSearchListAckRef.current?.timerId !== undefined) {
+        window.clearTimeout(pendingSearchListAckRef.current.timerId);
+        pendingSearchListAckRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const pendingSearchAck = pendingSearchListAckRef.current;
+    if (!pendingSearchAck || searchResults.length === 0) return;
+    if (pendingSearchAck.timerId !== null) {
+      window.clearTimeout(pendingSearchAck.timerId);
+    }
+    pendingSearchListAckRef.current = null;
+    const topMatches = searchResults.slice(0, 5).map(serializeCinemaItem);
+    ackPageCommand(pendingSearchAck.id, {
+      ok: true,
+      message: `Found ${topMatches.length} Cinema results for "${pendingSearchAck.query}". Present options and confirm with the caller before playing.`,
+      data: { query: pendingSearchAck.query, results: topMatches },
+    });
+  }, [searchResults, serializeCinemaItem]);
 
   useEffect(() => {
     const pending = pendingAgentSearchCmdRef.current;
