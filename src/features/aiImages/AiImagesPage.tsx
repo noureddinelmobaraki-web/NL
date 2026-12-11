@@ -192,6 +192,7 @@ const MODEL_TEMP_PROVIDERS_MAP: Record<AiImageModelId, readonly AdminTempProvide
   flux_kontext_edit: ['pollinations', 'wavespeed', 'siliconflow'],
   ming_image_02: ['hf_space'],
   minimax_h3_image: ['hf_space', 'wavespeed', 'pollinations'],
+  ideogram_4_6_dev: ['hf_space'],
   seedream_5_5: ['pollinations', 'wavespeed'],
   recraft_v4_vector: ['pollinations'],
   gpt_image_2_5: ['pollinations'],
@@ -2356,7 +2357,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     });
                   }}
                   aria-pressed={adminZeroGpuMode}
-                  title="توجيه مهام Qwen 2.1 و MiniMax H3 و Ming 0.2 عبر مجمع 14 رمز HF ZeroGPU"
+                  title="توجيه مهام Qwen 2.1 و MiniMax H3 و Ming 0.2 و Ideogram 4.6 عبر مجمع 14 رمز HF ZeroGPU"
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
                     adminZeroGpuMode
                       ? 'border-amber-400 bg-amber-400 text-black shadow-[0_0_24px_rgba(251,191,36,0.45)]'

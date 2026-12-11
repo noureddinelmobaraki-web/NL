@@ -17982,6 +17982,7 @@ function buildHfSpaceHeaders(spaceBaseUrl, env, extraHeaders = {}, tokenOverride
   }
   if (hfToken && isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
     headers.Authorization = `Bearer ${hfToken}`;
+    headers["X-HF-Authorization"] = `Bearer ${hfToken}`;
   }
   return headers;
 }
@@ -17997,7 +17998,10 @@ function buildHfTokenHeaderIfSafe(targetUrl, hfToken, spaceBaseUrl) {
         t.hostname.toLowerCase().endsWith(".hf.space") ||
         t.hostname.toLowerCase().endsWith(".huggingface.co"))
     ) {
-      return { Authorization: `Bearer ${hfToken}` };
+      return {
+        Authorization: `Bearer ${hfToken}`,
+        "X-HF-Authorization": `Bearer ${hfToken}`,
+      };
     }
   } catch {}
   return {};
@@ -18115,6 +18119,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
         if (!cfgRes.ok && headersToUse.Authorization && isPublicHfSpaceUrl(baseUrl)) {
           const anonCfgHeaders = { ...headersToUse };
           delete anonCfgHeaders.Authorization;
+          delete anonCfgHeaders["X-HF-Authorization"];
           cfgRes = await fetchWithSignalTimeout(
             `${baseUrl}/config`,
             { method: "GET", headers: anonCfgHeaders },
@@ -18175,6 +18180,7 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
         if (pickedDiscoveryToken) markZeroGpuHfTokenCooldown(pickedDiscoveryToken, { env });
         const anonHeaders = { ...reqHeaders };
         delete anonHeaders.Authorization;
+        delete anonHeaders["X-HF-Authorization"];
         res = await fetchWithSignalTimeout(
           `${baseUrl}${discoveredApiPrefix}/info`,
           {
@@ -19118,6 +19124,19 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
     const defaultVal = hasDefault ? param.parameter_default : null;
 
     if (
+      Array.isArray(values.imageFileDataList) &&
+      values.imageFileDataList.length > 0 &&
+      !imageAssigned &&
+      (pComp.includes("gallery") ||
+        /\bimages\b|reference_images|ref_images|input_images|source_images/.test(combined))
+    ) {
+      imageAssigned = true;
+      return pComp.includes("gallery")
+        ? values.imageFileDataList.map((fileData) => ({ image: fileData, caption: null }))
+        : values.imageFileDataList;
+    }
+
+    if (
       values.imageFileData &&
       !imageAssigned &&
       (pComp.includes("image") ||
@@ -19198,25 +19217,31 @@ async function callHfSpaceImage(
   const { apiName, apiPrefix, parameters } = await discoverGradioSpaceEndpoint(baseUrl, env, preferredNames);
 
   const runWithToken = async (hfToken) => {
-    let imageFileData = null;
+    const imageFileDataList = [];
     if (Array.isArray(referenceBase64List) && referenceBase64List.length > 0) {
-      const rawB64 = String(referenceBase64List[0] || "").replace(/^data:[^;]+;base64,/, "").trim();
-      if (rawB64.length > 64) {
-        const refBytes = decodeBase64ToBytes(rawB64);
-        if (refBytes && refBytes.byteLength > 64) {
-          const mime = detectImageMimeFromBytes(refBytes);
-          const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-          imageFileData = await uploadBlobToGradioSpace(
-            baseUrl,
-            refBytes,
-            `ref.${ext}`,
-            mime,
-            hfToken,
-            signal,
-          );
+      for (let idx = 0; idx < Math.min(4, referenceBase64List.length); idx += 1) {
+        const rawB64 = String(referenceBase64List[idx] || "")
+          .replace(/^data:[^;]+;base64,/, "")
+          .trim();
+        if (rawB64.length > 64) {
+          const refBytes = decodeBase64ToBytes(rawB64);
+          if (refBytes && refBytes.byteLength > 64) {
+            const mime = detectImageMimeFromBytes(refBytes);
+            const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+            const uploaded = await uploadBlobToGradioSpace(
+              baseUrl,
+              refBytes,
+              `ref_${idx + 1}.${ext}`,
+              mime,
+              hfToken,
+              signal,
+            );
+            if (uploaded) imageFileDataList.push(uploaded);
+          }
         }
       }
     }
+    const imageFileData = imageFileDataList[0] || null;
 
     const dataArray = buildGradioDataArrayFromSchema(parameters, {
       prompt: String(prompt || "").slice(0, 1800),
@@ -19228,6 +19253,7 @@ async function callHfSpaceImage(
       seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
       aspectRatio: mapDimensionsToNvidiaAspectRatio(width, height),
       imageFileData,
+      imageFileDataList,
     });
 
     const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
@@ -24754,6 +24780,26 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       { kind: "pollinations", providerLabel: "Pollinations.ai", model: "minimax-h3-image", wave: 2 },
     ],
   },
+  ideogram_4_6_dev: {
+    id: "ideogram_4_6_dev",
+    name: "Ideogram 4.6 Dev",
+    tierGroup: "extended",
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 20 },
+    providers: [
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "ideogram-ai/Ideogram-4.6-dev",
+        spaceUrlEnvKey: "HF_IDEOGRAM_46_SPACE_URL",
+        spaceUrl: "https://ideogram-ai-ideogram-4-6.hf.space",
+        wave: 1,
+        pollTimeoutMs: 80000,
+      },
+    ],
+  },
   seedream_5_5: {
     id: "seedream_5_5",
     name: "Seedream 5.5",
@@ -24889,6 +24935,18 @@ const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
     spaces: [
       { spaceUrl: "https://nordinegb-ming-image-0-2-design.hf.space", spaceUrlEnvKey: "HF_MING_SPACE_URL", label: "Nordinegb/Ming-Image-0.2-Design" },
       { spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space", label: "inclusionAI/Ming-Image-0.2-Design" },
+    ],
+    pollTimeoutMs: 80000,
+  },
+  ideogram_4_6_dev: {
+    modelId: "ideogram_4_6_dev",
+    label: "Ideogram 4.6 Dev",
+    spaces: [
+      {
+        spaceUrl: "https://ideogram-ai-ideogram-4-6.hf.space",
+        spaceUrlEnvKey: "HF_IDEOGRAM_46_SPACE_URL",
+        label: "ideogram-ai/ideogram-4.6",
+      },
     ],
     pollTimeoutMs: 80000,
   },
@@ -26374,7 +26432,7 @@ async function handleStudioImageGenerate(request, env) {
           error: "zerogpu_model_not_enabled",
           modelId: modelSpec.id,
           message:
-            "Only Qwen-Image 2.1, MiniMax H3-Image 4K, and Ming-Image-0.2-Design are enabled in Admin Zero mode.",
+            "Only Qwen-Image 2.1, MiniMax H3-Image 4K, Ming-Image-0.2-Design, and Ideogram 4.6 Dev are enabled in Admin Zero mode.",
         },
         400,
         0,

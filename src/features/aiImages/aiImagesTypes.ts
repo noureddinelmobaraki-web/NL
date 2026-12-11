@@ -44,6 +44,7 @@ export type AiImageModelId =
   | 'flux_kontext_edit'
   | 'ming_image_02'
   | 'minimax_h3_image'
+  | 'ideogram_4_6_dev'
   | 'seedream_5_5'
   | 'recraft_v4_vector'
   | 'gpt_image_2_5'
@@ -88,7 +89,8 @@ export type AiImageEditTierId =
   | 'flux_2_klein'
   | 'flux_kontext_edit'
   | 'qwen_image_2_1'
-  | 'minimax_h3_image';
+  | 'minimax_h3_image'
+  | 'ideogram_4_6_dev';
 export type AiImageTierId = AiImageModelId | AiImageLegacyTierId;
 
 export interface AiImageModelStepsSpec {
@@ -451,7 +453,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     supportsTransparentBg: true,
   },
 
-  // ---- Extended / Experimental Secondary Models (Ranks 14–24) ----
+  // ---- Extended / Experimental Secondary Models (Ranks 14–25) ----
   {
     id: 'ming_image_02',
     rank: 14,
@@ -503,8 +505,33 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
     supportsTransparentBg: true,
   },
   {
-    id: 'seedream_5_5',
+    id: 'ideogram_4_6_dev',
     rank: 16,
+    tierGroup: 'extended',
+    name: 'Ideogram 4.6 Dev',
+    labelAr: 'Ideogram 4.6 Dev',
+    badge: 'تعديل دقيق ZeroGPU',
+    badgeAr: 'تعديل دقيق ZeroGPU',
+    providerBadge: 'HF ZeroGPU',
+    providerCountLabel: 'مساحة ZeroGPU رسمية',
+    descAr:
+      'نموذج Ideogram 4.6 مفتوح الأوزان (12 خطوة، Qwen3-VL) للتوليد النصي الاحترافي والتعديل الدقيق مع حتى 4 صور مرجعية عبر ZeroGPU.',
+    etaLabelAr: '6–25 ثانية',
+    etaMinSec: 6,
+    etaMaxSec: 25,
+    supportsNegativePrompt: false,
+    maxReferenceImages: 4,
+    supportsGuidance: false,
+    steps: { min: 4, default: 12, max: 20 },
+    defaultSteps: 12,
+    maxSteps: 20,
+    defaultGuidance: 1.0,
+    supportsReferences: true,
+    supportsTransparentBg: true,
+  },
+  {
+    id: 'seedream_5_5',
+    rank: 17,
     tierGroup: 'extended',
     name: 'Seedream 5.5',
     labelAr: 'Seedream 5.5',
@@ -529,7 +556,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'recraft_v4_vector',
-    rank: 17,
+    rank: 18,
     tierGroup: 'extended',
     name: 'Recraft V4.1 Vector SVG',
     labelAr: 'Recraft V4.1 Vector SVG',
@@ -554,7 +581,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'gpt_image_2_5',
-    rank: 18,
+    rank: 19,
     tierGroup: 'extended',
     name: 'GPT Image 2.5',
     labelAr: 'GPT Image 2.5',
@@ -579,7 +606,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'grok_imagine',
-    rank: 19,
+    rank: 20,
     tierGroup: 'extended',
     name: 'Grok Imagine',
     labelAr: 'Grok Imagine',
@@ -604,7 +631,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'ernie_image_turbo',
-    rank: 20,
+    rank: 21,
     tierGroup: 'extended',
     name: 'ERNIE-Image-Turbo',
     labelAr: 'ERNIE-Image-Turbo',
@@ -629,7 +656,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'hidream_o1',
-    rank: 21,
+    rank: 22,
     tierGroup: 'extended',
     name: 'HiDream-O1-Image',
     labelAr: 'HiDream-O1-Image',
@@ -654,7 +681,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'juggernaut_xl_horde',
-    rank: 22,
+    rank: 23,
     tierGroup: 'extended',
     name: 'Juggernaut XL Cinematic',
     labelAr: 'Juggernaut XL Cinematic',
@@ -679,7 +706,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'prefect_pony_horde',
-    rank: 23,
+    rank: 24,
     tierGroup: 'extended',
     name: 'Prefect Pony Anime',
     labelAr: 'Prefect Pony Anime',
@@ -704,7 +731,7 @@ export const AI_IMAGE_MODELS: readonly AiImageModelSpec[] = [
   },
   {
     id: 'cogview_3_flash',
-    rank: 24,
+    rank: 25,
     tierGroup: 'extended',
     name: 'CogView-3-Flash',
     labelAr: 'CogView-3-Flash',
@@ -745,6 +772,7 @@ export const AI_IMAGE_EDIT_TIERS: readonly AiImageModelSpec[] = [
   AI_IMAGE_MODELS.find((m) => m.id === 'flux_kontext_edit')!,
   AI_IMAGE_MODELS.find((m) => m.id === 'qwen_image_2_1')!,
   AI_IMAGE_MODELS.find((m) => m.id === 'minimax_h3_image')!,
+  AI_IMAGE_MODELS.find((m) => m.id === 'ideogram_4_6_dev')!,
 ];
 
 export const LEGACY_TO_UNIFIED_MODEL_MAP: Readonly<Record<string, AiImageModelId>> = {
@@ -929,6 +957,7 @@ export const ADMIN_ZEROGPU_MODEL_IDS: readonly AiImageModelId[] = [
   'qwen_image_2_1',
   'minimax_h3_image',
   'ming_image_02',
+  'ideogram_4_6_dev',
 ] as const;
 
 export interface ImageGenerationJobRetryPayload {

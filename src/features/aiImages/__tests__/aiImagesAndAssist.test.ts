@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ADMIN_ZEROGPU_MODEL_IDS,
   AI_IMAGE_ASPECT_PRESETS,
   AI_IMAGE_EDIT_TIERS,
   AI_IMAGE_EXTENDED_MODELS,
@@ -123,14 +124,14 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(aiDest?.isActive).toBe(true);
   });
 
-  it('exposes 13 Golden Primary + 11 Extended Secondary unified models (24 total) with exact capability matrix, expanded edit tiers, legacy alias normalization, 5 aspect presets, and 7 style chips', () => {
+  it('exposes 13 Golden Primary + 12 Extended Secondary unified models (25 total) with exact capability matrix, expanded edit tiers, legacy alias normalization, 5 aspect presets, and 7 style chips', () => {
     expect(AI_IMAGE_PRIMARY_MODELS).toHaveLength(13);
-    expect(AI_IMAGE_EXTENDED_MODELS).toHaveLength(11);
-    expect(AI_IMAGE_MODELS).toHaveLength(24);
-    expect(AI_IMAGE_TIERS).toHaveLength(24);
+    expect(AI_IMAGE_EXTENDED_MODELS).toHaveLength(12);
+    expect(AI_IMAGE_MODELS).toHaveLength(25);
+    expect(AI_IMAGE_TIERS).toHaveLength(25);
 
     const uniqueIds = new Set(AI_IMAGE_MODELS.map((m) => m.id));
-    expect(uniqueIds.size).toBe(24);
+    expect(uniqueIds.size).toBe(25);
 
     expect(AI_IMAGE_PRIMARY_MODELS.map((m) => m.id)).toEqual([
       'flux_1_schnell',
@@ -154,6 +155,7 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(AI_IMAGE_EXTENDED_MODELS.map((m) => m.id)).toEqual([
       'ming_image_02',
       'minimax_h3_image',
+      'ideogram_4_6_dev',
       'seedream_5_5',
       'recraft_v4_vector',
       'gpt_image_2_5',
@@ -235,6 +237,8 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(editTierIds).toContain('flux_kontext_edit');
     expect(editTierIds).toContain('qwen_image_2_1');
     expect(editTierIds).toContain('minimax_h3_image');
+    expect(editTierIds).toContain('ideogram_4_6_dev');
+    expect(ADMIN_ZEROGPU_MODEL_IDS).toContain('ideogram_4_6_dev');
     for (const editTier of AI_IMAGE_EDIT_TIERS) {
       expect(editTier.maxReferenceImages).toBeGreaterThanOrEqual(2);
     }
