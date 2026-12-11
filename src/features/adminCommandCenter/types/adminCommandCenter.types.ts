@@ -23,6 +23,7 @@ export type AdminSectionId =
   | 'siteControl'
   | 'moderation'
   | 'roomReports'
+  | 'musicBattle'
   | 'logs';
 
 export type AnnouncementSeverity = 'info' | 'success' | 'warning' | 'urgent';

@@ -12,6 +12,9 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openMusic':
       void import('../../features/music/MusicPage').catch(() => undefined);
       break;
+    case 'openMusicBattle':
+      void import('../../features/musicBattle/MusicBattlePage').catch(() => undefined);
+      break;
     case 'openRadio':
       void import('../../features/radio/RadioPage').catch(() => undefined);
       break;

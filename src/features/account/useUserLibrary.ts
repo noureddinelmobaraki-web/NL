@@ -27,7 +27,8 @@ export type LibraryCategory =
   | 'tv'
   | 'noir'
   | 'commercials'
-  | 'radio';
+  | 'radio'
+  | 'music_battle';
 
 export interface UserLibraryItem {
   category: LibraryCategory;
@@ -65,6 +66,7 @@ export const ALL_CATEGORIES: LibraryCategory[] = [
   'noir',
   'commercials',
   'radio',
+  'music_battle',
 ];
 
 const VALID_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/i;
@@ -161,6 +163,7 @@ function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
     noir: [],
     commercials: [],
     radio: [],
+    music_battle: [],
   };
 }
 

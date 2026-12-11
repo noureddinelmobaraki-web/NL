@@ -9,7 +9,7 @@ export interface CollectorCardArtifactProps {
 export const CollectorCardArtifact = memo(function CollectorCardArtifact({
   item,
 }: CollectorCardArtifactProps) {
-  const imageUrl = item.mediaUrls[0]?.trim();
+  const imageUrl = item.mediaUrls[0]?.trim() || item.posterUrl?.trim();
 
   return (
     <article className="collector-card" dir="auto">

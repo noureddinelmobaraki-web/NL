@@ -4,7 +4,7 @@
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' | 'openAiStyleLab' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMusicBattle' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' | 'openAiStyleLab' }
   | { kind: 'auth' }
   | { kind: 'home' };
 
@@ -35,6 +35,7 @@ export const LAUNCHER: Category[] = [
         icon: 'headphones',
         items: [
           { id: 'music', label: 'NL Music', icon: 'music', action: { kind: 'open', handler: 'openMusic' } },
+          { id: 'music-battle', label: 'Music Battle', icon: 'swords', action: { kind: 'open', handler: 'openMusicBattle' } },
         ],
       },
       {

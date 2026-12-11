@@ -1,0 +1,160 @@
+import React, { Suspense, useState } from 'react';
+import { NlStagLoader } from '../../components/common/NlStagLoader';
+import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { BattleArenaStage } from './components/stage/BattleArenaStage';
+import { BattleTopControlBar } from './components/topbar/BattleTopControlBar';
+import { getBattleGenreById } from './data/battleGenres';
+import { useMusicBattleArena } from './hooks/useMusicBattleArena';
+import { useBattleProfileLibrary } from './integrations/battleProfileSync';
+import type {
+  BattleChampionshipSession,
+  BattleCompetitor,
+} from './types/battleTypes';
+import './styles/musicBattle.css';
+
+const LazyChampionshipPathView = React.lazy(
+  () => import('./components/path/ChampionshipPathView'),
+);
+const LazyLeagueStandingsView = React.lazy(
+  () => import('./components/standings/LeagueStandingsView'),
+);
+const LazyPlayerDashboardView = React.lazy(
+  () => import('./components/dashboard/PlayerDashboardView'),
+);
+const LazyPinGoldCardToRoomModal = React.lazy(
+  () => import('./integrations/PinGoldCardToRoomModal'),
+);
+
+export interface MusicBattlePageProps {
+  onClose?: () => void;
+  initialLeagueSlug?: string;
+}
+
+const LazyViewFallback: React.FC<{ label: string }> = ({ label }) => (
+  <div className="py-16 flex justify-center">
+    <NlStagLoader variant="compact" label={label} />
+  </div>
+);
+
+interface PinModalTarget {
+  competitor: BattleCompetitor;
+  session: BattleChampionshipSession;
+}
+
+export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
+  initialLeagueSlug,
+}) => {
+  const arena = useMusicBattleArena(initialLeagueSlug);
+  const profileLibrary = useBattleProfileLibrary();
+  const [pinTarget, setPinTarget] = useState<PinModalTarget | null>(null);
+
+  const handleBroadenFilters = (): void => {
+    arena.submitSearch('');
+    arena.updateConfig({ countryCode: 'ALL', genreId: 'all' });
+  };
+
+  const handleReturnToArena = (): void => {
+    arena.setActiveView('arena');
+  };
+
+  const handleOpenPinModal = (
+    competitor: BattleCompetitor,
+    session: BattleChampionshipSession,
+  ): void => {
+    setPinTarget({ competitor, session });
+  };
+
+  const handleSaveToProfile = (
+    competitor: BattleCompetitor,
+    session: BattleChampionshipSession,
+  ): void => {
+    const genreLabel = getBattleGenreById(session.config.genreId).labelEn;
+    void profileLibrary.toggleSaveToProfile(competitor, session, genreLabel);
+  };
+
+  const activeGenreLabel = getBattleGenreById(
+    (pinTarget?.session ?? arena.session)?.config.genreId ?? arena.config.genreId,
+  ).labelEn;
+
+  return (
+    <StudioGlassShell studioTone="musicBattle" layoutMode="scroll">
+      <div className="nl-mb-shell">
+        <BattleTopControlBar
+          countries={arena.countries}
+          config={arena.config}
+          searchTerm={arena.searchTerm}
+          localStats={arena.localStats}
+          activeView={arena.activeView}
+          sfxMuted={arena.sfxMuted}
+          autoHandoff={arena.autoHandoff}
+          onUpdateConfig={arena.updateConfig}
+          onSubmitSearch={arena.submitSearch}
+          onRestart={arena.restartChampionship}
+          onToggleSfxMuted={arena.toggleSfxMuted}
+          onToggleAutoHandoff={arena.toggleAutoHandoff}
+          onSelectView={arena.setActiveView}
+        />
+
+        <main className="flex-1 w-full pb-12">
+          {arena.activeView === 'arena' ? (
+            <BattleArenaStage
+              status={arena.status}
+              errorMessage={arena.errorMessage}
+              session={arena.session}
+              currentMatchup={arena.currentMatchup}
+              readiness={arena.readiness}
+              deck={arena.deck}
+              lastVoteFeedback={arena.lastVoteFeedback}
+              onToggleSide={arena.toggleSide}
+              onPauseAudio={arena.pauseAudio}
+              onVoteWinner={arena.voteWinner}
+              onRestart={arena.restartChampionship}
+              onViewPath={() => arena.setActiveView('path')}
+              onBroadenFilters={handleBroadenFilters}
+              onPinToRoom={handleOpenPinModal}
+              onSaveToProfile={handleSaveToProfile}
+              isChampionSavedToProfile={profileLibrary.isSavedToProfile(arena.session?.champion)}
+              championArtistProfile={arena.championArtistProfile}
+            />
+          ) : arena.activeView === 'path' ? (
+            <Suspense fallback={<LazyViewFallback label="Loading Championship Path..." />}>
+              <LazyChampionshipPathView
+                session={arena.session}
+                onReturnToArena={handleReturnToArena}
+              />
+            </Suspense>
+          ) : arena.activeView === 'standings' ? (
+            <Suspense fallback={<LazyViewFallback label="Loading League Standings..." />}>
+              <LazyLeagueStandingsView
+                session={arena.session}
+                onReturnToArena={handleReturnToArena}
+              />
+            </Suspense>
+          ) : (
+            <Suspense fallback={<LazyViewFallback label="Loading Battle Dashboard..." />}>
+              <LazyPlayerDashboardView
+                localStats={arena.localStats}
+                onReturnToArena={handleReturnToArena}
+              />
+            </Suspense>
+          )}
+        </main>
+
+        {pinTarget ? (
+          <Suspense fallback={null}>
+            <LazyPinGoldCardToRoomModal
+              isOpen={Boolean(pinTarget)}
+              competitor={pinTarget.competitor}
+              session={pinTarget.session}
+              genreLabel={activeGenreLabel}
+              mode="champion"
+              onClose={() => setPinTarget(null)}
+            />
+          </Suspense>
+        ) : null}
+      </div>
+    </StudioGlassShell>
+  );
+};
+
+export default MusicBattlePage;

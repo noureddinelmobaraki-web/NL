@@ -7,11 +7,11 @@ import { ALL_PUBLIC_ROUTES } from './seo-routes.mjs';
 import { generateSeo, renderHybridRoutePage } from './seo-generate.mjs';
 import { DOMAIN, DEFAULT_OG_IMAGE } from './build-constants.mjs';
 
-test('ALL_PUBLIC_ROUTES contains all 29 unique public routes', () => {
-  assert.equal(ALL_PUBLIC_ROUTES.length, 29);
+test('ALL_PUBLIC_ROUTES contains all 30 unique public routes', () => {
+  assert.equal(ALL_PUBLIC_ROUTES.length, 30);
   const slugs = ALL_PUBLIC_ROUTES.map((r) => r.slug);
-  assert.equal(new Set(slugs).size, 29);
-  for (const required of ['bg-re', 'ai-images', 'txt-to-audio', 'vid-edit', 'design', 'converter', 'sub', 'chat', 'call', 'music', 'albums', 'movies', 'series', 'anime', 'cartoon', 'sharat', 'noir', 'commercials', 'tv', 'poetry', 'books', 'audiobooks', 'magazines', 'art', 'games', 'retro', 'xp', 'videos', 'about']) {
+  assert.equal(new Set(slugs).size, 30);
+  for (const required of ['bg-re', 'ai-images', 'txt-to-audio', 'vid-edit', 'design', 'converter', 'sub', 'chat', 'call', 'music', 'music-battle', 'albums', 'movies', 'series', 'anime', 'cartoon', 'sharat', 'noir', 'commercials', 'tv', 'poetry', 'books', 'audiobooks', 'magazines', 'art', 'games', 'retro', 'xp', 'videos', 'about']) {
     assert.ok(slugs.includes(required), `Expected route ${required}`);
   }
 });
@@ -63,13 +63,13 @@ test('renderHybridRoutePage preserves Vite scripts/CSP and replaces meta, JSON-L
   assert.doesNotMatch(out, /افتح داخل NL/);
 });
 
-test('generateSeo writes all 29 hybrid routes, song pages, and clean sitemap into an isolated temp dir', () => {
+test('generateSeo writes all 30 hybrid routes, song pages, and clean sitemap into an isolated temp dir', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-seo-test-'));
   try {
     const result = generateSeo(tmpDir);
-    assert.equal(result.publicRoutePages, 29);
+    assert.equal(result.publicRoutePages, 30);
     assert.ok(result.songPages > 0);
-    assert.equal(result.sitemapUrls, 1 + 29 + result.songPages);
+    assert.equal(result.sitemapUrls, 1 + 30 + result.songPages);
 
     const bgReHtml = fs.readFileSync(path.join(tmpDir, 'bg-re/index.html'), 'utf8');
     assert.match(bgReHtml, /WebApplication/);
@@ -111,7 +111,7 @@ test('zero-orphan link graph: every URL in sitemap.xml is linked from at least o
 
     const sitemapXml = fs.readFileSync(path.join(tmpDir, 'sitemap.xml'), 'utf8');
     const sitemapLocs = [...sitemapXml.matchAll(/<loc>(https?:\/\/[^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.ok(sitemapLocs.length >= 30, 'Expected home + 29 routes + indexed songs in sitemap.xml');
+    assert.ok(sitemapLocs.length >= 31, 'Expected home + 30 routes + indexed songs in sitemap.xml');
 
     // Collect every generated HTML file under tmpDir
     const htmlFiles = [];

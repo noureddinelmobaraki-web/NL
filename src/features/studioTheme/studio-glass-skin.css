@@ -133,6 +133,12 @@
   --nl-rim-tint: rgba(244, 114, 182, 0.38);
 }
 
+.nl-studio-dna-root[data-studio-tone="musicBattle"] {
+  --nl-beam-a: #f59e0b; /* Championship Gold Arena Prism */
+  --nl-beam-b: #06b6d4; /* Electric Challenger Cyan Beam */
+  --nl-rim-tint: rgba(245, 158, 11, 0.42);
+}
+
 /* Fixed viewport backdrop wrapper — stays pinned during vertical scrolling */
 .nl-studio-backdrop-fixed {
   position: fixed;

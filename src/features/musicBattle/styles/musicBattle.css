@@ -1,0 +1,310 @@
+/* Scoped NL Music Battle Arena Styles (.nl-mb-*) */
+
+.nl-mb-shell {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #f8fafc;
+}
+
+.nl-mb-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 18, 28, 0.84) 0%,
+    rgba(10, 12, 20, 0.78) 50%,
+    rgba(12, 20, 28, 0.84) 100%
+  );
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+.nl-mb-popover {
+  background: rgba(11, 14, 23, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+.nl-mb-arena-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+@media (min-width: 768px) {
+  .nl-mb-arena-grid {
+    grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+.nl-mb-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(13, 16, 26, 0.72) 52%,
+    rgba(8, 10, 18, 0.86) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition:
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-mb-card--a:hover,
+.nl-mb-card--a.nl-mb-card--active {
+  border-color: rgba(245, 158, 11, 0.62);
+  box-shadow:
+    0 18px 44px rgba(245, 158, 11, 0.16),
+    0 0 0 1px rgba(245, 158, 11, 0.25),
+    inset 0 1px 0 rgba(251, 191, 36, 0.34);
+}
+
+.nl-mb-card--b:hover,
+.nl-mb-card--b.nl-mb-card--active {
+  border-color: rgba(6, 182, 212, 0.62);
+  box-shadow:
+    0 18px 44px rgba(6, 182, 212, 0.16),
+    0 0 0 1px rgba(6, 182, 212, 0.25),
+    inset 0 1px 0 rgba(34, 211, 238, 0.34);
+}
+
+.nl-mb-artwork-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 0.9rem;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.08), rgba(7, 9, 16, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.nl-mb-blind-shield {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.09), transparent 64%),
+    linear-gradient(155deg, rgba(14, 18, 30, 0.96), rgba(7, 9, 16, 0.98));
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.nl-mb-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 16px;
+}
+
+.nl-mb-eq-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: bottom center;
+  transform: scaleY(0.28);
+  transition: transform 160ms ease;
+}
+
+.nl-mb-eq--playing .nl-mb-eq-bar {
+  animation: nl-mb-eq-bounce 840ms ease-in-out infinite;
+}
+
+.nl-mb-eq--playing .nl-mb-eq-bar:nth-child(2) {
+  animation-delay: 140ms;
+  animation-duration: 720ms;
+}
+
+.nl-mb-eq--playing .nl-mb-eq-bar:nth-child(3) {
+  animation-delay: 280ms;
+  animation-duration: 920ms;
+}
+
+.nl-mb-eq--playing .nl-mb-eq-bar:nth-child(4) {
+  animation-delay: 420ms;
+  animation-duration: 760ms;
+}
+
+@keyframes nl-mb-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.nl-mb-progress-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.nl-mb-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left center;
+  transition: transform 140ms linear, background-color 180ms ease;
+}
+
+.nl-mb-vote-btn {
+  min-height: 46px;
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.nl-mb-vote-btn--unlocked-a {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
+  color: #09090b;
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.32);
+  animation: nl-mb-unlock-pulse 2.2s ease-in-out infinite;
+}
+
+.nl-mb-vote-btn--unlocked-b {
+  background: linear-gradient(180deg, #22d3ee 0%, #06b6d4 100%);
+  color: #06131a;
+  border: 1px solid rgba(165, 243, 252, 0.72);
+  box-shadow: 0 8px 24px rgba(6, 182, 212, 0.32);
+  animation: nl-mb-unlock-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes nl-mb-unlock-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.012);
+  }
+}
+
+.nl-mb-vs-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.2), rgba(6, 182, 212, 0.2));
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.nl-mb-champion-card {
+  background:
+    radial-gradient(85% 65% at 50% 0%, rgba(245, 158, 11, 0.24), transparent 64%),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.08), rgba(11, 14, 24, 0.88));
+  border: 1px solid rgba(245, 158, 11, 0.46);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(253, 224, 71, 0.34);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
+@media (max-width: 767px) {
+  .nl-mb-card {
+    padding: 1rem;
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  }
+
+  .nl-mb-topbar {
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-mb-eq--playing .nl-mb-eq-bar,
+  .nl-mb-vote-btn--unlocked-a,
+  .nl-mb-vote-btn--unlocked-b {
+    animation: none;
+  }
+
+  .nl-mb-eq--playing .nl-mb-eq-bar {
+    transform: scaleY(0.75);
+  }
+}
+
+/* Stage 06 — Scoped Bracket, Standings, Dashboard & Collector Showcase Styles */
+
+.nl-mb-bracket-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 158, 11, 0.35) rgba(255, 255, 255, 0.04);
+}
+
+.nl-mb-bracket-card {
+  border-width: 1px;
+  border-style: solid;
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+.nl-mb-standings-wrap {
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nl-mb-dashboard-card {
+  background: linear-gradient(
+    165deg,
+    rgba(255, 255, 255, 0.07) 0%,
+    rgba(13, 16, 26, 0.72) 55%,
+    rgba(8, 10, 18, 0.86) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.nl-mb-champion-collector {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.54),
+    0 0 0 1px rgba(251, 191, 36, 0.22),
+    inset 0 1px 0 rgba(254, 243, 199, 0.35);
+}
+

@@ -17,7 +17,8 @@ export type StudioOpticalTone =
   | 'voiceCloning'
   | 'aiMusic'
   | 'aiStyleLab'
-  | 'admin';
+  | 'admin'
+  | 'musicBattle';
 
 export interface StudioGlassShellProps {
   children: React.ReactNode;

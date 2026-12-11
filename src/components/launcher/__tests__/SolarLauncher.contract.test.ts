@@ -11,12 +11,12 @@ import { VerseManuscriptCore } from '../VerseManuscriptCore';
 const read = (filePath: string) => fs.readFileSync(filePath, 'utf8');
 
 describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
-  it('registers all 8 central worlds and 36 deduplicated orbital destinations with zero duplicate IDs', () => {
+  it('registers all 8 central worlds and 37 deduplicated orbital destinations with zero duplicate IDs', () => {
     expect(SOLAR_WEDGES).toHaveLength(8);
-    expect(SOLAR_ORBS).toHaveLength(36);
+    expect(SOLAR_ORBS).toHaveLength(37);
 
     const orbIds = SOLAR_ORBS.map((o) => o.id);
-    expect(new Set(orbIds).size).toBe(36);
+    expect(new Set(orbIds).size).toBe(37);
 
     const audiobooks = SOLAR_ORBS.find((o) => o.id === 'audiobooks');
     const radio = SOLAR_ORBS.find((o) => o.id === 'radio');
@@ -149,7 +149,7 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     expect(mobile).not.toContain("label: 'Tools'");
 
     // Mobile tab filtering works cleanly
-    expect(getOrbsForMobileTab('all', null)).toHaveLength(36);
+    expect(getOrbsForMobileTab('all', null)).toHaveLength(37);
     expect(getOrbsForMobileTab('watch', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('listen', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('read-art', null).length).toBeGreaterThan(0);

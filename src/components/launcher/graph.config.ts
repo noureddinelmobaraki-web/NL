@@ -12,6 +12,7 @@ import { buildNlUrl } from "../../utils/nlRouter";
 
 export type OpenHandler =
   | "openMusic"
+  | "openMusicBattle"
   | "openRadio"
   | "openEarth"
   | "openRoom"
@@ -61,6 +62,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
   switch (handler) {
     case "openMusic":
       return buildNlUrl({ page: "music" });
+    case "openMusicBattle":
+      return buildNlUrl({ page: "musicBattle" });
     case "openRadio":
       return buildNlUrl({ page: "radio" });
     case "openEarth":
@@ -200,6 +203,12 @@ export const ROOTS: GraphNode[] = [
             iconMobile: `${CDN}/mobile/nl-music.webp`,
             bgVideo: `${CDN}/video/nl-music.mp4`,
             action: { kind: "open", handler: "openMusic" },
+          },
+          {
+            id: "music-battle",
+            label: "Music Battle",
+            icon: "lucide:swords",
+            action: { kind: "open", handler: "openMusicBattle" },
           },
           {
             id: "radio",

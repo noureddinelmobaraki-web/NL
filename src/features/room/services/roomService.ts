@@ -590,6 +590,10 @@ export async function createRoomItem(
     draft.youtubeMeta?.thumbnailUrl ||
     null;
 
+  if (mediaUrls.length === 0 && draft.type === 'card' && posterUrl) {
+    mediaUrls = [posterUrl];
+  }
+
   const basePayload = {
     type: draft.type,
     style: draft.style ?? null,

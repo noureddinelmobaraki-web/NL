@@ -1,0 +1,552 @@
+[
+  {
+    "code": "ALL",
+    "nameEn": "Global Arena",
+    "nameAr": "الساحة العالمية",
+    "region": "ALL",
+    "appleStorefront": "us",
+    "deezerHint": "global-top-charts",
+    "featuredGenres": ["pop", "hiphop_rap", "electronic", "latin"],
+    "isPinned": true
+  },
+  {
+    "code": "MA",
+    "nameEn": "Morocco",
+    "nameAr": "المغرب",
+    "region": "MENA",
+    "appleStorefront": "ma",
+    "deezerHint": "morocco-rap-top",
+    "featuredGenres": ["hiphop_rap", "arab_oriental", "pop"],
+    "isPinned": true
+  },
+  {
+    "code": "EG",
+    "nameEn": "Egypt",
+    "nameAr": "مصر",
+    "region": "MENA",
+    "appleStorefront": "eg",
+    "deezerHint": "egypt-mahraganat-pop",
+    "featuredGenres": ["arab_oriental", "hiphop_rap", "pop"],
+    "isPinned": true
+  },
+  {
+    "code": "SA",
+    "nameEn": "Saudi Arabia",
+    "nameAr": "السعودية",
+    "region": "MENA",
+    "appleStorefront": "sa",
+    "deezerHint": "saudi-khaliji-top",
+    "featuredGenres": ["arab_oriental", "pop", "hiphop_rap"],
+    "isPinned": true
+  },
+  {
+    "code": "DZ",
+    "nameEn": "Algeria",
+    "nameAr": "الجزائر",
+    "region": "MENA",
+    "appleStorefront": "dz",
+    "deezerHint": "algeria-rai-rap",
+    "featuredGenres": ["arab_oriental", "hiphop_rap", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "TN",
+    "nameEn": "Tunisia",
+    "nameAr": "تونس",
+    "region": "MENA",
+    "appleStorefront": "tn",
+    "deezerHint": "tunisia-rap-top",
+    "featuredGenres": ["hiphop_rap", "arab_oriental", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "LB",
+    "nameEn": "Lebanon",
+    "nameAr": "لبنان",
+    "region": "MENA",
+    "appleStorefront": "lb",
+    "deezerHint": "lebanon-levant-pop",
+    "featuredGenres": ["arab_oriental", "pop", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "AE",
+    "nameEn": "United Arab Emirates",
+    "nameAr": "الإمارات",
+    "region": "MENA",
+    "appleStorefront": "ae",
+    "deezerHint": "uae-dubai-charts",
+    "featuredGenres": ["pop", "arab_oriental", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "IQ",
+    "nameEn": "Iraq",
+    "nameAr": "العراق",
+    "region": "MENA",
+    "appleStorefront": "iq",
+    "deezerHint": "iraq-arabic-top",
+    "featuredGenres": ["arab_oriental", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "JO",
+    "nameEn": "Jordan",
+    "nameAr": "الأردن",
+    "region": "MENA",
+    "appleStorefront": "jo",
+    "deezerHint": "jordan-levant-rap",
+    "featuredGenres": ["arab_oriental", "hiphop_rap", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "KW",
+    "nameEn": "Kuwait",
+    "nameAr": "الكويت",
+    "region": "MENA",
+    "appleStorefront": "kw",
+    "deezerHint": "kuwait-khaliji-top",
+    "featuredGenres": ["arab_oriental", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "QA",
+    "nameEn": "Qatar",
+    "nameAr": "قطر",
+    "region": "MENA",
+    "appleStorefront": "qa",
+    "deezerHint": "qatar-doha-charts",
+    "featuredGenres": ["arab_oriental", "pop", "rnb_soul"],
+    "isPinned": false
+  },
+  {
+    "code": "OM",
+    "nameEn": "Oman",
+    "nameAr": "عمان",
+    "region": "MENA",
+    "appleStorefront": "om",
+    "deezerHint": "oman-khaliji-top",
+    "featuredGenres": ["arab_oriental", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "PS",
+    "nameEn": "Palestine",
+    "nameAr": "فلسطين",
+    "region": "MENA",
+    "appleStorefront": "jo",
+    "deezerHint": "palestine-levant-indie",
+    "featuredGenres": ["arab_oriental", "hiphop_rap", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "LY",
+    "nameEn": "Libya",
+    "nameAr": "ليبيا",
+    "region": "MENA",
+    "appleStorefront": "ly",
+    "deezerHint": "libya-maghreb-top",
+    "featuredGenres": ["arab_oriental", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "SY",
+    "nameEn": "Syria",
+    "nameAr": "سوريا",
+    "region": "MENA",
+    "appleStorefront": "lb",
+    "deezerHint": "syria-levant-classics",
+    "featuredGenres": ["arab_oriental", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "FR",
+    "nameEn": "France",
+    "nameAr": "فرنسا",
+    "region": "EUROPE",
+    "appleStorefront": "fr",
+    "deezerHint": "france-rap-pop",
+    "featuredGenres": ["hiphop_rap", "pop", "electronic"],
+    "isPinned": true
+  },
+  {
+    "code": "GB",
+    "nameEn": "United Kingdom",
+    "nameAr": "المملكة المتحدة",
+    "region": "EUROPE",
+    "appleStorefront": "gb",
+    "deezerHint": "uk-top-charts",
+    "featuredGenres": ["pop", "hiphop_rap", "rock_alt", "electronic"],
+    "isPinned": true
+  },
+  {
+    "code": "DE",
+    "nameEn": "Germany",
+    "nameAr": "ألمانيا",
+    "region": "EUROPE",
+    "appleStorefront": "de",
+    "deezerHint": "germany-rap-electro",
+    "featuredGenres": ["hiphop_rap", "electronic", "pop"],
+    "isPinned": true
+  },
+  {
+    "code": "ES",
+    "nameEn": "Spain",
+    "nameAr": "إسبانيا",
+    "region": "EUROPE",
+    "appleStorefront": "es",
+    "deezerHint": "spain-urbano-top",
+    "featuredGenres": ["latin", "pop", "hiphop_rap"],
+    "isPinned": true
+  },
+  {
+    "code": "IT",
+    "nameEn": "Italy",
+    "nameAr": "إيطاليا",
+    "region": "EUROPE",
+    "appleStorefront": "it",
+    "deezerHint": "italy-sanremo-rap",
+    "featuredGenres": ["pop", "hiphop_rap", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "NL",
+    "nameEn": "Netherlands",
+    "nameAr": "هولندا",
+    "region": "EUROPE",
+    "appleStorefront": "nl",
+    "deezerHint": "netherlands-dance-top",
+    "featuredGenres": ["electronic", "pop", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "SE",
+    "nameEn": "Sweden",
+    "nameAr": "السويد",
+    "region": "EUROPE",
+    "appleStorefront": "se",
+    "deezerHint": "sweden-pop-electronic",
+    "featuredGenres": ["pop", "electronic", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "BE",
+    "nameEn": "Belgium",
+    "nameAr": "بلجيكا",
+    "region": "EUROPE",
+    "appleStorefront": "be",
+    "deezerHint": "belgium-electro-rap",
+    "featuredGenres": ["electronic", "hiphop_rap", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "PT",
+    "nameEn": "Portugal",
+    "nameAr": "البرتغال",
+    "region": "EUROPE",
+    "appleStorefront": "pt",
+    "deezerHint": "portugal-top-charts",
+    "featuredGenres": ["pop", "latin", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "PL",
+    "nameEn": "Poland",
+    "nameAr": "بولندا",
+    "region": "EUROPE",
+    "appleStorefront": "pl",
+    "deezerHint": "poland-rap-pop",
+    "featuredGenres": ["hiphop_rap", "pop", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "TR",
+    "nameEn": "Turkey",
+    "nameAr": "تركيا",
+    "region": "EUROPE",
+    "appleStorefront": "tr",
+    "deezerHint": "turkey-pop-rap",
+    "featuredGenres": ["pop", "hiphop_rap", "arab_oriental"],
+    "isPinned": false
+  },
+  {
+    "code": "GR",
+    "nameEn": "Greece",
+    "nameAr": "اليونان",
+    "region": "EUROPE",
+    "appleStorefront": "gr",
+    "deezerHint": "greece-top-charts",
+    "featuredGenres": ["pop", "hiphop_rap", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "NO",
+    "nameEn": "Norway",
+    "nameAr": "النرويج",
+    "region": "EUROPE",
+    "appleStorefront": "no",
+    "deezerHint": "norway-pop-nordic",
+    "featuredGenres": ["pop", "electronic", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "CH",
+    "nameEn": "Switzerland",
+    "nameAr": "سويسرا",
+    "region": "EUROPE",
+    "appleStorefront": "ch",
+    "deezerHint": "switzerland-top-charts",
+    "featuredGenres": ["pop", "electronic", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "US",
+    "nameEn": "United States",
+    "nameAr": "الولايات المتحدة",
+    "region": "AMERICAS",
+    "appleStorefront": "us",
+    "deezerHint": "usa-billboard-top",
+    "featuredGenres": ["hiphop_rap", "pop", "rnb_soul", "rock_alt"],
+    "isPinned": true
+  },
+  {
+    "code": "CA",
+    "nameEn": "Canada",
+    "nameAr": "كندا",
+    "region": "AMERICAS",
+    "appleStorefront": "ca",
+    "deezerHint": "canada-rnb-rap",
+    "featuredGenres": ["rnb_soul", "hiphop_rap", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "BR",
+    "nameEn": "Brazil",
+    "nameAr": "البرازيل",
+    "region": "AMERICAS",
+    "appleStorefront": "br",
+    "deezerHint": "brazil-funk-sertanejo",
+    "featuredGenres": ["latin", "pop", "electronic"],
+    "isPinned": true
+  },
+  {
+    "code": "MX",
+    "nameEn": "Mexico",
+    "nameAr": "المكسيك",
+    "region": "AMERICAS",
+    "appleStorefront": "mx",
+    "deezerHint": "mexico-regional-latin",
+    "featuredGenres": ["latin", "pop", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "CO",
+    "nameEn": "Colombia",
+    "nameAr": "كولومبيا",
+    "region": "AMERICAS",
+    "appleStorefront": "co",
+    "deezerHint": "colombia-reggaeton-top",
+    "featuredGenres": ["latin", "pop", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "AR",
+    "nameEn": "Argentina",
+    "nameAr": "الأرجنتين",
+    "region": "AMERICAS",
+    "appleStorefront": "ar",
+    "deezerHint": "argentina-trap-rock",
+    "featuredGenres": ["latin", "hiphop_rap", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "PR",
+    "nameEn": "Puerto Rico",
+    "nameAr": "بورتوريكو",
+    "region": "AMERICAS",
+    "appleStorefront": "us",
+    "deezerHint": "puerto-rico-urbano",
+    "featuredGenres": ["latin", "hiphop_rap", "pop"],
+    "isPinned": false
+  },
+  {
+    "code": "CL",
+    "nameEn": "Chile",
+    "nameAr": "تشيلي",
+    "region": "AMERICAS",
+    "appleStorefront": "cl",
+    "deezerHint": "chile-urbano-top",
+    "featuredGenres": ["latin", "hiphop_rap", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "JM",
+    "nameEn": "Jamaica",
+    "nameAr": "جامايكا",
+    "region": "AMERICAS",
+    "appleStorefront": "jm",
+    "deezerHint": "jamaica-dancehall-reggae",
+    "featuredGenres": ["afrobeats", "hiphop_rap", "rnb_soul"],
+    "isPinned": false
+  },
+  {
+    "code": "DO",
+    "nameEn": "Dominican Republic",
+    "nameAr": "جمهورية الدومينيكان",
+    "region": "AMERICAS",
+    "appleStorefront": "do",
+    "deezerHint": "dominican-dembow-bachata",
+    "featuredGenres": ["latin", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "NG",
+    "nameEn": "Nigeria",
+    "nameAr": "نيجيريا",
+    "region": "AFRICA",
+    "appleStorefront": "ng",
+    "deezerHint": "nigeria-afrobeats-top",
+    "featuredGenres": ["afrobeats", "rnb_soul", "hiphop_rap"],
+    "isPinned": true
+  },
+  {
+    "code": "ZA",
+    "nameEn": "South Africa",
+    "nameAr": "جنوب أفريقيا",
+    "region": "AFRICA",
+    "appleStorefront": "za",
+    "deezerHint": "south-africa-amapiano",
+    "featuredGenres": ["afrobeats", "electronic", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "GH",
+    "nameEn": "Ghana",
+    "nameAr": "غانا",
+    "region": "AFRICA",
+    "appleStorefront": "gh",
+    "deezerHint": "ghana-afropop-top",
+    "featuredGenres": ["afrobeats", "hiphop_rap", "rnb_soul"],
+    "isPinned": false
+  },
+  {
+    "code": "SN",
+    "nameEn": "Senegal",
+    "nameAr": "السنغال",
+    "region": "AFRICA",
+    "appleStorefront": "sn",
+    "deezerHint": "senegal-mbalax-rap",
+    "featuredGenres": ["afrobeats", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "KE",
+    "nameEn": "Kenya",
+    "nameAr": "كينيا",
+    "region": "AFRICA",
+    "appleStorefront": "ke",
+    "deezerHint": "kenya-gengetone-afropop",
+    "featuredGenres": ["afrobeats", "hiphop_rap", "rnb_soul"],
+    "isPinned": false
+  },
+  {
+    "code": "CI",
+    "nameEn": "Ivory Coast",
+    "nameAr": "ساحل العاج",
+    "region": "AFRICA",
+    "appleStorefront": "ci",
+    "deezerHint": "ivory-coast-rap-ivoire",
+    "featuredGenres": ["afrobeats", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "CM",
+    "nameEn": "Cameroon",
+    "nameAr": "الكاميرون",
+    "region": "AFRICA",
+    "appleStorefront": "cm",
+    "deezerHint": "cameroon-afropop-top",
+    "featuredGenres": ["afrobeats", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "TZ",
+    "nameEn": "Tanzania",
+    "nameAr": "تنزانيا",
+    "region": "AFRICA",
+    "appleStorefront": "tz",
+    "deezerHint": "tanzania-bongo-flava",
+    "featuredGenres": ["afrobeats", "pop", "rnb_soul"],
+    "isPinned": false
+  },
+  {
+    "code": "JP",
+    "nameEn": "Japan",
+    "nameAr": "اليابان",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "jp",
+    "deezerHint": "japan-jpop-anime",
+    "featuredGenres": ["anime_ost", "pop", "rock_alt"],
+    "isPinned": true
+  },
+  {
+    "code": "KR",
+    "nameEn": "South Korea",
+    "nameAr": "كوريا الجنوبية",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "kr",
+    "deezerHint": "korea-kpop-top",
+    "featuredGenres": ["pop", "rnb_soul", "hiphop_rap"],
+    "isPinned": true
+  },
+  {
+    "code": "IN",
+    "nameEn": "India",
+    "nameAr": "الهند",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "in",
+    "deezerHint": "india-bollywood-punjabi",
+    "featuredGenres": ["pop", "hiphop_rap", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "AU",
+    "nameEn": "Australia",
+    "nameAr": "أستراليا",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "au",
+    "deezerHint": "australia-aria-top",
+    "featuredGenres": ["pop", "rock_alt", "electronic"],
+    "isPinned": false
+  },
+  {
+    "code": "ID",
+    "nameEn": "Indonesia",
+    "nameAr": "إندونيسيا",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "id",
+    "deezerHint": "indonesia-pop-top",
+    "featuredGenres": ["pop", "rnb_soul", "rock_alt"],
+    "isPinned": false
+  },
+  {
+    "code": "PH",
+    "nameEn": "Philippines",
+    "nameAr": "الفلبين",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "ph",
+    "deezerHint": "philippines-opm-pop",
+    "featuredGenres": ["pop", "rnb_soul", "hiphop_rap"],
+    "isPinned": false
+  },
+  {
+    "code": "PK",
+    "nameEn": "Pakistan",
+    "nameAr": "باكستان",
+    "region": "ASIA_OCEANIA",
+    "appleStorefront": "pk",
+    "deezerHint": "pakistan-coke-studio-rap",
+    "featuredGenres": ["pop", "hiphop_rap", "arab_oriental"],
+    "isPinned": false
+  }
+]

@@ -117,6 +117,9 @@ export default function LauncherPage() {
         case 'openMusic':
           app.openMusic();
           break;
+        case 'openMusicBattle':
+          app.openMusicBattle();
+          break;
         case 'openRadio':
           app.openRadio();
           break;

@@ -44,6 +44,13 @@ export const MusicPage = lazyWithRetry(
   () => import('../features/music/MusicPage').then((m) => ({ default: m.default })),
   'MusicPage',
 );
+export const LazyMusicBattlePage = lazyWithRetry(
+  () =>
+    import('../features/musicBattle/MusicBattlePage').then((m) => ({
+      default: m.MusicBattlePage || m.default,
+    })),
+  'MusicBattlePage',
+);
 export const RadioPage = lazyWithRetry(
   () => import('../features/radio/RadioPage').then((m) => ({ default: m.RadioPage || m.default })),
   'RadioPage',
@@ -342,6 +349,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'retro',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: MusicPage,
+  },
+  musicBattle: {
+    id: 'musicBattle',
+    key: 'music-battle-screen',
+    sectionName: 'musicBattle',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: LazyMusicBattlePage,
   },
   radio: {
     id: 'radio',

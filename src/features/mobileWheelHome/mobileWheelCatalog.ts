@@ -60,13 +60,15 @@ export const MOBILE_WHEEL_SLICES: readonly MobileWheelSlice[] = [
       { id: 'og-albums', label: 'OG Albums', sub: 'Original Records', icon: 'disc-3', handler: 'openLiquidAlbums', route: '/albums' },
       { id: 'audiobooks', label: 'Audiobooks', sub: 'Narrated Stories', icon: 'headphones', handler: 'openLiquidAudiobooks', route: '/audiobooks' },
       { id: 'quran', label: 'Al-Quran', sub: 'Recitations & Surahs', icon: 'book-open', handler: 'openQuran', route: '/quran' },
+      { id: 'music-battle', label: 'Music Battle', sub: 'Audio Tournaments', icon: 'swords', handler: 'openMusicBattle', route: '/music-battle' },
     ],
     layout: [
       { kind: 'single', id: 'music' },
       { kind: 'single', id: 'radio' },
       { kind: 'single', id: 'og-albums' },
       { kind: 'single', id: 'audiobooks' },
-      { kind: 'single', id: 'quran', span2: true },
+      { kind: 'single', id: 'quran' },
+      { kind: 'single', id: 'music-battle' },
     ],
   },
   {

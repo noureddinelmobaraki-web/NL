@@ -102,6 +102,11 @@ interface AppContextType {
   isMusicOpen: boolean;
   openMusic: () => void;
   closeMusic: () => void;
+  // ── ساحة معارك الموسيقى Music Battle ──────────────────
+  isMusicBattleOpen: boolean;
+  musicBattleLeagueSlug?: string;
+  openMusicBattle: (leagueSlug?: string) => void;
+  closeMusicBattle: () => void;
   // ── راديو العالم الحي Radio ─────────────────────────────
   isRadioOpen: boolean;
   openRadio: () => void;
@@ -299,14 +304,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return 'photos';
   });
 
+  const [musicBattleLeagueSlug, setMusicBattleLeagueSlug] = useState<string | undefined>(() => {
+    if (initialRoute.page === 'musicBattle' && initialRoute.leagueSlug) {
+      return initialRoute.leagueSlug;
+    }
+    return undefined;
+  });
+
   const activePageRef = useRef<PageId>(nav.activePage);
   const cinemaTabRef = useRef<CinemaTab>(nav.cinemaTab);
   const liquidGlassModeRef = useRef<LiquidMode>(liquidGlassMode);
   const artTabRef = useRef<'photos' | 'drawings' | 'avatars'>(artTab);
+  const musicBattleLeagueSlugRef = useRef<string | undefined>(musicBattleLeagueSlug);
   activePageRef.current = nav.activePage;
   cinemaTabRef.current = nav.cinemaTab;
   liquidGlassModeRef.current = liquidGlassMode;
   artTabRef.current = artTab;
+  musicBattleLeagueSlugRef.current = musicBattleLeagueSlug;
 
   const isGamesOpen = nav.activePage === 'games';
   const isMoviesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'movies';
@@ -325,6 +339,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isRetroOpen = nav.activePage === 'retro';
   const isXpOpen = nav.activePage === 'xp';
   const isMusicOpen = nav.activePage === 'music';
+  const isMusicBattleOpen = nav.activePage === 'musicBattle';
   const isRadioOpen = nav.activePage === 'radio';
   const isEarthOpen = nav.activePage === 'earth';
   const isRoomOpen = nav.activePage === 'room';
@@ -431,7 +446,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (
       page: PageId,
       cinemaTab?: CinemaTab,
-      overrides?: { liquidGlassMode?: LiquidMode; artTab?: 'photos' | 'drawings' | 'avatars' },
+      overrides?: {
+        liquidGlassMode?: LiquidMode;
+        artTab?: 'photos' | 'drawings' | 'avatars';
+        leagueSlug?: string;
+      },
     ) => {
       const prevPage = activePageRef.current;
       const prevCinemaTab = cinemaTabRef.current;
@@ -440,6 +459,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const nextCinemaTab = cinemaTab ?? prevCinemaTab;
       const nextLiquidMode = overrides?.liquidGlassMode ?? prevLiquidMode;
       const nextArtTab = overrides?.artTab ?? prevArtTab;
+      const nextLeagueSlug =
+        page === 'musicBattle'
+          ? overrides && 'leagueSlug' in overrides
+            ? overrides.leagueSlug
+            : musicBattleLeagueSlugRef.current
+          : undefined;
 
       const isPageChanged = page !== prevPage;
       const isCinemaTabChanged =
@@ -490,6 +515,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (overrides?.artTab) {
         artTabRef.current = overrides.artTab;
       }
+      if (page === 'musicBattle') {
+        musicBattleLeagueSlugRef.current = nextLeagueSlug;
+      } else {
+        musicBattleLeagueSlugRef.current = undefined;
+      }
       dispatch({ type: 'NAVIGATE', page, cinemaTab });
 
       const nextRoute: Partial<ParsedNlRoute> = {
@@ -497,6 +527,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         cinemaTab: page === 'cinema' ? cinemaTab ?? 'movies' : undefined,
         liquidGlassMode: page === 'liquidGlass' ? nextLiquidMode : undefined,
         artTab: page === 'art' ? overrides?.artTab ?? artTab : undefined,
+        leagueSlug: page === 'musicBattle' ? nextLeagueSlug : undefined,
       };
       pushRouteUrl(nextRoute);
     },
@@ -548,6 +579,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'retro') { try { audioManager.releaseBg('retro_mode'); audioManager.stop('retro'); } catch {} }
     if (prev === 'xp') { try { audioManager.releaseBg('xp_mode'); audioManager.stop('xp'); } catch {} }
     if (prev === 'music') { try { audioManager.releaseBg('music_mode'); } catch {} }
+    if (prev === 'musicBattle') { try { audioManager.releaseBg('musicBattle_mode'); } catch {} }
     if (prev === 'radio') { try { audioManager.releaseBg('radio_mode'); } catch {} }
     if (prev === 'room') { try { audioManager.releaseBg('room_mode'); } catch {} }
     if (prev === 'portrait') { try { audioManager.releaseBg('portrait_mode'); audioManager.stop('portrait'); } catch {} }
@@ -664,6 +696,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         artTabRef.current = parsed.artTab;
         setArtTabState(parsed.artTab);
       }
+      if (parsed.page === 'musicBattle') {
+        musicBattleLeagueSlugRef.current = parsed.leagueSlug;
+        setMusicBattleLeagueSlug(parsed.leagueSlug);
+      } else {
+        musicBattleLeagueSlugRef.current = undefined;
+        setMusicBattleLeagueSlug(undefined);
+      }
       if (parsed.page !== 'home') {
         setLoaded(true);
       }
@@ -706,6 +745,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const closeXp = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openMusic = useCallback(() => navigateWithRoute('music'), [navigateWithRoute]);
   const closeMusic = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openMusicBattle = useCallback(
+    (leagueSlug?: string) => {
+      musicBattleLeagueSlugRef.current = leagueSlug;
+      setMusicBattleLeagueSlug(leagueSlug);
+      navigateWithRoute('musicBattle', undefined, { leagueSlug });
+    },
+    [navigateWithRoute],
+  );
+  const closeMusicBattle = useCallback(() => {
+    musicBattleLeagueSlugRef.current = undefined;
+    setMusicBattleLeagueSlug(undefined);
+    navigateWithRoute('home');
+  }, [navigateWithRoute]);
   const openAccounts = useCallback(() => navigateWithRoute('accounts'), [navigateWithRoute]);
   const closeAccounts = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openPortrait = useCallback(() => navigateWithRoute('portrait'), [navigateWithRoute]);
@@ -870,6 +922,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openNoir,
       openCommercials,
       openRadio,
+      openMusicBattle,
     });
     return () => registerAppNavActions(null);
   }, [
@@ -889,6 +942,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openNoir,
     openCommercials,
     openRadio,
+    openMusicBattle,
   ]);
 
   const returnToWelcome = useCallback(() => {
@@ -917,6 +971,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     liquidGlassModeRef.current = 'orbs';
     setLiquidGlassMode('orbs');
+    musicBattleLeagueSlugRef.current = undefined;
+    setMusicBattleLeagueSlug(undefined);
     activePageRef.current = 'home';
     cinemaTabRef.current = 'movies';
     dispatch({ type: 'RESET' });
@@ -924,7 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       [
         'bg', 'song', 'lens', 'mebit', 'video', 'intro', 'games', 'movies',
-        'series', 'tv', 'retro', 'xp', 'portrait', 'liquidGlass', 'quran',
+        'series', 'tv', 'retro', 'xp', 'portrait', 'liquidGlass', 'quran', 'musicBattle',
       ].forEach((s) => audioManager.stop(s as any));
     } catch {}
     setLoaded(false);
@@ -978,6 +1034,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isRetroOpen, openRetro, closeRetro,
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
+      isMusicBattleOpen, musicBattleLeagueSlug, openMusicBattle, closeMusicBattle,
       isRadioOpen, openRadio, closeRadio,
       isEarthOpen, openEarth, closeEarth,
       isRoomOpen, openRoom, closeRoom,
@@ -1020,6 +1077,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isRetroOpen, openRetro, closeRetro,
       isXpOpen, openXp, closeXp,
       isMusicOpen, openMusic, closeMusic,
+      isMusicBattleOpen, musicBattleLeagueSlug, openMusicBattle, closeMusicBattle,
       isRadioOpen, openRadio, closeRadio,
       isEarthOpen, openEarth, closeEarth,
       isRoomOpen, openRoom, closeRoom,

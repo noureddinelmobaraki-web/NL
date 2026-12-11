@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Swords,
   Terminal,
   Users,
   X,
@@ -79,6 +80,12 @@ const ADMIN_NAV_ITEMS: readonly NavItemDef[] = [
     labelAr: 'بلاغات الغرفة',
     hintAr: 'مراجعة البلاغات وحذف عناصر الجدار',
     Icon: Flag,
+  },
+  {
+    id: 'musicBattle',
+    labelAr: 'بطولات الموسيقى',
+    hintAr: 'إدارة الدوريات، المنافسين ونقاط XP',
+    Icon: Swords,
   },
   {
     id: 'logs',

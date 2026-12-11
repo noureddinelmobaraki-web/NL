@@ -36,6 +36,7 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-music',
   'ai-style-lab',
   'music',
+  'music-battle',
   'radio',
   'earth',
   'room',
@@ -163,6 +164,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'music',
     'NL Music — Noureddin El Mobaraki (Nordine GB / NL) | All in One, One in All',
     'NL Music — All in One, One in All. استمع لأعمال NL (Noureddin El Mobaraki) ومكتبة الموسيقى.',
+  ),
+  'music-battle': routeEntry(
+    'music-battle',
+    'NL Music Battle Arena — Audio Tournaments & Bracket Battles | NL',
+    'Compete in interactive music bracket tournaments, head-to-head song battles, and live audio showdowns inside NL Music Battle Arena.',
   ),
   radio: routeEntry(
     'radio',
@@ -327,6 +333,8 @@ export function resolveActiveSeoKey(params: {
       return 'ai-style-lab';
     case 'music':
       return 'music';
+    case 'musicBattle':
+      return 'music-battle';
     case 'radio':
       return 'radio';
     case 'earth':

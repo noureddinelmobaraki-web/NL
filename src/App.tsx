@@ -113,6 +113,9 @@ function AppStageRouter() {
     isXpOpen,
     closeXp,
     isMusicOpen,
+    isMusicBattleOpen,
+    musicBattleLeagueSlug,
+    closeMusicBattle,
     isRadioOpen,
     closeRadio,
     isEarthOpen,
@@ -230,8 +233,10 @@ function AppStageRouter() {
                       ? 'xp'
                       : isMusicOpen
                         ? 'music'
-                        : isRadioOpen
-                          ? 'radio'
+                        : isMusicBattleOpen
+                          ? 'musicBattle'
+                          : isRadioOpen
+                            ? 'radio'
                           : isEarthOpen
                             ? 'earth'
                             : isRoomOpen
@@ -329,8 +334,10 @@ function AppStageRouter() {
                       ? { onClose: closeRetro }
                       : activeOverlayId === 'xp'
                         ? { onClose: closeXp }
-                        : activeOverlayId === 'radio'
-                          ? { onClose: closeRadio }
+                        : activeOverlayId === 'musicBattle'
+                          ? { onClose: closeMusicBattle, initialLeagueSlug: musicBattleLeagueSlug }
+                          : activeOverlayId === 'radio'
+                            ? { onClose: closeRadio }
                           : activeOverlayId === 'earth'
                             ? { onClose: closeEarth }
                             : activeOverlayId === 'room'

@@ -184,6 +184,26 @@ export default {
         time: new Date().toISOString(),
       });
     }
+    if (path === "/battle/catalog" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 900, () => handleBattleCatalog(reqUrl));
+    }
+
+    if (path === "/battle/resolve-preview" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 300, () => handleBattleResolvePreview(reqUrl));
+    }
+
+    if (path === "/battle/artist-profile" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 86400, () => handleBattleArtistProfile(reqUrl, env));
+    }
     if (!isAllowedCaller(request, env)) return jsonResponse({ error: "origin_not_allowed" }, 403);
 
     try {
@@ -41053,3 +41073,622 @@ async function handleRoomDeleteMedia(request, env) {
 
   return jsonResponse({ ok: true, deletedCount: validPaths.length }, 200, 0);
 }
+
+/* ====== NL MUSIC BATTLE ARENA (STAGE 09) ====== */
+
+const BATTLE_GENRE_QUERY_MAP = {
+  all: "top hits",
+  hiphop_rap: "hip hop rap",
+  pop: "pop hits",
+  rock_alt: "rock alternative",
+  rnb_soul: "rnb soul",
+  electronic: "electronic dance house",
+  arab_oriental: "arabic pop rai tarab",
+  afrobeats: "afrobeats amapiano",
+  latin: "reggaeton latin urbano",
+  anime_ost: "anime soundtrack ost",
+};
+
+const BATTLE_COUNTRY_HINT_MAP = {
+  MA: "morocco moroccan",
+  EG: "egypt egyptian",
+  SA: "saudi khaliji",
+  DZ: "algeria rai",
+  TN: "tunisia",
+  AE: "dubai khaliji",
+  LB: "lebanon arabic",
+  FR: "france french",
+  US: "usa billboard",
+  GB: "uk british",
+  NG: "nigeria afrobeats",
+  JP: "japan jpop",
+  KR: "korea kpop",
+  BR: "brazil",
+  ES: "spain",
+  DE: "germany",
+};
+
+function sanitizeBattleCountry(raw) {
+  const clean = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return /^(ALL|[A-Z]{2})$/.test(clean) ? clean : "ALL";
+}
+
+function sanitizeBattleGenre(raw) {
+  const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return /^[a-z0-9_-]{1,32}$/.test(clean) ? clean : "hiphop_rap";
+}
+
+function upgradeBattleItunesArt(url) {
+  if (typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://")) return undefined;
+  return trimmed.replace(/\/\d+x\d+bb\./, "/600x600bb.");
+}
+
+function parseBattleReleaseYear(rawDate) {
+  if (typeof rawDate !== "string" || rawDate.length < 4) return undefined;
+  const year = Number.parseInt(rawDate.slice(0, 4), 10);
+  return Number.isFinite(year) && year >= 1900 && year <= 2100 ? year : undefined;
+}
+
+function normalizeBattleDedupKey(artistName, title) {
+  const a = String(artistName || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .trim();
+  const t = String(title || "")
+    .toLowerCase()
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, "")
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .trim();
+  return `${a}::${t}`;
+}
+
+function mapItunesRowToBattleItem(row, countryCode, scope) {
+  if (!row || !row.trackId || !row.trackName || !row.artistName) return null;
+  const previewUrl = typeof row.previewUrl === "string" ? row.previewUrl.trim() : "";
+  if (!previewUrl.startsWith("https://")) return null;
+
+  const externalId = String(row.trackId);
+  const coverUrl = upgradeBattleItunesArt(row.artworkUrl100 || row.artworkUrl60);
+  const releaseYear = parseBattleReleaseYear(row.releaseDate);
+  const title = String(row.trackName).trim();
+  const artistName = String(row.artistName).trim();
+
+  return {
+    id: `itunes:${externalId}`,
+    provider: "itunes",
+    externalId,
+    competitorType: scope === "artist" ? "artist" : "track",
+    title,
+    artistName,
+    artistExternalId: row.artistId ? String(row.artistId) : undefined,
+    albumTitle: typeof row.collectionName === "string" ? row.collectionName.trim() : undefined,
+    releaseYear,
+    countryCode,
+    coverUrl,
+    storeUrl: row.trackViewUrl || row.collectionViewUrl || undefined,
+    previewUrl,
+    backupSources: [
+      {
+        provider: "itunes",
+        externalId,
+        title,
+        previewUrl,
+        coverUrl,
+      },
+    ],
+  };
+}
+
+function mapDeezerRowToBattleItem(track, countryCode, scope) {
+  if (!track || !track.id || !track.title || !track.artist?.name) return null;
+  const previewUrl = typeof track.preview === "string" ? track.preview.trim() : "";
+  if (!previewUrl.startsWith("https://")) return null;
+
+  const externalId = String(track.id);
+  const title = String(track.title).trim();
+  const artistName = String(track.artist.name).trim();
+  const albumCover =
+    track.album?.cover_xl || track.album?.cover_big || track.album?.cover_medium || undefined;
+  const artistCover =
+    track.artist?.picture_xl || track.artist?.picture_big || albumCover || undefined;
+  const coverUrl = scope === "artist" ? artistCover || albumCover : albumCover || artistCover;
+  const cleanCover =
+    typeof coverUrl === "string" && coverUrl.startsWith("https://") ? coverUrl : undefined;
+
+  return {
+    id: `deezer:${externalId}`,
+    provider: "deezer",
+    externalId,
+    competitorType: scope === "artist" ? "artist" : "track",
+    title,
+    artistName,
+    artistExternalId: track.artist?.id ? String(track.artist.id) : undefined,
+    albumTitle: typeof track.album?.title === "string" ? track.album.title.trim() : undefined,
+    releaseYear: parseBattleReleaseYear(track.release_date),
+    countryCode,
+    coverUrl: cleanCover,
+    storeUrl: typeof track.link === "string" ? track.link : undefined,
+    previewUrl,
+    backupSources: [
+      {
+        provider: "deezer",
+        externalId,
+        title,
+        previewUrl,
+        coverUrl: cleanCover,
+      },
+    ],
+  };
+}
+
+async function fetchAppleRssAndBatchedItunes(country, genre, q, scope) {
+  const storefront = country === "ALL" ? "us" : country.toLowerCase();
+  const items = [];
+
+  if (!q) {
+    try {
+      const rssUrl = `https://rss.applemarketingtools.com/api/v2/${encodeURIComponent(storefront)}/music/most-played/50/songs.json`;
+      const rssRes = await fetchWithTimeout(rssUrl, { method: "GET" }, 6000);
+      if (rssRes.ok) {
+        const rssData = await rssRes.json();
+        const rawResults = Array.isArray(rssData?.feed?.results) ? rssData.feed.results : [];
+        const ids = rawResults
+          .map((entry) => (entry && entry.id ? String(entry.id).trim() : ""))
+          .filter((id) => /^\d+$/.test(id))
+          .slice(0, 40);
+
+        if (ids.length > 0) {
+          const lookupUrl = `https://itunes.apple.com/lookup?id=${ids.join(",")}&country=${encodeURIComponent(storefront)}`;
+          const lookupRes = await fetchWithTimeout(lookupUrl, { method: "GET" }, 6000);
+          if (lookupRes.ok) {
+            const lookupData = await lookupRes.json();
+            const rows = Array.isArray(lookupData?.results) ? lookupData.results : [];
+            for (const row of rows) {
+              const mapped = mapItunesRowToBattleItem(row, country, scope);
+              if (mapped) items.push(mapped);
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback to iTunes search below
+    }
+  }
+
+  if (q || items.length < 12) {
+    try {
+      const genreTerm = BATTLE_GENRE_QUERY_MAP[genre] || BATTLE_GENRE_QUERY_MAP.all;
+      const countryHint = country !== "ALL" ? BATTLE_COUNTRY_HINT_MAP[country] || country : "";
+      const searchTerm = q || [genreTerm, countryHint].filter(Boolean).join(" ");
+      const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&country=${encodeURIComponent(storefront)}&media=music&entity=song&limit=40`;
+      const searchRes = await fetchWithTimeout(searchUrl, { method: "GET" }, 6000);
+      if (searchRes.ok) {
+        const searchData = await searchRes.json();
+        const rows = Array.isArray(searchData?.results) ? searchData.results : [];
+        for (const row of rows) {
+          const mapped = mapItunesRowToBattleItem(row, country, scope);
+          if (mapped) items.push(mapped);
+        }
+      }
+    } catch {
+      // Ignore upstream timeout
+    }
+  }
+
+  return items;
+}
+
+async function fetchDeezerBattleItems(country, genre, q, scope) {
+  const genreTerm = BATTLE_GENRE_QUERY_MAP[genre] || "";
+  const countryHint = country !== "ALL" ? BATTLE_COUNTRY_HINT_MAP[country] || country : "";
+  const deezerQuery = q || [genreTerm, countryHint].filter(Boolean).join(" ").trim();
+
+  const endpoint =
+    deezerQuery && (q || country !== "ALL" || (genre && genre !== "all"))
+      ? `https://api.deezer.com/search/track?q=${encodeURIComponent(deezerQuery)}&limit=50`
+      : "https://api.deezer.com/chart/0/tracks?limit=50";
+
+  const res = await fetchWithTimeout(endpoint, { method: "GET" }, 6000);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  const out = [];
+  for (const row of rows) {
+    const mapped = mapDeezerRowToBattleItem(row, country, scope);
+    if (mapped) out.push(mapped);
+  }
+  return out;
+}
+
+function mergeAndDeduplicateBattleItems(deezerItems, itunesItems) {
+  const byKey = new Map();
+  const ordered = [];
+
+  const combined = [...deezerItems, ...itunesItems];
+  for (const item of combined) {
+    if (!item || !item.previewUrl) continue;
+    const key = normalizeBattleDedupKey(item.artistName, item.title);
+    const existing = byKey.get(key);
+    if (!existing) {
+      const cloned = {
+        ...item,
+        backupSources: Array.isArray(item.backupSources) ? [...item.backupSources] : [],
+      };
+      byKey.set(key, cloned);
+      ordered.push(cloned);
+    } else {
+      for (const src of item.backupSources || []) {
+        const duplicate = existing.backupSources.some(
+          (b) => b.provider === src.provider && b.externalId === src.externalId,
+        );
+        if (!duplicate) {
+          existing.backupSources.push(src);
+        }
+      }
+      if (!existing.coverUrl && item.coverUrl) {
+        existing.coverUrl = item.coverUrl;
+      }
+      if (!existing.releaseYear && item.releaseYear) {
+        existing.releaseYear = item.releaseYear;
+      }
+    }
+  }
+
+  return ordered;
+}
+
+async function handleBattleCatalog(reqUrl) {
+  const country = sanitizeBattleCountry(reqUrl.searchParams.get("country"));
+  const genre = sanitizeBattleGenre(reqUrl.searchParams.get("genre"));
+  const q = (reqUrl.searchParams.get("q") || "").trim().slice(0, 80);
+  const scope = reqUrl.searchParams.get("scope") === "artist" ? "artist" : "track";
+  const rawLimit = Number.parseInt(reqUrl.searchParams.get("limit") || "32", 10);
+  const limit = Number.isFinite(rawLimit) ? Math.max(8, Math.min(64, rawLimit)) : 32;
+
+  const [deezerSettled, appleSettled] = await Promise.allSettled([
+    fetchDeezerBattleItems(country, genre, q, scope),
+    fetchAppleRssAndBatchedItunes(country, genre, q, scope),
+  ]);
+
+  const deezerItems = deezerSettled.status === "fulfilled" ? deezerSettled.value : [];
+  const itunesItems = appleSettled.status === "fulfilled" ? appleSettled.value : [];
+  const merged = mergeAndDeduplicateBattleItems(deezerItems, itunesItems);
+
+  return jsonResponse(
+    {
+      ok: true,
+      provider: "worker_hybrid",
+      country,
+      genre,
+      total: merged.length,
+      items: merged.slice(0, limit),
+    },
+    200,
+    900,
+  );
+}
+
+async function handleBattleResolvePreview(reqUrl) {
+  const rawBatch = (reqUrl.searchParams.get("batch") || "").trim();
+  const singleProvider = (reqUrl.searchParams.get("provider") || "").trim().toLowerCase();
+  const singleId = (reqUrl.searchParams.get("id") || "").trim();
+
+  const tokens = rawBatch
+    ? rawBatch
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : singleProvider && singleId
+      ? [`${singleProvider}:${singleId}`]
+      : [];
+
+  const uniqueTokens = Array.from(new Set(tokens)).slice(0, 16);
+  const itunesIds = [];
+  const deezerIds = [];
+
+  for (const token of uniqueTokens) {
+    const colonIdx = token.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const provider = token.slice(0, colonIdx).toLowerCase();
+    const extId = token.slice(colonIdx + 1).trim();
+    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(extId)) continue;
+    if (provider === "itunes" && /^\d+$/.test(extId)) {
+      itunesIds.push(extId);
+    } else if (provider === "deezer" && /^\d+$/.test(extId)) {
+      deezerIds.push(extId);
+    }
+  }
+
+  const resolved = {};
+  const tasks = [];
+
+  if (itunesIds.length > 0) {
+    tasks.push(
+      (async () => {
+        try {
+          const url = `https://itunes.apple.com/lookup?id=${itunesIds.join(",")}`;
+          const res = await fetchWithTimeout(url, { method: "GET" }, 4500);
+          if (!res.ok) return;
+          const data = await res.json();
+          const rows = Array.isArray(data?.results) ? data.results : [];
+          for (const row of rows) {
+            const tid = row?.trackId ? String(row.trackId) : "";
+            const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
+            if (tid && preview.startsWith("https://")) {
+              resolved[`itunes:${tid}`] = preview;
+            }
+          }
+        } catch {
+          // Ignore timeout
+        }
+      })(),
+    );
+  }
+
+  for (const deezerId of deezerIds) {
+    tasks.push(
+      (async () => {
+        try {
+          const url = `https://api.deezer.com/track/${encodeURIComponent(deezerId)}`;
+          const res = await fetchWithTimeout(url, { method: "GET" }, 4500);
+          if (!res.ok) return;
+          const track = await res.json();
+          const preview = typeof track?.preview === "string" ? track.preview.trim() : "";
+          if (preview.startsWith("https://")) {
+            resolved[`deezer:${deezerId}`] = preview;
+          }
+        } catch {
+          // Ignore timeout
+        }
+      })(),
+    );
+  }
+
+  await Promise.allSettled(tasks);
+  return jsonResponse({ ok: true, resolved }, 200, 300);
+}
+
+/* ====== NL MUSIC BATTLE ARENA (STAGE 10) ====== */
+
+function trimBattleBioSnippet(rawExtract, maxLen = 280) {
+  const clean = String(rawExtract || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return null;
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen);
+  const sentenceBreak = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("। "), slice.lastIndexOf("؟ "));
+  if (sentenceBreak >= 120) {
+    return slice.slice(0, sentenceBreak + 1).trim();
+  }
+  const wordBreak = slice.lastIndexOf(" ");
+  if (wordBreak > 80) {
+    return `${slice.slice(0, wordBreak).trim()}...`;
+  }
+  return `${slice.trim()}...`;
+}
+
+async function fetchBattleWikipediaOnce(artist, langCode) {
+  const slug = encodeURIComponent(String(artist || "").trim().replace(/\s+/g, "_"));
+  const url = `https://${langCode}.wikipedia.org/api/rest_v1/page/summary/${slug}`;
+  const res = await fetchWithTimeout(
+    url,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "NLPlatform/2026 (https://noureddinelmobaraki-web.github.io/NL/)",
+      },
+    },
+    4000,
+  );
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data || typeof data !== "object" || data.type === "disambiguation") {
+    return null;
+  }
+  const bio = trimBattleBioSnippet(data.extract, 280);
+  if (!bio) return null;
+  const pageUrl =
+    typeof data?.content_urls?.desktop?.page === "string" &&
+    data.content_urls.desktop.page.startsWith("https://")
+      ? data.content_urls.desktop.page
+      : null;
+  const thumb =
+    typeof data?.thumbnail?.source === "string" &&
+    data.thumbnail.source.startsWith("https://")
+      ? data.thumbnail.source
+      : null;
+  return {
+    bio,
+    wikipediaUrl: pageUrl,
+    wikiThumbUrl: thumb,
+  };
+}
+
+async function fetchBattleWikipediaSummary(artist, lang) {
+  try {
+    const primary = await fetchBattleWikipediaOnce(artist, lang);
+    if (primary) return primary;
+    if (lang === "ar") {
+      return await fetchBattleWikipediaOnce(artist, "en");
+    }
+    return null;
+  } catch {
+    if (lang === "ar") {
+      try {
+        return await fetchBattleWikipediaOnce(artist, "en");
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+function formatBattleActiveYears(lifeSpan) {
+  if (!lifeSpan || typeof lifeSpan !== "object") return null;
+  const beginRaw = typeof lifeSpan.begin === "string" ? lifeSpan.begin.trim() : "";
+  const endRaw = typeof lifeSpan.end === "string" ? lifeSpan.end.trim() : "";
+  const beginYear = beginRaw.slice(0, 4);
+  if (!/^\d{4}$/.test(beginYear)) return null;
+  const endYear = endRaw.slice(0, 4);
+  if (lifeSpan.ended && /^\d{4}$/.test(endYear)) {
+    return `${beginYear}–${endYear}`;
+  }
+  return `${beginYear}–Present`;
+}
+
+async function fetchBattleMusicBrainzAndFanart(artist, env) {
+  const empty = {
+    mbid: null,
+    country: null,
+    originArea: null,
+    activeYears: null,
+    tags: [],
+    backdropUrl: null,
+    clearLogoUrl: null,
+    thumbUrl: null,
+  };
+  const mbid = await resolveMusicBrainzArtistId(artist);
+  if (!mbid) return empty;
+
+  const mbPromise = (async () => {
+    try {
+      const url = `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(mbid)}?inc=tags&fmt=json`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "NLPlatform/2026 (https://noureddinelmobaraki-web.github.io/NL/)",
+          },
+        },
+        4500,
+      );
+      if (!res.ok) return null;
+      return await res.json().catch(() => null);
+    } catch {
+      return null;
+    }
+  })();
+
+  const fanartKey = typeof env?.FANART_API_KEY === "string" ? env.FANART_API_KEY.trim() : "";
+  const fanartPromise = (async () => {
+    if (!fanartKey) return null;
+    try {
+      const url = `https://webservice.fanart.tv/v3/music/${encodeURIComponent(mbid)}?api_key=${encodeURIComponent(fanartKey)}`;
+      const res = await fetchWithTimeout(
+        url,
+        { method: "GET", headers: { Accept: "application/json" } },
+        5000,
+      );
+      if (!res.ok) return null;
+      return await res.json().catch(() => null);
+    } catch {
+      return null;
+    }
+  })();
+
+  const [mbData, fanartData] = await Promise.all([mbPromise, fanartPromise]);
+
+  const country =
+    typeof mbData?.country === "string" && mbData.country.trim()
+      ? mbData.country.trim().toUpperCase()
+      : null;
+  const originAreaRaw =
+    mbData?.area?.name || mbData?.["begin-area"]?.name || mbData?.begin_area?.name || "";
+  const originArea =
+    typeof originAreaRaw === "string" && originAreaRaw.trim() ? originAreaRaw.trim() : null;
+  const activeYears = formatBattleActiveYears(mbData?.["life-span"]);
+
+  const rawTags = Array.isArray(mbData?.tags) ? mbData.tags : [];
+  const tags = rawTags
+    .filter((t) => t && typeof t.name === "string" && t.name.trim())
+    .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+    .slice(0, 4)
+    .map((t) => t.name.trim());
+
+  const backdropCandidate = fanartData?.artistbackground?.[0]?.url;
+  const backdropUrl =
+    typeof backdropCandidate === "string" && backdropCandidate.startsWith("https://")
+      ? backdropCandidate
+      : null;
+
+  const logoCandidate = fanartData?.hdmusiclogo?.[0]?.url || fanartData?.musiclogo?.[0]?.url;
+  const clearLogoUrl =
+    typeof logoCandidate === "string" && logoCandidate.startsWith("https://")
+      ? logoCandidate
+      : null;
+
+  const thumbCandidate = fanartData?.artistthumb?.[0]?.url;
+  const thumbUrl =
+    typeof thumbCandidate === "string" && thumbCandidate.startsWith("https://")
+      ? thumbCandidate
+      : null;
+
+  return {
+    mbid,
+    country,
+    originArea,
+    activeYears,
+    tags,
+    backdropUrl,
+    clearLogoUrl,
+    thumbUrl,
+  };
+}
+
+async function handleBattleArtistProfile(reqUrl, env) {
+  const artist = String(reqUrl.searchParams.get("artist") || "")
+    .trim()
+    .slice(0, 100);
+  const lang = reqUrl.searchParams.get("lang") === "ar" ? "ar" : "en";
+
+  if (!artist) {
+    return jsonResponse({ ok: false, error: "Missing artist" }, 400);
+  }
+
+  const [wikiSettled, mbSettled] = await Promise.allSettled([
+    fetchBattleWikipediaSummary(artist, lang),
+    fetchBattleMusicBrainzAndFanart(artist, env),
+  ]);
+
+  const wiki = wikiSettled.status === "fulfilled" ? wikiSettled.value : null;
+  const mb =
+    mbSettled.status === "fulfilled" && mbSettled.value
+      ? mbSettled.value
+      : {
+          mbid: null,
+          country: null,
+          originArea: null,
+          activeYears: null,
+          tags: [],
+          backdropUrl: null,
+          clearLogoUrl: null,
+          thumbUrl: null,
+        };
+
+  return jsonResponse(
+    {
+      ok: true,
+      artist,
+      mbid: mb.mbid || null,
+      bio: wiki?.bio || null,
+      country: mb.country || null,
+      originArea: mb.originArea || null,
+      activeYears: mb.activeYears || null,
+      tags: mb.tags || [],
+      backdropUrl: mb.backdropUrl || null,
+      clearLogoUrl: mb.clearLogoUrl || null,
+      thumbUrl: mb.thumbUrl || wiki?.wikiThumbUrl || null,
+      wikipediaUrl: wiki?.wikipediaUrl || null,
+    },
+    200,
+    86400,
+  );
+}
+
+

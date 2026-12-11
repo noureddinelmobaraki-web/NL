@@ -7,6 +7,7 @@ export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   noir: 'noir',
   commercials: 'commercials',
   music: 'music',
+  'music-battle': 'musicBattle',
   radio: 'radio',
   'og-albums': 'liquidAlbums',
   audiobooks: 'liquidAudiobooks',
@@ -57,6 +58,7 @@ const ROUTE_ALIAS_TO_ORB_ID: Record<string, string> = {
   'voice-cloning': 'voice-cloning',
   'ai-music': 'ai-music',
   'ai-style-lab': 'ai-style-lab',
+  'music-battle': 'music-battle',
 };
 
 const LIQUID_MODE_TO_ORB_ID: Record<string, string> = {

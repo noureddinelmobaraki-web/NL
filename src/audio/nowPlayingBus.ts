@@ -21,6 +21,7 @@ export const SOURCE_ACCENTS: Record<string, string> = {
   lens: '#30D158',
   mebit: '#5E5CE6',
   download: '#38BDF8',
+  musicBattle: '#F59E0B',
 };
 
 export interface NowPlayingState {

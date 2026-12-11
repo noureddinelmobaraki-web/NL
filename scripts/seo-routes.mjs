@@ -26,7 +26,7 @@ export const ROUTE_CLUSTERS = {
   },
   'listen-music': {
     label: 'Listen & Music',
-    slugs: ['music', 'albums', 'audiobooks'],
+    slugs: ['music', 'music-battle', 'albums', 'audiobooks'],
   },
   'read-art': {
     label: 'Read & Art',
@@ -600,6 +600,48 @@ export const HUB_ROUTES = [
     ],
     searchTitle: 'مكتبة الموسيقى — NL Music',
     searchKeywords: ['music', 'nl music', 'موسيقى', 'أغاني نور الدين المباركي', 'اغاني نوردين جي بي', 'نوردين جي بي', 'nordine gb', 'spotify nl'],
+  },
+  {
+    slug: 'music-battle',
+    cluster: 'listen-music',
+    schemaKind: 'collection',
+    priority: '0.85',
+    changefreq: 'weekly',
+    gitSourcePath: 'src/features/musicBattle',
+    breadcrumbName: 'NL Music Battle Arena — معارك الموسيقى',
+    title: 'NL Music Battle Arena — Audio Tournaments & Bracket Battles | NL',
+    description:
+      'Compete in interactive music bracket tournaments, head-to-head song battles, and live audio showdowns inside NL Music Battle Arena.',
+    h1: 'NL Music Battle Arena — ساحة بطولات ومعارك الموسيقى',
+    lead: 'شارك في بطولات وتحديات الموسيقى التفاعلية، صوّت في المواجهات الثنائية، وتابع نتائج الدوريات الصوتية في NL Music Battle Arena.',
+    leadEn:
+      'Join interactive music bracket tournaments, vote in head-to-head track matchups, and explore curated audio leagues in NL Music Battle Arena.',
+    leadFr:
+      'Participez aux tournois musicaux interactifs, votez dans des duels de morceaux et explorez les ligues audio dans NL Music Battle Arena.',
+    features: [
+      'بطولات موسيقية بنظام المواجهات المباشرة والإقصاء التفاعلي',
+      'دوريات صوتية متنوعة وتجربة تصويت سريعة داخل المتصفح',
+    ],
+    keywords: [
+      'NL Music Battle',
+      'Music Battle Arena',
+      'audio tournaments',
+      'song bracket battles',
+      'معارك الموسيقى',
+      'بطولات الأغاني',
+    ],
+    faqs: [
+      {
+        q: 'ما هي ساحة NL Music Battle Arena؟',
+        a: 'هي مساحة تفاعلية للبطولات والمواجهات الموسيقية بنظام الأدوار الإقصائية والتصويت المباشر داخل المتصفح.',
+      },
+      {
+        q: 'How do NL Music Battle tournaments work?',
+        a: 'Listeners compare tracks head-to-head across tournament rounds and advance winners through each league bracket.',
+      },
+    ],
+    searchTitle: 'ساحة معارك الموسيقى — NL Music Battle Arena',
+    searchKeywords: ['music battle', 'music-battle', 'audio tournament', 'bracket battle', 'معارك الموسيقى', 'بطولات الموسيقى'],
   },
   {
     slug: 'albums',

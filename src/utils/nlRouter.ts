@@ -28,6 +28,7 @@ export const VALID_ROUTE_ROOTS = [
   'tv',
   'games',
   'music',
+  'music-battle',
   'radio',
   'earth',
   'globe',
@@ -73,6 +74,7 @@ export interface ParsedNlRoute {
   poetryKind?: 'poet' | 'poem';
   itemId?: string;
   listSlug?: string;
+  leagueSlug?: string;
   season?: number;
   episode?: number;
   watching?: boolean;
@@ -162,6 +164,8 @@ const LEGACY_VIEW_MAP: Record<
   retro: { page: 'retro' },
   xp: { page: 'xp' },
   music: { page: 'music' },
+  'music-battle': { page: 'musicBattle' },
+  musicbattle: { page: 'musicBattle' },
   radio: { page: 'radio' },
   earth: { page: 'earth' },
   globe: { page: 'earth' },
@@ -421,6 +425,13 @@ export function parseNlLocation(
       };
     }
 
+    if (root === 'music-battle') {
+      return {
+        page: 'musicBattle',
+        leagueSlug: segs[1] || undefined,
+      };
+    }
+
     if (root === 'radio') {
       const itemId = segs[1] || params.get('station') || params.get('id') || undefined;
       return {
@@ -648,6 +659,7 @@ export function parseNlLocation(
     ['movies', { page: 'cinema', cinemaTab: 'movies', isLegacyQuery: true }],
     ['series', { page: 'cinema', cinemaTab: 'series', isLegacyQuery: true }],
     ['music', { page: 'music', isLegacyQuery: true }],
+    ['music-battle', { page: 'musicBattle', isLegacyQuery: true }],
     ['radio', { page: 'radio', isLegacyQuery: true }],
     ['earth', { page: 'earth', isLegacyQuery: true }],
     ['globe', { page: 'earth', isLegacyQuery: true }],
@@ -809,6 +821,12 @@ export function buildNlUrl(route: NlRouteInput): string {
     return `${rootPrefix}about`;
   }
 
+  if (page === 'musicBattle') {
+    return route.leagueSlug
+      ? `${rootPrefix}music-battle/${encodeURIComponent(String(route.leagueSlug))}`
+      : `${rootPrefix}music-battle`;
+  }
+
   // Standard sections with optional itemId: sharat, commercials, magazines, tv, games, music, accounts
   const directSections: Partial<Record<PageId, string>> = {
     sharat: 'sharat',
@@ -820,6 +838,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     tv: 'tv',
     games: 'games',
     music: 'music',
+    musicBattle: 'music-battle',
     radio: 'radio',
     earth: 'earth',
     room: 'room',

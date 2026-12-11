@@ -124,6 +124,7 @@ const VALID_LIBRARY_CATS = new Set<string>([
   'noir',
   'commercials',
   'radio',
+  'music_battle',
 ]);
 
 const VALID_DEEP_LINK_CATS = new Set<string>([
@@ -145,6 +146,7 @@ const VALID_DEEP_LINK_CATS = new Set<string>([
   'noir',
   'commercials',
   'radio',
+  'music_battle',
 ]);
 
 function emitCacheChange(userId: string): void {

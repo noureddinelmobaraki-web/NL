@@ -23,6 +23,12 @@ import { AdminModerationTab } from './components/tabs/AdminModerationTab';
 import { AdminRoomReportsTab } from './components/tabs/AdminRoomReportsTab';
 import { AdminErrorAuditLogTab } from './components/tabs/AdminErrorAuditLogTab';
 
+const AdminMusicBattleTab = React.lazy(() =>
+  import('../musicBattle/admin/AdminMusicBattleTab').then((m) => ({
+    default: m.AdminMusicBattleTab,
+  })),
+);
+
 export interface AdminCommandCenterPageProps {
   onClose?: () => void;
 }
@@ -158,6 +164,18 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
 
             {cc.activeSection === 'roomReports' && (
               <AdminRoomReportsTab onOpenCountChange={setOpenRoomReportsCount} />
+            )}
+
+            {cc.activeSection === 'musicBattle' && (
+              <React.Suspense
+                fallback={
+                  <div className="p-6 text-sm text-white/60">
+                    جاري تحميل لوحة البطولات...
+                  </div>
+                }
+              >
+                <AdminMusicBattleTab />
+              </React.Suspense>
             )}
 
             {cc.activeSection === 'logs' && (

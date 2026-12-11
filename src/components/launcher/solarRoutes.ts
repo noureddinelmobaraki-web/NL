@@ -23,6 +23,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'commercials' });
     case 'openMusic':
       return buildNlUrl({ page: 'music' });
+    case 'openMusicBattle':
+      return buildNlUrl({ page: 'musicBattle' });
     case 'openRadio':
       return buildNlUrl({ page: 'radio' });
     case 'openEarth':

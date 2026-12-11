@@ -8,7 +8,8 @@ export type AudioSource =
   | 'preview'   // معاينة أغنية داخل النوافذ (useSongPreview)
   | 'preview_clip' // معاينة مقطع لضبط أغنية الثيم (ThemeSongClipSelector)
   | 'quran'    // تلاوة القرآن الكريم (النسخة المخصصة)
-  | 'radio';   // راديو العالم الحي (Global Live Radio Hub)
+  | 'radio'    // راديو العالم الحي (Global Live Radio Hub)
+  | 'musicBattle';   // ساحة البطولات الموسيقية (NL Music Battle Arena)
 
 export interface ExternalSource {
   pause: () => void;       // كيف يوقف هذا المصدر نفسه (مثلاً audioEngine.pause)
@@ -82,13 +83,14 @@ export const amLog = {
   groupEnd: (): void => { if (__amLogEnabled()) console.groupEnd(); },
 };
 
-export const RICH_NP = new Set<string>(['song', 'profile', 'radio']);
+export const RICH_NP = new Set<string>(['song', 'profile', 'radio', 'musicBattle']);
 
 export const NP_LABELS: Record<string, string> = {
   lens: 'Lens Gallery', mebit: 'ME', games: 'Games', movies: 'Cinema',
   series: 'Series', tv: 'TV', retro: 'Retro', video: 'Video',
   intro: 'Intro', preview: 'Preview', preview_clip: 'Preview', xp: 'Windows XP',
   liquidGlass: 'Liquid Glass', quran: 'القرآن الكريم', radio: 'راديو العالم الحي',
+  musicBattle: 'Music Battle',
 };
 
 const SOURCE_PRIORITIES: Record<AudioSource, number> = {
@@ -97,6 +99,7 @@ const SOURCE_PRIORITIES: Record<AudioSource, number> = {
   'profile': 12,
   'song': 10,
   'radio': 10,
+  'musicBattle': 11,
   'intro': 4,
   'lens': 8,
   'mebit': 8,
@@ -120,7 +123,7 @@ export function getAudioPriority(source: AudioSource): number {
 
 export function getFadeDurationForSource(source: AudioSource): number {
   if (source === 'bg' || source === 'intro') return 800;
-  if (source === 'song') return 0;
+  if (source === 'song' || source === 'musicBattle') return 0;
   if (source === 'mebit' || source === 'lens') return 50;
   return 200;
 }

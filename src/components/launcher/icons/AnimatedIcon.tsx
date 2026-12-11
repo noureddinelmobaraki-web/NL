@@ -30,6 +30,7 @@ import {
   SlidersHorizontal,
   Smile,
   Sparkles,
+  Swords,
   Tv,
   Tv2,
   Users,
@@ -83,6 +84,7 @@ const LUCIDE_FALLBACK_MAP: Record<string, LucideIcon> = {
   'cassette-tape': CassetteTape,
   clapperboard: Clapperboard,
   sparkles: Sparkles,
+  swords: Swords,
   wrench: Wrench,
 };
 

@@ -28,4 +28,5 @@
 /admin/*        /index.html  200
 /room           /index.html  200
 /room/*         /index.html  200
-
+/music-battle   /index.html  200
+/music-battle/* /index.html  200

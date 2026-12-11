@@ -78,6 +78,9 @@ export function useNotchNavigationActions({
     isMusicOpen,
     openMusic,
     closeMusic,
+    isMusicBattleOpen,
+    openMusicBattle,
+    closeMusicBattle,
     isRadioOpen,
     openRadio,
     closeRadio,
@@ -190,8 +193,10 @@ export function useNotchNavigationActions({
                       ? 'xp'
                       : isMusicOpen
                         ? 'music'
-                        : isRadioOpen
-                          ? 'radio'
+                        : isMusicBattleOpen
+                          ? 'musicBattle'
+                          : isRadioOpen
+                            ? 'radio'
                           : isAccountsOpen
                           ? 'accounts'
                           : isLiquidGlassOpen
@@ -308,6 +313,9 @@ export function useNotchNavigationActions({
     isMusicOpen,
     openMusic,
     closeMusic,
+    isMusicBattleOpen,
+    openMusicBattle,
+    closeMusicBattle,
     isRadioOpen,
     openRadio,
     closeRadio,
