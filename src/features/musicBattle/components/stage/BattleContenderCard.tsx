@@ -20,8 +20,11 @@ export interface BattleContenderCardProps {
   durationTierSec: BattleDurationTierSec;
   gateStatus: ListenGateResult;
   blindMode: boolean;
+  isRevealed?: boolean;
+  voteUnlocked?: boolean;
   spotlightState?: FighterSpotlightState;
   onSelectSignatureTrack?: (previewUrl: string) => void;
+  onRevealCorner?: () => void;
   onTogglePlay: () => void;
   onVote: () => void;
 }
@@ -32,43 +35,53 @@ function formatSeconds(ms: number): string {
 
 function buildVoteCtaLabel(
   side: BattleSide,
-  title: string,
+  artistName: string,
   blindMode: boolean,
-  gateStatus: ListenGateResult,
+  isRevealed: boolean,
+  voteUnlocked: boolean,
   remainingSelfMs: number,
   remainingOtherMs: number,
 ): string {
-  if (gateStatus.valid) {
-    return blindMode ? `Vote Side ${side}` : `Vote for ${title}`;
+  if (!isRevealed) {
+    return 'Tap to Reveal Blue Corner';
+  }
+  if (voteUnlocked) {
+    return blindMode
+      ? `Vote ${side === 'A' ? 'Red' : 'Blue'} Corner`
+      : `Vote ${artistName}`;
   }
   if (remainingSelfMs > 0) {
-    return `Listen ${formatSeconds(remainingSelfMs)}s to Unlock Vote`;
+    return `Listen ${formatSeconds(remainingSelfMs)}s to Unlock`;
   }
-  const otherSide = side === 'A' ? 'B' : 'A';
-  return `Listen ${formatSeconds(remainingOtherMs)}s on Side ${otherSide} to Vote`;
+  const otherCorner = side === 'A' ? 'Blue Corner' : 'Red Corner';
+  return `Waiting for ${otherCorner} (${formatSeconds(remainingOtherMs)}s)`;
 }
 
 const ContenderArtworkStage: React.FC<{
   side: BattleSide;
   competitor: BattleCompetitor;
   blindMode: boolean;
+  isRevealed: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
   isWinner: boolean;
   listenMs: number;
   progressPct: number;
   clampedScale: number;
+  onRevealCorner?: () => void;
   onTogglePlay: () => void;
 }> = ({
   side,
   competitor,
   blindMode,
+  isRevealed,
   isPlaying,
   isBuffering,
   isWinner,
   listenMs,
   progressPct,
   clampedScale,
+  onRevealCorner,
   onTogglePlay,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
@@ -77,14 +90,38 @@ const ContenderArtworkStage: React.FC<{
     setImgFailed(false);
   }, [competitor.id, competitor.coverUrl]);
 
-  const accentTextClass = side === 'A' ? 'text-cyan-300' : 'text-rose-300';
+  const isRed = side === 'A';
+  const cornerLabel = isRed ? 'RED CORNER' : 'BLUE CORNER';
+  const accentTextClass = isRed ? 'text-[#ff1e8a]' : 'text-[#00e5ff]';
+
+  if (!isRevealed) {
+    return (
+      <button
+        type="button"
+        onClick={onRevealCorner ?? onTogglePlay}
+        aria-label="Reveal Blue Corner contender"
+        className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5ff]"
+      >
+        <div className="mb-mystery-corner">
+          <span className="mb-mystery-q" aria-hidden="true">?</span>
+          <span className="font-display text-sm sm:text-base font-black italic tracking-[0.12em] uppercase text-[#f5f347] text-center">
+            AND IN THE BLUE CORNER...
+          </span>
+        </div>
+
+        <span className="mb-corner-overlay">
+          <span>{cornerLabel}</span>
+        </span>
+      </button>
+    );
+  }
 
   return (
     <button
       type="button"
       onClick={onTogglePlay}
-      aria-label={isPlaying ? `Pause contender ${side}` : `Play contender ${side}`}
-      className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+      aria-label={isPlaying ? `Pause ${cornerLabel}` : `Play ${cornerLabel}`}
+      className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5f347]"
     >
       {blindMode ? (
         <div className="nl-mb-blind-shield">
@@ -115,7 +152,7 @@ const ContenderArtworkStage: React.FC<{
 
       <span className="mb-corner-overlay">
         <span>
-          {side}
+          {cornerLabel}
           {competitor.seed ? ` · #${competitor.seed}` : ''}
         </span>
       </span>
@@ -141,7 +178,6 @@ const ContenderArtworkStage: React.FC<{
           <i />
           <i />
           <i />
-          <i />
         </div>
       ) : null}
 
@@ -150,7 +186,7 @@ const ContenderArtworkStage: React.FC<{
       <div
         className="mb-art-progress"
         role="progressbar"
-        aria-label={`Side ${side} listen progress`}
+        aria-label={`${cornerLabel} listen progress`}
         aria-valuenow={progressPct}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -173,8 +209,11 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   durationTierSec,
   gateStatus,
   blindMode,
+  isRevealed = true,
+  voteUnlocked,
   spotlightState,
   onSelectSignatureTrack,
+  onRevealCorner,
   onTogglePlay,
   onVote,
 }) => {
@@ -182,6 +221,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const remainingSelfMs = isSideA ? gateStatus.remainingAMs : gateStatus.remainingBMs;
   const remainingOtherMs = isSideA ? gateStatus.remainingBMs : gateStatus.remainingAMs;
   const sideGateMet = remainingSelfMs === 0;
+  const canVote = isRevealed && Boolean(voteUnlocked ?? gateStatus.valid);
   const clampedScale = Math.max(0, Math.min(1, progressPct / 100));
   const resolvedState: FighterSpotlightState =
     spotlightState ?? (isPlaying ? 'playing' : 'idle');
@@ -197,9 +237,10 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
 
   const ctaLabel = buildVoteCtaLabel(
     side,
-    competitor.title,
+    competitor.artistName,
     blindMode,
-    gateStatus,
+    isRevealed,
+    canVote,
     remainingSelfMs,
     remainingOtherMs,
   );
@@ -215,48 +256,61 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         side={side}
         competitor={competitor}
         blindMode={blindMode}
+        isRevealed={isRevealed}
         isPlaying={isPlaying}
         isBuffering={isBuffering}
         isWinner={resolvedState === 'winner'}
         listenMs={listenMs}
         progressPct={progressPct}
         clampedScale={clampedScale}
+        onRevealCorner={onRevealCorner}
         onTogglePlay={onTogglePlay}
       />
 
       <div className="mb-card-info">
         <h2 className="mb-fighter-name truncate">
-          {blindMode ? 'Hidden Track' : competitor.title}
+          {!isRevealed
+            ? 'MYSTERY CONTENDER'
+            : blindMode
+              ? 'Hidden Track'
+              : competitor.title}
         </h2>
 
         <p className="mb-fighter-sub truncate">
-          {blindMode ? 'Hidden Artist' : `${competitor.artistName} · ${competitor.countryCode}`}
+          {!isRevealed
+            ? 'Waiting for Red Corner preview...'
+            : blindMode
+              ? 'Hidden Artist'
+              : `${competitor.artistName} · ${competitor.countryCode}`}
         </p>
 
         <div className="mb-meta-line">
           <span className="truncate">
-            Elo {Math.round(competitor.eloRating)}
-            {!blindMode && competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}
+            {!isRevealed
+              ? 'Blue Corner'
+              : `Elo ${Math.round(competitor.eloRating)}${!blindMode && competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}`}
           </span>
 
           <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-            {hasError ? (
+            {!isRevealed ? (
+              <span className="text-[#00e5ff]">Tap card to reveal</span>
+            ) : hasError ? (
               <span className="text-rose-300">Tap art to retry</span>
             ) : isBuffering ? (
-              <span className="text-amber-300">Loading...</span>
+              <span className="text-[#f5f347]">Loading...</span>
             ) : (
               <span>
                 {formatSeconds(listenMs)}s / {durationTierSec}s
               </span>
             )}
-            {sideGateMet ? (
+            {isRevealed && sideGateMet ? (
               <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
             ) : null}
           </span>
         </div>
       </div>
 
-      {!blindMode && competitor.competitorType === 'artist' && signatureTracks.length > 1 ? (
+      {isRevealed && !blindMode && competitor.competitorType === 'artist' && signatureTracks.length > 1 ? (
         <div className="mb-track-pills" role="group" aria-label="Signature tracks">
           {signatureTracks.map((track, idx) => {
             const url = track.previewUrl ?? '';
@@ -282,18 +336,18 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
 
       <button
         type="button"
-        disabled={!gateStatus.valid}
-        data-unlocked={gateStatus.valid ? 'true' : 'false'}
-        onClick={onVote}
-        className="mb-btn-pick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+        disabled={!isRevealed ? false : !canVote}
+        data-unlocked={canVote ? 'true' : 'false'}
+        onClick={!isRevealed ? (onRevealCorner ?? onTogglePlay) : onVote}
+        className="mb-btn-pick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5f347]"
       >
         <span
           className="mb-btn-pick-fill"
-          style={{ '--gate-p': clampedScale } as React.CSSProperties}
+          style={{ '--gate-p': isRevealed ? clampedScale : 0 } as React.CSSProperties}
           aria-hidden="true"
         />
         <span className="relative z-[1] inline-flex items-center justify-center gap-2 min-w-0">
-          {gateStatus.valid ? (
+          {canVote ? (
             <Crown className="w-4 h-4 shrink-0" aria-hidden="true" />
           ) : (
             <Lock className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />

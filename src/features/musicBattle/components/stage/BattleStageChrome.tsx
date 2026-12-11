@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pause, Play, Swords, Volume2 } from 'lucide-react';
+import { Pause, Play, Swords, Volume2, Zap } from 'lucide-react';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
+import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import type { BattleChampionshipSession } from '../../types/battleTypes';
 
 interface RibbonStage {
@@ -15,13 +16,14 @@ interface RibbonStage {
 function buildRibbonStages(session: BattleChampionshipSession): RibbonStage[] {
   const isKnockout = session.config.format === 'knockout' || session.config.format === 'year_cup';
   if (isKnockout) {
+    const bracketSize = nextPowerOfTwo(session.roster.length, session.config.bracketSize);
     const template = [
-      { label: 'Ro16', defaultTotal: 8 },
+      { label: 'RO16', defaultTotal: 8 },
       { label: 'QF', defaultTotal: 4 },
       { label: 'SF', defaultTotal: 2 },
-      { label: 'Final', defaultTotal: 1 },
+      { label: 'FINAL', defaultTotal: 1 },
     ];
-    const startOffset = session.roster.length <= 8 ? 1 : 0;
+    const startOffset = bracketSize <= 8 ? 1 : 0;
     const activeIndex = Math.min(3, startOffset + Math.max(0, session.activeRoundNumber - 1));
 
     return template.map((slot, idx) => {
@@ -132,11 +134,13 @@ export const RoundProgressRibbon: React.FC<{
 export const BattleVsCore: React.FC<{
   deck: DualDeckSnapshot;
   durationTierSec: number;
-}> = ({ deck, durationTierSec }) => {
+  voteUnlocked?: boolean;
+}> = ({ deck, durationTierSec, voteUnlocked }) => {
+  const isOpen = Boolean(voteUnlocked ?? deck.gateStatus.valid);
   const requiredMs = Math.max(1, deck.gateStatus.requiredMs);
   const ratioA = Math.min(1, deck.listenAMs / requiredMs);
   const ratioB = Math.min(1, deck.listenBMs / requiredMs);
-  const combinedGateRatio = deck.gateStatus.valid ? 1 : (ratioA + ratioB) / 2;
+  const combinedGateRatio = isOpen ? 1 : (ratioA + ratioB) / 2;
 
   return (
     <div className="mb-vs-core">
@@ -148,17 +152,20 @@ export const BattleVsCore: React.FC<{
             cy="50"
             r="46"
             fill="none"
-            stroke={deck.gateStatus.valid ? '#10b981' : '#f59e0b'}
+            stroke={isOpen ? '#f5f347' : '#00e5ff'}
             strokeWidth="4"
             strokeLinecap="round"
             strokeDasharray={289}
             strokeDashoffset={289 * (1 - combinedGateRatio)}
           />
         </svg>
-        <span className="mb-vs-text">VS</span>
+        <div className="flex flex-col items-center justify-center leading-none">
+          <Zap className="w-3.5 h-3.5 text-[#f5f347] mb-0.5" aria-hidden="true" />
+          <span className="mb-vs-text">VS</span>
+        </div>
       </div>
-      <span className="mb-gate-label" data-open={deck.gateStatus.valid ? 'true' : 'false'}>
-        {deck.gateStatus.valid ? 'VOTE OPEN' : `${durationTierSec}s GATE`}
+      <span className="mb-gate-label" data-open={isOpen ? 'true' : 'false'}>
+        {isOpen ? 'VOTE OPEN' : `${durationTierSec}s GATE`}
       </span>
     </div>
   );
@@ -178,9 +185,9 @@ export const BattleAudioDeckBar: React.FC<{
       className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
     >
       {deck.isPlaying ? (
-        <Pause className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+        <Pause className="w-3.5 h-3.5 text-[#f5f347]" aria-hidden="true" />
       ) : (
-        <Play className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+        <Play className="w-3.5 h-3.5 text-[#f5f347]" aria-hidden="true" />
       )}
       <span>{deck.isPlaying ? 'Pause' : 'Play'}</span>
     </button>
@@ -191,22 +198,22 @@ export const BattleAudioDeckBar: React.FC<{
         onClick={() => onToggleSide('A')}
         className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
           deck.activeSide === 'A'
-            ? 'bg-[#22d3ee] text-[#070a12]'
+            ? 'bg-[#ff1e8a] text-[#09070f]'
             : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
         }`}
       >
-        Side A
+        Red
       </button>
       <button
         type="button"
         onClick={() => onToggleSide('B')}
         className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
           deck.activeSide === 'B'
-            ? 'bg-[#f43f5e] text-[#070a12]'
+            ? 'bg-[#00e5ff] text-[#09070f]'
             : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
         }`}
       >
-        Side B
+        Blue
       </button>
     </div>
 
@@ -216,16 +223,16 @@ export const BattleAudioDeckBar: React.FC<{
       onClick={onToggleFullPreview}
       className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-xs font-mono font-semibold cursor-pointer transition-colors whitespace-nowrap ${
         fullPreviewEnabled
-          ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50'
+          ? 'bg-[#f5f347]/20 text-[#f5f347] border border-[#f5f347]/55'
           : 'bg-white/[0.05] text-slate-300 border border-white/10 hover:bg-white/[0.1]'
       }`}
     >
       <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-      <span>30s Full Preview</span>
+      <span>30s Preview</span>
     </button>
 
     <span className="hidden md:inline-flex items-center gap-1.5 pl-2 text-[11px] font-mono text-slate-400">
-      <Swords className="w-3 h-3 text-amber-400" aria-hidden="true" />
+      <Swords className="w-3 h-3 text-[#f5f347]" aria-hidden="true" />
       <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
         Space
       </kbd>

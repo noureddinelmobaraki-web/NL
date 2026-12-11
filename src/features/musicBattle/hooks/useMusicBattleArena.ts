@@ -45,6 +45,7 @@ import {
 } from '../services/battleCloudSync';
 import type {
   BattleChampionshipSession,
+  BattleCompetitor,
   BattleCountryEntry,
   BattleSessionConfig,
   BattleUserStats,
@@ -52,11 +53,33 @@ import type {
 
 export type BattleArenaView = 'arena' | 'path' | 'standings' | 'dashboard';
 export type BattleArenaStatus = 'loading' | 'ready' | 'error';
+export type BattleStageFlow =
+  | 'intro'
+  | 'bracket_draw'
+  | 'round_splash'
+  | 'duel'
+  | 'bracket_advance'
+  | 'champion';
 
 export interface BattleVoteFeedback {
   winnerId: string;
   isUpset: boolean;
   eloDelta: number;
+}
+
+export interface BattleAdvanceSummary {
+  winner: BattleCompetitor;
+  matchId: string;
+  roundLabel: string;
+  playedInRound: number;
+  totalInRound: number;
+  enteringNewRound: boolean;
+  isUpset: boolean;
+  eloDelta: number;
+}
+
+export interface VoteWinnerOptions {
+  bypassGate?: boolean;
 }
 
 function buildInitialConfig(initialLeagueSlug?: string): BattleSessionConfig {
@@ -92,6 +115,7 @@ function useArenaRosterLoader(
   setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>,
   setEraExpandedNotice: React.Dispatch<React.SetStateAction<string | null>>,
   setLastVoteFeedback: React.Dispatch<React.SetStateAction<BattleVoteFeedback | null>>,
+  setLastAdvanceSummary: React.Dispatch<React.SetStateAction<BattleAdvanceSummary | null>>,
 ): void {
   const configRef = useRef(config);
   configRef.current = config;
@@ -105,6 +129,7 @@ function useArenaRosterLoader(
     setErrorMessage(null);
     setEraExpandedNotice(null);
     setLastVoteFeedback(null);
+    setLastAdvanceSummary(null);
 
     const runFetch = async (): Promise<void> => {
       try {
@@ -167,6 +192,7 @@ function useArenaRosterLoader(
     setErrorMessage,
     setEraExpandedNotice,
     setLastVoteFeedback,
+    setLastAdvanceSummary,
   ]);
 }
 
@@ -216,10 +242,12 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const [eraExpandedNotice, setEraExpandedNotice] = useState<string | null>(null);
   const [localStats, setLocalStats] = useState<BattleUserStats>(() => loadLocalBattleStats());
   const [activeView, setActiveView] = useState<BattleArenaView>('arena');
+  const [stageFlow, setStageFlow] = useState<BattleStageFlow>('intro');
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => battleSfxSynth.isMuted());
   const [autoHandoff, setAutoHandoff] = useState(false);
   const [fullPreviewEnabled, setFullPreviewEnabled] = useState(false);
   const [lastVoteFeedback, setLastVoteFeedback] = useState<BattleVoteFeedback | null>(null);
+  const [lastAdvanceSummary, setLastAdvanceSummary] = useState<BattleAdvanceSummary | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [readinessTick, setReadinessTick] = useState(0);
 
@@ -233,6 +261,16 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     fullPreview: fullPreviewEnabled,
   });
 
+  const {
+    playSide: deckPlaySide,
+    toggleSide: deckToggleSide,
+    pause: deckPause,
+    stopAll: deckStopAll,
+    gateStatus: deckGateStatus,
+    listenAMs: deckListenAMs,
+    listenBMs: deckListenBMs,
+  } = deck;
+
   useArenaRosterLoader(
     config,
     searchTerm,
@@ -242,6 +280,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     setErrorMessage,
     setEraExpandedNotice,
     setLastVoteFeedback,
+    setLastAdvanceSummary,
   );
 
   useEffect(() => {
@@ -279,34 +318,95 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     return getRoundReadiness(currentMatchup);
   }, [currentMatchup, readinessTick]);
 
-  const updateConfig = useCallback((partial: Partial<BattleSessionConfig>) => {
-    setConfig((prev) => {
-      const next: BattleSessionConfig = { ...prev, ...partial };
-      if (next.format === 'year_cup' && !next.yearFilter) next.yearFilter = { from: 2010, to: 2026 };
-      return next;
-    });
-  }, []);
+  const updateConfig = useCallback(
+    (partial: Partial<BattleSessionConfig>) => {
+      const reloadsRoster =
+        partial.countryCode !== undefined ||
+        partial.genreId !== undefined ||
+        partial.scope !== undefined ||
+        partial.format !== undefined ||
+        partial.bracketSize !== undefined ||
+        partial.eraPreset !== undefined ||
+        partial.yearFilter !== undefined;
 
-  const submitSearch = useCallback((term: string) => setSearchTerm(term.trim()), []);
+      if (reloadsRoster) {
+        deckStopAll();
+        setStageFlow((prev) => (prev === 'intro' ? 'intro' : 'bracket_draw'));
+      }
+
+      setConfig((prev) => {
+        const next: BattleSessionConfig = { ...prev, ...partial };
+        if (next.format === 'year_cup' && !next.yearFilter) next.yearFilter = { from: 2010, to: 2026 };
+        return next;
+      });
+    },
+    [deckStopAll],
+  );
+
+  const submitSearch = useCallback(
+    (term: string) => {
+      deckStopAll();
+      setSearchTerm(term.trim());
+    },
+    [deckStopAll],
+  );
 
   const restartChampionship = useCallback(() => {
-    deck.stopAll();
+    deckStopAll();
     clearActiveBattleSession();
     setActiveView('arena');
+    setStageFlow('intro');
+    setLastAdvanceSummary(null);
     setReloadNonce((n) => n + 1);
-  }, [deck]);
+  }, [deckStopAll]);
+
+  const exitToIntro = useCallback(() => {
+    deckStopAll();
+    setActiveView('arena');
+    setStageFlow('intro');
+  }, [deckStopAll]);
+
+  const enterArenaFromIntro = useCallback(() => {
+    if (status !== 'ready' || !session) return;
+    deckStopAll();
+    setActiveView('arena');
+    setStageFlow('bracket_draw');
+  }, [deckStopAll, session, status]);
+
+  const beginTournamentFromDraw = useCallback(() => {
+    if (!session) return;
+    setActiveView('arena');
+    setStageFlow('round_splash');
+  }, [session]);
+
+  const completeRoundSplash = useCallback(() => {
+    setStageFlow('duel');
+  }, []);
+
+  const advanceToNextDuel = useCallback(() => {
+    if (!session) return;
+    if (session.isComplete) {
+      setStageFlow('champion');
+      return;
+    }
+    if (lastAdvanceSummary?.enteringNewRound) {
+      setStageFlow('round_splash');
+    } else {
+      setStageFlow('duel');
+    }
+  }, [lastAdvanceSummary, session]);
 
   const playSide = useCallback((side: BattleSide) => {
     battleSfxSynth.playSwitchSide();
-    deck.playSide(side);
-  }, [deck]);
+    deckPlaySide(side);
+  }, [deckPlaySide]);
 
   const toggleSide = useCallback((side: BattleSide) => {
     battleSfxSynth.playSwitchSide();
-    deck.toggleSide(side);
-  }, [deck]);
+    deckToggleSide(side);
+  }, [deckToggleSide]);
 
-  const pauseAudio = useCallback(() => deck.pause(), [deck]);
+  const pauseAudio = useCallback(() => deckPause(), [deckPause]);
 
   const toggleSfxMuted = useCallback(() => {
     setSfxMuted((prev) => {
@@ -319,19 +419,25 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const toggleFullPreview = useCallback(() => setFullPreviewEnabled((prev) => !prev), []);
 
   const voteWinner = useCallback(
-    (winnerId: string) => {
-      if (!session || !currentMatchup || !deck.gateStatus.valid) return;
+    (winnerId: string, options?: VoteWinnerOptions) => {
+      const bypassGate = Boolean(options?.bypassGate);
+      if (!session || !currentMatchup) return;
+      if (!bypassGate && !deckGateStatus.valid) return;
+
+      const prevRoundNumber = session.activeRoundNumber;
+      const prevRoundLabel = currentMatchup.roundLabel;
       const { session: updatedSession, record, ratingUpdate } = recordMatchWinner(session, winnerId, {
-        listenAMs: deck.listenAMs,
-        listenBMs: deck.listenBMs,
+        listenAMs: deckListenAMs,
+        listenBMs: deckListenBMs,
         blindMode: config.blindMode,
+        bypassGate,
       });
 
       if (updatedSession.isComplete) battleSfxSynth.playChampionFanfare();
       else if (ratingUpdate.isUpset) battleSfxSynth.playUpset();
       else battleSfxSynth.playVoteLock();
 
-      deck.stopAll();
+      deckStopAll();
       syncSessionLookahead(updatedSession);
       recordPairCooldown(makeUnorderedPairKey(currentMatchup.competitorA.id, currentMatchup.competitorB.id));
 
@@ -350,20 +456,43 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         return nextStats;
       });
 
+      const resolvedWinner =
+        updatedSession.roster.find((c) => c.id === winnerId) ??
+        (currentMatchup.competitorA.id === winnerId ? currentMatchup.competitorA : currentMatchup.competitorB);
+      const completedRound = updatedSession.rounds.find((r) => r.roundNumber === prevRoundNumber);
+      const playedInRound = completedRound?.matches.length ?? 1;
+      const totalInRound = completedRound?.totalSlots ?? session.roundMatchups.length;
+      const enteringNewRound = !updatedSession.isComplete && updatedSession.activeRoundNumber !== prevRoundNumber;
+
+      setLastAdvanceSummary({
+        winner: resolvedWinner,
+        matchId: record.matchId,
+        roundLabel: prevRoundLabel,
+        playedInRound,
+        totalInRound,
+        enteringNewRound,
+        isUpset: ratingUpdate.isUpset,
+        eloDelta: ratingUpdate.winnerDelta,
+      });
+
       setLastVoteFeedback({ winnerId, isUpset: ratingUpdate.isUpset, eloDelta: ratingUpdate.winnerDelta });
       if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
       feedbackTimerRef.current = setTimeout(() => setLastVoteFeedback(null), 2800);
 
       setSession(updatedSession);
+      setStageFlow(updatedSession.isComplete ? 'champion' : 'bracket_advance');
       void syncVoteToSupabaseIfEligible(record);
     },
-    [session, currentMatchup, deck, config.blindMode],
+    [session, currentMatchup, deckGateStatus.valid, deckListenAMs, deckListenBMs, deckStopAll, config.blindMode],
   );
 
   return {
     countries, config, searchTerm, session, currentMatchup, championArtistProfile, readiness, status, errorMessage,
-    eraExpandedNotice, localStats, activeView, sfxMuted, autoHandoff, fullPreviewEnabled, lastVoteFeedback, deck,
-    updateConfig, submitSearch, restartChampionship, playSide, toggleSide, pauseAudio,
-    voteWinner, toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, setActiveView,
+    eraExpandedNotice, localStats, activeView, stageFlow, sfxMuted, autoHandoff, fullPreviewEnabled,
+    lastVoteFeedback, lastAdvanceSummary, deck,
+    updateConfig, submitSearch, restartChampionship, exitToIntro,
+    enterArenaFromIntro, beginTournamentFromDraw, completeRoundSplash, advanceToNextDuel,
+    playSide, toggleSide, pauseAudio, voteWinner,
+    toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, setActiveView, setStageFlow,
   };
 }

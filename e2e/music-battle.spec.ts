@@ -157,8 +157,32 @@ async function mockItunesBattleApi(
   });
 }
 
+async function advanceFromIntroToDuel(page: Page): Promise<void> {
+  const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
+  await expect(enterButton).toBeVisible({ timeout: 20000 });
+  await expect(enterButton).toBeEnabled({ timeout: 20000 });
+  await enterButton.click();
+
+  await expect(page.getByText('THE DRAW IS DONE')).toBeVisible({ timeout: 15000 });
+  const beginButton = page.getByRole('button', { name: /LET THE BATTLE BEGIN/i });
+  await expect(beginButton).toBeVisible();
+  await beginButton.click();
+
+  const roundSplash = page.locator('section[aria-label="Round Transition"]');
+  const duelSection = page.locator('section[aria-label="Active Music Duel"]');
+  if (await roundSplash.isVisible({ timeout: 1500 }).catch(() => false)) {
+    await roundSplash.click();
+  }
+
+  await expect(duelSection.locator('article.mb-fighter')).toHaveCount(2, {
+    timeout: 15000,
+  });
+}
+
 test.describe('NL Music Battle Arena E2E', () => {
-  test('1. Direct route renders BattleTopControlBar and Side A/B contender cards with zero page errors', async ({ page }) => {
+  test('1. Broadcast Tournament Game Show flow transitions from Intro Splash to Draw, Round Splash, and Duel Arena', async ({
+    page,
+  }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
@@ -169,36 +193,67 @@ test.describe('NL Music Battle Arena E2E', () => {
       timeout: 30000,
     });
     await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('heading', { name: /MUSIC BATTLE/i })).toBeVisible();
+
+    await advanceFromIntroToDuel(page);
 
     const contenderCards = page.locator(
       'section[aria-label="Active Music Duel"] article.mb-fighter',
     );
-    await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
-    await expect(contenderCards.nth(0)).toBeVisible();
-    await expect(contenderCards.nth(1)).toBeVisible();
+    await expect(contenderCards).toHaveCount(2);
+    await expect(contenderCards.nth(0)).toContainText('RED CORNER');
+    await expect(contenderCards.nth(1)).toContainText('BLUE CORNER');
+    await expect(contenderCards.nth(1)).toContainText('AND IN THE BLUE CORNER');
     expect(pageErrors).toEqual([]);
   });
 
-  test('2. Automated Zero-Emoji DOM assertion across rendered Arena page', async ({ page }) => {
+  test('2. Automated Zero-Emoji DOM assertion across Intro, Draw, Duel, and Bracket Advance', async ({
+    page,
+  }) => {
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
+    await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
+      timeout: 20000,
+    });
+    expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
+
+    await page.getByRole('button', { name: /ENTER THE ARENA/i }).click();
+    await expect(page.getByText('THE DRAW IS DONE')).toBeVisible({ timeout: 15000 });
+    expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
+
+    await page.getByRole('button', { name: /LET THE BATTLE BEGIN/i }).click();
+    const roundSplash = page.locator('section[aria-label="Round Transition"]');
+    if (await roundSplash.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await roundSplash.click();
+    }
+
     await expect(
       page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
-    ).toHaveCount(2, { timeout: 20000 });
+    ).toHaveCount(2, { timeout: 15000 });
+    expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
 
-    const bodyText = await page.evaluate(() => document.body.innerText);
-    expect(EMOJI_RE.test(bodyText)).toBe(false);
+    await page.getByRole('button', { name: /Skip to the vote/i }).click();
+    await page
+      .locator('section[aria-label="Active Music Duel"] article.mb-fighter')
+      .first()
+      .locator('button.mb-btn-pick')
+      .click();
+
+    await expect(page.getByText(/GOES THROUGH/i)).toBeVisible({ timeout: 15000 });
+    expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
   });
 
-  test('3. Country selector search and Options menu (5s tier + Blind Audio)', async ({ page }) => {
+  test('3. Country selector, 5s + Blind Audio setup, Skip to the vote, and NEXT DUEL advance', async ({
+    page,
+  }) => {
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
-    await expect(
-      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
-    ).toHaveCount(2, { timeout: 20000 });
+    const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
+    await expect(enterButton).toBeEnabled({ timeout: 20000 });
 
+    // Country selector on Pre-Battle Intro Setup Strip
     await page.locator('button[aria-haspopup="listbox"]').click();
     const countryDialog = page.locator('div[role="dialog"][aria-label="Select battle market"]');
     await expect(countryDialog).toBeVisible();
@@ -208,42 +263,70 @@ test.describe('NL Music Battle Arena E2E', () => {
     await expect(moroccoOption).toBeVisible();
     const optionText = await moroccoOption.innerText();
     expect(EMOJI_RE.test(optionText)).toBe(false);
-
     await page.keyboard.press('Escape');
     await expect(countryDialog).toBeHidden();
 
-    await page.locator('button[aria-haspopup="dialog"]').click();
+    // Enter Arena -> Bracket Draw -> Round Splash -> Duel
+    await advanceFromIntroToDuel(page);
+
+    // Open Arena Filters & Settings popover -> Arena Options -> 5s Blitz + Blind Audio
+    await page.locator('button[aria-label="Open arena filters and settings"]').click();
+    const filtersDialog = page.locator('div[role="dialog"][aria-label="Arena filters and options"]');
+    await expect(filtersDialog).toBeVisible();
+
+    await filtersDialog.locator('button[aria-haspopup="dialog"]').click();
     const optionsDialog = page.locator('div[role="dialog"][aria-label="Arena Options"]');
     await expect(optionsDialog).toBeVisible();
 
     await optionsDialog.getByRole('button', { name: '5s Blitz' }).click();
     await optionsDialog.getByRole('button', { name: /Blind Audio/i }).click();
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
 
     await expect(page.getByText('Blind Contender A')).toBeVisible();
     await expect(page.getByText('Hidden Track').first()).toBeVisible();
     await expect(page.getByText('Hidden Artist').first()).toBeVisible();
     await expect(page.getByText('5s Gate', { exact: true }).first()).toBeVisible();
+
+    // Skip to the vote and lock Winner -> Bracket Advance ("GOES THROUGH" + "NEXT DUEL")
+    await page.getByRole('button', { name: /Skip to the vote/i }).click();
+    await page
+      .locator('section[aria-label="Active Music Duel"] article.mb-fighter')
+      .first()
+      .locator('button.mb-btn-pick')
+      .click();
+
+    await expect(page.getByText(/GOES THROUGH/i)).toBeVisible({ timeout: 15000 });
+    const nextDuelButton = page.getByRole('button', { name: /NEXT DUEL/i });
+    await expect(nextDuelButton).toBeVisible();
+    await nextDuelButton.click();
+
+    await expect(
+      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
+    ).toHaveCount(2, { timeout: 15000 });
   });
 
-  test('4. Lazy secondary views (Path, Standings, Dashboard) mount cleanly with zero emojis', async ({ page }) => {
+  test('4. Secondary views (Bracket, Standings, Dashboard) mount cleanly with zero emojis', async ({
+    page,
+  }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
-    await expect(
-      page.locator('section[aria-label="Active Music Duel"] article.mb-fighter'),
-    ).toHaveCount(2, { timeout: 20000 });
+    await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
+      timeout: 20000,
+    });
 
-    const nav = page.locator('nav[aria-label="Music Battle views"]');
-
-    await nav.getByRole('button', { name: 'Path' }).click();
+    await page.locator('header.mb-topbar').getByRole('button', { name: 'Bracket' }).click();
     await expect(page.getByRole('heading', { name: /Championship Path/i })).toBeVisible({
       timeout: 15000,
     });
     expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
+
+    const nav = page.locator('nav[aria-label="Music Battle views"]');
 
     await nav.getByRole('button', { name: 'Standings' }).click();
     await expect(page.getByRole('heading', { name: /League Standings/i })).toBeVisible({
@@ -260,11 +343,15 @@ test.describe('NL Music Battle Arena E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('5. Desktop and mobile World Wheel Listen entry both expose Music Battle', async ({ page }) => {
+  test('5. Desktop and mobile World Wheel Listen entry both expose Music Battle', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('./?launcher=1');
 
-    const desktopListenSlice = page.locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]').first();
+    const desktopListenSlice = page
+      .locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]')
+      .first();
     await expect(desktopListenSlice).toBeVisible({ timeout: 30000 });
     await desktopListenSlice.focus();
     await desktopListenSlice.press('Enter');
@@ -274,7 +361,9 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./?launcher=1');
 
-    const mobileListenSlice = page.locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]').first();
+    const mobileListenSlice = page
+      .locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]')
+      .first();
     await expect(mobileListenSlice).toBeVisible({ timeout: 30000 });
     await mobileListenSlice.focus();
     await mobileListenSlice.press('Enter');
@@ -282,14 +371,13 @@ test.describe('NL Music Battle Arena E2E', () => {
     await expect(page.getByText('Music Battle').first()).toBeVisible({ timeout: 15000 });
   });
 
-  test('6. Strict genre gate blocks injected Pop track from Active Music Duel and League Standings', async ({ page }) => {
+  test('6. Strict genre gate blocks injected Pop track from Active Music Duel and League Standings', async ({
+    page,
+  }) => {
     await mockItunesBattleApi(page, { injectConflictingPop: true });
     await page.goto('./music-battle/');
 
-    const contenderCards = page.locator(
-      'section[aria-label="Active Music Duel"] article.mb-fighter',
-    );
-    await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
+    await advanceFromIntroToDuel(page);
 
     const duelText = await page.locator('section[aria-label="Active Music Duel"]').innerText();
     expect(duelText).not.toContain('Leaked Pop Single');
@@ -306,16 +394,27 @@ test.describe('NL Music Battle Arena E2E', () => {
     expect(standingsText).not.toContain('DYSTINCT');
   });
 
-  test('7. Mobile 390x844 viewport renders both fighter cards with zero horizontal overflow', async ({ page }) => {
+  test('7. Mobile 390x844 viewport renders Intro, Bracket Draw, and Duel fighter cards with zero horizontal overflow', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
     await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
+      timeout: 20000,
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+
+    await advanceFromIntroToDuel(page);
+
     const contenderCards = page.locator(
       'section[aria-label="Active Music Duel"] article.mb-fighter',
     );
-    await expect(contenderCards).toHaveCount(2, { timeout: 20000 });
+    await expect(contenderCards).toHaveCount(2);
     await expect(contenderCards.nth(0)).toBeVisible();
     await expect(contenderCards.nth(1)).toBeVisible();
 

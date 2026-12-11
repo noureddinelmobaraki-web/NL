@@ -29,11 +29,18 @@ describe('NL Music Battle Arena — Stage 06 Views & Champion Exporter', () => {
   it('enforces the Zero-Emoji contract across all Stage 06 TypeScript and TSX files', () => {
     const stage06Files = [
       'src/features/musicBattle/components/path/ChampionshipPathView.tsx',
+      'src/features/musicBattle/components/path/SymmetricalTournamentBracket.tsx',
       'src/features/musicBattle/components/standings/LeagueStandingsView.tsx',
       'src/features/musicBattle/components/dashboard/PlayerDashboardView.tsx',
       'src/features/musicBattle/components/champion/championCardCanvasExporter.ts',
       'src/features/musicBattle/components/champion/ChampionArtistShowcaseCard.tsx',
+      'src/features/musicBattle/components/stage/BattleIntroSplash.tsx',
+      'src/features/musicBattle/components/stage/BattleRoundSplash.tsx',
+      'src/features/musicBattle/components/stage/BattleContenderCard.tsx',
+      'src/features/musicBattle/components/stage/BattleStageChrome.tsx',
       'src/features/musicBattle/components/stage/BattleArenaStage.tsx',
+      'src/features/musicBattle/components/topbar/BattleTopControlBar.tsx',
+      'src/features/musicBattle/hooks/useMusicBattleArena.ts',
       'src/features/musicBattle/MusicBattlePage.tsx',
       'src/features/musicBattle/components/__tests__/stage06Views.test.ts',
     ];

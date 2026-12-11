@@ -207,19 +207,19 @@ const ChampionActionBar: React.FC<{
     <button
       type="button"
       onClick={onViewPath}
-      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
     >
-      <GitBranch className="w-4 h-4 text-cyan-300" aria-hidden="true" />
-      <span>View Full Path</span>
+      <GitBranch className="w-4 h-4 text-[#00e5ff]" aria-hidden="true" />
+      <span>View Full Bracket</span>
     </button>
 
     <button
       type="button"
       onClick={onRestart}
-      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
     >
-      <RotateCcw className="w-4 h-4 text-amber-300" aria-hidden="true" />
-      <span>New Championship</span>
+      <RotateCcw className="w-4 h-4 text-[#f5f347]" aria-hidden="true" />
+      <span>New Tournament</span>
     </button>
 
     {onPinToRoom ? (
@@ -337,24 +337,24 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
 
         <div className="relative z-10 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold tracking-wider">
+            <span className="inline-flex items-center gap-1.5 text-[#f5f347] font-bold tracking-wider">
               <Crown className="w-4 h-4" aria-hidden="true" />
-              <span>CHAMPION</span>
+              <span>CHAMPION CROWNED</span>
             </span>
 
             <div className="flex flex-wrap items-center gap-2 text-slate-300 tabular-nums">
-              <span className="text-amber-200 font-semibold">
+              <span className="text-[#f5f347] font-semibold">
                 {session.config.countryCode.toUpperCase()}
               </span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span>{genreLabel}</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className="text-cyan-300">{session.config.durationTierSec}s</span>
+              <span className="text-[#00e5ff]">{session.config.durationTierSec}s</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-center">
-            <div className="w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border border-amber-300/45 bg-black/60 shadow-2xl shrink-0">
+            <div className="w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border-2 border-[#f5f347] bg-black/60 shadow-[0_0_36px_rgba(245,243,71,0.3)] shrink-0">
               {activeCoverUrl && !imgFailed ? (
                 <img
                   src={activeCoverUrl}
@@ -366,7 +366,7 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-amber-300">
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#f5f347]">
                   <Disc3 className="w-12 h-12" aria-hidden="true" />
                   <span className="text-xs font-mono text-slate-400">CHAMPION</span>
                 </div>
@@ -375,10 +375,10 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
 
             <div className="space-y-4 text-center md:text-left min-w-0">
               <div className="space-y-1">
-                <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight text-balance">
+                <h2 className="mb-chromatic-title text-3xl sm:text-4xl leading-tight text-balance">
                   {champion.artistName}
                 </h2>
-                <p className="text-base sm:text-lg text-amber-100/90 truncate">{champion.title}</p>
+                <p className="text-base sm:text-lg text-[#f5f347] font-semibold truncate">{champion.title}</p>
               </div>
 
               <ArtistProfileEnrichmentSection artistProfile={artistProfile} />
