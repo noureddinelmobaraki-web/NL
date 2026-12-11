@@ -1,3 +1,8 @@
+import {
+  makeCanonicalTrackKey,
+  normalizeArtistName,
+  selectSignatureTracks,
+} from '../selection';
 import type {
   BattleBackupSource,
   BattleCompetitor,
@@ -6,14 +11,6 @@ import type {
 
 export function makeUnorderedPairKey(idA: string, idB: string): string {
   return idA < idB ? `${idA}::${idB}` : `${idB}::${idA}`;
-}
-
-function normalizeIdentityPart(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ')
-    .trim();
 }
 
 function toBackupSource(item: BattleCompetitor): BattleBackupSource {
@@ -29,7 +26,7 @@ function toBackupSource(item: BattleCompetitor): BattleBackupSource {
 function buildTrackScopeRoster(items: readonly BattleCompetitor[]): BattleCompetitor[] {
   const deduped = new Map<string, BattleCompetitor>();
   for (const item of items) {
-    const key = `${normalizeIdentityPart(item.artistName)}::${normalizeIdentityPart(item.title)}`;
+    const key = makeCanonicalTrackKey(item.artistName, item.title, item.isrc);
     const existing = deduped.get(key);
     if (!existing || item.eloRating > existing.eloRating) {
       deduped.set(key, {
@@ -46,7 +43,7 @@ function buildTrackScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
 function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompetitor[] {
   const grouped = new Map<string, BattleCompetitor[]>();
   for (const item of items) {
-    const key = normalizeIdentityPart(item.artistName) || item.id;
+    const key = normalizeArtistName(item.artistName) || item.id;
     const bucket = grouped.get(key);
     if (bucket) {
       bucket.push(item);
@@ -63,14 +60,19 @@ function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompe
       return b.matchesPlayed - a.matchesPlayed;
     });
     const primary = sorted[0];
-    const extraTracks = sorted.slice(1, 5).map(toBackupSource);
-    const mergedBackupSources = [...primary.backupSources, ...extraTracks];
+    const extraCandidates = sorted.slice(1);
+    const selectedSignatures = selectSignatureTracks(extraCandidates, 3);
+    const signatureTracks =
+      selectedSignatures.length > 0
+        ? selectedSignatures
+        : extraCandidates.slice(0, 3).map(toBackupSource);
+    const mergedBackupSources = [...primary.backupSources, ...signatureTracks];
 
     artists.push({
       ...primary,
       competitorType: 'artist',
       backupSources: mergedBackupSources,
-      signatureTracks: extraTracks,
+      signatureTracks,
       recentForm: [...primary.recentForm],
     });
   }

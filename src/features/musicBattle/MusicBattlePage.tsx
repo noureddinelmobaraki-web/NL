@@ -72,86 +72,92 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
     void profileLibrary.toggleSaveToProfile(competitor, session, genreLabel);
   };
 
-  const activeGenreLabel = getBattleGenreById(
+  const activeGenre = getBattleGenreById(
     (pinTarget?.session ?? arena.session)?.config.genreId ?? arena.config.genreId,
-  ).labelEn;
+  );
+  const activeGenreLabel = activeGenre.labelEn;
 
   return (
     <StudioGlassShell studioTone="musicBattle" layoutMode="scroll">
-      <div className="nl-mb-shell">
-        <BattleTopControlBar
-          countries={arena.countries}
-          config={arena.config}
-          searchTerm={arena.searchTerm}
-          localStats={arena.localStats}
-          activeView={arena.activeView}
-          sfxMuted={arena.sfxMuted}
-          autoHandoff={arena.autoHandoff}
-          onUpdateConfig={arena.updateConfig}
-          onSubmitSearch={arena.submitSearch}
-          onRestart={arena.restartChampionship}
-          onToggleSfxMuted={arena.toggleSfxMuted}
-          onToggleAutoHandoff={arena.toggleAutoHandoff}
-          onSelectView={arena.setActiveView}
-        />
+      <div
+        className="nl-mb-root"
+        style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
+      >
+        <div className="mb-shell">
+          <BattleTopControlBar
+            countries={arena.countries}
+            config={arena.config}
+            searchTerm={arena.searchTerm}
+            localStats={arena.localStats}
+            activeView={arena.activeView}
+            sfxMuted={arena.sfxMuted}
+            autoHandoff={arena.autoHandoff}
+            onUpdateConfig={arena.updateConfig}
+            onSubmitSearch={arena.submitSearch}
+            onRestart={arena.restartChampionship}
+            onToggleSfxMuted={arena.toggleSfxMuted}
+            onToggleAutoHandoff={arena.toggleAutoHandoff}
+            onSelectView={arena.setActiveView}
+          />
 
-        <main className="flex-1 w-full pb-12">
-          {arena.activeView === 'arena' ? (
-            <BattleArenaStage
-              status={arena.status}
-              errorMessage={arena.errorMessage}
-              session={arena.session}
-              currentMatchup={arena.currentMatchup}
-              readiness={arena.readiness}
-              deck={arena.deck}
-              lastVoteFeedback={arena.lastVoteFeedback}
-              onToggleSide={arena.toggleSide}
-              onPauseAudio={arena.pauseAudio}
-              onVoteWinner={arena.voteWinner}
-              onRestart={arena.restartChampionship}
-              onViewPath={() => arena.setActiveView('path')}
-              onBroadenFilters={handleBroadenFilters}
-              onPinToRoom={handleOpenPinModal}
-              onSaveToProfile={handleSaveToProfile}
-              isChampionSavedToProfile={profileLibrary.isSavedToProfile(arena.session?.champion)}
-              championArtistProfile={arena.championArtistProfile}
-            />
-          ) : arena.activeView === 'path' ? (
-            <Suspense fallback={<LazyViewFallback label="Loading Championship Path..." />}>
-              <LazyChampionshipPathView
+          <main className="flex-1 w-full pb-8">
+            {arena.activeView === 'arena' ? (
+              <BattleArenaStage
+                status={arena.status}
+                errorMessage={arena.errorMessage}
                 session={arena.session}
-                onReturnToArena={handleReturnToArena}
+                currentMatchup={arena.currentMatchup}
+                readiness={arena.readiness}
+                deck={arena.deck}
+                lastVoteFeedback={arena.lastVoteFeedback}
+                onToggleSide={arena.toggleSide}
+                onPauseAudio={arena.pauseAudio}
+                onVoteWinner={arena.voteWinner}
+                onRestart={arena.restartChampionship}
+                onViewPath={() => arena.setActiveView('path')}
+                onBroadenFilters={handleBroadenFilters}
+                onPinToRoom={handleOpenPinModal}
+                onSaveToProfile={handleSaveToProfile}
+                isChampionSavedToProfile={profileLibrary.isSavedToProfile(arena.session?.champion)}
+                championArtistProfile={arena.championArtistProfile}
               />
-            </Suspense>
-          ) : arena.activeView === 'standings' ? (
-            <Suspense fallback={<LazyViewFallback label="Loading League Standings..." />}>
-              <LazyLeagueStandingsView
-                session={arena.session}
-                onReturnToArena={handleReturnToArena}
-              />
-            </Suspense>
-          ) : (
-            <Suspense fallback={<LazyViewFallback label="Loading Battle Dashboard..." />}>
-              <LazyPlayerDashboardView
-                localStats={arena.localStats}
-                onReturnToArena={handleReturnToArena}
-              />
-            </Suspense>
-          )}
-        </main>
+            ) : arena.activeView === 'path' ? (
+              <Suspense fallback={<LazyViewFallback label="Loading Championship Path..." />}>
+                <LazyChampionshipPathView
+                  session={arena.session}
+                  onReturnToArena={handleReturnToArena}
+                />
+              </Suspense>
+            ) : arena.activeView === 'standings' ? (
+              <Suspense fallback={<LazyViewFallback label="Loading League Standings..." />}>
+                <LazyLeagueStandingsView
+                  session={arena.session}
+                  onReturnToArena={handleReturnToArena}
+                />
+              </Suspense>
+            ) : (
+              <Suspense fallback={<LazyViewFallback label="Loading Battle Dashboard..." />}>
+                <LazyPlayerDashboardView
+                  localStats={arena.localStats}
+                  onReturnToArena={handleReturnToArena}
+                />
+              </Suspense>
+            )}
+          </main>
 
-        {pinTarget ? (
-          <Suspense fallback={null}>
-            <LazyPinGoldCardToRoomModal
-              isOpen={Boolean(pinTarget)}
-              competitor={pinTarget.competitor}
-              session={pinTarget.session}
-              genreLabel={activeGenreLabel}
-              mode="champion"
-              onClose={() => setPinTarget(null)}
-            />
-          </Suspense>
-        ) : null}
+          {pinTarget ? (
+            <Suspense fallback={null}>
+              <LazyPinGoldCardToRoomModal
+                isOpen={Boolean(pinTarget)}
+                competitor={pinTarget.competitor}
+                session={pinTarget.session}
+                genreLabel={activeGenreLabel}
+                mode="champion"
+                onClose={() => setPinTarget(null)}
+              />
+            </Suspense>
+          ) : null}
+        </div>
       </div>
     </StudioGlassShell>
   );

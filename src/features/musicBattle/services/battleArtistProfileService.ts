@@ -17,6 +17,12 @@ export interface BattleArtistProfile {
   clearLogoUrl?: string | null;
   thumbUrl?: string | null;
   wikipediaUrl?: string | null;
+  formedYear?: number | null;
+  generationId?: string | null;
+  generationLabel?: string | null;
+  style?: string | null;
+  mood?: string | null;
+  sourceProviders?: string[];
 }
 
 interface WorkerArtistProfileResponse extends Partial<BattleArtistProfile> {
@@ -148,6 +154,20 @@ function normalizeArtistProfilePayload(
         .map((t) => t.trim())
     : [];
 
+  const formedYear =
+    typeof raw.formedYear === 'number' &&
+    Number.isFinite(raw.formedYear) &&
+    raw.formedYear >= 1900 &&
+    raw.formedYear <= 2026
+      ? Math.round(raw.formedYear)
+      : null;
+
+  const sourceProviders = Array.isArray(raw.sourceProviders)
+    ? raw.sourceProviders
+        .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+        .map((p) => p.trim())
+    : [];
+
   return {
     artist: typeof raw.artist === 'string' && raw.artist.trim() ? raw.artist.trim() : fallbackArtist,
     mbid: typeof raw.mbid === 'string' && raw.mbid.trim() ? raw.mbid.trim() : null,
@@ -164,6 +184,18 @@ function normalizeArtistProfilePayload(
     clearLogoUrl: sanitizeHttpsUrl(raw.clearLogoUrl),
     thumbUrl: sanitizeHttpsUrl(raw.thumbUrl),
     wikipediaUrl: sanitizeHttpsUrl(raw.wikipediaUrl),
+    formedYear,
+    generationId:
+      typeof raw.generationId === 'string' && raw.generationId.trim()
+        ? raw.generationId.trim()
+        : null,
+    generationLabel:
+      typeof raw.generationLabel === 'string' && raw.generationLabel.trim()
+        ? raw.generationLabel.trim()
+        : null,
+    style: typeof raw.style === 'string' && raw.style.trim() ? raw.style.trim() : null,
+    mood: typeof raw.mood === 'string' && raw.mood.trim() ? raw.mood.trim() : null,
+    sourceProviders,
   };
 }
 

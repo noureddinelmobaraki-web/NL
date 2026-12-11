@@ -1,0 +1,133 @@
+/* ==========================================================================
+   NL Music Battle Arena — Design Tokens & Studio Optical Glass Skin
+   Strictly layered inside @layer components and scoped under .nl-mb-root
+   ========================================================================== */
+
+@layer components {
+  .nl-studio-dna-root[data-studio-tone="musicBattle"] {
+    --nl-beam-a: #22d3ee;
+    --nl-beam-b: #f43f5e;
+    --nl-rim-tint: rgba(245, 158, 11, 0.36);
+  }
+
+  .nl-mb-root {
+    --mb-bg: #070a12;
+    --mb-bg-elevated: #0e1422;
+    --mb-surface: rgba(14, 19, 34, 0.64);
+    --mb-surface-strong: rgba(10, 14, 26, 0.84);
+    --mb-border: rgba(255, 255, 255, 0.13);
+    --mb-border-strong: rgba(255, 255, 255, 0.24);
+
+    --mb-ink: #f8fafc;
+    --mb-ink-muted: #94a3b8;
+    --mb-ink-subtle: #64748b;
+
+    --mb-side-a: #22d3ee;
+    --mb-side-a-glow: rgba(34, 211, 238, 0.34);
+    --mb-side-b: #f43f5e;
+    --mb-side-b-glow: rgba(244, 63, 94, 0.34);
+    --mb-gold: #f59e0b;
+    --mb-gold-hi: #fde68a;
+    --mb-gold-glow: rgba(245, 158, 11, 0.42);
+    --mb-emerald: #10b981;
+    --mb-emerald-glow: rgba(16, 185, 129, 0.34);
+    --mb-danger: #ef4444;
+
+    --mb-scene-accent: #f59e0b;
+
+    --mb-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+    --mb-font-display: 'Big Shoulders Display', 'Archivo Black', 'Cairo', system-ui, sans-serif;
+    --mb-font-ui: 'Archivo', 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif;
+    --mb-font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --mb-gutter: clamp(12px, 2.4vw, 32px);
+    --mb-notch-safe-top: 62px;
+    --mb-radius-sm: 10px;
+    --mb-radius-md: 16px;
+    --mb-radius-lg: 22px;
+    --mb-radius-pill: 999px;
+
+    --mb-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --mb-ease-snap: cubic-bezier(0.2, 1.35, 0.4, 1);
+    --mb-ease-flight: cubic-bezier(0.65, 0, 0.25, 1);
+
+    position: relative;
+    isolation: isolate;
+    min-height: 100dvh;
+    color: var(--mb-ink);
+    font-family: var(--mb-font-ui);
+    overflow-x: clip;
+    padding-top: var(--mb-notch-safe-top);
+    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .nl-mb-root::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+      radial-gradient(54% 44% at 12% 4%, rgba(34, 211, 238, 0.16), transparent 64%),
+      radial-gradient(52% 46% at 88% 92%, rgba(244, 63, 94, 0.15), transparent 64%),
+      radial-gradient(40% 30% at 50% 0%, color-mix(in srgb, var(--mb-scene-accent) 18%, transparent), transparent 72%),
+      repeating-linear-gradient(
+        118deg,
+        transparent 0 58px,
+        rgba(255, 255, 255, 0.018) 58px 60px,
+        transparent 60px 118px
+      ),
+      var(--mb-bg);
+  }
+
+  .nl-mb-root::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--mb-grain);
+    opacity: 0.7;
+  }
+
+  .nl-mb-root .mb-glass {
+    background:
+      radial-gradient(110% 75% at 10% 0%, rgba(255, 255, 255, 0.09) 0%, transparent 56%),
+      linear-gradient(165deg, rgba(22, 29, 48, 0.72) 0%, rgba(10, 14, 26, 0.84) 100%);
+    border: 1px solid var(--mb-border);
+    box-shadow:
+      0 14px 36px -10px rgba(0, 0, 0, 0.52),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    backdrop-filter: blur(16px) saturate(165%);
+    -webkit-backdrop-filter: blur(16px) saturate(165%);
+  }
+
+  @media (hover: none) and (min-width: 768px) and (max-width: 1024px) {
+    .nl-mb-root .mb-glass {
+      backdrop-filter: blur(10px) saturate(145%);
+      -webkit-backdrop-filter: blur(10px) saturate(145%);
+    }
+  }
+
+  @media (max-width: 767px) {
+    .nl-mb-root .mb-glass,
+    .nl-mb-root .mb-topbar,
+    .nl-mb-root .mb-fighter,
+    .nl-mb-root .mb-deck {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: linear-gradient(
+        180deg,
+        rgba(24, 34, 54, 0.94) 0%,
+        rgba(15, 22, 38, 0.96) 52%,
+        rgba(10, 15, 28, 0.98) 100%
+      );
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow:
+        0 14px 30px -8px rgba(0, 0, 0, 0.56),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+        inset 0 -8px 16px -4px rgba(2, 6, 14, 0.6);
+    }
+  }
+}

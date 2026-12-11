@@ -143,13 +143,16 @@ const BracketMatchCard: React.FC<{
   const isBWinner = Boolean(match.winnerId && match.winnerId === match.competitorBId);
   const clickable = Boolean(match.record);
 
+  const cardBorderStyle = match.isLive
+    ? { borderColor: 'var(--mb-gold)', boxShadow: '0 0 22px -6px var(--mb-gold-glow)' }
+    : match.winnerId
+      ? { borderColor: 'color-mix(in srgb, var(--mb-gold) 45%, rgba(255,255,255,0.12))' }
+      : undefined;
+
   return (
     <div
-      className={`nl-mb-bracket-card rounded-xl p-3 transition-colors ${
-        match.isLive
-          ? 'border-amber-400/60 bg-amber-400/[0.08]'
-          : 'border-white/12 bg-white/[0.04]'
-      }`}
+      className={`nl-mb-bracket-card rounded-xl p-3 transition-colors ${match.isLive ? 'bg-amber-400/[0.08]' : 'border-white/12 bg-white/[0.04]'}`}
+      style={cardBorderStyle}
     >
       <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
         <span className="font-mono text-slate-400">{match.roundLabel}</span>
@@ -331,7 +334,7 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
       aria-label="Championship Path"
       className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
             <GitBranch className="w-5 h-5 text-amber-400" aria-hidden="true" />

@@ -158,6 +158,40 @@ function applyStandingsFilterAndSort(
   return filtered;
 }
 
+const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ topThree }) => {
+  const olympicOrder: { row: BattleStandingRow; place: 1 | 2 | 3 }[] = [
+    { row: topThree[1], place: 2 },
+    { row: topThree[0], place: 1 },
+    { row: topThree[2], place: 3 },
+  ];
+
+  return (
+    <ol className="mb-podium" aria-label="Top 3 Podium">
+      {olympicOrder.map(({ row, place }) => (
+        <li
+          key={row.competitor.id}
+          data-place={place}
+          className="flex flex-col items-center gap-2 min-w-0 text-center"
+        >
+          <div className="flex flex-col items-center gap-1.5 min-w-0 w-full px-1">
+            <StandingsRowCover coverUrl={row.competitor.coverUrl} title={row.competitor.title} />
+            <div className="text-xs sm:text-sm font-bold text-white truncate max-w-full">
+              {row.competitor.title}
+            </div>
+            <div className="text-[11px] text-slate-400 truncate max-w-full">
+              {row.competitor.artistName}
+            </div>
+            <div className="font-mono tabular-nums text-xs font-bold text-amber-300">
+              {Math.round(row.competitor.eloRating)} ELO
+            </div>
+          </div>
+          <div className="mb-podium-step">{place}</div>
+        </li>
+      ))}
+    </ol>
+  );
+};
+
 export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
   session,
   onReturnToArena,
@@ -256,6 +290,10 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {baseStandings.length >= 3 ? (
+        <OlympicPodium topThree={baseStandings.slice(0, 3)} />
+      ) : null}
 
       <div className="nl-mb-standings-wrap rounded-2xl overflow-hidden border border-white/12 bg-slate-950/60">
         <div className="overflow-x-auto">

@@ -1,0 +1,233 @@
+/* ==========================================================================
+   NL GTA Time-Freeze Radial Wheel Switcher & Conditional Active Call Pill
+   Zero backdrop-filter over live pages on mobile. Pure GPU transforms & opacity.
+   ========================================================================== */
+
+/* Floating top-center trigger dock */
+.nl-wheel-dock-bar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99980;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.nl-wheel-trigger-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(11, 13, 21, 0.88);
+  color: #f8fafc;
+  font-family: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.nl-wheel-trigger-pill:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(18, 21, 34, 0.94);
+  transform: translateY(-1px);
+}
+
+.nl-wheel-trigger-pill:active {
+  transform: scale(0.94);
+}
+
+/* Conditional AI Call Bubble (only mounted when a call is active) */
+.nl-active-call-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 8px 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: rgba(9, 22, 18, 0.92);
+  color: #ecfdf5;
+  font-family: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.nl-active-call-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+  animation: nlCallPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes nlCallPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.nl-active-call-label {
+  white-space: nowrap;
+}
+
+.nl-call-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+.nl-call-pill-btn:active {
+  transform: scale(0.9);
+}
+
+.nl-call-pill-btn--end {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+
+/* GTA Time-Freeze Stage: freezes underlying page without display:none */
+.nl-time-freeze-stage {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  will-change: auto;
+}
+
+html[data-nl-time-freeze='true'] .nl-time-freeze-stage {
+  transform: scale(0.965);
+  opacity: 0.34;
+  pointer-events: none !important;
+  user-select: none !important;
+  touch-action: none !important;
+}
+
+html[data-nl-time-freeze='true'] .nl-time-freeze-stage *,
+html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::before,
+html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
+  animation-play-state: paused !important;
+}
+
+/* Fullscreen GTA Radial Wheel Overlay (zero backdrop-filter for 60fps mobile) */
+.nl-gta-wheel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(9, 11, 19, 0.78) 0%,
+    rgba(5, 6, 12, 0.9) 70%,
+    rgba(3, 4, 8, 0.96) 100%
+  );
+  animation: nlWheelOverlayIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nl-gta-wheel-overlay .mwh-root {
+  background: transparent;
+}
+
+.nl-gta-wheel-overlay .mwh-overlay-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nl-gta-wheel-overlay .mwh-overlay-home-btn {
+  cursor: pointer;
+  color: #f8fafc;
+  flex-shrink: 0;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease;
+}
+
+.nl-gta-wheel-overlay .mwh-overlay-home-btn:active {
+  transform: scale(0.94);
+}
+
+.nl-gta-wheel-overlay .mwh-overlay-paused-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 14, 22, 0.84);
+  color: rgba(248, 250, 252, 0.78);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.nl-gta-wheel-overlay .mwh-overlay-close-btn {
+  border-color: rgba(248, 113, 113, 0.34);
+  color: #fecaca;
+}
+
+@media (max-width: 480px) {
+  .nl-gta-wheel-overlay .mwh-top-actions {
+    gap: 5px;
+  }
+
+  .nl-gta-wheel-overlay .mwh-top-btn {
+    width: 39px;
+    height: 39px;
+  }
+
+  .nl-gta-wheel-overlay .mwh-overlay-paused-pill {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 8.5px;
+    letter-spacing: 0.06em;
+  }
+}
+
+@keyframes nlWheelOverlayIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-time-freeze-stage,
+  .nl-gta-wheel-overlay,
+  .nl-active-call-dot {
+    animation: none !important;
+    transition: none !important;
+  }
+}

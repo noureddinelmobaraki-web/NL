@@ -1,0 +1,714 @@
+/* ==========================================================================
+   NL Music Battle Arena — Layout, Duel Stage, Ribbon, Bracket & Podium CSS
+   ========================================================================== */
+
+@layer components {
+  .nl-mb-root .mb-shell {
+    width: 100%;
+    max-width: 1380px;
+    margin: 0 auto;
+    padding-inline: var(--mb-gutter);
+    display: grid;
+    gap: 14px;
+  }
+
+  /* 1. Compact Topbar */
+  .nl-mb-root .mb-topbar {
+    position: sticky;
+    top: 8px;
+    z-index: 30;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--mb-radius-lg);
+  }
+
+  .nl-mb-root .mb-iso-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 22px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    font-family: var(--mb-font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #070a12;
+    background: var(--mb-scene-accent);
+  }
+
+  .nl-mb-root .mb-segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: var(--mb-radius-pill);
+    background: rgba(0, 0, 0, 0.36);
+    border: 1px solid var(--mb-border);
+  }
+
+  .nl-mb-root .mb-segmented button {
+    min-height: 28px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: var(--mb-radius-pill);
+    background: transparent;
+    color: var(--mb-ink-muted);
+    font-family: var(--mb-font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+
+  .nl-mb-root .mb-segmented button[aria-pressed="true"] {
+    background: var(--mb-gold);
+    color: #070a12;
+  }
+
+  /* 2. Weighted Live Round Progress Ribbon (2fr 1.4fr 1fr 1fr) */
+  .nl-mb-root .mb-progress-ribbon {
+    display: grid;
+    grid-template-columns: 2fr 1.4fr 1fr 1fr;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nl-mb-root .mb-round-chip {
+    display: grid;
+    grid-template-rows: auto auto;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 13px;
+    border: 1px solid var(--mb-border);
+    background: rgba(10, 14, 26, 0.58);
+    cursor: pointer;
+    text-align: start;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .nl-mb-root .mb-round-chip[data-state="now"] {
+    border-color: var(--mb-gold);
+    box-shadow: 0 0 22px -6px var(--mb-gold-glow);
+  }
+
+  .nl-mb-root .mb-round-chip[data-state="done"] {
+    border-color: rgba(16, 185, 129, 0.45);
+  }
+
+  .nl-mb-root .mb-round-chip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .nl-mb-root .mb-round-chip-head b {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--mb-ink-muted);
+  }
+
+  .nl-mb-root .mb-round-chip[data-state="now"] .mb-round-chip-head b {
+    color: var(--mb-gold-hi);
+  }
+
+  .nl-mb-root .mb-round-chip-head small {
+    font-family: var(--mb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    color: var(--mb-ink-subtle);
+  }
+
+  .nl-mb-root .mb-pips {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .nl-mb-root .mb-pips i {
+    flex: 1 1 0;
+    height: 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .nl-mb-root .mb-pips i[data-on="true"] {
+    background: var(--mb-gold);
+    box-shadow: 0 0 10px var(--mb-gold-glow);
+  }
+
+  .nl-mb-root .mb-pips i[data-current="true"] {
+    background: var(--mb-side-a);
+    box-shadow: 0 0 10px var(--mb-side-a-glow);
+  }
+
+  /* 3. Duel Stage (A vs B) */
+  .nl-mb-root .mb-duel-wrap {
+    max-width: 1240px;
+    width: 100%;
+    margin: 0 auto;
+    display: grid;
+    gap: 14px;
+    position: relative;
+  }
+
+  .nl-mb-root .mb-duel-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 16px;
+    border-radius: var(--mb-radius-md);
+    border-inline-start: 4px solid var(--mb-gold);
+    background: rgba(12, 16, 28, 0.72);
+    border-top: 1px solid var(--mb-border);
+    border-bottom: 1px solid var(--mb-border);
+    border-inline-end: 1px solid var(--mb-border);
+  }
+
+  .nl-mb-root .mb-arena {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(12px, 2.6vw, 34px);
+  }
+
+  .nl-mb-root .mb-duel-wrap[data-final="true"] .mb-arena::before {
+    content: "";
+    position: absolute;
+    inset: -24px;
+    z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(62% 55% at 50% 6%, rgba(245, 158, 11, 0.24), transparent 70%);
+  }
+
+  /* Fighter Poster Card */
+  .nl-mb-root .mb-fighter {
+    --side-color: var(--mb-side-a);
+    --side-glow: var(--mb-side-a-glow);
+    --enter-from: -60px;
+
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    min-width: 0;
+    min-height: 456px;
+    padding: 16px;
+    border-radius: var(--mb-radius-lg);
+    border: 2px solid color-mix(in srgb, var(--side-color) 46%, rgba(255, 255, 255, 0.14));
+    background:
+      radial-gradient(100% 60% at 15% 0%, color-mix(in srgb, var(--side-color) 16%, transparent), transparent 60%),
+      linear-gradient(170deg, rgba(20, 26, 44, 0.76), rgba(9, 13, 24, 0.9));
+    box-shadow:
+      0 18px 44px -14px rgba(0, 0, 0, 0.62),
+      0 0 36px -12px var(--side-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    transition:
+      transform 0.4s var(--mb-ease-snap),
+      opacity 0.35s ease,
+      filter 0.35s ease,
+      border-color 0.25s ease,
+      box-shadow 0.25s ease;
+    animation: mbFighterEnter 0.5s var(--mb-ease-snap) both;
+  }
+
+  .nl-mb-root .mb-fighter[data-side="b"] {
+    --side-color: var(--mb-side-b);
+    --side-glow: var(--mb-side-b-glow);
+    --enter-from: 60px;
+  }
+
+  .nl-mb-root .mb-fighter[data-state="playing"] {
+    border-color: var(--side-color);
+    box-shadow:
+      0 22px 54px -14px rgba(0, 0, 0, 0.7),
+      0 0 54px -8px var(--side-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    transform: translateY(-4px) scale(1.012);
+  }
+
+  .nl-mb-root .mb-fighter[data-state="waiting"] {
+    opacity: 0.82;
+    filter: saturate(0.86);
+  }
+
+  .nl-mb-root .mb-fighter[data-state="waiting"]:hover {
+    opacity: 1;
+    filter: none;
+  }
+
+  .nl-mb-root .mb-fighter[data-state="winner"] {
+    z-index: 4;
+    border-color: var(--mb-gold);
+    box-shadow:
+      0 26px 64px -12px rgba(0, 0, 0, 0.78),
+      0 0 68px -6px var(--mb-gold-glow),
+      inset 0 1px 0 var(--mb-gold-hi);
+    transform: scale(1.035);
+  }
+
+  .nl-mb-root .mb-fighter[data-state="loser"] {
+    opacity: 0.34;
+    filter: grayscale(0.95);
+    transform: translateY(18px) rotate(2deg) scale(0.94);
+  }
+
+  .nl-mb-root .mb-fighter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .nl-mb-root .mb-corner-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: var(--side-color);
+    color: #070a12;
+    font-family: var(--mb-font-mono);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transform: skewX(-10deg);
+  }
+
+  .nl-mb-root .mb-corner-tag > span {
+    transform: skewX(10deg);
+  }
+
+  .nl-mb-root .mb-photo-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: #0b1020;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .nl-mb-root .mb-photo-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.45s var(--mb-ease-out);
+  }
+
+  .nl-mb-root .mb-fighter[data-state="playing"] .mb-photo-img {
+    transform: scale(1.035);
+  }
+
+  /* 5-Bar Equalizer */
+  .nl-mb-root .mb-eq {
+    position: absolute;
+    bottom: 10px;
+    inset-inline-start: 10px;
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 30px;
+    padding: 5px 7px;
+    border-radius: 9px;
+    background: rgba(7, 10, 18, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .nl-mb-root .mb-eq i {
+    width: 3.5px;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--mb-gold-hi);
+    transform-origin: 50% 100%;
+    animation: mbEqBounce 0.55s ease-in-out infinite alternate;
+  }
+
+  .nl-mb-root .mb-eq i:nth-child(2) { animation-delay: -0.2s; }
+  .nl-mb-root .mb-eq i:nth-child(3) { animation-delay: -0.4s; }
+  .nl-mb-root .mb-eq i:nth-child(4) { animation-delay: -0.1s; }
+  .nl-mb-root .mb-eq i:nth-child(5) { animation-delay: -0.3s; }
+
+  .nl-mb-root .mb-fighter[data-paused="true"] .mb-eq i {
+    animation-play-state: paused;
+    transform: scaleY(0.24);
+  }
+
+  .nl-mb-root .mb-stamp {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 10px;
+    z-index: 4;
+    padding: 4px 12px;
+    border-radius: 8px;
+    background: rgba(7, 10, 18, 0.92);
+    border: 2px solid var(--mb-gold);
+    color: var(--mb-gold-hi);
+    font-family: var(--mb-font-display);
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transform: rotate(8deg);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    animation: mbStampPop 0.42s var(--mb-ease-snap) both;
+  }
+
+  .nl-mb-root .mb-fighter-name {
+    margin: 0;
+    font-family: var(--mb-font-display);
+    font-size: clamp(22px, 2.5vw, 34px);
+    font-weight: 900;
+    line-height: 1.02;
+    overflow-wrap: anywhere;
+  }
+
+  .nl-mb-root .mb-fighter-sub {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mb-ink-muted);
+  }
+
+  .nl-mb-root .mb-telemetry-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .nl-mb-root .mb-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-family: var(--mb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--mb-ink-muted);
+  }
+
+  .nl-mb-root .mb-stat-chip b {
+    color: var(--mb-ink);
+  }
+
+  .nl-mb-root .mb-track-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .nl-mb-root .mb-track-pill {
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--mb-border);
+    background: rgba(0, 0, 0, 0.28);
+    color: var(--mb-ink-muted);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nl-mb-root .mb-track-pill[data-active="true"] {
+    border-color: var(--side-color);
+    color: var(--mb-ink);
+    background: color-mix(in srgb, var(--side-color) 18%, transparent);
+  }
+
+  /* GPU Skewed Audio Energy Bar */
+  .nl-mb-root .mb-energy {
+    height: 11px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transform: skewX(-16deg);
+    overflow: hidden;
+  }
+
+  .nl-mb-root .mb-energy i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--mb-gold), var(--side-color));
+    transform-origin: 0 50%;
+    transform: scaleX(var(--p, 0));
+    transition: transform 0.08s linear;
+  }
+
+  .nl-mb-root .mb-fighter-actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .nl-mb-root .mb-btn-replay {
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: var(--mb-radius-pill);
+    border: 1px solid var(--mb-border-strong);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--mb-ink);
+    font-size: 12.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .nl-mb-root .mb-btn-pick {
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: var(--mb-radius-pill);
+    border: 1px solid color-mix(in srgb, var(--mb-gold) 70%, white 20%);
+    background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
+    color: #070a12;
+    font-family: var(--mb-font-display);
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    box-shadow: 0 8px 26px -6px var(--mb-gold-glow);
+    transition: transform 0.16s var(--mb-ease-snap), filter 0.16s ease, opacity 0.16s ease;
+  }
+
+  .nl-mb-root .mb-btn-pick:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.02);
+    filter: brightness(1.06);
+  }
+
+  .nl-mb-root .mb-btn-pick:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  /* Center VS Core + Circular Listening Gate Ring */
+  .nl-mb-root .mb-vs-core {
+    position: relative;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    gap: 6px;
+    text-align: center;
+  }
+
+  .nl-mb-root .mb-vs-ring {
+    position: relative;
+    width: 92px;
+    height: 92px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(16, 22, 38, 0.96) 58%, rgba(7, 10, 18, 0.98) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+    animation: mbVsSlam 0.55s var(--mb-ease-snap) both;
+  }
+
+  .nl-mb-root .mb-vs-ring svg.mb-ring-svg {
+    position: absolute;
+    inset: -3px;
+    width: calc(100% + 6px);
+    height: calc(100% + 6px);
+    transform: rotate(-90deg);
+  }
+
+  .nl-mb-root .mb-vs-text {
+    font-family: var(--mb-font-display);
+    font-size: 36px;
+    font-weight: 900;
+    font-style: italic;
+    line-height: 1;
+    color: var(--mb-gold-hi);
+    text-shadow: 2px 2px 0 var(--mb-side-b), -2px -1px 0 var(--mb-side-a);
+  }
+
+  .nl-mb-root .mb-gate-label {
+    font-family: var(--mb-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--mb-ink-muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* Floating Bottom Audio Deck */
+  .nl-mb-root .mb-deck {
+    justify-self: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--mb-radius-pill);
+  }
+
+  .nl-mb-root .mb-flash {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.42), transparent 72%);
+    animation: mbFlashOut 0.42s ease-out forwards;
+  }
+
+  /* 4. Olympic 3-Step Leaderboard Podium */
+  .nl-mb-root .mb-podium {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: clamp(10px, 2vw, 20px);
+    max-width: 860px;
+    margin: 12px auto 6px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nl-mb-root .mb-podium-step {
+    width: 100%;
+    height: 70px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px 14px 0 0;
+    border: 1px solid var(--mb-border);
+    border-bottom: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+    font-family: var(--mb-font-display);
+    font-size: 30px;
+    font-weight: 900;
+  }
+
+  .nl-mb-root .mb-podium li[data-place="1"] .mb-podium-step {
+    height: 112px;
+    color: #070a12;
+    background: linear-gradient(180deg, var(--mb-gold-hi), var(--mb-gold));
+    border-color: var(--mb-gold);
+  }
+
+  .nl-mb-root .mb-podium li[data-place="2"] .mb-podium-step {
+    height: 88px;
+  }
+
+  /* 5. Mobile Above-The-Fold Collapse (<= 899px): BOTH Fighters Visible Together */
+  @media (max-width: 899px) {
+    .nl-mb-root {
+      --mb-notch-safe-top: 56px;
+    }
+
+    .nl-mb-root .mb-progress-ribbon {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .nl-mb-root .mb-round-chip {
+      padding: 6px 7px;
+    }
+
+    .nl-mb-root .mb-arena {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .nl-mb-root .mb-vs-core {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .nl-mb-root .mb-vs-ring {
+      width: 54px;
+      height: 54px;
+    }
+
+    .nl-mb-root .mb-vs-text {
+      font-size: 22px;
+    }
+
+    .nl-mb-root .mb-fighter {
+      grid-template-columns: 112px minmax(0, 1fr);
+      align-items: center;
+      column-gap: 12px;
+      row-gap: 6px;
+      min-height: 0;
+      padding: 11px;
+    }
+
+    .nl-mb-root .mb-fighter-head { grid-column: 1 / -1; }
+    .nl-mb-root .mb-photo-frame { grid-row: span 3; }
+    .nl-mb-root .mb-fighter-name { font-size: 21px; }
+    .nl-mb-root .mb-energy,
+    .nl-mb-root .mb-fighter-actions { grid-column: 1 / -1; }
+    .nl-mb-root .mb-btn-pick,
+    .nl-mb-root .mb-btn-replay { min-height: 40px; font-size: 15px; }
+  }
+
+  /* 6. Keyframes & Reduced Motion */
+  @keyframes mbFighterEnter {
+    from { opacity: 0; transform: translateX(var(--enter-from)) scale(0.94); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+  }
+
+  @keyframes mbVsSlam {
+    from { opacity: 0; transform: scale(2.1) rotate(-12deg); }
+    to { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+
+  @keyframes mbStampPop {
+    from { opacity: 0; transform: scale(2) rotate(8deg); }
+    to { opacity: 1; transform: scale(1) rotate(8deg); }
+  }
+
+  @keyframes mbEqBounce {
+    from { transform: scaleY(0.22); }
+    to { transform: scaleY(1); }
+  }
+
+  @keyframes mbFlashOut {
+    0% { opacity: 0.9; }
+    100% { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nl-mb-root *,
+    .nl-mb-root *::before,
+    .nl-mb-root *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

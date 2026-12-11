@@ -78,6 +78,21 @@ export interface BattleCompetitor {
   isActive: boolean;
   isPinned: boolean;
   signatureTracks?: BattleBackupSource[];
+  isrc?: string;
+  primaryGenre?: string;
+  subgenre?: string;
+  genreConfidence?: number;
+  countryConfidence?: number;
+  sceneAffiliations?: string[];
+  lineCode?: string;
+  lineColor?: string;
+  chartRankApple?: number;
+  chartRankDeezer?: number;
+  popularityIndex?: number;
+  seed?: number;
+  isDarkHorse?: boolean;
+  isExplicit?: boolean;
+  eraLabel?: string;
 }
 
 export interface BattleLeague {
@@ -140,6 +155,7 @@ export interface BattleSessionConfig {
   countryCode: string;
   genreId: string;
   blindMode: boolean;
+  eraPreset?: 'all' | 'classic' | '1990s' | '2000s' | '2010s' | '2020s';
   yearFilter?: BattleYearFilter | null;
   duelTargetRounds?: number;
 }

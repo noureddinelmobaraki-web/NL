@@ -8,6 +8,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import { BATTLE_ERA_PRESETS, getBattleEraPresetById } from '../../data/battleEras';
 import type {
   BattleBracketSize,
   BattleCompetitorScope,
@@ -121,8 +122,12 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
   onToggleAutoHandoff,
 }) => {
   const showBracketSelector = config.format === 'knockout' || config.format === 'year_cup';
+  const activeEra = getBattleEraPresetById(config.eraPreset);
   const fromYear = config.yearFilter?.from ?? 2010;
   const toYear = config.yearFilter?.to ?? 2026;
+  const activeRangeLabel = config.yearFilter
+    ? `${config.yearFilter.from}-${config.yearFilter.to}`
+    : 'All Years';
 
   return (
     <div
@@ -167,6 +172,39 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
               {item.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-medium text-slate-400">Generation / Decade</span>
+          <span className="font-mono tabular-nums text-amber-300">{activeRangeLabel}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Era and generation presets">
+          {BATTLE_ERA_PRESETS.map((era) => {
+            const isSelected = activeEra.id === era.id;
+            return (
+              <button
+                key={era.id}
+                type="button"
+                aria-pressed={isSelected}
+                title={era.yearFilter ? `${era.labelEn} (${era.yearFilter.from}-${era.yearFilter.to})` : era.labelEn}
+                onClick={() =>
+                  onUpdateConfig({
+                    eraPreset: era.id,
+                    yearFilter: era.yearFilter,
+                  })
+                }
+                className={`min-h-[34px] px-2 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  isSelected
+                    ? 'bg-amber-400/20 text-amber-200 border border-amber-400/50'
+                    : 'bg-white/[0.05] text-slate-300 border border-white/10 hover:bg-white/[0.09]'
+                }`}
+              >
+                {era.shortLabel}
+              </button>
+            );
+          })}
         </div>
       </div>
 

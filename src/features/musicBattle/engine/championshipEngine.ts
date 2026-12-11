@@ -1,3 +1,4 @@
+import { assignInitialNewcomerElo, drawWithPots } from '../selection';
 import type {
   BattleChampionshipRunSummary,
   BattleChampionshipSession,
@@ -56,7 +57,7 @@ function resolvePlayableRoster(
   rawRoster: readonly BattleCompetitor[],
 ): BattleCompetitor[] {
   const scoped = buildTrackVsArtistRoster(rawRoster, config.scope).filter((item) => item.isActive);
-  if (config.format === 'year_cup' && config.yearFilter) {
+  if (config.yearFilter) {
     const { from, to } = config.yearFilter;
     const yearFiltered = scoped.filter(
       (item) => typeof item.releaseYear === 'number' && item.releaseYear >= from && item.releaseYear <= to,
@@ -86,7 +87,14 @@ export function createChampionshipSession(
   }
 
   if (config.format === 'knockout' || config.format === 'year_cup') {
-    const seeded = sortBySeedPriority(roster).slice(0, config.bracketSize);
+    const calibratedRoster = roster.map(assignInitialNewcomerElo);
+    const seeded =
+      calibratedRoster.length >= 8
+        ? drawWithPots(calibratedRoster, {
+            bracketSize: config.bracketSize,
+            drawSeed: seed,
+          }).seededRoster
+        : sortBySeedPriority(calibratedRoster).slice(0, config.bracketSize);
     const bracketSize = nextPowerOfTwo(seeded.length, config.bracketSize);
     const slots = buildCanonicalSeedOrder(bracketSize).map((idx) => seeded[idx] ?? null);
     let activeRoundNumber = 1;

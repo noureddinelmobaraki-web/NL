@@ -1,19 +1,9 @@
-import React, { Suspense, useEffect } from 'react';
-import {
-  RotateCcw,
-  Sparkles,
-  Swords,
-} from 'lucide-react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { RotateCcw, Sparkles, Swords } from 'lucide-react';
 import { NlStagLoader } from '../../../../components/common/NlStagLoader';
-import type {
-  BattleSide,
-  DualDeckSnapshot,
-} from '../../audio/DualBattleAudioDeck';
+import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { getBattleGenreById } from '../../data/battleGenres';
-import type {
-  BattleArenaStatus,
-  BattleVoteFeedback,
-} from '../../hooks/useMusicBattleArena';
+import type { BattleArenaStatus, BattleVoteFeedback } from '../../hooks/useMusicBattleArena';
 import type { RoundReadinessStatus } from '../../preload/RoundLookaheadPipeline';
 import type { BattleArtistProfile } from '../../services/battleApiClient';
 import type {
@@ -21,7 +11,15 @@ import type {
   BattleCompetitor,
   BattleMatchup,
 } from '../../types/battleTypes';
-import { BattleContenderCard } from './BattleContenderCard';
+import {
+  BattleContenderCard,
+  type FighterSpotlightState,
+} from './BattleContenderCard';
+import {
+  BattleAudioDeckBar,
+  BattleVsCore,
+  RoundProgressRibbon,
+} from './BattleStageChrome';
 
 const LazyChampionArtistShowcaseCard = React.lazy(
   () => import('../champion/ChampionArtistShowcaseCard'),
@@ -41,14 +39,8 @@ export interface BattleArenaStageProps {
   onRestart: () => void;
   onViewPath: () => void;
   onBroadenFilters: () => void;
-  onPinToRoom?: (
-    champion: BattleCompetitor,
-    session: BattleChampionshipSession,
-  ) => void;
-  onSaveToProfile?: (
-    champion: BattleCompetitor,
-    session: BattleChampionshipSession,
-  ) => void;
+  onPinToRoom?: (champion: BattleCompetitor, session: BattleChampionshipSession) => void;
+  onSaveToProfile?: (champion: BattleCompetitor, session: BattleChampionshipSession) => void;
   isChampionSavedToProfile?: boolean;
   championArtistProfile?: BattleArtistProfile | null;
 }
@@ -162,6 +154,16 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   isChampionSavedToProfile = false,
   championArtistProfile = null,
 }) => {
+  const [showVerdictFlash, setShowVerdictFlash] = useState(false);
+  const [fullPreviewEnabled, setFullPreviewEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!lastVoteFeedback) return;
+    setShowVerdictFlash(true);
+    const timer = setTimeout(() => setShowVerdictFlash(false), 420);
+    return () => clearTimeout(timer);
+  }, [lastVoteFeedback]);
+
   useArenaKeyboardShortcuts(
     status === 'ready',
     currentMatchup,
@@ -218,12 +220,29 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
 
   const totalRoundMatches = Math.max(1, session.roundMatchups.length);
   const currentMatchNumber = Math.min(totalRoundMatches, session.currentMatchIndex + 1);
+  const lowerLabel = currentMatchup.roundLabel.toLowerCase();
+  const isFinalRound =
+    lowerLabel.includes('final') && !lowerLabel.includes('semi') && !lowerLabel.includes('quarter');
+
+  const stateA: FighterSpotlightState = deck.isPlaying
+    ? deck.activeSide === 'A'
+      ? 'playing'
+      : 'waiting'
+    : 'idle';
+  const stateB: FighterSpotlightState = deck.isPlaying
+    ? deck.activeSide === 'B'
+      ? 'playing'
+      : 'waiting'
+    : 'idle';
 
   return (
-    <section aria-label="Active Music Duel" className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section aria-label="Active Music Duel" className="mb-duel-wrap" data-final={isFinalRound ? 'true' : 'false'}>
+      {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
+      <RoundProgressRibbon session={session} onViewPath={onViewPath} />
+
+      <div className="mb-duel-banner">
         <div className="flex flex-wrap items-center gap-2.5 text-xs sm:text-sm">
-          <span className="font-semibold text-white">{currentMatchup.roundLabel}</span>
+          <span className="font-bold text-white tracking-wide">{currentMatchup.roundLabel}</span>
           <span className="text-slate-600" aria-hidden="true">·</span>
           <span className="font-mono tabular-nums text-slate-300">
             Match {currentMatchNumber} / {totalRoundMatches}
@@ -235,7 +254,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           {session.config.blindMode ? (
             <>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className="text-cyan-300 font-medium">Blind Audio</span>
+              <span className="text-cyan-300 font-semibold">Blind Audio</span>
             </>
           ) : null}
         </div>
@@ -250,7 +269,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         ) : null}
       </div>
 
-      <div className="nl-mb-arena-grid">
+      <div className="mb-arena">
         <BattleContenderCard
           side="A"
           competitor={currentMatchup.competitorA}
@@ -264,18 +283,12 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           durationTierSec={session.config.durationTierSec}
           gateStatus={deck.gateStatus}
           blindMode={session.config.blindMode}
+          spotlightState={stateA}
           onTogglePlay={() => onToggleSide('A')}
           onVote={() => onVoteWinner(currentMatchup.competitorA.id)}
         />
 
-        <div className="flex md:flex-col items-center justify-center gap-3 py-1">
-          <div className="h-px flex-1 md:h-auto md:w-px md:flex-1 bg-white/10" />
-          <div className="nl-mb-vs-badge shrink-0">
-            <Swords className="w-4 h-4 text-amber-300" aria-hidden="true" />
-            <span className="text-[11px] font-bold tracking-widest text-white">VS</span>
-          </div>
-          <div className="h-px flex-1 md:h-auto md:w-px md:flex-1 bg-white/10" />
-        </div>
+        <BattleVsCore deck={deck} durationTierSec={session.config.durationTierSec} />
 
         <BattleContenderCard
           side="B"
@@ -290,14 +303,19 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           durationTierSec={session.config.durationTierSec}
           gateStatus={deck.gateStatus}
           blindMode={session.config.blindMode}
+          spotlightState={stateB}
           onTogglePlay={() => onToggleSide('B')}
           onVote={() => onVoteWinner(currentMatchup.competitorB.id)}
         />
       </div>
 
-      <p className="hidden md:block text-center text-xs font-mono text-slate-400">
-        A / B Play · 1 / 2 Vote · Space Pause
-      </p>
+      <BattleAudioDeckBar
+        deck={deck}
+        fullPreviewEnabled={fullPreviewEnabled}
+        onToggleFullPreview={() => setFullPreviewEnabled((prev) => !prev)}
+        onToggleSide={onToggleSide}
+        onPauseAudio={onPauseAudio}
+      />
     </section>
   );
 };

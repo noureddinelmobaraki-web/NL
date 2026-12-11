@@ -54,10 +54,24 @@ const ArtistProfileEnrichmentSection: React.FC<{
 }> = ({ artistProfile }) => {
   if (!artistProfile) return null;
 
-  const originLabel = artistProfile.originArea || artistProfile.country || null;
-  const activeYears = artistProfile.activeYears || null;
+  const countryPart = artistProfile.country?.trim() || null;
+  const areaPart = artistProfile.originArea?.trim() || null;
+  const originLabel =
+    countryPart && areaPart && countryPart.toLowerCase() !== areaPart.toLowerCase()
+      ? `${countryPart} · ${areaPart}`
+      : countryPart || areaPart;
+  const generationLabel = artistProfile.generationLabel || null;
+  const formedLabel =
+    typeof artistProfile.formedYear === 'number'
+      ? `Since ${artistProfile.formedYear}`
+      : artistProfile.activeYears || null;
+  const styleMoodChips = [artistProfile.style, artistProfile.mood].filter(
+    (part): part is string => Boolean(part && part.trim()),
+  );
   const tags = Array.isArray(artistProfile.tags) ? artistProfile.tags.slice(0, 3) : [];
-  const hasPills = Boolean(originLabel || activeYears || tags.length > 0);
+  const hasPills = Boolean(
+    originLabel || generationLabel || formedLabel || styleMoodChips.length > 0 || tags.length > 0,
+  );
   const hasBio = Boolean(artistProfile.bio);
   const hasWiki = Boolean(artistProfile.wikipediaUrl);
 
@@ -72,11 +86,24 @@ const ArtistProfileEnrichmentSection: React.FC<{
               {originLabel}
             </span>
           ) : null}
-          {activeYears ? (
-            <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-slate-300">
-              {activeYears}
+          {generationLabel ? (
+            <span className="px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-amber-200">
+              {generationLabel}
             </span>
           ) : null}
+          {formedLabel ? (
+            <span className="px-2 py-0.5 rounded-md bg-white/[0.06] border border-white/15 text-slate-200">
+              {formedLabel}
+            </span>
+          ) : null}
+          {styleMoodChips.map((chip) => (
+            <span
+              key={chip}
+              className="px-2 py-0.5 rounded-md bg-emerald-400/10 border border-emerald-400/30 text-emerald-200"
+            >
+              {chip}
+            </span>
+          ))}
           {tags.map((tag) => (
             <span
               key={tag}

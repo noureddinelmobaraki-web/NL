@@ -1,3 +1,6 @@
+@import './musicBattle.tokens.css';
+@import './musicBattle.arena.css';
+
 /* Scoped NL Music Battle Arena Styles (.nl-mb-*) */
 
 .nl-mb-shell {
@@ -237,15 +240,20 @@
 }
 
 @media (max-width: 767px) {
-  .nl-mb-card {
-    padding: 1rem;
-    backdrop-filter: blur(10px) saturate(140%);
-    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  .nl-mb-card,
+  .nl-mb-topbar,
+  .nl-mb-popover,
+  .nl-mb-blind-shield,
+  .nl-mb-champion-card,
+  .nl-mb-bracket-card,
+  .nl-mb-standings-wrap,
+  .nl-mb-dashboard-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 
-  .nl-mb-topbar {
-    backdrop-filter: blur(10px) saturate(140%);
-    -webkit-backdrop-filter: blur(10px) saturate(140%);
+  .nl-mb-card {
+    padding: 1rem;
   }
 }
 

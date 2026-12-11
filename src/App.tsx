@@ -297,6 +297,26 @@ function AppStageRouter() {
     endTransition();
   }, [activePageKey, endTransition]);
 
+  useEffect(() => {
+    const syncInert = (frozen: boolean) => {
+      document.querySelectorAll<HTMLElement>('.nl-time-freeze-stage').forEach((el) => {
+        el.inert = frozen;
+      });
+    };
+
+    const handleTimeFreeze = (e: Event) => {
+      const frozen = Boolean((e as CustomEvent<{ frozen?: boolean }>).detail?.frozen);
+      syncInert(frozen);
+    };
+
+    syncInert(document.documentElement.hasAttribute('data-nl-time-freeze'));
+    window.addEventListener('nl:time-freeze', handleTimeFreeze);
+    return () => {
+      window.removeEventListener('nl:time-freeze', handleTimeFreeze);
+      syncInert(false);
+    };
+  }, [activePageKey]);
+
   const activeDescriptor = loaded && activeOverlayId ? PAGES[activeOverlayId] : null;
   const ActiveOverlayComponent = activeDescriptor?.component ?? null;
 
@@ -484,7 +504,7 @@ function AppStageRouter() {
         <div
           key={activeDescriptor.key}
           data-mode={theme}
-          className={activeDescriptor.wrapperClassName}
+          className={`${activeDescriptor.wrapperClassName ? `${activeDescriptor.wrapperClassName} ` : ''}nl-time-freeze-stage`}
         >
           <SectionErrorBoundary sectionName={activeDescriptor.sectionName}>
             <Suspense fallback={<PageLoader pageType={activeDescriptor.loaderType} />}>
@@ -493,11 +513,13 @@ function AppStageRouter() {
           </SectionErrorBoundary>
         </div>
       ) : (
-        <SectionErrorBoundary sectionName={isMobile ? 'MobileWheelHome' : 'MainHomeScreen'}>
-          <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
-            {isMobile ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
-          </Suspense>
-        </SectionErrorBoundary>
+        <div className="nl-time-freeze-stage">
+          <SectionErrorBoundary sectionName={isMobile ? 'MobileWheelHome' : 'MainHomeScreen'}>
+            <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
+              {isMobile ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
+            </Suspense>
+          </SectionErrorBoundary>
+        </div>
       )}
     </>
   );

@@ -1,8 +1,10 @@
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
-import type {
-  BattleCompetitor,
-  BattleYearFilter,
-} from '../types/battleTypes';
+import {
+  assignInitialNewcomerElo,
+  filterEligibleCompetitors,
+  resolveGenre,
+} from '../selection';
+import type { BattleCompetitor } from '../types/battleTypes';
 import type {
   BattleCatalogProvider,
   BattleCatalogQuery,
@@ -252,12 +254,6 @@ function parseReleaseYear(releaseDate?: string): number | undefined {
   return Number.isFinite(year) && year >= 1900 && year <= 2100 ? year : undefined;
 }
 
-function matchesYearFilter(year: number | undefined, yearFilter?: BattleYearFilter | null): boolean {
-  if (!yearFilter) return true;
-  if (typeof year !== 'number') return false;
-  return year >= yearFilter.from && year <= yearFilter.to;
-}
-
 function normalizeTrackItem(
   raw: ItunesSearchTrackRaw,
   countryCode: string,
@@ -269,8 +265,13 @@ function normalizeTrackItem(
   const externalId = String(raw.trackId);
   const coverUrl = upgradeItunesArtworkUrl(raw.artworkUrl100 ?? raw.artworkUrl60);
   const releaseYear = parseReleaseYear(raw.releaseDate);
+  const normalizedCountry = countryCode.toUpperCase() || 'ALL';
+  const resolvedGenre = resolveGenre(
+    [{ source: 'apple', rawLabel: raw.primaryGenreName || '' }],
+    normalizedCountry,
+  );
 
-  return {
+  return assignInitialNewcomerElo({
     id: `itunes:${externalId}`,
     provider: 'itunes',
     externalId,
@@ -289,7 +290,7 @@ function normalizeTrackItem(
     artistExternalId: raw.artistId ? String(raw.artistId) : undefined,
     albumTitle: raw.collectionName?.trim(),
     releaseYear,
-    countryCode: countryCode.toUpperCase() || 'ALL',
+    countryCode: normalizedCountry,
     coverUrl,
     storeUrl: raw.trackViewUrl ?? raw.collectionViewUrl,
     previewUrl,
@@ -305,7 +306,10 @@ function normalizeTrackItem(
     recentForm: [],
     isActive: true,
     isPinned: false,
-  };
+    primaryGenre: resolvedGenre.superGenre,
+    subgenre: resolvedGenre.subgenre,
+    genreConfidence: resolvedGenre.confidence,
+  });
 }
 
 async function fetchJsonWithTimeout(url: string, parentSignal?: AbortSignal): Promise<ItunesSearchResponseRaw> {
@@ -366,12 +370,15 @@ export async function fetchItunesCatalogWithMeta(
     for (const row of rows) {
       const normalized = normalizeTrackItem(row, query.countryCode);
       if (!normalized) continue;
-      if (!matchesYearFilter(normalized.releaseYear, query.yearFilter)) continue;
       rawItems.push(normalized);
     }
   }
 
-  const scopedRoster = buildTrackVsArtistRoster(rawItems, query.scope).slice(0, Math.max(1, query.limit));
+  const eligible = filterEligibleCompetitors(rawItems, {
+    yearFilter: query.yearFilter,
+  });
+
+  const scopedRoster = buildTrackVsArtistRoster(eligible, query.scope).slice(0, Math.max(1, query.limit));
   if (scopedRoster.length > 0) {
     writeCache(cacheKey, scopedRoster);
   }

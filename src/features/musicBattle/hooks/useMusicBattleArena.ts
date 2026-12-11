@@ -71,6 +71,7 @@ function buildInitialConfig(initialLeagueSlug?: string): BattleSessionConfig {
     countryCode: 'ALL',
     genreId: 'hiphop_rap',
     blindMode: false,
+    eraPreset: 'all',
     yearFilter: null,
   };
 }
@@ -111,7 +112,7 @@ function useArenaRosterLoader(
           searchTerm: searchTerm.trim() || undefined,
           scope: activeConfig.scope,
           limit: resolveRosterLimit(activeConfig),
-          yearFilter: activeConfig.format === 'year_cup' ? activeConfig.yearFilter : null,
+          yearFilter: activeConfig.yearFilter ?? null,
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
@@ -149,6 +150,7 @@ function useArenaRosterLoader(
     config.scope,
     config.format,
     config.bracketSize,
+    config.eraPreset,
     yearFrom,
     yearTo,
     searchTerm,

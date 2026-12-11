@@ -41108,8 +41108,85 @@ const BATTLE_COUNTRY_HINT_MAP = {
   DE: "germany",
 };
 
+const BATTLE_VERSION_NOISE_RE =
+  /\b(remix|sped\s?up|slowed|reverb|live|instrumental|karaoke|acoustic\s+version|8d|nightcore|tribute\s+to|ringtone|lullaby)\b/i;
+
+const BATTLE_APPLE_ONLY_COUNTRIES = new Set(["IN", "CN"]);
+
+const BATTLE_STOREFRONT_PROXY_MAP = {
+  UK: "gb",
+  PR: "us",
+  PS: "jo",
+  SY: "lb",
+  SD: "eg",
+  IR: "ae",
+  CU: "mx",
+  BD: "in",
+  ET: "ke",
+  HT: "us",
+};
+
+const BATTLE_EXTRA_SCENE_SEEDS = {
+  PR: "reggaeton latin trap bad bunny",
+  PS: "Shabjdeed Saint Levant DAM Bltnm",
+};
+
+// Official Deezer Charts playlists (owner user.id = 637006841)
+const BATTLE_DEEZER_COUNTRY_PLAYLISTS = {
+  MA: "1362512715",
+  FR: "1109890291",
+  US: "1313621735",
+  GB: "1111142221",
+  EG: "1362508955",
+  SA: "1362520955",
+  DE: "1111143121",
+  ES: "1116190041",
+  BR: "1111141961",
+  JP: "1362508955",
+  KR: "1362510315",
+  CA: "1652248171",
+  IT: "1116187241",
+  NG: "1362516565",
+  ZA: "1362522485",
+  MX: "1111142361",
+  AR: "1279119721",
+  CO: "1116188451",
+  TR: "1116189381",
+  AU: "1313615765",
+};
+
+const BATTLE_GENRE_MATCH_TOKENS = {
+  hiphop_rap: ["hip-hop", "hip hop", "rap", "trap", "drill", "grime"],
+  pop: ["pop", "k-pop", "j-pop", "chanson"],
+  rock_alt: ["rock", "alternative", "indie", "metal", "punk"],
+  rnb_soul: ["r&b", "rnb", "soul", "funk"],
+  electronic: ["electronic", "dance", "house", "techno", "edm"],
+  arab_oriental: ["arabic", "rai", "chaabi", "khaliji", "tarab", "middle east"],
+  afrobeats: ["afrobeats", "afropop", "amapiano", "african"],
+  latin: ["latin", "reggaeton", "urbano", "salsa", "bachata", "funk"],
+  anime_ost: ["anime", "soundtrack", "score", "j-pop"],
+};
+
+function resolveBattleAppleStorefront(country) {
+  if (!country || country === "ALL") return "us";
+  const upper = country.toUpperCase();
+  if (BATTLE_STOREFRONT_PROXY_MAP[upper]) return BATTLE_STOREFRONT_PROXY_MAP[upper];
+  return upper.toLowerCase();
+}
+
+function itemMatchesBattleGenre(primaryGenre, genre) {
+  if (!genre || genre === "all") return true;
+  if (!primaryGenre) return false;
+  const lower = String(primaryGenre).toLowerCase();
+  if (lower === "world" || lower === "worldwide") return false;
+  const tokens = BATTLE_GENRE_MATCH_TOKENS[genre];
+  if (!tokens) return true;
+  return tokens.some((tok) => lower.includes(tok));
+}
+
 function sanitizeBattleCountry(raw) {
   const clean = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  if (clean === "UK") return "GB";
   return /^(ALL|[A-Z]{2})$/.test(clean) ? clean : "ALL";
 }
 
@@ -41144,15 +41221,17 @@ function normalizeBattleDedupKey(artistName, title) {
   return `${a}::${t}`;
 }
 
-function mapItunesRowToBattleItem(row, countryCode, scope) {
+function mapItunesRowToBattleItem(row, countryCode, scope, chartRank) {
   if (!row || !row.trackId || !row.trackName || !row.artistName) return null;
   const previewUrl = typeof row.previewUrl === "string" ? row.previewUrl.trim() : "";
   if (!previewUrl.startsWith("https://")) return null;
 
+  const title = String(row.trackName).trim();
+  if (BATTLE_VERSION_NOISE_RE.test(title)) return null;
+
   const externalId = String(row.trackId);
   const coverUrl = upgradeBattleItunesArt(row.artworkUrl100 || row.artworkUrl60);
   const releaseYear = parseBattleReleaseYear(row.releaseDate);
-  const title = String(row.trackName).trim();
   const artistName = String(row.artistName).trim();
 
   return {
@@ -41169,6 +41248,9 @@ function mapItunesRowToBattleItem(row, countryCode, scope) {
     coverUrl,
     storeUrl: row.trackViewUrl || row.collectionViewUrl || undefined,
     previewUrl,
+    primaryGenre: row.primaryGenreName || undefined,
+    isExplicit: row.trackExplicitness === "explicit",
+    chartRankApple: chartRank || undefined,
     backupSources: [
       {
         provider: "itunes",
@@ -41181,13 +41263,15 @@ function mapItunesRowToBattleItem(row, countryCode, scope) {
   };
 }
 
-function mapDeezerRowToBattleItem(track, countryCode, scope) {
+function mapDeezerRowToBattleItem(track, countryCode, scope, chartRank) {
   if (!track || !track.id || !track.title || !track.artist?.name) return null;
   const previewUrl = typeof track.preview === "string" ? track.preview.trim() : "";
   if (!previewUrl.startsWith("https://")) return null;
 
-  const externalId = String(track.id);
   const title = String(track.title).trim();
+  if (BATTLE_VERSION_NOISE_RE.test(title)) return null;
+
+  const externalId = String(track.id);
   const artistName = String(track.artist.name).trim();
   const albumCover =
     track.album?.cover_xl || track.album?.cover_big || track.album?.cover_medium || undefined;
@@ -41211,6 +41295,9 @@ function mapDeezerRowToBattleItem(track, countryCode, scope) {
     coverUrl: cleanCover,
     storeUrl: typeof track.link === "string" ? track.link : undefined,
     previewUrl,
+    isExplicit: Boolean(track.explicit_lyrics),
+    isrc: track.isrc || undefined,
+    chartRankDeezer: chartRank || undefined,
     backupSources: [
       {
         provider: "deezer",
@@ -41223,21 +41310,26 @@ function mapDeezerRowToBattleItem(track, countryCode, scope) {
   };
 }
 
-async function fetchAppleRssAndBatchedItunes(country, genre, q, scope) {
-  const storefront = country === "ALL" ? "us" : country.toLowerCase();
+async function fetchAppleRssAndBatchedItunes(country, genre, q, scope, eraHint = "") {
+  const storefront = resolveBattleAppleStorefront(country);
   const items = [];
 
-  if (!q) {
+  if (!q && !eraHint) {
     try {
       const rssUrl = `https://rss.applemarketingtools.com/api/v2/${encodeURIComponent(storefront)}/music/most-played/50/songs.json`;
       const rssRes = await fetchWithTimeout(rssUrl, { method: "GET" }, 6000);
       if (rssRes.ok) {
         const rssData = await rssRes.json();
         const rawResults = Array.isArray(rssData?.feed?.results) ? rssData.feed.results : [];
-        const ids = rawResults
-          .map((entry) => (entry && entry.id ? String(entry.id).trim() : ""))
-          .filter((id) => /^\d+$/.test(id))
-          .slice(0, 40);
+        const rankById = new Map();
+        const ids = [];
+        for (let idx = 0; idx < rawResults.length && ids.length < 40; idx += 1) {
+          const entry = rawResults[idx];
+          const id = entry && entry.id ? String(entry.id).trim() : "";
+          if (!/^\d+$/.test(id) || rankById.has(id)) continue;
+          rankById.set(id, idx + 1);
+          ids.push(id);
+        }
 
         if (ids.length > 0) {
           const lookupUrl = `https://itunes.apple.com/lookup?id=${ids.join(",")}&country=${encodeURIComponent(storefront)}`;
@@ -41246,8 +41338,13 @@ async function fetchAppleRssAndBatchedItunes(country, genre, q, scope) {
             const lookupData = await lookupRes.json();
             const rows = Array.isArray(lookupData?.results) ? lookupData.results : [];
             for (const row of rows) {
-              const mapped = mapItunesRowToBattleItem(row, country, scope);
-              if (mapped) items.push(mapped);
+              const rank = row?.trackId ? rankById.get(String(row.trackId)) : undefined;
+              const mapped = mapItunesRowToBattleItem(row, country, scope, rank);
+              if (!mapped) continue;
+              if (genre && genre !== "all" && !itemMatchesBattleGenre(mapped.primaryGenre, genre)) {
+                continue;
+              }
+              items.push(mapped);
             }
           }
         }
@@ -41257,11 +41354,13 @@ async function fetchAppleRssAndBatchedItunes(country, genre, q, scope) {
     }
   }
 
-  if (q || items.length < 12) {
+  if (q || eraHint || (genre && genre !== "all") || items.length < 12) {
     try {
       const genreTerm = BATTLE_GENRE_QUERY_MAP[genre] || BATTLE_GENRE_QUERY_MAP.all;
       const countryHint = country !== "ALL" ? BATTLE_COUNTRY_HINT_MAP[country] || country : "";
-      const searchTerm = q || [genreTerm, countryHint].filter(Boolean).join(" ");
+      const extraSeed = BATTLE_EXTRA_SCENE_SEEDS[country] || "";
+      const searchTerm =
+        q || [genreTerm, countryHint, eraHint, extraSeed].filter(Boolean).join(" ");
       const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&country=${encodeURIComponent(storefront)}&media=music&entity=song&limit=40`;
       const searchRes = await fetchWithTimeout(searchUrl, { method: "GET" }, 6000);
       if (searchRes.ok) {
@@ -41280,23 +41379,70 @@ async function fetchAppleRssAndBatchedItunes(country, genre, q, scope) {
   return items;
 }
 
-async function fetchDeezerBattleItems(country, genre, q, scope) {
+async function fetchDeezerPlaylistTracks(playlistId, country, scope) {
+  const res = await fetchWithTimeout(
+    `https://api.deezer.com/playlist/${encodeURIComponent(playlistId)}/tracks?limit=50`,
+    { method: "GET" },
+    6000,
+  );
+  if (!res.ok) return [];
+  const data = await res.json();
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  const out = [];
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const mapped = mapDeezerRowToBattleItem(rows[idx], country, scope, idx + 1);
+    if (mapped) out.push(mapped);
+  }
+  return out;
+}
+
+async function fetchDeezerBattleItems(country, genre, q, scope, eraHint = "") {
+  if (BATTLE_APPLE_ONLY_COUNTRIES.has(country)) {
+    return [];
+  }
+
+  if (!q && !eraHint && (!genre || genre === "all") && country !== "ALL") {
+    const knownPlaylistId = BATTLE_DEEZER_COUNTRY_PLAYLISTS[country];
+    if (knownPlaylistId) {
+      const tracks = await fetchDeezerPlaylistTracks(knownPlaylistId, country, scope);
+      if (tracks.length > 0) return tracks;
+    } else {
+      const countryLabel = BATTLE_COUNTRY_HINT_MAP[country] || country;
+      const playlistSearchUrl = `https://api.deezer.com/search/playlist?q=${encodeURIComponent(`Top ${countryLabel}`)}&limit=10`;
+      const searchRes = await fetchWithTimeout(playlistSearchUrl, { method: "GET" }, 6000);
+      if (searchRes.ok) {
+        const searchData = await searchRes.json();
+        const playlists = Array.isArray(searchData?.data) ? searchData.data : [];
+        const official = playlists.find((p) => Number(p?.user?.id) === 637006841);
+        if (official?.id) {
+          const tracks = await fetchDeezerPlaylistTracks(String(official.id), country, scope);
+          if (tracks.length > 0) return tracks;
+        }
+      }
+    }
+  }
+
   const genreTerm = BATTLE_GENRE_QUERY_MAP[genre] || "";
   const countryHint = country !== "ALL" ? BATTLE_COUNTRY_HINT_MAP[country] || country : "";
-  const deezerQuery = q || [genreTerm, countryHint].filter(Boolean).join(" ").trim();
+  const extraSeed = BATTLE_EXTRA_SCENE_SEEDS[country] || "";
+  const deezerQuery =
+    q || [genreTerm, countryHint, eraHint, extraSeed].filter(Boolean).join(" ").trim();
 
-  const endpoint =
-    deezerQuery && (q || country !== "ALL" || (genre && genre !== "all"))
-      ? `https://api.deezer.com/search/track?q=${encodeURIComponent(deezerQuery)}&limit=50`
-      : "https://api.deezer.com/chart/0/tracks?limit=50";
+  const useSearch = Boolean(
+    deezerQuery && (q || eraHint || country !== "ALL" || (genre && genre !== "all")),
+  );
+  const endpoint = useSearch
+    ? `https://api.deezer.com/search/track?q=${encodeURIComponent(deezerQuery)}&limit=50`
+    : "https://api.deezer.com/chart/0/tracks?limit=50";
 
   const res = await fetchWithTimeout(endpoint, { method: "GET" }, 6000);
   if (!res.ok) return [];
   const data = await res.json();
   const rows = Array.isArray(data?.data) ? data.data : [];
   const out = [];
-  for (const row of rows) {
-    const mapped = mapDeezerRowToBattleItem(row, country, scope);
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const chartRank = !useSearch ? idx + 1 : undefined;
+    const mapped = mapDeezerRowToBattleItem(rows[idx], country, scope, chartRank);
     if (mapped) out.push(mapped);
   }
   return out;
@@ -41333,6 +41479,18 @@ function mergeAndDeduplicateBattleItems(deezerItems, itunesItems) {
       if (!existing.releaseYear && item.releaseYear) {
         existing.releaseYear = item.releaseYear;
       }
+      if (!existing.primaryGenre && item.primaryGenre) {
+        existing.primaryGenre = item.primaryGenre;
+      }
+      if (!existing.isrc && item.isrc) {
+        existing.isrc = item.isrc;
+      }
+      if (!existing.chartRankApple && item.chartRankApple) {
+        existing.chartRankApple = item.chartRankApple;
+      }
+      if (!existing.chartRankDeezer && item.chartRankDeezer) {
+        existing.chartRankDeezer = item.chartRankDeezer;
+      }
     }
   }
 
@@ -41346,10 +41504,26 @@ async function handleBattleCatalog(reqUrl) {
   const scope = reqUrl.searchParams.get("scope") === "artist" ? "artist" : "track";
   const rawLimit = Number.parseInt(reqUrl.searchParams.get("limit") || "32", 10);
   const limit = Number.isFinite(rawLimit) ? Math.max(8, Math.min(64, rawLimit)) : 32;
+  const rawYearFrom = Number.parseInt(reqUrl.searchParams.get("yearFrom") || "", 10);
+  const rawYearTo = Number.parseInt(reqUrl.searchParams.get("yearTo") || "", 10);
+  const eraHint =
+    Number.isFinite(rawYearFrom) && Number.isFinite(rawYearTo)
+      ? rawYearTo <= 1989
+        ? "80s classic"
+        : rawYearFrom >= 1990 && rawYearTo <= 1999
+          ? "90s"
+          : rawYearFrom >= 2000 && rawYearTo <= 2009
+            ? "2000s"
+            : rawYearFrom >= 2010 && rawYearTo <= 2019
+              ? "2010s"
+              : rawYearFrom >= 2020
+                ? "2020s"
+                : ""
+      : "";
 
   const [deezerSettled, appleSettled] = await Promise.allSettled([
-    fetchDeezerBattleItems(country, genre, q, scope),
-    fetchAppleRssAndBatchedItunes(country, genre, q, scope),
+    fetchDeezerBattleItems(country, genre, q, scope, eraHint),
+    fetchAppleRssAndBatchedItunes(country, genre, q, scope, eraHint),
   ]);
 
   const deezerItems = deezerSettled.status === "fulfilled" ? deezerSettled.value : [];
@@ -41541,12 +41715,110 @@ function formatBattleActiveYears(lifeSpan) {
   return `${beginYear}–Present`;
 }
 
+function classifyBattleGeneration(year) {
+  if (!Number.isFinite(year) || year < 1900) {
+    return { generationId: null, generationLabel: null };
+  }
+  if (year <= 1989) return { generationId: "classic", generationLabel: "Classic Pioneers" };
+  if (year <= 1999) return { generationId: "1990s", generationLabel: "90s Legends" };
+  if (year <= 2009) return { generationId: "2000s", generationLabel: "2000s Golden Era" };
+  if (year <= 2019) return { generationId: "2010s", generationLabel: "2010s Wave" };
+  return { generationId: "2020s", generationLabel: "2020s New Gen" };
+}
+
+function extractYearFromDateString(raw) {
+  if (typeof raw !== "string") return null;
+  const match = raw.match(/\b(19\d{2}|20\d{2})\b/);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return parsed >= 1900 && parsed <= 2026 ? parsed : null;
+}
+
+async function fetchBattleTheAudioDbArtist(artist, env) {
+  const apiKey =
+    typeof env?.THEAUDIODB_API_KEY === "string" && env.THEAUDIODB_API_KEY.trim()
+      ? env.THEAUDIODB_API_KEY.trim()
+      : "123";
+  try {
+    const url = `https://www.theaudiodb.com/api/v1/json/${encodeURIComponent(apiKey)}/search.php?s=${encodeURIComponent(artist)}`;
+    const res = await fetchWithTimeout(
+      url,
+      { method: "GET", headers: { Accept: "application/json" } },
+      4500,
+    );
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const a = Array.isArray(data?.artists) ? data.artists[0] : null;
+    if (!a) return null;
+
+    const formedYear =
+      extractYearFromDateString(String(a.intFormedYear || "")) ||
+      extractYearFromDateString(String(a.intBornYear || ""));
+    const cleanHttps = (u) =>
+      typeof u === "string" && u.trim().startsWith("https://") ? u.trim() : null;
+
+    return {
+      country:
+        typeof a.strCountryCode === "string" && /^[A-Z]{2}$/i.test(a.strCountryCode.trim())
+          ? a.strCountryCode.trim().toUpperCase()
+          : null,
+      originArea:
+        typeof a.strCountry === "string" && a.strCountry.trim() ? a.strCountry.trim() : null,
+      formedYear,
+      bio:
+        typeof a.strBiographyEN === "string" && a.strBiographyEN.trim()
+          ? a.strBiographyEN.trim().slice(0, 480)
+          : null,
+      genre: typeof a.strGenre === "string" && a.strGenre.trim() ? a.strGenre.trim() : null,
+      style: typeof a.strStyle === "string" && a.strStyle.trim() ? a.strStyle.trim() : null,
+      mood: typeof a.strMood === "string" && a.strMood.trim() ? a.strMood.trim() : null,
+      backdropUrl: cleanHttps(a.strArtistFanart || a.strArtistBanner),
+      clearLogoUrl: cleanHttps(a.strArtistLogo || a.strArtistClearart),
+      thumbUrl: cleanHttps(a.strArtistThumb),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBattleWikidataOrigin(qid) {
+  if (!qid || !/^Q\d+$/.test(qid)) return null;
+  try {
+    const url = `https://www.wikidata.org/wiki/Special:EntityData/${encodeURIComponent(qid)}.json`;
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "NLPlatform/2026 (https://noureddinelmobaraki-web.github.io/NL/)",
+        },
+      },
+      4000,
+    );
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const claims = data?.entities?.[qid]?.claims;
+    if (!claims) return null;
+
+    // P2031 = work period (start), P571 = inception, P569 = date of birth
+    const startClaim = claims.P2031?.[0] || claims.P571?.[0] || claims.P569?.[0];
+    const rawTime = startClaim?.mainsnak?.datavalue?.value?.time || "";
+    const formedYear = extractYearFromDateString(rawTime);
+    return { formedYear };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchBattleMusicBrainzAndFanart(artist, env) {
   const empty = {
     mbid: null,
     country: null,
     originArea: null,
     activeYears: null,
+    formedYear: null,
+    wikidataQid: null,
     tags: [],
     backdropUrl: null,
     clearLogoUrl: null,
@@ -41557,7 +41829,7 @@ async function fetchBattleMusicBrainzAndFanart(artist, env) {
 
   const mbPromise = (async () => {
     try {
-      const url = `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(mbid)}?inc=tags&fmt=json`;
+      const url = `https://musicbrainz.org/ws/2/artist/${encodeURIComponent(mbid)}?inc=tags+genres+url-rels&fmt=json`;
       const res = await fetchWithTimeout(
         url,
         {
@@ -41603,13 +41875,37 @@ async function fetchBattleMusicBrainzAndFanart(artist, env) {
   const originArea =
     typeof originAreaRaw === "string" && originAreaRaw.trim() ? originAreaRaw.trim() : null;
   const activeYears = formatBattleActiveYears(mbData?.["life-span"]);
+  const formedYear = extractYearFromDateString(mbData?.["life-span"]?.begin || "");
 
+  const relations = Array.isArray(mbData?.relations) ? mbData.relations : [];
+  let wikidataQid = null;
+  for (const rel of relations) {
+    if (rel?.type === "wikidata" && typeof rel?.url?.resource === "string") {
+      const qidMatch = rel.url.resource.match(/\/(Q\d+)$/);
+      if (qidMatch) {
+        wikidataQid = qidMatch[1];
+        break;
+      }
+    }
+  }
+
+  const rawGenres = Array.isArray(mbData?.genres) ? mbData.genres : [];
   const rawTags = Array.isArray(mbData?.tags) ? mbData.tags : [];
-  const tags = rawTags
-    .filter((t) => t && typeof t.name === "string" && t.name.trim())
-    .sort((a, b) => (Number(b.count) || 0) - (Number(a.count) || 0))
+  const mergedTagMap = new Map();
+  for (const entry of [...rawGenres, ...rawTags]) {
+    if (!entry || typeof entry.name !== "string" || !entry.name.trim()) continue;
+    const label = entry.name.trim();
+    const key = label.toLowerCase();
+    const score = Number(entry.count) || 0;
+    const prev = mergedTagMap.get(key);
+    if (!prev || score > prev.score) {
+      mergedTagMap.set(key, { label, score });
+    }
+  }
+  const tags = Array.from(mergedTagMap.values())
+    .sort((a, b) => b.score - a.score)
     .slice(0, 4)
-    .map((t) => t.name.trim());
+    .map((t) => t.label);
 
   const backdropCandidate = fanartData?.artistbackground?.[0]?.url;
   const backdropUrl =
@@ -41634,6 +41930,8 @@ async function fetchBattleMusicBrainzAndFanart(artist, env) {
     country,
     originArea,
     activeYears,
+    formedYear,
+    wikidataQid,
     tags,
     backdropUrl,
     clearLogoUrl,
@@ -41651,9 +41949,10 @@ async function handleBattleArtistProfile(reqUrl, env) {
     return jsonResponse({ ok: false, error: "Missing artist" }, 400);
   }
 
-  const [wikiSettled, mbSettled] = await Promise.allSettled([
+  const [wikiSettled, mbSettled, audioDbSettled] = await Promise.allSettled([
     fetchBattleWikipediaSummary(artist, lang),
     fetchBattleMusicBrainzAndFanart(artist, env),
+    fetchBattleTheAudioDbArtist(artist, env),
   ]);
 
   const wiki = wikiSettled.status === "fulfilled" ? wikiSettled.value : null;
@@ -41665,26 +41964,63 @@ async function handleBattleArtistProfile(reqUrl, env) {
           country: null,
           originArea: null,
           activeYears: null,
+          formedYear: null,
+          wikidataQid: null,
           tags: [],
           backdropUrl: null,
           clearLogoUrl: null,
           thumbUrl: null,
         };
+  const audioDb = audioDbSettled.status === "fulfilled" ? audioDbSettled.value : null;
+
+  const wd =
+    !mb.formedYear && mb.wikidataQid
+      ? await fetchBattleWikidataOrigin(mb.wikidataQid).catch(() => null)
+      : null;
+
+  const formedYear = mb.formedYear || wd?.formedYear || audioDb?.formedYear || null;
+  const generation = classifyBattleGeneration(formedYear);
+  const tags =
+    mb.tags && mb.tags.length > 0
+      ? mb.tags
+      : audioDb?.genre
+        ? [audioDb.genre]
+        : [];
+
+  const sourceProviders = [];
+  if (mb.mbid || mb.country || mb.originArea || mb.formedYear) {
+    sourceProviders.push("musicbrainz");
+  }
+  if (wd?.formedYear) {
+    sourceProviders.push("wikidata");
+  }
+  if (audioDb) {
+    sourceProviders.push("theaudiodb");
+  }
+  if (wiki) {
+    sourceProviders.push("wikipedia");
+  }
 
   return jsonResponse(
     {
       ok: true,
       artist,
       mbid: mb.mbid || null,
-      bio: wiki?.bio || null,
-      country: mb.country || null,
-      originArea: mb.originArea || null,
-      activeYears: mb.activeYears || null,
-      tags: mb.tags || [],
-      backdropUrl: mb.backdropUrl || null,
-      clearLogoUrl: mb.clearLogoUrl || null,
-      thumbUrl: mb.thumbUrl || wiki?.wikiThumbUrl || null,
+      bio: wiki?.bio || audioDb?.bio || null,
+      country: mb.country || audioDb?.country || null,
+      originArea: mb.originArea || audioDb?.originArea || null,
+      activeYears: mb.activeYears || (formedYear ? `${formedYear}–Present` : null),
+      formedYear,
+      generationId: generation.generationId,
+      generationLabel: generation.generationLabel,
+      style: audioDb?.style || null,
+      mood: audioDb?.mood || null,
+      tags,
+      backdropUrl: mb.backdropUrl || audioDb?.backdropUrl || null,
+      clearLogoUrl: mb.clearLogoUrl || audioDb?.clearLogoUrl || null,
+      thumbUrl: mb.thumbUrl || audioDb?.thumbUrl || wiki?.wikiThumbUrl || null,
       wikipediaUrl: wiki?.wikipediaUrl || null,
+      sourceProviders,
     },
     200,
     86400,

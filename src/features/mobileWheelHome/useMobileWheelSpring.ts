@@ -76,12 +76,13 @@ function applyWheelSpringTransforms(
   s: SpringState,
   stageH: number,
   refs: SpringDomRefs,
+  isDesktop: boolean,
 ): void {
   const p = Math.max(0, Math.min(1.06, s.exp));
   const pClamped = Math.max(0, Math.min(1, s.exp));
 
-  const scale = 1 + 0.42 * p;
-  const dockY = stageH * 0.485 * p;
+  const scale = isDesktop ? 1 + 0.48 * p : 1 + 0.42 * p;
+  const dockY = stageH * (isDesktop ? 0.505 : 0.485) * p;
 
   if (refs.wheelMoverRef.current) {
     refs.wheelMoverRef.current.style.transform = `translate3d(0, ${dockY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
@@ -128,6 +129,7 @@ export interface UseMobileWheelSpringParams {
   soundEnabledRef: MutableRefObject<boolean>;
   onActiveSliceChange: (index: number) => void;
   onWedgeTap: (index: number, origin?: { clientX?: number; clientY?: number }) => void;
+  isDesktop?: boolean;
 }
 
 export function useMobileWheelSpring({
@@ -136,6 +138,7 @@ export function useMobileWheelSpring({
   soundEnabledRef,
   onActiveSliceChange,
   onWedgeTap,
+  isDesktop = false,
 }: UseMobileWheelSpringParams) {
   const wheelStageRef = useRef<HTMLDivElement | null>(null);
   const wheelMoverRef = useRef<HTMLDivElement | null>(null);
@@ -182,8 +185,13 @@ export function useMobileWheelSpring({
   });
 
   const applySpringTransforms = useCallback(() => {
-    applyWheelSpringTransforms(springRef.current, stageHeightRef.current, domRefsRef.current);
-  }, []);
+    applyWheelSpringTransforms(
+      springRef.current,
+      stageHeightRef.current,
+      domRefsRef.current,
+      Boolean(isDesktop),
+    );
+  }, [isDesktop]);
 
   const ensureSpringLoop = useCallback(() => {
     const s = springRef.current;
@@ -240,6 +248,38 @@ export function useMobileWheelSpring({
 
     s.rafId = window.requestAnimationFrame(step);
   }, [applySpringTransforms]);
+
+  const hasPlayedEntrySpinRef = useRef(false);
+
+  // Desktop-only kinetic fast-spin-to-stop entry animation
+  useEffect(() => {
+    if (!isDesktop || hasPlayedEntrySpinRef.current || prefersReducedMotion()) return;
+    hasPlayedEntrySpinRef.current = true;
+    const s = springRef.current;
+    s.rot = -420;
+    s.rotVel = 980;
+    s.rotTarget = 0;
+    applySpringTransforms();
+    ensureSpringLoop();
+  }, [isDesktop, applySpringTransforms, ensureSpringLoop]);
+
+  const triggerKineticSpin = useCallback(
+    (targetRot: number, direction: 1 | -1 = 1) => {
+      const s = springRef.current;
+      const baseTarget = shortestAngleTarget(s.rot, targetRot);
+      if (prefersReducedMotion()) {
+        s.rot = baseTarget;
+        s.rotVel = 0;
+        s.rotTarget = baseTarget;
+        applySpringTransforms();
+        return;
+      }
+      s.rotTarget = baseTarget + direction * 360;
+      s.rotVel = direction * 760;
+      ensureSpringLoop();
+    },
+    [applySpringTransforms, ensureSpringLoop],
+  );
 
   // Cache stage height once on mount & debounced resize (zero layout reads inside RAF)
   useEffect(() => {
@@ -410,6 +450,7 @@ export function useMobileWheelSpring({
     counterRotRefs,
     springRef,
     ensureSpringLoop,
+    triggerKineticSpin,
     handleWheelPointerDown,
   };
 }

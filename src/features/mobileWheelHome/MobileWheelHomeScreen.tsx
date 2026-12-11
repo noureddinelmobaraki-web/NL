@@ -7,7 +7,11 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
-import { Search, User, Volume2, VolumeX } from 'lucide-react';
+import { Home, Phone, Search, User, Volume2, VolumeX, X } from 'lucide-react';
+import { introAudioController } from '../../audio/introAudioController';
+import { useIntroMusic } from '../../hooks/useIntroMusic';
+import { useAuthOptional } from '../../context/AuthContext';
+import { useAppContext } from '../../context/AppContext';
 import type { OpenHandler } from '../../components/launcher/graph.config';
 import { warmLauncherAction } from '../../components/launcher/launcher.prefetch';
 import { triggerLuminousFlash } from '../../transitions/luminousFlash';
@@ -35,8 +39,6 @@ import { shortestAngleTarget, useMobileWheelSpring } from './useMobileWheelSprin
 import { playExpandSound, playLaunchChord, playWheelNote } from './wheelAudioEngine';
 import './mobileWheelHome.css';
 
-const SOUND_STORAGE_KEY = 'nl_mwh_sound_v1';
-
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
 const WEDGE_INNER_R = 62;
@@ -52,18 +54,6 @@ interface SliceGeometry {
   iconTopPct: number;
   wedge: PaintedWedgeData;
   crimson: CrimsonBrushSwipeData;
-}
-
-function readStoredSound(): boolean {
-  if (typeof window === 'undefined') return true;
-  try {
-    const raw = window.localStorage.getItem(SOUND_STORAGE_KEY);
-    if (raw === '0') return false;
-    if (raw === '1') return true;
-  } catch {
-    /* ignore storage errors */
-  }
-  return true;
 }
 
 function hashSeed(input: string): number {
@@ -115,7 +105,22 @@ function buildCardFrameMap(slices: readonly MobileWheelSlice[]): Record<string, 
   return map;
 }
 
-export function MobileWheelHomeScreen() {
+export interface MobileWheelHomeScreenProps {
+  variant?: 'mobile' | 'desktop';
+  mode?: 'home' | 'overlay';
+  onCloseOverlay?: () => void;
+}
+
+export function MobileWheelHomeScreen({
+  variant = 'mobile',
+  mode = 'home',
+  onCloseOverlay,
+}: MobileWheelHomeScreenProps) {
+  const isDesktop = variant === 'desktop';
+  const isOverlay = mode === 'overlay';
+  const auth = useAuthOptional();
+  const app = useAppContext();
+  const { isIntroPlaying, toggleIntro } = useIntroMusic(0.6);
   const { slices, isAdminUser, hiddenSolarOrbs, openDestination, openAccounts } =
     useMobileWheelNavigation();
 
@@ -124,7 +129,6 @@ export function MobileWheelHomeScreen() {
   const [hasOpenedOnce, setHasOpenedOnce] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(readStoredSound);
 
   const safeActiveIdx = slices.length > 0 ? Math.min(activeIdx, slices.length - 1) : 0;
   const activeSlice = slices[safeActiveIdx] ?? null;
@@ -133,8 +137,7 @@ export function MobileWheelHomeScreen() {
   activeIdxRef.current = safeActiveIdx;
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
-  const soundEnabledRef = useRef(soundEnabled);
-  soundEnabledRef.current = soundEnabled;
+  const soundEnabledRef = useRef(true);
   const slicesRef = useRef(slices);
   slicesRef.current = slices;
   const warmedHandlersRef = useRef<Set<OpenHandler>>(new Set());
@@ -158,7 +161,13 @@ export function MobileWheelHomeScreen() {
 
   const launchItem = useCallback(
     (item: MobileWheelItem, origin?: { clientX?: number; clientY?: number }) => {
+      onCloseOverlay?.();
       playLaunchChord(soundEnabledRef.current);
+      try {
+        introAudioController.fadeOut(450);
+      } catch {
+        /* never block navigation */
+      }
       triggerLuminousFlash({
         originX: typeof origin?.clientX === 'number' ? origin.clientX : undefined,
         originY: typeof origin?.clientY === 'number' ? origin.clientY : undefined,
@@ -166,7 +175,7 @@ export function MobileWheelHomeScreen() {
       });
       openDestination(item.handler);
     },
-    [openDestination],
+    [onCloseOverlay, openDestination],
   );
 
   const wedgeTapHandlerRef = useRef<
@@ -177,6 +186,7 @@ export function MobileWheelHomeScreen() {
     slicesRef,
     activeIdxRef,
     soundEnabledRef,
+    isDesktop,
     onActiveSliceChange: setActiveIdx,
     onWedgeTap: useCallback(
       (index: number, origin?: { clientX?: number; clientY?: number }) => {
@@ -194,8 +204,8 @@ export function MobileWheelHomeScreen() {
       const bounded = ((index % currentSlices.length) + currentSlices.length) % currentSlices.length;
       const desiredRot = -bounded * (360 / currentSlices.length);
       const s = spring.springRef.current;
+      const wasExpanded = expandedRef.current;
 
-      s.rotTarget = shortestAngleTarget(s.rot, desiredRot);
       s.expTarget = shouldExpand ? 1 : 0;
 
       if (shouldExpand) setHasOpenedOnce(true);
@@ -203,9 +213,15 @@ export function MobileWheelHomeScreen() {
       setExpanded(shouldExpand);
       activeIdxRef.current = bounded;
       expandedRef.current = shouldExpand;
-      spring.ensureSpringLoop();
+
+      if (isDesktop && shouldExpand && !wasExpanded) {
+        spring.triggerKineticSpin(desiredRot, 1);
+      } else {
+        s.rotTarget = shortestAngleTarget(s.rot, desiredRot);
+        spring.ensureSpringLoop();
+      }
     },
-    [spring],
+    [isDesktop, spring],
   );
 
   wedgeTapHandlerRef.current = (index, origin) => {
@@ -231,8 +247,13 @@ export function MobileWheelHomeScreen() {
     spring.springRef.current.expTarget = 0;
     expandedRef.current = false;
     setExpanded(false);
-    spring.ensureSpringLoop();
-  }, [spring]);
+    if (isDesktop && slicesRef.current.length > 0) {
+      const desiredRot = -activeIdxRef.current * (360 / slicesRef.current.length);
+      spring.triggerKineticSpin(desiredRot, -1);
+    } else {
+      spring.ensureSpringLoop();
+    }
+  }, [isDesktop, spring]);
 
   const handleHubToggle = useCallback(() => {
     const nextExpanded = !expandedRef.current;
@@ -248,15 +269,21 @@ export function MobileWheelHomeScreen() {
     spring.springRef.current.expTarget = nextExpanded ? 1 : 0;
     expandedRef.current = nextExpanded;
     setExpanded(nextExpanded);
-    spring.ensureSpringLoop();
-  }, [spring]);
+    if (isDesktop && slicesRef.current.length > 0) {
+      const desiredRot = -activeIdxRef.current * (360 / slicesRef.current.length);
+      spring.triggerKineticSpin(desiredRot, nextExpanded ? 1 : -1);
+    } else {
+      spring.ensureSpringLoop();
+    }
+  }, [isDesktop, spring]);
 
   useEffect(() => {
+    if (isOverlay) return;
     document.documentElement.setAttribute('data-mobile-wheel-home', 'true');
     return () => {
       document.documentElement.removeAttribute('data-mobile-wheel-home');
     };
-  }, []);
+  }, [isOverlay]);
 
   useEffect(() => {
     if (activeSlice && activeSlice.items.length === 1) {
@@ -272,11 +299,73 @@ export function MobileWheelHomeScreen() {
         setSearchQuery('');
       } else if (expandedRef.current) {
         collapseToWheel();
+      } else if (isOverlay) {
+        onCloseOverlay?.();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [collapseToWheel, searchOpen]);
+  }, [collapseToWheel, isOverlay, onCloseOverlay, searchOpen]);
+
+  useEffect(() => {
+    if (!isDesktop || searchOpen) return;
+
+    const stepSlice = (delta: 1 | -1) => {
+      const count = slicesRef.current.length;
+      if (count === 0) return;
+      const nextIdx = (activeIdxRef.current + delta + count) % count;
+      const desiredRot = -nextIdx * (360 / count);
+      const s = spring.springRef.current;
+      s.rotTarget = shortestAngleTarget(s.rot, desiredRot);
+      activeIdxRef.current = nextIdx;
+      setActiveIdx(nextIdx);
+      playWheelNote(nextIdx, soundEnabledRef.current);
+      spring.ensureSpringLoop();
+    };
+
+    const onDesktopKeyDown = (e: globalThis.KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepSlice(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepSlice(-1);
+      } else if (e.key === 'Enter' && (!target || target === document.body)) {
+        e.preventDefault();
+        handleHubToggle();
+      }
+    };
+
+    let lastWheelTs = 0;
+    const onDesktopWheel = (e: WheelEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.mwh-grid, .mwh-search-list')) return;
+      const absY = Math.abs(e.deltaY);
+      const absX = Math.abs(e.deltaX);
+      const primary = absY >= absX ? e.deltaY : e.deltaX;
+      if (Math.abs(primary) < 12) return;
+      const now = performance.now();
+      if (now - lastWheelTs < 150) return;
+      lastWheelTs = now;
+      stepSlice(primary > 0 ? 1 : -1);
+    };
+
+    window.addEventListener('keydown', onDesktopKeyDown);
+    window.addEventListener('wheel', onDesktopWheel, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', onDesktopKeyDown);
+      window.removeEventListener('wheel', onDesktopWheel);
+    };
+  }, [isDesktop, searchOpen, spring, handleHubToggle]);
 
   const handleWedgeKeyDown = useCallback((index: number, e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -285,44 +374,108 @@ export function MobileWheelHomeScreen() {
     }
   }, []);
 
-  const toggleSound = useCallback(() => {
-    setSoundEnabled((prev) => {
-      const next = !prev;
-      soundEnabledRef.current = next;
-      try {
-        window.localStorage.setItem(SOUND_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-      if (next) playWheelNote(activeIdxRef.current, true);
-      return next;
-    });
-  }, []);
-
   const handleAccountsClick = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
+      onCloseOverlay?.();
       playLaunchChord(soundEnabledRef.current);
+      try {
+        introAudioController.fadeOut(450);
+      } catch {
+        /* never block navigation */
+      }
       triggerLuminousFlash({ originX: e.clientX, originY: e.clientY, source: 'launcher' });
       openAccounts();
     },
-    [openAccounts],
+    [onCloseOverlay, openAccounts],
   );
+
+  const handleGoHome = useCallback(() => {
+    onCloseOverlay?.();
+    try {
+      introAudioController.fadeOut(450);
+    } catch {
+      /* never block navigation */
+    }
+    app.returnToWelcome?.();
+  }, [app, onCloseOverlay]);
+
+  const handleHotlineAction = useCallback(() => {
+    onCloseOverlay?.();
+    try {
+      introAudioController.fadeOut(450);
+    } catch {
+      /* never block navigation */
+    }
+    if (typeof app.openCall === 'function') {
+      app.openCall();
+    } else {
+      openDestination('openCall');
+    }
+  }, [app, onCloseOverlay, openDestination]);
+
+  const handleProfileAction = useCallback(() => {
+    onCloseOverlay?.();
+    if (auth?.user) {
+      auth.openProfile();
+    } else if (typeof auth?.openAuthModal === 'function') {
+      auth.openAuthModal();
+    } else {
+      openAccounts();
+    }
+  }, [auth, onCloseOverlay, openAccounts]);
 
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false);
     setSearchQuery('');
   }, []);
 
+  const backdropPointerDownRef = useRef(false);
+
+  const isBackdropElement = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement &&
+    (target.classList.contains('mwh-root') || target.classList.contains('mwh-wheel-stage'));
+
   return (
-    <div className="mwh-root" aria-label="NL Mobile Radial Home">
-      <MoireBackdropCanvas />
+    <div
+      className={`mwh-root${isDesktop ? ' mwh-desktop' : ''}${isOverlay ? ' mwh-overlay-mode' : ''}`}
+      data-variant={variant}
+      data-mode={mode}
+      aria-label={isOverlay ? 'NL World Switcher' : isDesktop ? 'NL Radial Worlds Home' : 'NL Mobile Radial Home'}
+      onPointerDown={(e) => {
+        if (isOverlay) {
+          backdropPointerDownRef.current = isBackdropElement(e.target);
+        }
+      }}
+      onClick={(e) => {
+        if (isOverlay && backdropPointerDownRef.current && isBackdropElement(e.target)) {
+          onCloseOverlay?.();
+        }
+        backdropPointerDownRef.current = false;
+      }}
+    >
+      {!isOverlay && <MoireBackdropCanvas />}
 
       <header className="mwh-topbar">
-        <div className="mwh-brand-pill">
-          <span className="mwh-brand-mark">NL</span>
-          <span className="mwh-brand-sep" aria-hidden="true" />
-          <span className="mwh-brand-sub">Worlds</span>
-        </div>
+        {isOverlay ? (
+          <div className="mwh-overlay-left">
+            <button
+              type="button"
+              className="mwh-brand-pill mwh-overlay-home-btn"
+              aria-label="Return to NL Home"
+              onClick={handleGoHome}
+            >
+              <Home size={15} strokeWidth={2.3} aria-hidden="true" />
+              <span className="mwh-brand-mark">NL</span>
+            </button>
+            <span className="mwh-overlay-paused-pill">PAUSED · SWITCH WORLD</span>
+          </div>
+        ) : (
+          <div className="mwh-brand-pill">
+            <span className="mwh-brand-mark">NL</span>
+            <span className="mwh-brand-sep" aria-hidden="true" />
+            <span className="mwh-brand-sub">Worlds</span>
+          </div>
+        )}
 
         <div className="mwh-top-actions">
           <button
@@ -334,29 +487,63 @@ export function MobileWheelHomeScreen() {
             <Search size={18} strokeWidth={2.2} aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            className={`mwh-top-btn${soundEnabled ? '' : ' is-muted'}`}
-            aria-label={soundEnabled ? 'Mute wheel audio' : 'Unmute wheel audio'}
-            aria-pressed={soundEnabled}
-            onClick={toggleSound}
-          >
-            {soundEnabled ? (
-              <Volume2 size={18} strokeWidth={2.2} aria-hidden="true" />
-            ) : (
-              <VolumeX size={18} strokeWidth={2.2} aria-hidden="true" />
-            )}
-          </button>
+          {isOverlay ? (
+            <>
+              <button
+                type="button"
+                className="mwh-top-btn"
+                aria-label="Open AI Hotline"
+                onClick={handleHotlineAction}
+              >
+                <Phone size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
 
-          <button
-            type="button"
-            className="mwh-top-btn"
-            aria-label="Open Accounts"
-            onPointerDown={() => warmHandlerOnce('openAccounts')}
-            onClick={handleAccountsClick}
-          >
-            <User size={18} strokeWidth={2.2} aria-hidden="true" />
-          </button>
+              <button
+                type="button"
+                className="mwh-top-btn"
+                aria-label="Open Profile"
+                onClick={handleProfileAction}
+              >
+                <User size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="mwh-top-btn mwh-overlay-close-btn"
+                aria-label="Resume"
+                onClick={onCloseOverlay}
+              >
+                <X size={18} strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`mwh-top-btn${isIntroPlaying ? '' : ' is-muted'}`}
+                aria-label={isIntroPlaying ? 'Mute background music' : 'Play background music'}
+                aria-pressed={isIntroPlaying}
+                title={isIntroPlaying ? 'Background music on' : 'Play background music'}
+                onClick={toggleIntro}
+              >
+                {isIntroPlaying ? (
+                  <Volume2 size={18} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <VolumeX size={18} strokeWidth={2.2} aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="mwh-top-btn"
+                aria-label="Open Accounts"
+                onPointerDown={() => warmHandlerOnce('openAccounts')}
+                onClick={handleAccountsClick}
+              >
+                <User size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -458,6 +645,19 @@ export function MobileWheelHomeScreen() {
                 <path className="mwh-hub-dry" d={hubPaths.dryArc2} />
               </svg>
 
+              <div className="mwh-hub-hole" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
+
               <div className="mwh-hub-content">
                 <span className="mwh-hub-code">{activeSlice.code}</span>
                 <MobileWheelIcon name={activeSlice.icon} size={22} active />
@@ -473,7 +673,11 @@ export function MobileWheelHomeScreen() {
       </div>
 
       <div ref={spring.bottomHintRef} className="mwh-bottom-hint">
-        <span className="mwh-hint-text">Tap or drag wheel to explore</span>
+        <span className="mwh-hint-text">
+          {isDesktop
+            ? 'Drag, scroll, or click a world to explore'
+            : 'Tap or drag wheel to explore'}
+        </span>
       </div>
 
       {searchOpen && (

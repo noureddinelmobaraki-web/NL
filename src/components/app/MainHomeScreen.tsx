@@ -61,9 +61,12 @@ const ContactForm = lazyWithRetry(
   () => import('../Contact/ContactForm').then((m) => ({ default: m.ContactForm })),
   'ContactForm',
 );
-const LauncherPage = lazyWithRetry(
-  () => import('../launcher/LauncherPage').then((m) => ({ default: m.default })),
-  'LauncherPage',
+const DesktopWheelHomeScreen = lazyWithRetry(
+  () =>
+    import('../../features/mobileWheelHome/MobileWheelHomeScreen').then((m) => ({
+      default: m.MobileWheelHomeScreen,
+    })),
+  'DesktopWheelHomeScreen',
 );
 const GallerySection = lazyWithRetry(
   () => import('../layout/GallerySection').then((m) => ({ default: m.GallerySection })),
@@ -213,7 +216,9 @@ export function MainHomeScreen() {
 
       {!loaded &&
         (LAUNCHER_ENABLED ? (
-          <LauncherPage />
+          <Suspense fallback={null}>
+            <DesktopWheelHomeScreen variant="desktop" />
+          </Suspense>
         ) : (
           <LoadingScreen
             onComplete={(chosenTheme, musicConsent) => {

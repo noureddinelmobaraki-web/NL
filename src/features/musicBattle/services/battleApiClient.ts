@@ -1,9 +1,14 @@
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
+import {
+  assignInitialNewcomerElo,
+  filterEligibleCompetitors,
+  resolveCountry,
+  resolveGenre,
+} from '../selection';
 import type {
   BattleBackupSource,
   BattleCompetitor,
   BattleProvider,
-  BattleYearFilter,
 } from '../types/battleTypes';
 import type {
   BattleCatalogProvider,
@@ -45,6 +50,11 @@ interface WorkerCatalogItemRaw {
   coverUrl?: string;
   previewUrl?: string;
   storeUrl?: string;
+  primaryGenre?: string;
+  isExplicit?: boolean;
+  isrc?: string;
+  chartRankApple?: number;
+  chartRankDeezer?: number;
   backupSources?: WorkerBackupSourceRaw[];
 }
 
@@ -63,15 +73,6 @@ function normalizeProvider(raw?: string): BattleProvider {
     return raw;
   }
   return 'deezer';
-}
-
-function matchesYearFilter(
-  year: number | undefined,
-  yearFilter?: BattleYearFilter | null,
-): boolean {
-  if (!yearFilter) return true;
-  if (typeof year !== 'number') return false;
-  return year >= yearFilter.from && year <= yearFilter.to;
 }
 
 function normalizeBackupSources(
@@ -136,7 +137,27 @@ function normalizeWorkerCatalogItem(
       ? raw.releaseYear
       : undefined;
 
-  const countryCode = (raw.countryCode?.trim() || fallbackCountryCode || 'ALL').toUpperCase();
+  const rawCountryCode = (raw.countryCode?.trim() || fallbackCountryCode || 'ALL').toUpperCase();
+  const resolvedCountry = resolveCountry(
+    [{ source: 'chart', countryCode: rawCountryCode }],
+    rawCountryCode,
+  );
+  const countryCode = resolvedCountry.primaryCountry;
+  const resolvedGenre = resolveGenre(
+    raw.primaryGenre
+      ? [{ source: provider === 'itunes' ? 'apple' : 'deezer', rawLabel: raw.primaryGenre }]
+      : [],
+    countryCode,
+  );
+  const chartRankApple =
+    typeof raw.chartRankApple === 'number' && Number.isFinite(raw.chartRankApple) && raw.chartRankApple > 0
+      ? raw.chartRankApple
+      : undefined;
+  const chartRankDeezer =
+    typeof raw.chartRankDeezer === 'number' && Number.isFinite(raw.chartRankDeezer) && raw.chartRankDeezer > 0
+      ? raw.chartRankDeezer
+      : undefined;
+
   const backupSources = normalizeBackupSources(
     raw.backupSources,
     provider,
@@ -146,7 +167,7 @@ function normalizeWorkerCatalogItem(
     coverUrl,
   );
 
-  return {
+  return assignInitialNewcomerElo({
     id: raw.id?.trim() || `${provider}:${externalId}`,
     provider,
     externalId,
@@ -173,7 +194,18 @@ function normalizeWorkerCatalogItem(
     recentForm: [],
     isActive: true,
     isPinned: false,
-  };
+    isrc: raw.isrc?.trim() || undefined,
+    primaryGenre: resolvedGenre.superGenre,
+    subgenre: resolvedGenre.subgenre,
+    genreConfidence: resolvedGenre.confidence,
+    countryConfidence: resolvedCountry.confidence,
+    sceneAffiliations: resolvedCountry.sceneAffiliations,
+    lineCode: resolvedCountry.lineCode,
+    lineColor: resolvedCountry.lineColor,
+    chartRankApple,
+    chartRankDeezer,
+    isExplicit: typeof raw.isExplicit === 'boolean' ? raw.isExplicit : undefined,
+  });
 }
 
 /**
@@ -245,6 +277,10 @@ export const workerHybridCatalogProvider: BattleCatalogProvider = {
     if (query.searchTerm?.trim()) {
       url.searchParams.set('q', query.searchTerm.trim());
     }
+    if (query.yearFilter) {
+      url.searchParams.set('yearFrom', String(query.yearFilter.from));
+      url.searchParams.set('yearTo', String(query.yearFilter.to));
+    }
     url.searchParams.set('scope', query.scope);
     url.searchParams.set('limit', String(Math.min(60, Math.max(query.limit, 24))));
 
@@ -270,15 +306,18 @@ export const workerHybridCatalogProvider: BattleCatalogProvider = {
         throw new Error('Invalid battle catalog payload');
       }
 
-      const normalized: BattleCompetitor[] = [];
+      const rawItems: BattleCompetitor[] = [];
       for (const raw of payload.items) {
         const comp = normalizeWorkerCatalogItem(raw, query.countryCode);
         if (!comp) continue;
-        if (!matchesYearFilter(comp.releaseYear, query.yearFilter)) continue;
-        normalized.push(comp);
+        rawItems.push(comp);
       }
 
-      return buildTrackVsArtistRoster(normalized, query.scope).slice(0, Math.max(1, query.limit));
+      const eligible = filterEligibleCompetitors(rawItems, {
+        yearFilter: query.yearFilter,
+      });
+
+      return buildTrackVsArtistRoster(eligible, query.scope).slice(0, Math.max(1, query.limit));
     } finally {
       clearTimeout(timer);
       query.signal?.removeEventListener('abort', onParentAbort);
