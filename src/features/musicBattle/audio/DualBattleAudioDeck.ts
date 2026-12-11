@@ -3,6 +3,7 @@ import { audioManager } from '../../../audio/audioManager';
 import { nowPlayingBus } from '../../../audio/nowPlayingBus';
 import { validateListenGate, type ListenGateResult } from '../engine/ratingEngine';
 import { battleAudioPrewarmer } from '../preload/BattleAudioPrewarmer';
+import { resolveBackupPreviewUrl } from '../services/battleCatalogOrchestrator';
 import type {
   BattleCompetitor,
   BattleDurationTierSec,
@@ -16,6 +17,7 @@ export interface DualDeckOptions {
   durationTierSec: BattleDurationTierSec;
   blindMode: boolean;
   autoHandoff?: boolean;
+  fullPreview?: boolean;
 }
 
 export interface DualDeckSnapshot {
@@ -36,16 +38,9 @@ const TICK_INTERVAL_MS = 100;
 
 function buildEmptySnapshot(durationTierSec: BattleDurationTierSec): DualDeckSnapshot {
   return {
-    matchId: '',
-    activeSide: null,
-    isPlaying: false,
-    isBuffering: false,
-    listenAMs: 0,
-    listenBMs: 0,
-    progressA: 0,
-    progressB: 0,
-    gateStatus: validateListenGate(0, 0, durationTierSec),
-    errorSide: null,
+    matchId: '', activeSide: null, isPlaying: false, isBuffering: false,
+    listenAMs: 0, listenBMs: 0, progressA: 0, progressB: 0,
+    gateStatus: validateListenGate(0, 0, durationTierSec), errorSide: null,
   };
 }
 
@@ -96,40 +91,26 @@ export class DualBattleAudioDeck {
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => { this.listeners.delete(listener); };
   }
 
   private emit(): void {
     for (const listener of this.listeners) {
-      try {
-        listener();
-      } catch {
-        // Ignore subscriber error
-      }
+      try { listener(); } catch { /* Ignore subscriber error */ }
     }
   }
 
-  isPlaying(): boolean {
-    return this.playing;
-  }
+  isPlaying(): boolean { return this.playing; }
 
   getSnapshot(): DualDeckSnapshot {
     const durationMs = this.options.durationTierSec * 1000;
     const progressA = durationMs > 0 ? Math.min(100, Math.round((this.listenAMs / durationMs) * 100)) : 0;
     const progressB = durationMs > 0 ? Math.min(100, Math.round((this.listenBMs / durationMs) * 100)) : 0;
     return {
-      matchId: this.matchup?.matchId ?? '',
-      activeSide: this.activeSide,
-      isPlaying: this.playing,
-      isBuffering: this.buffering,
-      listenAMs: this.listenAMs,
-      listenBMs: this.listenBMs,
-      progressA,
-      progressB,
+      matchId: this.matchup?.matchId ?? '', activeSide: this.activeSide, isPlaying: this.playing,
+      isBuffering: this.buffering, listenAMs: this.listenAMs, listenBMs: this.listenBMs,
+      progressA, progressB, errorSide: this.errorSide,
       gateStatus: validateListenGate(this.listenAMs, this.listenBMs, this.options.durationTierSec),
-      errorSide: this.errorSide,
     };
   }
 
@@ -174,20 +155,12 @@ export class DualBattleAudioDeck {
 
   private resetElementPosition(el: HTMLAudioElement | null): void {
     if (!el) return;
-    try {
-      el.currentTime = 0;
-    } catch {
-      // Ignore if metadata is not loaded yet
-    }
+    try { el.currentTime = 0; } catch { /* Ignore if metadata is not loaded yet */ }
   }
 
   private pauseElement(el: HTMLAudioElement | null): void {
     if (!el) return;
-    try {
-      el.pause();
-    } catch {
-      // Ignore pause errors in jsdom
-    }
+    try { el.pause(); } catch { /* Ignore pause errors in jsdom */ }
   }
 
   private syncMutedToElements(): void {
@@ -262,11 +235,12 @@ export class DualBattleAudioDeck {
 
     this.buffering = false;
     const maxMs = this.options.durationTierSec * 1000;
+    const playbackCapSec = this.options.fullPreview ? 30 : this.options.durationTierSec;
 
     if (this.activeSide === 'A') {
       this.listenAMs = Math.min(maxMs, this.listenAMs + delta);
-      if (activeEl.currentTime >= this.options.durationTierSec) {
-        if (this.options.autoHandoff) {
+      if (activeEl.currentTime >= playbackCapSec) {
+        if (this.options.autoHandoff && !this.options.fullPreview) {
           this.emit();
           void this.playSide('B');
           return;
@@ -275,7 +249,7 @@ export class DualBattleAudioDeck {
       }
     } else {
       this.listenBMs = Math.min(maxMs, this.listenBMs + delta);
-      if (activeEl.currentTime >= this.options.durationTierSec) {
+      if (activeEl.currentTime >= playbackCapSec) {
         this.resetElementPosition(activeEl);
       }
     }
@@ -286,7 +260,8 @@ export class DualBattleAudioDeck {
     const ytId = findYoutubeFallbackId(this.getSideCompetitor(side));
     if (!ytId) return false;
     const maxMs = this.options.durationTierSec * 1000;
-    return this.youtubeFallback.play(ytId, this.options.durationTierSec, {
+    const playbackCapSec = this.options.fullPreview ? 30 : this.options.durationTierSec;
+    return this.youtubeFallback.play(ytId, playbackCapSec, {
       onProgress: (delta) => {
         if (this.disposed || this.activeSide !== side) return;
         if (side === 'A') this.listenAMs = Math.min(maxMs, this.listenAMs + delta);
@@ -310,12 +285,23 @@ export class DualBattleAudioDeck {
     if (this.disposed || !this.matchup) return;
     const targetEl = this.getSideElement(side);
     const otherEl = this.getSideElement(side === 'A' ? 'B' : 'A');
+    const competitor = this.getSideCompetitor(side);
     if (!targetEl) return;
 
     audioManager.requestExclusive('musicBattle', EXCL_REASON);
     this.youtubeFallback.stop();
     this.pauseElement(otherEl);
     this.syncMutedToElements();
+
+    // Synchronously ensure source and preload inside user gesture before calling play()
+    const fallbackPreview =
+      competitor?.previewUrl?.trim() ||
+      competitor?.backupSources.find((b) => b.previewUrl?.startsWith('https://'))?.previewUrl?.trim() ||
+      '';
+    targetEl.preload = 'auto';
+    if (!targetEl.src && fallbackPreview) {
+      targetEl.src = fallbackPreview;
+    }
 
     this.activeSide = side;
     this.errorSide = null;
@@ -334,6 +320,27 @@ export class DualBattleAudioDeck {
       this.emit();
     } catch {
       if (this.disposed || this.activeSide !== side) return;
+      if (competitor) {
+        const failedSrc = targetEl.currentSrc || targetEl.src || competitor.previewUrl;
+        const backupUrl = await resolveBackupPreviewUrl(competitor, failedSrc);
+        if (this.disposed || this.activeSide !== side) return;
+        if (backupUrl && backupUrl !== failedSrc) {
+          try {
+            targetEl.src = backupUrl;
+            targetEl.load();
+            const retryPromise = targetEl.play();
+            if (retryPromise && typeof retryPromise.then === 'function') await retryPromise;
+            if (this.disposed || this.activeSide !== side) return;
+            this.buffering = targetEl.readyState < 2;
+            this.errorSide = null;
+            this.publishNowPlaying();
+            this.emit();
+            return;
+          } catch {
+            // Fall through to YouTube or error state
+          }
+        }
+      }
       this.stopTick();
       if (this.tryYoutubeFailover(side)) {
         this.buffering = false;
@@ -412,10 +419,10 @@ export function useDualBattleAudioDeck(matchup: BattleMatchup | null, options: D
     };
   }, []);
 
-  const { durationTierSec, blindMode, autoHandoff } = options;
+  const { durationTierSec, blindMode, autoHandoff, fullPreview } = options;
   useEffect(() => {
-    deckRef.current?.updateOptions({ durationTierSec, blindMode, autoHandoff });
-  }, [durationTierSec, blindMode, autoHandoff]);
+    deckRef.current?.updateOptions({ durationTierSec, blindMode, autoHandoff, fullPreview });
+  }, [durationTierSec, blindMode, autoHandoff, fullPreview]);
 
   useEffect(() => {
     deckRef.current?.loadMatchup(matchup);

@@ -20,6 +20,7 @@ export interface BattleCatalogResult {
   provider: BattleProvider;
   fromCache: boolean;
   fetchedAt: number;
+  eraExpandedNotice?: string;
 }
 
 export interface BattleCatalogProvider {

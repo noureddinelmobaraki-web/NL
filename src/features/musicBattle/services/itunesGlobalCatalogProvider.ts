@@ -1,7 +1,13 @@
+import {
+  getSeedArtistsForCountryGenre,
+  isArtistVerifiedForCountry,
+  isJunkChannelOrCompilation,
+} from '../data/countryArtistSeeds';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
 import {
   assignInitialNewcomerElo,
   filterEligibleCompetitors,
+  normalizeArtistName,
   resolveGenre,
 } from '../selection';
 import type { BattleCompetitor } from '../types/battleTypes';
@@ -41,9 +47,10 @@ interface CacheEnvelope {
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const MAX_L1_CACHE_ENTRIES = 40;
-const SESSION_CACHE_PREFIX = 'nl_mb_cat_v1:';
+const SESSION_CACHE_PREFIX = 'nl_mb_cat_v2:';
 const FETCH_TIMEOUT_MS = 8000;
 const MAX_FANOUT_QUERIES = 3;
+const MAX_SEEDED_ARTIST_QUERIES = 8;
 
 const l1Cache = new Map<string, CacheEnvelope>();
 
@@ -60,96 +67,64 @@ const GENRE_SEARCH_TERMS: Record<string, readonly string[]> = {
   anime_ost: ['anime soundtrack', 'film score ost', 'japanese anime'],
 };
 
-const COUNTRY_GENRE_HINTS: Record<string, Partial<Record<string, readonly string[]>>> = {
-  MA: {
-    all: ['moroccan rap', 'elgrande toto', 'morocco chaabi'],
-    hiphop_rap: ['moroccan rap', 'darija rap', 'casablanca rap'],
-    arab_oriental: ['moroccan rai', 'gnawa fusion', 'chaabi maroc'],
-  },
-  EG: {
-    all: ['egyptian pop', 'amr diab', 'egypt mahraganat'],
-    hiphop_rap: ['egyptian rap', 'wegz', 'marwan pablo'],
-    arab_oriental: ['egyptian tarab', 'amr diab', 'tamer hosny'],
-  },
-  SA: {
-    all: ['khaliji music', 'saudi pop', 'abdulmajeed abdullah'],
-    arab_oriental: ['khaliji tarab', 'rached el majed', 'saudi oud'],
-    hiphop_rap: ['saudi rap', 'arabic hip hop'],
-  },
-  FR: {
-    all: ['french hits', 'chanson pop', 'french rap'],
-    hiphop_rap: ['rap francais', 'ninho', 'booba'],
-    electronic: ['french house', 'daft punk', 'french electro'],
-  },
-  US: {
-    all: ['billboard hot', 'us top songs', 'american pop'],
-    hiphop_rap: ['american rap', 'atlanta trap', 'kendrick lamar'],
-    rnb_soul: ['american rnb', 'the weeknd', 'sza'],
-  },
-  GB: {
-    all: ['uk charts', 'british pop', 'uk top hits'],
-    hiphop_rap: ['uk drill', 'grime', 'central cee'],
-    rock_alt: ['british indie', 'britpop', 'arctic monkeys'],
-  },
-  NG: {
-    all: ['nigerian afrobeats', 'burna boy', 'wizkid'],
-    afrobeats: ['afrobeats lagos', 'wizkid', 'davido'],
-  },
-  JP: {
-    all: ['jpop hits', 'japanese music', 'yoasobi'],
-    anime_ost: ['anime opening', 'sawano hiroyuki', 'studio ghibli'],
-    pop: ['jpop', 'kenshi yonezu', 'ado'],
-  },
-  KR: {
-    all: ['kpop hits', 'korean pop', 'seoul music'],
-    pop: ['kpop', 'bts', 'newjeans'],
-    hiphop_rap: ['khiphop', 'korean rap'],
-  },
-  BR: {
-    all: ['brazil hits', 'sertanejo', 'mpb brasil'],
-    latin: ['baile funk', 'anitta', 'funk carioca'],
-  },
-  ES: {
-    all: ['spain top hits', 'spanish pop', 'rosalia'],
-    latin: ['reggaeton spain', 'urbano espanol', 'quevedo'],
-  },
-  DE: {
-    all: ['german hits', 'deutschpop', 'berlin club'],
-    hiphop_rap: ['deutschrap', 'apache 207', 'german rap'],
-    electronic: ['berlin techno', 'german house', 'paul kalkbrenner'],
-  },
-};
-
 function resolveStorefront(countryCode: string): string {
   const clean = countryCode.trim().toUpperCase();
   if (!clean || clean === 'ALL' || clean.length !== 2) {
     return 'us';
   }
-  return clean.toLowerCase();
+  return clean === 'UK' ? 'gb' : clean.toLowerCase();
 }
 
-function buildSearchTerms(query: BattleCatalogQuery): string[] {
+interface SearchSpec {
+  term: string;
+  byArtistTerm: boolean;
+}
+
+function buildSearchSpecs(query: BattleCatalogQuery): {
+  specs: SearchSpec[];
+  usedSeededArtists: boolean;
+} {
   const customTerm = query.searchTerm?.trim();
   if (customTerm) {
-    return [customTerm];
+    return {
+      specs: [{ term: customTerm, byArtistTerm: false }],
+      usedSeededArtists: false,
+    };
   }
 
   const code = query.countryCode.trim().toUpperCase() || 'ALL';
   const genre = query.genreId.trim().toLowerCase() || 'all';
-  const countryMap = COUNTRY_GENRE_HINTS[code];
-  const hinted = countryMap?.[genre] ?? countryMap?.all;
-  if (hinted && hinted.length > 0) {
-    return [...hinted].slice(0, MAX_FANOUT_QUERIES);
+
+  if (code !== 'ALL' && code.length === 2) {
+    const artistSeeds = getSeedArtistsForCountryGenre(code, genre);
+    if (artistSeeds.length > 0) {
+      return {
+        specs: artistSeeds
+          .slice(0, MAX_SEEDED_ARTIST_QUERIES)
+          .map((term) => ({ term, byArtistTerm: true })),
+        usedSeededArtists: true,
+      };
+    }
   }
 
   const baseTerms = GENRE_SEARCH_TERMS[genre] ?? GENRE_SEARCH_TERMS.all;
   if (code !== 'ALL' && code.length === 2) {
-    return [`${baseTerms[0]} ${code}`, baseTerms[1] ?? baseTerms[0]].slice(0, MAX_FANOUT_QUERIES);
+    return {
+      specs: [`${baseTerms[0]} ${code}`, baseTerms[1] ?? baseTerms[0]]
+        .slice(0, MAX_FANOUT_QUERIES)
+        .map((term) => ({ term, byArtistTerm: false })),
+      usedSeededArtists: false,
+    };
   }
-  return [...baseTerms].slice(0, MAX_FANOUT_QUERIES);
+  return {
+    specs: [...baseTerms]
+      .slice(0, MAX_FANOUT_QUERIES)
+      .map((term) => ({ term, byArtistTerm: false })),
+    usedSeededArtists: false,
+  };
 }
 
-function makeCacheKey(query: BattleCatalogQuery, storefront: string, terms: readonly string[]): string {
+function makeCacheKey(query: BattleCatalogQuery, storefront: string, specs: readonly SearchSpec[]): string {
   const yf = query.yearFilter ? `${query.yearFilter.from}-${query.yearFilter.to}` : 'any';
   return [
     storefront,
@@ -158,7 +133,7 @@ function makeCacheKey(query: BattleCatalogQuery, storefront: string, terms: read
     query.scope,
     query.limit,
     yf,
-    terms.join('|').toLowerCase(),
+    specs.map((s) => s.term).join('|').toLowerCase(),
   ].join('::');
 }
 
@@ -254,18 +229,52 @@ function parseReleaseYear(releaseDate?: string): number | undefined {
   return Number.isFinite(year) && year >= 1900 && year <= 2100 ? year : undefined;
 }
 
+function balanceTracksByArtist(items: readonly BattleCompetitor[], limit: number): BattleCompetitor[] {
+  const primaryPass: BattleCompetitor[] = [];
+  const overflowPass: BattleCompetitor[] = [];
+  const seenArtists = new Set<string>();
+
+  for (const item of items) {
+    const key = normalizeArtistName(item.artistName) || item.id;
+    if (!seenArtists.has(key)) {
+      seenArtists.add(key);
+      primaryPass.push(item);
+    } else {
+      overflowPass.push(item);
+    }
+  }
+
+  return [...primaryPass, ...overflowPass].slice(0, Math.max(1, limit));
+}
+
 function normalizeTrackItem(
   raw: ItunesSearchTrackRaw,
   countryCode: string,
+  genreId: string,
+  enforceCountrySeeds: boolean,
 ): BattleCompetitor | null {
   if (!raw.trackId || !raw.trackName || !raw.artistName) return null;
   const previewUrl = raw.previewUrl?.trim();
   if (!previewUrl || !previewUrl.startsWith('https://')) return null;
 
+  const title = raw.trackName.trim();
+  const artistName = raw.artistName.trim();
+  if (isJunkChannelOrCompilation(artistName, title)) {
+    return null;
+  }
+
+  const normalizedCountry = countryCode.trim().toUpperCase() || 'ALL';
+  if (
+    enforceCountrySeeds &&
+    normalizedCountry !== 'ALL' &&
+    !isArtistVerifiedForCountry(artistName, normalizedCountry, genreId)
+  ) {
+    return null;
+  }
+
   const externalId = String(raw.trackId);
   const coverUrl = upgradeItunesArtworkUrl(raw.artworkUrl100 ?? raw.artworkUrl60);
   const releaseYear = parseReleaseYear(raw.releaseDate);
-  const normalizedCountry = countryCode.toUpperCase() || 'ALL';
   const resolvedGenre = resolveGenre(
     [{ source: 'apple', rawLabel: raw.primaryGenreName || '' }],
     normalizedCountry,
@@ -279,14 +288,14 @@ function normalizeTrackItem(
       {
         provider: 'itunes',
         externalId,
-        title: raw.trackName,
+        title,
         previewUrl,
         coverUrl,
       },
     ],
     competitorType: 'track',
-    title: raw.trackName.trim(),
-    artistName: raw.artistName.trim(),
+    title,
+    artistName,
     artistExternalId: raw.artistId ? String(raw.artistId) : undefined,
     albumTitle: raw.collectionName?.trim(),
     releaseYear,
@@ -341,19 +350,21 @@ export async function fetchItunesCatalogWithMeta(
   query: BattleCatalogQuery,
 ): Promise<{ items: BattleCompetitor[]; fromCache: boolean }> {
   const storefront = resolveStorefront(query.countryCode);
-  const terms = buildSearchTerms(query);
-  const cacheKey = makeCacheKey(query, storefront, terms);
+  const { specs, usedSeededArtists } = buildSearchSpecs(query);
+  const cacheKey = makeCacheKey(query, storefront, specs);
 
   const cached = readFromCache(cacheKey);
   if (cached) {
     return { items: cached, fromCache: true };
   }
 
-  const perRequestLimit = Math.min(100, Math.max(query.limit * 2, 40));
-  const urls = terms.map(
-    (term) =>
-      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&country=${encodeURIComponent(storefront)}&limit=${perRequestLimit}`,
-  );
+  const perRequestLimit = usedSeededArtists
+    ? 8
+    : Math.min(100, Math.max(query.limit * 2, 40));
+  const urls = specs.map((spec) => {
+    const attrParam = spec.byArtistTerm ? '&attribute=artistTerm' : '';
+    return `https://itunes.apple.com/search?term=${encodeURIComponent(spec.term)}&media=music&entity=song${attrParam}&country=${encodeURIComponent(storefront)}&limit=${perRequestLimit}`;
+  });
 
   const settled = await Promise.allSettled(
     urls.map((url) => fetchJsonWithTimeout(url, query.signal)),
@@ -368,7 +379,12 @@ export async function fetchItunesCatalogWithMeta(
     if (result.status !== 'fulfilled') continue;
     const rows = Array.isArray(result.value.results) ? result.value.results : [];
     for (const row of rows) {
-      const normalized = normalizeTrackItem(row, query.countryCode);
+      const normalized = normalizeTrackItem(
+        row,
+        query.countryCode,
+        query.genreId,
+        usedSeededArtists,
+      );
       if (!normalized) continue;
       rawItems.push(normalized);
     }
@@ -378,11 +394,16 @@ export async function fetchItunesCatalogWithMeta(
     yearFilter: query.yearFilter,
   });
 
-  const scopedRoster = buildTrackVsArtistRoster(eligible, query.scope).slice(0, Math.max(1, query.limit));
-  if (scopedRoster.length > 0) {
-    writeCache(cacheKey, scopedRoster);
+  const scoped = buildTrackVsArtistRoster(eligible, query.scope);
+  const balancedRoster =
+    query.scope === 'track'
+      ? balanceTracksByArtist(scoped, query.limit)
+      : scoped.slice(0, Math.max(1, query.limit));
+
+  if (balancedRoster.length > 0) {
+    writeCache(cacheKey, balancedRoster);
   }
-  return { items: scopedRoster, fromCache: false };
+  return { items: balancedRoster, fromCache: false };
 }
 
 export const itunesGlobalCatalogProvider: BattleCatalogProvider = {

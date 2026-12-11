@@ -1,3 +1,7 @@
+import {
+  isArtistVerifiedForCountry,
+  isJunkChannelOrCompilation,
+} from '../data/countryArtistSeeds';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
 import {
   assignInitialNewcomerElo,
@@ -123,6 +127,9 @@ function normalizeWorkerCatalogItem(
   const externalId = raw.externalId?.trim();
 
   if (!title || !artistName || !externalId || !previewUrl || !previewUrl.startsWith('https://')) {
+    return null;
+  }
+  if (isJunkChannelOrCompilation(artistName, title)) {
     return null;
   }
 
@@ -306,10 +313,22 @@ export const workerHybridCatalogProvider: BattleCatalogProvider = {
         throw new Error('Invalid battle catalog payload');
       }
 
+      const normalizedCountry = (query.countryCode || 'ALL').trim().toUpperCase();
+      const enforceCountryVerification =
+        !query.searchTerm?.trim() &&
+        normalizedCountry !== 'ALL' &&
+        normalizedCountry.length === 2;
+
       const rawItems: BattleCompetitor[] = [];
       for (const raw of payload.items) {
         const comp = normalizeWorkerCatalogItem(raw, query.countryCode);
         if (!comp) continue;
+        if (
+          enforceCountryVerification &&
+          !isArtistVerifiedForCountry(comp.artistName, normalizedCountry, query.genreId)
+        ) {
+          continue;
+        }
         rawItems.push(comp);
       }
 

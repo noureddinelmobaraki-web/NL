@@ -17,43 +17,82 @@ import { clearItunesCatalogCache } from '../itunesGlobalCatalogProvider';
 
 const originalFetch = globalThis.fetch;
 
+const TEST_MA_ARTISTS = [
+  'ElGrandeToto',
+  'Draganov',
+  'Dizzy DROS',
+  'Inkonnu',
+  'Lbenj',
+  '7liwa',
+  'Stormy',
+  'Tagne',
+  'Lmorphine',
+  'Madd',
+  'SmallX',
+  'Snor',
+];
+
 function makeWorkerCatalogPayload(count = 10) {
+  const validItems = Array.from({ length: count }, (_, idx) => ({
+    id: `deezer:${5000 + idx}`,
+    provider: 'deezer',
+    externalId: String(5000 + idx),
+    title: `Worker Track ${idx + 1}`,
+    artistName: idx < 3 ? 'ElGrandeToto' : TEST_MA_ARTISTS[idx % TEST_MA_ARTISTS.length],
+    artistExternalId: idx < 3 ? '900' : String(900 + idx),
+    albumTitle: `Volume ${idx + 1}`,
+    releaseYear: 2024,
+    countryCode: 'MA',
+    coverUrl: `https://e-cdns-images.dzcdn.net/images/cover/${5000 + idx}-500x500.jpg`,
+    previewUrl: `https://cdns-preview-d.dzcdn.net/stream/c-${5000 + idx}.mp3`,
+    storeUrl: `https://www.deezer.com/track/${5000 + idx}`,
+    backupSources: [
+      {
+        provider: 'deezer',
+        externalId: String(5000 + idx),
+        title: `Worker Track ${idx + 1}`,
+        previewUrl: `https://cdns-preview-d.dzcdn.net/stream/c-${5000 + idx}.mp3`,
+        coverUrl: `https://e-cdns-images.dzcdn.net/images/cover/${5000 + idx}-500x500.jpg`,
+      },
+      {
+        provider: 'itunes',
+        externalId: String(7000 + idx),
+        title: `Worker Track ${idx + 1}`,
+        previewUrl: `https://audio-ssl.itunes.apple.com/itunes-backup-${7000 + idx}.m4a`,
+        coverUrl: `https://is1-ssl.mzstatic.com/image/thumb/art-${7000 + idx}/600x600bb.jpg`,
+      },
+    ],
+  }));
+
   return {
     ok: true,
     countryCode: 'MA',
     genreId: 'hiphop_rap',
     scope: 'track',
-    total: count,
-    items: Array.from({ length: count }, (_, idx) => ({
-      id: `deezer:${5000 + idx}`,
-      provider: 'deezer',
-      externalId: String(5000 + idx),
-      title: `Worker Track ${idx + 1}`,
-      artistName: idx < 3 ? 'Headline Artist' : `Artist ${idx + 1}`,
-      artistExternalId: idx < 3 ? '900' : String(900 + idx),
-      albumTitle: `Volume ${idx + 1}`,
-      releaseYear: 2024,
-      countryCode: 'MA',
-      coverUrl: `https://e-cdns-images.dzcdn.net/images/cover/${5000 + idx}-500x500.jpg`,
-      previewUrl: `https://cdns-preview-d.dzcdn.net/stream/c-${5000 + idx}.mp3`,
-      storeUrl: `https://www.deezer.com/track/${5000 + idx}`,
-      backupSources: [
-        {
-          provider: 'deezer',
-          externalId: String(5000 + idx),
-          title: `Worker Track ${idx + 1}`,
-          previewUrl: `https://cdns-preview-d.dzcdn.net/stream/c-${5000 + idx}.mp3`,
-          coverUrl: `https://e-cdns-images.dzcdn.net/images/cover/${5000 + idx}-500x500.jpg`,
-        },
-        {
-          provider: 'itunes',
-          externalId: String(7000 + idx),
-          title: `Worker Track ${idx + 1}`,
-          previewUrl: `https://audio-ssl.itunes.apple.com/itunes-backup-${7000 + idx}.m4a`,
-          coverUrl: `https://is1-ssl.mzstatic.com/image/thumb/art-${7000 + idx}/600x600bb.jpg`,
-        },
-      ],
-    })),
+    total: count + 2,
+    items: [
+      ...validItems,
+      {
+        id: 'deezer:99001',
+        provider: 'deezer',
+        externalId: '99001',
+        title: 'Foreign Rap Track',
+        artistName: 'Kevin Gates',
+        releaseYear: 2024,
+        countryCode: 'MA',
+        previewUrl: 'https://cdns-preview-d.dzcdn.net/stream/c-99001.mp3',
+      },
+      {
+        id: 'deezer:99002',
+        provider: 'deezer',
+        externalId: '99002',
+        title: 'Compilation Hits',
+        artistName: 'UMUSIC',
+        releaseYear: 2024,
+        countryCode: 'MA',
+        previewUrl: 'https://cdns-preview-d.dzcdn.net/stream/c-99002.mp3',
+      },
+    ],
   };
 }
 
@@ -65,7 +104,7 @@ function makeDirectItunesPayload(count = 10) {
       kind: 'song',
       artistId: 300 + idx,
       trackId: 8000 + idx,
-      artistName: `Fallback Artist ${idx + 1}`,
+      artistName: TEST_MA_ARTISTS[idx % TEST_MA_ARTISTS.length],
       collectionName: `Fallback Album ${idx + 1}`,
       trackName: `Fallback Song ${idx + 1}`,
       trackViewUrl: `https://music.apple.com/track/${8000 + idx}`,
@@ -87,7 +126,7 @@ describe('Music Battle Stage 09 — Worker Hybrid API Client & Orchestrator Fall
     globalThis.fetch = originalFetch;
   });
 
-  it('fetches and normalizes hybrid catalog from /battle/catalog for both track and artist scopes', async () => {
+  it('fetches and normalizes hybrid catalog from /battle/catalog for both track and artist scopes while rejecting foreign/junk noise', async () => {
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
       const url = String(input);
       expect(url.startsWith(`${BATTLE_WORKER_BASE}/battle/catalog`)).toBe(true);
@@ -99,10 +138,12 @@ describe('Music Battle Stage 09 — Worker Hybrid API Client & Orchestrator Fall
       countryCode: 'MA',
       genreId: 'hiphop_rap',
       scope: 'track',
-      limit: 10,
+      limit: 12,
     });
 
     expect(trackItems.length).toBe(10);
+    expect(trackItems.some((c) => c.artistName === 'Kevin Gates')).toBe(false);
+    expect(trackItems.some((c) => c.artistName === 'UMUSIC')).toBe(false);
     expect(trackItems[0].provider).toBe('deezer');
     expect(trackItems[0].backupSources.length).toBe(2);
     expect(trackItems[0].backupSources[1].provider).toBe('itunes');
@@ -114,7 +155,7 @@ describe('Music Battle Stage 09 — Worker Hybrid API Client & Orchestrator Fall
       limit: 10,
     });
 
-    const headline = artistItems.find((c) => c.artistName === 'Headline Artist');
+    const headline = artistItems.find((c) => c.artistName === 'ElGrandeToto');
     expect(headline).toBeDefined();
     expect(headline?.competitorType).toBe('artist');
     expect(headline?.backupSources.length).toBeGreaterThanOrEqual(3);

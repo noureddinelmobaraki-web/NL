@@ -154,15 +154,52 @@ describe('Music Battle Stage 04 — Audio Registration & Global Catalog', () => 
     expect(SOURCE_ACCENTS.musicBattle).toBe('#F59E0B');
   });
 
-  it('normalizes iTunes catalog results, upgrades 600x600 artwork, builds artist backupSources, and caches repeat queries', async () => {
-    const rows = [
-      ...makeItunesRows(4, true),
-      ...makeItunesRows(2, false),
+  it('normalizes iTunes catalog results, filters junk/foreign noise, upgrades 600x600 artwork, builds artist backupSources, and caches repeat queries', async () => {
+    const validMaRows = [
+      ...makeItunesRows(4, true).map((row) => ({
+        ...row,
+        artistId: 999,
+        artistName: 'ElGrandeToto',
+      })),
+      ...makeItunesRows(1, false).map((row, idx) => ({
+        ...row,
+        trackId: 2100 + idx,
+        artistId: 5100 + idx,
+        artistName: 'Draganov',
+        trackName: 'Draganov Track',
+      })),
+      ...makeItunesRows(1, false).map((row, idx) => ({
+        ...row,
+        trackId: 2200 + idx,
+        artistId: 5200 + idx,
+        artistName: 'Dizzy DROS',
+        trackName: 'Dizzy Track',
+      })),
+      {
+        wrapperType: 'track',
+        kind: 'song',
+        trackId: 9998,
+        artistName: 'Kevin Gates',
+        trackName: 'Foreign US Track',
+        previewUrl: 'https://audio-ssl.itunes.apple.com/kevin-gates.m4a',
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/kg/100x100bb.jpg',
+        releaseDate: '2024-03-10T08:00:00Z',
+      },
+      {
+        wrapperType: 'track',
+        kind: 'song',
+        trackId: 9997,
+        artistName: 'UMUSIC',
+        trackName: 'Compilation Mix',
+        previewUrl: 'https://audio-ssl.itunes.apple.com/umusic.m4a',
+        artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/um/100x100bb.jpg',
+        releaseDate: '2024-03-10T08:00:00Z',
+      },
       {
         wrapperType: 'track',
         kind: 'song',
         trackId: 9999,
-        artistName: 'No Preview Artist',
+        artistName: 'Inkonnu',
         trackName: 'No Preview Track',
         artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/no-prev/100x100bb.jpg',
       },
@@ -179,7 +216,10 @@ describe('Music Battle Stage 04 — Audio Registration & Global Catalog', () => 
           { status: 200 },
         );
       }
-      return new Response(JSON.stringify({ resultCount: rows.length, results: rows }), { status: 200 });
+      if (url.includes('term=ElGrandeToto')) {
+        return new Response(JSON.stringify({ resultCount: validMaRows.length, results: validMaRows }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ resultCount: 0, results: [] }), { status: 200 });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -191,11 +231,13 @@ describe('Music Battle Stage 04 — Audio Registration & Global Catalog', () => 
     });
 
     expect(artistRoster.length).toBe(3);
-    const sharedArtist = artistRoster.find((c) => c.artistName === 'Shared Artist');
-    expect(sharedArtist).toBeDefined();
-    expect(sharedArtist?.coverUrl).toContain('/600x600bb.jpg');
-    expect(sharedArtist?.backupSources.length).toBeGreaterThanOrEqual(4);
+    const headlineArtist = artistRoster.find((c) => c.artistName === 'ElGrandeToto');
+    expect(headlineArtist).toBeDefined();
+    expect(headlineArtist?.coverUrl).toContain('/600x600bb.jpg');
+    expect(headlineArtist?.backupSources.length).toBeGreaterThanOrEqual(4);
     expect(artistRoster.some((c) => c.title === 'No Preview Track')).toBe(false);
+    expect(artistRoster.some((c) => c.artistName === 'Kevin Gates')).toBe(false);
+    expect(artistRoster.some((c) => c.artistName === 'UMUSIC')).toBe(false);
 
     const callsBeforeRepeat = fetchMock.mock.calls.length;
     const cachedRoster = await itunesGlobalCatalogProvider.fetchCatalog({
@@ -212,36 +254,59 @@ describe('Music Battle Stage 04 — Audio Registration & Global Catalog', () => 
     expect(freshPreview).toBe('https://audio-ssl.itunes.apple.com/fresh-1000.m4a');
   });
 
-  it('deduplicates concurrent orchestrator fetches, blends global fallback under 8 tracks, and resolves backupSources', async () => {
-    let callIdx = 0;
+  it('enforces strict country isolation without US blending, relaxes only era when sparse, and resolves backupSources', async () => {
+    const maArtists = [
+      'ElGrandeToto',
+      'Draganov',
+      'Dizzy DROS',
+      'Inkonnu',
+      'Lbenj',
+      '7liwa',
+      'Stormy',
+      'Tagne',
+      'Lferda',
+      'Madd',
+    ];
+    const requestedUrls: string[] = [];
+
     const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
-      callIdx += 1;
       const url = String(input);
-      if (url.includes('country=us')) {
-        return new Response(JSON.stringify({ resultCount: 10, results: makeItunesRows(10, false) }), {
-          status: 200,
-        });
+      requestedUrls.push(url);
+      if (url.includes('/battle/catalog')) {
+        return new Response(JSON.stringify({ error: 'Offline' }), { status: 503 });
       }
-      const countryRows = makeItunesRows(2, false).map((r, i) => ({
-        ...r,
-        trackId: 8000 + i + callIdx,
-        artistName: `Local Artist ${i}`,
-        trackName: `Local Song ${i}`,
+      const rows = maArtists.map((artistName, i) => ({
+        wrapperType: 'track',
+        kind: 'song',
+        artistId: 6000 + i,
+        trackId: 8000 + i,
+        artistName,
+        collectionName: `MA Album ${i}`,
+        trackName: `MA Song ${i}`,
+        trackViewUrl: `https://music.apple.com/track/${8000 + i}`,
+        previewUrl: `https://audio-ssl.itunes.apple.com/ma-preview-${8000 + i}.m4a`,
+        artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/ma-${i}/100x100bb.jpg`,
+        releaseDate: i < 2 ? '2024-03-10T08:00:00Z' : '2016-06-01T08:00:00Z',
       }));
-      return new Response(JSON.stringify({ resultCount: 2, results: countryRows }), { status: 200 });
+      return new Response(JSON.stringify({ resultCount: rows.length, results: rows }), { status: 200 });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     const query = {
       countryCode: 'MA',
-      genreId: 'pop',
+      genreId: 'hiphop_rap',
       scope: 'track' as const,
       limit: 16,
+      yearFilter: { from: 2020, to: 2026 },
     };
 
     const [res1, res2] = await Promise.all([fetchBattleRoster(query), fetchBattleRoster(query)]);
     expect(res1.competitors.length).toBeGreaterThanOrEqual(8);
     expect(res2.competitors.length).toBe(res1.competitors.length);
+    expect(res1.competitors.every((c) => c.countryCode === 'MA')).toBe(true);
+    expect(res1.eraExpandedNotice).toContain('Expanded era window');
+    expect(res1.eraExpandedNotice).toContain('Morocco');
+    expect(requestedUrls.some((u) => u.includes('country=us'))).toBe(false);
 
     const repeat = await fetchBattleRoster(query);
     expect(repeat.fromCache).toBe(true);
@@ -290,6 +355,10 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
     expect(isImageDecoded(current.competitorA.coverUrl)).toBe(true);
     const readiness = getRoundReadiness(current);
     expect(readiness.ready).toBe(true);
+
+    const prewarmedEl = battleAudioPrewarmer.acquireAudioElement(current.competitorA);
+    expect(prewarmedEl.getAttribute('crossorigin')).toBeNull();
+    expect(prewarmedEl.crossOrigin ?? '').toBe('');
   });
 
   it('enforces Blind Mode privacy on nowPlayingBus and cleans up on dispose', async () => {

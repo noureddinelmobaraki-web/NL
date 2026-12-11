@@ -22,10 +22,10 @@
     --mb-ink-muted: #94a3b8;
     --mb-ink-subtle: #64748b;
 
-    --mb-side-a: #22d3ee;
-    --mb-side-a-glow: rgba(34, 211, 238, 0.34);
-    --mb-side-b: #f43f5e;
-    --mb-side-b-glow: rgba(244, 63, 94, 0.34);
+    --mb-side-a: #38bdf8;
+    --mb-side-a-glow: rgba(56, 189, 248, 0.34);
+    --mb-side-b: #fb7185;
+    --mb-side-b-glow: rgba(251, 113, 133, 0.34);
     --mb-gold: #f59e0b;
     --mb-gold-hi: #fde68a;
     --mb-gold-glow: rgba(245, 158, 11, 0.42);
@@ -41,8 +41,8 @@
     --mb-font-ui: 'Archivo', 'Noto Kufi Arabic', system-ui, -apple-system, sans-serif;
     --mb-font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, monospace;
 
-    --mb-gutter: clamp(12px, 2.4vw, 32px);
-    --mb-notch-safe-top: 62px;
+    --mb-gutter: clamp(14px, 2.5vw, 32px);
+    --mb-notch-safe-top: 64px;
     --mb-radius-sm: 10px;
     --mb-radius-md: 16px;
     --mb-radius-lg: 22px;
@@ -54,12 +54,13 @@
 
     position: relative;
     isolation: isolate;
+    width: 100%;
     min-height: 100dvh;
     color: var(--mb-ink);
     font-family: var(--mb-font-ui);
     overflow-x: clip;
-    padding-top: var(--mb-notch-safe-top);
-    padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+    padding-top: max(var(--mb-notch-safe-top), calc(env(safe-area-inset-top, 0px) + 56px));
+    padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
   }
 
   .nl-mb-root::before {
@@ -69,15 +70,9 @@
     z-index: -2;
     pointer-events: none;
     background:
-      radial-gradient(54% 44% at 12% 4%, rgba(34, 211, 238, 0.16), transparent 64%),
-      radial-gradient(52% 46% at 88% 92%, rgba(244, 63, 94, 0.15), transparent 64%),
-      radial-gradient(40% 30% at 50% 0%, color-mix(in srgb, var(--mb-scene-accent) 18%, transparent), transparent 72%),
-      repeating-linear-gradient(
-        118deg,
-        transparent 0 58px,
-        rgba(255, 255, 255, 0.018) 58px 60px,
-        transparent 60px 118px
-      ),
+      radial-gradient(54% 44% at 14% 8%, rgba(56, 189, 248, 0.16), transparent 64%),
+      radial-gradient(52% 46% at 86% 88%, rgba(251, 113, 133, 0.15), transparent 64%),
+      radial-gradient(42% 32% at 50% 0%, color-mix(in srgb, var(--mb-scene-accent) 16%, transparent), transparent 72%),
       var(--mb-bg);
   }
 
@@ -88,19 +83,19 @@
     z-index: -1;
     pointer-events: none;
     background: var(--mb-grain);
-    opacity: 0.7;
+    opacity: 0.55;
   }
 
   .nl-mb-root .mb-glass {
     background:
-      radial-gradient(110% 75% at 10% 0%, rgba(255, 255, 255, 0.09) 0%, transparent 56%),
-      linear-gradient(165deg, rgba(22, 29, 48, 0.72) 0%, rgba(10, 14, 26, 0.84) 100%);
+      radial-gradient(110% 75% at 10% 0%, rgba(255, 255, 255, 0.08) 0%, transparent 56%),
+      linear-gradient(165deg, rgba(20, 27, 46, 0.78) 0%, rgba(10, 14, 26, 0.9) 100%);
     border: 1px solid var(--mb-border);
     box-shadow:
       0 14px 36px -10px rgba(0, 0, 0, 0.52),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24);
-    backdrop-filter: blur(16px) saturate(165%);
-    -webkit-backdrop-filter: blur(16px) saturate(165%);
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
   }
 
   @media (hover: none) and (min-width: 768px) and (max-width: 1024px) {

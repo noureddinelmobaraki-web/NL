@@ -226,7 +226,15 @@ export const BattleAudioDeckBar: React.FC<{
 
     <span className="hidden md:inline-flex items-center gap-1.5 pl-2 text-[11px] font-mono text-slate-400">
       <Swords className="w-3 h-3 text-amber-400" aria-hidden="true" />
-      <span>A/B · 1/2 · Space</span>
+      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+        Space
+      </kbd>
+      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+        A / B
+      </kbd>
+      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+        1 / 2
+      </kbd>
     </span>
   </div>
 );

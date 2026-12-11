@@ -350,7 +350,7 @@ export async function generateStudioImage(
     ) {
       throw new StudioImageError({
         userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
-        adminDetail: 'Worker image request timed out after 95s.',
+        adminDetail: `Worker image request timed out after ${Math.round(STUDIO_IMAGE_FETCH_TIMEOUT_MS / 1000)}s.`,
         httpStatus: 504,
         errorCode: 'client_timeout',
       });

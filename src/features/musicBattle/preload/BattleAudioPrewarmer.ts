@@ -13,12 +13,14 @@ interface WarmAudioSlot {
   element: PlaysInlineAudioElement;
   status: AudioWarmStatus;
   url: string;
-  retriedFailover: boolean;
+  triedUrls: Set<string>;
+  failoverCount: number;
   promise?: Promise<AudioWarmStatus>;
   cleanupListeners?: () => void;
 }
 
 const MAX_WARM_SLOTS = 8;
+const MAX_FAILOVER_ATTEMPTS = 2;
 const AUDIO_WARM_TIMEOUT_MS = 8000;
 
 export class BattleAudioPrewarmer {
@@ -81,7 +83,11 @@ export class BattleAudioPrewarmer {
     }
   }
 
-  private createSlot(competitor: BattleCompetitor, url: string): WarmAudioSlot {
+  private createSlot(
+    competitor: BattleCompetitor,
+    url: string,
+    priority: AudioWarmPriority = 'immediate',
+  ): WarmAudioSlot {
     this.ensureCapacity(competitor.id);
     const element = (
       typeof Audio !== 'undefined'
@@ -89,8 +95,8 @@ export class BattleAudioPrewarmer {
         : document.createElement('audio')
     ) as PlaysInlineAudioElement;
 
-    element.preload = 'auto';
-    element.crossOrigin = 'anonymous';
+    element.preload = priority === 'immediate' ? 'auto' : 'metadata';
+    // Never set element.crossOrigin: Deezer & iTunes CDNs do not emit CORS headers.
     if ('playsInline' in element) {
       element.playsInline = true;
     } else {
@@ -102,7 +108,8 @@ export class BattleAudioPrewarmer {
       element,
       status: 'idle',
       url,
-      retriedFailover: false,
+      triedUrls: new Set(url ? [url] : []),
+      failoverCount: 0,
     };
     this.pool.set(competitor.id, slot);
     return slot;
@@ -111,7 +118,7 @@ export class BattleAudioPrewarmer {
   getAudioWarmStatus(competitorId: string): AudioWarmStatus {
     const slot = this.pool.get(competitorId);
     if (!slot) return 'idle';
-    if (slot.element.readyState >= 2 && slot.status !== 'error') {
+    if (slot.element.readyState >= 1 && slot.status !== 'error') {
       return 'ready';
     }
     return slot.status;
@@ -132,6 +139,7 @@ export class BattleAudioPrewarmer {
         clearTimeout(timeoutId);
         slot.element.removeEventListener('canplay', onReady);
         slot.element.removeEventListener('loadeddata', onReady);
+        slot.element.removeEventListener('loadedmetadata', onReady);
         slot.element.removeEventListener('error', onError);
         slot.cleanupListeners = undefined;
       };
@@ -151,20 +159,23 @@ export class BattleAudioPrewarmer {
       };
 
       const onError = (): void => {
-        if (slot.retriedFailover) {
+        if (slot.failoverCount >= MAX_FAILOVER_ATTEMPTS) {
           finish('error');
           return;
         }
-        slot.retriedFailover = true;
+        slot.failoverCount += 1;
         const failedUrl = slot.url;
+        slot.triedUrls.add(failedUrl);
         void resolveBackupPreviewUrl(competitor, failedUrl).then((backupUrl) => {
           if (settled) return;
-          if (!backupUrl) {
+          if (!backupUrl || slot.triedUrls.has(backupUrl)) {
             finish('error');
             return;
           }
+          slot.triedUrls.add(backupUrl);
           slot.url = backupUrl;
           try {
+            slot.element.preload = 'auto';
             slot.element.src = backupUrl;
             slot.element.load();
           } catch {
@@ -174,12 +185,13 @@ export class BattleAudioPrewarmer {
       };
 
       const timeoutId = setTimeout(() => {
-        finish(slot.element.readyState >= 2 ? 'ready' : 'error');
+        finish(slot.element.readyState >= 1 ? 'ready' : 'error');
       }, AUDIO_WARM_TIMEOUT_MS);
 
       slot.cleanupListeners = cleanup;
       slot.element.addEventListener('canplay', onReady);
       slot.element.addEventListener('loadeddata', onReady);
+      slot.element.addEventListener('loadedmetadata', onReady);
       slot.element.addEventListener('error', onError);
 
       try {
@@ -192,7 +204,7 @@ export class BattleAudioPrewarmer {
         return;
       }
 
-      if (slot.element.readyState >= 2) {
+      if (slot.element.readyState >= 1) {
         finish('ready');
       }
     });
@@ -203,7 +215,7 @@ export class BattleAudioPrewarmer {
 
   prewarmCompetitor(
     competitor: BattleCompetitor,
-    _priority: AudioWarmPriority = 'lookahead',
+    priority: AudioWarmPriority = 'lookahead',
   ): Promise<AudioWarmStatus> {
     const candidateUrl =
       competitor.previewUrl?.trim() ||
@@ -217,6 +229,9 @@ export class BattleAudioPrewarmer {
     const existing = this.pool.get(competitor.id);
     if (existing) {
       this.touchSlot(competitor.id, existing);
+      if (priority === 'immediate' && existing.element.preload !== 'auto') {
+        existing.element.preload = 'auto';
+      }
       if (existing.status === 'ready' || existing.element.readyState >= 2) {
         existing.status = 'ready';
         return Promise.resolve('ready');
@@ -225,11 +240,12 @@ export class BattleAudioPrewarmer {
         return existing.promise;
       }
       existing.url = candidateUrl;
-      existing.retriedFailover = false;
+      existing.triedUrls.add(candidateUrl);
+      existing.failoverCount = 0;
       return this.attachWarmLifecycle(existing, competitor);
     }
 
-    const slot = this.createSlot(competitor, candidateUrl);
+    const slot = this.createSlot(competitor, candidateUrl, priority);
     return this.attachWarmLifecycle(slot, competitor);
   }
 
@@ -237,6 +253,7 @@ export class BattleAudioPrewarmer {
     const existing = this.pool.get(competitor.id);
     if (existing) {
       this.touchSlot(competitor.id, existing);
+      existing.element.preload = 'auto';
       return existing.element;
     }
 
@@ -244,7 +261,7 @@ export class BattleAudioPrewarmer {
       competitor.previewUrl?.trim() ||
       competitor.backupSources.find((b) => b.previewUrl)?.previewUrl?.trim() ||
       '';
-    const slot = this.createSlot(competitor, candidateUrl);
+    const slot = this.createSlot(competitor, candidateUrl, 'immediate');
     if (candidateUrl) {
       void this.attachWarmLifecycle(slot, competitor);
     }

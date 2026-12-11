@@ -1,29 +1,30 @@
 /* ==========================================================================
-   NL Music Battle Arena — Layout, Duel Stage, Ribbon, Bracket & Podium CSS
+   NL Music Battle Arena — Centered Pro Athletic Stage Layout CSS
    ========================================================================== */
 
 @layer components {
   .nl-mb-root .mb-shell {
     width: 100%;
-    max-width: 1380px;
-    margin: 0 auto;
+    max-width: 1200px;
+    margin-inline: auto;
     padding-inline: var(--mb-gutter);
-    display: grid;
-    gap: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
   }
 
-  /* 1. Compact Topbar */
+  /* 1. Centered Topbar (clears floating NL pill cleanly) */
   .nl-mb-root .mb-topbar {
     position: sticky;
-    top: 8px;
+    top: 56px;
     z-index: 30;
+    width: 100%;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
     gap: 10px;
-    padding: 10px 14px;
-    border-radius: var(--mb-radius-lg);
+    padding: 12px 16px;
+    border-radius: 18px;
   }
 
   .nl-mb-root .mb-iso-badge {
@@ -52,8 +53,8 @@
   }
 
   .nl-mb-root .mb-segmented button {
-    min-height: 28px;
-    padding: 0 9px;
+    min-height: 30px;
+    padding: 0 10px;
     border: 0;
     border-radius: var(--mb-radius-pill);
     background: transparent;
@@ -70,11 +71,12 @@
     color: #070a12;
   }
 
-  /* 2. Weighted Live Round Progress Ribbon (2fr 1.4fr 1fr 1fr) */
+  /* 2. Weighted Live Round Progress Ribbon */
   .nl-mb-root .mb-progress-ribbon {
     display: grid;
     grid-template-columns: 2fr 1.4fr 1fr 1fr;
     gap: 8px;
+    width: 100%;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -87,7 +89,7 @@
     padding: 8px 12px;
     border-radius: 13px;
     border: 1px solid var(--mb-border);
-    background: rgba(10, 14, 26, 0.58);
+    background: rgba(10, 14, 26, 0.62);
     cursor: pointer;
     text-align: start;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -136,7 +138,7 @@
 
   .nl-mb-root .mb-pips i {
     flex: 1 1 0;
-    height: 5px;
+    height: 4px;
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.12);
     transition: background 0.25s ease, box-shadow 0.25s ease;
@@ -152,23 +154,26 @@
     box-shadow: 0 0 10px var(--mb-side-a-glow);
   }
 
-  /* 3. Duel Stage (A vs B) */
+  /* 3. Centered Duel Stage (A vs B) */
   .nl-mb-root .mb-duel-wrap {
-    max-width: 1240px;
+    max-width: 1080px;
     width: 100%;
     margin: 0 auto;
-    display: grid;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     gap: 14px;
     position: relative;
   }
 
   .nl-mb-root .mb-duel-banner {
+    width: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 9px 16px;
+    padding: 10px 16px;
     border-radius: var(--mb-radius-md);
     border-inline-start: 4px solid var(--mb-gold);
     background: rgba(12, 16, 28, 0.72);
@@ -179,10 +184,12 @@
 
   .nl-mb-root .mb-arena {
     position: relative;
+    width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
-    align-items: center;
-    gap: clamp(12px, 2.6vw, 34px);
+    grid-template-columns: minmax(0, 460px) 76px minmax(0, 460px);
+    justify-content: center;
+    align-items: stretch;
+    gap: 20px;
   }
 
   .nl-mb-root .mb-duel-wrap[data-final="true"] .mb-arena::before {
@@ -194,55 +201,54 @@
     background: radial-gradient(62% 55% at 50% 6%, rgba(245, 158, 11, 0.24), transparent 70%);
   }
 
-  /* Fighter Poster Card */
+  /* Pro Athletic Contender Card */
   .nl-mb-root .mb-fighter {
     --side-color: var(--mb-side-a);
     --side-glow: var(--mb-side-a-glow);
-    --enter-from: -60px;
+    --enter-from: -36px;
 
     position: relative;
-    display: grid;
-    align-content: start;
-    gap: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     min-width: 0;
-    min-height: 456px;
     padding: 16px;
-    border-radius: var(--mb-radius-lg);
-    border: 2px solid color-mix(in srgb, var(--side-color) 46%, rgba(255, 255, 255, 0.14));
+    border-radius: 20px;
+    border: 1.5px solid color-mix(in srgb, var(--side-color) 36%, rgba(255, 255, 255, 0.14));
     background:
-      radial-gradient(100% 60% at 15% 0%, color-mix(in srgb, var(--side-color) 16%, transparent), transparent 60%),
-      linear-gradient(170deg, rgba(20, 26, 44, 0.76), rgba(9, 13, 24, 0.9));
+      radial-gradient(100% 60% at 15% 0%, color-mix(in srgb, var(--side-color) 14%, transparent), transparent 60%),
+      linear-gradient(170deg, rgba(19, 25, 43, 0.84), rgba(9, 13, 24, 0.94));
     box-shadow:
-      0 18px 44px -14px rgba(0, 0, 0, 0.62),
-      0 0 36px -12px var(--side-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      0 20px 44px -14px rgba(0, 0, 0, 0.65),
+      0 0 36px -14px var(--side-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
     transition:
-      transform 0.4s var(--mb-ease-snap),
-      opacity 0.35s ease,
-      filter 0.35s ease,
-      border-color 0.25s ease,
-      box-shadow 0.25s ease;
-    animation: mbFighterEnter 0.5s var(--mb-ease-snap) both;
+      transform 0.35s var(--mb-ease-snap),
+      opacity 0.3s ease,
+      filter 0.3s ease,
+      border-color 0.22s ease,
+      box-shadow 0.22s ease;
+    animation: mbFighterEnter 0.42s var(--mb-ease-out) both;
   }
 
   .nl-mb-root .mb-fighter[data-side="b"] {
     --side-color: var(--mb-side-b);
     --side-glow: var(--mb-side-b-glow);
-    --enter-from: 60px;
+    --enter-from: 36px;
   }
 
   .nl-mb-root .mb-fighter[data-state="playing"] {
     border-color: var(--side-color);
     box-shadow:
-      0 22px 54px -14px rgba(0, 0, 0, 0.7),
-      0 0 54px -8px var(--side-glow),
-      inset 0 1px 0 rgba(255, 255, 255, 0.36);
-    transform: translateY(-4px) scale(1.012);
+      0 22px 54px -14px rgba(0, 0, 0, 0.72),
+      0 0 48px -8px var(--side-glow),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    transform: translateY(-3px);
   }
 
   .nl-mb-root .mb-fighter[data-state="waiting"] {
-    opacity: 0.82;
-    filter: saturate(0.86);
+    opacity: 0.86;
+    filter: saturate(0.88);
   }
 
   .nl-mb-root .mb-fighter[data-state="waiting"]:hover {
@@ -257,52 +263,27 @@
       0 26px 64px -12px rgba(0, 0, 0, 0.78),
       0 0 68px -6px var(--mb-gold-glow),
       inset 0 1px 0 var(--mb-gold-hi);
-    transform: scale(1.035);
+    transform: scale(1.02);
   }
 
   .nl-mb-root .mb-fighter[data-state="loser"] {
-    opacity: 0.34;
+    opacity: 0.36;
     filter: grayscale(0.95);
-    transform: translateY(18px) rotate(2deg) scale(0.94);
-  }
-
-  .nl-mb-root .mb-fighter-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .nl-mb-root .mb-corner-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    border-radius: 6px;
-    background: var(--side-color);
-    color: #070a12;
-    font-family: var(--mb-font-mono);
-    font-size: 11px;
-    font-weight: 900;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    transform: skewX(-10deg);
-  }
-
-  .nl-mb-root .mb-corner-tag > span {
-    transform: skewX(10deg);
+    transform: translateY(14px) scale(0.96);
   }
 
   .nl-mb-root .mb-photo-frame {
     position: relative;
     width: 100%;
     aspect-ratio: 1 / 1;
-    border-radius: 14px;
+    border-radius: 16px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: #0b1020;
     padding: 0;
     cursor: pointer;
+    display: block;
+    text-align: left;
   }
 
   .nl-mb-root .mb-photo-img {
@@ -314,30 +295,112 @@
   }
 
   .nl-mb-root .mb-fighter[data-state="playing"] .mb-photo-img {
-    transform: scale(1.035);
+    transform: scale(1.03);
+  }
+
+  .nl-mb-root .mb-corner-overlay {
+    position: absolute;
+    top: 10px;
+    inset-inline-start: 10px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--side-color);
+    color: #070a12;
+    font-family: var(--mb-font-mono);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  }
+
+  .nl-mb-root .mb-country-overlay {
+    position: absolute;
+    top: 10px;
+    inset-inline-end: 10px;
+    z-index: 4;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: rgba(7, 10, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+    font-family: var(--mb-font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .nl-mb-root .mb-play-fab {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    z-index: 4;
+    width: 56px;
+    height: 56px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(9, 13, 24, 0.72);
+    border: 1.5px solid rgba(255, 255, 255, 0.34);
+    color: #ffffff;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+    transition: transform 0.18s var(--mb-ease-snap), background-color 0.18s ease, border-color 0.18s ease;
+  }
+
+  .nl-mb-root .mb-photo-frame:hover .mb-play-fab,
+  .nl-mb-root .mb-fighter[data-state="playing"] .mb-play-fab {
+    transform: scale(1.06);
+    border-color: var(--side-color);
+    background: rgba(9, 13, 24, 0.86);
+  }
+
+  .nl-mb-root .mb-art-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    z-index: 5;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+  }
+
+  .nl-mb-root .mb-art-progress > i {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, var(--side-color), var(--mb-gold));
+    transform-origin: 0 50%;
+    transform: scaleX(var(--p, 0));
+    transition: transform 0.09s linear;
   }
 
   /* 5-Bar Equalizer */
   .nl-mb-root .mb-eq {
     position: absolute;
-    bottom: 10px;
+    bottom: 12px;
     inset-inline-start: 10px;
-    z-index: 3;
+    z-index: 4;
     display: flex;
     align-items: flex-end;
-    gap: 3px;
-    height: 30px;
-    padding: 5px 7px;
-    border-radius: 9px;
-    background: rgba(7, 10, 18, 0.8);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    gap: 2.5px;
+    height: 24px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    background: rgba(7, 10, 18, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.14);
   }
 
   .nl-mb-root .mb-eq i {
-    width: 3.5px;
+    width: 3px;
     height: 100%;
     border-radius: 3px;
-    background: var(--mb-gold-hi);
+    background: var(--side-color);
     transform-origin: 50% 100%;
     animation: mbEqBounce 0.55s ease-in-out infinite alternate;
   }
@@ -354,63 +417,55 @@
 
   .nl-mb-root .mb-stamp {
     position: absolute;
-    top: 10px;
+    bottom: 14px;
     inset-inline-end: 10px;
     z-index: 4;
-    padding: 4px 12px;
+    padding: 4px 10px;
     border-radius: 8px;
     background: rgba(7, 10, 18, 0.92);
     border: 2px solid var(--mb-gold);
     color: var(--mb-gold-hi);
     font-family: var(--mb-font-display);
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 900;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    transform: rotate(8deg);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
     animation: mbStampPop 0.42s var(--mb-ease-snap) both;
+  }
+
+  .nl-mb-root .mb-card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
   }
 
   .nl-mb-root .mb-fighter-name {
     margin: 0;
-    font-family: var(--mb-font-display);
-    font-size: clamp(22px, 2.5vw, 34px);
-    font-weight: 900;
-    line-height: 1.02;
-    overflow-wrap: anywhere;
+    font-size: clamp(18px, 1.8vw, 20px);
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    color: #ffffff;
   }
 
   .nl-mb-root .mb-fighter-sub {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--mb-ink-muted);
+    font-size: 14px;
+    font-weight: 500;
+    color: #cbd5e1;
   }
 
-  .nl-mb-root .mb-telemetry-strip {
+  .nl-mb-root .mb-meta-line {
     display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-
-  .nl-mb-root .mb-stat-chip {
-    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 2px 7px;
-    border-radius: 7px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
     font-family: var(--mb-font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 12px;
     color: var(--mb-ink-muted);
-  }
-
-  .nl-mb-root .mb-stat-chip b {
-    color: var(--mb-ink);
   }
 
   .nl-mb-root .mb-track-pills {
@@ -440,94 +495,75 @@
     background: color-mix(in srgb, var(--side-color) 18%, transparent);
   }
 
-  /* GPU Skewed Audio Energy Bar */
-  .nl-mb-root .mb-energy {
-    height: 11px;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.09);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    transform: skewX(-16deg);
+  /* Full-width Sleek Vote CTA with Inline Progress Fill when Locked */
+  .nl-mb-root .mb-vote-cta {
+    position: relative;
     overflow: hidden;
-  }
-
-  .nl-mb-root .mb-energy i {
-    display: block;
     width: 100%;
-    height: 100%;
-    background: linear-gradient(90deg, var(--mb-gold), var(--side-color));
-    transform-origin: 0 50%;
-    transform: scaleX(var(--p, 0));
-    transition: transform 0.08s linear;
-  }
-
-  .nl-mb-root .mb-fighter-actions {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 8px;
+    min-height: 46px;
     margin-top: auto;
-  }
-
-  .nl-mb-root .mb-btn-replay {
-    min-height: 44px;
-    padding: 0 13px;
-    border-radius: var(--mb-radius-pill);
-    border: 1px solid var(--mb-border-strong);
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--mb-ink);
-    font-size: 12.5px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-  }
-
-  .nl-mb-root .mb-btn-pick {
-    min-height: 44px;
     padding: 0 16px;
-    border-radius: var(--mb-radius-pill);
-    border: 1px solid color-mix(in srgb, var(--mb-gold) 70%, white 20%);
-    background: linear-gradient(180deg, #fde68a 0%, #f59e0b 100%);
-    color: #070a12;
-    font-family: var(--mb-font-display);
-    font-size: 18px;
-    font-weight: 900;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    border-radius: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(15, 23, 42, 0.88);
+    color: #e2e8f0;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
-    cursor: pointer;
-    box-shadow: 0 8px 26px -6px var(--mb-gold-glow);
-    transition: transform 0.16s var(--mb-ease-snap), filter 0.16s ease, opacity 0.16s ease;
-  }
-
-  .nl-mb-root .mb-btn-pick:hover:not(:disabled) {
-    transform: translateY(-2px) scale(1.02);
-    filter: brightness(1.06);
-  }
-
-  .nl-mb-root .mb-btn-pick:disabled {
-    opacity: 0.42;
+    gap: 8px;
     cursor: not-allowed;
-    box-shadow: none;
+    transition: transform 0.16s var(--mb-ease-snap), filter 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .nl-mb-root .mb-vote-cta-fill {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 100%;
+    transform-origin: 0 50%;
+    transform: scaleX(var(--gate-p, 0));
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--side-color) 28%, transparent),
+      color-mix(in srgb, var(--side-color) 14%, transparent)
+    );
+    transition: transform 0.1s linear;
+    pointer-events: none;
+  }
+
+  .nl-mb-root .mb-vote-cta[data-unlocked="true"] {
+    cursor: pointer;
+    border-color: rgba(16, 185, 129, 0.65);
+    background: linear-gradient(135deg, #10b981 0%, #f59e0b 100%);
+    color: #06131a;
+    font-weight: 800;
+    box-shadow: 0 10px 26px -8px rgba(16, 185, 129, 0.45);
+  }
+
+  .nl-mb-root .mb-vote-cta[data-unlocked="true"]:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
   }
 
   /* Center VS Core + Circular Listening Gate Ring */
   .nl-mb-root .mb-vs-core {
     position: relative;
     z-index: 5;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     gap: 6px;
     text-align: center;
   }
 
   .nl-mb-root .mb-vs-ring {
     position: relative;
-    width: 92px;
-    height: 92px;
+    width: 72px;
+    height: 72px;
     display: grid;
     place-items: center;
     border-radius: 50%;
@@ -547,7 +583,7 @@
 
   .nl-mb-root .mb-vs-text {
     font-family: var(--mb-font-display);
-    font-size: 36px;
+    font-size: 30px;
     font-weight: 900;
     font-style: italic;
     line-height: 1;
@@ -564,15 +600,15 @@
     letter-spacing: 0.05em;
   }
 
-  /* Floating Bottom Audio Deck */
+  /* Centered Floating Bottom Audio Deck */
   .nl-mb-root .mb-deck {
-    justify-self: center;
+    margin: 2px auto 0;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 6px 12px;
+    padding: 7px 14px;
     border-radius: var(--mb-radius-pill);
   }
 
@@ -581,7 +617,7 @@
     inset: 0;
     z-index: 60;
     pointer-events: none;
-    background: radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.42), transparent 72%);
+    background: radial-gradient(circle at 50% 45%, rgba(253, 230, 138, 0.36), transparent 72%);
     animation: mbFlashOut 0.42s ease-out forwards;
   }
 
@@ -592,6 +628,7 @@
     align-items: end;
     gap: clamp(10px, 2vw, 20px);
     max-width: 860px;
+    width: 100%;
     margin: 12px auto 6px;
     padding: 0;
     list-style: none;
@@ -628,6 +665,11 @@
       --mb-notch-safe-top: 56px;
     }
 
+    .nl-mb-root .mb-topbar {
+      top: 50px;
+      padding: 10px 12px;
+    }
+
     .nl-mb-root .mb-progress-ribbon {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 5px;
@@ -643,42 +685,72 @@
     }
 
     .nl-mb-root .mb-vs-core {
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      flex-direction: row;
       gap: 10px;
     }
 
     .nl-mb-root .mb-vs-ring {
-      width: 54px;
-      height: 54px;
+      width: 52px;
+      height: 52px;
     }
 
     .nl-mb-root .mb-vs-text {
-      font-size: 22px;
+      font-size: 20px;
     }
 
     .nl-mb-root .mb-fighter {
-      grid-template-columns: 112px minmax(0, 1fr);
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr);
       align-items: center;
       column-gap: 12px;
-      row-gap: 6px;
-      min-height: 0;
-      padding: 11px;
+      row-gap: 8px;
+      padding: 12px;
     }
 
-    .nl-mb-root .mb-fighter-head { grid-column: 1 / -1; }
-    .nl-mb-root .mb-photo-frame { grid-row: span 3; }
-    .nl-mb-root .mb-fighter-name { font-size: 21px; }
-    .nl-mb-root .mb-energy,
-    .nl-mb-root .mb-fighter-actions { grid-column: 1 / -1; }
-    .nl-mb-root .mb-btn-pick,
-    .nl-mb-root .mb-btn-replay { min-height: 40px; font-size: 15px; }
+    .nl-mb-root .mb-photo-frame {
+      grid-row: 1;
+      grid-column: 1;
+    }
+
+    .nl-mb-root .mb-card-info {
+      grid-row: 1;
+      grid-column: 2;
+    }
+
+    .nl-mb-root .mb-play-fab {
+      width: 40px;
+      height: 40px;
+    }
+
+    .nl-mb-root .mb-corner-overlay {
+      top: 6px;
+      inset-inline-start: 6px;
+      padding: 2px 7px;
+      font-size: 10px;
+    }
+
+    .nl-mb-root .mb-country-overlay {
+      display: none;
+    }
+
+    .nl-mb-root .mb-track-pills,
+    .nl-mb-root .mb-vote-cta {
+      grid-column: 1 / -1;
+    }
+
+    .nl-mb-root .mb-fighter-name {
+      font-size: 16px;
+    }
+
+    .nl-mb-root .mb-vote-cta {
+      min-height: 42px;
+      font-size: 13px;
+    }
   }
 
   /* 6. Keyframes & Reduced Motion */
   @keyframes mbFighterEnter {
-    from { opacity: 0; transform: translateX(var(--enter-from)) scale(0.94); }
+    from { opacity: 0; transform: translateX(var(--enter-from)) scale(0.96); }
     to { opacity: 1; transform: translateX(0) scale(1); }
   }
 
@@ -688,8 +760,8 @@
   }
 
   @keyframes mbStampPop {
-    from { opacity: 0; transform: scale(2) rotate(8deg); }
-    to { opacity: 1; transform: scale(1) rotate(8deg); }
+    from { opacity: 0; transform: scale(1.8); }
+    to { opacity: 1; transform: scale(1); }
   }
 
   @keyframes mbEqBounce {

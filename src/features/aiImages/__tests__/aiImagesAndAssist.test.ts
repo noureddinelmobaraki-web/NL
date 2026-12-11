@@ -698,8 +698,10 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('uploadBlobToGradioSpace');
     expect(workerSrc).toContain('submitGradioCall');
     expect(workerSrc).toContain('pollGradioCallOnce');
+    expect(workerSrc).toContain('buildGradioNamedObjectFromSchema');
     expect(workerSrc).toContain('@cf/black-forest-labs/flux-2-klein-9b');
-    expect(workerSrc).toContain('https://nordinegb-ming-image-0-2-design.hf.space');
+    expect(workerSrc).toContain('https://inclusionai-ming-image-0-2-design.hf.space');
+    expect(workerSrc).toContain('https://ideogram-ai-ideogram-4-6.hf.space');
     expect(workerSrc).toContain('/studio/3d/start');
     expect(workerSrc).toContain('/studio/3d/poll');
     expect(workerSrc).not.toContain('ai.api.nvidia.com/v1/genai/microsoft/trellis');

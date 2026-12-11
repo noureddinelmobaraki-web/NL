@@ -191,7 +191,10 @@ export default {
       return withCache(request, env, ctx, 900, () => handleBattleCatalog(reqUrl));
     }
 
-    if (path === "/battle/resolve-preview" && request.method === "GET") {
+    if (
+      (path === "/battle/resolve-preview" || path === "/battle/refresh-preview") &&
+      request.method === "GET"
+    ) {
       if (!isAllowedCaller(request, env)) {
         return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
       }
@@ -17789,6 +17792,9 @@ async function callWithHfTokenQueue(env, opts, executor) {
 
   let lastErr = null;
   for (let idx = 0; idx < candidates.length; idx += 1) {
+    if (opts?.deadlineAt && idx > 0 && Date.now() >= opts.deadlineAt - 6000) {
+      break;
+    }
     const entry = candidates[idx];
     const reqId = `${reqTag}_${Date.now()}_${idx}`;
     if (entry.token && isPublic) {
@@ -17815,20 +17821,39 @@ async function callWithHfTokenQueue(env, opts, executor) {
     } catch (err) {
       lastErr = err;
       const statusNum = Number(err?.status || err?.httpStatus || 0);
+      const errMsg = String(err?.message || "").toLowerCase();
+      const isNonRetryableSchemaOrMissing =
+        statusNum === 400 ||
+        statusNum === 404 ||
+        statusNum === 422 ||
+        /validation|pydantic|invalid.*schema|missing.*field|unprocessable/.test(errMsg);
       const isQuotaOrRateLimit =
-        statusNum === 429 ||
-        statusNum === 402 ||
-        isZeroGpuQuotaError(err, err?.message) ||
-        Boolean(err?.retryableHfSlot);
+        !isNonRetryableSchemaOrMissing &&
+        (statusNum === 401 ||
+          statusNum === 402 ||
+          statusNum === 403 ||
+          statusNum === 429 ||
+          isZeroGpuQuotaError(err, err?.message) ||
+          Boolean(err?.retryableHfSlot));
 
       if (isPublic && entry.token && isQuotaOrRateLimit) {
         markZeroGpuHfTokenCooldown(entry.token, { env, eventId: reqId });
+        if (opts?.deadlineAt && Date.now() >= opts.deadlineAt - 6000) {
+          throw err;
+        }
         continue;
       }
       if (entry.token && isPublic) {
         releaseZeroGpuHfTokenInFlight(entry.token, reqId);
       }
-      if (isPublic && allowAnonymousFallback && entry.token && statusNum >= 500) {
+      if (
+        !opts?.strictQuotaRotationOnly &&
+        !isNonRetryableSchemaOrMissing &&
+        isPublic &&
+        allowAnonymousFallback &&
+        entry.token &&
+        statusNum >= 500
+      ) {
         continue;
       }
       throw err;
@@ -18012,6 +18037,7 @@ function slimGradioConfig(rawConfig) {
   const rawComponents = Array.isArray(rawConfig.components) ? rawConfig.components : [];
   const rawDependencies = Array.isArray(rawConfig.dependencies) ? rawConfig.dependencies : [];
   return {
+    ...(typeof rawConfig.version === "string" ? { version: rawConfig.version } : {}),
     components: rawComponents.map((c) => {
       const props = c?.props && typeof c.props === "object" ? c.props : {};
       const min =
@@ -18431,12 +18457,18 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     };
   });
 
+  const detectedVersion = String(config?.version || info?.version || "").trim();
+  const isGradio6 =
+    detectedVersion.startsWith("6.") ||
+    /qwen-qwen-image-2-1|inclusionai-ming-image-0-2-design|ideogram-ai-ideogram-4-6/i.test(baseUrl);
+
   return {
     apiName: matchedName,
     apiPrefix: discoveredApiPrefix,
     parameters: enrichedParameters,
     returns: Array.isArray(spec.returns) ? spec.returns : [],
     info,
+    isGradio6,
   };
 }
 
@@ -18589,7 +18621,9 @@ function mergeCookieHeaders(existingHeader, newHeader, maxLen = 512) {
 }
 
 /**
- * Submits an async Gradio 5 call (`POST ${prefix}/call/${cleanApiName}`) and returns `{ eventId, cookieHeader, apiPrefix }`.
+ * Submits an async Gradio 5 or Gradio 6 call and returns `{ eventId, cookieHeader, apiPrefix }`.
+ * When `namedPayload` is provided, attempts Gradio 6 `POST ${prefix}/call/v2/${cleanApiName}` first
+ * with flat JSON and falls back to Gradio 5 `POST ${prefix}/call/${cleanApiName}` on HTTP 404/422.
  */
 async function submitGradioCall(
   spaceBaseUrl,
@@ -18599,6 +18633,7 @@ async function submitGradioCall(
   signal,
   apiPrefix = "/gradio_api",
   extraCookieHeader = "",
+  namedPayload = null,
 ) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
   const cleanApiName = String(apiName || "")
@@ -18614,8 +18649,13 @@ async function submitGradioCall(
     .trim()
     .slice(0, 512);
   let usedPrefix = apiPrefix === "" ? "" : "/gradio_api";
-  const tryPost = async (prefixVal) => {
-    const targetUrl = `${baseUrl}${prefixVal}/call/${cleanApiName}`;
+  const tryPost = async (prefixVal, useV2 = false) => {
+    const targetUrl = useV2
+      ? `${baseUrl}${prefixVal}/call/v2/${cleanApiName}`
+      : `${baseUrl}${prefixVal}/call/${cleanApiName}`;
+    const bodyObj = useV2
+      ? namedPayload
+      : { data: Array.isArray(dataArray) ? dataArray : [] };
     const headers = {
       "Content-Type": "application/json",
       Accept: "application/json",
@@ -18628,17 +18668,32 @@ async function submitGradioCall(
       {
         method: "POST",
         headers,
-        body: JSON.stringify({ data: Array.isArray(dataArray) ? dataArray : [] }),
+        body: JSON.stringify(bodyObj),
       },
       14000,
       signal,
     );
   };
 
-  let res = await tryPost(usedPrefix);
+  let res = null;
+  if (namedPayload && typeof namedPayload === "object") {
+    res = await tryPost(usedPrefix, true);
+    if (res.status === 404 || res.status === 422) {
+      res = await tryPost(usedPrefix, false);
+    }
+  } else {
+    res = await tryPost(usedPrefix, false);
+  }
   if (res.status === 404 && usedPrefix === "/gradio_api") {
     usedPrefix = "";
-    res = await tryPost("");
+    if (namedPayload && typeof namedPayload === "object") {
+      res = await tryPost("", true);
+      if (res.status === 404 || res.status === 422) {
+        res = await tryPost("", false);
+      }
+    } else {
+      res = await tryPost("", false);
+    }
   }
   if (!res.ok) {
     throw createProviderError(await readShortErrorReason(res, "HF ZeroGPU submit"), res.status);
@@ -18722,8 +18777,52 @@ function extractGradioMediaUrls(payload, spaceBaseUrl) {
   return urls;
 }
 
+const GRADIO_INLINE_DATA_URI_RE =
+  /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]{100,})$/i;
+
+function extractGradioInlineDataUri(payload) {
+  let found = "";
+  const seen = new Set();
+
+  const walk = (node, depth = 0) => {
+    if (found || depth > 8 || node === null || node === undefined) return;
+    if (typeof node === "string") {
+      const s = node.trim();
+      if (s.startsWith("data:image/") && GRADIO_INLINE_DATA_URI_RE.test(s)) {
+        found = s;
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        walk(item, depth + 1);
+        if (found) return;
+      }
+      return;
+    }
+    if (typeof node === "object") {
+      if (seen.has(node)) return;
+      seen.add(node);
+      for (const priorityKey of ["image_data", "image", "url", "data"]) {
+        if (Object.prototype.hasOwnProperty.call(node, priorityKey)) {
+          walk(node[priorityKey], depth + 1);
+          if (found) return;
+        }
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "image_data" || k === "image" || k === "url" || k === "data") continue;
+        walk(v, depth + 1);
+        if (found) return;
+      }
+    }
+  };
+
+  walk(payload, 0);
+  return found;
+}
+
 /**
- * Reads a Gradio 5 SSE event stream with an explicit bounded timeout (`maxWaitMs`)
+ * Reads a Gradio 5/6 SSE event stream with an explicit bounded timeout (`maxWaitMs`)
  * so Cloudflare Workers never hit execution limits.
  */
 function isPrivateHfSpaceUrl(urlStr) {
@@ -18752,15 +18851,28 @@ function isZeroGpuQuotaError(statusOrError, detailText = "") {
   const text = String(
     detailText || statusOrError?.message || statusOrError?.detail || "",
   ).toLowerCase();
+  if (
+    status === 404 ||
+    status === 422 ||
+    /validation|pydantic|invalid.*schema|missing.*field|unprocessable/.test(text)
+  ) {
+    return false;
+  }
   return (
+    status === 401 ||
+    status === 402 ||
+    status === 403 ||
     status === 429 ||
     text.includes("gpu quota") ||
-    text.includes("zerogpu") ||
+    text.includes("zerogpu runs") ||
+    text.includes("zerogpu quota") ||
     text.includes("quota") ||
+    text.includes("exceeded") ||
+    text.includes("limit") ||
     text.includes("data: null") ||
     text.includes("data:null") ||
-    text.includes("rate limit") ||
-    text.includes("too many requests")
+    text.includes("too many requests") ||
+    /\bqueue(?:d| full)?\b/.test(text)
   );
 }
 
@@ -18937,10 +19049,12 @@ async function pollGradioCallOnce(
             parsedData = rawData;
           }
           const mediaUrls = extractGradioMediaUrls(parsedData, baseUrl);
+          const inlineDataUri = extractGradioInlineDataUri(parsedData);
           return {
             status: "complete",
             fileUrl: mediaUrls[0] || "",
             mediaUrls,
+            inlineDataUri,
             data: parsedData,
             spaceBaseUrl: baseUrl,
             apiName: cleanApiName,
@@ -19198,9 +19312,71 @@ function buildGradioDataArrayFromSchema(parameters, values = {}) {
   });
 }
 
+function buildGradioNamedObjectFromSchema(parameters, values = {}) {
+  const payload = {};
+  if (!Array.isArray(parameters) || parameters.length === 0) {
+    if (values.prompt) payload.prompt = String(values.prompt).slice(0, 1800);
+    if (values.width) payload.width = Number(values.width);
+    if (values.height) payload.height = Number(values.height);
+    if (values.steps) payload.num_inference_steps = Number(values.steps);
+    if (values.seed !== undefined) payload.seed = Number(values.seed);
+    return payload;
+  }
+
+  const positional = buildGradioDataArrayFromSchema(parameters, values);
+  const promptLooksJson =
+    typeof values.prompt === "string" &&
+    (values.prompt.trim().startsWith("{") || values.prompt.includes('"project_configuration"'));
+
+  parameters.forEach((param, idx) => {
+    const rawKey = String(param?.parameter_name || "").trim();
+    if (!rawKey) return;
+    const keyLower = rawKey.toLowerCase();
+
+    // Force fast-path flags on Gradio 6 ZeroGPU Spaces to prevent >95s timeouts
+    if (keyLower === "enable_extend" || keyLower === "rewrite_prompt" || keyLower === "enhance_prompt") {
+      payload[rawKey] = false;
+      return;
+    }
+    if (keyLower === "magic_prompt" || keyLower === "use_magic_prompt") {
+      payload[rawKey] = promptLooksJson ? false : (positional[idx] ?? false);
+      return;
+    }
+    if (keyLower === "quality" && typeof param?.parameter_default === "string") {
+      payload[rawKey] = "speed";
+      return;
+    }
+
+    const val = positional[idx];
+    if (val !== undefined && val !== null) {
+      payload[rawKey] = val;
+    }
+  });
+
+  return payload;
+}
+
 async function callHfSpaceImage(
   env,
-  { spaceUrl, prompt, negativePrompt, width, height, steps, guidance, seed, referenceBase64List, pollTimeoutMs = 75000, maxRetries, apiKeyOverride, signal },
+  {
+    spaceUrl,
+    prompt,
+    negativePrompt,
+    width,
+    height,
+    steps,
+    forceSteps,
+    guidance,
+    seed,
+    referenceBase64List,
+    pollTimeoutMs = 75000,
+    maxRetries,
+    apiKeyOverride,
+    signal,
+    preferGradioV2,
+    preferredEndpoints,
+    deadlineAt,
+  },
 ) {
   const effectivePollMs = Math.max(22000, Math.min(80000, Number(pollTimeoutMs) || 75000));
   const baseUrl = normalizeSpaceBaseUrl(spaceUrl);
@@ -19211,10 +19387,21 @@ async function callHfSpaceImage(
   const overrideClean =
     typeof apiKeyOverride === "string" && apiKeyOverride.trim() ? apiKeyOverride.trim() : "";
   const hasReferenceImages = Array.isArray(referenceBase64List) && referenceBase64List.length > 0;
-  const preferredNames = hasReferenceImages
+  const defaultPreferredNames = hasReferenceImages
     ? ["/edit_image", "/image_to_image", "/infer", "/generate", "/predict", "/run"]
     : ["/generate_image", "/text_to_image", "/t2i", "/infer", "/generate", "/predict", "/run"];
-  const { apiName, apiPrefix, parameters } = await discoverGradioSpaceEndpoint(baseUrl, env, preferredNames);
+  const preferredNames =
+    Array.isArray(preferredEndpoints) && preferredEndpoints.length > 0
+      ? [...preferredEndpoints, ...defaultPreferredNames]
+      : defaultPreferredNames;
+  const { apiName, apiPrefix, parameters, isGradio6 } = await discoverGradioSpaceEndpoint(
+    baseUrl,
+    env,
+    preferredNames,
+  );
+  const useGradioV2 = preferGradioV2 === false ? false : Boolean(preferGradioV2 || isGradio6);
+  const effectiveSteps =
+    Number.isFinite(forceSteps) && Number(forceSteps) > 0 ? Math.floor(Number(forceSteps)) : steps;
 
   const runWithToken = async (hfToken) => {
     const imageFileDataList = [];
@@ -19243,18 +19430,22 @@ async function callHfSpaceImage(
     }
     const imageFileData = imageFileDataList[0] || null;
 
-    const dataArray = buildGradioDataArrayFromSchema(parameters, {
+    const schemaValues = {
       prompt: String(prompt || "").slice(0, 1800),
       negativePrompt: negativePrompt ? String(negativePrompt).slice(0, 500) : "",
       width,
       height,
-      steps,
+      steps: effectiveSteps,
       guidance,
       seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
       aspectRatio: mapDimensionsToNvidiaAspectRatio(width, height),
       imageFileData,
       imageFileDataList,
-    });
+    };
+    const dataArray = buildGradioDataArrayFromSchema(parameters, schemaValues);
+    const namedPayload = useGradioV2
+      ? buildGradioNamedObjectFromSchema(parameters, schemaValues)
+      : null;
 
     const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
       baseUrl,
@@ -19263,13 +19454,18 @@ async function callHfSpaceImage(
       hfToken,
       signal,
       apiPrefix ?? "/gradio_api",
+      "",
+      namedPayload,
     );
+    const attemptPollMs = deadlineAt
+      ? Math.max(15000, Math.min(effectivePollMs, deadlineAt - Date.now() - 3000))
+      : effectivePollMs;
     const pollRes = await pollGradioCallOnce(
       baseUrl,
       apiName,
       eventId,
       hfToken,
-      effectivePollMs,
+      attemptPollMs,
       signal,
       !hfToken,
       {
@@ -19282,7 +19478,25 @@ async function callHfSpaceImage(
       throw createProviderError(pollRes.detail || "HF ZeroGPU space returned an error", pollRes.httpStatus || 502);
     }
     if (pollRes.status !== "complete") {
-      throw createProviderError(`HF ZeroGPU space queued beyond ${Math.round(effectivePollMs / 1000)}s`, 504);
+      throw createProviderError(`HF ZeroGPU space queued beyond ${Math.round(attemptPollMs / 1000)}s`, 504);
+    }
+
+    if (pollRes.inlineDataUri && typeof pollRes.inlineDataUri === "string") {
+      const match = pollRes.inlineDataUri
+        .trim()
+        .match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (match) {
+        const inlineMime =
+          match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+        const inlineBytes = decodeBase64ToBytes(match[2].replace(/\s+/g, ""));
+        if (inlineBytes && inlineBytes.byteLength > 256) {
+          return {
+            bytes: inlineBytes,
+            contentType: inlineMime,
+            seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : 0,
+          };
+        }
+      }
     }
 
     const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
@@ -19330,6 +19544,8 @@ async function callHfSpaceImage(
       adminOverrideToken: overrideClean,
       maxRetries: Number.isFinite(maxRetries) ? maxRetries : 6,
       allowAnonymousFallback: isPublicSpace,
+      strictQuotaRotationOnly: true,
+      deadlineAt,
       reqTag: "img",
     },
     async ({ token }) => runWithToken(token),
@@ -24708,8 +24924,11 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       {
         kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "Qwen/Qwen-Image-2.1-workflow",
-        spaceUrl: "https://qwen-qwen-image-2-1-workflow.hf.space",
+        model: "Qwen/Qwen-Image-2.1",
+        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
+        preferGradioV2: true,
+        preferredEndpoints: ["/infer", "/generate_image", "/generate", "/predict"],
+        pollTimeoutMs: 55000,
         wave: 2,
       },
       { kind: "pollinations", providerLabel: "Pollinations.ai", model: "qwen-image", wave: 2 },
@@ -24744,18 +24963,15 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     providers: [
       {
         kind: "hf_space",
-        providerLabel: "HF ZeroGPU (Private Space)",
-        model: "Nordinegb/Ming-Image-0.2-Design",
-        spaceUrlEnvKey: "HF_MING_SPACE_URL",
-        spaceUrl: "https://nordinegb-ming-image-0-2-design.hf.space",
-        wave: 1,
-      },
-      {
-        kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "inclusionAI/Ming-Image-0.2-Design",
+        model: "inclusionAI/ming-image-0-2-design",
+        spaceUrlEnvKey: "HF_MING_SPACE_URL",
         spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space",
-        wave: 2,
+        preferGradioV2: true,
+        preferredEndpoints: ["/generate", "/infer", "/predict"],
+        forceSteps: 12,
+        pollTimeoutMs: 60000,
+        wave: 1,
       },
     ],
   },
@@ -24795,8 +25011,11 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         model: "ideogram-ai/Ideogram-4.6-dev",
         spaceUrlEnvKey: "HF_IDEOGRAM_46_SPACE_URL",
         spaceUrl: "https://ideogram-ai-ideogram-4-6.hf.space",
+        preferGradioV2: true,
+        preferredEndpoints: ["/generate", "/infer", "/edit", "/predict"],
+        forceSteps: 12,
         wave: 1,
-        pollTimeoutMs: 80000,
+        pollTimeoutMs: 65000,
       },
     ],
   },
@@ -24916,27 +25135,46 @@ const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
     modelId: "qwen_image_2_1",
     label: "Qwen-Image 2.1",
     spaces: [
-      { spaceUrl: "https://qwen-qwen-image-2-1.hf.space", label: "Qwen/Qwen-Image-2.1" },
-      { spaceUrl: "https://qwen-qwen-image.hf.space", label: "Qwen/Qwen-Image" },
+      {
+        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
+        label: "Qwen/Qwen-Image-2.1",
+        preferGradioV2: true,
+        preferredEndpoints: ["/infer", "/generate_image", "/generate", "/predict"],
+      },
+      {
+        spaceUrl: "https://qwen-qwen-image.hf.space",
+        label: "Qwen/Qwen-Image (Gradio 5 Fallback)",
+        preferGradioV2: false,
+      },
     ],
-    pollTimeoutMs: 80000,
+    pollTimeoutMs: 55000,
   },
   minimax_h3_image: {
     modelId: "minimax_h3_image",
     label: "MiniMax H3-Image 4K",
     spaces: [
-      { spaceUrl: "https://minimaxai-minimax-h3-image.hf.space", label: "MiniMaxAI/minimax-h3-image" },
+      {
+        spaceUrl: "https://minimaxai-minimax-h3-image.hf.space",
+        label: "MiniMaxAI/minimax-h3-image",
+        preferGradioV2: false,
+      },
     ],
-    pollTimeoutMs: 80000,
+    pollTimeoutMs: 75000,
   },
   ming_image_02: {
     modelId: "ming_image_02",
     label: "Ming-Image-0.2-Design",
     spaces: [
-      { spaceUrl: "https://nordinegb-ming-image-0-2-design.hf.space", spaceUrlEnvKey: "HF_MING_SPACE_URL", label: "Nordinegb/Ming-Image-0.2-Design" },
-      { spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space", label: "inclusionAI/Ming-Image-0.2-Design" },
+      {
+        spaceUrl: "https://inclusionai-ming-image-0-2-design.hf.space",
+        spaceUrlEnvKey: "HF_MING_SPACE_URL",
+        label: "inclusionAI/ming-image-0-2-design",
+        preferGradioV2: true,
+        preferredEndpoints: ["/generate", "/infer", "/predict"],
+        forceSteps: 12,
+      },
     ],
-    pollTimeoutMs: 80000,
+    pollTimeoutMs: 60000,
   },
   ideogram_4_6_dev: {
     modelId: "ideogram_4_6_dev",
@@ -24946,9 +25184,12 @@ const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
         spaceUrl: "https://ideogram-ai-ideogram-4-6.hf.space",
         spaceUrlEnvKey: "HF_IDEOGRAM_46_SPACE_URL",
         label: "ideogram-ai/ideogram-4.6",
+        preferGradioV2: true,
+        preferredEndpoints: ["/generate", "/infer", "/edit", "/predict"],
+        forceSteps: 12,
       },
     ],
-    pollTimeoutMs: 80000,
+    pollTimeoutMs: 65000,
   },
 };
 
@@ -26444,7 +26685,7 @@ async function handleStudioImageGenerate(request, env) {
       modelSpec.maxReferenceImages > 0
         ? referenceBase64List.slice(0, modelSpec.maxReferenceImages)
         : [];
-    const ZERO_GPU_DEADLINE_MS = 128000;
+    const ZERO_GPU_DEADLINE_MS = 115000;
     const zeroDeadlineAt = startedAt + ZERO_GPU_DEADLINE_MS;
     const attempts = [];
     for (const space of zeroSpec.spaces) {
@@ -26464,7 +26705,7 @@ async function handleStudioImageGenerate(request, env) {
       }
       const effectivePollTimeoutMs = Math.max(
         22000,
-        Math.min(zeroSpec.pollTimeoutMs || 80000, remainingBudgetMs - 2500),
+        Math.min(zeroSpec.pollTimeoutMs || 65000, remainingBudgetMs - 2500),
       );
       const targetUrl =
         space.spaceUrlEnvKey && env?.[space.spaceUrlEnvKey]
@@ -26479,6 +26720,7 @@ async function handleStudioImageGenerate(request, env) {
           width,
           height,
           steps: safeSteps,
+          forceSteps: space.forceSteps,
           guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
           seed: resolvedSeed,
           referenceBase64List: activeRefs,
@@ -26486,6 +26728,9 @@ async function handleStudioImageGenerate(request, env) {
           maxRetries: zeroRetries,
           apiKeyOverride: adminTempKey || undefined,
           signal: request.signal,
+          preferGradioV2: space.preferGradioV2,
+          preferredEndpoints: space.preferredEndpoints,
+          deadlineAt: zeroDeadlineAt,
         });
         if (res && res.bytes && res.bytes.byteLength > 256) {
           return buildStudioImageSuccessResponse(res.bytes, {
@@ -26732,12 +26977,15 @@ async function handleStudioImageGenerate(request, env) {
               width,
               height,
               steps: safeSteps,
+              forceSteps: provSpec.forceSteps,
               guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
               seed: resolvedSeed,
               referenceBase64List: activeRefs,
               pollTimeoutMs: provSpec.pollTimeoutMs || 75000,
               apiKeyOverride: resolvedOverrideKey,
               signal,
+              preferGradioV2: provSpec.preferGradioV2,
+              preferredEndpoints: provSpec.preferredEndpoints,
             });
           }
           case "hf_inference":
@@ -41169,6 +41417,149 @@ const BATTLE_COUNTRY_HINT_MAP = {
 const BATTLE_VERSION_NOISE_RE =
   /\b(remix|sped\s?up|slowed|reverb|live|instrumental|karaoke|acoustic\s+version|8d|nightcore|tribute\s+to|ringtone|lullaby)\b/i;
 
+const BATTLE_JUNK_CHANNEL_RE =
+  /\b(umusic|various\s+artists|top\s+hits|karaoke|instrumental\s+version|lofi\s+beat|lo-fi\s+beat|8d\s+audio|nightcore|kids\s+bop|ringtone|compilation|tribute\s+band|sped\s+up|slowed\s+\+\s+reverb)\b/i;
+
+const BATTLE_COUNTRY_GENRE_ARTIST_SEEDS = {
+  MA: {
+    all: ["ElGrandeToto", "Dizzy DROS", "Draganov", "Saad Lamjarred", "Manal", "Zouhair Bahaoui", "Inkonnu", "Cheb Hasni", "Faudel", "Nass El Ghiwane", "Dystinct", "Fnaire"],
+    hiphop_rap: ["ElGrandeToto", "Dizzy DROS", "Draganov", "Stormy", "Tagne", "Lmorphine", "Madd", "Inkonnu", "Shobee", "Dollypran", "Pause Flow", "7liwa", "SmallX", "Small X", "Figoshin", "Snor", "Khtek", "Lbenj", "Lferda"],
+    pop: ["Saad Lamjarred", "Manal", "Zouhair Bahaoui", "Hatim Ammor", "Hatem Ammor", "Salma Rachid", "Douzi", "Asma Lmnawar", "Aminux", "Rym Fikri", "Lartiste", "Dystinct", "Faouzia", "Fnaire"],
+    arab_oriental: ["Saad Lamjarred", "Manal", "Dystinct", "Fnaire", "Zouhair Bahaoui", "Asma Lmnawar", "Hatim Ammor", "Douzi", "Cheb Hasni", "Nass El Ghiwane", "Hindi Zahra", "Oum"],
+    rnb_soul: ["Manal", "Dystinct", "Kouz1", "Faouzia", "Hindi Zahra", "Lartiste", "Stormy"],
+    electronic: ["Amine K", "Daox", "Mr. ID", "Issam", "Dystinct", "Nassi"],
+  },
+  EG: {
+    all: ["Wegz", "Amr Diab", "Marwan Pablo", "Tamer Hosny", "Cairokee", "Abyusif", "Sherine", "Afroto", "Ruby"],
+    hiphop_rap: ["Wegz", "Marwan Pablo", "Abyusif", "Marwan Moussa", "Afroto", "Lege-Cy", "Shahyn", "Arsenik", "Mousv"],
+    arab_oriental: ["Amr Diab", "Tamer Hosny", "Sherine", "Mohamed Hamaki", "Ahmed Saad", "Cairokee", "Hamza Namira"],
+    pop: ["Amr Diab", "Tamer Hosny", "Cairokee", "Mohamed Hamaki", "Ruby", "Ahmed Saad", "TUL8TE", "Wegz"],
+  },
+  SA: {
+    all: ["Abdul Majeed Abdullah", "Mohammed Abdu", "Rashed Al Majed", "Majid Al Mohandis", "Rabeh Saqer", "Ayed", "Dalia Mubarak", "Klash"],
+    hiphop_rap: ["Klash", "Dyler", "G-Breezy", "Bader", "Slow Moe", "Lil Eazy"],
+    arab_oriental: ["Abdul Majeed Abdullah", "Mohammed Abdu", "Rashed Al Majed", "Majid Al Mohandis", "Rabeh Saqer", "Ayed"],
+    pop: ["Ayed", "Dalia Mubarak", "Zena Emad", "Abdul Majeed Abdullah", "Rashed Al Majed", "Assala"],
+  },
+  DZ: {
+    all: ["Soolking", "Cheb Khaled", "Tif", "Cheb Mami", "Djalil Palermo", "Fianso", "Souad Massi", "Cheb Bilal"],
+    hiphop_rap: ["Soolking", "Rim'K", "Fianso", "Lacrim", "Tif", "Flenn", "Diaz", "Flouz"],
+    arab_oriental: ["Cheb Khaled", "Cheb Mami", "Cheb Hasni", "Cheb Bilal", "Djalil Palermo", "Soolking", "Souad Massi"],
+    pop: ["Soolking", "Tif", "Cheb Khaled", "Djalil Palermo", "Souad Massi", "Cheb Mami"],
+  },
+  TN: {
+    all: ["Balti", "Samara", "Sanfara", "A.L.A", "Saber Rebai", "Emel Mathlouthi", "Latifa", "Nordou"],
+    hiphop_rap: ["Balti", "Samara", "Sanfara", "Kafon", "A.L.A", "Kaso", "Nordou"],
+    arab_oriental: ["Saber Rebai", "Latifa", "Lotfi Bouchnak", "Emel Mathlouthi", "Balti"],
+    pop: ["Balti", "Saber Rebai", "Emel Mathlouthi", "Nordou", "Samara"],
+  },
+  LB: {
+    all: ["Fairuz", "Nancy Ajram", "Elissa", "Wael Kfoury", "Ragheb Alama", "Nassif Zeytoun"],
+    arab_oriental: ["Fairuz", "Nancy Ajram", "Elissa", "Wael Kfoury", "Ragheb Alama", "Marcel Khalife"],
+    pop: ["Nancy Ajram", "Elissa", "Wael Kfoury", "Nassif Zeytoun", "Myriam Fares", "Maya Diab"],
+    hiphop_rap: ["El Rass", "The Synaptik", "Bu Nasser Touffar", "Chyno"],
+  },
+  FR: {
+    all: ["Ninho", "Jul", "PNL", "Damso", "SCH", "Aya Nakamura", "Gims", "Stromae", "Angele", "Tiakola", "Booba", "Daft Punk"],
+    hiphop_rap: ["Ninho", "Jul", "PNL", "Damso", "SCH", "Booba", "Gazo", "Tiakola", "Niska", "Orelsan", "Nekfeu"],
+    pop: ["Stromae", "Aya Nakamura", "Angele", "Indila", "Gims", "Vianney", "Louane", "Zaho de Sagazan"],
+    electronic: ["Daft Punk", "Justice", "DJ Snake", "David Guetta", "Gesaffelstein", "Kavinsky", "Madeon"],
+  },
+  US: {
+    all: ["Kendrick Lamar", "Drake", "Travis Scott", "Future", "J. Cole", "SZA", "The Weeknd", "Tyler, The Creator", "Taylor Swift", "Billie Eilish"],
+    hiphop_rap: ["Kendrick Lamar", "Drake", "Travis Scott", "Future", "J. Cole", "Tyler, The Creator", "Metro Boomin", "Playboi Carti", "21 Savage", "Eminem"],
+    pop: ["Taylor Swift", "Billie Eilish", "Sabrina Carpenter", "Chappell Roan", "Bruno Mars", "Ariana Grande", "Olivia Rodrigo", "Lady Gaga"],
+    rnb_soul: ["SZA", "Frank Ocean", "The Weeknd", "Brent Faiyaz", "Summer Walker", "Daniel Caesar", "Alicia Keys"],
+    rock_alt: ["Nirvana", "Foo Fighters", "Linkin Park", "Green Day", "Paramore", "The Strokes", "Metallica", "Red Hot Chili Peppers"],
+  },
+  GB: {
+    all: ["Central Cee", "Stormzy", "Dave", "Skepta", "Dua Lipa", "Adele", "Arctic Monkeys", "Ed Sheeran"],
+    hiphop_rap: ["Central Cee", "Stormzy", "Dave", "Skepta", "Little Simz", "J Hus", "Headie One", "Aitch"],
+    rock_alt: ["Arctic Monkeys", "Radiohead", "Oasis", "Coldplay", "Muse", "Gorillaz", "The 1975", "Blur"],
+    pop: ["Dua Lipa", "Adele", "Ed Sheeran", "Harry Styles", "Charli xcx", "Sam Smith", "Raye"],
+    electronic: ["Disclosure", "Calvin Harris", "Bicep", "Four Tet", "Jamie xx", "Chemical Brothers"],
+  },
+  NG: {
+    all: ["Burna Boy", "Wizkid", "Davido", "Rema", "Asake", "Ayra Starr", "Tems", "Omah Lay"],
+    afrobeats: ["Burna Boy", "Wizkid", "Davido", "Rema", "Asake", "Ayra Starr", "Tems", "Omah Lay", "Ckay", "Olamide"],
+    hiphop_rap: ["Olamide", "Blaqbonez", "Odumodublvck", "Phyno", "Falz", "Ladipoe"],
+  },
+  JP: {
+    all: ["YOASOBI", "Ado", "Kenshi Yonezu", "Fujii Kaze", "Official HIGE DANdism", "Creepy Nuts", "Vaundy", "Hikaru Utada"],
+    anime_ost: ["Hiroyuki Sawano", "Yuki Kajiura", "Joe Hisaishi", "Kenshi Yonezu", "LiSA", "Aimer", "YOASOBI", "Creepy Nuts"],
+    pop: ["YOASOBI", "Ado", "Kenshi Yonezu", "Fujii Kaze", "Official HIGE DANdism", "Mrs. GREEN APPLE", "Vaundy", "Hikaru Utada"],
+    rock_alt: ["ONE OK ROCK", "RADWIMPS", "King Gnu", "ASIAN KUNG-FU GENERATION", "Bump of Chicken", "UVERworld"],
+  },
+  KR: {
+    all: ["BTS", "NewJeans", "BLACKPINK", "aespa", "Stray Kids", "SEVENTEEN", "IVE", "IU"],
+    pop: ["BTS", "NewJeans", "BLACKPINK", "aespa", "Stray Kids", "SEVENTEEN", "IVE", "IU", "Jungkook", "LE SSERAFIM"],
+    hiphop_rap: ["ZICO", "Jay Park", "pH-1", "Beenzino", "Epik High", "DPR LIVE", "Changmo"],
+  },
+  BR: {
+    all: ["Anitta", "Matue", "Ludmilla", "Alok", "Luisa Sonza", "MC Kevin o Chris", "Seu Jorge", "Emicida"],
+    latin: ["Anitta", "MC Kevin o Chris", "Ludmilla", "Luisa Sonza", "Pedro Sampaio", "Gloria Groove"],
+    hiphop_rap: ["Matue", "Emicida", "Filipe Ret", "Djonga", "L7NNON", "Baco Exu do Blues"],
+  },
+  ES: {
+    all: ["Rosalia", "Quevedo", "C. Tangana", "Aitana", "Bad Gyal", "Rels B", "Morad", "Alejandro Sanz"],
+    latin: ["Rosalia", "Quevedo", "C. Tangana", "Aitana", "Bad Gyal", "Rels B", "Omar Montes"],
+    hiphop_rap: ["Morad", "Quevedo", "Rels B", "Natos y Waor", "Kaze", "C. Tangana"],
+  },
+  DE: {
+    all: ["Apache 207", "Luciano", "RAF Camora", "Cro", "Paul Kalkbrenner", "Ayliva", "Ski Aggu", "Rammstein"],
+    hiphop_rap: ["Apache 207", "Luciano", "Bonez MC", "RAF Camora", "Cro", "Kontra K", "Pashanim", "Sido"],
+    electronic: ["Paul Kalkbrenner", "Boris Brejcha", "Robin Schulz", "Zedd", "Ben Bohmer", "Purple Disco Machine"],
+    pop: ["Ayliva", "Cro", "Apache 207", "Nina Chuba", "Mark Forster", "Sarah Connor"],
+  },
+};
+
+function normalizeWorkerArtistName(raw) {
+  return String(raw || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, "")
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, "")
+    .replace(/\b(feat|ft|featuring|x|with)\b.*$/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, "");
+}
+
+function getWorkerSeedsForCountryGenre(country, genre) {
+  const entry = BATTLE_COUNTRY_GENRE_ARTIST_SEEDS[country];
+  if (!entry) return [];
+  const specific = entry[genre];
+  if (Array.isArray(specific) && specific.length > 0) return specific;
+  if (Array.isArray(entry.all) && entry.all.length > 0) return entry.all;
+  return [];
+}
+
+function getAllWorkerSeedsForCountry(country) {
+  const entry = BATTLE_COUNTRY_GENRE_ARTIST_SEEDS[country];
+  if (!entry) return [];
+  const set = new Set();
+  for (const list of Object.values(entry)) {
+    if (!Array.isArray(list)) continue;
+    for (const a of list) set.add(a);
+  }
+  return Array.from(set);
+}
+
+function isWorkerArtistVerifiedForCountry(artistName, country, genre) {
+  const allSeeds = getAllWorkerSeedsForCountry(country);
+  if (allSeeds.length === 0) return true;
+  const candidate = normalizeWorkerArtistName(artistName);
+  if (!candidate) return false;
+  const pool = [...getWorkerSeedsForCountryGenre(country, genre), ...allSeeds];
+  for (const seed of pool) {
+    const seedNorm = normalizeWorkerArtistName(seed);
+    if (!seedNorm) continue;
+    if (candidate === seedNorm) return true;
+    if (seedNorm.length >= 4 && (candidate.includes(seedNorm) || seedNorm.includes(candidate))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const BATTLE_APPLE_ONLY_COUNTRIES = new Set(["IN", "CN"]);
 
 const BATTLE_STOREFRONT_PROXY_MAP = {
@@ -41285,12 +41676,14 @@ function mapItunesRowToBattleItem(row, countryCode, scope, chartRank) {
   if (!previewUrl.startsWith("https://")) return null;
 
   const title = String(row.trackName).trim();
-  if (BATTLE_VERSION_NOISE_RE.test(title)) return null;
+  const artistName = String(row.artistName).trim();
+  if (BATTLE_VERSION_NOISE_RE.test(title) || BATTLE_JUNK_CHANNEL_RE.test(title) || BATTLE_JUNK_CHANNEL_RE.test(artistName)) {
+    return null;
+  }
 
   const externalId = String(row.trackId);
   const coverUrl = upgradeBattleItunesArt(row.artworkUrl100 || row.artworkUrl60);
   const releaseYear = parseBattleReleaseYear(row.releaseDate);
-  const artistName = String(row.artistName).trim();
 
   return {
     id: `itunes:${externalId}`,
@@ -41327,10 +41720,12 @@ function mapDeezerRowToBattleItem(track, countryCode, scope, chartRank) {
   if (!previewUrl.startsWith("https://")) return null;
 
   const title = String(track.title).trim();
-  if (BATTLE_VERSION_NOISE_RE.test(title)) return null;
+  const artistName = String(track.artist.name).trim();
+  if (BATTLE_VERSION_NOISE_RE.test(title) || BATTLE_JUNK_CHANNEL_RE.test(title) || BATTLE_JUNK_CHANNEL_RE.test(artistName)) {
+    return null;
+  }
 
   const externalId = String(track.id);
-  const artistName = String(track.artist.name).trim();
   const albumCover =
     track.album?.cover_xl || track.album?.cover_big || track.album?.cover_medium || undefined;
   const artistCover =
@@ -41371,8 +41766,34 @@ function mapDeezerRowToBattleItem(track, countryCode, scope, chartRank) {
 async function fetchAppleRssAndBatchedItunes(country, genre, q, scope, eraHint = "") {
   const storefront = resolveBattleAppleStorefront(country);
   const items = [];
+  const seeds = !q && country !== "ALL" ? getWorkerSeedsForCountryGenre(country, genre) : [];
 
-  if (!q && !eraHint) {
+  if (seeds.length > 0) {
+    const selectedSeeds = seeds.slice(0, 8);
+    const settled = await Promise.allSettled(
+      selectedSeeds.map(async (artistSeed) => {
+        const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artistSeed)}&country=${encodeURIComponent(storefront)}&media=music&entity=song&attribute=artistTerm&limit=8`;
+        const res = await fetchWithTimeout(searchUrl, { method: "GET" }, 6000);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const rows = Array.isArray(data?.results) ? data.results : [];
+        const out = [];
+        for (const row of rows) {
+          const mapped = mapItunesRowToBattleItem(row, country, scope);
+          if (!mapped) continue;
+          if (!isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) continue;
+          out.push(mapped);
+        }
+        return out;
+      }),
+    );
+    for (const s of settled) {
+      if (s.status === "fulfilled") items.push(...s.value);
+    }
+    if (items.length > 0) return items;
+  }
+
+  if (!q && !eraHint && country === "ALL") {
     try {
       const rssUrl = `https://rss.applemarketingtools.com/api/v2/${encodeURIComponent(storefront)}/music/most-played/50/songs.json`;
       const rssRes = await fetchWithTimeout(rssUrl, { method: "GET" }, 6000);
@@ -41426,7 +41847,11 @@ async function fetchAppleRssAndBatchedItunes(country, genre, q, scope, eraHint =
         const rows = Array.isArray(searchData?.results) ? searchData.results : [];
         for (const row of rows) {
           const mapped = mapItunesRowToBattleItem(row, country, scope);
-          if (mapped) items.push(mapped);
+          if (!mapped) continue;
+          if (!q && seeds.length > 0 && !isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) {
+            continue;
+          }
+          items.push(mapped);
         }
       }
     } catch {
@@ -41457,6 +41882,33 @@ async function fetchDeezerPlaylistTracks(playlistId, country, scope) {
 async function fetchDeezerBattleItems(country, genre, q, scope, eraHint = "") {
   if (BATTLE_APPLE_ONLY_COUNTRIES.has(country)) {
     return [];
+  }
+
+  const seeds = !q && country !== "ALL" ? getWorkerSeedsForCountryGenre(country, genre) : [];
+  if (seeds.length > 0) {
+    const selectedSeeds = seeds.slice(0, 8);
+    const settled = await Promise.allSettled(
+      selectedSeeds.map(async (artistSeed) => {
+        const endpoint = `https://api.deezer.com/search/track?q=${encodeURIComponent(`artist:"${artistSeed}"`)}&limit=6`;
+        const res = await fetchWithTimeout(endpoint, { method: "GET" }, 6000);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const rows = Array.isArray(data?.data) ? data.data : [];
+        const out = [];
+        for (const row of rows) {
+          const mapped = mapDeezerRowToBattleItem(row, country, scope);
+          if (!mapped) continue;
+          if (!isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) continue;
+          out.push(mapped);
+        }
+        return out;
+      }),
+    );
+    const seedItems = [];
+    for (const s of settled) {
+      if (s.status === "fulfilled") seedItems.push(...s.value);
+    }
+    if (seedItems.length > 0) return seedItems;
   }
 
   if (!q && !eraHint && (!genre || genre === "all") && country !== "ALL") {
@@ -41501,12 +41953,16 @@ async function fetchDeezerBattleItems(country, genre, q, scope, eraHint = "") {
   for (let idx = 0; idx < rows.length; idx += 1) {
     const chartRank = !useSearch ? idx + 1 : undefined;
     const mapped = mapDeezerRowToBattleItem(rows[idx], country, scope, chartRank);
-    if (mapped) out.push(mapped);
+    if (!mapped) continue;
+    if (!q && seeds.length > 0 && !isWorkerArtistVerifiedForCountry(mapped.artistName, country, genre)) {
+      continue;
+    }
+    out.push(mapped);
   }
   return out;
 }
 
-function mergeAndDeduplicateBattleItems(deezerItems, itunesItems) {
+function mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, rawYearTo) {
   const byKey = new Map();
   const ordered = [];
 
@@ -41552,7 +42008,39 @@ function mergeAndDeduplicateBattleItems(deezerItems, itunesItems) {
     }
   }
 
-  return ordered;
+  // Prioritize items matching active year window first, then balance max 1 track per artist on primary pass
+  const hasYearWindow = Number.isFinite(rawYearFrom) && Number.isFinite(rawYearTo);
+  const ranked = hasYearWindow
+    ? [
+        ...ordered.filter(
+          (item) =>
+            typeof item.releaseYear === "number" &&
+            item.releaseYear >= rawYearFrom &&
+            item.releaseYear <= rawYearTo,
+        ),
+        ...ordered.filter(
+          (item) =>
+            typeof item.releaseYear !== "number" ||
+            item.releaseYear < rawYearFrom ||
+            item.releaseYear > rawYearTo,
+        ),
+      ]
+    : ordered;
+
+  const primaryArtists = [];
+  const overflowTracks = [];
+  const seenArtistKeys = new Set();
+  for (const item of ranked) {
+    const artistKey = normalizeWorkerArtistName(item.artistName) || item.id;
+    if (!seenArtistKeys.has(artistKey)) {
+      seenArtistKeys.add(artistKey);
+      primaryArtists.push(item);
+    } else {
+      overflowTracks.push(item);
+    }
+  }
+
+  return [...primaryArtists, ...overflowTracks];
 }
 
 async function handleBattleCatalog(reqUrl) {
@@ -41586,7 +42074,7 @@ async function handleBattleCatalog(reqUrl) {
 
   const deezerItems = deezerSettled.status === "fulfilled" ? deezerSettled.value : [];
   const itunesItems = appleSettled.status === "fulfilled" ? appleSettled.value : [];
-  const merged = mergeAndDeduplicateBattleItems(deezerItems, itunesItems);
+  const merged = mergeAndDeduplicateBattleItems(deezerItems, itunesItems, rawYearFrom, rawYearTo);
 
   return jsonResponse(
     {

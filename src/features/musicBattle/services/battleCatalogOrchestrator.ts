@@ -1,4 +1,6 @@
+import { FALLBACK_BATTLE_COUNTRIES } from '../data/countryRegistry';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
+import { normalizeArtistName } from '../selection';
 import type { BattleCompetitor } from '../types/battleTypes';
 import {
   resolveBatchPreviewsViaWorker,
@@ -70,13 +72,57 @@ async function runProviderQuery(
   return { items, fromCache: false };
 }
 
+function balanceTracksByArtist(items: readonly BattleCompetitor[], limit: number): BattleCompetitor[] {
+  const primaryPass: BattleCompetitor[] = [];
+  const overflowPass: BattleCompetitor[] = [];
+  const seenArtists = new Set<string>();
+
+  for (const item of items) {
+    const key = normalizeArtistName(item.artistName) || item.id;
+    if (!seenArtists.has(key)) {
+      seenArtists.add(key);
+      primaryPass.push(item);
+    } else {
+      overflowPass.push(item);
+    }
+  }
+
+  return [...primaryPass, ...overflowPass].slice(0, Math.max(1, limit));
+}
+
+function filterToStrictCountry(
+  items: readonly BattleCompetitor[],
+  countryCode: string,
+): BattleCompetitor[] {
+  const target = countryCode.trim().toUpperCase();
+  if (!target || target === 'ALL' || target.length !== 2) {
+    return [...items];
+  }
+  return items.filter((item) => {
+    const primary = item.countryCode.trim().toUpperCase();
+    if (primary === target) return true;
+    return Array.isArray(item.sceneAffiliations)
+      ? item.sceneAffiliations.some((cc) => cc.trim().toUpperCase() === target)
+      : false;
+  });
+}
+
 function mergeCompetitorRosters(
   primary: readonly BattleCompetitor[],
   fallback: readonly BattleCompetitor[],
   query: BattleCatalogQuery,
 ): BattleCompetitor[] {
   const combined = [...primary, ...fallback];
-  return buildTrackVsArtistRoster(combined, query.scope).slice(0, Math.max(1, query.limit));
+  const scoped = buildTrackVsArtistRoster(combined, query.scope);
+  return query.scope === 'track'
+    ? balanceTracksByArtist(scoped, query.limit)
+    : scoped.slice(0, Math.max(1, query.limit));
+}
+
+function resolveCountryDisplayName(countryCode: string): string {
+  const upper = countryCode.trim().toUpperCase();
+  const entry = FALLBACK_BATTLE_COUNTRIES.find((c) => c.code === upper);
+  return entry?.nameEn ?? upper;
 }
 
 async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCatalogResult> {
@@ -84,34 +130,42 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
   let lastError: unknown = null;
   let partialFallback: BattleCatalogResult | null = null;
   const isAnimeOst = query.genreId.trim().toLowerCase() === 'anime_ost';
+  const normalizedCountry = query.countryCode.trim().toUpperCase() || 'ALL';
+  const isCountrySpecific = normalizedCountry !== 'ALL' && normalizedCountry.length === 2;
 
   for (const provider of ordered) {
     try {
       const primaryResult = await runProviderQuery(provider, query);
-      let competitors = primaryResult.items;
+      let competitors = filterToStrictCountry(primaryResult.items, normalizedCountry);
       let fromCache = primaryResult.fromCache;
+      let eraExpandedNotice: string | undefined;
 
-      const isCountrySpecific =
-        query.countryCode.trim().toUpperCase() !== 'ALL' &&
-        query.countryCode.trim().length === 2;
-
-      if (isCountrySpecific && competitors.length < MIN_PLAYABLE_ROSTER_THRESHOLD) {
-        const globalQuery: BattleCatalogQuery = {
+      // Never fall back to global/US tracks for a country filter: relax ONLY the era window.
+      if (query.yearFilter && competitors.length < MIN_PLAYABLE_ROSTER_THRESHOLD) {
+        const eraRelaxedQuery: BattleCatalogQuery = {
           ...query,
-          countryCode: 'ALL',
+          yearFilter: null,
         };
         try {
-          const globalResult = await runProviderQuery(provider, globalQuery);
-          if (globalResult.items.length > 0) {
-            competitors = mergeCompetitorRosters(competitors, globalResult.items, query);
-            fromCache = fromCache && globalResult.fromCache;
+          const relaxedResult = await runProviderQuery(provider, eraRelaxedQuery);
+          const strictRelaxed = filterToStrictCountry(relaxedResult.items, normalizedCountry);
+          if (strictRelaxed.length > 0) {
+            const beforeCount = competitors.length;
+            competitors = mergeCompetitorRosters(competitors, strictRelaxed, query);
+            fromCache = fromCache && relaxedResult.fromCache;
+            if (competitors.length > beforeCount) {
+              const countryLabel = resolveCountryDisplayName(normalizedCountry);
+              eraExpandedNotice = isCountrySpecific
+                ? `Expanded era window to keep 100% verified ${countryLabel} artists.`
+                : 'Expanded era window to fill this tournament bracket.';
+            }
           }
         } catch {
-          // Keep whatever primary items succeeded
+          // Keep strict primary items if era-relaxed lookup fails
         }
       }
 
-      if (isAnimeOst && provider.id !== 'openverse' && competitors.length > 0) {
+      if (isAnimeOst && provider.id !== 'openverse' && (!isCountrySpecific || normalizedCountry === 'JP') && competitors.length > 0) {
         const sharatBoost = await loadSharatAnimeOstCompetitors(Math.max(4, query.limit));
         if (sharatBoost.length > 0) {
           competitors = mergeCompetitorRosters(competitors, sharatBoost, query);
@@ -124,6 +178,7 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
           provider: provider.id,
           fromCache,
           fetchedAt: Date.now(),
+          eraExpandedNotice,
         };
       }
 
@@ -133,6 +188,7 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
           provider: provider.id,
           fromCache,
           fetchedAt: Date.now(),
+          eraExpandedNotice,
         };
       }
     } catch (error) {

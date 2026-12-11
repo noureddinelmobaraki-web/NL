@@ -50,7 +50,7 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
 
   const handleBroadenFilters = (): void => {
     arena.submitSearch('');
-    arena.updateConfig({ countryCode: 'ALL', genreId: 'all' });
+    arena.updateConfig({ countryCode: 'ALL', genreId: 'all', eraPreset: 'all', yearFilter: null });
   };
 
   const handleReturnToArena = (): void => {
@@ -110,6 +110,9 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
                 readiness={arena.readiness}
                 deck={arena.deck}
                 lastVoteFeedback={arena.lastVoteFeedback}
+                eraExpandedNotice={arena.eraExpandedNotice}
+                fullPreviewEnabled={arena.fullPreviewEnabled}
+                onToggleFullPreview={arena.toggleFullPreview}
                 onToggleSide={arena.toggleSide}
                 onPauseAudio={arena.pauseAudio}
                 onVoteWinner={arena.voteWinner}

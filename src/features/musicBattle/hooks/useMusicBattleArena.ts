@@ -90,6 +90,7 @@ function useArenaRosterLoader(
   setSession: React.Dispatch<React.SetStateAction<BattleChampionshipSession | null>>,
   setStatus: React.Dispatch<React.SetStateAction<BattleArenaStatus>>,
   setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>,
+  setEraExpandedNotice: React.Dispatch<React.SetStateAction<string | null>>,
   setLastVoteFeedback: React.Dispatch<React.SetStateAction<BattleVoteFeedback | null>>,
 ): void {
   const configRef = useRef(config);
@@ -102,6 +103,7 @@ function useArenaRosterLoader(
     const activeConfig = configRef.current;
     setStatus('loading');
     setErrorMessage(null);
+    setEraExpandedNotice(null);
     setLastVoteFeedback(null);
 
     const runFetch = async (): Promise<void> => {
@@ -120,10 +122,11 @@ function useArenaRosterLoader(
           setSession(null);
           setStatus('error');
           setErrorMessage(
-            'Not enough playable previews matched this filter. Try switching country to Global or clearing search.',
+            'Not enough playable previews matched this filter. Try expanding the era or clearing search.',
           );
           return;
         }
+        setEraExpandedNotice(result.eraExpandedNotice ?? null);
         const nextSession = createChampionshipSession(configRef.current, result.competitors, {
           recentPairKeys: loadRecentPairCooldowns(),
           seed: Date.now(),
@@ -158,6 +161,7 @@ function useArenaRosterLoader(
     setSession,
     setStatus,
     setErrorMessage,
+    setEraExpandedNotice,
     setLastVoteFeedback,
   ]);
 }
@@ -205,10 +209,12 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const [session, setSession] = useState<BattleChampionshipSession | null>(null);
   const [status, setStatus] = useState<BattleArenaStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [eraExpandedNotice, setEraExpandedNotice] = useState<string | null>(null);
   const [localStats, setLocalStats] = useState<BattleUserStats>(() => loadLocalBattleStats());
   const [activeView, setActiveView] = useState<BattleArenaView>('arena');
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => battleSfxSynth.isMuted());
   const [autoHandoff, setAutoHandoff] = useState(false);
+  const [fullPreviewEnabled, setFullPreviewEnabled] = useState(false);
   const [lastVoteFeedback, setLastVoteFeedback] = useState<BattleVoteFeedback | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [readinessTick, setReadinessTick] = useState(0);
@@ -220,9 +226,19 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     durationTierSec: config.durationTierSec,
     blindMode: config.blindMode,
     autoHandoff,
+    fullPreview: fullPreviewEnabled,
   });
 
-  useArenaRosterLoader(config, searchTerm, reloadNonce, setSession, setStatus, setErrorMessage, setLastVoteFeedback);
+  useArenaRosterLoader(
+    config,
+    searchTerm,
+    reloadNonce,
+    setSession,
+    setStatus,
+    setErrorMessage,
+    setEraExpandedNotice,
+    setLastVoteFeedback,
+  );
 
   useEffect(() => {
     let active = true;
@@ -296,6 +312,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   }, []);
 
   const toggleAutoHandoff = useCallback(() => setAutoHandoff((prev) => !prev), []);
+  const toggleFullPreview = useCallback(() => setFullPreviewEnabled((prev) => !prev), []);
 
   const voteWinner = useCallback(
     (winnerId: string) => {
@@ -341,8 +358,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   return {
     countries, config, searchTerm, session, currentMatchup, championArtistProfile, readiness, status, errorMessage,
-    localStats, activeView, sfxMuted, autoHandoff, lastVoteFeedback, deck,
+    eraExpandedNotice, localStats, activeView, sfxMuted, autoHandoff, fullPreviewEnabled, lastVoteFeedback, deck,
     updateConfig, submitSearch, restartChampionship, playSide, toggleSide, pauseAudio,
-    voteWinner, toggleSfxMuted, toggleAutoHandoff, setActiveView,
+    voteWinner, toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, setActiveView,
   };
 }

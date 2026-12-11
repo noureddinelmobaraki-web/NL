@@ -43,6 +43,9 @@ export interface BattleArenaStageProps {
   onSaveToProfile?: (champion: BattleCompetitor, session: BattleChampionshipSession) => void;
   isChampionSavedToProfile?: boolean;
   championArtistProfile?: BattleArtistProfile | null;
+  eraExpandedNotice?: string | null;
+  fullPreviewEnabled?: boolean;
+  onToggleFullPreview?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -153,9 +156,15 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   onSaveToProfile,
   isChampionSavedToProfile = false,
   championArtistProfile = null,
+  eraExpandedNotice = null,
+  fullPreviewEnabled: controlledFullPreview,
+  onToggleFullPreview: controlledToggleFullPreview,
 }) => {
   const [showVerdictFlash, setShowVerdictFlash] = useState(false);
-  const [fullPreviewEnabled, setFullPreviewEnabled] = useState(false);
+  const [localFullPreview, setLocalFullPreview] = useState(false);
+  const fullPreviewEnabled = controlledFullPreview ?? localFullPreview;
+  const handleToggleFullPreview =
+    controlledToggleFullPreview ?? (() => setLocalFullPreview((prev) => !prev));
 
   useEffect(() => {
     if (!lastVoteFeedback) return;
@@ -266,6 +275,10 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
               {lastVoteFeedback.isUpset ? 'Upset Bonus' : 'Vote Locked'} · +{Math.round(lastVoteFeedback.eloDelta)} ELO
             </span>
           </div>
+        ) : eraExpandedNotice ? (
+          <span role="status" className="text-[11px] font-medium text-amber-300/90">
+            {eraExpandedNotice}
+          </span>
         ) : null}
       </div>
 
@@ -312,7 +325,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
       <BattleAudioDeckBar
         deck={deck}
         fullPreviewEnabled={fullPreviewEnabled}
-        onToggleFullPreview={() => setFullPreviewEnabled((prev) => !prev)}
+        onToggleFullPreview={handleToggleFullPreview}
         onToggleSide={onToggleSide}
         onPauseAudio={onPauseAudio}
       />

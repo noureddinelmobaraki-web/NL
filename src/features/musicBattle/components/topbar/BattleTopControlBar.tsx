@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { RotateCcw, Search, Swords, X } from 'lucide-react';
 import { BATTLE_ERA_PRESETS, getBattleEraPresetById } from '../../data/battleEras';
 import { BATTLE_GENRES } from '../../data/battleGenres';
@@ -49,7 +49,7 @@ const BattleEraSelect: React.FC<{
         onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter });
       }}
       aria-label="Select generation or decade"
-      className="min-h-[40px] max-w-[135px] px-3 pr-7 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-amber-400/60 cursor-pointer"
+      className="min-h-[38px] max-w-[140px] px-3 pr-7 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-amber-400/60 cursor-pointer"
     >
       {BATTLE_ERA_PRESETS.map((era) => (
         <option key={era.id} value={era.id} className="bg-slate-950 text-slate-100">
@@ -77,6 +77,10 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
 }) => {
   const [draftSearch, setDraftSearch] = useState(searchTerm);
 
+  useEffect(() => {
+    setDraftSearch(searchTerm);
+  }, [searchTerm]);
+
   const handleSearchSubmit = (event: React.FormEvent): void => {
     event.preventDefault();
     onSubmitSearch(draftSearch);
@@ -89,39 +93,62 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
 
   return (
     <header className="mb-topbar mb-glass">
-      {/* Zone 1: Arena Identity + ISO Badge + Rank & XP */}
-      <div className="flex items-center justify-between gap-2.5 shrink-0">
+      {/* Row 1: Arena Brand, ISO Badge, Navigation Tabs, Restart */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 w-full">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-300 shrink-0">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-300 shrink-0">
             <Swords className="w-4 h-4" aria-hidden="true" />
           </span>
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
-              Music Battle
-            </h1>
-            <span className="mb-iso-badge shrink-0">{config.countryCode}</span>
-            <span className="hidden sm:inline text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
-              {localStats.rankTier} · {localStats.battleXp} XP
-            </span>
-          </div>
+          <h1 className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap">
+            Music Battle
+          </h1>
+          <span className="mb-iso-badge shrink-0">{config.countryCode}</span>
+          <span className="hidden sm:inline text-xs text-slate-400 font-mono tabular-nums whitespace-nowrap">
+            {localStats.rankTier} · {localStats.battleXp} XP
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onRestart}
-          aria-label="Restart championship"
-          title="Restart championship"
-          className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition-colors cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-4 h-4" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0 max-w-full">
+          <nav
+            aria-label="Music Battle views"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/10 overflow-x-auto max-w-full"
+          >
+            {VIEW_TABS.map((tab) => {
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onSelectView(tab.id)}
+                  className={`min-h-[30px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-white/16 text-white shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={onRestart}
+            aria-label="Restart championship"
+            title="Restart championship"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      {/* Zone 2: Global Search, Country Menu, Genre Select, Era Select, Gate Speed, Options */}
-      <div className="flex flex-wrap items-center gap-2 flex-1 lg:justify-center min-w-0">
+      {/* Row 2: Centered Filters (Search, Country, Genre, Era, Gate Duration, Options) */}
+      <div className="flex flex-wrap items-center justify-center gap-2 w-full min-w-0">
         <form
           onSubmit={handleSearchSubmit}
-          className="relative flex-1 min-w-[160px] max-w-[240px]"
+          className="relative flex-1 min-w-[165px] max-w-[235px]"
         >
           <Search
             className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -159,7 +186,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             value={config.genreId}
             onChange={(e) => onUpdateConfig({ genreId: e.target.value })}
             aria-label="Select battle genre"
-            className="min-h-[38px] max-w-[155px] px-3 pr-7 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-amber-400/60 cursor-pointer"
+            className="min-h-[38px] max-w-[160px] px-3 pr-7 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs sm:text-sm text-slate-100 focus:outline-none focus:border-amber-400/60 cursor-pointer"
           >
             {BATTLE_GENRES.map((genre) => (
               <option
@@ -196,42 +223,6 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           onToggleSfxMuted={onToggleSfxMuted}
           onToggleAutoHandoff={onToggleAutoHandoff}
         />
-      </div>
-
-      {/* Zone 3: View Switcher + Restart */}
-      <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0">
-        <nav
-          aria-label="Music Battle views"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/10 overflow-x-auto max-w-full"
-        >
-          {VIEW_TABS.map((tab) => {
-            const active = activeView === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectView(tab.id)}
-                className={`min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-white/16 text-white shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <button
-          type="button"
-          onClick={onRestart}
-          aria-label="Restart championship"
-          title="Restart championship"
-          className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/70"
-        >
-          <RotateCcw className="w-4 h-4" aria-hidden="true" />
-        </button>
       </div>
     </header>
   );

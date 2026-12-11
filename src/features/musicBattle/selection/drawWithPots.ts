@@ -33,10 +33,8 @@ function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
   return arr;
 }
 
-export function getMaxTracksPerArtist(bracketSize: BattleBracketSize): number {
-  if (bracketSize <= 16) return 2;
-  if (bracketSize <= 32) return 3;
-  return 4;
+export function getMaxTracksPerArtist(_bracketSize: BattleBracketSize): number {
+  return 1;
 }
 
 /**
