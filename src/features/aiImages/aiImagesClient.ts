@@ -11,6 +11,12 @@
  */
 
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import type { ZeroGpuHeartbeatInfo } from '../shared/zeroGpuBatchQueue';
+import {
+  consumeZeroGpuSseResponse,
+  isSseContentType,
+  ZeroGpuSseError,
+} from '../shared/zeroGpuSseClient';
 import {
   normalizeUnifiedModelId,
   type AdminTempProviderKind,
@@ -108,6 +114,7 @@ export interface GenerateStudioImageParams {
   zeroGpuMode?: boolean;
   zeroGpuPollIntervalMs?: number;
   zeroGpuMaxPollMs?: number;
+  onHeartbeat?: (info: ZeroGpuHeartbeatInfo) => void;
   signal?: AbortSignal;
 }
 
@@ -372,13 +379,34 @@ async function fetchWithBoundTimeout(
   }
 }
 
+function decodeDataUrlToBlob(dataUrl: string, fallbackMime = 'image/png'): Blob {
+  const match = dataUrl
+    .trim()
+    .match(/^data:([^;]+);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) {
+    throw new StudioImageError({
+      userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+      adminDetail: 'Malformed base64 dataUrl returned from HF ZeroGPU SSE stream.',
+      httpStatus: 502,
+      errorCode: 'zerogpu_invalid_data_url',
+    });
+  }
+  const mime = match[1] || fallbackMime;
+  const b64 = match[2].replace(/\s+/g, '');
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
 async function generateStudioZeroGpuAsync(
   params: GenerateStudioImageParams,
   reqHeaders: Record<string, string>,
   requestBodyJson: string,
 ): Promise<GenerateStudioImageResult> {
-  const START_TIMEOUT_MS = 30_000;
-  const POLL_REQUEST_TIMEOUT_MS = 25_000;
+  const POLL_REQUEST_TIMEOUT_MS = 90_000;
   const POLL_INTERVAL_MS =
     typeof params.zeroGpuPollIntervalMs === 'number' && params.zeroGpuPollIntervalMs >= 0
       ? params.zeroGpuPollIntervalMs
@@ -386,26 +414,119 @@ async function generateStudioZeroGpuAsync(
   const MAX_POLL_MS =
     typeof params.zeroGpuMaxPollMs === 'number' && params.zeroGpuMaxPollMs > 0
       ? params.zeroGpuMaxPollMs
-      : 180_000;
+      : 240_000;
+  const STREAM_TIMEOUT_MS = MAX_POLL_MS + 15_000;
   const deadline = Date.now() + MAX_POLL_MS;
 
-  const startJob = async (): Promise<string> => {
-    const { res: startRes } = await fetchWithBoundTimeout(
-      `${WORKER_STUDIO_BASE}/studio/zerogpu/start`,
-      {
-        method: 'POST',
-        headers: reqHeaders,
-        body: requestBodyJson,
-      },
-      START_TIMEOUT_MS,
-      params.signal,
-    );
+  const startHeaders: Record<string, string> = {
+    ...reqHeaders,
+    Accept: 'text/event-stream, application/json',
+  };
 
-    if (!startRes.ok) {
-      throw await buildStudioImageErrorFromResponse(startRes);
+  const { res: initialStartRes } = await fetchWithBoundTimeout(
+    `${WORKER_STUDIO_BASE}/studio/zerogpu/start`,
+    {
+      method: 'POST',
+      headers: startHeaders,
+      body: requestBodyJson,
+    },
+    STREAM_TIMEOUT_MS,
+    params.signal,
+  );
+
+  if (!initialStartRes.ok) {
+    throw await buildStudioImageErrorFromResponse(initialStartRes);
+  }
+
+  // Primary path: Unified Unbroken Streaming Keepalive SSE (Zero 404 eviction, Zero 524 timeout)
+  if (isSseContentType(initialStartRes)) {
+    try {
+      const sseResult = await consumeZeroGpuSseResponse<{
+        ok?: boolean;
+        dataUrl?: string;
+        contentType?: string;
+        tierId?: string;
+        modelId?: string;
+        modelName?: string;
+        providerName?: string;
+        authMode?: string;
+        seed?: number;
+        elapsedMs?: number;
+        enhancedPrompt?: string;
+      }>(initialStartRes, {
+        onHeartbeat: params.onHeartbeat,
+        signal: params.signal,
+      });
+
+      if (!sseResult?.dataUrl) {
+        throw new StudioImageError({
+          userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+          adminDetail: 'HF ZeroGPU SSE stream completed without image dataUrl.',
+          httpStatus: 502,
+          errorCode: 'zerogpu_sse_missing_image',
+        });
+      }
+
+      const blob = decodeDataUrlToBlob(
+        sseResult.dataUrl,
+        sseResult.contentType || 'image/png',
+      );
+      if (blob.size < 128) {
+        throw new StudioImageError({
+          userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+          adminDetail: 'HF ZeroGPU SSE stream returned an empty image blob.',
+          httpStatus: 502,
+          errorCode: 'zerogpu_empty_image',
+        });
+      }
+
+      const usedTier = normalizeUnifiedModelId(
+        sseResult.tierId || sseResult.modelId || params.tier,
+      );
+      return {
+        blob,
+        usedTier,
+        usedModelName: sseResult.modelName,
+        usedProvider: sseResult.providerName,
+        authMode: sseResult.authMode || 'token_pool',
+        seed:
+          typeof sseResult.seed === 'number' && Number.isFinite(sseResult.seed)
+            ? sseResult.seed
+            : typeof params.seed === 'number' && Number.isFinite(params.seed)
+              ? params.seed
+              : Math.floor(Math.random() * 2147483647),
+        elapsedMs:
+          typeof sseResult.elapsedMs === 'number' && Number.isFinite(sseResult.elapsedMs)
+            ? sseResult.elapsedMs
+            : undefined,
+        enhancedPrompt: sseResult.enhancedPrompt || undefined,
+      };
+    } catch (sseErr) {
+      if (sseErr instanceof ZeroGpuSseError) {
+        const mappedAttempts: ProviderAttemptDiagnostic[] = Array.isArray(sseErr.attempts)
+          ? sseErr.attempts.map((a) => ({
+              provider: String(a.provider || a.space || 'HF ZeroGPU'),
+              status: a.status,
+              reason: String(a.reason || 'error'),
+              elapsedMs: a.elapsedMs,
+            }))
+          : [];
+        throw new StudioImageError({
+          userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
+          adminDetail: sseErr.adminDetail || sseErr.detail,
+          attempts: mappedAttempts,
+          httpStatus: 502,
+          errorCode: sseErr.code,
+          modelId: params.tier,
+        });
+      }
+      throw sseErr;
     }
+  }
 
-    const startJson = (await startRes.json()) as {
+  // Legacy JSON fallback path (75s unbroken Worker poll window)
+  const parseStartToken = async (res: Response): Promise<string> => {
+    const startJson = (await res.json()) as {
       ok?: boolean;
       status?: string;
       jobToken?: string;
@@ -427,7 +548,24 @@ async function generateStudioZeroGpuAsync(
     return token;
   };
 
-  let activeJobToken = await startJob();
+  const startJob = async (): Promise<string> => {
+    const { res: startRes } = await fetchWithBoundTimeout(
+      `${WORKER_STUDIO_BASE}/studio/zerogpu/start`,
+      {
+        method: 'POST',
+        headers: reqHeaders,
+        body: requestBodyJson,
+      },
+      30_000,
+      params.signal,
+    );
+    if (!startRes.ok) {
+      throw await buildStudioImageErrorFromResponse(startRes);
+    }
+    return parseStartToken(startRes);
+  };
+
+  let activeJobToken = await parseStartToken(initialStartRes);
   let clientRestarts = 0;
 
   while (Date.now() < deadline) {
@@ -504,7 +642,7 @@ async function generateStudioZeroGpuAsync(
 
   throw new StudioImageError({
     userMessage: FRIENDLY_TRY_ANOTHER_MODEL_ERROR,
-    adminDetail: 'HF ZeroGPU job stayed queued beyond 180s.',
+    adminDetail: `HF ZeroGPU job stayed queued beyond ${Math.round(MAX_POLL_MS / 1000)}s.`,
     httpStatus: 504,
     errorCode: 'zerogpu_poll_timeout',
   });

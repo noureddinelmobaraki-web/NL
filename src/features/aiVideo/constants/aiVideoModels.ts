@@ -1329,6 +1329,25 @@ export const AI_VIDEO_MODELS: readonly AiVideoModelSpec[] = [
     requiresFirstFrame: true,
     providerKind: 'zerogpu',
   },
+  {
+    id: 'wan_2_2_ti2v_5b',
+    rank: 65,
+    category: 'video',
+    subWindow: 'generate',
+    titleAr: 'Wan 2.2 TI2V 5B (توليد نص وصورة إلى فيديو سريع)',
+    titleEn: 'Wan 2.2 TI2V 5B Fast Text & Image to Video',
+    badgeAr: 'Wan 2.2 · 5B سريع',
+    descriptionAr:
+      'نموذج خفيف وسريع لتوليد مقاطع فيديو متماسكة الحركة من النص أو الصورة خلال وقت قياسي.',
+    supportedModes: ['t2v', 'i2v'],
+    syncAudio: false,
+    maxDurationSec: 4,
+    defaultDurationSec: 4,
+    defaultSteps: 8,
+    minSteps: 4,
+    maxSteps: 16,
+    providerKind: 'zerogpu',
+  },
 ];
 
 export function resolveAiVideoModelSubWindow(

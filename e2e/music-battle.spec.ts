@@ -223,7 +223,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await expect(page.getByText('Blind Contender A')).toBeVisible();
     await expect(page.getByText('Hidden Track').first()).toBeVisible();
     await expect(page.getByText('Hidden Artist').first()).toBeVisible();
-    await expect(page.getByText('5s Gate')).toBeVisible();
+    await expect(page.getByText('5s Gate', { exact: true }).first()).toBeVisible();
   });
 
   test('4. Lazy secondary views (Path, Standings, Dashboard) mount cleanly with zero emojis', async ({ page }) => {
@@ -260,20 +260,24 @@ test.describe('NL Music Battle Arena E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('5. Desktop solar orb and mobile Listen wheel entry both expose Music Battle', async ({ page }) => {
+  test('5. Desktop and mobile World Wheel Listen entry both expose Music Battle', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('./?launcher=1');
 
-    const musicBattleOrb = page.locator('a[data-orb-id="music-battle"]');
-    await expect(musicBattleOrb).toHaveCount(1, { timeout: 30000 });
-    await expect(musicBattleOrb).toBeVisible({ timeout: 30000 });
+    const desktopListenSlice = page.locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]').first();
+    await expect(desktopListenSlice).toBeVisible({ timeout: 30000 });
+    await desktopListenSlice.focus();
+    await desktopListenSlice.press('Enter');
+
+    await expect(page.getByText('Music Battle').first()).toBeVisible({ timeout: 15000 });
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./?launcher=1');
 
-    const listenSlice = page.locator('button[aria-label^="Listen"]');
-    await expect(listenSlice).toBeVisible({ timeout: 30000 });
-    await listenSlice.click();
+    const mobileListenSlice = page.locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]').first();
+    await expect(mobileListenSlice).toBeVisible({ timeout: 30000 });
+    await mobileListenSlice.focus();
+    await mobileListenSlice.press('Enter');
 
     await expect(page.getByText('Music Battle').first()).toBeVisible({ timeout: 15000 });
   });

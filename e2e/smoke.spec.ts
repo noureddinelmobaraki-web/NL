@@ -22,48 +22,19 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'bgRe', { timeout: 30000 });
   });
 
-  test('desktop solar orb at 960x720 stays anchored on mousedown and launches on a single click', async ({ page }) => {
+  test('desktop World Wheel at 960x720 opens Play slice and launches Games cleanly', async ({ page }) => {
     await page.setViewportSize({ width: 960, height: 720 });
     await page.goto('./?launcher=1');
 
-    const gamesOrb = page.locator('a[data-orb-id="games"]');
-    await expect(gamesOrb).toBeVisible({ timeout: 30000 });
+    const playSlice = page.locator('[role="menuitem"][aria-label^="Play"]').first();
+    await expect(playSlice).toBeVisible({ timeout: 30000 });
+    await playSlice.focus();
+    await playSlice.press('Enter');
 
-    // Wait a brief beat for initial orbital layout and camera settle
-    await page.waitForTimeout(250);
-    const beforeBox = await gamesOrb.boundingBox();
-    expect(beforeBox).not.toBeNull();
-    if (!beforeBox) return;
+    const gamesDestination = page.locator('a[href$="/games/"], button:has-text("Games")').first();
+    await expect(gamesDestination).toBeVisible({ timeout: 15000 });
+    await gamesDestination.click();
 
-    const cx = beforeBox.x + beforeBox.width / 2;
-    const cy = beforeBox.y + beforeBox.height / 2;
-    expect(cx).toBeGreaterThan(60);
-    expect(cy).toBeGreaterThan(60);
-
-    // Hover to brake the orbital ring, re-measure settled coordinates, then hold mousedown
-    await page.mouse.move(cx, cy);
-    await page.waitForTimeout(120);
-
-    const hoveredBox = await gamesOrb.boundingBox();
-    expect(hoveredBox).not.toBeNull();
-    if (!hoveredBox) return;
-
-    const hx = hoveredBox.x + hoveredBox.width / 2;
-    const hy = hoveredBox.y + hoveredBox.height / 2;
-    await page.mouse.move(hx, hy);
-    await page.mouse.down();
-    await page.waitForTimeout(80);
-
-    const pressedBox = await gamesOrb.boundingBox();
-    expect(pressedBox).not.toBeNull();
-    if (pressedBox) {
-      const px = pressedBox.x + pressedBox.width / 2;
-      const py = pressedBox.y + pressedBox.height / 2;
-      // Must NOT teleport toward (0, 0) while held active/pressed
-      expect(Math.hypot(px - hx, py - hy)).toBeLessThan(40);
-    }
-
-    await page.mouse.up();
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'games', { timeout: 15000 });
   });
 
@@ -78,10 +49,18 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
       (window as unknown as { __nlSpaToken?: string }).__nlSpaToken = 'alive';
     });
 
-    // Open the Notch switcher and navigate to /converter/ via SPA link
-    await expect(page.locator('[aria-label="NL Dynamic Island"]')).toBeVisible({ timeout: 15000 });
+    // Open the NL World Switcher and navigate to /converter/ via SPA
+    await expect(page.locator('button[aria-label="Open NL World Wheel"]')).toBeVisible({ timeout: 15000 });
     await page.keyboard.press('Shift+M');
-    const converterLink = page.locator('a[href$="/converter/"], a[aria-label="Converter"]').first();
+    const switcherDialog = page.locator('div[role="dialog"][aria-label="NL World Switcher"]');
+    await expect(switcherDialog).toBeVisible({ timeout: 15000 });
+
+    const toolsSlice = switcherDialog.locator('[role="menuitem"][aria-label^="Tools"]').first();
+    await expect(toolsSlice).toBeVisible({ timeout: 15000 });
+    await toolsSlice.focus();
+    await toolsSlice.press('Enter');
+
+    const converterLink = switcherDialog.locator('a[href$="/converter/"], button:has-text("Converter")').first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });
     await converterLink.click();
 

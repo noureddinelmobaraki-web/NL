@@ -122,7 +122,8 @@ export type AiVideoModelId =
   | 'mmaudio_foley'
   | 'outoflipsync_dub'
   | 'ltx2_video_faceswap'
-  | 'consis_id_portrait';
+  | 'consis_id_portrait'
+  | 'wan_2_2_ti2v_5b';
 
 export type AiVideoAspectRatio = '16:9' | '9:16' | '1:1';
 
@@ -161,6 +162,7 @@ export interface AiVideoJobDiagnostic {
   elapsedMs?: number;
   detail?: string;
   errorDetail?: string;
+  appliedClamp?: { width: number; height: number; duration: number } | null;
 }
 
 export interface AiVideoJobItem {
@@ -185,5 +187,6 @@ export interface AiVideoJobItem {
   routeKey?: string | null;
   routeLabel?: string | null;
   spaceId?: string | null;
+  appliedClamp?: { width: number; height: number; duration: number } | null;
   diagnostics?: AiVideoJobDiagnostic;
 }

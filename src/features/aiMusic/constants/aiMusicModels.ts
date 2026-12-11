@@ -44,7 +44,7 @@ export const AI_MUSIC_MODE_TABS: readonly {
 }[] = [
   {
     id: 'all',
-    labelAr: 'الكل (37)',
+    labelAr: 'الكل (38)',
     subtitleAr: 'جميع محركات الغناء والموسيقى والاستوديو الصوتي',
   },
   {
@@ -767,6 +767,24 @@ export const AI_MUSIC_MODELS: readonly AiMusicModelSpec[] = [
     maxDurationSec: 30,
     supportsCustomVocalReference: false,
     outputsLabelAr: 'ملف مؤثر صوتي سريع (WAV)',
+  },
+  {
+    id: 'song_generation_levo',
+    rank: 38,
+    titleAr: 'SongGeneration (LeVo) — تأليف وغناء أغانٍ كاملة عالية الجودة',
+    titleEn: 'SongGeneration (Tencent LeVo) Full Song Studio',
+    badgeAr: 'غناء LeVo',
+    mode: 'song_gen',
+    subWindow: 'song_gen',
+    descriptionAr:
+      'محرك تأليف غنائي متقدم يولّد أغانٍ متكاملة بالكلمات والألحان والتوزيع الموسيقي الاحترافي بجودة صوتية نقية.',
+    controls: ['stylePrompt', 'lyrics', 'durationSec', 'referenceAudio'],
+    arabicLyricsReady: true,
+    defaultDurationSec: 45,
+    minDurationSec: 15,
+    maxDurationSec: 210,
+    supportsCustomVocalReference: true,
+    outputsLabelAr: 'أغنية استوديو كاملة (WAV)',
   },
 ];
 

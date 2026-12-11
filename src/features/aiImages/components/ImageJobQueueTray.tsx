@@ -74,6 +74,8 @@ function countWaitingJobs(jobs: readonly ImageGenerationJob[]): number {
 function getStatusBadgeMeta(
   status: ImageGenerationJob['status'],
   cooldownRemainingSec?: number,
+  queuePosition?: number,
+  liveStageAr?: string,
 ): {
   labelAr: string;
   className: string;
@@ -81,7 +83,10 @@ function getStatusBadgeMeta(
   switch (status) {
     case 'queued':
       return {
-        labelAr: 'في قائمة الانتظار',
+        labelAr:
+          typeof queuePosition === 'number' && queuePosition > 0
+            ? `في الطابور (#${queuePosition})...`
+            : 'في قائمة الانتظار',
         className: 'border-white/20 bg-white/[0.06] text-zinc-200',
       };
     case 'cooldown':
@@ -94,7 +99,7 @@ function getStatusBadgeMeta(
       };
     case 'running':
       return {
-        labelAr: 'جاري التوليد...',
+        labelAr: liveStageAr || 'جاري التوليد...',
         className: 'border-white/30 bg-white/10 text-white',
       };
     case 'cutting_bg':
@@ -213,7 +218,12 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
           {jobs.map((job) => {
             const isActive = job.status === 'running' || job.status === 'cutting_bg';
             const isWaiting = job.status === 'queued' || job.status === 'cooldown';
-            const badge = getStatusBadgeMeta(job.status, job.cooldownRemainingSec);
+            const badge = getStatusBadgeMeta(
+              job.status,
+              job.cooldownRemainingSec,
+              job.queuePosition,
+              job.liveStageAr,
+            );
             const secStr = `${(Math.max(0, job.elapsedMs) / 1000).toFixed(1)}s`;
             const isAdminReportOpen = Boolean(expandedAdminJobIds[job.id]);
             const hasAdminDetails =

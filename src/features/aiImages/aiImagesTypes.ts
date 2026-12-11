@@ -1000,6 +1000,8 @@ export interface ImageGenerationJob {
   finishedAt?: number;
   elapsedMs: number;
   cooldownRemainingSec?: number;
+  queuePosition?: number;
+  liveStageAr?: string;
   usedProvider?: string;
   usedModelName?: string;
   authMode?: string;

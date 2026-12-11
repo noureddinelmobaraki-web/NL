@@ -16,11 +16,12 @@ const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
 describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2 + Part 3)', () => {
-  it('registers all 69 verified video, VSR/120fps, matting/erase, relight/foley & avatar/dub/swap models with unique IDs', () => {
-    expect(AI_VIDEO_MODELS).toHaveLength(69);
+  it('registers all 70 verified video, VSR/120fps, matting/erase, relight/foley & avatar/dub/swap models with unique IDs', () => {
+    expect(AI_VIDEO_MODELS).toHaveLength(70);
 
     const ids = AI_VIDEO_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(69);
+    expect(new Set(ids).size).toBe(70);
+    expect(ids).toContain('wan_2_2_ti2v_5b');
 
     for (const model of AI_VIDEO_MODELS) {
       expect(getAiVideoModelById(model.id)?.id).toBe(model.id);

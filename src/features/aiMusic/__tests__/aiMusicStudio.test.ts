@@ -22,14 +22,14 @@ const FORBIDDEN_INFRA_LEAK_RE =
   /\b(Hugging\s*Face|huggingface|ZeroGPU|hf\.space|Cloudflare|pollinations|wavespeed|zhipu|Gradio|GitHub\s*Actions)\b/i;
 
 describe('AI Music & Singing Studio Contract (/ai-music)', () => {
-  it('registers all 37 verified music, humming, singing, MIDI/BPM & SFX engines across 5 sub-windows while keeping ranks 1–11 exact', () => {
-    expect(AI_MUSIC_MODELS).toHaveLength(37);
+  it('registers all 38 verified music, humming, singing, MIDI/BPM & SFX engines across 5 sub-windows while keeping ranks 1–11 exact', () => {
+    expect(AI_MUSIC_MODELS).toHaveLength(38);
     expect(AI_MUSIC_SUB_WINDOW_TABS).toHaveLength(5);
     expect(AI_MUSIC_MODE_TABS).toHaveLength(8);
-    expect(AI_MUSIC_MODE_TABS[0].labelAr).toBe('الكل (37)');
+    expect(AI_MUSIC_MODE_TABS[0].labelAr).toBe('الكل (38)');
 
     const ids = AI_MUSIC_MODELS.map((m) => m.id);
-    expect(new Set(ids).size).toBe(37);
+    expect(new Set(ids).size).toBe(38);
     expect(ids.slice(0, 11)).toEqual([
       'ace_step_1_5',
       'heartmula',
@@ -43,6 +43,7 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
       'bs_roformer_sep',
       'audio_sr',
     ]);
+    expect(ids).toContain('song_generation_levo');
 
     for (let idx = 0; idx < AI_MUSIC_MODELS.length; idx++) {
       const model = AI_MUSIC_MODELS[idx];
@@ -50,7 +51,7 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
       expect(getAiMusicModelById(model.id).id).toBe(model.id);
     }
 
-    expect(getAiMusicModelsForSubWindow('song_gen')).toHaveLength(11);
+    expect(getAiMusicModelsForSubWindow('song_gen')).toHaveLength(12);
     expect(getAiMusicModelsForSubWindow('hum_live')).toHaveLength(5);
     expect(getAiMusicModelsForSubWindow('singing_vc')).toHaveLength(6);
     expect(getAiMusicModelsForSubWindow('midi_analysis')).toHaveLength(6);

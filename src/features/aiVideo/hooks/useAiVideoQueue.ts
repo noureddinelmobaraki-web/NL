@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAdmin } from '../../../config/admin';
+import {
+  createZeroGpuBatchQueue,
+  DEFAULT_ZEROGPU_MAX_CONCURRENT,
+  formatZeroGpuStageAr,
+} from '../../shared/zeroGpuBatchQueue';
 import { getAiVideoModelById } from '../constants/aiVideoModels';
 import {
-  pollAiVideoJob,
-  startAiVideoJob,
+  runAiVideoJobWithStream,
   type StartAiVideoJobParams,
 } from '../services/aiVideoClient';
 import { archiveAiVideoJobToVault } from '../services/aiVideoVaultClient';
@@ -22,245 +26,192 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  const pollTimersRef = useRef<Map<string, number>>(new Map());
-  const abortControllersRef = useRef<Map<string, AbortController>>(new Map());
+  const batchQueueRef = useRef(
+    createZeroGpuBatchQueue({ maxConcurrent: DEFAULT_ZEROGPU_MAX_CONCURRENT }),
+  );
 
   useEffect(() => {
-    const timers = pollTimersRef.current;
-    const controllers = abortControllersRef.current;
+    const queue = batchQueueRef.current;
     return () => {
-      for (const timer of timers.values()) {
-        window.clearTimeout(timer);
-      }
-      timers.clear();
-      for (const ctrl of controllers.values()) {
-        ctrl.abort();
-      }
-      controllers.clear();
+      queue.cancelAll();
     };
   }, []);
 
-  const runSingleVideoJob = useCallback(
-    async (
+  const scheduleVideoJob = useCallback(
+    (
       localId: string,
       params: StartAiVideoJobParams,
       newJob: AiVideoJobItem,
       suppressGlobalBanner = false,
-    ) => {
+    ): Promise<void> => {
       const adminEmail = isAdmin(user?.email) ? user?.email : null;
       const adminTempHfKey = isAdmin(user?.email) ? params.adminTempHfKey ?? null : null;
 
-      const controller = new AbortController();
-      abortControllersRef.current.set(localId, controller);
-
-      try {
-        const startRes = await startAiVideoJob({
+      const { promise } = batchQueueRef.current.enqueue({
+        id: localId,
+        modelId: params.modelId,
+        params: {
           ...params,
           adminEmail,
           adminTempHfKey,
-          signal: controller.signal,
-        });
-
-        const resolvedRouteKey = startRes.routeKey ?? newJob.routeKey ?? null;
-        const resolvedRouteLabel = startRes.routeLabel ?? newJob.routeLabel ?? null;
-        const resolvedSpaceId =
-          startRes.spaceId ?? startRes.diagnostics?.spaceId ?? newJob.spaceId ?? null;
-
-        setJobs((prev) =>
-          prev.map((j) =>
-            j.id === localId
-              ? {
-                  ...j,
-                  jobToken: startRes.jobToken,
-                  status: 'polling',
-                  statusMessageAr:
-                    'جاري رندرة إطارات الفيديو السينمائية والمزامنة الصوتية...',
-                  routeKey: resolvedRouteKey,
-                  routeLabel: resolvedRouteLabel,
-                  spaceId: resolvedSpaceId,
-                  diagnostics: startRes.diagnostics || startRes.adminDiagnostics,
-                }
-              : j,
-          ),
-        );
-
-        const startedAt = Date.now();
-        const maxWaitMs = 240_000;
-        let activeJobToken = startRes.jobToken;
-
-        await new Promise<void>((resolveJob) => {
-          const pollOnce = async () => {
-            if (controller.signal.aborted) {
-              resolveJob();
-              return;
-            }
-            if (Date.now() - startedAt > maxWaitMs) {
-              setJobs((prev) =>
-                prev.map((j) =>
-                  j.id === localId
-                    ? {
-                        ...j,
-                        status: 'failed',
-                        statusMessageAr:
-                          'استغرقت الرندرة وقتاً أطول من المعتاد، جرب محركاً أسرع مثل MiniMax H3 Turbo أو pi-H3.',
-                        finishedAt: Date.now(),
-                      }
-                    : j,
-                ),
-              );
-              resolveJob();
-              return;
-            }
-
-            try {
-              const pollRes = await pollAiVideoJob(
-                activeJobToken,
-                controller.signal,
-                adminEmail,
+        },
+        onQueued: (position) => {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId && j.status === 'starting'
+                ? {
+                    ...j,
+                    statusMessageAr: formatZeroGpuStageAr('queued', 0, undefined, position),
+                  }
+                : j,
+            ),
+          );
+        },
+        onStart: () => {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId
+                ? {
+                    ...j,
+                    status: 'polling',
+                    statusMessageAr: formatZeroGpuStageAr('connecting', 0),
+                  }
+                : j,
+            ),
+          );
+        },
+        onHeartbeat: (elapsedMs, stage, tokenSlot) => {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId && (j.status === 'starting' || j.status === 'polling')
+                ? {
+                    ...j,
+                    status: 'polling',
+                    statusMessageAr: formatZeroGpuStageAr(stage, elapsedMs, tokenSlot),
+                  }
+                : j,
+            ),
+          );
+        },
+        run: async ({ params: isolatedParams, signal, emitHeartbeat }) => {
+          return await runAiVideoJobWithStream({
+            ...isolatedParams,
+            signal,
+            onHeartbeat: emitHeartbeat,
+          });
+        },
+        onComplete: (pollRes) => {
+          if (pollRes.status === 'completed' && pollRes.videoUrl) {
+            const clampSuffix = pollRes.appliedClamp
+              ? ` (${pollRes.appliedClamp.width}×${pollRes.appliedClamp.height} · ${pollRes.appliedClamp.duration}s)`
+              : '';
+            const completedJob: AiVideoJobItem = {
+              ...newJob,
+              jobToken: pollRes.jobToken ?? newJob.jobToken,
+              status: 'completed',
+              statusMessageAr: `اكتمل توليد الفيديو بنجاح${clampSuffix}`,
+              videoUrl: pollRes.videoUrl,
+              finishedAt: Date.now(),
+              routeKey: pollRes.routeKey ?? newJob.routeKey ?? null,
+              routeLabel: pollRes.routeLabel ?? newJob.routeLabel ?? null,
+              spaceId:
+                pollRes.spaceId ??
+                pollRes.diagnostics?.spaceId ??
+                newJob.spaceId ??
                 null,
-                adminTempHfKey,
-              );
+              appliedClamp: pollRes.appliedClamp ?? null,
+              diagnostics: pollRes.diagnostics || pollRes.adminDiagnostics,
+            };
 
-              if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
-                activeJobToken = pollRes.jobToken;
-                setJobs((prev) =>
-                  prev.map((j) =>
-                    j.id === localId
-                      ? {
-                          ...j,
-                          jobToken: activeJobToken,
-                          diagnostics:
-                            pollRes.diagnostics ||
-                            pollRes.adminDiagnostics ||
-                            j.diagnostics,
-                        }
-                      : j,
-                  ),
-                );
-              }
-
-              if (
-                (pollRes.status === 'completed' || (pollRes.status as string) === 'complete') &&
-                pollRes.videoUrl
-              ) {
-                const completedJob: AiVideoJobItem = {
-                  ...newJob,
-                  jobToken: activeJobToken,
-                  status: 'completed',
-                  statusMessageAr: 'اكتمل توليد الفيديو بنجاح',
-                  videoUrl: pollRes.videoUrl,
-                  finishedAt: Date.now(),
-                  routeKey: pollRes.routeKey ?? resolvedRouteKey,
-                  routeLabel: pollRes.routeLabel ?? resolvedRouteLabel,
-                  spaceId:
-                    pollRes.spaceId ??
-                    pollRes.diagnostics?.spaceId ??
-                    resolvedSpaceId,
-                  diagnostics:
-                    pollRes.diagnostics ||
-                    pollRes.adminDiagnostics ||
-                    startRes.diagnostics ||
-                    startRes.adminDiagnostics,
-                };
-
-                setJobs((prev) =>
-                  prev.map((j) => (j.id === localId ? completedJob : j)),
-                );
-                if (!suppressGlobalBanner) {
-                  setActiveJobId(localId);
-                }
-                void archiveAiVideoJobToVault(completedJob, user);
-                resolveJob();
-                return;
-              }
-
-              if (pollRes.status === 'failed') {
-                const msg =
-                  pollRes.message ||
-                  'تعذر إتمام رندرة الفيديو بهذا المحرك حالياً، يرجى تجربة محرك بديل من القائمة.';
-                setJobs((prev) =>
-                  prev.map((j) =>
-                    j.id === localId
-                      ? {
-                          ...j,
-                          status: 'failed',
-                          statusMessageAr: msg,
-                          finishedAt: Date.now(),
-                          routeKey: pollRes.routeKey ?? j.routeKey,
-                          routeLabel: pollRes.routeLabel ?? j.routeLabel,
-                          spaceId: pollRes.spaceId ?? j.spaceId,
-                          diagnostics:
-                            pollRes.diagnostics ||
-                            pollRes.adminDiagnostics ||
-                            j.diagnostics,
-                        }
-                      : j,
-                  ),
-                );
-                if (!suppressGlobalBanner) {
-                  setErrorBanner(msg);
-                }
-                resolveJob();
-                return;
-              }
-
-              const timerId = window.setTimeout(pollOnce, 2800);
-              pollTimersRef.current.set(localId, timerId);
-            } catch (err: any) {
-              if (controller.signal.aborted) {
-                resolveJob();
-                return;
-              }
-              const msg = err?.message || 'حدث خطأ أثناء متابعة حالة توليد الفيديو.';
-              setJobs((prev) =>
-                prev.map((j) =>
-                  j.id === localId
-                    ? {
-                        ...j,
-                        status: 'failed',
-                        statusMessageAr: msg,
-                        finishedAt: Date.now(),
-                        diagnostics:
-                          err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
-                      }
-                    : j,
-                ),
-              );
-              if (!suppressGlobalBanner) {
-                setErrorBanner(msg);
-              }
-              resolveJob();
+            setJobs((prev) =>
+              prev.map((j) => (j.id === localId ? completedJob : j)),
+            );
+            if (!suppressGlobalBanner) {
+              setActiveJobId(localId);
             }
-          };
+            void archiveAiVideoJobToVault(completedJob, user);
+            return;
+          }
 
-          const firstTimer = window.setTimeout(pollOnce, 2200);
-          pollTimersRef.current.set(localId, firstTimer);
-        });
-      } catch (err: any) {
-        if (controller.signal.aborted) return;
-        const msg =
-          err?.message || 'تعذر بدء توليد الفيديو، يرجى اختيار محرك آخر والمحاولة مجدداً.';
-        setJobs((prev) =>
-          prev.map((j) =>
-            j.id === localId
-              ? {
-                  ...j,
-                  status: 'failed',
-                  statusMessageAr: msg,
-                  finishedAt: Date.now(),
-                  routeKey: err?.routeKey ?? j.routeKey,
-                  routeLabel: err?.routeLabel ?? j.routeLabel,
-                  spaceId: err?.spaceId ?? err?.diagnostics?.spaceId ?? j.spaceId,
-                  diagnostics:
-                    err?.diagnostics || err?.adminDiagnostics || j.diagnostics,
-                }
-              : j,
-          ),
-        );
-        if (!suppressGlobalBanner) {
-          setErrorBanner(msg);
-        }
-      }
+          const msg =
+            pollRes.message ||
+            'تعذر إتمام رندرة الفيديو بهذا المحرك حالياً، يرجى تجربة محرك بديل من القائمة.';
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId
+                ? {
+                    ...j,
+                    status: 'failed',
+                    statusMessageAr: msg,
+                    finishedAt: Date.now(),
+                    routeKey: pollRes.routeKey ?? j.routeKey,
+                    routeLabel: pollRes.routeLabel ?? j.routeLabel,
+                    spaceId: pollRes.spaceId ?? j.spaceId,
+                    appliedClamp: pollRes.appliedClamp ?? j.appliedClamp,
+                    diagnostics:
+                      pollRes.diagnostics || pollRes.adminDiagnostics || j.diagnostics,
+                  }
+                : j,
+            ),
+          );
+          if (!suppressGlobalBanner) {
+            setErrorBanner(msg);
+          }
+        },
+        onError: (err: unknown) => {
+          const e = err as {
+            name?: string;
+            message?: string;
+            routeKey?: string | null;
+            routeLabel?: string | null;
+            spaceId?: string | null;
+            diagnostics?: AiVideoJobItem['diagnostics'];
+            adminDiagnostics?: AiVideoJobItem['diagnostics'];
+          };
+          if (e?.name === 'AbortError') return;
+          const msg =
+            e?.message || 'تعذر بدء توليد الفيديو، يرجى اختيار محرك آخر والمحاولة مجدداً.';
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId
+                ? {
+                    ...j,
+                    status: 'failed',
+                    statusMessageAr: msg,
+                    finishedAt: Date.now(),
+                    routeKey: e?.routeKey ?? j.routeKey,
+                    routeLabel: e?.routeLabel ?? j.routeLabel,
+                    spaceId: e?.spaceId ?? e?.diagnostics?.spaceId ?? j.spaceId,
+                    diagnostics:
+                      e?.diagnostics || e?.adminDiagnostics || j.diagnostics,
+                  }
+                : j,
+            ),
+          );
+          if (!suppressGlobalBanner) {
+            setErrorBanner(msg);
+          }
+        },
+        onCancel: () => {
+          setJobs((prev) =>
+            prev.map((j) =>
+              j.id === localId && (j.status === 'starting' || j.status === 'polling')
+                ? {
+                    ...j,
+                    status: 'failed',
+                    statusMessageAr: 'تم إلغاء المهمة.',
+                    finishedAt: Date.now(),
+                  }
+                : j,
+            ),
+          );
+        },
+      });
+
+      return promise.then(
+        () => undefined,
+        () => undefined,
+      );
     },
     [user],
   );
@@ -292,7 +243,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
         steps: params.steps ?? spec.defaultSteps,
         syncAudio: params.syncAudio ?? spec.syncAudio,
         status: 'starting',
-        statusMessageAr: 'جاري تهيئة المشهد وإرسال المهمة لمحرك الفيديو...',
+        statusMessageAr: formatZeroGpuStageAr('connecting', 0),
         videoUrl: null,
         thumbnailUrl: thumbnailPreviewUrl || null,
         createdAt: Date.now(),
@@ -304,15 +255,19 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
 
       setJobs((prev) => [newJob, ...prev]);
       setActiveJobId(localId);
-      await runSingleVideoJob(localId, params, newJob, false);
+      await scheduleVideoJob(localId, params, newJob, false);
     },
-    [runSingleVideoJob],
+    [scheduleVideoJob],
   );
 
   const enqueueMultiVideoJobs = useCallback(
-    async (requests: BatchAiVideoJobRequest[], maxConcurrency = 3) => {
+    async (
+      requests: BatchAiVideoJobRequest[],
+      maxConcurrency = DEFAULT_ZEROGPU_MAX_CONCURRENT,
+    ) => {
       if (requests.length === 0) return;
       setErrorBanner(null);
+      batchQueueRef.current.setMaxConcurrent(maxConcurrency);
 
       const prepared = requests.map((req, idx) => {
         const spec = getAiVideoModelById(req.params.modelId);
@@ -330,7 +285,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
           steps: req.params.steps ?? spec.defaultSteps,
           syncAudio: req.params.syncAudio ?? spec.syncAudio,
           status: 'starting',
-          statusMessageAr: 'في طابور التشغيل المتوازي...',
+          statusMessageAr: formatZeroGpuStageAr('queued', 0, undefined, idx + 1),
           videoUrl: null,
           thumbnailUrl: req.thumbnailPreviewUrl || null,
           createdAt: Date.now() + idx,
@@ -345,51 +300,22 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
       setJobs((prev) => [...prepared.map((p) => p.newJob), ...prev]);
       setActiveJobId(prepared[0].localId);
 
-      const concurrency = Math.max(1, Math.min(3, maxConcurrency));
-      let cursor = 0;
-      const runWorker = async () => {
-        while (cursor < prepared.length) {
-          const current = prepared[cursor];
-          cursor += 1;
-          await runSingleVideoJob(current.localId, current.params, current.newJob, true);
-        }
-      };
-
-      await Promise.all(
-        Array.from({ length: Math.min(concurrency, prepared.length) }, () => runWorker()),
+      await Promise.allSettled(
+        prepared.map((item) =>
+          scheduleVideoJob(item.localId, item.params, item.newJob, true),
+        ),
       );
     },
-    [runSingleVideoJob],
+    [scheduleVideoJob],
   );
 
   const cancelJob = useCallback((jobId: string) => {
-    const timer = pollTimersRef.current.get(jobId);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      pollTimersRef.current.delete(jobId);
-    }
-    const ctrl = abortControllersRef.current.get(jobId);
-    if (ctrl) {
-      ctrl.abort();
-      abortControllersRef.current.delete(jobId);
-    }
-    setJobs((prev) =>
-      prev.map((j) =>
-        j.id === jobId
-          ? {
-              ...j,
-              status: 'failed',
-              statusMessageAr: 'تم إلغاء المهمة.',
-              finishedAt: Date.now(),
-            }
-          : j,
-      ),
-    );
+    batchQueueRef.current.cancel(jobId);
   }, []);
 
   const removeJob = useCallback(
     (jobId: string) => {
-      cancelJob(jobId);
+      batchQueueRef.current.cancel(jobId);
       setJobs((prev) => {
         const next = prev.filter((j) => j.id !== jobId);
         if (activeJobId === jobId) {
@@ -398,7 +324,7 @@ export function useAiVideoQueue(user?: { id?: string; email?: string | null } | 
         return next;
       });
     },
-    [activeJobId, cancelJob],
+    [activeJobId],
   );
 
   const activeJob =

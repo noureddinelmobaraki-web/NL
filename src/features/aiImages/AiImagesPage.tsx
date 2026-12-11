@@ -124,6 +124,12 @@ import {
   studioModelQueueScheduler,
   type ModelQueueSchedulerSnapshot,
 } from './modelQueueScheduler';
+import {
+  createZeroGpuBatchQueue,
+  DEFAULT_ZEROGPU_MAX_CONCURRENT,
+  formatZeroGpuStageAr,
+  type ZeroGpuHeartbeatInfo,
+} from '../shared/zeroGpuBatchQueue';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import {
   fetchVaultImageAsReference,
@@ -360,6 +366,15 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   const [queueSnapshot, setQueueSnapshot] = useState<ModelQueueSchedulerSnapshot>(() =>
     studioModelQueueScheduler.getSnapshot(),
   );
+  const zeroGpuBatchQueueRef = useRef(
+    createZeroGpuBatchQueue({ maxConcurrent: DEFAULT_ZEROGPU_MAX_CONCURRENT }),
+  );
+  useEffect(() => {
+    const queue = zeroGpuBatchQueueRef.current;
+    return () => {
+      queue.cancelAll();
+    };
+  }, []);
 
   // Tab 1 (Text-to-Image) & Tab 2 (Image-to-Image) unified state
   const [selectedTextTier, setSelectedTextTier] =
@@ -1086,6 +1101,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     (jobId: string) => {
       cancelledJobIdsRef.current.add(jobId);
       studioModelQueueScheduler.cancelJob(jobId);
+      zeroGpuBatchQueueRef.current.cancel(jobId);
       const ctrl = jobControllersRef.current.get(jobId);
       if (ctrl) {
         ctrl.abort();
@@ -1434,9 +1450,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       const enqueuedAt = Date.now();
       cancelledJobIdsRef.current.delete(jobId);
 
-      const initialCooldownSec = studioModelQueueScheduler.getCooldownRemainingSec(
-        schedulerLaneId,
-      );
+      const isZeroGpuBatchJob = Boolean(isAdminUser && payload.zeroGpuMode);
+      const initialCooldownSec = isZeroGpuBatchJob
+        ? 0
+        : studioModelQueueScheduler.getCooldownRemainingSec(schedulerLaneId);
       const initialJob: ImageGenerationJob = {
         id: jobId,
         prompt: payload.prompt,
@@ -1456,45 +1473,53 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
       setJobs((prev) => [initialJob, ...prev]);
 
-      studioModelQueueScheduler.enqueue({
-        id: jobId,
-        modelId: schedulerLaneId,
-        onStart: () => {
-          const startedAt = Date.now();
-          setJobs((prev) =>
-            prev.map((j) =>
-              j.id === jobId
-                ? {
-                    ...j,
-                    status: 'running',
-                    startedAt,
-                    elapsedMs: 0,
-                    cooldownRemainingSec: 0,
-                  }
-                : j,
-            ),
-          );
-        },
-        onCancel: () => {
-          cancelledJobIdsRef.current.add(jobId);
-          setJobs((prev) =>
-            prev.map((j) =>
-              j.id === jobId &&
-              (j.status === 'running' ||
-                j.status === 'cutting_bg' ||
-                j.status === 'queued' ||
-                j.status === 'cooldown')
-                ? {
-                    ...j,
-                    status: 'cancelled',
-                    cooldownRemainingSec: 0,
-                    finishedAt: Date.now(),
-                  }
-                : j,
-            ),
-          );
-        },
-        run: async (signal: AbortSignal) => {
+      const markJobStarted = () => {
+        const startedAt = Date.now();
+        setJobs((prev) =>
+          prev.map((j) =>
+            j.id === jobId
+              ? {
+                  ...j,
+                  status: 'running',
+                  startedAt,
+                  elapsedMs: 0,
+                  cooldownRemainingSec: 0,
+                  queuePosition: undefined,
+                  liveStageAr: isZeroGpuBatchJob
+                    ? formatZeroGpuStageAr('connecting', 0)
+                    : undefined,
+                }
+              : j,
+          ),
+        );
+      };
+
+      const markJobCancelled = () => {
+        cancelledJobIdsRef.current.add(jobId);
+        setJobs((prev) =>
+          prev.map((j) =>
+            j.id === jobId &&
+            (j.status === 'running' ||
+              j.status === 'cutting_bg' ||
+              j.status === 'queued' ||
+              j.status === 'cooldown')
+              ? {
+                  ...j,
+                  status: 'cancelled',
+                  cooldownRemainingSec: 0,
+                  queuePosition: undefined,
+                  liveStageAr: undefined,
+                  finishedAt: Date.now(),
+                }
+              : j,
+          ),
+        );
+      };
+
+      const runImageJobCore = async (
+        signal: AbortSignal,
+        emitHeartbeat?: (info: ZeroGpuHeartbeatInfo) => void,
+      ) => {
           const runStartedAt = Date.now();
           const controller = new AbortController();
           const onExternalAbort = () => controller.abort();
@@ -1546,7 +1571,8 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               adminEmail: isAdminUser ? signedInEmail : null,
               forceProvider: isAdminUser ? payload.forceProvider : undefined,
               adminTempKey: isAdminUser ? transientAdminTempKey : undefined,
-              zeroGpuMode: Boolean(isAdminUser && payload.zeroGpuMode),
+              zeroGpuMode: isZeroGpuBatchJob,
+              onHeartbeat: emitHeartbeat,
               signal: controller.signal,
             });
 
@@ -1754,8 +1780,50 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             signal.removeEventListener('abort', onExternalAbort);
             jobControllersRef.current.delete(jobId);
           }
-        },
-      });
+      };
+
+      if (isZeroGpuBatchJob) {
+        const { promise } = zeroGpuBatchQueueRef.current.enqueue({
+          id: jobId,
+          modelId: modelSpec.id,
+          params: payload,
+          onQueued: (position) => {
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === jobId && j.status === 'queued'
+                  ? { ...j, queuePosition: position }
+                  : j,
+              ),
+            );
+          },
+          onStart: markJobStarted,
+          onHeartbeat: (elapsedMs, stage, tokenSlot) => {
+            setJobs((prev) =>
+              prev.map((j) =>
+                j.id === jobId && j.status === 'running'
+                  ? {
+                      ...j,
+                      liveStageAr: formatZeroGpuStageAr(stage, elapsedMs, tokenSlot),
+                    }
+                  : j,
+              ),
+            );
+          },
+          onCancel: markJobCancelled,
+          run: async ({ signal, emitHeartbeat }) => {
+            await runImageJobCore(signal, emitHeartbeat);
+          },
+        });
+        void promise.catch(() => undefined);
+      } else {
+        studioModelQueueScheduler.enqueue({
+          id: jobId,
+          modelId: schedulerLaneId,
+          onStart: markJobStarted,
+          onCancel: markJobCancelled,
+          run: (signal) => runImageJobCore(signal),
+        });
+      }
     },
     [
       authorDisplayName,

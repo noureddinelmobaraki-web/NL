@@ -231,7 +231,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
         }
       }
 
-      void queueState.enqueueMultiMusicJobs(batchRequests, 3);
+      void queueState.enqueueMultiMusicJobs(batchRequests, 2);
       return;
     }
 

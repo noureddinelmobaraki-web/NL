@@ -256,7 +256,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         return;
       }
 
-      void queueState.enqueueMultiVideoJobs(batchRequests, 3);
+      void queueState.enqueueMultiVideoJobs(batchRequests, 2);
       return;
     }
 

@@ -53,7 +53,8 @@ export type AiMusicModelId =
   | 'resemble_enhance'
   | 'nvidia_reuse_audio'
   | 'audiox_sfx'
-  | 'ezaudio_sfx';
+  | 'ezaudio_sfx'
+  | 'song_generation_levo';
 
 export type AiMusicControlField =
   | 'stylePrompt'

@@ -16853,6 +16853,7 @@ const VERIFIED_MUSIC_AUDIO_SPACES = [
   { id: "musicgen_stereo", rank: 9, spaceId: "facebook/MusicGen", fallbackSpaceId: "multimodalart/MusicGen", repoUrl: "https://huggingface.co/spaces/facebook/MusicGen", mode: "instrumental", controls: ["stylePrompt", "melodyAudio", "durationSec"], outputs: "audio/wav" },
   { id: "bs_roformer_sep", rank: 10, spaceId: "teamup-tech/BS-RoFormer", fallbackSpaceId: "teamup-tech/Demucs", repoUrl: "https://huggingface.co/spaces/teamup-tech/BS-RoFormer", mode: "stems_master", controls: ["sourceAudio"], outputs: "audio/wav" },
   { id: "audio_sr", rank: 11, spaceId: "kgout/asr", repoUrl: "https://huggingface.co/spaces/kgout/asr", mode: "stems_master", controls: ["sourceAudio"], license: "MIT", outputs: "audio/wav" },
+  { id: "song_generation_levo", rank: 12, spaceId: "tencent/SongGeneration", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/tencent/SongGeneration", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec", "referenceAudio"], outputs: "audio/wav" },
 ];
 
 const HF_ZEROGPU_REGISTRY = {
@@ -16868,6 +16869,7 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "hunyuan_video_1_5", rank: 9, spaceId: "multimodalart/Hunyuan-Video-1-5", repoUrl: "https://huggingface.co/spaces/multimodalart/Hunyuan-Video-1-5", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
     { id: "framepack_f1", rank: 10, spaceId: "linoyts/FramePack-F1", repoUrl: "https://huggingface.co/spaces/linoyts/FramePack-F1", modes: ["i2v", "t2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 20, outputs: "video/mp4" },
     { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale", "upscale_vfi"], syncAudio: false, outputs: "video/mp4" },
+    { id: "wan_2_2_ti2v_5b", rank: 12, spaceId: "Wan-AI/Wan2.2-TI2V-5B", fallbackSpaceId: "alexnasa/ltx-2-TURBO", repoUrl: "https://huggingface.co/spaces/Wan-AI/Wan2.2-TI2V-5B", modes: ["t2v", "i2v"], syncAudio: false, maxDurationSec: 4, defaultSteps: 8, outputs: "video/mp4" },
     ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id !== "longcat_avatar_1_6"),
   ],
   videoUpscale: HF_ZEROGPU_PART3_EXPANSION.videoUpscale,
@@ -16925,6 +16927,7 @@ const MODEL_EXTRA_BACKUP_ROUTES = {
   ltx_2_5: ["Lightricks/LTX-2-3", "linoyts/LTX-2-3-First-Last-Frame"],
   ltx_2_3: ["linoyts/LTX-2-3-First-Last-Frame", "Lightricks/LTX-2.5"],
   wan_2_2_faster: ["r3gm/wan2-2-fp8da-aoti-preview2", "multimodalart/Hunyuan-Video-1-5"],
+  wan_2_2_ti2v_5b: ["alexnasa/ltx-2-TURBO", "Lightricks/LTX-2-3"],
   flashvsr_plus_4k: ["Juaisfy2783684/flashvsr-opti", "multimodalart/SeedVR2-7B"],
   latent_sync: ["Tech03/LatentSync-1.6", "alexnasa/OutofLipSync"],
   outoflipsync_dub: ["fffiloni/OutofLipSync", "fffiloni/LatentSync"],
@@ -16936,6 +16939,7 @@ const MODEL_EXTRA_BACKUP_ROUTES = {
   zyphra_zonos: ["Steveeeeeeen/Zonos", "ResembleAI/Chatterbox-Multilingual-TTS"],
   // Music & Singing
   ace_step_1_5: ["ACE-Step/ACE-Step", "ASLP-lab/DiffRhythm2"],
+  song_generation_levo: ["ACE-Step/Ace-Step-v1.5", "ASLP-lab/DiffRhythm2"],
   heartmula: ["mrfakename/HeartMuLa", "ACE-Step/Ace-Step-v1.5"],
   minimax_music3_jam: ["ACE-Step/Ace-Step-v1.5", "ASLP-lab/DiffRhythm2"],
   bs_roformer_sep: ["teamup-tech/Demucs", "ResembleAI/resemble-enhance"],
@@ -18122,8 +18126,246 @@ function slimGradioConfig(rawConfig) {
  * Discovers the best named Gradio 5 endpoint via `GET ${spaceBaseUrl}/gradio_api/info`
  * and enriches parameters with `{ min, max, choices }` from `GET ${spaceBaseUrl}/config`,
  * with 6-hour KV caching in `env.NL_CACHE`.
+/**
+ * Free ZeroGPU Budget Clamp for Video Generation (LTX-2.5, LTX-2.3, LTX-2 Turbo, Wan 2.2, etc.).
+ * Free HF ZeroGPU enforces a strict per-call GPU duration budget (~60s–90s); clamping resolution to
+ * <= 768x512 (multiples of 32) and duration to <= 3s (LTX-2.5 / LTX-2.3) or <= 4s (Turbo / others)
+ * prevents ZeroGPU mid-inference quota termination.
  */
-async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = []) {
+export function clampFreeZeroGpuVideoParams({
+  modelId = "",
+  width,
+  height,
+  durationSec,
+  aspectRatio = "16:9",
+  isProToken = false,
+} = {}) {
+  const id = String(modelId || "").trim().toLowerCase();
+  const ar = String(aspectRatio || "16:9").trim();
+  const defaultDimsByAspect =
+    ar === "9:16"
+      ? { w: 384, h: 512 }
+      : ar === "1:1"
+        ? { w: 512, h: 512 }
+        : ar === "4:3"
+          ? { w: 640, h: 480 }
+          : { w: 768, h: 448 };
+
+  const rawWidth = Number(width);
+  const rawHeight = Number(height);
+  const rawDuration = Number(durationSec);
+  const baseW = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : defaultDimsByAspect.w;
+  const baseH = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : defaultDimsByAspect.h;
+  const baseDur = Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 4;
+
+  const snap32 = (val, minVal, maxVal) => {
+    const clamped = Math.max(minVal, Math.min(maxVal, Math.floor(val)));
+    return Math.max(minVal, Math.floor(clamped / 32) * 32);
+  };
+
+  if (isProToken) {
+    const proW = snap32(baseW, 256, 1536);
+    const proH = snap32(baseH, 256, 1024);
+    const proDur = Math.max(2, Math.min(15, Math.round(baseDur)));
+    return {
+      width: proW,
+      height: proH,
+      durationSec: proDur,
+      appliedClamp: null,
+    };
+  }
+
+  const isHeavyLtx = id === "ltx_2_5" || id === "ltx_2_3";
+  const maxDur = isHeavyLtx ? 3 : 4;
+  const safeW = snap32(baseW, 256, 768);
+  const safeH = snap32(baseH, 256, 512);
+  const safeDur = Math.max(2, Math.min(maxDur, Math.round(baseDur)));
+
+  return {
+    width: safeW,
+    height: safeH,
+    durationSec: safeDur,
+    appliedClamp: {
+      width: safeW,
+      height: safeH,
+      duration: safeDur,
+    },
+  };
+}
+
+/**
+ * Pure Gradio endpoint selector used by discoverGradioSpaceEndpoint and unit tests.
+ * Explicitly filters out helper/retake/sample wrappers for text-to-song Spaces (ACE-Step v1.5 & v1).
+ */
+export function selectGradioEndpointFromInfo(info, baseUrl, preferredNames = [], options = {}) {
+  const namedEndpoints =
+    info && info.named_endpoints && typeof info.named_endpoints === "object"
+      ? info.named_endpoints
+      : {};
+  const unnamedEndpoints =
+    info && info.unnamed_endpoints && typeof info.unnamed_endpoints === "object"
+      ? info.unnamed_endpoints
+      : {};
+
+  const EXPLICIT_SPACE_ENDPOINTS = {
+    "ace-step/ace-step-v1.5": ["/generation_wrapper", "/generate_music", "/infer", "/generate", "/predict"],
+    "multimodalart/ace-step-v1.5": ["/generation_wrapper", "/generate_music", "/infer", "/generate", "/predict"],
+    "ace-step/ace-step": ["/predict", "/infer", "/generate", "/__call__"],
+    "tencent/songgeneration": ["/generate", "/generate_song", "/infer", "/predict"],
+    "heartmula/heartmula": ["/generate"],
+    "aslp-lab/diffrhythm2": ["/infer_music", "/infer"],
+    "aslp-lab/diffrhythm": ["/infer_music", "/R1_infer1"],
+    "resembleai/chatterbox-multilingual-tts": ["/generate_tts_audio"],
+    "resembleai/chatterbox-turbo-demo": ["/generate"],
+    "indexteam/indextts-2.5-demo": ["/gen_single", "/infer", "/generate"],
+    "indexteam/indextts-2-demo": ["/gen_single", "/infer", "/generate"],
+    "lightricks/ltx-2.5": [
+      "/generate_video",
+      "/generate_t2v",
+      "/generate_i2v",
+      "/text_to_video",
+      "/image_to_video",
+      "/generate",
+      "/infer",
+      "/predict",
+    ],
+    "lightricks/ltx-2-3": [
+      "/generate_video",
+      "/text_to_video",
+      "/image_to_video",
+      "/generate",
+      "/infer",
+      "/predict",
+    ],
+    "wan-ai/wan2.2-ti2v-5b": ["/generate_video", "/generate", "/infer", "/predict"],
+    "multimodalart/higgs-audio-v3-tts": ["/synthesize", "/generate"],
+    "minimaxai/minimax-h3-turbo-lora": ["/generate_video", "/generate", "/infer"],
+  };
+
+  const lowerUrl = String(baseUrl || "").toLowerCase();
+  const isTextToSongContext =
+    Boolean(options?.isTextToSong) ||
+    /ace[-_]?step|songgeneration|heartmula|diffrhythm/i.test(lowerUrl);
+
+  const IGNORED_GRADIO_UI_ENDPOINT_RE =
+    /^\/?(_|update_|toggle_|clear_|reset_|refresh_|load_|set_|get_|change_|select_|on_|check_login|show_|hide_|format_|parse_|preview_|validate_|list_|transcribe_button|lambda|process_source_audio_wrapper|output_video)|sample_wrapper|retake_process_func|load_example/i;
+  const TEXT_TO_SONG_EXCLUDED_ENDPOINT_RE =
+    /sample_wrapper|retake|repaint|extend|edit|clear|reset|load_example/i;
+  const MEDIA_RETURN_RE = /audio|video|image|file|gallery|model3d|filepath/i;
+
+  const isAllowedEndpointKey = (key) => {
+    const trimmed = String(key || "").trim();
+    if (!trimmed) return false;
+    if (IGNORED_GRADIO_UI_ENDPOINT_RE.test(trimmed)) return false;
+    if (isTextToSongContext && TEXT_TO_SONG_EXCLUDED_ENDPOINT_RE.test(trimmed)) return false;
+    return true;
+  };
+
+  const allNamedKeys = Object.keys(namedEndpoints);
+  const namedKeys = allNamedKeys.filter(isAllowedEndpointKey);
+  const searchPool = namedKeys.length > 0 ? namedKeys : allNamedKeys.filter((k) => !/sample_wrapper|retake_process_func|load_example/i.test(k));
+  const effectivePool = searchPool.length > 0 ? searchPool : allNamedKeys;
+  const mediaPool = effectivePool.filter((key) => {
+    const returnsArr = Array.isArray(namedEndpoints[key]?.returns) ? namedEndpoints[key].returns : [];
+    return returnsArr.some((ret) => {
+      try {
+        return MEDIA_RETURN_RE.test(JSON.stringify(ret));
+      } catch {
+        return false;
+      }
+    });
+  });
+
+  const explicitEndpoints = (() => {
+    let hostSlug = "";
+    try {
+      hostSlug = new URL(baseUrl).hostname.toLowerCase().replace(/\.hf\.space$/, "");
+    } catch {}
+    for (const [spaceKey, endpoints] of Object.entries(EXPLICIT_SPACE_ENDPOINTS)) {
+      const keySlug = spaceKey.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      if (lowerUrl.includes(spaceKey) || hostSlug === keySlug || (hostSlug && hostSlug.startsWith(`${keySlug}-`))) {
+        return endpoints;
+      }
+    }
+    return [];
+  })();
+
+  const candidates = [
+    ...explicitEndpoints,
+    ...(Array.isArray(preferredNames) ? preferredNames : []),
+    "/infer",
+    "/generate",
+    "/predict",
+    "/image_to_3d",
+    "/extract_glb",
+    "/run",
+  ];
+
+  const matchInPool = (pool) => {
+    for (const pref of candidates) {
+      const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
+      if (!normPref) continue;
+      const exact = pool.find((k) => k.toLowerCase().replace(/^\/+/, "") === normPref);
+      if (exact) return exact;
+    }
+    for (const pref of candidates) {
+      const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
+      if (!normPref || normPref === "run") continue;
+      const partial = pool.find((k) => k.toLowerCase().includes(normPref));
+      if (partial) return partial;
+    }
+    return "";
+  };
+
+  let matchedName = mediaPool.length > 0 ? matchInPool(mediaPool) : "";
+  if (!matchedName) {
+    matchedName = matchInPool(effectivePool);
+  }
+  if (!matchedName && effectivePool.length > 0) {
+    const ACTION_NAME_RE =
+      /generate|generation|infer|predict|synth|clone|upscale|swap|tryon|edit|relight|segment|matte|render|process|create|compose|convert|run/i;
+    let bestKey = effectivePool[0];
+    let bestScore = -1;
+    for (const key of effectivePool) {
+      const epSpec = namedEndpoints[key] || {};
+      let score = 0;
+      const returnsArr = Array.isArray(epSpec.returns) ? epSpec.returns : [];
+      if (
+        returnsArr.some((ret) => {
+          try {
+            return MEDIA_RETURN_RE.test(JSON.stringify(ret));
+          } catch {
+            return false;
+          }
+        })
+      ) {
+        score += 5;
+      }
+      if (ACTION_NAME_RE.test(key)) {
+        score += 3;
+      }
+      if (Array.isArray(epSpec.parameters) && epSpec.parameters.length >= 1) {
+        score += 1;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestKey = key;
+      }
+    }
+    matchedName = bestKey;
+  }
+
+  if (!matchedName) {
+    const unnamedKeys = Object.keys(unnamedEndpoints);
+    if (unnamedKeys.length > 0) {
+      matchedName = unnamedKeys[0];
+    }
+  }
+
+  return matchedName;
+}
+
+async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [], options = {}) {
   const baseUrl = normalizeSpaceBaseUrl(spaceBaseUrl);
   if (!isAllowedHfSpaceUrl(baseUrl, env)) {
     throw createProviderError("Disallowed Hugging Face Space URL", 400);
@@ -18272,143 +18514,18 @@ async function discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredNames = [
     info && info.named_endpoints && typeof info.named_endpoints === "object"
       ? info.named_endpoints
       : {};
-  const EXPLICIT_SPACE_ENDPOINTS = {
-    "ace-step/ace-step-v1.5": ["/generate_music", "/infer", "/generate"],
-    "multimodalart/ace-step-v1.5": ["/generate_music", "/infer", "/generate"],
-    "heartmula/heartmula": ["/generate"],
-    "aslp-lab/diffrhythm2": ["/infer_music", "/infer"],
-    "aslp-lab/diffrhythm": ["/infer_music", "/R1_infer1"],
-    "resembleai/chatterbox-multilingual-tts": ["/generate_tts_audio"],
-    "resembleai/chatterbox-turbo-demo": ["/generate"],
-    "indexteam/indextts-2.5-demo": ["/gen_single", "/infer", "/generate"],
-    "indexteam/indextts-2-demo": ["/gen_single", "/infer", "/generate"],
-    "lightricks/ltx-2.5": [
-      "/generate_video",
-      "/generate_t2v",
-      "/generate_i2v",
-      "/text_to_video",
-      "/image_to_video",
-      "/generate",
-      "/infer",
-      "/predict",
-    ],
-    "lightricks/ltx-2-3": [
-      "/generate_video",
-      "/text_to_video",
-      "/image_to_video",
-      "/generate",
-      "/infer",
-      "/predict",
-    ],
-    "multimodalart/higgs-audio-v3-tts": ["/synthesize", "/generate"],
-    "minimaxai/minimax-h3-turbo-lora": ["/generate_video", "/generate", "/infer"],
-  };
+  const unnamedEndpoints =
+    info && info.unnamed_endpoints && typeof info.unnamed_endpoints === "object"
+      ? info.unnamed_endpoints
+      : {};
 
-  const IGNORED_GRADIO_UI_ENDPOINT_RE =
-    /^\/?(_|update_|toggle_|clear_|reset_|refresh_|load_|set_|get_|change_|select_|on_|check_login|show_|hide_|format_|parse_|preview_|validate_|list_|transcribe_button|lambda|process_source_audio_wrapper|output_video)/i;
-  const MEDIA_RETURN_RE = /audio|video|image|file|gallery|model3d|filepath/i;
-
-  const namedKeys = Object.keys(namedEndpoints).filter(
-    (k) => !IGNORED_GRADIO_UI_ENDPOINT_RE.test(k.trim()),
-  );
-  const allNamedKeys = Object.keys(namedEndpoints);
-  const searchPool = namedKeys.length > 0 ? namedKeys : allNamedKeys;
-  const mediaPool = searchPool.filter((key) => {
-    const returnsArr = Array.isArray(namedEndpoints[key]?.returns) ? namedEndpoints[key].returns : [];
-    return returnsArr.some((ret) => {
-      try {
-        return MEDIA_RETURN_RE.test(JSON.stringify(ret));
-      } catch {
-        return false;
-      }
-    });
-  });
-
-  const explicitEndpoints = (() => {
-    const lowerUrl = baseUrl.toLowerCase();
-    let hostSlug = "";
-    try {
-      hostSlug = new URL(baseUrl).hostname.toLowerCase().replace(/\.hf\.space$/, "");
-    } catch {}
-    for (const [spaceKey, endpoints] of Object.entries(EXPLICIT_SPACE_ENDPOINTS)) {
-      const keySlug = spaceKey.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-      if (lowerUrl.includes(spaceKey) || hostSlug === keySlug || (hostSlug && hostSlug.startsWith(`${keySlug}-`))) {
-        return endpoints;
-      }
-    }
-    return [];
-  })();
-
-  const candidates = [
-    ...explicitEndpoints,
-    ...(Array.isArray(preferredNames) ? preferredNames : []),
-    "/infer",
-    "/generate",
-    "/predict",
-    "/image_to_3d",
-    "/extract_glb",
-    "/run",
-  ];
-
-  const matchInPool = (pool) => {
-    for (const pref of candidates) {
-      const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
-      if (!normPref) continue;
-      const exact = pool.find((k) => k.toLowerCase().replace(/^\/+/, "") === normPref);
-      if (exact) return exact;
-    }
-    for (const pref of candidates) {
-      const normPref = String(pref || "").trim().toLowerCase().replace(/^\/+/, "");
-      if (!normPref || normPref === "run") continue;
-      const partial = pool.find((k) => k.toLowerCase().includes(normPref));
-      if (partial) return partial;
-    }
-    return "";
-  };
-
-  let matchedName = mediaPool.length > 0 ? matchInPool(mediaPool) : "";
-  if (!matchedName) {
-    matchedName = matchInPool(searchPool);
-  }
-  if (!matchedName && searchPool.length > 0) {
-    const ACTION_NAME_RE =
-      /generate|infer|predict|synth|clone|upscale|swap|tryon|edit|relight|segment|matte|render|process|create|compose|convert|run/i;
-    let bestKey = searchPool[0];
-    let bestScore = -1;
-    for (const key of searchPool) {
-      const epSpec = namedEndpoints[key] || {};
-      let score = 0;
-      const returnsArr = Array.isArray(epSpec.returns) ? epSpec.returns : [];
-      if (
-        returnsArr.some((ret) => {
-          try {
-            return MEDIA_RETURN_RE.test(JSON.stringify(ret));
-          } catch {
-            return false;
-          }
-        })
-      ) {
-        score += 5;
-      }
-      if (ACTION_NAME_RE.test(key)) {
-        score += 3;
-      }
-      if (Array.isArray(epSpec.parameters) && epSpec.parameters.length >= 1) {
-        score += 1;
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestKey = key;
-      }
-    }
-    matchedName = bestKey;
-  }
+  const matchedName = selectGradioEndpointFromInfo(info, baseUrl, preferredNames, options);
 
   if (!matchedName) {
     throw createProviderError("Gradio Space exposes no callable endpoints", 502);
   }
 
-  const spec = namedEndpoints[matchedName] || {};
+  const spec = namedEndpoints[matchedName] || unnamedEndpoints[matchedName] || {};
   const rawParameters = Array.isArray(spec.parameters) ? spec.parameters : [];
   const cfgComponents = Array.isArray(config?.components) ? config.components : [];
   const cfgDependencies = Array.isArray(config?.dependencies) ? config.dependencies : [];
@@ -19244,6 +19361,382 @@ async function pollGradioCallOnce(
     apiPrefix: prefix,
     eventId,
   };
+}
+
+function wantsSseStream(request) {
+  const accept = String(request?.headers?.get("Accept") || "").toLowerCase();
+  return accept.includes("text/event-stream");
+}
+
+/**
+ * Unified Unbroken Streaming Keepalive SSE Engine for HF ZeroGPU Spaces (AI Music, AI Video, AI Images).
+ *
+ * - Keeps ONE unbroken GET /gradio_api/call/{apiName}/{eventId} connection open up to maxDurationMs (240s)
+ *   so Gradio 5/6 on HF ZeroGPU never cancels/evicts the session (eliminating 404: Session not found).
+ * - Emits a 10-second `event: heartbeat` keepalive so Cloudflare never hits the 100s 524 idle timeout.
+ * - Handles in-stream auto-rotation across all HF tokens (up to ADMIN_ZEROGPU_MAX_ROTATIONS = 8),
+ *   single positional fallback retry when preferGradioV2 returns `data: null`, and automatic fallback
+ *   to `spaceIndex + 1`.
+ */
+function streamGradioJobWithKeepalive({
+  env,
+  request,
+  spaceSpecList,
+  buildPayloadForSpace,
+  tokens = [],
+  maxDurationMs = 240000,
+  onComplete,
+  allowAnonymousFallback = false,
+}) {
+  const encoder = new TextEncoder();
+  const safeSpaces = Array.isArray(spaceSpecList) ? spaceSpecList : [];
+  const safeTokens = Array.isArray(tokens) ? tokens : [];
+  const maxRotationsCap = Math.max(1, Number(ADMIN_ZEROGPU_MAX_ROTATIONS) || 8);
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const startedAt = Date.now();
+      let closed = false;
+      let currentStage = "connecting";
+      let currentSpaceLabel = "";
+      let currentTokenSlot = 0;
+      const attempts = [];
+
+      const emitEvent = (eventName, dataObj) => {
+        if (closed) return;
+        try {
+          const payload = `event: ${eventName}\ndata: ${JSON.stringify(dataObj)}\n\n`;
+          controller.enqueue(encoder.encode(payload));
+        } catch {
+          closed = true;
+        }
+      };
+
+      const heartbeatTimer = setInterval(() => {
+        emitEvent("heartbeat", {
+          stage: currentStage,
+          elapsedMs: Date.now() - startedAt,
+          space: currentSpaceLabel,
+          tokenSlot: currentTokenSlot,
+        });
+      }, 10000);
+
+      try {
+        emitEvent("status", {
+          stage: "connecting",
+          elapsedMs: 0,
+          space: safeSpaces[0]?.label || safeSpaces[0]?.spaceId || "",
+          tokenSlot: 0,
+        });
+
+        const startIdx = safeTokens.length > 0 ? Math.max(0, resolveHfActiveQueueIndex(safeTokens)) : -1;
+
+        for (let spaceIndex = 0; spaceIndex < safeSpaces.length; spaceIndex += 1) {
+          if (request?.signal?.aborted || closed) {
+            emitEvent("error", {
+              ok: false,
+              status: "error",
+              error: "client_aborted",
+              detail: "Client cancelled the generation stream.",
+              adminDetail: "Client cancelled the generation stream.",
+              attempts,
+            });
+            return;
+          }
+
+          const space = safeSpaces[spaceIndex];
+          const spaceLabel = String(space?.label || space?.spaceId || space?.spaceUrl || `Space #${spaceIndex + 1}`);
+          currentSpaceLabel = spaceLabel;
+
+          if (spaceIndex > 0) {
+            currentStage = "switching_space";
+            emitEvent("status", {
+              stage: "switching_space",
+              space: spaceLabel,
+              spaceIndex,
+              elapsedMs: Date.now() - startedAt,
+            });
+          }
+
+          const rotationPlan = [];
+          const tokenRotationLimit =
+            safeTokens.length > 0 ? Math.min(maxRotationsCap, safeTokens.length) : 0;
+          for (let r = 0; r < tokenRotationLimit; r += 1) {
+            const tokenIndex = (startIdx + r) % safeTokens.length;
+            const entry = safeTokens[tokenIndex];
+            const tok = typeof entry === "string" ? entry : entry?.token || "";
+            if (!tok) continue;
+            rotationPlan.push({
+              token: tok,
+              tokenIndex,
+              tokenSlot: tokenIndex + 1,
+              authMode: `token_pool_#${tokenIndex + 1}`,
+            });
+          }
+          if (rotationPlan.length === 0 || allowAnonymousFallback) {
+            rotationPlan.push({
+              token: "",
+              tokenIndex: -1,
+              tokenSlot: 0,
+              authMode: "anonymous_fallback",
+            });
+          }
+
+          let triedPositionalFallbackForSpace = false;
+
+          for (let rot = 0; rot < rotationPlan.length; rot += 1) {
+            const elapsedBefore = Date.now() - startedAt;
+            const remainingBudgetMs = maxDurationMs - elapsedBefore;
+            if (remainingBudgetMs < 8000 || request?.signal?.aborted || closed) {
+              break;
+            }
+
+            const planItem = rotationPlan[rot];
+            const hfToken = planItem.token;
+            currentTokenSlot = planItem.tokenSlot;
+
+            if (rot > 0) {
+              currentStage = "retrying_token";
+              emitEvent("status", {
+                stage: "retrying_token",
+                slot: planItem.tokenSlot,
+                space: spaceLabel,
+                elapsedMs: Date.now() - startedAt,
+              });
+            }
+
+            let preferGradioV2Override = undefined;
+            let retrySameSlotPositional = true;
+
+            while (retrySameSlotPositional) {
+              retrySameSlotPositional = false;
+              const attemptStartedAt = Date.now();
+              let submitted = null;
+
+              try {
+                currentStage = "submitting";
+                submitted = await buildPayloadForSpace({
+                  space,
+                  spaceIndex,
+                  hfToken,
+                  tokenIndex: planItem.tokenIndex,
+                  tokenSlot: planItem.tokenSlot,
+                  authMode: planItem.authMode,
+                  preferGradioV2Override,
+                  signal: request?.signal,
+                });
+              } catch (submitErr) {
+                const errStatus = Number(submitErr?.status || submitErr?.httpStatus || 502);
+                const errMsg = sanitizeErrorSnippet(
+                  String(submitErr?.message || submitErr || "ZeroGPU submit failed"),
+                ).slice(0, 260);
+                attempts.push({
+                  provider: `HF ZeroGPU (${spaceLabel})`,
+                  space: spaceLabel,
+                  tokenSlot: planItem.tokenSlot,
+                  status: errStatus,
+                  reason: errMsg,
+                  elapsedMs: Date.now() - attemptStartedAt,
+                });
+                const isQuota = isZeroGpuQuotaError(errStatus, errMsg);
+                if (isQuota && hfToken) {
+                  markZeroGpuHfTokenCooldown(hfToken, { env });
+                  break; // move to next token rotation
+                }
+                // Non-quota submission error (e.g. Space asleep/404/broken): jump to next Space
+                rot = rotationPlan.length;
+                break;
+              }
+
+              if (!submitted || !submitted.eventId) {
+                attempts.push({
+                  provider: `HF ZeroGPU (${spaceLabel})`,
+                  space: spaceLabel,
+                  tokenSlot: planItem.tokenSlot,
+                  status: 502,
+                  reason: "Missing eventId from Gradio submit",
+                  elapsedMs: Date.now() - attemptStartedAt,
+                });
+                rot = rotationPlan.length;
+                break;
+              }
+
+              if (hfToken) {
+                registerZeroGpuHfTokenRequest(hfToken, submitted.eventId, env);
+              }
+
+              currentStage = "generating";
+              emitEvent("status", {
+                stage: "generating",
+                space: spaceLabel,
+                tokenSlot: planItem.tokenSlot,
+                elapsedMs: Date.now() - startedAt,
+              });
+
+              const waitBudgetMs = Math.max(15000, maxDurationMs - (Date.now() - startedAt));
+              const pollRes = await pollGradioCallOnce(
+                submitted.spaceBaseUrl,
+                submitted.apiName,
+                submitted.eventId,
+                hfToken,
+                waitBudgetMs,
+                request?.signal,
+                true,
+                {
+                  apiPrefix: submitted.apiPrefix ?? "/gradio_api",
+                  cookieHeader: submitted.cookieHeader || "",
+                },
+              );
+
+              if (pollRes.status === "complete") {
+                if (hfToken) {
+                  recordZeroGpuHfTokenSuccess(hfToken, submitted.eventId);
+                }
+                try {
+                  currentStage = "finalizing";
+                  const resultPayload = await onComplete({
+                    pollRes,
+                    submitted,
+                    space,
+                    spaceIndex,
+                    hfToken,
+                    tokenSlot: planItem.tokenSlot,
+                    authMode: planItem.authMode,
+                    elapsedMs: Date.now() - startedAt,
+                    attempts,
+                  });
+                  emitEvent("result", resultPayload);
+                  return;
+                } catch (completeErr) {
+                  const errMsg = sanitizeErrorSnippet(
+                    String(completeErr?.message || completeErr || "Output finalization failed"),
+                  ).slice(0, 260);
+                  attempts.push({
+                    provider: `HF ZeroGPU (${spaceLabel})`,
+                    space: spaceLabel,
+                    tokenSlot: planItem.tokenSlot,
+                    status: 502,
+                    reason: errMsg,
+                    elapsedMs: Date.now() - attemptStartedAt,
+                  });
+                  // Try next space if output was empty/invalid
+                  rot = rotationPlan.length;
+                  break;
+                }
+              }
+
+              if (hfToken) {
+                releaseZeroGpuHfTokenInFlight(hfToken, submitted.eventId);
+              }
+
+              const errDetail = sanitizeErrorSnippet(
+                String(
+                  pollRes.detail ||
+                    pollRes.rawDetail ||
+                    (pollRes.status === "pending"
+                      ? "Generation exceeded streaming time budget"
+                      : "HF ZeroGPU space returned an error"),
+                ),
+              ).slice(0, 320);
+
+              const isNullDataError =
+                /\bdata\s*:\s*null\b/i.test(errDetail) ||
+                /^gradio stream error$/i.test(errDetail.trim()) ||
+                /^null$/i.test(String(pollRes.rawDetail || "").trim());
+              const isEvicted404 = Number(pollRes.httpStatus) === 404;
+              const isQuota =
+                isZeroGpuQuotaError(pollRes.httpStatus || 0, errDetail) ||
+                isNullDataError ||
+                isEvicted404;
+
+              attempts.push({
+                provider: `HF ZeroGPU (${spaceLabel})`,
+                space: spaceLabel,
+                tokenSlot: planItem.tokenSlot,
+                status: Number(pollRes.httpStatus || 502),
+                reason: errDetail,
+                elapsedMs: Date.now() - attemptStartedAt,
+              });
+
+              if (
+                space?.preferGradioV2 &&
+                isNullDataError &&
+                !triedPositionalFallbackForSpace
+              ) {
+                triedPositionalFallbackForSpace = true;
+                preferGradioV2Override = false;
+                retrySameSlotPositional = true;
+                emitEvent("status", {
+                  stage: "retrying_positional",
+                  slot: planItem.tokenSlot,
+                  space: spaceLabel,
+                  elapsedMs: Date.now() - startedAt,
+                });
+                continue;
+              }
+
+              if (isQuota) {
+                if (hfToken && !isEvicted404) {
+                  markZeroGpuHfTokenCooldown(hfToken, { env });
+                }
+                break; // proceed to next HF token rotation
+              }
+
+              // Non-quota Space error -> switch to fallback Space (spaceIndex + 1)
+              rot = rotationPlan.length;
+              break;
+            }
+          }
+        }
+
+        const detail =
+          attempts
+            .map((a) => `${a.provider}${a.status ? ` (${a.status})` : ""}: ${a.reason}`)
+            .join(" | ") || "All HF ZeroGPU spaces and token rotations were exhausted.";
+        emitEvent("error", {
+          ok: false,
+          status: "error",
+          error: "zerogpu_stream_exhausted",
+          message: "تعذّر إتمام التوليد عبر جميع المسارات المتاحة حالياً، يرجى المحاولة بعد قليل.",
+          detail,
+          adminDetail: detail,
+          attempts,
+        });
+      } catch (fatalErr) {
+        const msg = sanitizeErrorSnippet(
+          String(fatalErr?.message || fatalErr || "Streaming worker failure"),
+        ).slice(0, 320);
+        emitEvent("error", {
+          ok: false,
+          status: "error",
+          error: "zerogpu_stream_exception",
+          message: "حدث خطأ غير متوقع أثناء التوليد، يرجى المحاولة مجدداً.",
+          detail: msg,
+          adminDetail: msg,
+          attempts,
+        });
+      } finally {
+        clearInterval(heartbeatTimer);
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {}
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      ...CORS,
+    },
+  });
 }
 
 /**
@@ -20847,6 +21340,7 @@ async function startGenericZeroGpuGradioJob({
   hfTokenOverride = "",
   primarySpec = null,
   extraJobPayload = null,
+  discoveryOptions = null,
 }) {
   const safeOverride = String(hfTokenOverride || "")
     .replace(/[\r\n\x00-\x1f\x7f]/g, "")
@@ -20872,6 +21366,7 @@ async function startGenericZeroGpuGradioJob({
         spaceBaseUrl,
         env,
         preferredApiNames,
+        discoveryOptions || {},
       );
       const cleanApiName = String(discovery.apiName || "")
         .trim()
@@ -21466,7 +21961,7 @@ async function handleGenericZeroGpuPoll(request, env, domain, expectedExtRegex) 
           jobPayload.apiName,
           jobPayload.eventId,
           hfToken,
-          13500,
+          75000,
           undefined,
           false,
           {
@@ -23416,27 +23911,206 @@ async function handleStudioVideoStart(request, env) {
       : "";
   const composedPrompt = `${prompt || "Cinematic high-definition motion scene, smooth natural camera movement"}${relightDirective}`.trim();
 
+  const isProVideoToken = Boolean(adminTempHfKey && (fields.allowProDimensions === "true" || fields.allowProDimensions === true));
+  const clampedVideo = clampFreeZeroGpuVideoParams({
+    modelId: primarySpec.id,
+    width: fields.width,
+    height: fields.height,
+    durationSec,
+    aspectRatio: String(fields.aspectRatio || "16:9"),
+    isProToken: isProVideoToken,
+  });
+
+  const videoSeed = seed > 0 ? seed : Math.floor(Math.random() * 2147483647);
+  const videoSchemaValues = {
+    textPrompt: composedPrompt,
+    negativePrompt,
+    width: clampedVideo.width,
+    height: clampedVideo.height,
+    durationSec: clampedVideo.durationSec,
+    maxSafeDurationSec: clampedVideo.durationSec,
+    steps: Math.max(4, Math.min(30, steps || primarySpec.defaultSteps || 8)),
+    guidance: Number(fields.guidance) || 3.5,
+    syncAudio,
+    upscaleFactor: Number(fields.upscaleFactor) || 2,
+    fps: Number(fields.targetFps || fields.fps) || 24,
+    deblurStrength: Number.isFinite(Number(fields.deblurStrength)) ? Number(fields.deblurStrength) : 0.5,
+    colorize: fields.colorize === "true" || fields.colorize === true,
+    azimuth: Number.isFinite(Number(fields.azimuth)) ? Number(fields.azimuth) : 45,
+    elevation: Number.isFinite(Number(fields.elevation)) ? Number(fields.elevation) : 25,
+    hardness: Number.isFinite(Number(fields.hardness)) ? Number(fields.hardness) : 0.6,
+    seed: videoSeed,
+    randomizeSeed: !(seed > 0),
+  };
+
+  if (wantsSseStream(request)) {
+    const tokens = collectZeroGpuHfTokens(env, adminTempHfKey);
+    return streamGradioJobWithKeepalive({
+      env,
+      request,
+      spaceSpecList: candidateSpaces,
+      tokens,
+      maxDurationMs: 240000,
+      allowAnonymousFallback: true,
+      buildPayloadForSpace: async ({ space, hfToken, authMode }) => {
+        const spaceId = space.spaceId || "";
+        const routeMeta = resolveCandidateRouteMetadata(space, primarySpec);
+        const spaceBaseUrl = space.spaceUrl
+          ? normalizeSpaceBaseUrl(space.spaceUrl)
+          : await resolveHfSpaceRuntimeUrl(spaceId, env);
+        if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+          throw createProviderError(`Disallowed or unresolvable Space: ${spaceId}`, 400);
+        }
+        const discovery = await discoverGradioSpaceEndpoint(spaceBaseUrl, env, preferredApiNames);
+        const cleanApiName = String(discovery.apiName || "")
+          .trim()
+          .replace(/^\/+|\/+$/g, "")
+          .replace(/\/{2,}/g, "/");
+        const apiPrefix = discovery.apiPrefix ?? "/gradio_api";
+
+        const resolvedUploads = {};
+        let collectedUploadCookies = "";
+        const cookieCollector = {
+          get cookieHeader() {
+            return collectedUploadCookies;
+          },
+          onCookie: (ck) => {
+            collectedUploadCookies = mergeCookieHeaders(collectedUploadCookies, ck, 512);
+          },
+        };
+        for (const [slotKey, item] of Object.entries(uploads)) {
+          if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
+          resolvedUploads[slotKey] = await uploadBlobToGradioSpace(
+            spaceBaseUrl,
+            item.bytes,
+            item.fileName || `${slotKey}.${item.ext || "bin"}`,
+            item.mimeType || item.mime || "application/octet-stream",
+            hfToken,
+            request.signal,
+            cookieCollector,
+          );
+        }
+        const mergedValues = {
+          ...videoSchemaValues,
+          ...resolvedUploads,
+          primaryFileData:
+            resolvedUploads.imageFileData ||
+            resolvedUploads.videoFileData ||
+            resolvedUploads.audioFileData ||
+            null,
+          secondaryFileData:
+            resolvedUploads.endImageFileData ||
+            resolvedUploads.videoFileData ||
+            resolvedUploads.audioFileData ||
+            null,
+        };
+        const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
+        const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
+          spaceBaseUrl,
+          cleanApiName,
+          dataArray,
+          hfToken,
+          request.signal,
+          apiPrefix,
+          collectedUploadCookies,
+        );
+        return {
+          eventId,
+          spaceBaseUrl,
+          apiName: cleanApiName,
+          apiPrefix: finalPrefix ?? apiPrefix,
+          cookieHeader: mergeCookieHeaders(collectedUploadCookies, cookieHeader, 512),
+          meta: {
+            spaceId,
+            routeKey: routeMeta.routeKey || null,
+            routeLabel: routeMeta.routeLabel || (spaceId ? `المسار · ${spaceId}` : null),
+            authMode,
+          },
+        };
+      },
+      onComplete: async ({ pollRes, submitted, hfToken, elapsedMs }) => {
+        const mediaUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+        const matchedUrl =
+          mediaUrls.find((u) => /\.(?:mp4|webm|mov|mkv|gif)(?:\?|$)/i.test(u)) ||
+          mediaUrls[0] ||
+          pollRes.fileUrl ||
+          "";
+        if (!matchedUrl) {
+          throw createProviderError("ZeroGPU video space returned no video URL", 502);
+        }
+        if (isAllowedHfSpaceUrl(matchedUrl, env)) {
+          const sizeCheck = await verifyZeroGpuMediaMinBytes(
+            matchedUrl,
+            hfToken,
+            submitted.spaceBaseUrl || matchedUrl,
+            submitted.cookieHeader || "",
+            2048,
+          );
+          if (!sizeCheck.ok) {
+            throw createProviderError(sizeCheck.detail || "Empty video media output", 502);
+          }
+        }
+        let extraProxyToken = "";
+        if (submitted.cookieHeader) {
+          try {
+            extraProxyToken = await signStudioJobToken(
+              {
+                v: 1,
+                domain: "video",
+                spaceBaseUrl: submitted.spaceBaseUrl,
+                cookieHeader: submitted.cookieHeader,
+                exp: Date.now() + 900000,
+              },
+              env,
+            );
+          } catch {}
+        }
+        const proxiedMediaUrl = buildProxiedZeroGpuMediaUrl(
+          matchedUrl,
+          request.url,
+          submitted.spaceBaseUrl,
+          extraProxyToken,
+        );
+        const secondaryUrls = mediaUrls.map((u) =>
+          buildProxiedZeroGpuMediaUrl(u, request.url, submitted.spaceBaseUrl, extraProxyToken),
+        );
+        return {
+          ok: true,
+          status: "completed",
+          mediaUrl: proxiedMediaUrl,
+          videoUrl: proxiedMediaUrl,
+          mediaUrls: secondaryUrls,
+          seed: videoSeed,
+          modelId: primarySpec.id,
+          routeKey: submitted.meta?.routeKey || null,
+          routeLabel: submitted.meta?.routeLabel || null,
+          spaceId: submitted.meta?.spaceId || null,
+          authMode: submitted.meta?.authMode || "token_pool_#1",
+          appliedClamp: clampedVideo.appliedClamp,
+          ...(isAdminReq
+            ? {
+                adminDiagnostics: {
+                  spaceId: submitted.meta?.spaceId,
+                  spaceBaseUrl: submitted.spaceBaseUrl,
+                  apiName: submitted.apiName,
+                  eventId: submitted.eventId,
+                  authMode: submitted.meta?.authMode || "token_pool_#1",
+                  rawMediaUrl: matchedUrl,
+                  latencyMs: elapsedMs,
+                  appliedClamp: clampedVideo.appliedClamp,
+                },
+              }
+            : {}),
+        };
+      },
+    });
+  }
+
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
     preferredApiNames,
     uploads,
-    schemaValues: {
-      textPrompt: composedPrompt,
-      negativePrompt,
-      durationSec,
-      steps: Math.max(4, Math.min(30, steps || primarySpec.defaultSteps || 8)),
-      guidance: Number(fields.guidance) || 3.5,
-      syncAudio,
-      upscaleFactor: Number(fields.upscaleFactor) || 2,
-      fps: Number(fields.targetFps || fields.fps) || 24,
-      deblurStrength: Number.isFinite(Number(fields.deblurStrength)) ? Number(fields.deblurStrength) : 0.5,
-      colorize: fields.colorize === "true" || fields.colorize === true,
-      azimuth: Number.isFinite(Number(fields.azimuth)) ? Number(fields.azimuth) : 45,
-      elevation: Number.isFinite(Number(fields.elevation)) ? Number(fields.elevation) : 25,
-      hardness: Number.isFinite(Number(fields.hardness)) ? Number(fields.hardness) : 0.6,
-      seed: seed > 0 ? seed : Math.floor(Math.random() * 2147483647),
-      randomizeSeed: !(seed > 0),
-    },
+    schemaValues: videoSchemaValues,
     domain: "video",
     modelId: primarySpec.id,
     env,
@@ -23450,7 +24124,7 @@ async function handleStudioVideoStart(request, env) {
       const fastFallback = await tryFastNonZeroGpuVideoStart(env, {
         fields,
         prompt: composedPrompt,
-        durationSec,
+        durationSec: clampedVideo.durationSec,
         syncAudio,
         startImageBase64: startImageBase64Cache,
       });
@@ -23467,6 +24141,7 @@ async function handleStudioVideoStart(request, env) {
             routeLabel: fastFallback.routeLabel,
             spaceId: fastFallback.spaceId,
             authMode: "non_zerogpu",
+            appliedClamp: clampedVideo.appliedClamp,
             ...(isAdminReq
               ? {
                   adminDiagnostics: {
@@ -23492,6 +24167,7 @@ async function handleStudioVideoStart(request, env) {
         routeKey: firstCand?.routeKey || null,
         routeLabel: firstCand?.routeLabel || (firstCand?.spaceId ? `المسار · ${firstCand.spaceId}` : null),
         spaceId: firstCand?.spaceId || null,
+        appliedClamp: clampedVideo.appliedClamp,
         ...(isAdminReq ? { adminDiagnostics: { detail: started.detail, spaceId: firstCand?.spaceId } } : {}),
       },
       started.status || 502,
@@ -23511,6 +24187,7 @@ async function handleStudioVideoStart(request, env) {
       spaceId: started.spaceId || null,
       authMode: started.authMode || "token_pool_#1",
       seed: started.seed,
+      appliedClamp: clampedVideo.appliedClamp,
       ...(isAdminReq
         ? {
             adminDiagnostics: {
@@ -23519,6 +24196,7 @@ async function handleStudioVideoStart(request, env) {
               apiName: started.apiName,
               eventId: started.eventId,
               authMode: started.authMode || "token_pool_#1",
+              appliedClamp: clampedVideo.appliedClamp,
             },
           }
         : {}),
@@ -23885,40 +24563,220 @@ async function handleStudioAudioAiStart(request, env) {
   const steps = Math.max(10, Math.min(100, Number(fields.steps || fields.diffusionSteps) || 27));
   const seed = Number(fields.seed) > 0 ? Math.floor(Number(fields.seed)) : Math.floor(Math.random() * 2147483647);
 
+  const audioPreferredApiNames = [
+    "/generation_wrapper",
+    "/generate_music",
+    "/generate",
+    "/synthesize",
+    "/separate",
+    "/convert",
+    "/enhance",
+    "/analyze",
+    "/transcribe",
+    "/infer",
+    "/predict",
+    "/run",
+  ];
+  const audioSchemaValues = {
+    textPrompt: promptText,
+    lyrics: lyricsText,
+    durationSec,
+    bpm,
+    musicalKey,
+    timeSignature,
+    taskType,
+    pitchShift,
+    autoF0,
+    steps,
+    guidance,
+    seed,
+  };
+  const audioDiscoveryOptions = {
+    isTextToSong: primarySpec.mode === "song_gen",
+  };
+
+  if (wantsSseStream(request)) {
+    const tokens = collectZeroGpuHfTokens(env, adminTempHfKey);
+    const audioExtRegex = /\.(?:wav|mp3|ogg|flac|m4a|aac|mid|midi|json|txt)(?:\?|$)/i;
+    return streamGradioJobWithKeepalive({
+      env,
+      request,
+      spaceSpecList: candidateSpaces,
+      tokens,
+      maxDurationMs: 240000,
+      allowAnonymousFallback: true,
+      buildPayloadForSpace: async ({ space, hfToken, authMode }) => {
+        const spaceId = space.spaceId || "";
+        const routeMeta = resolveCandidateRouteMetadata(space, primarySpec);
+        const spaceBaseUrl = space.spaceUrl
+          ? normalizeSpaceBaseUrl(space.spaceUrl)
+          : await resolveHfSpaceRuntimeUrl(spaceId, env);
+        if (!spaceBaseUrl || !isAllowedHfSpaceUrl(spaceBaseUrl, env)) {
+          throw createProviderError(`Disallowed or unresolvable Space: ${spaceId}`, 400);
+        }
+        const discovery = await discoverGradioSpaceEndpoint(
+          spaceBaseUrl,
+          env,
+          audioPreferredApiNames,
+          audioDiscoveryOptions,
+        );
+        const cleanApiName = String(discovery.apiName || "")
+          .trim()
+          .replace(/^\/+|\/+$/g, "")
+          .replace(/\/{2,}/g, "/");
+        const apiPrefix = discovery.apiPrefix ?? "/gradio_api";
+
+        const resolvedUploads = {};
+        let collectedUploadCookies = "";
+        const cookieCollector = {
+          get cookieHeader() {
+            return collectedUploadCookies;
+          },
+          onCookie: (ck) => {
+            collectedUploadCookies = mergeCookieHeaders(collectedUploadCookies, ck, 512);
+          },
+        };
+        for (const [slotKey, item] of Object.entries(uploads)) {
+          if (!item || !item.bytes || item.bytes.byteLength < 16) continue;
+          resolvedUploads[slotKey] = await uploadBlobToGradioSpace(
+            spaceBaseUrl,
+            item.bytes,
+            item.fileName || `${slotKey}.${item.ext || "bin"}`,
+            item.mimeType || item.mime || "application/octet-stream",
+            hfToken,
+            request.signal,
+            cookieCollector,
+          );
+        }
+        const mergedValues = {
+          ...audioSchemaValues,
+          ...resolvedUploads,
+          primaryFileData:
+            resolvedUploads.audioFileData ||
+            resolvedUploads.referenceAudioFileData ||
+            null,
+          secondaryFileData:
+            resolvedUploads.secondaryFileData ||
+            resolvedUploads.referenceAudioFileData ||
+            null,
+          tertiaryFileData: resolvedUploads.melodyAudioFileData || null,
+        };
+        const dataArray = buildGenericGradioArguments(discovery.parameters, mergedValues);
+        const { eventId, cookieHeader, apiPrefix: finalPrefix } = await submitGradioCall(
+          spaceBaseUrl,
+          cleanApiName,
+          dataArray,
+          hfToken,
+          request.signal,
+          apiPrefix,
+          collectedUploadCookies,
+        );
+        return {
+          eventId,
+          spaceBaseUrl,
+          apiName: cleanApiName,
+          apiPrefix: finalPrefix ?? apiPrefix,
+          cookieHeader: mergeCookieHeaders(collectedUploadCookies, cookieHeader, 512),
+          meta: {
+            spaceId,
+            routeKey: routeMeta.routeKey || null,
+            routeLabel: routeMeta.routeLabel || (spaceId ? `المسار · ${spaceId}` : null),
+            authMode,
+          },
+        };
+      },
+      onComplete: async ({ pollRes, submitted, hfToken, elapsedMs }) => {
+        const mediaUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+        const matchedUrl =
+          mediaUrls.find((u) => audioExtRegex.test(u)) ||
+          mediaUrls[0] ||
+          pollRes.fileUrl ||
+          "";
+        if (!matchedUrl) {
+          throw createProviderError("ZeroGPU audio space returned no audio URL", 502);
+        }
+        if (
+          !/\.(?:json|txt|mid|midi)(?:\?|$)/i.test(matchedUrl) &&
+          isAllowedHfSpaceUrl(matchedUrl, env)
+        ) {
+          const sizeCheck = await verifyZeroGpuMediaMinBytes(
+            matchedUrl,
+            hfToken,
+            submitted.spaceBaseUrl || matchedUrl,
+            submitted.cookieHeader || "",
+            2048,
+          );
+          if (!sizeCheck.ok) {
+            throw createProviderError(sizeCheck.detail || "Empty audio media output", 502);
+          }
+        }
+        let extraProxyToken = "";
+        if (submitted.cookieHeader) {
+          try {
+            extraProxyToken = await signStudioJobToken(
+              {
+                v: 1,
+                domain: "audio_ai",
+                spaceBaseUrl: submitted.spaceBaseUrl,
+                cookieHeader: submitted.cookieHeader,
+                exp: Date.now() + 900000,
+              },
+              env,
+            );
+          } catch {}
+        }
+        const proxiedMediaUrl = buildProxiedZeroGpuMediaUrl(
+          matchedUrl,
+          request.url,
+          submitted.spaceBaseUrl,
+          extraProxyToken,
+        );
+        const secondaryUrls = mediaUrls.map((u) =>
+          buildProxiedZeroGpuMediaUrl(u, request.url, submitted.spaceBaseUrl, extraProxyToken),
+        );
+        return {
+          ok: true,
+          status: "completed",
+          mediaUrl: proxiedMediaUrl,
+          audioUrl: proxiedMediaUrl,
+          secondaryAudioUrl: secondaryUrls[1] || null,
+          allAudioUrls: secondaryUrls,
+          mediaUrls: secondaryUrls,
+          seed,
+          modelId: primarySpec.id,
+          routeKey: submitted.meta?.routeKey || null,
+          routeLabel: submitted.meta?.routeLabel || null,
+          spaceId: submitted.meta?.spaceId || null,
+          authMode: submitted.meta?.authMode || "token_pool_#1",
+          ...(isAdminReq
+            ? {
+                adminDiagnostics: {
+                  spaceId: submitted.meta?.spaceId,
+                  spaceBaseUrl: submitted.spaceBaseUrl,
+                  apiName: submitted.apiName,
+                  eventId: submitted.eventId,
+                  authMode: submitted.meta?.authMode || "token_pool_#1",
+                  rawMediaUrl: matchedUrl,
+                  latencyMs: elapsedMs,
+                },
+              }
+            : {}),
+        };
+      },
+    });
+  }
+
   const started = await startGenericZeroGpuGradioJob({
     candidateSpaces,
-    preferredApiNames: [
-      "/generate",
-      "/synthesize",
-      "/separate",
-      "/convert",
-      "/enhance",
-      "/analyze",
-      "/transcribe",
-      "/infer",
-      "/predict",
-      "/run",
-    ],
+    preferredApiNames: audioPreferredApiNames,
     uploads,
-    schemaValues: {
-      textPrompt: promptText,
-      lyrics: lyricsText,
-      durationSec,
-      bpm,
-      musicalKey,
-      timeSignature,
-      taskType,
-      pitchShift,
-      autoF0,
-      steps,
-      guidance,
-      seed,
-    },
+    schemaValues: audioSchemaValues,
     domain: "audio_ai",
     modelId: primarySpec.id,
     env,
     hfTokenOverride: adminTempHfKey,
     primarySpec,
+    discoveryOptions: audioDiscoveryOptions,
   });
 
   if (!started.ok) {
@@ -26551,9 +27409,9 @@ const ADMIN_FORCEABLE_IMAGE_PROVIDERS = new Set([
   "workers_ai",
 ]);
 
-const ADMIN_ZEROGPU_JOB_TTL_MS = 210_000;
-const ADMIN_ZEROGPU_MAX_ROTATIONS = 4;
-const ADMIN_ZEROGPU_POLL_WINDOW_MS = 8000;
+const ADMIN_ZEROGPU_JOB_TTL_MS = 260_000;
+const ADMIN_ZEROGPU_MAX_ROTATIONS = 8;
+const ADMIN_ZEROGPU_POLL_WINDOW_MS = 75000;
 
 async function getAdminZeroGpuHmacKey(env) {
   const secretMaterial =
@@ -26846,6 +27704,127 @@ async function handleStudioZeroGpuStart(request, env) {
   const adminTempKey = String(rawAdminTempHeader || rawAdminWaveSpeedHeader || "").trim();
   const tokens = collectZeroGpuHfTokens(env, adminTempKey);
 
+  if (wantsSseStream(request)) {
+    return streamGradioJobWithKeepalive({
+      env,
+      request,
+      spaceSpecList: zeroSpec.spaces,
+      tokens,
+      maxDurationMs: 240000,
+      allowAnonymousFallback: false,
+      buildPayloadForSpace: async ({ space, hfToken, preferGradioV2Override, signal }) => {
+        const effectiveSpace =
+          typeof preferGradioV2Override === "boolean"
+            ? { ...space, preferGradioV2: preferGradioV2Override }
+            : space;
+        return await submitAdminZeroGpuSpaceJob(env, {
+          space: effectiveSpace,
+          hfToken,
+          prompt: effectivePrompt,
+          negativePrompt: effectiveNegativePrompt,
+          width,
+          height,
+          steps: safeSteps,
+          guidance: modelSpec.supportsGuidance ? safeGuidance : undefined,
+          seed: resolvedSeed,
+          referenceBase64List: activeRefs,
+          signal,
+        });
+      },
+      onComplete: async ({ pollRes, submitted, space, hfToken, tokenSlot, elapsedMs }) => {
+        if (pollRes.inlineDataUri && typeof pollRes.inlineDataUri === "string") {
+          const match = pollRes.inlineDataUri
+            .trim()
+            .match(/^data:(image\/(?:png|jpeg|jpg|webp|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/i);
+          if (match) {
+            const inlineMime =
+              match[1].toLowerCase() === "image/jpg" ? "image/jpeg" : match[1].toLowerCase();
+            const cleanB64 = match[2].replace(/\s+/g, "");
+            if (cleanB64.length > 256) {
+              return {
+                ok: true,
+                status: "completed",
+                dataUrl: `data:${inlineMime};base64,${cleanB64}`,
+                contentType: inlineMime,
+                tierId: modelSpec.id,
+                modelId: modelSpec.id,
+                modelName: `${modelSpec.name} (Zero 14-HF)`,
+                providerName: `HF ZeroGPU 14-Pool (${space.label})`,
+                authMode: "token_pool",
+                seed: resolvedSeed,
+                elapsedMs,
+                enhancedPrompt: enhancedPromptHeader,
+                spaceLabel: space.label,
+                tokenSlot,
+              };
+            }
+          }
+        }
+
+        const candidateUrls = Array.isArray(pollRes.mediaUrls) ? pollRes.mediaUrls : [];
+        const imageUrl =
+          candidateUrls.find((u) => /\.(?:png|jpe?g|webp|svg)(?:\?|$)/i.test(u)) ||
+          pollRes.fileUrl ||
+          "";
+        if (!imageUrl || !isSafePublicHttpsUrl(imageUrl)) {
+          throw createProviderError(
+            "HF ZeroGPU Space completed without returning a downloadable image URL.",
+            502,
+          );
+        }
+
+        const imgRes = await fetchWithSignalTimeout(
+          imageUrl,
+          {
+            method: "GET",
+            headers: {
+              "User-Agent": UA,
+              ...buildHfTokenHeaderIfSafe(imageUrl, hfToken, submitted.spaceBaseUrl),
+            },
+          },
+          18000,
+          request.signal,
+        );
+        if (!imgRes.ok) {
+          throw createProviderError(
+            `HF ZeroGPU image download failed with HTTP ${imgRes.status}.`,
+            502,
+          );
+        }
+        const ct = (imgRes.headers.get("Content-Type") || "").toLowerCase();
+        const bytes = new Uint8Array(await imgRes.arrayBuffer());
+        const minBytes = ct.includes("svg") ? 128 : 512;
+        if (bytes.byteLength <= minBytes) {
+          throw createProviderError("HF ZeroGPU Space returned an empty image payload.", 502);
+        }
+        const resolvedMime = ct.includes("svg")
+          ? "image/svg+xml"
+          : ct.includes("jpeg") || ct.includes("jpg")
+            ? "image/jpeg"
+            : ct.includes("webp")
+              ? "image/webp"
+              : "image/png";
+        const base64 = uint8ArrayToBase64Chunked(bytes);
+        return {
+          ok: true,
+          status: "completed",
+          dataUrl: `data:${resolvedMime};base64,${base64}`,
+          contentType: resolvedMime,
+          tierId: modelSpec.id,
+          modelId: modelSpec.id,
+          modelName: `${modelSpec.name} (Zero 14-HF)`,
+          providerName: `HF ZeroGPU 14-Pool (${space.label})`,
+          authMode: "token_pool",
+          seed: resolvedSeed,
+          elapsedMs,
+          enhancedPrompt: enhancedPromptHeader,
+          spaceLabel: space.label,
+          tokenSlot,
+        };
+      },
+    });
+  }
+
   const startIdx = tokens.length > 0 ? Math.max(0, resolveHfActiveQueueIndex(tokens)) : -1;
   const attempts = [];
 
@@ -26986,7 +27965,7 @@ async function handleStudioZeroGpuPoll(request, env) {
         ok: false,
         status: "error",
         error: "invalid_or_expired_job_token",
-        adminDetail: "HF ZeroGPU job token is invalid or expired (>210s).",
+        adminDetail: "HF ZeroGPU job token is invalid or expired (>260s).",
       },
       400,
       0,
@@ -27122,21 +28101,46 @@ async function handleStudioZeroGpuPoll(request, env) {
     const errDetail = sanitizeErrorSnippet(
       String(pollRes.detail || pollRes.rawDetail || "HF ZeroGPU space returned an error"),
     ).slice(0, 320);
+    const isNullDataError =
+      Boolean(pollRes.isNullDataError) || /data:\s*null/i.test(String(pollRes.rawDetail || errDetail));
+    const isExpiredEvent404 = Number(pollRes.httpStatus || 0) === 404;
     const isQuota = isZeroGpuQuotaError(pollRes.httpStatus || 0, pollRes.rawDetail || errDetail);
+    const isRecoverableOnCurrentSpace = isQuota || isExpiredEvent404 || isNullDataError;
     const currentRotations = Number(payload.rotations || 0);
+    const zeroSpec = ADMIN_ZEROGPU_IMAGE_SPACE_MAP[payload.modelId];
+    const currentSpaceIndex =
+      Number.isInteger(payload.spaceIndex) && payload.spaceIndex >= 0 ? payload.spaceIndex : 0;
+    const space = zeroSpec?.spaces?.[currentSpaceIndex] || zeroSpec?.spaces?.[0];
+    const maxTokenRotations =
+      tokens.length > 0 ? Math.min(ADMIN_ZEROGPU_MAX_ROTATIONS, tokens.length) : 0;
+    const shouldTryPositionalRetry =
+      Boolean(space?.preferGradioV2) && isNullDataError && !payload.retriedPositionalGradio;
 
-    if (isQuota && currentRotations < ADMIN_ZEROGPU_MAX_ROTATIONS) {
-      if (hfToken) {
-        markZeroGpuHfTokenCooldown(hfToken, { env, eventId: payload.eventId });
-      }
-      const zeroSpec = ADMIN_ZEROGPU_IMAGE_SPACE_MAP[payload.modelId];
-      const space = zeroSpec?.spaces?.[payload.spaceIndex] || zeroSpec?.spaces?.[0];
-      if (!payload.retryParams?.hasRefs && space && tokens.length > 1) {
-        const nextTokenIndex = (Math.max(0, payload.tokenIndex) + 1) % tokens.length;
-        const nextHfToken = tokens[nextTokenIndex].token;
+    if (isQuota && hfToken && !shouldTryPositionalRetry) {
+      markZeroGpuHfTokenCooldown(hfToken, { env, eventId: payload.eventId });
+    }
+
+    if (!payload.retryParams?.hasRefs && space) {
+      const canRotateOrResubmit = shouldTryPositionalRetry
+        ? true
+        : isExpiredEvent404
+          ? currentRotations < Math.min(ADMIN_ZEROGPU_MAX_ROTATIONS, Math.max(2, tokens.length))
+          : isRecoverableOnCurrentSpace && tokens.length > 1 && currentRotations < maxTokenRotations;
+
+      if (canRotateOrResubmit) {
+        const nextTokenIndex =
+          tokens.length > 1
+            ? (Math.max(0, payload.tokenIndex) + 1) % tokens.length
+            : tokens.length === 1
+              ? 0
+              : -1;
+        const nextHfToken = nextTokenIndex >= 0 ? tokens[nextTokenIndex].token : "";
+        const effectiveSpace = shouldTryPositionalRetry
+          ? { ...space, preferGradioV2: false }
+          : space;
         try {
           const resubmitted = await submitAdminZeroGpuSpaceJob(env, {
-            space,
+            space: effectiveSpace,
             hfToken: nextHfToken,
             prompt: payload.retryParams?.prompt || "",
             negativePrompt: payload.retryParams?.negativePrompt || "",
@@ -27150,13 +28154,18 @@ async function handleStudioZeroGpuPoll(request, env) {
           });
           const nextPayload = {
             ...payload,
+            spaceIndex: currentSpaceIndex,
             spaceBaseUrl: resubmitted.spaceBaseUrl,
+            spaceLabel: space.label,
             apiName: resubmitted.apiName,
             apiPrefix: resubmitted.apiPrefix,
             eventId: resubmitted.eventId,
             cookieHeader: resubmitted.cookieHeader,
             tokenIndex: nextTokenIndex,
             rotations: currentRotations + 1,
+            retriedPositionalGradio: Boolean(
+              payload.retriedPositionalGradio || shouldTryPositionalRetry,
+            ),
           };
           const nextJobToken = await signAdminZeroGpuJobToken(nextPayload, env);
           return jsonResponse(
@@ -27164,27 +28173,90 @@ async function handleStudioZeroGpuPoll(request, env) {
               ok: true,
               status: "pending",
               jobToken: nextJobToken,
-              stage: "retrying_token",
-              tokenSlot: nextTokenIndex + 1,
+              stage: shouldTryPositionalRetry
+                ? "retrying_positional"
+                : isExpiredEvent404
+                  ? "resubmitting_event"
+                  : "retrying_token",
+              tokenSlot: nextTokenIndex >= 0 ? nextTokenIndex + 1 : 0,
             },
             200,
             0,
           );
         } catch {
-          // Fall through to structured error or retry_next_token
+          // Fall through to fallback Space (if any) or structured error
         }
       }
-      if (payload.retryParams?.hasRefs) {
-        return jsonResponse(
-          {
-            ok: true,
-            status: "retry_next_token",
-            reason: errDetail,
-          },
-          200,
-          0,
-        );
+
+      // Advance to fallback Space (e.g. Qwen/Qwen-Image (Fallback)) if rotations exhausted or Space-level error
+      const nextSpaceIndex = currentSpaceIndex + 1;
+      const nextSpace = zeroSpec?.spaces?.[nextSpaceIndex];
+      if (nextSpace) {
+        const nextTokenIndex =
+          tokens.length > 0
+            ? (Math.max(0, payload.tokenIndex) + (isQuota ? 1 : 0)) % tokens.length
+            : -1;
+        const nextHfToken = nextTokenIndex >= 0 ? tokens[nextTokenIndex].token : "";
+        try {
+          const resubmitted = await submitAdminZeroGpuSpaceJob(env, {
+            space: nextSpace,
+            hfToken: nextHfToken,
+            prompt: payload.retryParams?.prompt || "",
+            negativePrompt: payload.retryParams?.negativePrompt || "",
+            width: payload.retryParams?.width || 1024,
+            height: payload.retryParams?.height || 1024,
+            steps: payload.retryParams?.steps || 20,
+            guidance: payload.retryParams?.guidance ?? undefined,
+            seed: payload.seed,
+            referenceBase64List: [],
+            signal: request.signal,
+          });
+          const nextPayload = {
+            ...payload,
+            spaceIndex: nextSpaceIndex,
+            spaceBaseUrl: resubmitted.spaceBaseUrl,
+            spaceLabel: nextSpace.label,
+            apiName: resubmitted.apiName,
+            apiPrefix: resubmitted.apiPrefix,
+            eventId: resubmitted.eventId,
+            cookieHeader: resubmitted.cookieHeader,
+            tokenIndex: nextTokenIndex,
+            rotations: 0,
+            retriedPositionalGradio: false,
+          };
+          const nextJobToken = await signAdminZeroGpuJobToken(nextPayload, env);
+          return jsonResponse(
+            {
+              ok: true,
+              status: "pending",
+              jobToken: nextJobToken,
+              stage: "switching_space",
+              spaceLabel: nextSpace.label,
+              tokenSlot: nextTokenIndex >= 0 ? nextTokenIndex + 1 : 0,
+            },
+            200,
+            0,
+          );
+        } catch {
+          // Fall through to structured error
+        }
       }
+    }
+
+    if (
+      payload.retryParams?.hasRefs &&
+      isRecoverableOnCurrentSpace &&
+      currentRotations < Math.max(1, maxTokenRotations)
+    ) {
+      return jsonResponse(
+        {
+          ok: true,
+          status: "retry_next_token",
+          reason: errDetail,
+        },
+        200,
+        0,
+      );
     }
 
     const adminDetail = `${payload.spaceLabel}: ${errDetail}`;
