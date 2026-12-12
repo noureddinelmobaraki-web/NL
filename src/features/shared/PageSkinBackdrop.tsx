@@ -46,26 +46,41 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
 
-  // Neo-Brutalist Paper & Micro-Dot variant (AI Chat Studio)
+  // Neo-Brutalist Paper variant (AI Chat Studio dot-matrix & NL Art Hub archival grid)
   if (variant === 'neobrutal-paper') {
+    const isArtGrid = pageId.trim().toLowerCase() === 'art';
+    const defaultBgColor = isArtGrid ? '#F5F1E6' : '#FAF9F5';
+    const patternImage = isArtGrid
+      ? 'linear-gradient(to right, rgba(17, 17, 17, 0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 17, 17, 0.05) 1px, transparent 1px)'
+      : 'radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px)';
+    const patternSize = isArtGrid ? '28px 28px' : '20px 20px';
+
     if (!entry || !entry.url || mediaError) {
       return (
         <div
           aria-hidden="true"
-          data-nl-backdrop="neobrutal-paper"
+          data-nl-backdrop={isArtGrid ? 'neobrutal-art-grid' : 'neobrutal-paper'}
           className={positionClass}
           style={{
-            backgroundColor: '#FAF9F5',
-            backgroundImage: 'radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px)',
-            backgroundSize: '20px 20px',
+            backgroundColor: defaultBgColor,
+            backgroundImage: patternImage,
+            backgroundSize: patternSize,
           }}
         />
       );
     }
 
     const veilOpacity = clampVeilOpacity(entry.veilOpacity);
+    const veilRgba = isArtGrid
+      ? `rgba(245, 241, 230, ${veilOpacity})`
+      : `rgba(250, 249, 245, ${veilOpacity})`;
+
     return (
-      <div aria-hidden="true" data-nl-backdrop="neobrutal-paper" className={positionClass}>
+      <div
+        aria-hidden="true"
+        data-nl-backdrop={isArtGrid ? 'neobrutal-art-grid' : 'neobrutal-paper'}
+        className={positionClass}
+      >
         {entry.mediaType === 'video' ? (
           <video
             key={entry.url}
@@ -89,13 +104,13 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           />
         )}
 
-        {/* Neo-Brutalist Paper & Micro-Dot Veil */}
+        {/* Neo-Brutalist Paper Veil */}
         <div
           className="absolute inset-0"
           style={{
-            backgroundColor: `rgba(250, 249, 245, ${veilOpacity})`,
-            backgroundImage: 'radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px)',
-            backgroundSize: '20px 20px',
+            backgroundColor: veilRgba,
+            backgroundImage: patternImage,
+            backgroundSize: patternSize,
           }}
         />
       </div>

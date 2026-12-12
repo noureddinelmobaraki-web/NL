@@ -1,0 +1,657 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Page Redesign #3: NL Art Hub (/art/) — Gallery Zine / Museum Poster Neo-Brutalism
+ *
+ * STRICT ISOLATION CONTRACT:
+ * 100% of rules in this stylesheet are strictly scoped under
+ * `[data-nl-skin="neobrutal-art"]` so shared Liquid Glass pages (/books/, etc.)
+ * remain visually untouched.
+ */
+
+[data-nl-skin="neobrutal-art"] {
+  --art-bg: #f5f1e6;
+  --art-surface: #ffffff;
+  --art-rail: #ece6d6;
+  --art-ink: #111111;
+  --art-ink-muted: #44403c;
+  --art-vermilion: #ff5a36;
+  --art-yellow: #ffd23f;
+  --art-cobalt: #2563eb;
+  --art-lime: #a3e635;
+  --art-border: 3px solid #111111;
+  --art-border-thin: 2px solid #111111;
+  --art-shadow-xs: 2px 2px 0 0 #111111;
+  --art-shadow-sm: 3px 3px 0 0 #111111;
+  --art-shadow-md: 5px 5px 0 0 #111111;
+  --art-shadow-lg: 7px 7px 0 0 #111111;
+  --art-radius: 6px;
+
+  color: var(--art-ink);
+  font-family: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--art-bg);
+}
+
+/* ============================================================================
+   1. TYPOGRAPHY & BASE SHELL OVERRIDES
+   ============================================================================ */
+
+[data-nl-skin="neobrutal-art"] .art-nb-display {
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-mono {
+  font-family: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-nl-skin="neobrutal-art"].lg-stage-root,
+[data-nl-skin="neobrutal-art"] .lg-stage-root,
+[data-nl-skin="neobrutal-art"] .lg-books-stage-root {
+  color: var(--art-ink);
+  font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  background: transparent;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-books-stage-root {
+  position: relative;
+  z-index: 2;
+}
+
+/* Custom Neo-Brutalist Scrollbars */
+[data-nl-skin="neobrutal-art"] .lg-books-catalog-scroll,
+[data-nl-skin="neobrutal-art"] .lg-catalog-shell__left,
+[data-nl-skin="neobrutal-art"] .lg-catalog-shell__right,
+[data-nl-skin="neobrutal-art"] .art-nb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #111111 #ece6d6;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-books-catalog-scroll::-webkit-scrollbar,
+[data-nl-skin="neobrutal-art"] .art-nb-scroll::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-books-catalog-scroll::-webkit-scrollbar-track,
+[data-nl-skin="neobrutal-art"] .art-nb-scroll::-webkit-scrollbar-track {
+  background: #ece6d6;
+  border-left: 2px solid #111111;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-books-catalog-scroll::-webkit-scrollbar-thumb,
+[data-nl-skin="neobrutal-art"] .art-nb-scroll::-webkit-scrollbar-thumb {
+  background: #111111;
+  border: 2px solid #ece6d6;
+  border-radius: 3px;
+}
+
+/* ============================================================================
+   2. SHARED LIQUID GLASS SHELL -> NEO-BRUTALIST EXHIBITION RAILS & TOP BAR
+   ============================================================================ */
+
+/* Left & Right Exhibition Rails */
+[data-nl-skin="neobrutal-art"] .lg-catalog-shell__left,
+[data-nl-skin="neobrutal-art"] .lg-catalog-shell__right {
+  background: var(--art-rail);
+  border: var(--art-border);
+  border-radius: var(--art-radius);
+  box-shadow: var(--art-shadow-md);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .lg-rail-section-header {
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--art-ink);
+  border-bottom: 2px solid #111111;
+  padding: 2px 2px 7px;
+  margin-bottom: 4px;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-section {
+  border-top: 2px dashed rgba(17, 17, 17, 0.28);
+  padding-top: 10px;
+}
+
+/* Kill Liquid Glass conic rims, glass glow, and white shadows on all shared pills */
+[data-nl-skin="neobrutal-art"] .lg-glass-pill,
+[data-nl-skin="neobrutal-art"] .lg-filter-pill,
+[data-nl-skin="neobrutal-art"] .lg-back-orbs-btn,
+[data-nl-skin="neobrutal-art"] .lg-genre-rail-pill,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-btn,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-chip,
+[data-nl-skin="neobrutal-art"] .lg-summary-chip,
+[data-nl-skin="neobrutal-art"] .lg-clear-all-chip {
+  background: var(--art-surface);
+  color: var(--art-ink);
+  border: var(--art-border-thin);
+  border-radius: var(--art-radius);
+  box-shadow: var(--art-shadow-sm);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 700;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 110ms ease, color 110ms ease;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-glass-pill::before,
+[data-nl-skin="neobrutal-art"] .lg-glass-pill::after {
+  display: none;
+  content: none;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-glass-pill:hover,
+[data-nl-skin="neobrutal-art"] .lg-filter-pill:hover,
+[data-nl-skin="neobrutal-art"] .lg-back-orbs-btn:hover,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-chip:hover {
+  background: var(--art-bg);
+  color: var(--art-ink);
+  border-color: var(--art-ink);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 #111111;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-glass-pill:active,
+[data-nl-skin="neobrutal-art"] .lg-filter-pill:active,
+[data-nl-skin="neobrutal-art"] .lg-back-orbs-btn:active,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-chip:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+/* Active Category / Museum / Era / Sort Chips */
+[data-nl-skin="neobrutal-art"] .lg-filter-pill--active,
+[data-nl-skin="neobrutal-art"] .lg-genre-rail-pill.lg-filter-pill--active,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-chip.lg-filter-pill--active {
+  background: var(--art-vermilion);
+  color: #111111;
+  border-color: #111111;
+  box-shadow: var(--art-shadow-sm);
+  font-weight: 700;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-filter-pill--active:hover,
+[data-nl-skin="neobrutal-art"] .lg-genre-rail-pill.lg-filter-pill--active:hover,
+[data-nl-skin="neobrutal-art"] .lg-filter-panel-chip.lg-filter-pill--active:hover {
+  background: #ff6c4c;
+  color: #111111;
+  border-color: #111111;
+  box-shadow: 4px 4px 0 0 #111111;
+}
+
+/* Saved / Summary Active Chips in Acid Yellow */
+[data-nl-skin="neobrutal-art"] .lg-summary-chip {
+  background: var(--art-yellow);
+  color: var(--art-ink);
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-clear-all-chip {
+  background: var(--art-ink);
+  color: #ffffff;
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-clear-all-chip:hover {
+  background: #27272a;
+  color: #ffffff;
+}
+
+/* Back to Home Button */
+[data-nl-skin="neobrutal-art"] .lg-back-orbs-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  border-width: 2px;
+  background: var(--art-yellow);
+  color: var(--art-ink);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-back-orbs-btn:hover {
+  background: #ffe066;
+}
+
+/* Topbar Shell & Close Button */
+[data-nl-skin="neobrutal-art"] .lg-topbar-shell {
+  padding-top: 2px;
+  padding-bottom: 4px;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-topbar-shell .lg-glass-pill[aria-label] {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* Search Capsule -> Crisp Exhibition Search Box */
+[data-nl-skin="neobrutal-art"] .lg-track-tube.lg-search-capsule,
+[data-nl-skin="neobrutal-art"] .lg-search-capsule {
+  background: var(--art-surface);
+  border: 2.5px solid #111111;
+  border-radius: var(--art-radius);
+  box-shadow: 4px 4px 0 0 #111111;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  height: 46px;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-track-tube.lg-search-capsule:focus-within,
+[data-nl-skin="neobrutal-art"] .lg-search-capsule:focus-within {
+  background: var(--art-surface);
+  border-color: #111111;
+  box-shadow: 5px 5px 0 0 #111111;
+  outline: 2px solid var(--art-cobalt);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-orb-capsule-caustic,
+[data-nl-skin="neobrutal-art"] .lg-orb-capsule-sheen {
+  display: none;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-search-capsule__icon {
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .lg-search-capsule__input {
+  color: var(--art-ink);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  text-shadow: none;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-search-capsule__input::placeholder {
+  color: var(--art-ink-muted);
+  opacity: 0.85;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-search-capsule__clear {
+  background: var(--art-rail);
+  border: 2px solid #111111;
+  border-radius: 4px;
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .lg-search-capsule__clear:hover {
+  background: var(--art-yellow);
+  color: var(--art-ink);
+}
+
+/* Result Counter Stamp */
+[data-nl-skin="neobrutal-art"] .lg-catalog-result-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-bottom: 10px;
+  padding: 5px 11px;
+  background: var(--art-lime);
+  color: var(--art-ink);
+  border: 2px solid #111111;
+  border-radius: var(--art-radius);
+  box-shadow: var(--art-shadow-xs);
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+/* Filter Dropdown Popovers & Mobile Filter Bottom Sheet */
+[data-nl-skin="neobrutal-art"] .lg-branch-popover {
+  background: var(--art-bg);
+  border: var(--art-border);
+  border-radius: var(--art-radius);
+  box-shadow: 6px 6px 0 0 #111111;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--art-ink);
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-branch-popover button,
+[data-nl-skin="neobrutal-art"] .lg-sheet-item {
+  color: var(--art-ink);
+  background: var(--art-surface);
+  border: 2px solid #111111;
+  border-radius: var(--art-radius);
+  font-weight: 600;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-branch-popover button:hover,
+[data-nl-skin="neobrutal-art"] .lg-sheet-item:hover {
+  background: var(--art-yellow);
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .lg-sheet-item--active {
+  background: var(--art-vermilion);
+  border-color: #111111;
+  color: #111111;
+  font-weight: 700;
+  box-shadow: var(--art-shadow-xs);
+}
+
+[data-nl-skin="neobrutal-art"] .lg-sheet-backdrop {
+  background: rgba(17, 17, 17, 0.56);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-sheet {
+  background: var(--art-bg);
+  border-top: var(--art-border);
+  border-left: var(--art-border);
+  border-right: var(--art-border);
+  border-radius: 10px 10px 0 0;
+  box-shadow: 0 -6px 0 0 #111111;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--art-ink);
+  max-height: calc(100vh - 4rem);
+  overscroll-behavior: contain;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-sheet__handle {
+  background: #111111;
+  opacity: 0.7;
+}
+
+[data-nl-skin="neobrutal-art"] .lg-sheet-section-title {
+  color: var(--art-ink);
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+/* Mobile Genre Rail Row */
+[data-nl-skin="neobrutal-art"] .lg-genre-rail-mobile-row {
+  padding-top: 2px;
+  padding-bottom: 8px;
+}
+
+/* ============================================================================
+   3. EXHIBITION POSTER CARDS & VIRTUALIZED GALLERY GRID
+   ============================================================================ */
+
+[data-nl-skin="neobrutal-art"] .art-dual-grid-stage {
+  padding: 4px 2px 36px;
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  border-radius: var(--art-radius);
+  overflow: hidden;
+  border: var(--art-border);
+  background: var(--art-surface);
+  color: var(--art-ink);
+  box-shadow: var(--art-shadow-md);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  cursor: pointer;
+  transition: transform 110ms ease, box-shadow 110ms ease;
+}
+
+@media (min-width: 640px) {
+  [data-nl-skin="neobrutal-art"] .art-glass-large-card {
+    padding: 12px;
+  }
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card:hover {
+  transform: translate(-2px, -2px);
+  border-color: #111111;
+  box-shadow: var(--art-shadow-lg);
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card__frame {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--art-border-thin);
+  border-radius: 3px;
+  background: var(--art-rail);
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card:hover .art-glass-large-card__img {
+  transform: scale(1.025);
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card__caption {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 2px 2px;
+  min-height: 82px;
+  background: var(--art-surface);
+  border-top: none;
+  color: var(--art-ink);
+}
+
+@media (min-width: 640px) {
+  [data-nl-skin="neobrutal-art"] .art-glass-large-card__caption {
+    min-height: 88px;
+    padding: 10px 2px 2px;
+  }
+}
+
+[data-nl-skin="neobrutal-art"] .art-glass-large-card__title {
+  margin: 0;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  color: var(--art-ink);
+  text-shadow: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  [data-nl-skin="neobrutal-art"] .art-glass-large-card__title {
+    font-size: 15px;
+  }
+}
+
+/* Skeleton Cards */
+[data-nl-skin="neobrutal-art"] .art-skeleton-card {
+  border-radius: var(--art-radius);
+  border: var(--art-border);
+  background: var(--art-rail);
+  box-shadow: var(--art-shadow-md);
+  position: relative;
+  overflow: hidden;
+}
+
+[data-nl-skin="neobrutal-art"] .art-skeleton-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 100%
+  );
+  animation: artNbShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes artNbShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Empty State Card */
+[data-nl-skin="neobrutal-art"] .art-empty-state {
+  background: var(--art-surface);
+  border: var(--art-border);
+  border-radius: var(--art-radius);
+  box-shadow: var(--art-shadow-md);
+  color: var(--art-ink);
+  padding: 36px 24px;
+  margin-top: 12px;
+}
+
+/* ============================================================================
+   4. NEO-BRUTALIST BUTTONS, TAGS, LIGHTBOX & STOCK PANEL HELPERS
+   ============================================================================ */
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: var(--art-border-thin);
+  border-radius: var(--art-radius);
+  background: var(--art-surface);
+  color: var(--art-ink);
+  box-shadow: var(--art-shadow-sm);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 90ms ease, box-shadow 90ms ease, background-color 110ms ease;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 #111111;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn-yellow {
+  background: var(--art-yellow);
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn-vermilion {
+  background: var(--art-vermilion);
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn-cobalt {
+  background: var(--art-cobalt);
+  color: #ffffff;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn-lime {
+  background: var(--art-lime);
+  color: var(--art-ink);
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-btn-ink {
+  background: var(--art-ink);
+  color: #ffffff;
+}
+
+/* Override shared PinToRoomButton inside Lightbox toolbar */
+[data-nl-skin="neobrutal-art"] .art-nb-pin-slot button {
+  min-height: 40px;
+  border: 2px solid #111111 !important;
+  border-radius: var(--art-radius) !important;
+  background: var(--art-surface) !important;
+  color: var(--art-ink) !important;
+  box-shadow: var(--art-shadow-sm) !important;
+  font-family: 'Space Grotesk', system-ui, sans-serif !important;
+  font-weight: 700 !important;
+  backdrop-filter: none !important;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-pin-slot button:hover {
+  background: var(--art-yellow) !important;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 #111111 !important;
+}
+
+[data-nl-skin="neobrutal-art"] .art-nb-pin-slot button:active {
+  transform: translate(3px, 3px);
+  box-shadow: none !important;
+}
+
+/* Focus Visibility (WCAG AA) */
+[data-nl-skin="neobrutal-art"] button:focus-visible,
+[data-nl-skin="neobrutal-art"] a:focus-visible,
+[data-nl-skin="neobrutal-art"] input:focus-visible,
+[data-nl-skin="neobrutal-art"] select:focus-visible,
+[data-nl-skin="neobrutal-art"] [tabindex]:focus-visible {
+  outline: 2.5px solid var(--art-cobalt);
+  outline-offset: 2px;
+}
+
+/* ============================================================================
+   5. REDUCED MOTION SUPPORT
+   ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="neobrutal-art"] .art-glass-large-card,
+  [data-nl-skin="neobrutal-art"] .art-glass-large-card__img,
+  [data-nl-skin="neobrutal-art"] .art-nb-btn,
+  [data-nl-skin="neobrutal-art"] .lg-glass-pill,
+  [data-nl-skin="neobrutal-art"] .lg-filter-pill,
+  [data-nl-skin="neobrutal-art"] .lg-back-orbs-btn,
+  [data-nl-skin="neobrutal-art"] .art-skeleton-card::after {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

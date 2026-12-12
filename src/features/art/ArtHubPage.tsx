@@ -1,6 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@phosphor-icons/react';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/share-tech-mono/400.css';
 import type { ArtTabId } from './types/art.types';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
@@ -8,7 +11,7 @@ import { CatalogShell } from '../liquid-glass/shared/CatalogShell';
 import { GlassTopBar } from '../liquid-glass/shared/GlassTopBar';
 import { GenreNav } from '../liquid-glass/shared/GenreNav';
 import { FilterControls } from '../liquid-glass/shared/FilterControls';
-import { LIQUID_GLASS_BACKGROUNDS } from '../liquid-glass/stages/orbs/useQuadLensWebGL';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import {
   ART_GENRES,
   MUSEUM_FILTER_OPTIONS,
@@ -33,6 +36,7 @@ import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
 import './styles/art-glass-gallery.css';
+import './styles/neobrutalArt.css';
 
 export interface ArtHubPageProps {
   initialTab?: ArtTabId;
@@ -140,30 +144,12 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
 
   return createPortal(
     <div
+      data-nl-skin="neobrutal-art"
       className="fixed inset-0 z-[10050] w-full h-[100dvh] overflow-hidden select-none pointer-events-auto"
       dir="ltr"
     >
-      {/* Exact Liquid Glass Books Background Image */}
-      <picture className="lg-bg-picture" aria-hidden="true">
-        <source
-          media={LIQUID_GLASS_BACKGROUNDS.mobileBreakpointQuery}
-          srcSet={LIQUID_GLASS_BACKGROUNDS.phone}
-        />
-        <img
-          src={LIQUID_GLASS_BACKGROUNDS.pc}
-          alt=""
-          className="lg-bg-img"
-          fetchPriority="high"
-          decoding="async"
-          draggable={false}
-        />
-      </picture>
-
-      {/* Books Stage Translucent Dimmer (No Dark Solid Wall) */}
-      <div
-        className="lg-portal-stage-dimmer lg-portal-stage-dimmer--active"
-        aria-hidden="true"
-      />
+      {/* Universal Admin Page Background + Archival Gallery Grid */}
+      <PageSkinBackdrop pageId="art" variant="neobrutal-paper" />
 
       <div className="lg-stage-root lg-books-stage-root">
         {onClose && (
@@ -176,7 +162,7 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
             }}
             aria-label="Back"
           >
-            <ArrowLeft size={18} strokeWidth={2.3} />
+            <ArrowLeft size={18} weight="bold" aria-hidden="true" />
           </button>
         )}
 

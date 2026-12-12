@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles, RefreshCw, PlusCircle } from 'lucide-react';
+import { ArrowsClockwise, PlusCircle, Sparkle } from '@phosphor-icons/react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { ArtGlassLargeCard } from './ArtGlassLargeCard';
@@ -53,15 +53,17 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
   const rowCount = Math.ceil(items.length / COLUMNS);
 
   const { rowHeight, rowGap } = useMemo(() => {
-    const gap = isMobile ? 10 : 20;
-    const horizontalPadding = isMobile ? 6.4 : 8;
+    const gap = isMobile ? 12 : 22;
+    const horizontalPadding = isMobile ? 6 : 8;
     const innerWidth = Math.max(240, gridWidth - horizontalPadding);
-    const colWidth = Math.max(110, (innerWidth - gap) / COLUMNS);
+    const colWidth = Math.max(120, (innerWidth - gap) / COLUMNS);
+    const mattingPx = isMobile ? 20 : 24;
+    const borderPx = 10; // 3px outer card border * 2 + 2px inner artwork frame * 2
+    const innerFrameWidth = Math.max(96, colWidth - mattingPx - borderPx);
     const aspectMultiplier = isMobile ? 5 / 4 : 3 / 4;
-    const frameHeight = colWidth * aspectMultiplier;
-    const captionHeight = isMobile ? 44 : 54;
-    const borderPx = 2;
-    const cardHeight = Math.round(frameHeight + captionHeight + borderPx);
+    const frameHeight = innerFrameWidth * aspectMultiplier;
+    const captionHeight = isMobile ? 86 : 92;
+    const cardHeight = Math.round(frameHeight + captionHeight + mattingPx + borderPx);
     return {
       rowGap: gap,
       rowHeight: cardHeight + gap,
@@ -216,18 +218,22 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
   if (items.length === 0) {
     return (
       <div className="art-empty-state" dir="ltr">
-        <Sparkles className="w-10 h-10 text-sky-300" />
-        <h3 className="text-lg font-bold">No matching artworks found</h3>
-        <p className="text-sm text-white/80 max-w-md">
-          Try searching for another artist (such as Van Gogh, Monet, or Hokusai) or reset your museum filters.
+        <div className="flex h-12 w-12 items-center justify-center rounded-[6px] border-2 border-[#111111] bg-[#FFD23F] text-[#111111] shadow-[3px_3px_0_0_#111111]">
+          <Sparkle size={24} weight="duotone" aria-hidden="true" />
+        </div>
+        <h3 className="art-nb-display text-lg text-[#111111] m-0">
+          No matching artworks found
+        </h3>
+        <p className="text-sm text-[#44403C] max-w-md m-0">
+          Try searching for another artist (Van Gogh, Monet, Hokusai) or reset your museum filters.
         </p>
         <button
           type="button"
           onClick={onResetFilters}
-          className="mt-2 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/35 text-sm font-semibold text-white transition cursor-pointer"
+          className="art-nb-btn art-nb-btn-yellow mt-2 px-5 py-2.5"
         >
-          <RefreshCw className="w-4 h-4" />
-          <span>Reset Gallery Filters</span>
+          <ArrowsClockwise size={16} weight="bold" aria-hidden="true" />
+          <span>Reset Filters</span>
         </button>
       </div>
     );
@@ -266,6 +272,7 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
               style={{
                 height: rowHeight,
                 paddingBottom: rowGap,
+                gap: rowGap,
               }}
             >
               {leftItem && (
@@ -301,7 +308,7 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
       </div>
 
       {onLoadMore && (
-        <div className="flex justify-center pt-2 pb-6">
+        <div className="flex justify-center pt-3 pb-6">
           <button
             type="button"
             onClick={() => {
@@ -309,16 +316,16 @@ export const ArtGlassDualGrid: React.FC<ArtGlassDualGridProps> = ({
               onLoadMore();
             }}
             disabled={loadingMore}
-            className="inline-flex items-center gap-2.5 px-7 py-3 rounded-full bg-white/20 hover:bg-white/30 border border-white/40 text-sm font-bold text-white shadow-lg backdrop-blur-xl transition disabled:opacity-50 cursor-pointer"
+            className="art-nb-btn art-nb-btn-yellow px-7 py-3 text-sm"
           >
             {loadingMore ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin text-sky-200" />
-                <span>Loading more world masterpieces...</span>
+                <ArrowsClockwise size={17} weight="bold" className="animate-spin" aria-hidden="true" />
+                <span>Loading more artworks...</span>
               </>
             ) : (
               <>
-                <PlusCircle className="w-4 h-4 text-sky-200" />
+                <PlusCircle size={18} weight="duotone" aria-hidden="true" />
                 <span>Load More Artworks</span>
               </>
             )}

@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Bookmark, BookmarkCheck, ImageOff } from 'lucide-react';
+import { BookmarkSimple, ImageBroken } from '@phosphor-icons/react';
 import type { ArtMuseumPiece } from '../types/art.types';
 import { buildNlUrl } from '../../../utils/nlRouter';
 import { SmartLink } from '../../../components/common/SmartLink';
@@ -13,9 +13,9 @@ export interface ArtGlassLargeCardProps {
 }
 
 /**
- * Lightweight, memoized museum artwork card inside the virtualized 2-column grid.
- * Virtualized row mounting/unmounting handles offscreen memory reclamation with zero
- * per-card IntersectionObservers and zero layout shift.
+ * Gallery Zine Exhibition Poster Card inside the virtualized 2-column grid.
+ * Features archival white matting, 3px ink border, crisp framed artwork,
+ * tactile corner save action, and museum placard metadata strip.
  */
 export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
   ({ item, onSelect, priority = false, isSaved = false, onToggleSave }) => {
@@ -47,6 +47,12 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
       setHasFailed(true);
     };
 
+    const subtitleText = [item.artist, item.dateDisplay]
+      .filter((part) => Boolean(part && part.trim()))
+      .join(' · ');
+
+    const sourceTag = (item.sourceLabel || item.source || 'Archive').trim();
+
     return (
       <SmartLink
         href={buildNlUrl({ page: 'art', itemId: item.id })}
@@ -54,15 +60,15 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
         className="art-glass-large-card group h-full no-underline"
         aria-label={item.title}
       >
-        <div className="art-glass-large-card__frame bg-white/[0.04]">
+        <div className="art-glass-large-card__frame">
           {hasFailed ? (
             <div
-              className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900/75 to-slate-800/60 text-white/45 px-4 text-center"
+              className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#ECE6D6] text-[#44403C] px-4 text-center"
               aria-hidden="true"
             >
-              <ImageOff className="w-7 h-7 opacity-70" />
-              <span className="text-[11px] font-medium tracking-wide line-clamp-1">
-                {item.sourceLabel}
+              <ImageBroken size={28} weight="duotone" className="text-[#111111]" />
+              <span className="art-nb-mono text-[11px] font-bold uppercase tracking-wider line-clamp-1">
+                {sourceTag}
               </span>
             </div>
           ) : (
@@ -75,12 +81,12 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
               decoding="async"
               onLoad={() => setIsLoaded(true)}
               onError={handleError}
-              className={`art-glass-large-card__img transition-opacity duration-200 ${
+              className={`art-glass-large-card__img ${
                 isLoaded ? 'opacity-100' : 'opacity-0'
               }`}
             />
           )}
-          <span className="lg-main-glass__sheen pointer-events-none" />
+
           {onToggleSave && (
             <button
               type="button"
@@ -92,19 +98,31 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
               }}
               aria-label={isSaved ? 'Remove artwork from saved' : 'Save artwork'}
               aria-pressed={isSaved}
-              className={`absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+              className={`absolute top-2 right-2 z-10 h-9 w-9 rounded-[5px] border-2 border-[#111111] flex items-center justify-center shadow-[2px_2px_0_0_#111111] transition-transform duration-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer ${
                 isSaved
-                  ? 'bg-amber-400/25 border-amber-300/60 text-amber-300 opacity-100 shadow-md'
-                  : 'bg-black/45 border-white/25 text-white/85 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/70 hover:text-white'
+                  ? 'bg-[#FFD23F] text-[#111111] opacity-100'
+                  : 'bg-white text-[#111111] opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#FFD23F]'
               }`}
             >
-              {isSaved ? <BookmarkCheck size={15} /> : <Bookmark size={15} />}
+              <BookmarkSimple size={17} weight={isSaved ? 'fill' : 'duotone'} aria-hidden="true" />
             </button>
           )}
         </div>
 
         <div className="art-glass-large-card__caption">
           <h3 className="art-glass-large-card__title">{item.title}</h3>
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <span className="text-[11px] sm:text-xs font-medium text-[#44403C] truncate">
+              {subtitleText || 'Public Museum Collection'}
+            </span>
+            <span
+              className={`art-nb-mono shrink-0 max-w-[46%] truncate rounded-[4px] border-[1.5px] border-[#111111] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#111111] ${
+                isSaved ? 'bg-[#FFD23F]' : 'bg-[#ECE6D6]'
+              }`}
+            >
+              {sourceTag}
+            </span>
+          </div>
         </div>
       </SmartLink>
     );

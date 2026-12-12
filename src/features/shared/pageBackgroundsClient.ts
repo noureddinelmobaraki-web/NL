@@ -45,6 +45,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Tactical Editorial Neo-Brutalism',
   },
   {
+    id: 'art',
+    label: 'NL Art Hub',
+    route: '/art/',
+    skinLabel: 'Gallery Zine Neo-Brutalism',
+  },
+  {
     id: 'ai-music',
     label: 'AI Music Studio',
     route: '/ai-music/',

@@ -10,16 +10,16 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Bookmark,
+  BookmarkSimple,
   Check,
-  Download,
-  Film,
+  CircleNotch,
+  DownloadSimple,
+  FilmStrip,
   Image as ImageIcon,
-  LayoutTemplate,
-  Loader2,
+  Layout,
+  MagnifyingGlass,
   Scissors,
-  Search,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { useAppContext } from '../../../context/AppContext';
 import {
   STOCK_COLOR_OPTIONS,
@@ -143,7 +143,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
-        flashFeedback('تم بدء تنزيل الملف بدقة عالية.');
+        flashFeedback('High-resolution file download started.');
         return;
       }
     } catch {
@@ -182,7 +182,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
       setPendingBgReHandoff({ file });
       openBgRe();
     } catch {
-      flashFeedback('تعذّر تحميل الصورة تلقائياً؛ نزّلها ثم ارفعها في BG RE.');
+      flashFeedback('Could not load image automatically; download it first and upload in BG RE.');
     } finally {
       setBusyActionId(null);
     }
@@ -195,7 +195,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
       sourceLabel: `${item.provider.toUpperCase()} Stock`,
       title: item.title,
       artist: item.authorName,
-      dateDisplay: `${item.width} × ${item.height}`,
+      dateDisplay: `${item.width} x ${item.height}`,
       mediumDisplay: item.attributionText,
       thumbnailUrl: item.thumbUrl,
       imageUrl: item.thumbUrl,
@@ -207,44 +207,55 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
 
   return (
     <section
-      className="w-full rounded-2xl border border-white/15 bg-black/55 backdrop-blur-xl p-4 sm:p-5 text-white space-y-4"
-      dir="rtl"
+      className="w-full rounded-[6px] border-[3px] border-[#111111] bg-[#FFFFFF] shadow-[5px_5px_0_0_#111111] p-4 sm:p-5 text-[#111111] space-y-4 mb-8"
+      dir="ltr"
     >
       {/* Header & Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#111111] pb-3.5">
         <div className="space-y-0.5">
-          <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
-            مكتبة الصور والـ B-Roll عالية الدقة (Stock &amp; B-Roll)
-          </h2>
-          <p className="text-xs text-white/60">
-            بحث موحّد بدقة HD/4K مع إرسال فوري إلى استوديو التصميم وإزالة الخلفية والمفضلة.
+          <div className="flex items-center gap-2">
+            <h2 className="art-nb-display text-lg sm:text-xl text-[#111111] m-0">
+              Stock &amp; B-Roll
+            </h2>
+            <span className="art-nb-mono rounded-[4px] border-2 border-[#111111] bg-[#A3E635] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#111111]">
+              HD / 4K
+            </span>
+          </div>
+          <p className="text-xs text-[#44403C] m-0">
+            Search photography and video clips with instant handoff to Design Studio, BG RE, and Saved.
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/70 p-1">
+        <div
+          role="group"
+          aria-label="Media type"
+          className="inline-flex items-center gap-1.5 rounded-[6px] border-2 border-[#111111] bg-[#ECE6D6] p-1"
+        >
           <button
             type="button"
             onClick={() => setMediaMode('photo')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            aria-pressed={mediaMode === 'photo'}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               mediaMode === 'photo'
-                ? 'bg-white text-black'
-                : 'text-white/70 hover:text-white'
+                ? 'bg-[#2563EB] text-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111]'
+                : 'border-2 border-transparent text-[#111111] hover:bg-white'
             }`}
           >
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>صور HD</span>
+            <ImageIcon size={15} weight="duotone" aria-hidden="true" />
+            <span>HD Photos</span>
           </button>
           <button
             type="button"
             onClick={() => setMediaMode('video')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            aria-pressed={mediaMode === 'video'}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               mediaMode === 'video'
-                ? 'bg-white text-black'
-                : 'text-white/70 hover:text-white'
+                ? 'bg-[#2563EB] text-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111]'
+                : 'border-2 border-transparent text-[#111111] hover:bg-white'
             }`}
           >
-            <Film className="w-3.5 h-3.5" />
-            <span>فيديو B-Roll</span>
+            <FilmStrip size={15} weight="duotone" aria-hidden="true" />
+            <span>B-Roll Videos</span>
           </button>
         </div>
       </div>
@@ -255,29 +266,34 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
           e.preventDefault();
           setActiveQuery(searchInput.trim() || 'cinematic nature');
         }}
-        className="grid grid-cols-1 sm:grid-cols-12 gap-2"
+        className="grid grid-cols-1 sm:grid-cols-12 gap-2.5"
       >
         <div className="relative sm:col-span-6">
-          <Search className="w-4 h-4 text-white/45 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <MagnifyingGlass
+            size={16}
+            weight="bold"
+            className="text-[#111111] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
           <input
             type="text"
             dir="auto"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="ابحث بالإنجليزية أو العربية (مثل: ocean, architecture, neon, desert)..."
-            className="w-full h-10 pr-9 pl-3 rounded-xl bg-black/75 border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-white/50"
+            placeholder="Search stock media (ocean, architecture, neon, desert)..."
+            className="w-full h-10 pl-9 pr-3 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] text-xs font-semibold text-[#111111] placeholder:text-[#44403C] focus:outline-none"
           />
         </div>
 
         {mediaMode === 'photo' && (
           <select
-            aria-label="تصفية حسب اللون"
+            aria-label="Filter by color"
             value={colorFilter}
             onChange={(e) => setColorFilter(e.target.value)}
-            className="sm:col-span-2 h-10 rounded-xl bg-black/75 border border-white/15 px-2.5 text-xs text-white focus:outline-none focus:border-white/50 cursor-pointer"
+            className="sm:col-span-2 h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-xs font-bold text-[#111111] focus:outline-none cursor-pointer"
           >
             {STOCK_COLOR_OPTIONS.map((opt) => (
-              <option key={opt.id || 'all'} value={opt.id} className="bg-black text-white">
+              <option key={opt.id || 'all'} value={opt.id} className="bg-white text-[#111111]">
                 {opt.label}
               </option>
             ))}
@@ -285,15 +301,15 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
         )}
 
         <select
-          aria-label="تصفية حسب الاتجاه"
+          aria-label="Filter by orientation"
           value={orientation}
           onChange={(e) => setOrientation(e.target.value as StockOrientation)}
           className={`${
             mediaMode === 'photo' ? 'sm:col-span-2' : 'sm:col-span-4'
-          } h-10 rounded-xl bg-black/75 border border-white/15 px-2.5 text-xs text-white focus:outline-none focus:border-white/50 cursor-pointer`}
+          } h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-xs font-bold text-[#111111] focus:outline-none cursor-pointer`}
         >
           {STOCK_ORIENTATION_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id} className="bg-black text-white">
+            <option key={opt.id} value={opt.id} className="bg-white text-[#111111]">
               {opt.label}
             </option>
           ))}
@@ -301,68 +317,75 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
 
         <button
           type="submit"
-          className="sm:col-span-2 h-10 rounded-xl bg-white text-black text-xs font-bold hover:bg-white/90 transition cursor-pointer"
+          className="art-nb-btn art-nb-btn-yellow sm:col-span-2 h-10 text-xs"
         >
-          بحث
+          Search
         </button>
       </form>
 
       {/* Quick Curated Topics */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {QUICK_TOPICS.map((topic) => (
-          <button
-            key={topic}
-            type="button"
-            onClick={() => {
-              setSearchInput(topic);
-              setActiveQuery(topic);
-            }}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
-              activeQuery.toLowerCase() === topic.toLowerCase()
-                ? 'bg-white text-black border-white'
-                : 'bg-white/[0.04] text-white/75 border-white/10 hover:border-white/30 hover:text-white'
-            }`}
-          >
-            {topic}
-          </button>
-        ))}
+        {QUICK_TOPICS.map((topic) => {
+          const isActive = activeQuery.toLowerCase() === topic.toLowerCase();
+          return (
+            <button
+              key={topic}
+              type="button"
+              onClick={() => {
+                setSearchInput(topic);
+                setActiveQuery(topic);
+              }}
+              aria-pressed={isActive}
+              className={`px-2.5 py-1.5 rounded-[5px] text-[11px] font-bold border-2 border-[#111111] transition cursor-pointer ${
+                isActive
+                  ? 'bg-[#FFD23F] text-[#111111] shadow-[2px_2px_0_0_#111111]'
+                  : 'bg-[#F5F1E6] text-[#111111] hover:bg-white'
+              }`}
+            >
+              {topic}
+            </button>
+          );
+        })}
       </div>
 
       {feedback && (
-        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+        <div
+          role="status"
+          className="rounded-[6px] border-2 border-[#111111] bg-[#A3E635] px-3 py-2 text-xs font-bold text-[#111111] shadow-[3px_3px_0_0_#111111]"
+        >
           {feedback}
         </div>
       )}
 
       {usedFallback && !loading && (
-        <div className="text-[11px] text-white/60">
+        <div className="rounded-[6px] border-2 border-[#111111] bg-[#ECE6D6] px-3 py-2 text-xs font-medium text-[#111111]">
           {mediaMode === 'photo'
-            ? 'يتم حالياً عرض صور فنية بديلة عالية الدقة تلقائياً (يمكن تفعيل Unsplash/Pexels/Pixabay من لوحة المشرف).'
-            : 'للبحث في مقاطع الفيديو HD/4K B-Roll يرجى إضافة مفتاح Pexels أو Pixabay في إعدادات Worker.'}
+            ? 'Showing curated fallback photography (enable Unsplash, Pexels, or Pixabay keys in Admin to expand results).'
+            : 'Add a Pexels or Pixabay API key in Worker settings to search HD/4K B-Roll video clips.'}
         </div>
       )}
 
       {/* Results Grid */}
       {loading ? (
-        <div className="py-12 flex items-center justify-center gap-2 text-xs text-white/70">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          <span>جاري جلب الأصول عالية الدقة...</span>
+        <div className="py-12 flex items-center justify-center gap-2 text-xs font-bold text-[#111111]">
+          <CircleNotch size={18} weight="bold" className="animate-spin" aria-hidden="true" />
+          <span>Loading high-resolution assets...</span>
         </div>
       ) : items.length === 0 ? (
-        <div className="py-12 text-center text-xs text-white/60">
-          لا توجد نتائج مطابقة لهذا البحث حالياً. جرّب كلمة مفتاحية أخرى باللغة الإنجليزية.
+        <div className="py-12 text-center text-xs font-semibold text-[#44403C]">
+          No matching assets found. Try another keyword.
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {items.map((item) => {
               const isSaved = savedIds.has(item.id);
               return (
                 <article
                   key={item.id}
-                  className="group rounded-xl border border-white/12 bg-black/65 overflow-hidden flex flex-col"
+                  className="group rounded-[6px] border-[3px] border-[#111111] bg-white p-2.5 shadow-[5px_5px_0_0_#111111] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[7px_7px_0_0_#111111] transition-transform duration-100 flex flex-col gap-2.5"
                 >
-                  <div className="relative aspect-[16/10] bg-zinc-950 overflow-hidden">
+                  <div className="relative aspect-[16/10] rounded-[3px] border-2 border-[#111111] bg-[#ECE6D6] overflow-hidden">
                     {item.type === 'video' ? (
                       <video
                         src={item.videoPreviewUrl || item.fullUrl}
@@ -389,32 +412,34 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     )}
+                    <span className="art-nb-mono absolute top-2 left-2 rounded-[4px] border-[1.5px] border-[#111111] bg-[#FFFFFF] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#111111] shadow-[2px_2px_0_0_#111111]">
+                      {item.provider}
+                    </span>
                   </div>
 
-                  <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                  <div className="flex-1 flex flex-col justify-between gap-2.5 px-0.5">
                     <div className="space-y-1">
-                      <h3 className="text-xs font-semibold text-white line-clamp-1" dir="auto">
+                      <h3 className="art-nb-display text-xs sm:text-sm text-[#111111] line-clamp-1 m-0" dir="auto">
                         {item.title}
                       </h3>
-                      <p className="text-[11px] text-white/55 tabular-nums truncate">
-                        {item.authorName} · {item.width}×{item.height} ·{' '}
-                        {item.provider.toUpperCase()}
+                      <p className="art-nb-mono text-[11px] text-[#44403C] truncate m-0">
+                        {item.authorName} · {item.width}x{item.height}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/10">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t-2 border-[#111111]/15">
                       <button
                         type="button"
                         onClick={() => void handleDownload(item)}
                         disabled={busyActionId === `dl:${item.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white text-black px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/90 transition cursor-pointer disabled:opacity-50"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-[5px] border-2 border-[#111111] bg-[#FFD23F] px-2.5 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#111111] hover:bg-[#ffe066] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition cursor-pointer disabled:opacity-50"
                       >
                         {busyActionId === `dl:${item.id}` ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <CircleNotch size={13} weight="bold" className="animate-spin" aria-hidden="true" />
                         ) : (
-                          <Download className="w-3 h-3" />
+                          <DownloadSimple size={13} weight="bold" aria-hidden="true" />
                         )}
-                        <span>تنزيل</span>
+                        <span>Download</span>
                       </button>
 
                       {item.type !== 'video' && (
@@ -422,23 +447,23 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSendToDesign(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1.5 text-[11px] font-medium text-white hover:bg-white/15 transition cursor-pointer"
-                            title="إرسال إلى /design"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-[5px] border-2 border-[#111111] bg-white px-2 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#111111] hover:bg-[#ECE6D6] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition cursor-pointer"
+                            title="Send to Design Studio"
                           >
-                            <LayoutTemplate className="w-3 h-3" />
+                            <Layout size={13} weight="duotone" aria-hidden="true" />
                             <span>Design</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => void handleSendToBgRe(item)}
                             disabled={busyActionId === `bg:${item.id}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-2 py-1.5 text-[11px] font-medium text-white hover:bg-white/15 transition cursor-pointer disabled:opacity-50"
-                            title="إزالة الخلفية في /bg-re"
+                            className="inline-flex min-h-[34px] items-center gap-1 rounded-[5px] border-2 border-[#111111] bg-white px-2 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#111111] hover:bg-[#ECE6D6] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition cursor-pointer disabled:opacity-50"
+                            title="Remove background in BG RE"
                           >
                             {busyActionId === `bg:${item.id}` ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
+                              <CircleNotch size={13} weight="bold" className="animate-spin" aria-hidden="true" />
                             ) : (
-                              <Scissors className="w-3 h-3" />
+                              <Scissors size={13} weight="duotone" aria-hidden="true" />
                             )}
                             <span>BG RE</span>
                           </button>
@@ -448,15 +473,20 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveFavorite(item)}
-                        aria-label={isSaved ? 'محفوظ في المفضلة' : 'حفظ في المفضلة'}
-                        className={`mr-auto inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                        aria-label={isSaved ? 'Remove from saved' : 'Save asset'}
+                        aria-pressed={isSaved}
+                        className={`ml-auto inline-flex min-h-[34px] items-center gap-1 rounded-[5px] border-2 border-[#111111] px-2 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#111111] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition cursor-pointer ${
                           isSaved
-                            ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/15 bg-white/[0.04] text-white/75 hover:text-white'
+                            ? 'bg-[#A3E635]'
+                            : 'bg-white hover:bg-[#F5F1E6]'
                         }`}
                       >
-                        {isSaved ? <Check className="w-3 h-3" /> : <Bookmark className="w-3 h-3" />}
-                        <span>{isSaved ? 'محفوظ' : 'حفظ'}</span>
+                        {isSaved ? (
+                          <Check size={13} weight="bold" aria-hidden="true" />
+                        ) : (
+                          <BookmarkSimple size={13} weight="duotone" aria-hidden="true" />
+                        )}
+                        <span>{isSaved ? 'Saved' : 'Save'}</span>
                       </button>
                     </div>
                   </div>
@@ -470,10 +500,12 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
               type="button"
               disabled={loadingMore}
               onClick={() => void loadItems(page + 1, true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.06] px-5 py-2 text-xs font-semibold text-white hover:bg-white/15 transition cursor-pointer disabled:opacity-50"
+              className="art-nb-btn art-nb-btn-yellow px-6 py-2.5 text-xs"
             >
-              {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>تحميل المزيد</span>
+              {loadingMore && (
+                <CircleNotch size={15} weight="bold" className="animate-spin" aria-hidden="true" />
+              )}
+              <span>Load More</span>
             </button>
           </div>
         </>

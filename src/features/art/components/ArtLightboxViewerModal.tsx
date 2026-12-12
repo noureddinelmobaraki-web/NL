@@ -1,22 +1,24 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  X,
-  ZoomIn,
-  ZoomOut,
-  Download,
-  ExternalLink,
-  Loader2,
-  Volume2,
-  VolumeX,
-  Bookmark,
-  BookmarkCheck,
+  ArrowSquareOut,
+  BookmarkSimple,
+  Check,
+  CircleNotch,
+  DownloadSimple,
   ListPlus,
-} from 'lucide-react';
-import type { ArtMuseumPiece } from '../types/art.types';
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Palette,
+  SpeakerHigh,
+  SpeakerSlash,
+  X,
+} from '@phosphor-icons/react';
+import type { ArtMuseumPiece, ColorHarmonyMode } from '../types/art.types';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { getMuseumBadgeLabel } from '../services/artMuseumService';
 import { downloadArtworkDirect } from '../services/artDownloadHelper';
 import { artAmbientAudioController } from '../services/artAmbientAudioController';
+import { useColorPaletteExtractor } from '../hooks/useColorPaletteExtractor';
 import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
 import { PinToRoomButton } from '../../room/components/PinToRoomButton';
 import { buildNlUrl } from '../../../utils/nlRouter';
@@ -28,11 +30,33 @@ export interface ArtLightboxViewerModalProps {
   onToggleSave?: (artwork: ArtMuseumPiece) => void;
 }
 
+const HARMONY_MODES: readonly { id: ColorHarmonyMode; label: string }[] = [
+  { id: 'analogic', label: 'Analogic' },
+  { id: 'complement', label: 'Complement' },
+  { id: 'triad', label: 'Triad' },
+];
+
+const FALLBACK_PIGMENT_SEEDS = ['#FF5A36', '#2563EB', '#D97706', '#0D9488', '#7C3AED', '#B91C1C'];
+
+function resolveSeedHex(artwork: ArtMuseumPiece | null): string {
+  if (!artwork) return '#FF5A36';
+  const raw = artwork.dominantHex?.trim();
+  if (raw && /^#?[0-9a-fA-F]{6}$/.test(raw)) {
+    return raw.startsWith('#') ? raw.toUpperCase() : `#${raw.toUpperCase()}`;
+  }
+  let hash = 0;
+  const key = `${artwork.source}:${artwork.id}`;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return FALLBACK_PIGMENT_SEEDS[hash % FALLBACK_PIGMENT_SEEDS.length];
+}
+
 /**
- * 100% Fullscreen Edge-to-Edge Museum Lightbox (`fixed inset-0 z-[10500] w-screen h-[100dvh] bg-black/95`)
- * with instant thumbnail preview -> progressive full-HD upgrade, direct Blob download,
- * interactive wheel-zoom (1x to 4x), double-click toggle zoom (1x / 2.25x), pointer drag-to-pan,
- * and windowless floating golden typography (`#f5d061`) that auto-fades after 2.2s of pointer inactivity.
+ * Gallery Zine Neo-Brutalist Exhibition Lightbox Inspector.
+ * Preserves instant thumbnail -> progressive HD upgrade, direct CC0 Blob download,
+ * wheel-zoom (1x-4x), double-click toggle zoom (1x / 2.25x), pointer drag-to-pan,
+ * ambient gallery audio control, color harmony palette extractor, PinToRoom, and QuickLog.
  */
 export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   artwork,
@@ -43,13 +67,12 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
-  const [hudVisible, setHudVisible] = useState(true);
   const [activeSrc, setActiveSrc] = useState<string>('');
   const [isUpgradingHd, setIsUpgradingHd] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
 
-  const idleTimerRef = useRef<number | null>(null);
   const dragOriginRef = useRef<{
     startX: number;
     startY: number;
@@ -64,6 +87,18 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   );
 
   const artworkId = artwork?.id ?? null;
+  const derivedSeedHex = useMemo(() => resolveSeedHex(artwork), [artwork]);
+  const {
+    setSeedHex,
+    harmonyMode,
+    setHarmonyMode,
+    swatches,
+    loading: paletteLoading,
+  } = useColorPaletteExtractor(derivedSeedHex);
+
+  useEffect(() => {
+    setSeedHex(derivedSeedHex);
+  }, [derivedSeedHex, setSeedHex]);
 
   useEffect(() => {
     if (!artworkId) return;
@@ -78,30 +113,19 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     layerId: 'nl-art-lightbox',
   });
 
-  const wakeHud = () => {
-    setHudVisible(true);
-    if (idleTimerRef.current) {
-      window.clearTimeout(idleTimerRef.current);
-    }
-    idleTimerRef.current = window.setTimeout(() => {
-      setHudVisible(false);
-    }, 2200);
-  };
-
   useEffect(() => {
     if (!artwork) return;
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setIsDragging(false);
     setIsDownloading(false);
-    wakeHud();
+    setCopiedHex(null);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
   }, [artwork, onClose]);
 
@@ -169,7 +193,6 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
 
   const handleDownload = async () => {
     if (isDownloading) return;
-    wakeHud();
     setIsDownloading(true);
     try {
       await downloadArtworkDirect(artwork);
@@ -180,7 +203,6 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
 
   const handleWheel = (e: React.WheelEvent) => {
     e.stopPropagation();
-    wakeHud();
     const delta = e.deltaY < 0 ? 0.25 : -0.25;
     setZoom((prev) => {
       const next = Math.min(4, Math.max(1, +(prev + delta).toFixed(2)));
@@ -191,7 +213,6 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
 
   const handleDoubleClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    wakeHud();
     setZoom((prev) => {
       const next = prev > 1 ? 1 : 2.25;
       if (next === 1) setPan({ x: 0, y: 0 });
@@ -201,7 +222,6 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLImageElement>) => {
     e.stopPropagation();
-    wakeHud();
     if (zoom <= 1) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
@@ -214,7 +234,6 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLImageElement>) => {
-    wakeHud();
     if (!isDragging || !dragOriginRef.current || zoom <= 1) return;
     const dx = e.clientX - dragOriginRef.current.startX;
     const dy = e.clientY - dragOriginRef.current.startY;
@@ -236,211 +255,352 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     }
   };
 
+  const handleCopyHex = (hex: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(hex).catch(() => {});
+    }
+    setCopiedHex(hex);
+    window.setTimeout(() => {
+      setCopiedHex((prev) => (prev === hex ? null : prev));
+    }, 1800);
+  };
+
   const displaySrc = activeSrc || artwork.thumbnailUrl || artwork.imageUrl;
+  const museumLabel = getMuseumBadgeLabel(artwork.source);
+  const zoomPercent = Math.round(zoom * 100);
 
   return (
     <div
-      className="fixed inset-0 z-[10500] w-screen h-[100dvh] bg-black/95 flex items-center justify-center overflow-hidden select-none"
+      data-nl-skin="neobrutal-art"
+      role="dialog"
+      aria-modal="true"
+      aria-label={artwork.title}
+      className="fixed inset-0 z-[10500] w-screen h-[100dvh] bg-[#111111]/80 p-3 sm:p-5 flex items-center justify-center overflow-hidden select-none"
       dir="ltr"
-      onPointerMove={wakeHud}
-      onWheel={handleWheel}
       onClick={() => {
         if (!isDragging) onClose();
       }}
     >
-      {/* Discreet Progressive HD Upgrade Pill */}
-      <div
-        className={`fixed top-5 left-6 z-20 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 border border-[#f5d061]/35 text-[11px] font-semibold text-[#f5d061] backdrop-blur-md transition-opacity duration-300 ${
-          isUpgradingHd ? 'opacity-100' : 'opacity-0'
-        }`}
-        aria-live="polite"
-      >
-        <Loader2 size={12} className="animate-spin" />
-        <span>Loading Full HD...</span>
-      </div>
-
-      {/* Edge-to-Edge Fullscreen High-Res Canvas with Wheel-Zoom & Drag-to-Pan */}
-      <img
-        src={displaySrc}
-        alt={artwork.title}
-        draggable={false}
-        onClick={(e) => {
-          e.stopPropagation();
-          wakeHud();
-        }}
-        onDoubleClick={handleDoubleClick}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className={`max-w-[96vw] max-h-[94dvh] w-auto h-auto object-contain ${
-          isDragging
-            ? 'cursor-grabbing'
-            : zoom > 1
-              ? 'cursor-grab transition-transform duration-150'
-              : 'cursor-zoom-in transition-transform duration-300'
-        }`}
-        style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-        }}
-      />
-
-      {/* Top-Right Floating Controls */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`fixed top-5 right-6 z-20 flex items-center gap-2.5 transition-opacity duration-500 ${
-          hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
-        }`}
+        className="art-nb-scroll w-full max-w-[1280px] max-h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain rounded-[6px] border-[3px] border-[#111111] bg-[#F5F1E6] text-[#111111] shadow-[8px_8px_0_0_#111111] flex flex-col"
       >
-        {onToggleSave && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              wakeHud();
-              onToggleSave(artwork);
-            }}
-            aria-label={isSaved ? 'Remove from saved artworks' : 'Save artwork'}
-            aria-pressed={isSaved}
-            className={`h-10 w-10 rounded-full backdrop-blur-md border transition cursor-pointer flex items-center justify-center ${
-              isSaved
-                ? 'bg-[#f5d061]/25 text-[#f5d061] border-[#f5d061]/65 shadow-lg'
-                : 'bg-black/45 hover:bg-black/75 text-white/85 hover:text-[#f5d061] border-white/25 hover:border-[#f5d061]/45'
-            }`}
-          >
-            {isSaved ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
-          </button>
-        )}
-        <PinToRoomButton
-          variant="art"
-          meta={{
-            kind: 'art',
-            sourceId: artwork.id,
-            title: artwork.title,
-            posterUrl: artwork.thumbnailUrl || artwork.imageUrl,
-            backdropUrl: artwork.highResUrl || artwork.imageUrl,
-            year: artwork.dateDisplay || undefined,
-            overview:
-              [artwork.mediumDisplay, artwork.dimensions].filter(Boolean).join(' · ') ||
-              undefined,
-            artist: artwork.artist || undefined,
-            museum: getMuseumBadgeLabel(artwork.source),
-            routeUrl: buildNlUrl({ page: 'art', itemId: artwork.id }),
-          }}
-        />
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            wakeHud();
-            setQuickLogOpen(true);
-          }}
-          aria-label="Log artwork or add to custom list"
-          title="Log / Add to List"
-          className="h-10 px-3 rounded-full bg-black/50 hover:bg-black/80 text-[#f5d061] border border-[#f5d061]/45 backdrop-blur-md transition cursor-pointer inline-flex items-center gap-1.5 text-xs font-bold"
-        >
-          <ListPlus size={16} />
-          <span className="hidden sm:inline">+ Log / List</span>
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            wakeHud();
-            artAmbientAudioController.toggleMute();
-          }}
-          aria-label={
-            isAmbientMuted
-              ? 'Unmute ambient gallery audio'
-              : 'Mute ambient gallery audio'
-          }
-          aria-pressed={isAmbientMuted}
-          className={`h-10 w-10 rounded-full bg-black/35 hover:bg-black/65 backdrop-blur-md border transition cursor-pointer flex items-center justify-center ${
-            isAmbientMuted
-              ? 'text-white/60 border-white/20'
-              : 'text-[#f5d061] border-[#f5d061]/35'
-          }`}
-        >
-          {isAmbientMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-        </button>
-        <button
-          type="button"
-          onClick={() => setZoom((z) => Math.min(4, +(z + 0.35).toFixed(2)))}
-          aria-label="Zoom in"
-          className="h-10 w-10 rounded-full bg-black/50 hover:bg-black/80 text-[#f5d061] border border-[#f5d061]/35 flex items-center justify-center transition cursor-pointer"
-        >
-          <ZoomIn size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setZoom((z) => Math.max(1, +(z - 0.35).toFixed(2)))}
-          aria-label="Zoom out"
-          className="h-10 w-10 rounded-full bg-black/50 hover:bg-black/80 text-[#f5d061] border border-[#f5d061]/35 flex items-center justify-center transition cursor-pointer"
-        >
-          <ZoomOut size={18} />
-        </button>
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={isDownloading}
-          aria-label="Download High-Res Masterpiece"
-          className="nl-glass-download-capsule cursor-pointer disabled:opacity-65"
-        >
-          {isDownloading ? (
-            <>
-              <Loader2 size={14} className="animate-spin" />
-              <span>Downloading...</span>
-            </>
-          ) : (
-            <>
-              <Download size={14} className="nl-glass-download-icon" />
-              <span>Download CC0</span>
-            </>
-          )}
-        </button>
-        {artwork.externalUrl && (
-          <a
-            href={artwork.externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Museum Source"
-            className="h-10 w-10 rounded-full bg-black/50 hover:bg-black/80 text-[#f5d061] border border-[#f5d061]/35 flex items-center justify-center transition"
-          >
-            <ExternalLink size={16} />
-          </a>
-        )}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close"
-          className="h-10 w-10 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/30 flex items-center justify-center transition cursor-pointer"
-        >
-          <X size={18} />
-        </button>
-      </div>
+        {/* Top Exhibition Toolbar */}
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-[#111111] bg-[#ECE6D6] px-3 sm:px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="art-nb-mono rounded-[4px] border-2 border-[#111111] bg-[#FFD23F] px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-[#111111] shadow-[2px_2px_0_0_#111111]">
+              {museumLabel}
+            </span>
+            <span className="art-nb-mono rounded-[4px] border-2 border-[#111111] bg-white px-2 py-1 text-[11px] font-bold text-[#111111]">
+              {zoomPercent}%
+            </span>
+            {isUpgradingHd && (
+              <span
+                aria-live="polite"
+                className="art-nb-mono inline-flex items-center gap-1.5 rounded-[4px] border-2 border-[#111111] bg-[#A3E635] px-2 py-1 text-[11px] font-bold text-[#111111]"
+              >
+                <CircleNotch size={12} weight="bold" className="animate-spin" aria-hidden="true" />
+                <span>HD Loading</span>
+              </span>
+            )}
+          </div>
 
-      {/* Windowless Floating Golden Typography Overlay (Zero Card/Box Frame) */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`fixed bottom-7 left-7 right-7 z-20 pointer-events-none flex flex-col items-start gap-1 transition-opacity duration-500 ${
-          hudVisible ? 'opacity-100' : 'opacity-0'
-        }`}
-        style={{
-          textShadow: '0 2px 18px rgba(0,0,0,0.95), 0 1px 4px rgba(0,0,0,0.9)',
-        }}
-      >
-        <span className="text-[11px] uppercase tracking-[0.22em] font-bold text-[#f5d061]/85">
-          {getMuseumBadgeLabel(artwork.source)}
-        </span>
-        <h2 className="text-xl sm:text-3xl font-serif font-bold text-[#f5d061] tracking-wide max-w-4xl">
-          {artwork.title}
-        </h2>
-        <p className="text-xs sm:text-sm font-medium text-[#f5d061]/90">
-          {artwork.artist}
-          {artwork.dateDisplay ? ` · ${artwork.dateDisplay}` : ''}
-          {artwork.mediumDisplay ? ` · ${artwork.mediumDisplay}` : ''}
-          {artwork.dimensions ? ` · ${artwork.dimensions}` : ''}
-        </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSave(artwork);
+                }}
+                aria-label={isSaved ? 'Remove from saved artworks' : 'Save artwork'}
+                aria-pressed={isSaved}
+                className={`art-nb-btn px-3 ${isSaved ? 'art-nb-btn-yellow' : ''}`}
+              >
+                <BookmarkSimple size={16} weight={isSaved ? 'fill' : 'duotone'} aria-hidden="true" />
+                <span className="hidden md:inline">{isSaved ? 'Saved' : 'Save'}</span>
+              </button>
+            )}
+
+            <div className="art-nb-pin-slot">
+              <PinToRoomButton
+                variant="art"
+                meta={{
+                  kind: 'art',
+                  sourceId: artwork.id,
+                  title: artwork.title,
+                  posterUrl: artwork.thumbnailUrl || artwork.imageUrl,
+                  backdropUrl: artwork.highResUrl || artwork.imageUrl,
+                  year: artwork.dateDisplay || undefined,
+                  overview:
+                    [artwork.mediumDisplay, artwork.dimensions].filter(Boolean).join(' · ') ||
+                    undefined,
+                  artist: artwork.artist || undefined,
+                  museum: museumLabel,
+                  routeUrl: buildNlUrl({ page: 'art', itemId: artwork.id }),
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setQuickLogOpen(true);
+              }}
+              aria-label="Log artwork or add to custom list"
+              title="Log / Add to List"
+              className="art-nb-btn px-3"
+            >
+              <ListPlus size={16} weight="duotone" aria-hidden="true" />
+              <span className="hidden sm:inline">Log / List</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                artAmbientAudioController.toggleMute();
+              }}
+              aria-label={
+                isAmbientMuted
+                  ? 'Unmute ambient gallery audio'
+                  : 'Mute ambient gallery audio'
+              }
+              aria-pressed={isAmbientMuted}
+              className={`art-nb-btn min-w-[40px] px-2.5 ${!isAmbientMuted ? 'art-nb-btn-lime' : ''}`}
+            >
+              {isAmbientMuted ? (
+                <SpeakerSlash size={17} weight="duotone" aria-hidden="true" />
+              ) : (
+                <SpeakerHigh size={17} weight="duotone" aria-hidden="true" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(4, +(z + 0.35).toFixed(2)))}
+              aria-label="Zoom in"
+              className="art-nb-btn min-w-[40px] px-2.5"
+            >
+              <MagnifyingGlassPlus size={17} weight="bold" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(1, +(z - 0.35).toFixed(2)))}
+              aria-label="Zoom out"
+              className="art-nb-btn min-w-[40px] px-2.5"
+            >
+              <MagnifyingGlassMinus size={17} weight="bold" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              aria-label="Download High-Res Masterpiece"
+              className="art-nb-btn art-nb-btn-yellow px-3.5"
+            >
+              {isDownloading ? (
+                <>
+                  <CircleNotch size={15} weight="bold" className="animate-spin" aria-hidden="true" />
+                  <span>Downloading...</span>
+                </>
+              ) : (
+                <>
+                  <DownloadSimple size={15} weight="bold" aria-hidden="true" />
+                  <span>Download CC0</span>
+                </>
+              )}
+            </button>
+
+            {artwork.externalUrl && (
+              <a
+                href={artwork.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Museum Source"
+                className="art-nb-btn min-w-[40px] px-2.5 no-underline"
+              >
+                <ArrowSquareOut size={17} weight="bold" aria-hidden="true" />
+              </a>
+            )}
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="art-nb-btn art-nb-btn-vermilion min-w-[40px] px-2.5"
+            >
+              <X size={18} weight="bold" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
+
+        {/* Main Exhibition Stage + Placard Inspector */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0">
+          {/* Framed Artwork Canvas */}
+          <div
+            onWheel={handleWheel}
+            className="lg:col-span-8 relative flex items-center justify-center bg-[#FFFFFF] border-b-[3px] lg:border-b-0 lg:border-r-[3px] border-[#111111] p-4 sm:p-6 min-h-[300px] sm:min-h-[420px] lg:min-h-[540px] overflow-hidden"
+          >
+            <div className="relative flex items-center justify-center w-full h-full max-h-[68vh] overflow-hidden rounded-[4px] border-2 border-[#111111] bg-[#ECE6D6]/60 p-2 sm:p-3">
+              <img
+                src={displaySrc}
+                alt={artwork.title}
+                draggable={false}
+                onDoubleClick={handleDoubleClick}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className={`max-w-full max-h-[62vh] w-auto h-auto object-contain ${
+                  isDragging
+                    ? 'cursor-grabbing'
+                    : zoom > 1
+                      ? 'cursor-grab transition-transform duration-150'
+                      : 'cursor-zoom-in transition-transform duration-200'
+                }`}
+                style={{
+                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                }}
+              />
+            </div>
+
+            <span className="art-nb-mono pointer-events-none absolute bottom-3 left-4 rounded-[4px] border-[1.5px] border-[#111111] bg-[#F5F1E6] px-2 py-0.5 text-[10px] font-bold text-[#111111]">
+              Scroll or double-click to zoom · Drag to pan
+            </span>
+          </div>
+
+          {/* Museum Placard + Color Palette Chips */}
+          <aside className="lg:col-span-4 flex flex-col gap-4 bg-[#F5F1E6] p-4 sm:p-5">
+            {/* Exhibition Placard */}
+            <div className="rounded-[6px] border-2 border-[#111111] bg-white p-4 shadow-[4px_4px_0_0_#111111] space-y-3">
+              <div className="space-y-1">
+                <div className="art-nb-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#44403C]">
+                  Exhibition Placard
+                </div>
+                <h2 className="art-nb-display text-xl sm:text-2xl leading-tight text-[#111111] m-0">
+                  {artwork.title}
+                </h2>
+                <p className="text-sm font-bold text-[#111111] m-0">
+                  {artwork.artist || 'Unknown Artist'}
+                </p>
+              </div>
+
+              <dl className="grid grid-cols-1 gap-2 border-t-2 border-[#111111]/15 pt-3 m-0 text-xs">
+                {artwork.dateDisplay && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="art-nb-mono text-[10px] font-bold uppercase tracking-wider text-[#44403C]">
+                      Date
+                    </dt>
+                    <dd className="m-0 text-right font-semibold text-[#111111]">
+                      {artwork.dateDisplay}
+                    </dd>
+                  </div>
+                )}
+                {artwork.mediumDisplay && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="art-nb-mono text-[10px] font-bold uppercase tracking-wider text-[#44403C] shrink-0">
+                      Medium
+                    </dt>
+                    <dd className="m-0 text-right font-semibold text-[#111111]">
+                      {artwork.mediumDisplay}
+                    </dd>
+                  </div>
+                )}
+                {artwork.dimensions && (
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="art-nb-mono text-[10px] font-bold uppercase tracking-wider text-[#44403C] shrink-0">
+                      Size
+                    </dt>
+                    <dd className="m-0 text-right font-semibold text-[#111111]">
+                      {artwork.dimensions}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="art-nb-mono text-[10px] font-bold uppercase tracking-wider text-[#44403C] shrink-0">
+                    Collection
+                  </dt>
+                  <dd className="m-0 text-right font-semibold text-[#111111]">
+                    {museumLabel}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Color Palette Paint Chips */}
+            <div className="rounded-[6px] border-2 border-[#111111] bg-white p-4 shadow-[4px_4px_0_0_#111111] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Palette size={17} weight="duotone" className="text-[#111111]" aria-hidden="true" />
+                  <span className="art-nb-mono text-[11px] font-bold uppercase tracking-wider text-[#111111]">
+                    Color Palette
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {HARMONY_MODES.map((mode) => {
+                    const active = harmonyMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setHarmonyMode(mode.id)}
+                        aria-pressed={active}
+                        className={`art-nb-mono rounded-[4px] border-[1.5px] border-[#111111] px-1.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition ${
+                          active
+                            ? 'bg-[#2563EB] text-white'
+                            : 'bg-[#ECE6D6] text-[#111111] hover:bg-[#FFD23F]'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {paletteLoading && swatches.length === 0 ? (
+                <div className="flex items-center gap-2 py-3 text-xs font-semibold text-[#44403C]">
+                  <CircleNotch size={15} weight="bold" className="animate-spin" aria-hidden="true" />
+                  <span>Extracting exhibition pigment harmony...</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {swatches.map((swatch) => {
+                    const isCopied = copiedHex === swatch.hex;
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => handleCopyHex(swatch.hex)}
+                        aria-label={`Copy hex color ${swatch.hex}`}
+                        className="flex items-center gap-2 rounded-[5px] border-2 border-[#111111] bg-[#F5F1E6] p-1.5 text-left shadow-[2px_2px_0_0_#111111] hover:bg-white hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition cursor-pointer min-w-0"
+                      >
+                        <span
+                          className="h-7 w-7 shrink-0 rounded-[3px] border-2 border-[#111111]"
+                          style={{ backgroundColor: swatch.hex }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="art-nb-mono flex items-center gap-1 text-[11px] font-bold text-[#111111] truncate">
+                            <span>{isCopied ? 'COPIED' : swatch.hex}</span>
+                            {isCopied && <Check size={11} weight="bold" aria-hidden="true" />}
+                          </div>
+                          <div className="text-[10px] font-medium text-[#44403C] truncate">
+                            {swatch.name}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
       </div>
 
       <QuickLogSheet
@@ -454,7 +614,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
           coverUrl: artwork.thumbnailUrl || artwork.imageUrl,
           metadata: {
             source: artwork.source,
-            museum: getMuseumBadgeLabel(artwork.source),
+            museum: museumLabel,
             dateDisplay: artwork.dateDisplay,
           },
         }}

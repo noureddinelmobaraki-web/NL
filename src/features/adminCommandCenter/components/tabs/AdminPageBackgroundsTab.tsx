@@ -479,27 +479,69 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'chat' ? 'Live Neo-Brutalist Preview' : 'Live Prism Glass Preview'}
+              {selectedPageId === 'art'
+                ? 'Live Gallery Zine Preview'
+                : selectedPageId === 'chat'
+                  ? 'Live Neo-Brutalist Preview'
+                  : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'chat'
-                  ? 'Default Paper & Micro-Dot'
-                  : 'Default Optical Backdrop'}
+                : selectedPageId === 'art'
+                  ? 'Default Archival Grid'
+                  : selectedPageId === 'chat'
+                    ? 'Default Paper & Micro-Dot'
+                    : 'Default Optical Backdrop'}
             </span>
           </div>
 
           <div className="relative h-[300px] w-full overflow-hidden rounded-2xl border border-white/15 bg-slate-100">
             <PageSkinBackdrop
               pageId={selectedPageId}
-              variant={selectedPageId === 'chat' ? 'neobrutal-paper' : 'prism-crystal-light'}
+              variant={
+                selectedPageId === 'chat' || selectedPageId === 'art'
+                  ? 'neobrutal-paper'
+                  : 'prism-crystal-light'
+              }
               overrideEntry={previewEntry}
               previewMode
             />
 
             {/* Sample Skin Workstation Card inside Preview */}
-            {selectedPageId === 'chat' ? (
+            {selectedPageId === 'art' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4">
+                <div className="flex items-center justify-between rounded-md border-2 border-[#111111] bg-white px-3 py-2 text-[#111111] shadow-[3px_3px_0_0_#111111]">
+                  <span className="text-xs font-extrabold tracking-tight">NL ART HUB</span>
+                  <span className="rounded border-2 border-[#111111] bg-[#A3E635] px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    240 WORKS
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-md border-[3px] border-[#111111] bg-white p-2 text-[#111111] shadow-[4px_4px_0_0_#111111]">
+                    <div className="mb-2 h-16 rounded-sm border-2 border-[#111111] bg-[#FF5A36]" />
+                    <div className="truncate text-[11px] font-extrabold">The Night Watch</div>
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <span className="truncate font-mono text-[9px] text-[#44403C]">1642</span>
+                      <span className="rounded border border-[#111111] bg-[#FFD23F] px-1 py-0.5 font-mono text-[8px] font-bold">
+                        RIJKS
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-md border-[3px] border-[#111111] bg-white p-2 text-[#111111] shadow-[4px_4px_0_0_#111111]">
+                    <div className="mb-2 h-16 rounded-sm border-2 border-[#111111] bg-[#2563EB]" />
+                    <div className="truncate text-[11px] font-extrabold">Water Lilies</div>
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <span className="truncate font-mono text-[9px] text-[#44403C]">1906</span>
+                      <span className="rounded border border-[#111111] bg-[#ECE6D6] px-1 py-0.5 font-mono text-[8px] font-bold">
+                        AIC
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : selectedPageId === 'chat' ? (
               <div className="relative z-10 flex h-full flex-col justify-between p-4">
                 <div className="flex items-center justify-between rounded-lg border-2 border-[#111111] bg-white px-3 py-2 text-[#111111] shadow-[3px_3px_0_0_#111111]">
                   <span className="text-xs font-extrabold">AI Chat</span>
@@ -557,7 +599,12 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ) : (
               <span>
                 No custom background published for {selectedPageId}. Using{' '}
-                {selectedPageId === 'chat' ? 'default warm paper & micro-dot canvas' : 'default daylight caustics'}.
+                {selectedPageId === 'art'
+                  ? 'default archival paper & gallery grid'
+                  : selectedPageId === 'chat'
+                    ? 'default warm paper & micro-dot canvas'
+                    : 'default daylight caustics'}
+                .
               </span>
             )}
           </div>
