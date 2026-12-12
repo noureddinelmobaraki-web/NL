@@ -2,29 +2,30 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * ChatSkillsModal — Pure Noir Skills Manager Drawer/Modal (`المهارات / Skills`).
+ * ChatSkillsModal — Tactical Editorial Neo-Brutalism Skills Manager Dialog.
  * - 6 built-in skills with 1-click toggle and `@slug` quick mention
  * - Create, edit, toggle, and delete custom user skills
- * - Zero Unicode emojis (`lucide-react` icons only)
+ * - Viewport-safe (`max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain`)
  */
 
 import { useState } from 'react';
 import {
-  AtSign,
-  Code2,
+  At,
+  Code,
   Feather,
-  ImagePlus,
-  Languages,
-  Pencil,
-  PenTool,
+  Image as ImageIcon,
+  PenNib,
+  PencilSimple,
   Plus,
-  ScanText,
-  Sparkles,
-  Trash2,
+  Scan,
+  Sparkle,
+  Translate,
+  Trash,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import type { ChatSkill, ChatSkillIconKey } from '../chatSkills';
 import { CHAT_MODELS, type ChatModelId } from '../chatTypes';
+import { getModelDisplayMeta, getSkillDisplayMeta } from './chatUiLabels';
 
 interface ChatSkillsModalProps {
   open: boolean;
@@ -51,13 +52,13 @@ interface ChatSkillsModalProps {
 }
 
 function SkillIcon({ iconKey }: { iconKey?: ChatSkillIconKey }) {
-  if (iconKey === 'feather') return <Feather className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'code') return <Code2 className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'pen') return <PenTool className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'languages') return <Languages className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'image') return <ImagePlus className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'scan') return <ScanText className="h-4 w-4 text-white" aria-hidden="true" />;
-  return <Sparkles className="h-4 w-4 text-white" aria-hidden="true" />;
+  if (iconKey === 'feather') return <Feather weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'code') return <Code weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'pen') return <PenNib weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'languages') return <Translate weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'image') return <ImageIcon weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'scan') return <Scan weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
+  return <Sparkle weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />;
 }
 
 export function ChatSkillsModal({
@@ -124,26 +125,26 @@ export function ChatSkillsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="المهارات (Skills)"
+        aria-label="Skills"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0c0c0e] text-zinc-100 shadow-[0_28px_80px_rgba(0,0,0,0.95)]"
+        className="nl-nb-modal flex max-h-[calc(100vh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-[#141418]">
-              <Sparkles className="h-4 w-4 text-white" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] bg-white px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#D8C7FF] shadow-[2px_2px_0_0_#111111]">
+              <Sparkle weight="duotone" className="h-5 w-5 text-[#111111]" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">المهارات (Skills)</h2>
-              <p className="text-[11px] text-zinc-400">
-                فعّل مهارة بنقرة أو اكتب <span className="font-mono text-zinc-200">@اسم_المهارة</span> داخل الرسالة · النشط: {activeCount}
+              <h2 className="nl-nb-display m-0 text-sm font-bold text-[#111111]">Skills</h2>
+              <p className="m-0 text-[11px] font-medium text-[#4A4A46]">
+                Toggle a skill or type <span className="nl-nb-mono font-bold text-[#111111]">@skill</span> in chat · Active: {activeCount}
               </p>
             </div>
           </div>
@@ -162,40 +163,40 @@ export function ChatSkillsModal({
                   setShowForm(true);
                 }
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-semibold text-black transition-opacity hover:opacity-90"
+              className="nl-nb-btn nl-nb-btn-yellow h-9 px-3 text-xs"
             >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>مهارة جديدة</span>
+              <Plus weight="bold" className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New Skill</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="إغلاق"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 text-zinc-400 hover:border-white/25 hover:text-white"
+              aria-label="Close skills dialog"
+              className="nl-nb-btn-sm h-9 w-9"
             >
-              <X className="h-4 w-4" />
+              <X weight="bold" className="h-4 w-4 text-[#111111]" />
             </button>
           </div>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        <div className="nl-nb-scroll flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
           {/* Create / Edit Custom Skill Form */}
           {showForm && (
             <form
               onSubmit={handleSubmitForm}
-              className="space-y-3 rounded-2xl border border-white/15 bg-[#121216] p-4"
+              className="space-y-3 rounded-lg border-2 border-[#111111] bg-white p-4 shadow-[4px_4px_0_0_#111111]"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-white">
-                  {editingId ? 'تعديل مهارة مخصصة' : 'إنشاء مهارة مخصصة جديدة'}
+                <span className="nl-nb-display text-xs font-bold text-[#111111]">
+                  {editingId ? 'Edit Custom Skill' : 'Create Custom Skill'}
                 </span>
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="text-[11px] text-zinc-400 hover:text-white"
+                  className="text-xs font-bold text-[#4A4A46] underline hover:text-[#111111]"
                 >
-                  إلغاء
+                  Cancel
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -206,17 +207,18 @@ export function ChatSkillsModal({
                   maxLength={60}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="اسم المهارة (مثال: مدقق عروضي)"
-                  className="rounded-xl border border-white/10 bg-black px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                  placeholder="Skill name (e.g., SQL Reviewer)"
+                  className="nl-nb-input h-10 px-3 text-xs"
                 />
                 <select
                   value={preferredModel}
                   onChange={(e) => setPreferredModel(e.target.value as ChatModelId)}
-                  className="rounded-xl border border-white/10 bg-black px-3 py-2 text-xs text-zinc-200 outline-none focus:border-white/30"
+                  aria-label="Preferred model"
+                  className="nl-nb-input h-10 px-3 text-xs font-bold"
                 >
                   {CHAT_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      النموذج المفضّل: {m.name}
+                      Model: {getModelDisplayMeta(m).name}
                     </option>
                   ))}
                 </select>
@@ -227,8 +229,8 @@ export function ChatSkillsModal({
                 maxLength={180}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="وصف مختصر لدور المهارة..."
-                className="w-full rounded-xl border border-white/10 bg-black px-3 py-2 text-xs text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                placeholder="Short summary of what this skill does..."
+                className="nl-nb-input h-10 w-full px-3 text-xs"
               />
               <textarea
                 dir="auto"
@@ -237,22 +239,22 @@ export function ChatSkillsModal({
                 maxLength={2400}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
-                placeholder="التعليمات الدقيقة التي سيلتزم بها النموذج عند تفعيل هذه المهارة..."
-                className="w-full resize-none rounded-xl border border-white/10 bg-black p-3 text-xs leading-relaxed text-white placeholder-zinc-500 outline-none focus:border-white/30"
+                placeholder="Exact instructions the model should follow when this skill is active..."
+                className="nl-nb-input w-full resize-none p-3 text-xs leading-relaxed"
               />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="rounded-xl border border-white/15 px-3.5 py-1.5 text-xs text-zinc-300 hover:text-white"
+                  className="nl-nb-btn-sm h-9 px-3.5 text-xs"
                 >
-                  إلغاء
+                  Cancel
                 </button>
                 <button
                   type="submit"
-                  className="rounded-xl bg-white px-4 py-1.5 text-xs font-semibold text-black hover:opacity-90"
+                  className="nl-nb-btn nl-nb-btn-yellow h-9 px-4 text-xs"
                 >
-                  {editingId ? 'حفظ التعديل' : 'إنشاء وتفعيل'}
+                  {editingId ? 'Save Changes' : 'Create & Enable'}
                 </button>
               </div>
             </form>
@@ -260,103 +262,113 @@ export function ChatSkillsModal({
 
           {/* Built-in Ready Skills */}
           <section className="space-y-2.5">
-            <h3 className="text-[11px] font-semibold text-zinc-400">مهارات جاهزة</h3>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {builtIns.map((skill) => (
-                <div
-                  key={skill.id}
-                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-3.5 transition-colors ${
-                    skill.enabled
-                      ? 'border-white/35 bg-white/[0.06]'
-                      : 'border-white/10 bg-[#111114] hover:border-white/20'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black">
-                        <SkillIcon iconKey={skill.iconKey} />
+            <h3 className="nl-nb-mono m-0 text-[11px] font-bold uppercase tracking-wider text-[#4A4A46]">
+              Built-In Skills
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {builtIns.map((skill) => {
+                const display = getSkillDisplayMeta(skill);
+                return (
+                  <div
+                    key={skill.id}
+                    className={`flex flex-col justify-between gap-3 rounded-lg border-2 border-[#111111] p-3.5 transition-colors ${
+                      skill.enabled
+                        ? 'bg-[#D8C7FF]/45 shadow-[4px_4px_0_0_#111111]'
+                        : 'bg-white shadow-[2px_2px_0_0_#111111]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F5]">
+                          <SkillIcon iconKey={skill.iconKey} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="nl-nb-display text-xs font-bold text-[#111111]">
+                            {display.name}
+                          </div>
+                          <p className="mt-0.5 mb-0 text-[11px] leading-relaxed text-[#4A4A46]">
+                            {display.description}
+                          </p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white">{skill.name}</div>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                          {skill.description}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={skill.enabled}
-                      onClick={() => onToggleSkill(skill.id)}
-                      className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                        skill.enabled ? 'justify-start bg-white' : 'justify-end bg-white/15'
-                      }`}
-                    >
-                      <span
-                        className={`block h-4 w-4 rounded-full transition-colors ${
-                          skill.enabled ? 'bg-black' : 'bg-zinc-300'
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={skill.enabled}
+                        aria-label={`Toggle ${display.name}`}
+                        onClick={() => onToggleSkill(skill.id)}
+                        className={`mt-0.5 flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border-2 border-[#111111] p-0.5 transition-colors ${
+                          skill.enabled ? 'justify-end bg-[#B8F2E6]' : 'justify-start bg-[#F2EFE9]'
                         }`}
-                      />
-                    </button>
+                      >
+                        <span className="block h-3 w-3 rounded-full bg-[#111111]" />
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between border-t-2 border-[#111111]/12 pt-2 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onInsertMention(skill.slug);
+                          onClose();
+                        }}
+                        className="nl-nb-mono inline-flex cursor-pointer items-center gap-1 rounded border border-[#111111] bg-white px-2 py-0.5 font-bold text-[#111111] hover:bg-[#FFE566]"
+                      >
+                        <At weight="bold" className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>{skill.slug}</span>
+                      </button>
+                      <span className="nl-nb-mono font-bold uppercase text-[#4A4A46]">
+                        {skill.enabled ? 'Active' : 'Off'}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between border-t border-white/5 pt-2 text-[10px] text-zinc-500">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onInsertMention(skill.slug);
-                        onClose();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-black px-2 py-0.5 font-mono text-zinc-300 hover:border-white/30 hover:text-white"
-                    >
-                      <AtSign className="h-2.5 w-2.5" aria-hidden="true" />
-                      <span>{skill.slug}</span>
-                    </button>
-                    <span>{skill.enabled ? 'مفعّلة الآن' : 'غير مفعّلة'}</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 
           {/* Custom User Skills */}
           <section className="space-y-2.5">
-            <h3 className="text-[11px] font-semibold text-zinc-400">
-              مهاراتي المخصصة ({customSkills.length})
+            <h3 className="nl-nb-mono m-0 text-[11px] font-bold uppercase tracking-wider text-[#4A4A46]">
+              Custom Skills ({customSkills.length})
             </h3>
             {customSkills.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/10 bg-[#111114]/60 px-4 py-6 text-center text-xs text-zinc-500">
-                لم تُنشئ أي مهارة مخصصة بعد. اضغط «مهارة جديدة» لبناء مساعد مخصّص بتعليماتك الخاصة.
+              <div className="rounded-lg border-2 border-dashed border-[#111111]/30 bg-white px-4 py-6 text-center text-xs font-medium text-[#4A4A46]">
+                No custom skills yet. Click New Skill to build a reusable instruction preset.
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {customSkills.map((skill) => (
                   <div
                     key={skill.id}
-                    className={`rounded-2xl border p-3.5 transition-colors ${
+                    className={`rounded-lg border-2 border-[#111111] p-3.5 ${
                       skill.enabled
-                        ? 'border-white/35 bg-white/[0.06]'
-                        : 'border-white/10 bg-[#111114]'
+                        ? 'bg-[#D8C7FF]/45 shadow-[4px_4px_0_0_#111111]'
+                        : 'bg-white shadow-[2px_2px_0_0_#111111]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-white">{skill.name}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="nl-nb-display text-xs font-bold text-[#111111]">
+                            {skill.name}
+                          </span>
                           <button
                             type="button"
                             onClick={() => {
                               onInsertMention(skill.slug);
                               onClose();
                             }}
-                            className="inline-flex items-center gap-0.5 rounded border border-white/10 bg-black px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 hover:text-white"
+                            className="nl-nb-mono inline-flex cursor-pointer items-center gap-0.5 rounded border border-[#111111] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#111111] hover:bg-[#FFE566]"
                           >
                             @{skill.slug}
                           </button>
                         </div>
                         {skill.description && (
-                          <p className="mt-0.5 text-[11px] text-zinc-400">{skill.description}</p>
+                          <p className="mt-0.5 mb-0 text-[11px] font-medium text-[#4A4A46]">
+                            {skill.description}
+                          </p>
                         )}
-                        <p className="mt-1.5 line-clamp-2 text-[11px] text-zinc-500">
+                        <p className="mt-1.5 mb-0 line-clamp-2 text-[11px] text-[#4A4A46]">
                           {skill.instructions}
                         </p>
                       </div>
@@ -364,33 +376,32 @@ export function ChatSkillsModal({
                         <button
                           type="button"
                           onClick={() => startEdit(skill)}
-                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                          aria-label="تعديل المهارة"
+                          className="nl-nb-btn-sm h-8 w-8"
+                          aria-label="Edit skill"
+                          title="Edit"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <PencilSimple weight="bold" className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteSkill(skill.id)}
-                          className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                          aria-label="حذف المهارة"
+                          className="nl-nb-btn-sm h-8 w-8 hover:bg-[#FF6B6B]"
+                          aria-label="Delete skill"
+                          title="Delete"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash weight="bold" className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           role="switch"
                           aria-checked={skill.enabled}
+                          aria-label={`Toggle ${skill.name}`}
                           onClick={() => onToggleSkill(skill.id)}
-                          className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                            skill.enabled ? 'justify-start bg-white' : 'justify-end bg-white/15'
+                          className={`flex h-5 w-10 cursor-pointer items-center rounded-full border-2 border-[#111111] p-0.5 transition-colors ${
+                            skill.enabled ? 'justify-end bg-[#B8F2E6]' : 'justify-start bg-[#F2EFE9]'
                           }`}
                         >
-                          <span
-                            className={`block h-4 w-4 rounded-full ${
-                              skill.enabled ? 'bg-black' : 'bg-zinc-300'
-                            }`}
-                          />
+                          <span className="block h-3 w-3 rounded-full bg-[#111111]" />
                         </button>
                       </div>
                     </div>

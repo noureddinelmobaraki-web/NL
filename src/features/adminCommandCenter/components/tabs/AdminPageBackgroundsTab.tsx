@@ -478,37 +478,71 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         {/* Live Mini Preview Column */}
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-extrabold text-white m-0">Live Prism Glass Preview</h3>
+            <h3 className="text-xs font-extrabold text-white m-0">
+              {selectedPageId === 'chat' ? 'Live Neo-Brutalist Preview' : 'Live Prism Glass Preview'}
+            </h3>
             <span className="font-mono text-[11px] text-zinc-400">
-              {previewEntry ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%` : 'Default Optical Backdrop'}
+              {previewEntry
+                ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
+                : selectedPageId === 'chat'
+                  ? 'Default Paper & Micro-Dot'
+                  : 'Default Optical Backdrop'}
             </span>
           </div>
 
           <div className="relative h-[300px] w-full overflow-hidden rounded-2xl border border-white/15 bg-slate-100">
             <PageSkinBackdrop
               pageId={selectedPageId}
-              variant="prism-crystal-light"
+              variant={selectedPageId === 'chat' ? 'neobrutal-paper' : 'prism-crystal-light'}
               overrideEntry={previewEntry}
               previewMode
             />
 
-            {/* Sample Crystal Light Workstation Card inside Preview */}
-            <div className="relative z-10 flex h-full flex-col justify-between p-4">
-              <div className="flex items-center justify-between rounded-xl border border-slate-900/10 bg-white/80 px-3 py-2 text-slate-900 shadow-sm backdrop-blur-md">
-                <span className="text-xs font-extrabold">{selectedPageMeta.label}</span>
-                <span className="font-mono text-[10px] text-slate-600">{selectedPageMeta.route}</span>
-              </div>
-
-              <div className="space-y-2 rounded-2xl border border-slate-900/10 bg-white/75 p-3.5 text-slate-900 shadow-md backdrop-blur-md">
-                <div className="text-xs font-bold text-slate-900">FLUX.2 Dev</div>
-                <div className="h-1 w-full overflow-hidden rounded-full bg-slate-900/10">
-                  <div className="h-full w-[95%] rounded-full bg-gradient-to-r from-sky-500 to-violet-600" />
+            {/* Sample Skin Workstation Card inside Preview */}
+            {selectedPageId === 'chat' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4">
+                <div className="flex items-center justify-between rounded-lg border-2 border-[#111111] bg-white px-3 py-2 text-[#111111] shadow-[3px_3px_0_0_#111111]">
+                  <span className="text-xs font-extrabold">AI Chat</span>
+                  <span className="rounded border-2 border-[#111111] bg-[#B8F2E6] px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    Auto Router
+                  </span>
                 </div>
-                <p className="text-[11px] text-slate-700 m-0">
-                  Sample frosted surface legibility check over the active veil.
-                </p>
+
+                <div className="space-y-2.5">
+                  <div className="ml-auto max-w-[78%] rounded-lg border-2 border-[#111111] bg-[#FFE566] px-3 py-2 text-[11px] font-semibold text-[#111111] shadow-[3px_3px_0_0_#111111]">
+                    Summarize the release checklist.
+                  </div>
+                  <div className="max-w-[88%] rounded-lg border-2 border-[#111111] bg-white p-3 text-[#111111] shadow-[4px_4px_0_0_#111111]">
+                    <div className="mb-1 flex items-center justify-between">
+                      <span className="rounded border border-[#111111] bg-[#B8F2E6] px-1.5 py-0.5 font-mono text-[9px] font-bold">
+                        GPT-OSS 120B
+                      </span>
+                      <span className="font-mono text-[9px] text-[#4A4A46]">WCAG AA</span>
+                    </div>
+                    <p className="m-0 text-[11px] leading-relaxed text-[#111111]">
+                      Sharp ink legibility check over the warm paper micro-dot veil.
+                    </p>
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4">
+                <div className="flex items-center justify-between rounded-xl border border-slate-900/10 bg-white/80 px-3 py-2 text-slate-900 shadow-sm backdrop-blur-md">
+                  <span className="text-xs font-extrabold">{selectedPageMeta.label}</span>
+                  <span className="font-mono text-[10px] text-slate-600">{selectedPageMeta.route}</span>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-slate-900/10 bg-white/75 p-3.5 text-slate-900 shadow-md backdrop-blur-md">
+                  <div className="text-xs font-bold text-slate-900">FLUX.2 Dev</div>
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-slate-900/10">
+                    <div className="h-full w-[95%] rounded-full bg-gradient-to-r from-sky-500 to-violet-600" />
+                  </div>
+                  <p className="text-[11px] text-slate-700 m-0">
+                    Sample frosted surface legibility check over the active veil.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="rounded-xl border border-white/10 bg-black/35 p-3 text-[11px] text-zinc-400">
@@ -521,7 +555,10 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 </div>
               </div>
             ) : (
-              <span>No custom background published for {selectedPageId}. Using default daylight caustics.</span>
+              <span>
+                No custom background published for {selectedPageId}. Using{' '}
+                {selectedPageId === 'chat' ? 'default warm paper & micro-dot canvas' : 'default daylight caustics'}.
+              </span>
             )}
           </div>
         </div>

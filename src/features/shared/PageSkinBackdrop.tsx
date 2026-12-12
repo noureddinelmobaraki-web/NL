@@ -18,7 +18,7 @@ import {
   type PageBackgroundEntry,
 } from './pageBackgroundsClient';
 
-export type PageSkinBackdropVariant = 'prism-crystal-light';
+export type PageSkinBackdropVariant = 'prism-crystal-light' | 'neobrutal-paper';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -45,6 +45,62 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
+
+  // Neo-Brutalist Paper & Micro-Dot variant (AI Chat Studio)
+  if (variant === 'neobrutal-paper') {
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="neobrutal-paper"
+          className={positionClass}
+          style={{
+            backgroundColor: '#FAF9F5',
+            backgroundImage: 'radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity);
+    return (
+      <div aria-hidden="true" data-nl-backdrop="neobrutal-paper" className={positionClass}>
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Neo-Brutalist Paper & Micro-Dot Veil */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(250, 249, 245, ${veilOpacity})`,
+            backgroundImage: 'radial-gradient(rgba(17, 17, 17, 0.06) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+      </div>
+    );
+  }
 
   // No custom background configured (or media failed to load): render default Crystal Light backdrop
   if (!entry || !entry.url || mediaError) {

@@ -2,30 +2,30 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * ChatComposer — Floating Pure Noir ChatGPT-style Composer Pill with:
+ * ChatComposer — Elevated Tactical Editorial Neo-Brutalism Composer Dock with:
  * - File/Image attachments preview strip
  * - Active Skills chips + `@skill` inline autocomplete menu
- * - Explicit Thinking Mode segmented control (`إيقاف / خفيف / عميق`)
- * - Active image-edit target chip + inline Image Mode controls
+ * - Explicit Thinking Mode segmented control (`Off / Light / Deep`)
+ * - Active image-edit target banner + inline Image Studio controls
  * - System Prompt popover
- * - Auto-growing textarea (`Enter` sends, `Shift+Enter` newline) + Send / Stop button
+ * - Auto-growing textarea (`Enter` sends, `Shift+Enter` newline) + Yellow Send / Coral Stop button
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp,
-  AtSign,
+  At,
   Brain,
   FileText,
-  ImagePlus,
+  Image as ImageIcon,
+  MagicWand,
+  PaperPlaneRight,
   Paperclip,
   SlidersHorizontal,
-  Sparkles,
-  Square,
+  Sparkle,
+  Stop,
   UserCheck,
-  Wand2,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import type { ChatSkill } from '../chatSkills';
 import {
   CHAT_IMAGE_ASPECTS,
@@ -36,6 +36,7 @@ import {
   type ChatImageTierOption,
   type ChatThinkingMode,
 } from '../chatTypes';
+import { getSkillDisplayMeta, IMAGE_TIER_TOOLTIPS_EN } from './chatUiLabels';
 
 interface ChatComposerProps {
   value: string;
@@ -67,10 +68,10 @@ interface ChatComposerProps {
   onStop: () => void;
 }
 
-const THINKING_OPTIONS: readonly { id: ChatThinkingMode; labelAr: string }[] = [
-  { id: 'off', labelAr: 'إيقاف' },
-  { id: 'light', labelAr: 'خفيف' },
-  { id: 'deep', labelAr: 'عميق' },
+const THINKING_OPTIONS: readonly { id: ChatThinkingMode; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'light', label: 'Light' },
+  { id: 'deep', label: 'Deep' },
 ] as const;
 
 export function ChatComposer({
@@ -121,12 +122,15 @@ export function ChatComposer({
     if (!mentionMatch) return [];
     const q = mentionMatch[1].toLowerCase();
     return skills
-      .filter(
-        (s) =>
+      .filter((s) => {
+        const display = getSkillDisplayMeta(s);
+        return (
           !q ||
           s.slug.toLowerCase().includes(q) ||
-          s.name.toLowerCase().includes(q),
-      )
+          s.name.toLowerCase().includes(q) ||
+          display.name.toLowerCase().includes(q)
+        );
+      })
       .slice(0, 6);
   }, [mentionMatch, skills]);
 
@@ -141,27 +145,32 @@ export function ChatComposer({
   const showImageControls = imageModeEnabled || Boolean(editingTargetImage);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-3 pb-4 pt-2 sm:px-4">
-      <div className="relative rounded-[26px] border border-white/10 bg-[#111113] px-3.5 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+    <div className="relative z-10 mx-auto w-full max-w-3xl px-3 pb-4 pt-2 sm:px-4">
+      <div className="nl-nb-dock relative px-3.5 py-3">
         {/* Inline @skill Autocomplete Popover */}
         {mentionSuggestions.length > 0 && (
-          <div className="mb-2.5 rounded-2xl border border-white/15 bg-[#09090b] p-1.5 shadow-xl">
-            <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold text-zinc-400">
-              <AtSign className="h-3 w-3" aria-hidden="true" />
-              <span>استدعاء مهارة داخل الرسالة</span>
+          <div className="nl-nb-popover mb-2.5 max-h-[calc(100vh-14rem)] overflow-y-auto overscroll-contain p-2">
+            <div className="nl-nb-mono mb-1 flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#4A4A46]">
+              <At weight="bold" className="h-3 w-3 text-[#111111]" aria-hidden="true" />
+              <span>Invoke Skill</span>
             </div>
             <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {mentionSuggestions.map((skill) => (
-                <button
-                  key={skill.id}
-                  type="button"
-                  onClick={() => applyMentionSuggestion(skill)}
-                  className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-start text-xs text-zinc-200 hover:bg-white/10 hover:text-white"
-                >
-                  <span className="truncate font-medium">{skill.name}</span>
-                  <span className="shrink-0 font-mono text-[10px] text-zinc-500">@{skill.slug}</span>
-                </button>
-              ))}
+              {mentionSuggestions.map((skill) => {
+                const display = getSkillDisplayMeta(skill);
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    onClick={() => applyMentionSuggestion(skill)}
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border-2 border-transparent px-2.5 py-1.5 text-left text-xs font-semibold text-[#111111] hover:border-[#111111] hover:bg-[#D8C7FF]"
+                  >
+                    <span className="truncate">{display.name}</span>
+                    <span className="nl-nb-mono shrink-0 text-[10px] text-[#4A4A46]">
+                      @{skill.slug}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -169,38 +178,43 @@ export function ChatComposer({
         {/* Active Skills Chips */}
         {activeSkills.length > 0 && (
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            {activeSkills.map((skill) => (
-              <span
-                key={skill.id}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[11px] text-white"
-              >
-                <Sparkles className="h-3 w-3 text-zinc-200" aria-hidden="true" />
-                <span>{skill.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onToggleSkill(skill.id)}
-                  className="rounded p-0.5 text-zinc-400 hover:text-white"
-                  aria-label={`تعطيل مهارة ${skill.name}`}
+            {activeSkills.map((skill) => {
+              const display = getSkillDisplayMeta(skill);
+              return (
+                <span
+                  key={skill.id}
+                  className="inline-flex items-center gap-1.5 rounded-md border-2 border-[#111111] bg-[#D8C7FF] px-2 py-0.5 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#111111]"
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            ))}
+                  <Sparkle weight="duotone" className="h-3 w-3 text-[#111111]" aria-hidden="true" />
+                  <span>{display.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => onToggleSkill(skill.id)}
+                    className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded border border-transparent hover:border-[#111111] hover:bg-white"
+                    aria-label={`Disable skill ${display.name}`}
+                  >
+                    <X weight="bold" className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              );
+            })}
           </div>
         )}
 
         {/* System Prompt Popover */}
         {showSystemPopover && (
-          <div className="mb-3 space-y-2.5 rounded-2xl border border-white/15 bg-[#09090b] p-3">
+          <div className="mb-3 space-y-2.5 rounded-lg border-2 border-[#111111] bg-[#FAF9F5] p-3 shadow-[3px_3px_0_0_#111111]">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-white">تعليمات النظام (System Prompt)</span>
+              <span className="nl-nb-display text-xs font-bold text-[#111111]">
+                System Instructions
+              </span>
               <button
                 type="button"
                 onClick={() => setShowSystemPopover(false)}
-                className="rounded p-1 text-zinc-400 hover:text-white"
-                aria-label="إغلاق"
+                className="nl-nb-btn-sm h-7 w-7"
+                aria-label="Close system prompt"
               >
-                <X className="h-3.5 w-3.5" />
+                <X weight="bold" className="h-3.5 w-3.5" />
               </button>
             </div>
             {isAdminUser && onTogglePersonaMode && (
@@ -209,22 +223,18 @@ export function ChatComposer({
                 role="switch"
                 aria-checked={personaMode}
                 onClick={() => onTogglePersonaMode(!personaMode)}
-                className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/70 px-3 py-2 text-xs text-zinc-200 transition-colors hover:border-white/25"
+                className="flex w-full cursor-pointer items-center justify-between rounded-lg border-2 border-[#111111] bg-white px-3 py-2 text-xs font-bold text-[#111111] hover:bg-[#F2EFE9]"
               >
                 <span className="inline-flex items-center gap-2">
-                  <UserCheck className="h-3.5 w-3.5 text-zinc-300" aria-hidden="true" />
-                  <span>شخصية مساعد NL</span>
+                  <UserCheck weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                  <span>NL Assistant Persona</span>
                 </span>
                 <span
-                  className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
-                    personaMode ? 'justify-start bg-white' : 'justify-end bg-white/15'
+                  className={`flex h-5 w-10 items-center rounded-full border-2 border-[#111111] p-0.5 transition-colors ${
+                    personaMode ? 'justify-end bg-[#B8F2E6]' : 'justify-start bg-[#F2EFE9]'
                   }`}
                 >
-                  <span
-                    className={`block h-4 w-4 rounded-full ${
-                      personaMode ? 'bg-black' : 'bg-zinc-300'
-                    }`}
-                  />
+                  <span className="block h-3 w-3 rounded-full bg-[#111111]" />
                 </span>
               </button>
             )}
@@ -233,33 +243,33 @@ export function ChatComposer({
               rows={3}
               value={systemPrompt}
               onChange={(e) => onChangeSystemPrompt(e.target.value)}
-              placeholder="مثال: أجب دائماً بالعربية الفصحى المبسطة مع أمثلة كود مختصرة..."
-              className="w-full resize-none rounded-xl border border-white/10 bg-black p-2.5 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-white/30"
+              placeholder="Example: Respond concisely with clean code snippets and bullet points..."
+              className="nl-nb-input w-full resize-none p-2.5 text-xs"
             />
           </div>
         )}
 
         {/* Active Image-Edit Banner */}
         {editingTargetImage && (
-          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-black/70 px-3 py-1.5 text-xs">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border-2 border-[#111111] bg-[#D8C7FF] px-3 py-1.5 text-xs shadow-[2px_2px_0_0_#111111]">
             <div className="flex min-w-0 items-center gap-2">
               <img
                 src={editingTargetImage.dataUrl}
-                alt="المرجع للتعديل"
-                className="h-8 w-8 rounded-lg object-cover border border-white/15"
+                alt="Edit reference"
+                className="h-8 w-8 rounded border-2 border-[#111111] object-cover"
               />
-              <Wand2 className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
-              <span className="truncate text-zinc-200">
-                وضع تعديل الصورة المختارة — اكتب التعديل المطلوب وسيتم تطبيقه مباشرة
+              <MagicWand weight="duotone" className="h-4 w-4 shrink-0 text-[#111111]" aria-hidden="true" />
+              <span className="truncate font-bold text-[#111111]">
+                Image edit mode active — describe the change to apply.
               </span>
             </div>
             <button
               type="button"
               onClick={onClearEditingTarget}
-              className="shrink-0 rounded p-1 text-zinc-400 hover:text-white"
-              aria-label="إلغاء وضع التعديل"
+              className="nl-nb-btn-sm h-7 w-7 shrink-0"
+              aria-label="Cancel image edit mode"
             >
-              <X className="h-3.5 w-3.5" />
+              <X weight="bold" className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
@@ -270,27 +280,29 @@ export function ChatComposer({
             {attachments.map((att) => (
               <div
                 key={att.id}
-                className="relative inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#09090b] p-1.5 pe-2.5 text-xs text-zinc-200"
+                className="relative inline-flex items-center gap-2 rounded-lg border-2 border-[#111111] bg-[#FAF9F5] p-1.5 pr-2 text-xs text-[#111111] shadow-[2px_2px_0_0_#111111]"
               >
                 {att.kind === 'image' && att.dataUrl ? (
                   <img
                     src={att.dataUrl}
                     alt={att.name}
-                    className="h-10 w-10 rounded-lg object-cover"
+                    className="h-10 w-10 rounded border border-[#111111] object-cover"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/5">
-                    <FileText className="h-4 w-4 text-zinc-300" aria-hidden="true" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded border border-[#111111] bg-[#F2EFE9]">
+                    <FileText weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
                   </div>
                 )}
-                <span className="max-w-[140px] truncate text-[11px] font-mono">{att.name}</span>
+                <span className="nl-nb-mono max-w-[140px] truncate text-[11px] font-bold">
+                  {att.name}
+                </span>
                 <button
                   type="button"
                   onClick={() => onRemoveAttachment(att.id)}
-                  className="rounded-full bg-white/10 p-1 text-zinc-300 hover:bg-white/25 hover:text-white"
-                  aria-label="حذف المرفق"
+                  className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-[#111111] bg-white hover:bg-[#FF6B6B]"
+                  aria-label="Remove attachment"
                 >
-                  <X className="h-3 w-3" />
+                  <X weight="bold" className="h-3 w-3" />
                 </button>
               </div>
             ))}
@@ -299,17 +311,17 @@ export function ChatComposer({
 
         {/* Inline Image Studio Controls */}
         {showImageControls && (
-          <div className="mb-2.5 flex flex-wrap items-center gap-2 border-b border-white/10 pb-2.5 text-[11px]">
+          <div className="mb-2.5 flex flex-wrap items-center gap-2 border-b-2 border-[#111111]/15 pb-2.5 text-[11px]">
             <div className="flex items-center gap-1">
               {CHAT_IMAGE_ASPECTS.map((asp) => (
                 <button
                   key={asp.id}
                   type="button"
                   onClick={() => onChangeAspect(asp.id)}
-                  className={`rounded-lg px-2 py-1 font-mono transition-colors ${
+                  className={`nl-nb-mono cursor-pointer rounded-md border-2 border-[#111111] px-2 py-1 text-[11px] font-bold transition-colors ${
                     aspectId === asp.id
-                      ? 'bg-white text-black font-semibold'
-                      : 'border border-white/10 bg-black text-zinc-300 hover:border-white/25'
+                      ? 'bg-[#FFE566] text-[#111111] shadow-[2px_2px_0_0_#111111]'
+                      : 'bg-white text-[#111111] hover:bg-[#F2EFE9]'
                   }`}
                 >
                   {asp.label}
@@ -323,12 +335,12 @@ export function ChatComposer({
                     key={tier.id}
                     type="button"
                     onClick={() => onChangeImageTier(tier.id)}
-                    className={`rounded-lg px-2 py-1 transition-colors ${
+                    className={`cursor-pointer rounded-md border-2 border-[#111111] px-2 py-1 text-[11px] font-bold transition-colors ${
                       imageTierId === tier.id
-                        ? 'bg-white/20 text-white font-semibold border border-white/30'
-                        : 'border border-white/10 bg-black text-zinc-400 hover:text-white'
+                        ? 'bg-[#B8F2E6] text-[#111111] shadow-[2px_2px_0_0_#111111]'
+                        : 'bg-white text-[#4A4A46] hover:bg-[#F2EFE9] hover:text-[#111111]'
                     }`}
-                    title={tier.subtitleAr}
+                    title={IMAGE_TIER_TOOLTIPS_EN[tier.id]}
                   >
                     {tier.label}
                   </button>
@@ -353,12 +365,12 @@ export function ChatComposer({
           }}
           placeholder={
             editingTargetImage
-              ? 'صف التعديل الذي تريده على هذه الصورة...'
+              ? 'Describe the edit for this image...'
               : imageModeEnabled
-                ? 'صف الصورة التي تريد إنشاءها (بالعربية أو الإنجليزية)...'
-                : 'اسأل أي شيء، اكتب @ لاستدعاء مهارة، أو أرفق صورة...'
+                ? 'Describe the image to generate...'
+                : 'Message AI, type @ for a skill, or attach a file...'
           }
-          className="max-h-[180px] w-full resize-none bg-transparent px-1 py-1 text-[15px] leading-relaxed text-white placeholder-zinc-500 outline-none"
+          className="max-h-[180px] w-full resize-none bg-transparent px-1 py-1.5 text-[15px] leading-relaxed text-[#111111] placeholder-[#6B6A64] outline-none"
         />
 
         {/* Bottom Controls Bar */}
@@ -380,25 +392,26 @@ export function ChatComposer({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-white/10 bg-[#09090b] px-2.5 text-xs text-zinc-300 transition-colors hover:border-white/25 hover:text-white"
-              title="إرفاق صورة أو ملف نصي"
+              className="nl-nb-btn-sm h-9 px-2.5 text-xs"
+              title="Attach image or text file"
+              aria-label="Attach file"
             >
-              <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">إرفاق</span>
+              <Paperclip weight="bold" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+              <span className="hidden sm:inline">Attach</span>
             </button>
 
-            {/* Explicit Thinking Mode Toggle (إيقاف / خفيف / عميق) */}
+            {/* Explicit Thinking Mode Toggle (Off / Light / Deep) */}
             <div
               role="group"
-              aria-label="وضع التفكير"
-              className="inline-flex h-8 items-center gap-0.5 rounded-xl border border-white/10 bg-[#09090b] p-0.5"
+              aria-label="Thinking mode"
+              className="inline-flex h-9 items-center gap-0.5 rounded-lg border-2 border-[#111111] bg-[#F2EFE9] p-0.5 shadow-[2px_2px_0_0_#111111]"
             >
               <span
-                className="inline-flex items-center gap-1 px-1.5 text-[11px] text-zinc-400"
-                title="وضع التفكير (إيقاف للرد الفوري، خفيف أو عميق للتحليل)"
+                className="inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-[#111111]"
+                title="Thinking depth (Off for instant replies, Light or Deep for reasoning)"
               >
-                <Brain className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">التفكير</span>
+                <Brain weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                <span className="hidden md:inline">Think</span>
               </span>
               {THINKING_OPTIONS.map((opt) => {
                 const active = thinkingMode === opt.id;
@@ -408,13 +421,13 @@ export function ChatComposer({
                     type="button"
                     aria-pressed={active}
                     onClick={() => onChangeThinkingMode(opt.id)}
-                    className={`h-6.5 rounded-lg px-2 text-[11px] font-medium transition-colors ${
+                    className={`h-7 cursor-pointer rounded-md px-2 text-[11px] font-bold transition-colors ${
                       active
-                        ? 'bg-white text-black font-semibold'
-                        : 'text-zinc-400 hover:text-white'
+                        ? 'border border-[#111111] bg-[#B8F2E6] text-[#111111]'
+                        : 'border border-transparent text-[#4A4A46] hover:text-[#111111]'
                     }`}
                   >
-                    {opt.labelAr}
+                    {opt.label}
                   </button>
                 );
               })}
@@ -423,17 +436,15 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onOpenSkillsModal}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors ${
-                activeSkills.length > 0
-                  ? 'border-white/35 bg-white/10 text-white'
-                  : 'border-white/10 bg-[#09090b] text-zinc-300 hover:border-white/25 hover:text-white'
+              className={`nl-nb-btn-sm h-9 px-2.5 text-xs ${
+                activeSkills.length > 0 ? 'is-active-lilac' : ''
               }`}
-              title="المهارات (Skills)"
+              title="Skills"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">المهارات</span>
+              <Sparkle weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+              <span className="hidden sm:inline">Skills</span>
               {activeSkills.length > 0 && (
-                <span className="rounded-md bg-white px-1 text-[10px] font-bold text-black">
+                <span className="nl-nb-mono rounded border border-[#111111] bg-white px-1 text-[10px] font-bold text-[#111111]">
                   {activeSkills.length}
                 </span>
               )}
@@ -442,29 +453,31 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onToggleImageMode}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors ${
-                imageModeEnabled
-                  ? 'border-white bg-white font-semibold text-black'
-                  : 'border-white/10 bg-[#09090b] text-zinc-300 hover:border-white/25 hover:text-white'
+              className={`nl-nb-btn-sm h-9 px-2.5 text-xs ${
+                imageModeEnabled ? 'is-active-mint' : ''
               }`}
-              title="إنشاء صورة داخل المحادثة"
+              aria-pressed={imageModeEnabled}
+              title="Generate image in chat"
             >
-              <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">صورة</span>
+              <ImageIcon weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+              <span className="hidden sm:inline">Image</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowSystemPopover((p) => !p)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-xs transition-colors ${
-                systemPrompt.trim() || showSystemPopover
-                  ? 'border-white/35 bg-white/10 text-white'
-                  : 'border-white/10 bg-[#09090b] text-zinc-300 hover:border-white/25 hover:text-white'
+              className={`nl-nb-btn-sm h-9 px-2.5 text-xs ${
+                systemPrompt.trim() || showSystemPopover ? 'is-active-mint' : ''
               }`}
-              title="تعليمات النظام (System Prompt)"
+              aria-expanded={showSystemPopover}
+              title="System prompt"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden lg:inline">النظام</span>
+              <SlidersHorizontal
+                weight="duotone"
+                className="h-3.5 w-3.5 text-[#111111]"
+                aria-hidden="true"
+              />
+              <span className="hidden lg:inline">System</span>
             </button>
           </div>
 
@@ -472,31 +485,37 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onStop}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-opacity hover:opacity-90"
-              aria-label="إيقاف التوليد"
-              title="إيقاف"
+              className="nl-nb-btn nl-nb-btn-coral h-10 px-3.5 shrink-0 text-xs"
+              aria-label="Stop generation"
+              title="Stop"
             >
-              <Square className="h-3.5 w-3.5 fill-current" />
+              <Stop weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+              <span className="hidden sm:inline">Stop</span>
             </button>
           ) : (
             <button
               type="button"
               disabled={!canSend}
               onClick={onSubmit}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-zinc-500"
-              aria-label="إرسال"
-              title="إرسال"
+              className="nl-nb-btn nl-nb-btn-yellow h-10 px-3.5 shrink-0 text-xs"
+              aria-label="Send message"
+              title="Send"
             >
-              <ArrowUp className="h-4 w-4" />
+              <PaperPlaneRight
+                weight="duotone"
+                className="h-4 w-4 text-[#111111]"
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">Send</span>
             </button>
           )}
         </div>
       </div>
 
-      <p className="mt-2 text-center text-[11px] text-zinc-500">
+      <p className="nl-nb-mono mt-2 text-center text-[10px] text-[#4A4A46]">
         {isCloudSignedIn
-          ? 'حفظ محلي فوري مع مزامنة سحابية خاصة بحسابك لمحادثاتك ومهاراتك وذاكرتك'
-          : 'جميع المحادثات والمهارات محفوظة محلياً داخل متصفحك · سجّل الدخول لتفعيل المزامنة السحابية'}
+          ? 'Local-first storage · Private cloud vault synced'
+          : 'Local browser storage · Sign in to sync across devices'}
       </p>
     </div>
   );

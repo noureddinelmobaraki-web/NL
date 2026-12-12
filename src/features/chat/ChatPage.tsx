@@ -10,19 +10,23 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/share-tech-mono/400.css';
+import './styles/neobrutalChat.css';
 import {
   ArrowLeft,
-  BookMarked,
+  BookmarkSimple,
+  CircleNotch,
   Cloud,
-  Code2,
+  Code,
   Feather,
-  ImagePlus,
-  Loader2,
-  MessageSquarePlus,
-  PanelLeft,
-  ScanText,
-  Sparkles,
-} from 'lucide-react';
+  Image as ImageIcon,
+  Plus,
+  Scan,
+  SidebarSimple,
+  Sparkle,
+} from '@phosphor-icons/react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
@@ -31,6 +35,7 @@ import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { convertImageBlobFormat } from '../aiImages/aiImagesClient';
 import { setPendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
@@ -123,6 +128,7 @@ import { ChatSidebar } from './components/ChatSidebar';
 import { ChatSkillsModal } from './components/ChatSkillsModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ModelPickerDropdown } from './components/ModelPickerDropdown';
+import { getStarterDisplayMeta } from './components/chatUiLabels';
 
 export interface ChatPageProps {
   onClose: () => void;
@@ -132,7 +138,7 @@ function createEmptyConversation(modelId: ChatModelId): ChatConversation {
   const now = Date.now();
   return {
     id: `conv_${now}_${Math.random().toString(36).slice(2, 8)}`,
-    title: 'محادثة جديدة',
+    title: 'New Chat',
     createdAt: now,
     updatedAt: now,
     modelId,
@@ -142,10 +148,10 @@ function createEmptyConversation(modelId: ChatModelId): ChatConversation {
 }
 
 function StarterIcon({ iconKey }: { iconKey: ChatStarterCard['iconKey'] }) {
-  if (iconKey === 'feather') return <Feather className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'code') return <Code2 className="h-4 w-4 text-white" aria-hidden="true" />;
-  if (iconKey === 'image') return <ImagePlus className="h-4 w-4 text-white" aria-hidden="true" />;
-  return <ScanText className="h-4 w-4 text-white" aria-hidden="true" />;
+  if (iconKey === 'feather') return <Feather weight="duotone" className="h-5 w-5 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'code') return <Code weight="duotone" className="h-5 w-5 text-[#111111]" aria-hidden="true" />;
+  if (iconKey === 'image') return <ImageIcon weight="duotone" className="h-5 w-5 text-[#111111]" aria-hidden="true" />;
+  return <Scan weight="duotone" className="h-5 w-5 text-[#111111]" aria-hidden="true" />;
 }
 
 export function ChatPage({ onClose }: ChatPageProps) {
@@ -614,14 +620,14 @@ export function ChatPage({ onClose }: ChatPageProps) {
             user: auth?.user,
             category: 'uploads',
             tool: 'chat',
-            title: file.name || 'مرفق محادثة',
+            title: file.name || 'Chat attachment',
             summary: `${Math.max(1, Math.round(file.size / 1024))} KB · ${file.type || 'file'}`,
             file,
             fileName: file.name,
             mimeType: file.type,
           });
         } catch (err) {
-          setStatusError(err instanceof Error ? err.message : 'تعذر قراءة الملف المرفق.');
+          setStatusError(err instanceof Error ? err.message : 'Unable to read attached file.');
         }
       }
     },
@@ -757,12 +763,12 @@ export function ChatPage({ onClose }: ChatPageProps) {
           const sourceDataUrl = refTarget?.dataUrl || (intent.isEdit ? attachedImage?.dataUrl : undefined);
 
           patchAssistant({
-            content: sourceDataUrl ? 'جاري تعديل الصورة بدقة استوديو...' : 'جاري تصميم وتوليد الصورة...',
+            content: sourceDataUrl ? 'Editing image in studio resolution...' : 'Generating studio image...',
             isStreaming: true,
           });
 
           const generated = await orchestrateInChatImage({
-            prompt: userPromptText || 'صورة فنية متقنة',
+            prompt: userPromptText || 'Detailed studio illustration',
             aspectId,
             tierId: imageTierId,
             sourceImageDataUrl: sourceDataUrl,
@@ -773,8 +779,8 @@ export function ChatPage({ onClose }: ChatPageProps) {
           setEditingTargetImage(null);
           patchAssistant({
             content: generated.isEdit
-              ? 'تم تطبيق التعديلات على الصورة بنجاح. يمكنك طلب تعديل إضافي مباشرة.'
-              : 'تم إنشاء الصورة بنجاح. يمكنك النقر عليها للتكبير أو طلب تعديلها في الرسالة التالية.',
+              ? 'Image updated. Request another refinement anytime in this thread.'
+              : 'Image generated. Click to inspect, download, or iterate in the next turn.',
             generatedImages: [generated],
             modelUsed: generated.tierId,
             isStreaming: false,
@@ -799,7 +805,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
           });
 
           patchAssistant({
-            content: result.content || 'أعد المحاولة لاحقاً',
+            content: result.content || 'Please try again.',
             reasoning: result.reasoning,
             raceThoughts: result.raceThoughts,
             winningSlotIndex: result.winningSlotIndex,
@@ -813,7 +819,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         if (controller.signal.aborted) {
           patchAssistant({ isStreaming: false });
         } else {
-          const errMsg = err instanceof Error ? err.message : 'أعد المحاولة لاحقاً';
+          const errMsg = err instanceof Error ? err.message : 'Request failed. Please try again.';
           patchAssistant({ error: errMsg, isStreaming: false });
         }
       } finally {
@@ -853,9 +859,9 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
       if (!activeConversation) {
         baseConv.systemPrompt = systemPromptDraft;
-        baseConv.title = deriveConversationTitle(text || attachments[0]?.name || 'محادثة جديدة');
+        baseConv.title = deriveConversationTitle(text || attachments[0]?.name || 'New Chat');
       } else if (baseConv.messages.length === 0) {
-        baseConv.title = deriveConversationTitle(text || attachments[0]?.name || 'محادثة جديدة');
+        baseConv.title = deriveConversationTitle(text || attachments[0]?.name || 'New Chat');
       }
 
       const currentAttachments = [...attachments];
@@ -968,7 +974,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         setSpeakingMsgId(message.id);
         await audio.play();
       } catch (err) {
-        setStatusError(err instanceof Error ? err.message : 'تعذر تشغيل القراءة الصوتية.');
+        setStatusError(err instanceof Error ? err.message : 'Unable to start voice playback.');
         setSpeakingMsgId(null);
       } finally {
         setTtsLoadingMsgId(null);
@@ -1032,296 +1038,328 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
   return (
     <StudioGlassShell
-      dimmerOpacity={0.62}
+      dimmerOpacity={0}
       layoutMode="app"
       studioTone="chat"
-      className="fixed inset-0 h-full w-full overflow-hidden text-zinc-100"
-      contentClassName="flex h-full w-full min-h-0 overflow-hidden"
+      className="fixed inset-0 h-full w-full overflow-hidden text-[#111111]"
+      contentClassName="relative flex h-full w-full min-h-0 overflow-hidden"
     >
-      <ChatSidebar
-        conversations={conversations}
-        activeId={activeId}
-        isOpenDesktop={sidebarDesktopOpen}
-        isOpenMobile={sidebarMobileOpen}
-        isCloudSignedIn={isCloudSignedIn}
-        cloudSyncStatus={cloudSyncStatus}
-        onCloseMobile={() => setSidebarMobileOpen(false)}
-        onNewChat={handleNewChat}
-        onSelectConversation={handleSelectConversation}
-        onRenameConversation={(id, title) => {
-          const target = conversations.find((c) => c.id === id);
-          if (target) upsertConversation({ ...target, title, updatedAt: Date.now() }, true);
-        }}
-        onDeleteConversation={(id) => {
-          void deleteConversation(id);
-          const remaining = conversations.filter((c) => c.id !== id);
-          setConversations(remaining);
-          if (activeId === id) handleNewChat();
-          setCloudSyncStatus('syncing');
-          void deleteCloudVaultItem({
-            userId: effectiveVaultUserId,
-            scope: 'chat',
-            chatId: id,
-            index: buildCloudChatIndex(remaining),
-          }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
-        }}
-        onExportConversation={handleExportConversation}
-        onClearAllConversations={() => {
-          void clearAllConversations();
-          setConversations([]);
-          handleNewChat();
-          setCloudSyncStatus('syncing');
-          void pushCloudVaultScope({
-            userId: effectiveVaultUserId,
-            authorName: vaultIdentity.authorName,
-            authorEmail: vaultIdentity.authorEmail,
-            scope: 'index',
-            data: [],
-          }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
-        }}
-      />
+      <div
+        data-nl-skin="neobrutal-chat"
+        dir="ltr"
+        className="relative flex h-full w-full min-h-0 overflow-hidden bg-transparent text-[#111111]"
+      >
+        <PageSkinBackdrop pageId="chat" variant="neobrutal-paper" />
 
-      {/* Main Chat Column */}
-      <div className="flex min-w-0 flex-1 flex-col bg-transparent">
-        {/* Minimal Liquid Glass Chat Header */}
-        <header className="nl-studio-glass-header flex h-14 shrink-0 items-center justify-between gap-2 px-3 sm:px-4">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (window.innerWidth < 768) setSidebarMobileOpen((p) => !p);
-                else setSidebarDesktopOpen((p) => !p);
-              }}
-              className="nl-studio-glass-btn inline-flex h-9 w-9 items-center justify-center rounded-xl text-zinc-100"
-              aria-label="تبديل قائمة المحادثات"
-            >
-              <PanelLeft className="h-4 w-4" />
-            </button>
-            <ModelPickerDropdown
-              value={selectedModel}
-              onChange={handleModelChange}
-              disabled={isStreaming}
-            />
-          </div>
+        <ChatSidebar
+          conversations={conversations}
+          activeId={activeId}
+          isOpenDesktop={sidebarDesktopOpen}
+          isOpenMobile={sidebarMobileOpen}
+          isCloudSignedIn={isCloudSignedIn}
+          cloudSyncStatus={cloudSyncStatus}
+          onCloseMobile={() => setSidebarMobileOpen(false)}
+          onNewChat={handleNewChat}
+          onSelectConversation={handleSelectConversation}
+          onRenameConversation={(id, title) => {
+            const target = conversations.find((c) => c.id === id);
+            if (target) upsertConversation({ ...target, title, updatedAt: Date.now() }, true);
+          }}
+          onDeleteConversation={(id) => {
+            void deleteConversation(id);
+            const remaining = conversations.filter((c) => c.id !== id);
+            setConversations(remaining);
+            if (activeId === id) handleNewChat();
+            setCloudSyncStatus('syncing');
+            void deleteCloudVaultItem({
+              userId: effectiveVaultUserId,
+              scope: 'chat',
+              chatId: id,
+              index: buildCloudChatIndex(remaining),
+            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
+          }}
+          onExportConversation={handleExportConversation}
+          onClearAllConversations={() => {
+            void clearAllConversations();
+            setConversations([]);
+            handleNewChat();
+            setCloudSyncStatus('syncing');
+            void pushCloudVaultScope({
+              userId: effectiveVaultUserId,
+              authorName: vaultIdentity.authorName,
+              authorEmail: vaultIdentity.authorEmail,
+              scope: 'index',
+              data: [],
+            }).then((ok) => setCloudSyncStatus(ok ? 'synced' : 'offline'));
+          }}
+        />
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            {canAdmin && isCloudSignedIn && (
-              <span
-                className="nl-studio-glass-surface hidden items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] text-zinc-200 md:inline-flex"
-                title="حالة المزامنة (للمسؤول)"
-              >
-                {cloudSyncStatus === 'syncing' ? (
-                  <Loader2 className="h-3 w-3 animate-spin text-zinc-200" aria-hidden="true" />
-                ) : (
-                  <Cloud className="h-3 w-3 text-white" aria-hidden="true" />
-                )}
-                <span>
-                  {cloudSyncStatus === 'syncing'
-                    ? 'مزامنة...'
-                    : cloudSyncStatus === 'offline'
-                      ? 'محلي مؤقتاً'
-                      : 'متزامن'}
-                </span>
-              </span>
-            )}
-            <AdminArchiveDrawerButton toolScope="chat" />
-            <button
-              type="button"
-              onClick={() => setSkillsModalOpen(true)}
-              className={`nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium sm:px-3 ${
-                activeSkillsCount > 0 ? 'border-white/40 text-white' : 'text-zinc-100'
-              }`}
-              title="المهارات (Skills)"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">المهارات</span>
-              {activeSkillsCount > 0 && (
-                <span className="rounded-md bg-white px-1 text-[10px] font-bold text-black">
-                  {activeSkillsCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMemoryModalOpen(true)}
-              className={`nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium sm:px-3 ${
-                memoryState.enabled && memoryState.items.length > 0
-                  ? 'border-white/35 text-white'
-                  : 'text-zinc-100'
-              }`}
-              title="الذاكرة الذكية (Memory)"
-            >
-              <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">الذاكرة</span>
-              {memoryState.items.length > 0 && (
-                <span className="rounded-md border border-white/25 bg-black/50 px-1 text-[10px] font-mono text-zinc-100">
-                  {memoryState.items.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleNewChat}
-              className="nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-white sm:px-3"
-            >
-              <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">جديد</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="nl-studio-glass-btn inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-white sm:px-3"
-              aria-label="رجوع"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">خروج</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Scrollable Message Feed or Empty Welcome State */}
-        <main className="flex-1 overflow-y-auto px-3 py-6 sm:px-6">
-          {loadingCloudChatId && activeId === loadingCloudChatId ? (
-            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs text-zinc-300">
-              <Loader2 className="h-5 w-5 animate-spin text-white" aria-hidden="true" />
-              <span>جاري تحميل المحادثة من السحابة...</span>
-            </div>
-          ) : !activeConversation || activeConversation.messages.length === 0 ? (
-            <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center py-8">
-              <div className="nl-studio-glass-panel mb-4 flex h-12 w-12 items-center justify-center rounded-2xl">
-                <Sparkles className="h-6 w-6 text-white" aria-hidden="true" />
-              </div>
-              <h1 className="text-center text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                NL Chat
-              </h1>
-              <p className="mt-2 max-w-md text-center text-sm text-zinc-300">
-                محادثة فائقة السرعة بنماذج متعددة، مهارات مخصصة، ذاكرة ذكية، تحليل صور، وإنشاء وتعديل الصور داخل السياق.
-              </p>
-
-              <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-                {CHAT_STARTER_CARDS.map((card) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={() => handleStarterClick(card)}
-                    className="nl-studio-glass-panel group flex flex-col items-start gap-2 rounded-2xl p-4 text-start transition-all hover:border-white/35"
-                  >
-                    <div className="nl-studio-glass-surface flex h-8 w-8 items-center justify-center rounded-xl">
-                      <StarterIcon iconKey={card.iconKey} />
-                    </div>
-                    <div className="text-sm font-semibold text-white">{card.titleAr}</div>
-                    <p className="text-xs leading-relaxed text-zinc-300">{card.descriptionAr}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="mx-auto max-w-3xl space-y-6 pb-4">
-              {activeConversation.messages.map((msg) => (
-                <ChatMessageBubble
-                  key={msg.id}
-                  message={msg}
-                  isBusy={isStreaming}
-                  isSpeaking={speakingMsgId === msg.id}
-                  isTtsLoading={ttsLoadingMsgId === msg.id}
-                  isAdminUser={canAdmin}
-                  onEditUserMessage={(id, txt) => void handleEditUserMessage(id, txt)}
-                  onRegenerate={(id, modelOverride) => void handleRegenerate(id, modelOverride)}
-                  onToggleReadAloud={(m) => void handleToggleReadAloud(m)}
-                  onSaveToMemory={handleSaveMessageToMemory}
-                  onOpenLightbox={(img) => setLightboxImage(img)}
-                  onDownloadImage={(img, fmt) => void handleDownloadImage(img, fmt)}
-                  onEditGeneratedImage={(img) => {
-                    setEditingTargetImage(img);
-                    setImageModeEnabled(true);
-                  }}
-                  onSendToBgRe={handleSendToBgRe}
-                />
-              ))}
-              <div ref={feedEndRef} />
-            </div>
-          )}
-        </main>
-
-        {statusError && (
-          <div className="mx-auto mb-1 max-w-3xl px-4">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#111113] px-3.5 py-2 text-xs text-zinc-200">
-              <span>{statusError}</span>
+        {/* Main Chat Column */}
+        <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
+          {/* Tactical Editorial Top Bar (pr-28 sm:pr-32 preserves global Login pill clearance) */}
+          <header className="nl-nb-topbar flex h-16 shrink-0 items-center justify-between gap-2 pl-3 pr-28 sm:pl-4 sm:pr-32">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
-                onClick={() => setStatusError(null)}
-                className="text-zinc-400 hover:text-white"
+                onClick={() => {
+                  if (window.innerWidth < 768) setSidebarMobileOpen((p) => !p);
+                  else setSidebarDesktopOpen((p) => !p);
+                }}
+                className="nl-nb-btn h-10 w-10 shrink-0"
+                aria-label="Toggle conversations sidebar"
+                title="Sidebar"
               >
-                إغلاق
+                <SidebarSimple weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+              </button>
+              <span className="nl-nb-display hidden text-base font-bold tracking-tight text-[#111111] lg:inline">
+                AI Chat
+              </span>
+              <ModelPickerDropdown
+                value={selectedModel}
+                onChange={handleModelChange}
+                disabled={isStreaming}
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              {canAdmin && isCloudSignedIn && (
+                <span
+                  className="nl-nb-badge nl-nb-mono hidden h-9 items-center gap-1.5 px-2.5 text-[11px] xl:inline-flex"
+                  title="Admin cloud sync status"
+                >
+                  {cloudSyncStatus === 'syncing' ? (
+                    <CircleNotch
+                      weight="bold"
+                      className="h-3.5 w-3.5 animate-spin text-[#111111]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Cloud weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {cloudSyncStatus === 'syncing'
+                      ? 'Syncing'
+                      : cloudSyncStatus === 'offline'
+                        ? 'Local'
+                        : 'Synced'}
+                  </span>
+                </span>
+              )}
+              <div className="nl-nb-header-admin-slot">
+                <AdminArchiveDrawerButton toolScope="chat" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSkillsModalOpen(true)}
+                className={`nl-nb-btn h-10 px-2.5 text-xs sm:px-3 ${
+                  activeSkillsCount > 0 ? 'nl-nb-btn-lilac' : ''
+                }`}
+                title="Skills"
+              >
+                <Sparkle weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                <span className="hidden sm:inline">Skills</span>
+                {activeSkillsCount > 0 && (
+                  <span className="nl-nb-mono rounded border border-[#111111] bg-white px-1 text-[10px] font-bold text-[#111111]">
+                    {activeSkillsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemoryModalOpen(true)}
+                className={`nl-nb-btn h-10 px-2.5 text-xs sm:px-3 ${
+                  memoryState.enabled && memoryState.items.length > 0 ? 'nl-nb-btn-mint' : ''
+                }`}
+                title="Memory"
+              >
+                <BookmarkSimple weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                <span className="hidden sm:inline">Memory</span>
+                {memoryState.items.length > 0 && (
+                  <span className="nl-nb-mono rounded border border-[#111111] bg-white px-1 text-[10px] font-bold text-[#111111]">
+                    {memoryState.items.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="nl-nb-btn nl-nb-btn-yellow h-10 px-2.5 text-xs sm:px-3"
+                title="New chat"
+              >
+                <Plus weight="bold" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                <span className="hidden md:inline">New</span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="nl-nb-btn h-10 px-2.5 text-xs sm:px-3"
+                aria-label="Back"
+                title="Back"
+              >
+                <ArrowLeft weight="bold" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                <span className="hidden md:inline">Back</span>
               </button>
             </div>
-          </div>
-        )}
+          </header>
 
-        <ChatComposer
-          value={composerValue}
-          onChange={setComposerValue}
-          attachments={attachments}
-          onAddFiles={(files) => void handleAddFiles(files)}
-          onRemoveAttachment={(id) =>
-            setAttachments((prev) => prev.filter((item) => item.id !== id))
-          }
-          thinkingMode={thinkingMode}
-          onChangeThinkingMode={handleThinkingModeChange}
+          {/* Scrollable Message Feed or Empty Welcome State */}
+          <main className="nl-nb-scroll flex-1 overflow-y-auto px-3 py-6 sm:px-6">
+            {loadingCloudChatId && activeId === loadingCloudChatId ? (
+              <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs font-bold text-[#111111]">
+                <div className="nl-nb-card flex items-center gap-2.5 px-4 py-3">
+                  <CircleNotch weight="bold" className="h-4 w-4 animate-spin text-[#111111]" aria-hidden="true" />
+                  <span>Loading conversation from cloud vault...</span>
+                </div>
+              </div>
+            ) : !activeConversation || activeConversation.messages.length === 0 ? (
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center py-6">
+                <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FFE566] shadow-[4px_4px_0_0_#111111]">
+                  <Sparkle weight="duotone" className="h-7 w-7 text-[#111111]" aria-hidden="true" />
+                </div>
+                <h1 className="nl-nb-display text-center text-3xl font-bold tracking-tight text-[#111111] sm:text-4xl">
+                  What are we building?
+                </h1>
+                <p className="mt-2 max-w-lg text-center text-sm font-medium text-[#4A4A46]">
+                  Multi-model reasoning, custom skills, persistent memory, vision OCR, and in-chat image studio.
+                </p>
+
+                <div className="mt-8 grid w-full grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  {CHAT_STARTER_CARDS.map((card) => {
+                    const meta = getStarterDisplayMeta(card);
+                    return (
+                      <button
+                        key={card.id}
+                        type="button"
+                        onClick={() => handleStarterClick(card)}
+                        className="nl-nb-starter group flex flex-col items-start gap-2.5 p-4 text-left"
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F5]">
+                            <StarterIcon iconKey={card.iconKey} />
+                          </div>
+                          <span
+                            className={`nl-nb-mono rounded border-2 border-[#111111] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#111111] ${meta.tagBg}`}
+                          >
+                            {meta.tag}
+                          </span>
+                        </div>
+                        <div className="nl-nb-display text-sm font-bold text-[#111111]">
+                          {meta.title}
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#4A4A46]">{meta.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto max-w-3xl space-y-6 pb-4">
+                {activeConversation.messages.map((msg) => (
+                  <ChatMessageBubble
+                    key={msg.id}
+                    message={msg}
+                    isBusy={isStreaming}
+                    isSpeaking={speakingMsgId === msg.id}
+                    isTtsLoading={ttsLoadingMsgId === msg.id}
+                    isAdminUser={canAdmin}
+                    onEditUserMessage={(id, txt) => void handleEditUserMessage(id, txt)}
+                    onRegenerate={(id, modelOverride) => void handleRegenerate(id, modelOverride)}
+                    onToggleReadAloud={(m) => void handleToggleReadAloud(m)}
+                    onSaveToMemory={handleSaveMessageToMemory}
+                    onOpenLightbox={(img) => setLightboxImage(img)}
+                    onDownloadImage={(img, fmt) => void handleDownloadImage(img, fmt)}
+                    onEditGeneratedImage={(img) => {
+                      setEditingTargetImage(img);
+                      setImageModeEnabled(true);
+                    }}
+                    onSendToBgRe={handleSendToBgRe}
+                  />
+                ))}
+                <div ref={feedEndRef} />
+              </div>
+            )}
+          </main>
+
+          {statusError && (
+            <div className="mx-auto mb-1.5 w-full max-w-3xl px-4">
+              <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-[#111111] bg-[#FF6B6B] px-3.5 py-2 text-xs font-bold text-[#111111] shadow-[3px_3px_0_0_#111111]">
+                <span>{statusError}</span>
+                <button
+                  type="button"
+                  onClick={() => setStatusError(null)}
+                  className="nl-nb-btn-sm px-2 py-0.5 text-[11px]"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          <ChatComposer
+            value={composerValue}
+            onChange={setComposerValue}
+            attachments={attachments}
+            onAddFiles={(files) => void handleAddFiles(files)}
+            onRemoveAttachment={(id) =>
+              setAttachments((prev) => prev.filter((item) => item.id !== id))
+            }
+            thinkingMode={thinkingMode}
+            onChangeThinkingMode={handleThinkingModeChange}
+            skills={skills}
+            onToggleSkill={handleToggleSkill}
+            onOpenSkillsModal={() => setSkillsModalOpen(true)}
+            imageModeEnabled={imageModeEnabled}
+            onToggleImageMode={() => setImageModeEnabled((p) => !p)}
+            aspectId={aspectId}
+            onChangeAspect={setAspectId}
+            imageTierId={imageTierId}
+            onChangeImageTier={setImageTierId}
+            editingTargetImage={editingTargetImage}
+            onClearEditingTarget={() => setEditingTargetImage(null)}
+            systemPrompt={systemPromptDraft}
+            onChangeSystemPrompt={handleSystemPromptChange}
+            isAdminUser={canAdmin}
+            personaMode={canAdmin ? personaMode : true}
+            onTogglePersonaMode={setPersonaMode}
+            isCloudSignedIn={isCloudSignedIn}
+            isStreaming={isStreaming}
+            onSubmit={() => void sendMessage()}
+            onStop={() => abortRef.current?.abort()}
+          />
+        </div>
+
+        <ChatSkillsModal
+          open={skillsModalOpen}
           skills={skills}
+          onClose={() => setSkillsModalOpen(false)}
           onToggleSkill={handleToggleSkill}
-          onOpenSkillsModal={() => setSkillsModalOpen(true)}
-          imageModeEnabled={imageModeEnabled}
-          onToggleImageMode={() => setImageModeEnabled((p) => !p)}
-          aspectId={aspectId}
-          onChangeAspect={setAspectId}
-          imageTierId={imageTierId}
-          onChangeImageTier={setImageTierId}
-          editingTargetImage={editingTargetImage}
-          onClearEditingTarget={() => setEditingTargetImage(null)}
-          systemPrompt={systemPromptDraft}
-          onChangeSystemPrompt={handleSystemPromptChange}
-          isAdminUser={canAdmin}
-          personaMode={canAdmin ? personaMode : true}
-          onTogglePersonaMode={setPersonaMode}
-          isCloudSignedIn={isCloudSignedIn}
-          isStreaming={isStreaming}
-          onSubmit={() => void sendMessage()}
-          onStop={() => abortRef.current?.abort()}
+          onInsertMention={handleInsertSkillMention}
+          onCreateSkill={handleCreateSkill}
+          onUpdateSkill={handleUpdateSkill}
+          onDeleteSkill={handleDeleteSkill}
+        />
+
+        <ChatMemoryModal
+          open={memoryModalOpen}
+          memoryState={memoryState}
+          onClose={() => setMemoryModalOpen(false)}
+          onToggleEnabled={handleToggleMemoryEnabled}
+          onAddMemory={handleAddMemory}
+          onUpdateMemory={handleUpdateMemory}
+          onDeleteMemory={handleDeleteMemory}
+        />
+
+        <ImageLightboxModal
+          image={lightboxImage}
+          onClose={() => setLightboxImage(null)}
+          onDownload={(img, fmt) => void handleDownloadImage(img, fmt)}
+          onEditInNextTurn={(img) => {
+            setEditingTargetImage(img);
+            setImageModeEnabled(true);
+          }}
+          onSendToBgRe={handleSendToBgRe}
         />
       </div>
-
-      <ChatSkillsModal
-        open={skillsModalOpen}
-        skills={skills}
-        onClose={() => setSkillsModalOpen(false)}
-        onToggleSkill={handleToggleSkill}
-        onInsertMention={handleInsertSkillMention}
-        onCreateSkill={handleCreateSkill}
-        onUpdateSkill={handleUpdateSkill}
-        onDeleteSkill={handleDeleteSkill}
-      />
-
-      <ChatMemoryModal
-        open={memoryModalOpen}
-        memoryState={memoryState}
-        onClose={() => setMemoryModalOpen(false)}
-        onToggleEnabled={handleToggleMemoryEnabled}
-        onAddMemory={handleAddMemory}
-        onUpdateMemory={handleUpdateMemory}
-        onDeleteMemory={handleDeleteMemory}
-      />
-
-      <ImageLightboxModal
-        image={lightboxImage}
-        onClose={() => setLightboxImage(null)}
-        onDownload={(img, fmt) => void handleDownloadImage(img, fmt)}
-        onEditInNextTurn={(img) => {
-          setEditingTargetImage(img);
-          setImageModeEnabled(true);
-        }}
-        onSendToBgRe={handleSendToBgRe}
-      />
     </StudioGlassShell>
   );
 }

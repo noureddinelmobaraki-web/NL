@@ -39,6 +39,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Crystal Light — Prism Glass',
   },
   {
+    id: 'chat',
+    label: 'AI Chat Studio',
+    route: '/chat/',
+    skinLabel: 'Tactical Editorial Neo-Brutalism',
+  },
+  {
     id: 'ai-music',
     label: 'AI Music Studio',
     route: '/ai-music/',

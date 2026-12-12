@@ -2,15 +2,15 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Zero-XSS Pure React Markdown & Code-Block Renderer for NL `Chat`.
+ * Zero-XSS Pure React Markdown & Code-Block Renderer for AI Chat Studio (`/chat/`).
  * - Never uses `dangerouslySetInnerHTML` or `innerHTML`.
  * - Enforces `http:` / `https:` URL validation on all Markdown links.
- * - Supports fenced code blocks with 1-click copy, lightweight token coloring,
- *   headings, GFM tables, lists, blockquotes, horizontal rules, and `dir="auto"`.
+ * - Tactical Editorial Neo-Brutalism styling: crisp `#111111` ink on white cards,
+ *   stark `#111111` code blocks with Electric Yellow `#FFE566` Copy button, and bold bordered tables.
  */
 
 import { Fragment, useState, type ReactNode } from 'react';
-import { Check, Copy, Terminal } from 'lucide-react';
+import { Check, Copy, TerminalWindow } from '@phosphor-icons/react';
 
 function isSafeExternalUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -40,15 +40,15 @@ function highlightCodeLine(line: string): ReactNode[] {
       nodes.push(line.slice(lastIndex, match.index));
     }
     const token = match[0];
-    let cls = 'text-zinc-100';
+    let cls = 'text-[#FAF9F5]';
     if (token.startsWith('//') || token.startsWith('#') || token.startsWith('/*')) {
-      cls = 'text-zinc-500 italic';
+      cls = 'text-[#9B9A94] italic';
     } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith('`')) {
-      cls = 'text-zinc-300';
+      cls = 'text-[#B8F2E6]';
     } else if (/^\d/.test(token)) {
-      cls = 'text-zinc-200';
+      cls = 'text-[#D8C7FF]';
     } else {
-      cls = 'text-white font-semibold';
+      cls = 'text-[#FFE566] font-semibold';
     }
     nodes.push(
       <span key={keyIdx++} className={cls}>
@@ -82,32 +82,32 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
   return (
     <div
       dir="ltr"
-      className="my-3 overflow-hidden rounded-xl border border-white/10 bg-[#09090b] text-left shadow-lg"
+      className="my-3.5 overflow-hidden rounded-lg border-2 border-[#111111] bg-[#111111] text-left shadow-[4px_4px_0_0_#111111]"
     >
-      <div className="flex items-center justify-between border-b border-white/10 bg-[#111113] px-3.5 py-2 text-[11px] text-zinc-400">
-        <span className="inline-flex items-center gap-1.5 font-mono uppercase tracking-wider text-zinc-300">
-          <Terminal className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+      <div className="flex items-center justify-between border-b-2 border-[#2A2A27] bg-[#1C1C1A] px-3.5 py-2 text-[11px] text-[#FAF9F5]">
+        <span className="nl-nb-mono inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[#FAF9F5]">
+          <TerminalWindow weight="duotone" className="h-4 w-4 text-[#FFE566]" aria-hidden="true" />
           {language || 'code'}
         </span>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-black/60 px-2.5 py-1 text-[11px] text-zinc-200 transition-colors hover:border-white/30 hover:text-white"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-2 border-[#111111] bg-[#FFE566] px-2.5 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#000000] transition-transform hover:-translate-y-0.5 active:translate-y-0"
         >
           {copied ? (
             <>
-              <Check className="h-3 w-3 text-white" aria-hidden="true" />
-              <span>تم النسخ</span>
+              <Check weight="bold" className="h-3 w-3 text-[#111111]" aria-hidden="true" />
+              <span>Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-3 w-3" aria-hidden="true" />
-              <span>نسخ</span>
+              <Copy weight="bold" className="h-3 w-3 text-[#111111]" aria-hidden="true" />
+              <span>Copy</span>
             </>
           )}
         </button>
       </div>
-      <pre className="overflow-x-auto px-4 py-3 text-[13px] leading-6 text-zinc-200 font-mono">
+      <pre className="nl-nb-scroll overflow-x-auto px-4 py-3 font-mono text-[13px] leading-6 text-[#FAF9F5]">
         <code>
           {lines.map((ln, idx) => (
             <div key={idx} className="whitespace-pre">
@@ -140,7 +140,7 @@ function renderInline(text: string): ReactNode[] {
         <code
           key={k++}
           dir="ltr"
-          className="rounded-md border border-white/10 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[0.87em] text-white"
+          className="rounded border-[1.5px] border-[#111111] bg-[#F2EFE9] px-1.5 py-0.5 font-mono text-[0.86em] font-semibold text-[#111111]"
         >
           {full.slice(1, -1)}
         </code>,
@@ -154,7 +154,7 @@ function renderInline(text: string): ReactNode[] {
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-white underline decoration-white/40 underline-offset-4 transition-colors hover:decoration-white"
+            className="font-semibold text-[#111111] underline decoration-2 decoration-[#111111] underline-offset-4 transition-colors hover:bg-[#FFE566]"
           >
             {match[2]}
           </a>,
@@ -164,19 +164,19 @@ function renderInline(text: string): ReactNode[] {
       }
     } else if (match[4] !== undefined || match[5] !== undefined) {
       nodes.push(
-        <strong key={k++} className="font-semibold text-white">
+        <strong key={k++} className="font-bold text-[#111111]">
           {match[4] ?? match[5]}
         </strong>,
       );
     } else if (match[6] !== undefined) {
       nodes.push(
-        <del key={k++} className="text-zinc-500">
+        <del key={k++} className="text-[#4A4A46]">
           {match[6]}
         </del>,
       );
     } else if (match[7] !== undefined) {
       nodes.push(
-        <em key={k++} className="italic text-zinc-200">
+        <em key={k++} className="italic text-[#111111]">
           {match[7]}
         </em>,
       );
@@ -219,7 +219,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
     }
 
     if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
-      blocks.push(<hr key={`${baseKey}_hr_${i}`} className="my-4 border-white/10" />);
+      blocks.push(<hr key={`${baseKey}_hr_${i}`} className="my-4 border-t-2 border-[#111111]/20" />);
       i++;
       continue;
     }
@@ -229,10 +229,10 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
       const level = headingMatch[1].length;
       const cls =
         level === 1
-          ? 'mt-4 mb-2 text-xl font-bold text-white'
+          ? 'nl-nb-display mt-4 mb-2 text-xl font-bold text-[#111111]'
           : level === 2
-            ? 'mt-4 mb-2 text-lg font-semibold text-white'
-            : 'mt-3 mb-1.5 text-base font-semibold text-zinc-100';
+            ? 'nl-nb-display mt-4 mb-2 text-lg font-bold text-[#111111]'
+            : 'nl-nb-display mt-3 mb-1.5 text-base font-bold text-[#111111]';
       blocks.push(
         <div key={`${baseKey}_h_${i}`} dir="auto" className={cls}>
           {renderInline(headingMatch[2])}
@@ -255,13 +255,16 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
         <div
           key={`${baseKey}_tbl_${i}`}
           dir="auto"
-          className="my-3 overflow-x-auto rounded-xl border border-white/10 bg-[#09090b]"
+          className="nl-nb-scroll my-3.5 overflow-x-auto rounded-lg border-2 border-[#111111] bg-white shadow-[3px_3px_0_0_#111111]"
         >
-          <table className="w-full border-collapse text-sm">
+          <table className="w-full border-collapse text-sm text-[#111111]">
             <thead>
-              <tr className="border-b border-white/10 bg-[#111113] text-white">
+              <tr className="border-b-2 border-[#111111] bg-[#F2EFE9] text-[#111111]">
                 {headers.map((h, hIdx) => (
-                  <th key={hIdx} className="px-3.5 py-2.5 text-start font-semibold">
+                  <th
+                    key={hIdx}
+                    className="nl-nb-display border-r border-[#111111]/20 px-3.5 py-2.5 text-left font-bold last:border-r-0"
+                  >
                     {renderInline(h)}
                   </th>
                 ))}
@@ -269,9 +272,15 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
             </thead>
             <tbody>
               {rows.map((row, rIdx) => (
-                <tr key={rIdx} className="border-b border-white/5 last:border-b-0">
+                <tr
+                  key={rIdx}
+                  className="border-b border-[#111111]/20 bg-white last:border-b-0 odd:bg-[#FAF9F5]/60"
+                >
                   {headers.map((_, cIdx) => (
-                    <td key={cIdx} className="px-3.5 py-2 text-zinc-300">
+                    <td
+                      key={cIdx}
+                      className="border-r border-[#111111]/15 px-3.5 py-2 text-[#111111] last:border-r-0"
+                    >
                       {renderInline(row[cIdx] ?? '')}
                     </td>
                   ))}
@@ -295,7 +304,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
         <blockquote
           key={`${baseKey}_bq_${i}`}
           dir="auto"
-          className="my-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm leading-relaxed text-zinc-300"
+          className="my-3 rounded-lg border-2 border-[#111111] border-l-[6px] bg-[#FAF9F5] px-4 py-2.5 text-sm leading-relaxed text-[#111111]"
         >
           {quoteLines.map((ql, qIdx) => (
             <div key={qIdx}>{renderInline(ql)}</div>
@@ -316,7 +325,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
         <ul
           key={`${baseKey}_ul_${i}`}
           dir="auto"
-          className="my-2 list-disc space-y-1.5 ps-5 text-[15px] leading-7 text-zinc-200"
+          className="my-2 list-disc space-y-1.5 pl-5 text-[15px] leading-[1.7] text-[#111111]"
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
@@ -337,7 +346,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
         <ol
           key={`${baseKey}_ol_${i}`}
           dir="auto"
-          className="my-2 list-decimal space-y-1.5 ps-5 text-[15px] leading-7 text-zinc-200"
+          className="my-2 list-decimal space-y-1.5 pl-5 text-[15px] leading-[1.7] text-[#111111]"
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
@@ -366,7 +375,7 @@ function renderTextBlocks(segment: string, baseKey: string): ReactNode[] {
       i++;
     }
     blocks.push(
-      <p key={`${baseKey}_p_${i}`} dir="auto" className="my-2 text-[15px] leading-7 text-zinc-200">
+      <p key={`${baseKey}_p_${i}`} dir="auto" className="my-2 text-[15px] leading-[1.7] text-[#111111]">
         {paraLines.map((pl, pIdx) => (
           <Fragment key={pIdx}>
             {pIdx > 0 && <br />}
@@ -405,7 +414,7 @@ export function MarkdownRenderer({ content }: { content: string }) {
   }
 
   return (
-    <div className="min-w-0 break-words">
+    <div className="min-w-0 break-words text-[#111111]">
       {segments.map((seg, idx) =>
         seg.kind === 'code' ? (
           <CodeBlock key={`code_${idx}`} language={seg.lang || ''} code={seg.body} />

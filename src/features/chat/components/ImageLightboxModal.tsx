@@ -2,10 +2,11 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Fullscreen Pure Noir Image Lightbox Modal for generated & attached images.
+ * Tactical Editorial Neo-Brutalism Image Lightbox Modal for generated & attached images.
+ * Viewport-safe (`max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain`).
  */
 
-import { Download, Scissors, Wand2, X } from 'lucide-react';
+import { DownloadSimple, MagicWand, Scissors, X } from '@phosphor-icons/react';
 import type { ChatGeneratedImage } from '../chatTypes';
 
 interface ImageLightboxModalProps {
@@ -27,59 +28,59 @@ export function ImageLightboxModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/92 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#111111]/75 p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="معاينة الصورة"
+      aria-label="Image preview"
     >
       <div
-        className="flex max-h-[94vh] w-full max-w-4xl flex-col rounded-2xl border border-white/10 bg-[#0a0a0c] p-3.5 shadow-2xl"
+        className="nl-nb-modal nl-nb-scroll flex max-h-[calc(100vh-5.5rem)] w-full max-w-4xl flex-col overflow-y-auto overscroll-contain p-4"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between gap-3 px-1">
+        <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p dir="auto" className="truncate text-sm font-medium text-white">
+            <p dir="auto" className="nl-nb-display m-0 truncate text-sm font-bold text-[#111111]">
               {image.prompt}
             </p>
-            <p className="text-[11px] text-zinc-400">
-              {image.width}×{image.height} · Seed {image.seed}
+            <p className="nl-nb-mono m-0 mt-0.5 text-[11px] font-bold text-[#4A4A46]">
+              {image.width}x{image.height} · Seed {image.seed}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black text-zinc-300 hover:border-white hover:text-white"
-            aria-label="إغلاق المعاينة"
+            className="nl-nb-btn-sm h-9 w-9 shrink-0"
+            aria-label="Close image preview"
           >
-            <X className="h-4 w-4" />
+            <X weight="bold" className="h-4 w-4 text-[#111111]" />
           </button>
         </div>
 
-        <div className="flex flex-1 items-center justify-center overflow-hidden rounded-xl bg-black">
+        <div className="flex flex-1 items-center justify-center overflow-hidden rounded-lg border-2 border-[#111111] bg-[#111111]">
           <img
             src={image.dataUrl}
             alt={image.prompt}
-            className="max-h-[70vh] w-auto object-contain"
+            className="max-h-[62vh] w-auto object-contain"
           />
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onDownload(image, 'image/png')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black hover:opacity-90"
+              className="nl-nb-btn nl-nb-btn-yellow h-10 px-4 text-xs"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>تنزيل PNG</span>
+              <DownloadSimple weight="bold" className="h-4 w-4" aria-hidden="true" />
+              <span>Download PNG</span>
             </button>
             <button
               type="button"
               onClick={() => onDownload(image, 'image/webp')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#111113] px-3.5 py-2 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+              className="nl-nb-btn h-10 px-4 text-xs"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <DownloadSimple weight="bold" className="h-4 w-4" aria-hidden="true" />
               <span>WebP</span>
             </button>
           </div>
@@ -91,18 +92,18 @@ export function ImageLightboxModal({
                 onEditInNextTurn(image);
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#111113] px-3.5 py-2 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+              className="nl-nb-btn nl-nb-btn-mint h-10 px-4 text-xs"
             >
-              <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>تعديل هذه الصورة</span>
+              <MagicWand weight="duotone" className="h-4 w-4" aria-hidden="true" />
+              <span>Edit Image</span>
             </button>
             <button
               type="button"
               onClick={() => onSendToBgRe(image)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#111113] px-3.5 py-2 text-xs text-zinc-200 hover:border-white/35 hover:text-white"
+              className="nl-nb-btn nl-nb-btn-lilac h-10 px-4 text-xs"
             >
-              <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>إزالة الخلفية (BG RE)</span>
+              <Scissors weight="duotone" className="h-4 w-4" aria-hidden="true" />
+              <span>Remove BG</span>
             </button>
           </div>
         </div>

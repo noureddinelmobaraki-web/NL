@@ -2,27 +2,28 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Collapsible 260px Noir ChatGPT-style Conversation History Sidebar.
- * All history lives strictly in the user's browser (IndexedDB + localStorage).
+ * Tactical Editorial Neo-Brutalism Conversation History Sidebar (`#F2EFE9` Putty Paper).
+ * All history lives strictly in the user's browser (IndexedDB + localStorage) with optional cloud sync.
  */
 
 import { useMemo, useState } from 'react';
 import {
   Check,
+  CircleNotch,
   Cloud,
-  CloudOff,
-  Download,
-  Loader2,
-  MessageSquarePlus,
-  Pencil,
-  Search,
+  CloudSlash,
+  DownloadSimple,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
   ShieldCheck,
-  Trash2,
+  Trash,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import type { CloudSyncStatus } from '../chatCloudSync';
 import { groupConversationsByDate } from '../chatStorage';
 import type { ChatConversation } from '../chatTypes';
+import { DATE_GROUP_LABELS_EN } from './chatUiLabels';
 
 interface ChatSidebarProps {
   conversations: ChatConversation[];
@@ -80,35 +81,36 @@ export function ChatSidebar({
   };
 
   const sidebarBody = (
-    <div className="flex h-full w-[260px] flex-col border-e border-white/10 bg-[#111113] text-zinc-100">
+    <div className="nl-nb-panel-sidebar flex h-full w-[268px] flex-col">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-3">
+      <div className="flex items-center justify-between gap-2 border-b-2 border-[#111111] px-3 py-3">
         <button
           type="button"
           onClick={() => {
             onNewChat();
             onCloseMobile();
           }}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-black transition-opacity hover:opacity-90"
+          className="nl-nb-btn nl-nb-btn-yellow h-10 flex-1 px-3.5 text-xs"
         >
-          <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-          <span>محادثة جديدة</span>
+          <Plus weight="bold" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+          <span className="nl-nb-display font-bold">New Chat</span>
         </button>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 text-zinc-400 hover:border-white/25 hover:text-white md:hidden"
-          aria-label="إغلاق القائمة"
+          className="nl-nb-btn-sm h-10 w-10 md:hidden"
+          aria-label="Close sidebar"
         >
-          <X className="h-4 w-4" />
+          <X weight="bold" className="h-4 w-4 text-[#111111]" />
         </button>
       </div>
 
       {/* Search */}
-      <div className="px-3 pt-2.5 pb-1">
+      <div className="px-3 pt-3 pb-1.5">
         <div className="relative">
-          <Search
-            className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
+          <MagnifyingGlass
+            weight="bold"
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#4A4A46]"
             aria-hidden="true"
           />
           <input
@@ -116,23 +118,24 @@ export function ChatSidebar({
             dir="auto"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث في المحادثات..."
-            className="w-full rounded-lg border border-white/10 bg-[#09090b] py-1.5 ps-8 pe-3 text-xs text-zinc-200 placeholder-zinc-500 outline-none focus:border-white/30"
+            placeholder="Search conversations..."
+            aria-label="Search conversations"
+            className="nl-nb-input h-9 w-full pl-8 pr-3 text-xs font-medium"
           />
         </div>
       </div>
 
       {/* History List */}
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-4">
+      <div className="nl-nb-scroll flex-1 space-y-4 overflow-y-auto px-2.5 py-2">
         {groups.length === 0 ? (
-          <p className="px-3 py-8 text-center text-xs text-zinc-500">
-            {searchQuery.trim() ? 'لا توجد نتائج مطابقة.' : 'لا توجد محادثات محفوظة بعد.'}
-          </p>
+          <div className="rounded-lg border-2 border-dashed border-[#111111]/30 bg-white/60 px-3 py-6 text-center text-xs font-medium text-[#4A4A46]">
+            {searchQuery.trim() ? 'No matching chats.' : 'No saved chats yet.'}
+          </div>
         ) : (
           groups.map((grp) => (
             <div key={grp.key} className="space-y-1">
-              <div className="px-2.5 py-1 text-[11px] font-medium text-zinc-500">
-                {grp.labelAr}
+              <div className="nl-nb-mono px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#4A4A46]">
+                {DATE_GROUP_LABELS_EN[grp.key]}
               </div>
               {grp.items.map((conv) => {
                 const isActive = conv.id === activeId;
@@ -140,10 +143,8 @@ export function ChatSidebar({
                 return (
                   <div
                     key={conv.id}
-                    className={`group flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                      isActive
-                        ? 'bg-white/12 text-white font-medium'
-                        : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                    className={`nl-nb-sidebar-row group flex items-center gap-1 px-2.5 py-2 text-xs ${
+                      isActive ? 'is-active font-bold' : 'font-medium'
                     }`}
                   >
                     {isEditing ? (
@@ -158,15 +159,15 @@ export function ChatSidebar({
                             if (e.key === 'Enter') commitRename(conv.id);
                             if (e.key === 'Escape') setEditingId(null);
                           }}
-                          className="w-full rounded border border-white/25 bg-black px-2 py-0.5 text-xs text-white outline-none"
+                          className="nl-nb-input h-7 w-full px-2 text-xs"
                         />
                         <button
                           type="button"
                           onClick={() => commitRename(conv.id)}
-                          className="rounded p-1 text-zinc-300 hover:text-white"
-                          aria-label="حفظ العنوان"
+                          className="nl-nb-btn-sm is-active-yellow h-7 w-7 shrink-0"
+                          aria-label="Save title"
                         >
-                          <Check className="h-3.5 w-3.5" />
+                          <Check weight="bold" className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     ) : (
@@ -178,7 +179,7 @@ export function ChatSidebar({
                             onSelectConversation(conv.id);
                             onCloseMobile();
                           }}
-                          className="flex-1 truncate text-start"
+                          className="flex-1 cursor-pointer truncate text-left text-[#111111]"
                           title={conv.title}
                         >
                           {conv.title}
@@ -190,29 +191,29 @@ export function ChatSidebar({
                               setEditingId(conv.id);
                               setEditingTitle(conv.title);
                             }}
-                            className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
-                            aria-label="إعادة تسمية"
-                            title="إعادة تسمية"
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-transparent text-[#111111] hover:border-[#111111] hover:bg-[#FFE566]"
+                            aria-label="Rename conversation"
+                            title="Rename"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <PencilSimple weight="bold" className="h-3 w-3" />
                           </button>
                           <button
                             type="button"
                             onClick={() => onExportConversation(conv)}
-                            className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
-                            aria-label="تصدير Markdown"
-                            title="تصدير Markdown"
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-transparent text-[#111111] hover:border-[#111111] hover:bg-[#D8C7FF]"
+                            aria-label="Export Markdown"
+                            title="Export Markdown"
                           >
-                            <Download className="h-3 w-3" />
+                            <DownloadSimple weight="bold" className="h-3 w-3" />
                           </button>
                           <button
                             type="button"
                             onClick={() => onDeleteConversation(conv.id)}
-                            className="rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
-                            aria-label="حذف المحادثة"
-                            title="حذف المحادثة"
+                            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-transparent text-[#111111] hover:border-[#111111] hover:bg-[#FF6B6B]"
+                            aria-label="Delete conversation"
+                            title="Delete"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash weight="bold" className="h-3 w-3" />
                           </button>
                         </div>
                       </>
@@ -226,11 +227,11 @@ export function ChatSidebar({
       </div>
 
       {/* Footer Privacy & Clear All */}
-      <div className="border-t border-white/10 p-3 space-y-2">
-        {conversations.length > 0 && (
-          confirmClearAll ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-black px-2.5 py-2 text-[11px]">
-              <span className="text-zinc-300">حذف الكل؟</span>
+      <div className="space-y-2.5 border-t-2 border-[#111111] bg-[#FAF9F5] p-3">
+        {conversations.length > 0 &&
+          (confirmClearAll ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-[#111111] bg-white px-2.5 py-2 text-[11px] shadow-[2px_2px_0_0_#111111]">
+              <span className="font-bold text-[#111111]">Clear all?</span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -238,16 +239,16 @@ export function ChatSidebar({
                     onClearAllConversations();
                     setConfirmClearAll(false);
                   }}
-                  className="rounded bg-white px-2 py-0.5 font-semibold text-black"
+                  className="nl-nb-btn-sm is-active-coral px-2 py-0.5 text-[11px]"
                 >
-                  تأكيد
+                  Confirm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClearAll(false)}
-                  className="rounded border border-white/15 px-2 py-0.5 text-zinc-300 hover:text-white"
+                  className="nl-nb-btn-sm px-2 py-0.5 text-[11px]"
                 >
-                  إلغاء
+                  Cancel
                 </button>
               </div>
             </div>
@@ -255,35 +256,51 @@ export function ChatSidebar({
             <button
               type="button"
               onClick={() => setConfirmClearAll(true)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-[#09090b] py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-white/25 hover:text-white"
+              className="nl-nb-btn-sm h-9 w-full text-[11px]"
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>مسح كل المحادثات</span>
+              <Trash weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+              <span>Clear All Chats</span>
             </button>
-          )
-        )}
-        <div className="flex items-center gap-2 px-1 text-[11px] text-zinc-400">
+          ))}
+
+        <div className="flex items-center gap-2 px-1 text-[11px] font-medium text-[#4A4A46]">
           {isCloudSignedIn ? (
             cloudSyncStatus === 'syncing' ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-white" aria-hidden="true" />
-                <span className="leading-snug text-zinc-300">جاري المزامنة السحابية...</span>
+                <CircleNotch
+                  weight="bold"
+                  className="h-3.5 w-3.5 shrink-0 animate-spin text-[#111111]"
+                  aria-hidden="true"
+                />
+                <span className="leading-snug text-[#111111]">Syncing vault...</span>
               </>
             ) : cloudSyncStatus === 'offline' ? (
               <>
-                <CloudOff className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-                <span className="leading-snug text-zinc-500">محفوظ محلياً · بانتظار المزامنة</span>
+                <CloudSlash
+                  weight="duotone"
+                  className="h-3.5 w-3.5 shrink-0 text-[#4A4A46]"
+                  aria-hidden="true"
+                />
+                <span className="leading-snug">Saved locally · Sync queued</span>
               </>
             ) : (
               <>
-                <Cloud className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />
-                <span className="leading-snug text-zinc-300">متزامن سحابياً</span>
+                <Cloud
+                  weight="duotone"
+                  className="h-3.5 w-3.5 shrink-0 text-[#111111]"
+                  aria-hidden="true"
+                />
+                <span className="leading-snug text-[#111111]">Cloud synced</span>
               </>
             )
           ) : (
             <>
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
-              <span className="leading-snug text-zinc-500">محفوظ محلياً في متصفحك 100%</span>
+              <ShieldCheck
+                weight="duotone"
+                className="h-3.5 w-3.5 shrink-0 text-[#111111]"
+                aria-hidden="true"
+              />
+              <span className="leading-snug">Local browser storage</span>
             </>
           )}
         </div>
@@ -293,10 +310,12 @@ export function ChatSidebar({
 
   return (
     <>
-      {isOpenDesktop && <aside className="hidden h-full shrink-0 md:block">{sidebarBody}</aside>}
+      {isOpenDesktop && (
+        <aside className="relative z-20 hidden h-full shrink-0 md:block">{sidebarBody}</aside>
+      )}
       {isOpenMobile && (
         <div
-          className="fixed inset-0 z-50 flex bg-black/75 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-50 flex bg-[#111111]/60 md:hidden"
           onClick={onCloseMobile}
         >
           <aside className="h-full" onClick={(e) => e.stopPropagation()}>
