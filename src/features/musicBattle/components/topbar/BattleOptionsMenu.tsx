@@ -133,7 +133,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
     <div
       role="dialog"
       aria-label="Arena Options"
-      className="nl-mb-popover absolute right-0 mt-2 w-[332px] max-w-[calc(100vw-2rem)] max-h-[min(68vh,480px)] overflow-y-auto overscroll-contain rounded-2xl p-4 space-y-4 z-50"
+      className="nl-mb-popover fixed right-4 top-16 w-[332px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 space-y-4 z-[80]"
     >
       <div className="space-y-1.5">
         <span className="block text-[11px] font-medium text-slate-400">Listen Duration Gate</span>
