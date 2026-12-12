@@ -1,8 +1,4 @@
-# robots.txt for NL — Noureddin El Mobaraki
-# Site: https://noureddinelmobaraki.pages.dev/
-
 User-agent: *
 Allow: /
 
 Sitemap: https://noureddinelmobaraki.pages.dev/sitemap.xml
-Sitemap: https://noureddinelmobaraki.pages.dev/sitemap-index.xml

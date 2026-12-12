@@ -78,10 +78,10 @@ test('generateSeo writes all 30 hybrid routes, song pages, and clean sitemap int
     assert.doesNotMatch(bgReHtml, /افتح داخل NL/);
 
     const sitemapXml = fs.readFileSync(path.join(tmpDir, 'sitemap.xml'), 'utf8');
-    const nlSitemapXml = fs.readFileSync(path.join(tmpDir, 'nl-sitemap.xml'), 'utf8');
-    const sitemapIndexXml = fs.readFileSync(path.join(tmpDir, 'sitemap-index.xml'), 'utf8');
-    assert.equal(nlSitemapXml, sitemapXml);
-    assert.match(sitemapIndexXml, /<loc>https:\/\/noureddinelmobaraki\.pages\.dev\/nl-sitemap\.xml<\/loc>/);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'nl-sitemap.xml')), false);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'sitemap-index.xml')), false);
+    assert.match(sitemapXml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset\b/);
+    assert.doesNotMatch(sitemapXml, /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/);
     assert.match(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/bg-re\//);
     assert.match(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/about\//);
     assert.doesNotMatch(sitemapXml, /https:\/\/noureddinelmobaraki\.pages\.dev\/accounts\//);

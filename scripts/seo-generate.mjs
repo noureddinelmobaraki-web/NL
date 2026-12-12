@@ -2,7 +2,7 @@
 // Build-time hybrid SPA + full-SEO static page, sitemap, and search-index generator for NL.
 // Pure Node (no extra deps). Reads compiled dist/index.html, public/data/*.json, and public/lrc/*.
 // Writes hybrid SPA pages for all 29 public routes + all songs into dist/ (SEO_OUT_DIR overrides)
-// and mirrors sitemap.xml, sitemap-index.xml, and data/search-index.json into public/.
+// and mirrors sitemap.xml and data/search-index.json into public/.
 
 import fs from 'fs';
 import path from 'path';
@@ -707,16 +707,6 @@ export function generateSeo(outDirOverride) {
     '\n</urlset>\n';
 
   write('sitemap.xml', sm);
-  write('nl-sitemap.xml', sm);
-
-  const indexLastMod = String(BUILD_DATE || new Date().toISOString()).replace(/\.\d{3}Z$/, 'Z');
-  const smi =
-    '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-    `  <sitemap>\n    <loc>${DOMAIN}/nl-sitemap.xml</loc>\n    <lastmod>${esc(indexLastMod)}</lastmod>\n  </sitemap>\n` +
-    '</sitemapindex>\n';
-
-  write('sitemap-index.xml', smi);
 
   // ---------- 4) search-index.json (songs + library + videos + games + all 29 sections/tools with trilingual aliases) ----------
   const searchIndex = [];
@@ -794,8 +784,6 @@ export function generateSeo(outDirOverride) {
   // Only mirror into public/ when writing to the real dist/ output (never pollute public/ during isolated temp-dir tests)
   if (!outDirOverride && !process.env.SEO_OUT_DIR) {
     fs.writeFileSync(path.join(PUB, 'sitemap.xml'), sm, 'utf8');
-    fs.writeFileSync(path.join(PUB, 'nl-sitemap.xml'), sm, 'utf8');
-    fs.writeFileSync(path.join(PUB, 'sitemap-index.xml'), smi, 'utf8');
     fs.writeFileSync(path.join(DATA, 'search-index.json'), idxStr, 'utf8');
   }
 
