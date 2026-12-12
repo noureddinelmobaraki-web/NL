@@ -74,7 +74,7 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
     } else {
       setDraftUrl('');
       setDraftMediaType('image');
-      setDraftVeilOpacity(0.42);
+      setDraftVeilOpacity(pageId === 'magazines' ? 0.78 : 0.42);
     }
   };
 
@@ -479,20 +479,24 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'art'
-                ? 'Live Gallery Zine Preview'
-                : selectedPageId === 'chat'
-                  ? 'Live Neo-Brutalist Preview'
-                  : 'Live Prism Glass Preview'}
+              {selectedPageId === 'magazines'
+                ? 'Live Minimal-Retro Preview'
+                : selectedPageId === 'art'
+                  ? 'Live Gallery Zine Preview'
+                  : selectedPageId === 'chat'
+                    ? 'Live Neo-Brutalist Preview'
+                    : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'art'
-                  ? 'Default Archival Grid'
-                  : selectedPageId === 'chat'
-                    ? 'Default Paper & Micro-Dot'
-                    : 'Default Optical Backdrop'}
+                : selectedPageId === 'magazines'
+                  ? 'Default Archival Newsprint'
+                  : selectedPageId === 'art'
+                    ? 'Default Archival Grid'
+                    : selectedPageId === 'chat'
+                      ? 'Default Paper & Micro-Dot'
+                      : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -500,16 +504,51 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <PageSkinBackdrop
               pageId={selectedPageId}
               variant={
-                selectedPageId === 'chat' || selectedPageId === 'art'
-                  ? 'neobrutal-paper'
-                  : 'prism-crystal-light'
+                selectedPageId === 'magazines'
+                  ? 'minimal-retro-paper'
+                  : selectedPageId === 'chat' || selectedPageId === 'art'
+                    ? 'neobrutal-paper'
+                    : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode
             />
 
             {/* Sample Skin Workstation Card inside Preview */}
-            {selectedPageId === 'art' ? (
+            {selectedPageId === 'magazines' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4">
+                <div className="flex items-center justify-between rounded-[3px] border border-[#1D232A] bg-[#FBF9F4] px-3 py-2 text-[#1D232A] shadow-[2px_2px_0_rgba(29,35,42,0.85)]">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#D94B2B]" />
+                    <span className="text-xs font-bold tracking-tight">MAGAZINES ARCHIVE</span>
+                  </div>
+                  <span className="font-mono text-[10px] font-bold text-[#1F6B5C]">
+                    128 TITLES
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-[3px] border border-[#1D232A]/30 bg-[#FBF9F4] p-1.5 text-[#1D232A] shadow-sm">
+                    <div className="mb-1.5 h-16 rounded-[2px] border border-[#1D232A]/20 bg-[#EAE4D7] flex items-end p-1.5">
+                      <span className="rounded-[2px] border border-[#1D232A] bg-[#B9381C] px-1 py-0.5 font-mono text-[8px] font-bold text-[#FBF9F4]">
+                        BYTE · 1984
+                      </span>
+                    </div>
+                    <div className="truncate text-[11px] font-bold">Small Systems Journal</div>
+                    <div className="truncate font-mono text-[9px] text-[#4C5560]">PDF · 2-PAGE SPREAD</div>
+                  </div>
+                  <div className="rounded-[3px] border border-[#1D232A]/30 bg-[#FBF9F4] p-1.5 text-[#1D232A] shadow-sm">
+                    <div className="mb-1.5 h-16 rounded-[2px] border border-[#1D232A]/20 bg-[#EAE4D7] flex items-end p-1.5">
+                      <span className="rounded-[2px] border border-[#1D232A] bg-[#1F6B5C] px-1 py-0.5 font-mono text-[8px] font-bold text-[#FBF9F4]">
+                        MAJID · 1989
+                      </span>
+                    </div>
+                    <div className="truncate text-[11px] font-bold">Arabic Retro Press</div>
+                    <div className="truncate font-mono text-[9px] text-[#4C5560]">ARCHIVE EDITION</div>
+                  </div>
+                </div>
+              </div>
+            ) : selectedPageId === 'art' ? (
               <div className="relative z-10 flex h-full flex-col justify-between p-4">
                 <div className="flex items-center justify-between rounded-md border-2 border-[#111111] bg-white px-3 py-2 text-[#111111] shadow-[3px_3px_0_0_#111111]">
                   <span className="text-xs font-extrabold tracking-tight">NL ART HUB</span>
@@ -599,11 +638,13 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ) : (
               <span>
                 No custom background published for {selectedPageId}. Using{' '}
-                {selectedPageId === 'art'
-                  ? 'default archival paper & gallery grid'
-                  : selectedPageId === 'chat'
-                    ? 'default warm paper & micro-dot canvas'
-                    : 'default daylight caustics'}
+                {selectedPageId === 'magazines'
+                  ? 'default archival newsprint & editorial grid'
+                  : selectedPageId === 'art'
+                    ? 'default archival paper & gallery grid'
+                    : selectedPageId === 'chat'
+                      ? 'default warm paper & micro-dot canvas'
+                      : 'default daylight caustics'}
                 .
               </span>
             )}

@@ -1,0 +1,151 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Pure-vector SVG <defs> patterns rendered inside <svg className="mwh-wheel-svg">
+ * so active painterly wheel wedges display crisp coded miniature previews of each
+ * redesigned page skin with 0 KB raster fetches and 100% CSP safety.
+ */
+
+import { memo } from 'react';
+
+export const WorldWheelSkinDefs = memo(function WorldWheelSkinDefs() {
+  return (
+    <defs>
+      {/* 1. Crystal Light Prism Glass (AI Studio / /ai-images/) */}
+      <linearGradient id="mwh-prism-beam-a" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.34" />
+        <stop offset="50%" stopColor="#a78bfa" stopOpacity="0.3" />
+        <stop offset="100%" stopColor="#f9a8d4" stopOpacity="0.32" />
+      </linearGradient>
+      <pattern
+        id="mwh-skin-pat-prism-crystal"
+        width="56"
+        height="56"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="56" height="56" fill="#f7f9ff" />
+        {/* Optical calibration reticle grid */}
+        <path
+          d="M 14 0 L 14 56 M 28 0 L 28 56 M 42 0 L 42 56 M 0 14 L 56 14 M 0 28 L 56 28 M 0 42 L 56 42"
+          stroke="#0f172a"
+          strokeOpacity="0.06"
+          strokeWidth="0.7"
+        />
+        {/* Diagonal iridescent prism ribbons */}
+        <polygon points="-8,26 26,-8 40,-8 -8,40" fill="url(#mwh-prism-beam-a)" />
+        <polygon points="16,64 64,16 64,30 30,64" fill="url(#mwh-prism-beam-a)" />
+        <polygon points="0,46 46,0 53,0 0,53" fill="#67e8f9" fillOpacity="0.18" />
+        {/* Crisp white specular facet lines */}
+        <line x1="0" y1="22" x2="22" y2="0" stroke="#ffffff" strokeWidth="1.4" strokeOpacity="0.92" />
+        <line x1="20" y1="56" x2="56" y2="20" stroke="#ffffff" strokeWidth="1.2" strokeOpacity="0.88" />
+        <circle cx="28" cy="28" r="2.2" fill="none" stroke="#4f46e5" strokeOpacity="0.28" strokeWidth="0.9" />
+      </pattern>
+
+      {/* 2. Tactical Editorial Neo-Brutalism (AI Chat / /chat/) */}
+      <pattern
+        id="mwh-skin-pat-neobrutal-tactical"
+        width="48"
+        height="48"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="48" height="48" fill="#faf9f5" />
+        {/* 12px drafting dot-matrix */}
+        <circle cx="6" cy="6" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="18" cy="6" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="30" cy="6" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="42" cy="6" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="6" cy="18" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="18" cy="18" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="30" cy="18" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="42" cy="18" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="6" cy="30" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="18" cy="30" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="30" cy="30" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="42" cy="30" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="6" cy="42" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="18" cy="42" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="30" cy="42" r="1.05" fill="#111111" fillOpacity="0.2" />
+        <circle cx="42" cy="42" r="1.05" fill="#111111" fillOpacity="0.2" />
+        {/* Tactical electric lime & mint Neo-Brutalist accent blocks */}
+        <rect x="7" y="7" width="14" height="8" fill="#111111" fillOpacity="0.85" />
+        <rect x="5" y="5" width="14" height="8" fill="#e8ff3b" stroke="#111111" strokeWidth="1.4" />
+        <rect x="29" y="29" width="13" height="9" fill="#111111" fillOpacity="0.85" />
+        <rect x="27" y="27" width="13" height="9" fill="#a7f3d0" stroke="#111111" strokeWidth="1.4" />
+        {/* Drafting crosshair */}
+        <path d="M 34 8 L 34 14 M 31 11 L 37 11" stroke="#111111" strokeWidth="1.1" strokeOpacity="0.55" />
+      </pattern>
+
+      {/* 3. Gallery Zine / Museum Poster Neo-Brutalism (Art Hub / /art/) */}
+      <pattern
+        id="mwh-skin-pat-neobrutal-gallery"
+        width="54"
+        height="54"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="54" height="54" fill="#f5f1e6" />
+        {/* Fine architectural gallery grid */}
+        <path
+          d="M 27 0 L 27 54 M 0 27 L 54 27"
+          stroke="#111111"
+          strokeOpacity="0.1"
+          strokeWidth="0.9"
+        />
+        {/* Bauhaus / Museum poster vermilion block */}
+        <rect x="4" y="4" width="16" height="14" fill="#ff5a36" stroke="#111111" strokeWidth="1.5" />
+        {/* Cobalt vertical exhibition stripe */}
+        <rect x="34" y="28" width="14" height="18" fill="#2563eb" fillOpacity="0.82" stroke="#111111" strokeWidth="1.5" />
+        {/* Acid yellow placard tag */}
+        <rect x="26" y="8" width="18" height="7" fill="#ffd23f" stroke="#111111" strokeWidth="1.3" />
+        {/* Subtle halftone ink dots */}
+        <circle cx="10" cy="34" r="1.4" fill="#111111" fillOpacity="0.32" />
+        <circle cx="16" cy="34" r="1.4" fill="#111111" fillOpacity="0.32" />
+        <circle cx="10" cy="40" r="1.4" fill="#111111" fillOpacity="0.32" />
+        <circle cx="16" cy="40" r="1.4" fill="#111111" fillOpacity="0.32" />
+        <circle cx="22" cy="40" r="1.4" fill="#111111" fillOpacity="0.32" />
+      </pattern>
+
+      {/* 4. Minimal-Retro Hybrid (Read & Magazines / /magazines/) */}
+      <pattern
+        id="mwh-skin-pat-minimal-retro"
+        width="52"
+        height="52"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="52" height="52" fill="#f4f1ea" />
+        {/* Swiss editorial column & baseline hairlines */}
+        <path
+          d="M 13 0 L 13 52 M 26 0 L 26 52 M 39 0 L 39 52 M 0 26 L 52 26"
+          stroke="#1d232a"
+          strokeOpacity="0.11"
+          strokeWidth="0.8"
+        />
+        {/* Vintage vermilion registration masthead bar */}
+        <rect x="0" y="0" width="52" height="3.2" fill="#d94b2b" fillOpacity="0.85" />
+        {/* Archival forest teal index ticks */}
+        <rect x="5" y="10" width="14" height="2.4" fill="#1f6b5c" fillOpacity="0.72" />
+        <rect x="5" y="15" width="9" height="1.6" fill="#1d232a" fillOpacity="0.28" />
+        <rect x="30" y="33" width="16" height="2.4" fill="#1f6b5c" fillOpacity="0.72" />
+        <rect x="30" y="38" width="11" height="1.6" fill="#d94b2b" fillOpacity="0.55" />
+        <circle cx="44" cy="12" r="2.2" fill="#d94b2b" fillOpacity="0.75" />
+      </pattern>
+
+      {/* 5. Editorial Default (Pages Not Yet Redesigned) */}
+      <pattern
+        id="mwh-skin-pat-editorial-default"
+        width="36"
+        height="36"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="36" height="36" fill="#f6f4ef" />
+        <path
+          d="M 0 18 L 36 18 M 18 0 L 18 36"
+          stroke="#0f172a"
+          strokeOpacity="0.045"
+          strokeWidth="0.7"
+        />
+        <circle cx="18" cy="18" r="0.85" fill="#0f172a" fillOpacity="0.08" />
+      </pattern>
+    </defs>
+  );
+});

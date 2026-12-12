@@ -37,7 +37,10 @@ import {
 import { useMobileWheelNavigation } from './useMobileWheelNavigation';
 import { shortestAngleTarget, useMobileWheelSpring } from './useMobileWheelSpring';
 import { playExpandSound, playLaunchChord, playWheelNote } from './wheelAudioEngine';
+import { WorldWheelSkinDefs } from './WorldWheelSkinDefs';
+import { WORLD_SKIN_META, resolveSliceSkin } from './worldSkinPreviews';
 import './mobileWheelHome.css';
+import './worldSkinPreviews.css';
 
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
@@ -575,24 +578,44 @@ export function MobileWheelHomeScreen({
               role="menu"
               aria-label="NL Worlds Radial Wheel"
             >
+              <WorldWheelSkinDefs />
               {sliceGeometries.map(({ slice, index, wedge, crimson }) => {
                 const isActive = index === safeActiveIdx;
+                const skinId = resolveSliceSkin(slice.id);
+                const skinMeta = WORLD_SKIN_META[skinId];
                 return (
                   <g
                     key={slice.id}
                     data-slice-idx={index}
+                    data-skin-preview={skinId}
                     role="menuitem"
                     tabIndex={0}
                     aria-label={`${slice.title} (${slice.items.length})`}
                     className={`mwh-wedge${isActive ? ' is-active' : ''}`}
                     onKeyDown={(e) => handleWedgeKeyDown(index, e)}
                   >
-                    <path className="mwh-wedge-path" d={wedge.bodyD} />
+                    <path
+                      className="mwh-wedge-path"
+                      d={wedge.bodyD}
+                      style={isActive ? { fill: `url(#${skinMeta.svgPatternId})` } : undefined}
+                    />
                     {wedge.wisps.map((wispD, wi) => (
-                      <path key={wi} className="mwh-wedge-dry" d={wispD} />
+                      <path
+                        key={wi}
+                        className="mwh-wedge-dry"
+                        d={wispD}
+                        style={isActive ? { fill: skinMeta.dryInkFill } : undefined}
+                      />
                     ))}
                     {wedge.specks.map((sp, si) => (
-                      <circle key={si} className="mwh-wedge-speck" cx={sp.x} cy={sp.y} r={sp.r} />
+                      <circle
+                        key={si}
+                        className="mwh-wedge-speck"
+                        cx={sp.x}
+                        cy={sp.y}
+                        r={sp.r}
+                        style={isActive ? { fill: skinMeta.dryInkFill } : undefined}
+                      />
                     ))}
                     <g className="mwh-brush-group" aria-hidden="true">
                       <path className="mwh-brush-main" d={crimson.mainD} />
@@ -608,9 +631,12 @@ export function MobileWheelHomeScreen({
             <div className="mwh-wedge-icons" aria-hidden="true">
               {sliceGeometries.map(({ slice, index, iconLeftPct, iconTopPct }) => {
                 const isActive = index === safeActiveIdx;
+                const skinId = resolveSliceSkin(slice.id);
+                const skinMeta = WORLD_SKIN_META[skinId];
                 return (
                   <div
                     key={slice.id}
+                    data-skin-preview={skinId}
                     className={`mwh-wedge-icon-slot${isActive ? ' is-active' : ''}`}
                     style={{ left: `${iconLeftPct}%`, top: `${iconTopPct}%` }}
                   >
@@ -621,7 +647,12 @@ export function MobileWheelHomeScreen({
                       className="mwh-counter-rot"
                     >
                       <MobileWheelIcon name={slice.icon} size={22} active={isActive} />
-                      <span className="mwh-wedge-count">{slice.items.length}</span>
+                      <span
+                        className="mwh-wedge-count"
+                        style={isActive ? { color: skinMeta.accentInk } : undefined}
+                      >
+                        {slice.items.length}
+                      </span>
                     </span>
                   </div>
                 );

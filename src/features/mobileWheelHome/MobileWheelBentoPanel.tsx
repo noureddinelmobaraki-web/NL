@@ -7,6 +7,8 @@ import type {
   MobileWheelLayoutBlock,
   MobileWheelSlice,
 } from './mobileWheelCatalog';
+import { resolveItemSkin, resolveSliceSkin } from './worldSkinPreviews';
+import './worldSkinPreviews.css';
 
 export interface MobileWheelBentoPanelProps {
   subPanelRef: RefObject<HTMLElement | null>;
@@ -84,7 +86,11 @@ export const MobileWheelBentoPanel = memo(function MobileWheelBentoPanel({
       {hasOpenedOnce && activeSlice && (
         <>
           <div className="mwh-sub-header-wrap">
-            <div className="mwh-sub-header" style={{ clipPath: headerFrame.cssClip }}>
+            <div
+              className="mwh-sub-header"
+              data-skin-preview={resolveSliceSkin(activeSlice.id)}
+              style={{ clipPath: headerFrame.cssClip }}
+            >
               <div className="mwh-sub-header-left">
                 <MobileWheelIcon name={activeSlice.icon} size={24} active={expanded} />
                 <div className="mwh-sub-header-meta">
@@ -123,6 +129,7 @@ export const MobileWheelBentoPanel = memo(function MobileWheelBentoPanel({
                     <button
                       type="button"
                       className={`mwh-card${isSingleItemWorld ? ' is-hero' : isSpan2 ? ' is-wide' : ''}`}
+                      data-skin-preview={resolveItemSkin(item.id)}
                       style={{ clipPath: frame.cssClip }}
                       onPointerDown={() => onWarmItem(item)}
                       onClick={(e) => onLaunchItem(item, e)}
@@ -189,6 +196,7 @@ export const MobileWheelBentoPanel = memo(function MobileWheelBentoPanel({
                             key={item.id}
                             type="button"
                             className="mwh-ios-mini"
+                            data-skin-preview={resolveItemSkin(item.id)}
                             onPointerDown={() => onWarmItem(item)}
                             onClick={(e) => onLaunchItem(item, e)}
                           >

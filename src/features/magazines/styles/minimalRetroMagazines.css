@@ -1,0 +1,688 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Page Redesign #4: NL Magazines (/magazines/) — Minimal-Retro (Hybrid)
+ * Swiss grid minimalism meets 1980s-90s print-tech archival newsstand.
+ *
+ * STRICT ISOLATION CONTRACT:
+ * 100% of selectors are strictly scoped under `[data-nl-skin="minimal-retro-magazines"]`
+ * so /books/, /art/, and all other Liquid Glass pages remain visually untouched.
+ */
+
+[data-nl-skin="minimal-retro-magazines"] {
+  --mr-paper: #f4f1ea;
+  --mr-paper-elevated: #fbf9f4;
+  --mr-paper-muted: #eae4d7;
+  --mr-ink: #1d232a;
+  --mr-ink-secondary: #4c5560;
+  --mr-ink-muted: #6c757f;
+  --mr-rule: rgba(29, 35, 42, 0.18);
+  --mr-rule-strong: #1d232a;
+  --mr-vermilion: #d94b2b;
+  --mr-vermilion-ink: #b9381c;
+  --mr-vermilion-soft: rgba(217, 75, 43, 0.12);
+  --mr-teal: #1f6b5c;
+  --mr-teal-soft: rgba(31, 107, 92, 0.12);
+  --mr-ochre: #c88a2e;
+  --mr-shadow-micro: 2px 2px 0 rgba(29, 35, 42, 0.9);
+  --mr-shadow-card: 0 2px 0 rgba(29, 35, 42, 0.12), 0 8px 20px rgba(29, 35, 42, 0.06);
+  --mr-font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --mr-font-mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  color: var(--mr-ink);
+  font-family: var(--mr-font-display);
+  background-color: var(--mr-paper);
+}
+
+/* ============================================================================
+   1. STAGE, PORTAL & SCROLLBAR FOUNDATIONS
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-portal-stage-layer,
+[data-nl-skin="minimal-retro-magazines"] .lg-stage-root,
+[data-nl-skin="minimal-retro-magazines"] .lg-books-stage-root {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  color: var(--mr-ink);
+  font-family: var(--mr-font-display);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-books-catalog-scroll,
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-shell__left,
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-shell__right {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(29, 35, 42, 0.45) var(--mr-paper-muted);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-books-catalog-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-books-catalog-scroll::-webkit-scrollbar-track {
+  background: var(--mr-paper-muted);
+  border-left: 1px solid var(--mr-rule);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-books-catalog-scroll::-webkit-scrollbar-thumb {
+  background: rgba(29, 35, 42, 0.52);
+  border-radius: 2px;
+}
+
+/* ============================================================================
+   2. TOP MASTHEAD BAR, SEARCH FIELD & BACK BUTTON
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-topbar-shell {
+  background: rgba(251, 249, 244, 0.96);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 3px;
+  padding: 10px 12px;
+  box-shadow: 0 2px 0 rgba(29, 35, 42, 0.14);
+}
+
+/* Kill Liquid Glass conic rims & dark translucent fills across all shared pills */
+[data-nl-skin="minimal-retro-magazines"] .lg-glass-pill,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-pill,
+[data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-btn,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-chip,
+[data-nl-skin="minimal-retro-magazines"] .lg-summary-chip,
+[data-nl-skin="minimal-retro-magazines"] .lg-clear-all-chip {
+  background: var(--mr-paper-elevated);
+  color: var(--mr-ink);
+  border: 1px solid rgba(29, 35, 42, 0.28);
+  border-radius: 3px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  text-shadow: none;
+  font-family: var(--mr-font-display);
+  font-weight: 600;
+  transition: transform 110ms ease, box-shadow 110ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-glass-pill::before,
+[data-nl-skin="minimal-retro-magazines"] .lg-glass-pill::after {
+  display: none;
+  content: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-glass-pill:hover,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-pill:hover,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-chip:hover {
+  background: var(--mr-paper-muted);
+  border-color: var(--mr-rule-strong);
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn {
+  min-width: 40px;
+  min-height: 40px;
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 3px;
+  background: var(--mr-paper-elevated);
+  color: var(--mr-ink);
+  box-shadow: var(--mr-shadow-micro);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn:hover {
+  background: var(--mr-vermilion-ink);
+  border-color: var(--mr-rule-strong);
+  color: var(--mr-paper-elevated);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 rgba(29, 35, 42, 0.92);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* Masthead Search Input */
+[data-nl-skin="minimal-retro-magazines"] .lg-track-tube.lg-search-capsule,
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule {
+  background: var(--mr-paper);
+  border: 1px solid rgba(29, 35, 42, 0.3);
+  border-radius: 3px;
+  box-shadow: inset 0 1px 2px rgba(29, 35, 42, 0.08);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  height: 42px;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-track-tube.lg-search-capsule:focus-within,
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule:focus-within {
+  background: var(--mr-paper-elevated);
+  border-color: var(--mr-vermilion);
+  box-shadow: 0 0 0 2px rgba(217, 75, 43, 0.25);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-orb-capsule-caustic,
+[data-nl-skin="minimal-retro-magazines"] .lg-orb-capsule-sheen {
+  display: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__icon {
+  color: var(--mr-ink-secondary);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__input {
+  color: var(--mr-ink);
+  font-family: var(--mr-font-display);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-shadow: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__input::placeholder {
+  color: var(--mr-ink-muted);
+  opacity: 1;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__clear {
+  background: var(--mr-paper-muted);
+  border: 1px solid rgba(29, 35, 42, 0.35);
+  border-radius: 2px;
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__clear:hover {
+  background: var(--mr-vermilion-ink);
+  color: var(--mr-paper-elevated);
+}
+
+/* Result Counter Stamp (Share Tech Mono + Vermilion Registration Dot) */
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-result-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(29, 35, 42, 0.26);
+  background: var(--mr-paper);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-result-count::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mr-vermilion);
+  flex-shrink: 0;
+}
+
+/* Active Summary & Clear Chips */
+[data-nl-skin="minimal-retro-magazines"] .lg-summary-chip {
+  background: var(--mr-teal);
+  color: var(--mr-paper-elevated);
+  border-color: var(--mr-rule-strong);
+  box-shadow: var(--mr-shadow-micro);
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-summary-chip:hover {
+  background: #175448;
+  color: var(--mr-paper-elevated);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-clear-all-chip {
+  background: var(--mr-ink);
+  color: var(--mr-paper-elevated);
+  border-color: var(--mr-ink);
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-clear-all-chip:hover {
+  background: var(--mr-vermilion-ink);
+  color: var(--mr-paper-elevated);
+}
+
+/* ============================================================================
+   3. LEFT ARCHIVE RACK RAIL & RIGHT INDEX FILTER RAIL
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-shell__left,
+[data-nl-skin="minimal-retro-magazines"] .lg-catalog-shell__right {
+  background: rgba(251, 249, 244, 0.95);
+  border: 1px solid rgba(29, 35, 42, 0.22);
+  border-top: 2.5px solid var(--mr-rule-strong);
+  border-radius: 4px;
+  box-shadow: var(--mr-shadow-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-rail-section-header {
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mr-ink-secondary);
+  border-bottom: 1px solid var(--mr-rule);
+  padding: 3px 2px 7px;
+  margin-bottom: 4px;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-section {
+  border-top: 1px solid var(--mr-rule);
+  padding-top: 10px;
+}
+
+/* Left Rail Category Index Items */
+[data-nl-skin="minimal-retro-magazines"] .lg-genre-rail-pill {
+  background: transparent;
+  color: var(--mr-ink);
+  border: 1px solid transparent;
+  border-bottom: 1px solid var(--mr-rule);
+  border-radius: 2px;
+  box-shadow: none;
+  font-family: var(--mr-font-display);
+  font-weight: 500;
+  font-size: 13px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-genre-rail-pill:hover {
+  background: var(--mr-paper-muted);
+  border-color: rgba(29, 35, 42, 0.2);
+  color: var(--mr-ink);
+}
+
+/* Active Category: Retro Vermilion Left Accent Bar + Warm Tinted Paper */
+[data-nl-skin="minimal-retro-magazines"] .lg-genre-rail-pill.lg-filter-pill--active {
+  background: #f4ece4;
+  color: var(--mr-ink);
+  border: 1px solid var(--mr-rule-strong);
+  border-left: 3px solid var(--mr-vermilion);
+  font-weight: 700;
+  box-shadow: var(--mr-shadow-micro);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-genre-rail-pill.lg-filter-pill--active svg {
+  color: var(--mr-vermilion-ink);
+}
+
+/* Right Rail & Inline Filter Pills (Active in Archival Forest Teal) */
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-chip.lg-filter-pill--active,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-pill--active:not(.lg-genre-rail-pill) {
+  background: var(--mr-teal);
+  color: var(--mr-paper-elevated);
+  border: 1px solid var(--mr-rule-strong);
+  box-shadow: var(--mr-shadow-micro);
+  font-weight: 700;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-chip.lg-filter-pill--active:hover,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-pill--active:not(.lg-genre-rail-pill):hover {
+  background: #175448;
+  color: var(--mr-paper-elevated);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-panel-chip:active,
+[data-nl-skin="minimal-retro-magazines"] .lg-filter-pill:active {
+  transform: translate(1.5px, 1.5px);
+  box-shadow: none;
+}
+
+/* Dropdown Popovers & Mobile Bottom Sheet */
+[data-nl-skin="minimal-retro-magazines"] .lg-branch-popover {
+  background: var(--mr-paper-elevated);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 4px;
+  box-shadow: 4px 4px 0 rgba(29, 35, 42, 0.85);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--mr-ink);
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-branch-popover button,
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet-item {
+  background: var(--mr-paper);
+  color: var(--mr-ink);
+  border: 1px solid rgba(29, 35, 42, 0.25);
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-branch-popover button:hover,
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet-item:hover {
+  background: var(--mr-paper-muted);
+  border-color: var(--mr-rule-strong);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet-backdrop {
+  background: rgba(29, 35, 42, 0.52);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet {
+  background: var(--mr-paper-elevated);
+  border-top: 2px solid var(--mr-rule-strong);
+  border-left: 1.5px solid var(--mr-rule-strong);
+  border-right: 1.5px solid var(--mr-rule-strong);
+  border-radius: 6px 6px 0 0;
+  box-shadow: 0 -4px 18px rgba(29, 35, 42, 0.22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--mr-ink);
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet__handle {
+  background: var(--mr-ink);
+  opacity: 0.45;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-sheet-section-title {
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--mr-ink-secondary);
+}
+
+/* ============================================================================
+   4. PERIODICAL COVER CARDS (PHYSICAL NEWSSTAND DISPLAY RACK)
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-unit {
+  gap: 0;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-unit:hover {
+  transform: translateY(-3px);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-frame {
+  border-radius: 3px 3px 0 0;
+  padding: 4px;
+  background: var(--mr-paper-elevated);
+  border: 1px solid rgba(29, 35, 42, 0.24);
+  box-shadow: var(--mr-shadow-card);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-unit:hover .lg-book-poster-frame {
+  border-color: var(--mr-vermilion);
+  box-shadow: 0 3px 0 rgba(217, 75, 43, 0.24), 0 12px 24px rgba(29, 35, 42, 0.12);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-img {
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  border-radius: 1px;
+}
+
+/* Vintage Newsprint Masthead Fallback Cover */
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-fallback {
+  inset: 4px;
+  background:
+    linear-gradient(to bottom, var(--mr-vermilion) 0px, var(--mr-vermilion) 4px, transparent 4px),
+    repeating-linear-gradient(
+      to bottom,
+      var(--mr-paper) 0px,
+      var(--mr-paper) 21px,
+      rgba(29, 35, 42, 0.08) 22px
+    );
+  border: 1px solid rgba(29, 35, 42, 0.16);
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-fallback__icon {
+  color: var(--mr-vermilion-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-fallback__title {
+  font-family: var(--mr-font-display);
+  font-weight: 700;
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-fallback__author {
+  font-family: var(--mr-font-mono);
+  color: var(--mr-ink-secondary);
+}
+
+/* Archival Print Index Slip Below Cover */
+[data-nl-skin="minimal-retro-magazines"] .lg-book-info-capsule {
+  background: var(--mr-paper-elevated);
+  border: 1px solid rgba(29, 35, 42, 0.22);
+  border-top: none;
+  border-radius: 0 0 3px 3px !important;
+  padding: 9px 10px 10px !important;
+  box-shadow: var(--mr-shadow-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-unit:hover .lg-book-info-capsule {
+  border-color: var(--mr-vermilion);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-info-capsule::before,
+[data-nl-skin="minimal-retro-magazines"] .lg-book-info-capsule::after {
+  display: none;
+  content: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-capsule-title {
+  font-family: var(--mr-font-display);
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--mr-ink);
+  text-shadow: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-book-capsule-author {
+  font-family: var(--mr-font-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--mr-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rectangular Archival Stamp Badges */
+[data-nl-skin="minimal-retro-magazines"] .lg-poster-float-badge {
+  border-radius: 2px;
+  border: 1px solid var(--mr-rule-strong);
+  background: var(--mr-paper-elevated);
+  color: var(--mr-ink);
+  box-shadow: var(--mr-shadow-micro);
+  font-family: var(--mr-font-mono);
+  text-transform: uppercase;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-poster-float-badge:hover {
+  background: var(--mr-paper-muted);
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-poster-float-badge--saved {
+  background: var(--mr-vermilion-ink) !important;
+  border-color: var(--mr-rule-strong) !important;
+  color: var(--mr-paper-elevated) !important;
+}
+
+/* Skeleton Loading Cards */
+[data-nl-skin="minimal-retro-magazines"] .lg-book-poster-frame--skeleton,
+[data-nl-skin="minimal-retro-magazines"] .lg-book-info-capsule--skeleton {
+  background: var(--mr-paper-muted);
+  border-color: rgba(29, 35, 42, 0.16);
+}
+
+/* ============================================================================
+   5. LOAD MORE & EMPTY ARCHIVE STATES
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-load-more-pill {
+  background: var(--mr-paper-elevated);
+  color: var(--mr-ink);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 3px;
+  box-shadow: var(--mr-shadow-micro);
+  font-family: var(--mr-font-display);
+  font-weight: 700;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-load-more-pill:hover:not(:disabled) {
+  background: var(--mr-vermilion-ink);
+  color: var(--mr-paper-elevated);
+  border-color: var(--mr-rule-strong);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 rgba(29, 35, 42, 0.92);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-load-more-pill:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-empty-glass-capsule {
+  background: var(--mr-paper-elevated);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 4px !important;
+  box-shadow: var(--mr-shadow-micro);
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-empty-glass-icon {
+  color: var(--mr-vermilion-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-empty-glass-title {
+  color: var(--mr-ink);
+  font-family: var(--mr-font-display);
+}
+
+/* ============================================================================
+   6. ARCHIVAL READING DESK (BookReader OVERRIDES)
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-workspace {
+  background: rgba(244, 241, 234, 0.88);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-workspace--eye-comfort {
+  background-color: #16181c !important;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-toolbar {
+  background: var(--mr-paper-elevated);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 4px !important;
+  box-shadow: 0 2px 0 rgba(29, 35, 42, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--mr-ink);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-toolbar__title {
+  color: var(--mr-ink);
+  font-family: var(--mr-font-display);
+  font-weight: 700;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-toolbar__author {
+  color: var(--mr-ink-secondary);
+  font-family: var(--mr-font-mono);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-zoom-label {
+  font-family: var(--mr-font-mono);
+  color: var(--mr-teal);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-stage-card {
+  background: var(--mr-paper-elevated);
+  border: 1.5px solid var(--mr-rule-strong);
+  border-radius: 4px;
+  box-shadow: 0 12px 32px rgba(29, 35, 42, 0.14);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-reader-stage-card--eye-comfort {
+  background: #141414 !important;
+  border-color: rgba(244, 241, 234, 0.25) !important;
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-embed-loading-pill {
+  background: var(--mr-paper-elevated);
+  border: 1.5px solid var(--mr-rule-strong);
+  color: var(--mr-ink);
+  box-shadow: var(--mr-shadow-micro);
+}
+
+[data-nl-skin="minimal-retro-magazines"] .lg-embed-bottom-bar {
+  background: var(--mr-paper-elevated);
+  border-top: 1px solid var(--mr-rule);
+  color: var(--mr-ink);
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin="minimal-retro-magazines"] .lg-reader-workspace {
+    background: var(--mr-paper);
+  }
+
+  [data-nl-skin="minimal-retro-magazines"] .lg-reader-toolbar--phone {
+    background: var(--mr-paper-elevated);
+    border: none;
+    border-bottom: 1.5px solid var(--mr-rule-strong);
+    color: var(--mr-ink);
+  }
+}
+
+/* ============================================================================
+   7. ACCESSIBILITY FOCUS RINGS & REDUCED MOTION
+   ============================================================================ */
+
+[data-nl-skin="minimal-retro-magazines"] button:focus-visible,
+[data-nl-skin="minimal-retro-magazines"] a:focus-visible,
+[data-nl-skin="minimal-retro-magazines"] input:focus-visible,
+[data-nl-skin="minimal-retro-magazines"] select:focus-visible {
+  outline: 2px solid var(--mr-vermilion);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="minimal-retro-magazines"] .lg-book-unit,
+  [data-nl-skin="minimal-retro-magazines"] .lg-book-poster-frame,
+  [data-nl-skin="minimal-retro-magazines"] .lg-glass-pill,
+  [data-nl-skin="minimal-retro-magazines"] .lg-filter-pill,
+  [data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn,
+  [data-nl-skin="minimal-retro-magazines"] .lg-load-more-pill,
+  [data-nl-skin="minimal-retro-magazines"] .lg-book-poster-frame--skeleton,
+  [data-nl-skin="minimal-retro-magazines"] .lg-book-info-capsule--skeleton {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

@@ -1,0 +1,351 @@
+/* ==========================================================================
+   NL World Switcher Wheel & Sub-World Branch Cards — Coded Visual Skin Previews
+   Pure CSS layered artwork (zero external images, zero layout shift, WCAG AA).
+   ========================================================================== */
+
+/* ── Active Wedge Icon Halo & Accent Count Readability ──────────────────── */
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview]:not([data-skin-preview='editorial-default']) .mwh-counter-rot {
+  padding: 5px 7px;
+  border-radius: 10px;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.72) 68%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='prism-crystal'] .mwh-wedge-count {
+  color: #4338ca;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='neobrutal-tactical'] .mwh-wedge-count {
+  color: #111111;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='neobrutal-gallery'] .mwh-wedge-count {
+  color: #c93a1b;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='minimal-retro'] .mwh-wedge-count {
+  color: #b9381c;
+}
+
+/* ── Layering Guarantees for Sub-Header, Cards & Grouped Mini Cards ─────── */
+
+.mwh-sub-header[data-skin-preview],
+.mwh-card[data-skin-preview],
+.mwh-ios-mini[data-skin-preview] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mwh-sub-header[data-skin-preview] > *,
+.mwh-card[data-skin-preview] > *,
+.mwh-ios-mini[data-skin-preview] > * {
+  position: relative;
+  z-index: 2;
+}
+
+.mwh-sub-header[data-skin-preview]::before,
+.mwh-card[data-skin-preview]::before,
+.mwh-ios-mini[data-skin-preview]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+}
+
+.mwh-sub-header[data-skin-preview]::after,
+.mwh-card[data-skin-preview]::after,
+.mwh-ios-mini[data-skin-preview]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   SKIN 1: CRYSTAL LIGHT PRISM GLASS (/ai-images/ & AI Studio)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='prism-crystal'],
+.mwh-card[data-skin-preview='prism-crystal'],
+.mwh-ios-mini[data-skin-preview='prism-crystal'] {
+  background: #f6f9ff;
+  color: #0f172a;
+}
+
+.mwh-sub-header[data-skin-preview='prism-crystal']::before,
+.mwh-card[data-skin-preview='prism-crystal']::before,
+.mwh-ios-mini[data-skin-preview='prism-crystal']::before {
+  background-color: #f6f9ff;
+  background-image:
+    linear-gradient(
+      125deg,
+      rgba(103, 232, 249, 0.34) 0%,
+      rgba(167, 139, 250, 0.24) 44%,
+      rgba(249, 168, 212, 0.28) 78%,
+      rgba(255, 255, 255, 0.65) 100%
+    ),
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 100% 100%, 16px 16px, 16px 16px;
+}
+
+.mwh-sub-header[data-skin-preview='prism-crystal']::after,
+.mwh-card[data-skin-preview='prism-crystal']::after,
+.mwh-ios-mini[data-skin-preview='prism-crystal']::after {
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.32) 55%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1.5px rgba(79, 70, 229, 0.22);
+}
+
+.mwh-card[data-skin-preview='prism-crystal'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='prism-crystal'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='prism-crystal'] .mwh-ios-mini-label {
+  color: #0f172a;
+}
+
+.mwh-card[data-skin-preview='prism-crystal'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='prism-crystal'] .mwh-sub-tagline {
+  color: #334155;
+}
+
+/* ==========================================================================
+   SKIN 2: TACTICAL EDITORIAL NEO-BRUTALISM (/chat/)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='neobrutal-tactical'],
+.mwh-card[data-skin-preview='neobrutal-tactical'],
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical'] {
+  background: #faf9f5;
+  color: #111111;
+}
+
+.mwh-sub-header[data-skin-preview='neobrutal-tactical']::before,
+.mwh-card[data-skin-preview='neobrutal-tactical']::before,
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical']::before {
+  background-color: #faf9f5;
+  background-image:
+    linear-gradient(
+      to left,
+      #e8ff3b 0px,
+      #e8ff3b 12px,
+      #111111 12px,
+      #111111 14px,
+      #a7f3d0 14px,
+      #a7f3d0 22px,
+      #111111 22px,
+      #111111 24px,
+      transparent 24px
+    ),
+    radial-gradient(rgba(17, 17, 17, 0.2) 1px, transparent 1px);
+  background-size: 100% 100%, 14px 14px;
+}
+
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical']::before {
+  background-image:
+    linear-gradient(
+      to top,
+      #e8ff3b 0px,
+      #e8ff3b 6px,
+      #111111 6px,
+      #111111 7.5px,
+      transparent 7.5px
+    ),
+    linear-gradient(
+      to left,
+      #a7f3d0 0px,
+      #a7f3d0 8px,
+      #111111 8px,
+      #111111 9.5px,
+      transparent 9.5px
+    ),
+    radial-gradient(rgba(17, 17, 17, 0.18) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 10px 10px;
+}
+
+.mwh-sub-header[data-skin-preview='neobrutal-tactical']::after,
+.mwh-card[data-skin-preview='neobrutal-tactical']::after,
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(250, 249, 245, 0.86) 0%,
+    rgba(250, 249, 245, 0.62) 68%,
+    rgba(250, 249, 245, 0) 100%
+  );
+  box-shadow: inset 0 0 0 2px #111111;
+}
+
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical']::after {
+  border-radius: 9px;
+}
+
+.mwh-card[data-skin-preview='neobrutal-tactical'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='neobrutal-tactical'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='neobrutal-tactical'] .mwh-ios-mini-label {
+  color: #111111;
+  font-weight: 800;
+}
+
+.mwh-card[data-skin-preview='neobrutal-tactical'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='neobrutal-tactical'] .mwh-sub-tagline {
+  color: #3f3f3a;
+}
+
+/* ==========================================================================
+   SKIN 3: GALLERY ZINE / MUSEUM POSTER NEO-BRUTALISM (/art/ & Art)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='neobrutal-gallery'],
+.mwh-card[data-skin-preview='neobrutal-gallery'],
+.mwh-ios-mini[data-skin-preview='neobrutal-gallery'] {
+  background: #f5f1e6;
+  color: #111111;
+}
+
+.mwh-sub-header[data-skin-preview='neobrutal-gallery']::before,
+.mwh-card[data-skin-preview='neobrutal-gallery']::before,
+.mwh-ios-mini[data-skin-preview='neobrutal-gallery']::before {
+  background-color: #f5f1e6;
+  background-image:
+    linear-gradient(
+      135deg,
+      transparent 0%,
+      transparent 72%,
+      #111111 72%,
+      #111111 73.5%,
+      #ff5a36 73.5%,
+      #ff5a36 86%,
+      #111111 86%,
+      #111111 87.5%,
+      #2563eb 87.5%,
+      #2563eb 100%
+    ),
+    radial-gradient(rgba(17, 17, 17, 0.16) 1.1px, transparent 1.1px),
+    linear-gradient(to right, rgba(17, 17, 17, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 17, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 14px 14px, 24px 24px, 24px 24px;
+}
+
+.mwh-sub-header[data-skin-preview='neobrutal-gallery']::after,
+.mwh-card[data-skin-preview='neobrutal-gallery']::after,
+.mwh-ios-mini[data-skin-preview='neobrutal-gallery']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(245, 241, 230, 0.92) 0%,
+    rgba(245, 241, 230, 0.72) 64%,
+    rgba(245, 241, 230, 0.05) 100%
+  );
+  box-shadow: inset 0 0 0 2px #111111;
+}
+
+.mwh-card[data-skin-preview='neobrutal-gallery'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='neobrutal-gallery'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='neobrutal-gallery'] .mwh-ios-mini-label {
+  color: #111111;
+  font-weight: 800;
+}
+
+.mwh-card[data-skin-preview='neobrutal-gallery'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='neobrutal-gallery'] .mwh-sub-tagline {
+  color: #44403c;
+}
+
+/* ==========================================================================
+   SKIN 4: MINIMAL-RETRO HYBRID (/magazines/ & Read)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='minimal-retro'],
+.mwh-card[data-skin-preview='minimal-retro'],
+.mwh-ios-mini[data-skin-preview='minimal-retro'] {
+  background: #f4f1ea;
+  color: #1d232a;
+}
+
+.mwh-sub-header[data-skin-preview='minimal-retro']::before,
+.mwh-card[data-skin-preview='minimal-retro']::before,
+.mwh-ios-mini[data-skin-preview='minimal-retro']::before {
+  background-color: #f4f1ea;
+  background-image:
+    linear-gradient(to bottom, #d94b2b 0px, #d94b2b 3px, transparent 3px),
+    linear-gradient(
+      to left,
+      #1f6b5c 0px,
+      #1f6b5c 7px,
+      rgba(29, 35, 42, 0.25) 7px,
+      rgba(29, 35, 42, 0.25) 8px,
+      transparent 8px
+    ),
+    linear-gradient(to right, rgba(29, 35, 42, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 35, 42, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 22px 22px, 22px 22px;
+}
+
+.mwh-sub-header[data-skin-preview='minimal-retro']::after,
+.mwh-card[data-skin-preview='minimal-retro']::after,
+.mwh-ios-mini[data-skin-preview='minimal-retro']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(251, 249, 244, 0.88) 0%,
+    rgba(251, 249, 244, 0.62) 72%,
+    rgba(251, 249, 244, 0.08) 100%
+  );
+  box-shadow: inset 0 0 0 1.5px rgba(29, 35, 42, 0.32);
+}
+
+.mwh-card[data-skin-preview='minimal-retro'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='minimal-retro'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='minimal-retro'] .mwh-ios-mini-label {
+  color: #1d232a;
+}
+
+.mwh-card[data-skin-preview='minimal-retro'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='minimal-retro'] .mwh-sub-tagline {
+  color: #4c5560;
+}
+
+/* ==========================================================================
+   SKIN 5: EDITORIAL DEFAULT (Unmodified Destinations)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='editorial-default']::before,
+.mwh-sub-header[data-skin-preview='editorial-default']::after,
+.mwh-card[data-skin-preview='editorial-default']::before,
+.mwh-card[data-skin-preview='editorial-default']::after,
+.mwh-ios-mini[data-skin-preview='editorial-default']::before,
+.mwh-ios-mini[data-skin-preview='editorial-default']::after {
+  display: none;
+}
+
+/* ==========================================================================
+   DESKTOP HOVER POLISH & REDUCED MOTION
+   ========================================================================== */
+
+.mwh-root.mwh-desktop .mwh-card[data-skin-preview]:not([data-skin-preview='editorial-default']):hover::before,
+.mwh-root.mwh-desktop .mwh-ios-mini[data-skin-preview]:not([data-skin-preview='editorial-default']):hover::before {
+  transform: scale(1.03);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mwh-sub-header[data-skin-preview]::before,
+  .mwh-card[data-skin-preview]::before,
+  .mwh-ios-mini[data-skin-preview]::before {
+    transition: none;
+  }
+
+  .mwh-root.mwh-desktop .mwh-card[data-skin-preview]:hover::before,
+  .mwh-root.mwh-desktop .mwh-ios-mini[data-skin-preview]:hover::before {
+    transform: none;
+  }
+}

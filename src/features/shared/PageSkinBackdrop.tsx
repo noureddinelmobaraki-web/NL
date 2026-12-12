@@ -18,7 +18,10 @@ import {
   type PageBackgroundEntry,
 } from './pageBackgroundsClient';
 
-export type PageSkinBackdropVariant = 'prism-crystal-light' | 'neobrutal-paper';
+export type PageSkinBackdropVariant =
+  | 'prism-crystal-light'
+  | 'neobrutal-paper'
+  | 'minimal-retro-paper';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -45,6 +48,70 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
+
+  // Minimal-Retro Hybrid Archival Newsprint variant (Magazines Archive)
+  if (variant === 'minimal-retro-paper') {
+    const editorialGridImage =
+      'linear-gradient(to right, rgba(29, 35, 42, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(29, 35, 42, 0.045) 1px, transparent 1px)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="minimal-retro-paper"
+          className={positionClass}
+          style={{
+            backgroundColor: '#F4F1EA',
+            backgroundImage: editorialGridImage,
+            backgroundSize: '24px 24px',
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.78);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="minimal-retro-paper"
+        className={positionClass}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Archival Warm-Ivory Veil + Editorial Index Hairline Grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(244, 241, 234, ${veilOpacity})`,
+            backgroundImage: editorialGridImage,
+            backgroundSize: '24px 24px',
+          }}
+        />
+      </div>
+    );
+  }
 
   // Neo-Brutalist Paper variant (AI Chat Studio dot-matrix & NL Art Hub archival grid)
   if (variant === 'neobrutal-paper') {

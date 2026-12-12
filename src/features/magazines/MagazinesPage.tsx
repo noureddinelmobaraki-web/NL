@@ -5,19 +5,24 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { LucideIcon } from 'lucide-react';
 import {
   ArrowLeft,
   Atom,
   Camera,
   Cpu,
   Feather,
-  Gamepad2,
-  Globe,
-  Layers,
-  Music,
-  Orbit,
-  Sparkles,
-} from 'lucide-react';
+  GameController,
+  GlobeHemisphereWest,
+  Planet,
+  Sparkle,
+  Stack,
+  VinylRecord,
+  type Icon as PhosphorIcon,
+} from '@phosphor-icons/react';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/share-tech-mono/400.css';
 import type { BookItem, BookResolveResult } from '../liquid-glass/services/types';
 import { useIsTouch } from '../../hooks/useMediaQuery';
 import { useBackToClose } from '../../hooks/useBackToClose';
@@ -29,7 +34,7 @@ import { GenreNav } from '../liquid-glass/shared/GenreNav';
 import { CatalogShell } from '../liquid-glass/shared/CatalogShell';
 import { BooksGrid } from '../liquid-glass/stages/books/components/BooksGrid';
 import { BookReader } from '../liquid-glass/stages/books/components/BookReader';
-import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { useMagazinesCatalog } from './hooks/useMagazinesCatalog';
 import { useMagazineBookmarks } from './hooks/useMagazineBookmarks';
 import { resolveMagazineIssueDetails } from './services/magazineService';
@@ -43,25 +48,62 @@ import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
+import './styles/minimalRetroMagazines.css';
 
 export interface MagazinesPageProps {
   onClose: () => void;
 }
 
+/**
+ * Wraps a Phosphor icon so it satisfies the shared Liquid Glass GenreChipItem
+ * signature without modifying any shared Liquid Glass component files.
+ */
+function asGenreIcon(
+  Icon: PhosphorIcon,
+  weight: 'duotone' | 'regular' | 'bold' = 'duotone',
+): LucideIcon {
+  const Wrapped = React.forwardRef<SVGSVGElement, React.ComponentProps<LucideIcon>>(
+    ({ size, className, color, style }, ref) => (
+      <Icon
+        ref={ref}
+        size={size}
+        weight={weight}
+        className={className}
+        color={color}
+        style={style}
+        aria-hidden="true"
+      />
+    ),
+  );
+  Wrapped.displayName = `MagazinePhosphorIcon(${Icon.displayName || Icon.name || 'Icon'})`;
+  return Wrapped as unknown as LucideIcon;
+}
+
+const ICON_SPARKLE = asGenreIcon(Sparkle, 'duotone');
+const ICON_PLANET = asGenreIcon(Planet, 'duotone');
+const ICON_STACK = asGenreIcon(Stack, 'duotone');
+const ICON_FEATHER = asGenreIcon(Feather, 'duotone');
+const ICON_GLOBE = asGenreIcon(GlobeHemisphereWest, 'duotone');
+const ICON_GAMEPAD = asGenreIcon(GameController, 'duotone');
+const ICON_CPU = asGenreIcon(Cpu, 'duotone');
+const ICON_ATOM = asGenreIcon(Atom, 'duotone');
+const ICON_CAMERA = asGenreIcon(Camera, 'duotone');
+const ICON_VINYL = asGenreIcon(VinylRecord, 'duotone');
+
 const MAGAZINE_CATEGORIES = [
-  { id: 'featured', label: 'Featured Rack', icon: Sparkles },
-  { id: 'pulp_archive', label: 'Pulp Magazine Archive', icon: Orbit },
-  { id: 'golden_age_comics', label: 'Golden Age Comics (Pre-1959)', icon: Layers },
-  { id: 'magazine_contributions', label: 'Community Magazine Vault', icon: Feather },
-  { id: 'arabic_retro', label: 'Arabic Press & Majid', icon: Globe },
-  { id: 'gaming_retro', label: 'Retro Gaming Press', icon: Gamepad2 },
-  { id: 'computing', label: 'Computing & Cyber', icon: Cpu },
-  { id: 'science_nature', label: 'Science & Mechanics', icon: Atom },
-  { id: 'pulp_scifi', label: 'Sci-Fi & Pulp', icon: Orbit },
-  { id: 'photography_art', label: 'Photography & Life', icon: Camera },
-  { id: 'comics_manga', label: 'Comics & Zines', icon: Layers },
-  { id: 'fashion_culture', label: 'Culture & Editorial', icon: Feather },
-  { id: 'music_press', label: 'Music & Sound Press', icon: Music },
+  { id: 'featured', label: 'Featured Rack', icon: ICON_SPARKLE },
+  { id: 'pulp_archive', label: 'Pulp Magazine Archive', icon: ICON_PLANET },
+  { id: 'golden_age_comics', label: 'Golden Age Comics (Pre-1959)', icon: ICON_STACK },
+  { id: 'magazine_contributions', label: 'Community Magazine Vault', icon: ICON_FEATHER },
+  { id: 'arabic_retro', label: 'Arabic Press & Majid', icon: ICON_GLOBE },
+  { id: 'gaming_retro', label: 'Retro Gaming Press', icon: ICON_GAMEPAD },
+  { id: 'computing', label: 'Computing & Cyber', icon: ICON_CPU },
+  { id: 'science_nature', label: 'Science & Mechanics', icon: ICON_ATOM },
+  { id: 'pulp_scifi', label: 'Sci-Fi & Pulp', icon: ICON_PLANET },
+  { id: 'photography_art', label: 'Photography & Life', icon: ICON_CAMERA },
+  { id: 'comics_manga', label: 'Comics & Zines', icon: ICON_STACK },
+  { id: 'fashion_culture', label: 'Culture & Editorial', icon: ICON_FEATHER },
+  { id: 'music_press', label: 'Music & Sound Press', icon: ICON_VINYL },
 ] as const;
 
 const LANGUAGES = [
@@ -251,8 +293,12 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
   );
 
   return createPortal(
-    <div className="lg-portal-root z-[10050] pointer-events-auto" dir="ltr">
-      <LiquidGlassBooksBackdrop dimmerOpacity={0.52} />
+    <div
+      className="lg-portal-root z-[10050] pointer-events-auto"
+      data-nl-skin="minimal-retro-magazines"
+      dir="ltr"
+    >
+      <PageSkinBackdrop pageId="magazines" variant="minimal-retro-paper" />
 
       <div className="lg-portal-stage-layer">
         <div
@@ -270,7 +316,7 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
             }}
             aria-label={selectedMagazine ? 'Back to Magazines' : 'Close Magazines'}
           >
-            <ArrowLeft size={18} strokeWidth={2.3} />
+            <ArrowLeft size={18} weight="bold" aria-hidden="true" />
           </button>
 
           {!selectedMagazine ? (

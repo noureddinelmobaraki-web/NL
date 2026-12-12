@@ -1,0 +1,81 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Extensible Coded Visual Skin Preview Registry for the NL World Switcher Wheel
+ * and Sub-World Branch Cards. Mirrors each redesigned page's visual language using
+ * zero external images (inline SVG <pattern> + layered CSS artwork).
+ */
+
+export type WorldSkinPreviewId =
+  | 'prism-crystal'      // /ai-images/ (Crystal Light Prism Glass)
+  | 'neobrutal-tactical' // /chat/ (Tactical Editorial Neo-Brutalism)
+  | 'neobrutal-gallery'  // /art/ (Gallery Zine / Museum Poster Neo-Brutalism)
+  | 'minimal-retro'      // /magazines/ (Minimal-Retro Hybrid)
+  | 'editorial-default'; // Clean tactile default for pages not yet redesigned
+
+export interface WorldSkinPreviewMeta {
+  id: WorldSkinPreviewId;
+  /** SVG pattern ID used inside <svg className="mwh-wheel-svg"> */
+  svgPatternId: string;
+  /** Matching dry-brush / speck fill color so painterly edges blend seamlessly */
+  dryInkFill: string;
+  /** WCAG AA high-contrast accent color for the active wedge count badge */
+  accentInk: string;
+}
+
+export const WORLD_SKIN_META: Record<WorldSkinPreviewId, WorldSkinPreviewMeta> = {
+  'prism-crystal': {
+    id: 'prism-crystal',
+    svgPatternId: 'mwh-skin-pat-prism-crystal',
+    dryInkFill: '#eef2ff',
+    accentInk: '#4338ca',
+  },
+  'neobrutal-tactical': {
+    id: 'neobrutal-tactical',
+    svgPatternId: 'mwh-skin-pat-neobrutal-tactical',
+    dryInkFill: '#faf9f5',
+    accentInk: '#111111',
+  },
+  'neobrutal-gallery': {
+    id: 'neobrutal-gallery',
+    svgPatternId: 'mwh-skin-pat-neobrutal-gallery',
+    dryInkFill: '#f5f1e6',
+    accentInk: '#c93a1b',
+  },
+  'minimal-retro': {
+    id: 'minimal-retro',
+    svgPatternId: 'mwh-skin-pat-minimal-retro',
+    dryInkFill: '#f4f1ea',
+    accentInk: '#b9381c',
+  },
+  'editorial-default': {
+    id: 'editorial-default',
+    svgPatternId: 'mwh-skin-pat-editorial-default',
+    dryInkFill: '#f6f4ef',
+    accentInk: '#c41c17',
+  },
+};
+
+/** Page-level skin map (add future redesigned pages here in 1 line) */
+export const ITEM_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
+  'ai-images': 'prism-crystal',
+  chat: 'neobrutal-tactical',
+  'photos-museums': 'neobrutal-gallery',
+  magazines: 'minimal-retro',
+};
+
+/** Slice-level representative skin map for the outer radial wheel wedges & world headers */
+export const SLICE_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
+  'ai-tools': 'prism-crystal',
+  art: 'neobrutal-gallery',
+  read: 'minimal-retro',
+};
+
+export function resolveItemSkin(itemId: string): WorldSkinPreviewId {
+  return ITEM_SKIN_MAP[itemId] ?? 'editorial-default';
+}
+
+export function resolveSliceSkin(sliceId: string): WorldSkinPreviewId {
+  return SLICE_SKIN_MAP[sliceId] ?? 'editorial-default';
+}

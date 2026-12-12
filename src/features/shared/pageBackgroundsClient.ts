@@ -51,6 +51,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Gallery Zine Neo-Brutalism',
   },
   {
+    id: 'magazines',
+    label: 'Magazines Archive',
+    route: '/magazines/',
+    skinLabel: 'Minimal-Retro Hybrid',
+  },
+  {
     id: 'ai-music',
     label: 'AI Music Studio',
     route: '/ai-music/',
