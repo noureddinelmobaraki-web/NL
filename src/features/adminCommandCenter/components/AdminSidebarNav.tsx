@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Cpu,
   Flag,
+  Image as ImageIcon,
   LayoutDashboard,
   Megaphone,
   ShieldAlert,
@@ -56,6 +57,12 @@ const ADMIN_NAV_ITEMS: readonly NavItemDef[] = [
     labelAr: 'استوديوهات الذكاء الاصطناعي',
     hintAr: 'الموديلات، الفحص والتثبيت',
     Icon: Cpu,
+  },
+  {
+    id: 'pageBackgrounds',
+    labelAr: 'Page Backgrounds',
+    hintAr: 'خلفيات الصفحات (WebP / WebM عبر HF)',
+    Icon: ImageIcon,
   },
   {
     id: 'broadcast',

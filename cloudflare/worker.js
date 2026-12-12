@@ -87,6 +87,18 @@ export default {
         });
       }
       if (
+        path === "/api/site-backgrounds" ||
+        path === "/api/site-backgrounds/upload"
+      ) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...buildSiteBgAuthedCors(request, env),
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
+      if (
         path === "/studio/avatars/upload" ||
         path === "/studio/avatars/upload-batch" ||
         path === "/studio/admin/avatars/history" ||
@@ -206,6 +218,12 @@ export default {
         return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
       }
       return withCache(request, env, ctx, 86400, () => handleBattleArtistProfile(reqUrl, env));
+    }
+    if (path.startsWith("/api/site-backgrounds/media/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
+      return await handleSiteBackgroundsMediaGet(request, reqUrl, env, ctx);
     }
     if (!isAllowedCaller(request, env)) return jsonResponse({ error: "origin_not_allowed" }, 403);
 
@@ -704,6 +722,21 @@ export default {
           return await handleCallMemoryPost(request, env);
         }
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
+      if (path === "/api/site-backgrounds") {
+        if (request.method === "GET" || request.method === "HEAD") {
+          return await handleSiteBackgroundsGet(request, reqUrl, env);
+        }
+        if (request.method === "PUT") {
+          return await handleSiteBackgroundsPut(request, env);
+        }
+        return siteBgAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+      }
+      if (path === "/api/site-backgrounds/upload") {
+        if (request.method !== "POST") {
+          return siteBgAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleSiteBackgroundsUpload(request, reqUrl, env);
       }
       if (path === "/poetry/admin/automation/status") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -33444,6 +33477,498 @@ async function handleCallMemoryPost(request, env) {
     200,
     0,
   );
+}
+
+/* ---------------- Universal Admin Page Backgrounds (HF Dataset: site-backgrounds/registry.json) ---------------- */
+
+const SITE_BACKGROUNDS_HF_PATH = "site-backgrounds/registry.json";
+const SITE_BACKGROUNDS_MEDIA_PREFIX = "site-backgrounds/media/";
+const SITE_BG_PAGE_ID_RE = /^[a-z0-9][a-z0-9_-]{1,40}$/;
+const SITE_BG_MEDIA_FILENAME_RE = /^[a-z0-9][a-z0-9_-]{1,72}\.(webp|png|jpg|jpeg|avif|webm|mp4)$/;
+const SITE_BG_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
+const SITE_BG_ALLOWED_MIME = {
+  "image/webp": { ext: "webp", mediaType: "image" },
+  "image/jpeg": { ext: "jpg", mediaType: "image" },
+  "image/png": { ext: "png", mediaType: "image" },
+  "image/avif": { ext: "avif", mediaType: "image" },
+  "video/webm": { ext: "webm", mediaType: "video" },
+  "video/mp4": { ext: "mp4", mediaType: "video" },
+};
+
+const SITE_BG_EXT_TO_MIME = {
+  webp: "image/webp",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  avif: "image/avif",
+  webm: "video/webm",
+  mp4: "video/mp4",
+};
+
+function buildSiteBgAuthedCors(request, env) {
+  const origin = (request && request.headers && request.headers.get("Origin")) || "";
+  const workerOrigin = request ? new URL(request.url).origin : "";
+  const allowOrigin =
+    origin && isAllowedOriginUrl(origin, workerOrigin, getAllowedOriginsList(env))
+      ? origin
+      : DEFAULT_ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Content-Type, Accept, Authorization, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key",
+    Vary: "Origin",
+  };
+}
+
+function siteBgAuthedJsonResponse(request, env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store, no-cache",
+      ...buildSiteBgAuthedCors(request, env),
+    },
+  });
+}
+
+function clampSiteBgVeilOpacity(raw) {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return 0.42;
+  return Math.round(Math.min(0.85, Math.max(0.15, num)) * 100) / 100;
+}
+
+function sanitizeSiteBgUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 1500) return "";
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return "";
+  if (trimmed.startsWith("/api/site-backgrounds/media/")) {
+    const filename = trimmed.slice("/api/site-backgrounds/media/".length);
+    return SITE_BG_MEDIA_FILENAME_RE.test(filename) ? trimmed : "";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+function sanitizeSiteBgMediaType(rawType, url) {
+  const clean = typeof rawType === "string" ? rawType.trim().toLowerCase() : "";
+  if (clean === "image" || clean === "video") return clean;
+  if (/\.(webm|mp4)(?:[?#]|$)/i.test(String(url || ""))) return "video";
+  return "image";
+}
+
+function sanitizeSiteBgRegistry(raw) {
+  const out = {};
+  const rawPages = raw && typeof raw === "object" && raw.pages && typeof raw.pages === "object" ? raw.pages : {};
+  for (const key of Object.keys(rawPages)) {
+    const pageId = String(key || "").trim().toLowerCase();
+    if (!SITE_BG_PAGE_ID_RE.test(pageId)) continue;
+    const item = rawPages[key];
+    if (!item || typeof item !== "object") continue;
+    const url = sanitizeSiteBgUrl(item.url);
+    if (!url) continue;
+    out[pageId] = {
+      url,
+      mediaType: sanitizeSiteBgMediaType(item.mediaType, url),
+      veilOpacity: clampSiteBgVeilOpacity(item.veilOpacity),
+      updatedAt:
+        typeof item.updatedAt === "string" && item.updatedAt.trim()
+          ? item.updatedAt.trim().slice(0, 40)
+          : new Date().toISOString(),
+    };
+  }
+  return { pages: out };
+}
+
+function detectSiteBgMagicMime(bytes) {
+  if (!bytes || bytes.byteLength < 12) return null;
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // WebM / Matroska EBML header: 1A 45 DF A3
+  if (
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return "video/webm";
+  }
+  // ISO BMFF (AVIF / MP4): bytes 4..7 === "ftyp"
+  if (
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    if (brand === "avif" || brand === "avis" || brand === "mif1") {
+      return "image/avif";
+    }
+    return "video/mp4";
+  }
+  return null;
+}
+
+function decodeBase64ToUint8Array(rawB64) {
+  const cleaned = String(rawB64 || "")
+    .replace(/^data:[^;]+;base64,/i, "")
+    .replace(/\s+/g, "");
+  if (!cleaned) return new Uint8Array(0);
+  const binary = atob(cleaned);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function readSiteBackgroundsRegistry(env, noCache = false) {
+  const dataset = getHfUserVaultDataset(env);
+  const doc = await readFromHfArchive(
+    SITE_BACKGROUNDS_HF_PATH,
+    env,
+    false,
+    null,
+    3500,
+    dataset,
+    noCache,
+  );
+  if (!doc || typeof doc !== "object") {
+    return { pages: {} };
+  }
+  return sanitizeSiteBgRegistry(doc);
+}
+
+async function handleSiteBackgroundsGet(request, reqUrl, env) {
+  const urlObj = reqUrl || new URL(request.url);
+  const fresh = urlObj.searchParams.get("fresh") === "1";
+  const registry = await readSiteBackgroundsRegistry(env, fresh);
+  const cacheTtl = fresh ? 0 : 60;
+  return jsonResponse({ ok: true, pages: registry.pages }, 200, cacheTtl);
+}
+
+async function handleSiteBackgroundsPut(request, env) {
+  const authCheck = await isAuthorizedCallMemoryWriter(request, env);
+  if (!authCheck.ok) {
+    return siteBgAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: authCheck.error },
+      authCheck.status || 403,
+    );
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const pageId = typeof body?.pageId === "string" ? body.pageId.trim().toLowerCase() : "";
+  if (!SITE_BG_PAGE_ID_RE.test(pageId)) {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "invalid_page_id" }, 400);
+  }
+
+  const shouldClear = Boolean(body?.clear) || !String(body?.url || "").trim();
+  const current = await readSiteBackgroundsRegistry(env, true);
+  const nextPages = { ...current.pages };
+  const nowIso = new Date().toISOString();
+
+  if (shouldClear) {
+    delete nextPages[pageId];
+  } else {
+    const cleanUrl = sanitizeSiteBgUrl(body.url);
+    if (!cleanUrl) {
+      return siteBgAuthedJsonResponse(request, env, { ok: false, error: "invalid_background_url" }, 400);
+    }
+    nextPages[pageId] = {
+      url: cleanUrl,
+      mediaType: sanitizeSiteBgMediaType(body.mediaType, cleanUrl),
+      veilOpacity: clampSiteBgVeilOpacity(body.veilOpacity),
+      updatedAt: nowIso,
+    };
+  }
+
+  const token = getHfWriteToken(env) || getHfReadToken(env);
+  if (!token) {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "hf_token_not_configured" }, 503);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const nextDoc = { pages: nextPages };
+  const bytes = new TextEncoder().encode(`${JSON.stringify(nextDoc, null, 2)}\n`);
+  const opLine = JSON.stringify({
+    key: "file",
+    value: {
+      path: SITE_BACKGROUNDS_HF_PATH,
+      content: uint8ArrayToBase64Chunked(bytes),
+      encoding: "base64",
+    },
+  });
+
+  const commitRes = await commitNdjsonOpsToHfWithRetry(
+    [opLine],
+    `${shouldClear ? "Clear" : "Update"} page background (${pageId})`,
+    dataset,
+    token,
+  );
+  if (!commitRes || !commitRes.ok) {
+    return siteBgAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "hf_commit_failed", status: commitRes?.status || 502 },
+      502,
+    );
+  }
+
+  return siteBgAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      pages: nextPages,
+      entry: nextPages[pageId] || null,
+    },
+    200,
+  );
+}
+
+async function handleSiteBackgroundsUpload(request, reqUrl, env) {
+  const authCheck = await isAuthorizedCallMemoryWriter(request, env);
+  if (!authCheck.ok) {
+    return siteBgAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: authCheck.error },
+      authCheck.status || 403,
+    );
+  }
+
+  const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+  let pageId = "";
+  let declaredMime = "";
+  let bytes = null;
+
+  try {
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      pageId = String(form.get("pageId") || "").trim().toLowerCase();
+      const file = form.get("file");
+      if (!file || typeof file.arrayBuffer !== "function") {
+        return siteBgAuthedJsonResponse(request, env, { ok: false, error: "missing_file" }, 400);
+      }
+      declaredMime = String(file.type || "").trim().toLowerCase();
+      if (typeof file.size === "number" && file.size > SITE_BG_MAX_UPLOAD_BYTES) {
+        return siteBgAuthedJsonResponse(request, env, { ok: false, error: "file_too_large" }, 413);
+      }
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } else {
+      const body = await request.json();
+      pageId = typeof body?.pageId === "string" ? body.pageId.trim().toLowerCase() : "";
+      declaredMime = typeof body?.mimeType === "string" ? body.mimeType.trim().toLowerCase() : "";
+      const rawB64 = typeof body?.dataBase64 === "string" ? body.dataBase64 : "";
+      if (!rawB64) {
+        return siteBgAuthedJsonResponse(request, env, { ok: false, error: "missing_file" }, 400);
+      }
+      if (rawB64.length > Math.ceil((SITE_BG_MAX_UPLOAD_BYTES * 4) / 3) + 1024) {
+        return siteBgAuthedJsonResponse(request, env, { ok: false, error: "file_too_large" }, 413);
+      }
+      bytes = decodeBase64ToUint8Array(rawB64);
+    }
+  } catch {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "invalid_upload_payload" }, 400);
+  }
+
+  if (!SITE_BG_PAGE_ID_RE.test(pageId)) {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "invalid_page_id" }, 400);
+  }
+  if (!bytes || bytes.byteLength < 12) {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "empty_or_invalid_file" }, 400);
+  }
+  if (bytes.byteLength > SITE_BG_MAX_UPLOAD_BYTES) {
+    return siteBgAuthedJsonResponse(request, env, { ok: false, error: "file_too_large" }, 413);
+  }
+
+  const detectedMime = detectSiteBgMagicMime(bytes);
+  const effectiveMime =
+    detectedMime && SITE_BG_ALLOWED_MIME[detectedMime]
+      ? detectedMime
+      : declaredMime && SITE_BG_ALLOWED_MIME[declaredMime]
+        ? declaredMime
+        : "";
+  const spec = SITE_BG_ALLOWED_MIME[effectiveMime];
+  if (!spec || !detectedMime) {
+    return siteBgAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: "unsupported_media_type" },
+      415,
+    );
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const filename = `${pageId}-${Date.now()}.${spec.ext}`;
+  const hfPath = `${SITE_BACKGROUNDS_MEDIA_PREFIX}${filename}`;
+  const uploadRes = await commitFilesToHfArchive(
+    [{ path: hfPath, bytes, isBinary: true }],
+    `Upload page background media (${filename})`,
+    env,
+    dataset,
+  );
+  if (!uploadRes || !uploadRes.ok) {
+    return siteBgAuthedJsonResponse(
+      request,
+      env,
+      {
+        ok: false,
+        error: "hf_upload_failed",
+        step: uploadRes?.step || "unknown",
+        status: uploadRes?.status || 502,
+      },
+      502,
+    );
+  }
+
+  const workerOrigin = (reqUrl || new URL(request.url)).origin;
+  return siteBgAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      url: `${workerOrigin}/api/site-backgrounds/media/${filename}`,
+      mediaType: spec.mediaType,
+      mimeType: effectiveMime,
+      filename,
+      size: bytes.byteLength,
+    },
+    200,
+  );
+}
+
+async function handleSiteBackgroundsMediaGet(request, reqUrl, env, ctx) {
+  const urlObj = reqUrl || new URL(request.url);
+  const rawFilename = decodeURIComponent(
+    urlObj.pathname.slice("/api/site-backgrounds/media/".length),
+  ).trim();
+  if (
+    !rawFilename ||
+    rawFilename.includes("..") ||
+    rawFilename.includes("/") ||
+    rawFilename.includes("\\") ||
+    !SITE_BG_MEDIA_FILENAME_RE.test(rawFilename)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_media_filename" }, 400, 0);
+  }
+
+  const ext = rawFilename.split(".").pop().toLowerCase();
+  const mime = SITE_BG_EXT_TO_MIME[ext] || "application/octet-stream";
+  const rangeHeader = request.headers.get("Range");
+  const cacheKey = new Request(
+    `${urlObj.origin}/api/site-backgrounds/media/${rawFilename}`,
+    { method: "GET" },
+  );
+  const canUseEdgeCache =
+    !rangeHeader &&
+    typeof caches !== "undefined" &&
+    caches.default &&
+    request.method === "GET";
+
+  if (canUseEdgeCache) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached && cached.status === 200) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const hfPath = `${SITE_BACKGROUNDS_MEDIA_PREFIX}${rawFilename}`;
+  const upstreamRes = await readFromHfArchive(
+    hfPath,
+    env,
+    true,
+    null,
+    15000,
+    dataset,
+    false,
+  );
+  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+    return jsonResponse({ ok: false, error: "media_not_found" }, 404, 0);
+  }
+
+  const bytes = new Uint8Array(await upstreamRes.arrayBuffer());
+  const total = bytes.byteLength;
+  const baseHeaders = {
+    ...CORS,
+    "Content-Type": mime,
+    "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+    "Cache-Control": "public, max-age=31536000, immutable",
+  };
+
+  if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+    const match = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
+    const start = match[1] ? Number(match[1]) : 0;
+    const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+    if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
+      const slice = bytes.subarray(start, end + 1);
+      return new Response(request.method === "HEAD" ? null : slice, {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          "Content-Length": String(slice.byteLength),
+          "Content-Range": `bytes ${start}-${end}/${total}`,
+        },
+      });
+    }
+  }
+
+  const response = new Response(request.method === "HEAD" ? null : bytes, {
+    status: 200,
+    headers: {
+      ...baseHeaders,
+      "Content-Length": String(total),
+    },
+  });
+
+  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  }
+
+  return response;
 }
 
 async function handleStudioLiveToken(request, env, reqUrl) {

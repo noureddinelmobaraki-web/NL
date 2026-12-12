@@ -1,0 +1,838 @@
+/* ==========================================================================
+   NL Page Skin #1: AI Images Studio — Crystal Light "Prism Glass"
+   100% strictly scoped under [data-nl-skin="prism-crystal-light"].
+   Zero leakage to StudioGlassShell defaults or other NL studios.
+   ========================================================================== */
+
+[data-nl-skin="prism-crystal-light"] {
+  --prism-bg-base: #f4f7fc;
+  --prism-bg-tint: #e9eff8;
+  --prism-glass-1: rgba(255, 255, 255, 0.72);
+  --prism-glass-2: rgba(255, 255, 255, 0.86);
+  --prism-glass-hover: rgba(255, 255, 255, 0.94);
+  --prism-ink-primary: #0f172a;
+  --prism-ink-secondary: #334155;
+  --prism-ink-muted: #64748b;
+  --prism-cyan: #0284c7;
+  --prism-cyan-soft: #38bdf8;
+  --prism-violet: #7c3aed;
+  --prism-violet-soft: #a78bfa;
+  --prism-amber: #d97706;
+  --prism-amber-soft: #fbbf24;
+  --prism-rose: #db2777;
+  --prism-rose-soft: #f472b6;
+  --prism-border-hairline: rgba(15, 23, 42, 0.1);
+  --prism-border-strong: rgba(15, 23, 42, 0.18);
+  --prism-shadow-soft:
+    0 14px 34px -16px rgba(15, 23, 42, 0.14),
+    0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --prism-shadow-elevated:
+    0 22px 48px -20px rgba(15, 23, 42, 0.18),
+    0 8px 18px -6px rgba(2, 132, 199, 0.08);
+  --prism-spectral-border: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(56, 189, 248, 0.48) 28%,
+    rgba(167, 139, 250, 0.44) 58%,
+    rgba(251, 191, 36, 0.4) 82%,
+    rgba(244, 114, 182, 0.36) 100%
+  );
+  --prism-spectral-active: linear-gradient(
+    135deg,
+    rgba(2, 132, 199, 0.72) 0%,
+    rgba(124, 58, 237, 0.62) 52%,
+    rgba(217, 119, 6, 0.54) 100%
+  );
+
+  color: var(--prism-ink-primary);
+  background-color: var(--prism-bg-base);
+  isolation: isolate;
+}
+
+/* ==========================================================================
+   Optical Daylight Backdrop (CSS gradient fallback + procedural WebP layers)
+   ========================================================================== */
+[data-nl-skin="prism-crystal-light"] .nl-prism-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  background-color: var(--prism-bg-base);
+  background-image:
+    url('/assets/skins/prism-crystal/daylight-caustics.webp'),
+    radial-gradient(62% 50% at 14% 12%, rgba(125, 211, 252, 0.34) 0%, transparent 68%),
+    radial-gradient(56% 48% at 54% 16%, rgba(196, 181, 253, 0.28) 0%, transparent 66%),
+    radial-gradient(52% 46% at 88% 20%, rgba(253, 230, 138, 0.28) 0%, transparent 65%),
+    radial-gradient(54% 52% at 82% 84%, rgba(251, 207, 232, 0.26) 0%, transparent 70%),
+    linear-gradient(155deg, #f7faff 0%, #eef3fb 52%, #e8eff9 100%);
+  background-size: cover, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* Fine 28px optical calibration hairline grid */
+[data-nl-skin="prism-crystal-light"] .nl-prism-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 92% 88% at 50% 38%, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 38%, rgba(0, 0, 0, 0.9) 25%, transparent 100%);
+}
+
+/* Seamless micro-etched optical quartz surface grain */
+[data-nl-skin="prism-crystal-light"] .nl-prism-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('/assets/skins/prism-crystal/crystal-grain.webp');
+  background-size: 256px 256px;
+  background-repeat: repeat;
+  opacity: 0.35;
+  mix-blend-mode: soft-light;
+}
+
+/* ==========================================================================
+   Frosted Crystal Surfaces & Spectral Dispersion Rims
+   ========================================================================== */
+[data-nl-skin="prism-crystal-light"] .nl-prism-surface {
+  position: relative;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(255, 255, 255, 0.68) 55%,
+    rgba(241, 245, 252, 0.8) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: var(--prism-ink-primary);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(56, 189, 248, 0.14),
+    var(--prism-shadow-soft);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--prism-spectral-border);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-surface-muted {
+  position: relative;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(244, 247, 252, 0.6) 60%,
+    rgba(235, 241, 250, 0.7) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  color: var(--prism-ink-primary);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    var(--prism-shadow-soft);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-well {
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--prism-ink-primary);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-input {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: var(--prism-ink-primary);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-input::placeholder {
+  color: #64748b;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.65);
+  box-shadow:
+    0 0 0 3px rgba(56, 189, 248, 0.22),
+    inset 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* Sticky Daylight Frosted Header */
+[data-nl-skin="prism-crystal-light"] .nl-prism-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 28px -18px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.45) 22%,
+    rgba(167, 139, 250, 0.42) 50%,
+    rgba(251, 191, 36, 0.36) 78%,
+    transparent 100%
+  );
+}
+
+/* Frosted Crystal Tab Rail */
+[data-nl-skin="prism-crystal-light"] .nl-prism-tabs {
+  position: relative;
+  background: rgba(241, 245, 252, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+/* Elevated White Crystal Composer Dock */
+[data-nl-skin="prism-crystal-light"] .nl-prism-dock {
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0.8) 58%,
+    rgba(241, 246, 254, 0.88) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--prism-ink-primary);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(124, 58, 237, 0.1),
+    var(--prism-shadow-elevated);
+  transition: box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-dock::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--prism-spectral-border);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-dock:focus-within {
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow:
+    0 0 0 2px rgba(56, 189, 248, 0.35),
+    0 18px 40px -14px rgba(56, 189, 248, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* Gallery Matting Preview Frame */
+[data-nl-skin="prism-crystal-light"] .nl-prism-frame {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(248, 250, 254, 0.94) 0%,
+    rgba(236, 242, 251, 0.88) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    0 10px 26px -14px rgba(15, 23, 42, 0.14);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cutout-grid {
+  background-color: #f8fafc;
+  background-image:
+    linear-gradient(45deg, rgba(148, 163, 184, 0.18) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(148, 163, 184, 0.18) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.18) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.18) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* ==========================================================================
+   Sculpted Crystal Buttons, Chips, Switches & Sliders
+   ========================================================================== */
+
+/* Primary Obsidian-Crystal Focal Bar CTA */
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
+  color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.9);
+  box-shadow:
+    0 14px 30px -12px rgba(15, 23, 42, 0.45),
+    0 4px 12px -4px rgba(2, 132, 199, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  transition:
+    transform 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+
+/* 1.5px prismatic rainbow-crystal rim */
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    125deg,
+    rgba(56, 189, 248, 0.92) 0%,
+    rgba(255, 255, 255, 0.95) 32%,
+    rgba(167, 139, 250, 0.88) 64%,
+    rgba(251, 191, 36, 0.82) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Diagonal iridescent specular sweep on hover */
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta::after {
+  content: '';
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(56, 189, 248, 0.22) 45%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(167, 139, 250, 0.2) 55%,
+    transparent 65%
+  );
+  transform: translateX(-110%);
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta:hover:not(:disabled) {
+  box-shadow:
+    0 18px 34px -12px rgba(15, 23, 42, 0.52),
+    0 6px 18px -4px rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta:hover:not(:disabled)::after {
+  transform: translateX(110%);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta:focus-visible {
+  outline: 2px solid var(--prism-cyan);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Spectral charging beam along bottom edge while generating */
+@keyframes nl-prism-charge {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta[data-loading="true"] {
+  box-shadow:
+    0 16px 32px -12px rgba(2, 132, 199, 0.38),
+    inset 0 -3px 0 rgba(56, 189, 248, 0.85);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-cta[data-loading="true"]::after {
+  inset: auto 0 0 0;
+  height: 3px;
+  transform: none;
+  background: linear-gradient(
+    90deg,
+    #38bdf8 0%,
+    #a78bfa 33%,
+    #fbbf24 66%,
+    #38bdf8 100%
+  );
+  background-size: 200% 100%;
+  animation: nl-prism-charge 1.6s linear infinite;
+}
+
+/* Secondary Translucent Frosted White Glass Button */
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn {
+  position: relative;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--prism-ink-primary);
+  border: 1px solid rgba(15, 23, 42, 0.13);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 4px 12px -6px rgba(15, 23, 42, 0.14);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(2, 132, 199, 0.42);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 8px 18px -8px rgba(2, 132, 199, 0.22),
+    0 0 0 1px rgba(167, 139, 250, 0.24);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn:focus-visible {
+  outline: 2px solid var(--prism-cyan);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Accent Secondary Crystal Buttons (Enhance 4K / Animate to Video / ZeroGPU) */
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn-violet {
+  background: linear-gradient(135deg, rgba(245, 243, 255, 0.92) 0%, rgba(237, 233, 254, 0.86) 100%);
+  color: #5b21b6;
+  border: 1px solid rgba(124, 58, 237, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px -6px rgba(124, 58, 237, 0.18);
+  transition: all 0.16s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn-violet:hover:not(:disabled) {
+  background: #ede9fe;
+  border-color: rgba(124, 58, 237, 0.56);
+  color: #4c1d95;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn-sky {
+  background: linear-gradient(135deg, rgba(240, 249, 255, 0.94) 0%, rgba(224, 242, 254, 0.88) 100%);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px -6px rgba(2, 132, 199, 0.18);
+  transition: all 0.16s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-btn-sky:hover:not(:disabled) {
+  background: #e0f2fe;
+  border-color: rgba(2, 132, 199, 0.58);
+  color: #075985;
+}
+
+/* Faceted Crystal Chips & Tabs */
+[data-nl-skin="prism-crystal-light"] .nl-prism-chip {
+  position: relative;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.58);
+  color: var(--prism-ink-secondary);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.14s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--prism-ink-primary);
+  border-color: rgba(2, 132, 199, 0.32);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-chip:focus-visible {
+  outline: 2px solid var(--prism-cyan);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-chip[data-active="true"] {
+  background: #ffffff;
+  color: var(--prism-ink-primary);
+  border: 1.5px solid rgba(2, 132, 199, 0.58);
+  font-weight: 700;
+  box-shadow:
+    0 6px 18px -8px rgba(2, 132, 199, 0.28),
+    0 0 0 1px rgba(124, 58, 237, 0.2),
+    inset 0 1px 0 #ffffff;
+}
+
+/* Luminous active facet dot so active state never relies on color alone */
+[data-nl-skin="prism-crystal-light"] .nl-prism-chip-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #0284c7 0%, #7c3aed 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+/* Crystal Toggle Switches */
+[data-nl-skin="prism-crystal-light"] .nl-prism-switch {
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: rgba(226, 232, 240, 0.9);
+  transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-switch[aria-checked="true"] {
+  border-color: #0f172a;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-switch:focus-visible {
+  outline: 2px solid var(--prism-cyan);
+  outline-offset: 2px;
+}
+
+/* Faceted Crystal Sliders */
+[data-nl-skin="prism-crystal-light"] .nl-prism-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0.34) 0%,
+    rgba(167, 139, 250, 0.34) 52%,
+    rgba(226, 232, 240, 0.95) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-slider:focus-visible {
+  outline: 2px solid var(--prism-cyan);
+  outline-offset: 3px;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  transform: rotate(45deg);
+  background: #ffffff;
+  border: 2px solid #0284c7;
+  box-shadow:
+    0 2px 8px rgba(2, 132, 199, 0.34),
+    0 0 0 3px rgba(56, 189, 248, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-slider::-webkit-slider-thumb:hover {
+  transform: rotate(45deg) scale(1.1);
+  box-shadow:
+    0 3px 10px rgba(2, 132, 199, 0.44),
+    0 0 0 4px rgba(56, 189, 248, 0.24);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  transform: rotate(45deg);
+  background: #ffffff;
+  border: 2px solid #0284c7;
+  box-shadow:
+    0 2px 8px rgba(2, 132, 199, 0.34),
+    0 0 0 3px rgba(56, 189, 248, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* ==========================================================================
+   Zero-Re-Render Pointer Optical Glint & Spectral Spine (Model Cartridges)
+   ========================================================================== */
+[data-nl-skin="prism-crystal-light"] .nl-prism-interactive {
+  position: relative;
+  overflow: hidden;
+  --prism-mx: 50%;
+  --prism-my: 50%;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-interactive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--prism-mx) var(--prism-my),
+    rgba(255, 255, 255, 0.85),
+    rgba(56, 189, 248, 0.14) 45%,
+    transparent 72%
+  );
+  transition: opacity 0.2s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-interactive:hover::after {
+  opacity: 1;
+}
+
+/* 3px Vertical Spectral Spine on leading edge (RTL right side) of Model Rail Cards */
+[data-nl-skin="prism-crystal-light"] .nl-prism-card {
+  position: relative;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(255, 255, 255, 0.66) 100%
+  );
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  color: var(--prism-ink-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 6px 16px -10px rgba(15, 23, 42, 0.12);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.18s ease,
+    transform 0.14s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-card:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(2, 132, 199, 0.34);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 10px 22px -12px rgba(2, 132, 199, 0.2);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-card[data-selected="true"] {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.56);
+  box-shadow:
+    0 12px 26px -12px rgba(2, 132, 199, 0.28),
+    0 0 0 1px rgba(124, 58, 237, 0.2),
+    inset 0 1px 0 #ffffff;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-card[data-dimmed="true"]:not([data-selected="true"]) {
+  background: rgba(248, 250, 254, 0.62);
+  border-color: rgba(15, 23, 42, 0.08);
+  opacity: 0.88;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-card[data-dimmed="true"]:not([data-selected="true"]):hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-spine {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-start-end-radius: 9999px;
+  border-end-end-radius: 9999px;
+  background: rgba(148, 163, 184, 0.25);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-card[data-selected="true"] .nl-prism-spine {
+  background: linear-gradient(180deg, #0284c7 0%, #7c3aed 52%, #d97706 100%);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+}
+
+/* Daylight Prismatic Shimmer Bar & Skeleton */
+@keyframes nl-prism-shimmer-slide {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-shimmer-bar {
+  background: linear-gradient(
+    90deg,
+    #0284c7 0%,
+    #38bdf8 25%,
+    #7c3aed 50%,
+    #f59e0b 75%,
+    #0284c7 100%
+  );
+  background-size: 200% 100%;
+  animation: nl-prism-shimmer-slide 2.4s linear infinite;
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-prism-skeleton {
+  background: linear-gradient(
+    105deg,
+    rgba(226, 232, 240, 0.55) 25%,
+    rgba(255, 255, 255, 0.92) 45%,
+    rgba(186, 230, 253, 0.45) 55%,
+    rgba(226, 232, 240, 0.55) 75%
+  );
+  background-size: 220% 100%;
+  animation: nl-prism-shimmer-slide 2.2s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   Dark-Shell Override Completeness (Strictly Scoped to prism-crystal-light)
+   Ensures shared controls (AdminArchiveDrawerButton, AdminHfTokenPoolPill,
+   AdminActiveTestBanner, StudioGlassShell utility classes) never leak dark
+   or white-on-white text inside /ai-images/.
+   ========================================================================== */
+[data-nl-skin="prism-crystal-light"] .nl-studio-glass-panel {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.72) 55%,
+    rgba(241, 245, 252, 0.84) 100%
+  ) !important;
+  border: 1px solid rgba(15, 23, 42, 0.1) !important;
+  color: var(--prism-ink-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    var(--prism-shadow-soft) !important;
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-studio-glass-surface {
+  background: rgba(255, 255, 255, 0.82) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  color: var(--prism-ink-primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-studio-glass-btn {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: var(--prism-ink-primary);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 4px 12px -6px rgba(15, 23, 42, 0.14);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-studio-glass-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.44);
+  color: var(--prism-ink-primary);
+}
+
+[data-nl-skin="prism-crystal-light"] .nl-studio-glass-btn-primary {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+  border: 1px solid #0f172a;
+  box-shadow: 0 10px 22px -10px rgba(15, 23, 42, 0.45);
+}
+
+/* Harmonize light scrollbars inside prism-crystal-light */
+[data-nl-skin="prism-crystal-light"] .nl-prism-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.2) transparent;
+}
+
+/* ==========================================================================
+   Reduced Motion & Mobile GPU Budget
+   ========================================================================== */
+@media (max-width: 768px) {
+  [data-nl-skin="prism-crystal-light"] .nl-prism-surface,
+  [data-nl-skin="prism-crystal-light"] .nl-prism-dock,
+  [data-nl-skin="prism-crystal-light"] .nl-prism-header {
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="prism-crystal-light"] .nl-prism-cta::after,
+  [data-nl-skin="prism-crystal-light"] .nl-prism-interactive::after,
+  [data-nl-skin="prism-crystal-light"] .nl-prism-shimmer-bar,
+  [data-nl-skin="prism-crystal-light"] .nl-prism-skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  [data-nl-skin="prism-crystal-light"] .nl-prism-interactive::after {
+    display: none;
+  }
+
+  [data-nl-skin="prism-crystal-light"] .nl-prism-cta:active:not(:disabled),
+  [data-nl-skin="prism-crystal-light"] .nl-prism-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -80,16 +80,17 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
     );
   };
 
+  const powerScore = Math.max(0, Math.min(100, model.powerScore ?? 80));
+
   return (
     <div
-      className={`group rounded-xl border transition ${
-        isSelected
-          ? 'opacity-100 saturate-100 border-white bg-white text-black shadow-[0_12px_26px_rgba(0,0,0,0.85)]'
-          : isDimmed
-            ? 'opacity-65 hover:opacity-100 saturate-75 border-white/[0.08] bg-white/[0.02] text-zinc-200 hover:border-white/25 hover:bg-white/[0.05]'
-            : 'border-white/10 bg-black/65 text-white hover:border-white/30 hover:bg-white/[0.04]'
-      }`}
+      data-selected={isSelected ? 'true' : undefined}
+      data-dimmed={isDimmed ? 'true' : undefined}
+      className="nl-prism-card nl-prism-interactive group rounded-xl"
     >
+      {/* Crisp 3px vertical spectral spine on leading edge */}
+      <span className="nl-prism-spine" aria-hidden="true" />
+
       <div
         role="button"
         tabIndex={0}
@@ -101,17 +102,17 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
           }
         }}
         aria-pressed={isSelected}
-        className="w-full cursor-pointer p-2.5 text-right focus:outline-none"
+        className="relative z-10 w-full cursor-pointer py-2.5 pl-3.5 pr-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 focus-visible:ring-inset rounded-xl"
       >
-        {/* Row 1: Rank / Checkbox + Display Name + Badge */}
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex min-w-0 items-center gap-1.5">
+        {/* Row 1: Rank / Checkbox + Clean Model Name + Cooldown Countdown */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {isMultiModelMode ? (
               <span
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
                   isSelected
-                    ? 'border-black bg-black text-white'
-                    : 'border-white/35 bg-black/60 text-transparent'
+                    ? 'border-slate-900 bg-slate-900 text-white'
+                    : 'border-slate-400/80 bg-white/90 text-transparent'
                 }`}
                 aria-hidden="true"
               >
@@ -119,77 +120,60 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
               </span>
             ) : (
               <span
-                className={`flex h-4.5 min-w-[18px] shrink-0 items-center justify-center rounded px-1 font-mono text-[10px] font-bold ${
+                className={`flex h-4.5 min-w-[18px] shrink-0 items-center justify-center rounded px-1 font-mono text-[10px] font-bold tabular-nums ${
                   isSelected
-                    ? 'bg-black text-white'
+                    ? 'bg-slate-900 text-white'
                     : isDimmed
-                      ? 'border border-white/10 bg-white/[0.03] text-zinc-400'
-                      : 'border border-white/15 bg-white/[0.06] text-zinc-200'
+                      ? 'border border-slate-300/80 bg-slate-100/80 text-slate-600'
+                      : 'border border-slate-300 bg-white/90 text-slate-700'
                 }`}
               >
                 {model.displayRank}
               </span>
             )}
             <span
-              dir="auto"
-              className="truncate text-[11.5px] font-bold leading-tight"
+              className="truncate text-[12px] font-bold leading-tight text-slate-900"
               title={model.displayName}
             >
               {model.displayName}
             </span>
           </div>
 
-          <span
-            className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold ${
-              isSelected
-                ? 'bg-black/15 text-black'
-                : isDimmed
-                  ? 'border border-white/[0.08] bg-white/[0.03] text-zinc-400'
-                  : 'border border-white/10 bg-white/[0.05] text-zinc-300'
-            }`}
-          >
-            {model.badge}
-          </span>
-        </div>
-
-        {/* Row 2: Compact Description */}
-        <p
-          className={`mt-1 line-clamp-2 text-[10.5px] leading-relaxed ${
-            isSelected
-              ? 'text-zinc-800'
-              : isDimmed
-                ? 'text-zinc-500'
-                : 'text-zinc-400'
-          }`}
-        >
-          {model.displayDescAr}
-        </p>
-
-        {/* Row 3: Live 30s Cooldown Pill (if active) */}
-        {cooldownRemainingSec > 0 && (
-          <div className="mt-1.5 flex items-center">
+          {cooldownRemainingSec > 0 && (
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                 isSelected
-                  ? 'border-black/25 bg-black/10 text-black'
-                  : 'border-amber-400/40 bg-amber-950/50 text-amber-200'
+                  ? 'border-amber-400/70 bg-amber-100/90 text-amber-950'
+                  : 'border-amber-300/80 bg-amber-50/90 text-amber-900'
               }`}
             >
-              <Clock className="h-2.5 w-2.5" />
-              <span>جاهز خلال {cooldownRemainingSec} ث</span>
+              <Clock className="h-2.5 w-2.5 text-amber-700" />
+              <span>{cooldownRemainingSec}s</span>
             </span>
-          </div>
-        )}
+          )}
+        </div>
+
+        {/* Row 2: Slim Relative Power Bar */}
+        <div
+          role="meter"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={powerScore}
+          aria-label={`Model power: ${powerScore}%`}
+          title={`Model power: ${powerScore}%`}
+          className="mt-2 h-1 w-full overflow-hidden rounded-full bg-slate-900/10"
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-600 transition-all duration-300"
+            style={{ width: `${powerScore}%` }}
+          />
+        </div>
       </div>
 
       {/* Admin-Only Inline Reorder / Rename / Hide Toolbar */}
       {isAdminEditMode && !isEditingThis && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-1 border-t px-2 py-1.5 ${
-            isSelected
-              ? 'border-black/15 bg-black/[0.06]'
-              : 'border-white/10 bg-black/50'
-          }`}
+          className="relative z-10 flex flex-wrap items-center justify-between gap-1 border-t border-slate-900/10 bg-slate-50/80 px-2 py-1.5"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center gap-1">
@@ -200,13 +184,9 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
                 e.stopPropagation();
                 onMoveUp();
               }}
-              aria-label={`تحريك ${model.displayName} للأعلى`}
-              title="تحريك للأعلى"
-              className={`rounded-md border p-1 transition disabled:opacity-30 ${
-                isSelected
-                  ? 'border-black/20 bg-white text-black hover:bg-zinc-200'
-                  : 'border-white/15 bg-black text-zinc-200 hover:border-white/40 hover:text-white'
-              }`}
+              aria-label={`Move ${model.displayName} up`}
+              title="Move up"
+              className="nl-prism-btn rounded-md p-1 disabled:opacity-30"
             >
               <ArrowUp className="h-3 w-3" />
             </button>
@@ -217,13 +197,9 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
                 e.stopPropagation();
                 onMoveDown();
               }}
-              aria-label={`تحريك ${model.displayName} للأسفل`}
-              title="تحريك للأسفل"
-              className={`rounded-md border p-1 transition disabled:opacity-30 ${
-                isSelected
-                  ? 'border-black/20 bg-white text-black hover:bg-zinc-200'
-                  : 'border-white/15 bg-black text-zinc-200 hover:border-white/40 hover:text-white'
-              }`}
+              aria-label={`Move ${model.displayName} down`}
+              title="Move down"
+              className="nl-prism-btn rounded-md p-1 disabled:opacity-30"
             >
               <ArrowDown className="h-3 w-3" />
             </button>
@@ -236,14 +212,10 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
                 e.stopPropagation();
                 onStartEdit();
               }}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
-                isSelected
-                  ? 'border-black/20 bg-white text-black hover:bg-zinc-200'
-                  : 'border-white/15 bg-black text-zinc-200 hover:border-white/40 hover:text-white'
-              }`}
+              className="nl-prism-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold"
             >
               <Pencil className="h-2.5 w-2.5" />
-              <span>تعديل</span>
+              <span>Edit</span>
             </button>
 
             <button
@@ -252,14 +224,10 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
                 e.stopPropagation();
                 onHide();
               }}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
-                isSelected
-                  ? 'border-red-600/30 bg-red-50 text-red-700 hover:bg-red-100'
-                  : 'border-red-400/30 bg-red-950/40 text-red-200 hover:border-red-400/60 hover:text-white'
-              }`}
+              className="inline-flex items-center gap-1 rounded-md border border-rose-300/80 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800 transition hover:border-rose-400 hover:bg-rose-100"
             >
               <EyeOff className="h-2.5 w-2.5" />
-              <span>إخفاء</span>
+              <span>Hide</span>
             </button>
           </div>
         </div>
@@ -270,23 +238,23 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
         <form
           onSubmit={handleApplyEdit}
           onClick={(e) => e.stopPropagation()}
-          className="space-y-2 border-t border-white/15 bg-[#09090b] p-2.5 text-white"
+          className="relative z-10 space-y-2 border-t border-slate-900/10 bg-white/95 p-2.5 text-left text-slate-900"
         >
-          <div className="flex items-center justify-between text-[10px] text-zinc-400">
-            <span>تعديل العرض فقط (المعرّف البرمجي لا يتغير)</span>
+          <div className="flex items-center justify-between text-[10px] text-slate-600">
+            <span>Display override only (ID unchanged)</span>
             <button
               type="button"
               onClick={onCancelEdit}
-              aria-label="إغلاق محرر الموديل"
-              className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+              aria-label="Close model editor"
+              className="rounded p-0.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900"
             >
               <X className="h-3 w-3" />
             </button>
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] font-semibold text-zinc-300">
-              الاسم الظاهر
+            <label className="mb-1 block text-[10px] font-semibold text-slate-700">
+              Display Name
             </label>
             <input
               type="text"
@@ -295,13 +263,13 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               placeholder={model.name}
-              className="w-full rounded-lg border border-white/20 bg-black px-2.5 py-1.5 text-[11px] text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+              className="nl-prism-input w-full rounded-lg px-2.5 py-1.5 text-[11px]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-[10px] font-semibold text-zinc-300">
-              الوصف
+            <label className="mb-1 block text-[10px] font-semibold text-slate-700">
+              Internal Note
             </label>
             <textarea
               rows={2}
@@ -309,7 +277,7 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
               value={draftDesc}
               onChange={(e) => setDraftDesc(e.target.value)}
               placeholder={model.descAr}
-              className="w-full rounded-lg border border-white/20 bg-black px-2.5 py-1.5 text-[11px] leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+              className="nl-prism-input w-full rounded-lg px-2.5 py-1.5 text-[11px] leading-relaxed"
             />
           </div>
 
@@ -320,25 +288,25 @@ export const StudioModelRailCard: React.FC<StudioModelRailCardProps> = ({
                 onResetOverride();
                 onCancelEdit();
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:border-white/35 hover:text-white"
+              className="nl-prism-btn inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold"
             >
               <RotateCcw className="h-2.5 w-2.5" />
-              <span>استعادة الاسم الأصلي</span>
+              <span>Reset</span>
             </button>
 
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={onCancelEdit}
-                className="rounded-md border border-white/15 bg-black px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:text-white"
+                className="nl-prism-btn rounded-md px-2 py-1 text-[10px] font-semibold"
               >
-                إلغاء
+                Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-md bg-white px-2.5 py-1 text-[10px] font-bold text-black hover:bg-zinc-200"
+                className="nl-prism-cta rounded-md px-2.5 py-1 text-[10px] font-bold"
               >
-                حفظ
+                Save
               </button>
             </div>
           </div>

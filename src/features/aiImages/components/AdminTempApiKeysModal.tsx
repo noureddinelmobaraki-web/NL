@@ -37,7 +37,7 @@ export const ADMIN_TEMP_PROVIDERS_META: readonly AdminTempProviderMeta[] = [
     id: 'pollinations',
     label: 'Pollinations.ai',
     hint: 'FLUX.1 / FLUX.3 / Kontext / Z-Image / Seedream / GPT Image / Grok / Recraft',
-    placeholder: 'sk_... أو pk_...',
+    placeholder: 'sk_... or pk_...',
   },
   {
     id: 'wavespeed',
@@ -163,11 +163,12 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
 
   return createPortal(
     <div
+      data-nl-skin="prism-crystal-light"
       role="dialog"
       aria-modal="true"
-      aria-label="مفاتيح التجربة المؤقتة للمزودين (للأدمن فقط)"
-      dir="rtl"
-      className="fixed inset-0 z-[10600] flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-xl"
+      aria-label="Temporary Provider API Keys (Admin Only)"
+      dir="ltr"
+      className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/50 p-3 sm:p-5 backdrop-blur-md"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -175,27 +176,27 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
       }}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/20 bg-zinc-950/90 text-white shadow-[0_32px_90px_rgba(0,0,0,0.92)] backdrop-blur-2xl"
+        className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl text-slate-900"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 bg-white/[0.03] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-900/10 bg-white/55 px-5 py-4">
           <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/[0.08]">
-              <KeyRound className="h-4 w-4 text-white" />
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
+              <KeyRound className="h-4 w-4" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-white sm:text-base">
-                  مفاتيح التجربة المؤقتة للمزودين (للأدمن فقط)
+                <h2 className="text-sm font-bold text-slate-900 sm:text-base">
+                  Temporary Provider Keys (Admin)
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
                   <Shield className="h-3 w-3" />
-                  <span>{activeDraftCount} مفعل</span>
+                  <span>{activeDraftCount} active</span>
                 </span>
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-                تُخزن مؤقتاً في ذاكرة المتصفح لهذه الجلسة فقط، وتُمسح تلقائياً عند إغلاق التبويب. لن تُحفظ في Supabase أو سجلات الخادم أبداً.
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                Stored strictly in browser session memory and cleared automatically when this tab closes. Never persisted to the database or server logs.
               </p>
             </div>
           </div>
@@ -203,25 +204,25 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق نافذة المفاتيح المؤقتة"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black/70 text-zinc-300 transition hover:border-white/40 hover:text-white"
+            aria-label="Close temporary keys dialog"
+            className="nl-prism-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+        <div className="nl-prism-scroll flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
           {/* Execution Strategy Toggle */}
-          <div className="rounded-xl border border-white/15 bg-white/[0.03] p-3.5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold text-white">
-                <Layers className="h-4 w-4 text-zinc-200" />
-                <span>استراتيجية التشغيل عند التوليد</span>
+          <div className="nl-prism-well rounded-xl p-3.5">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                <Layers className="h-4 w-4 text-sky-700" />
+                <span>Execution Strategy</span>
               </div>
-              <span className="text-[10px] text-zinc-400">
-                الموديل النشط:{' '}
-                <span dir="auto" className="font-semibold text-zinc-200">
+              <span className="text-[10px] text-slate-600">
+                Active Model:{' '}
+                <span className="font-semibold text-slate-900">
                   {activeModelName}
                 </span>
               </span>
@@ -230,33 +231,29 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
+                data-selected={draftMultiOutput ? 'true' : undefined}
                 onClick={() => setDraftMultiOutput(true)}
-                className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-right transition ${
-                  draftMultiOutput
-                    ? 'border-white/50 bg-white/12 text-white shadow-[0_0_20px_rgba(255,255,255,0.08)]'
-                    : 'border-white/10 bg-black/40 text-zinc-400 hover:border-white/25 hover:text-zinc-200'
-                }`}
+                className="nl-prism-card flex flex-col items-start gap-1 rounded-xl p-3 pl-4 text-left cursor-pointer"
               >
-                <span className="text-xs font-bold">
-                  إخراج متعدد (المفاتيح + المسار المجاني معاً)
+                <span className="nl-prism-spine" aria-hidden="true" />
+                <span className="text-xs font-bold text-slate-900">
+                  Multi-Output (Temp Keys + Default Route)
                 </span>
-                <span className="text-[10px] leading-relaxed text-zinc-400">
-                  يُولّد صورة من كل مزود مدعوم لديه مفتاح مؤقت + صورة من المسار المجاني بالتوازي للمقارنة الفورية.
+                <span className="text-[10px] leading-relaxed text-slate-600">
+                  Runs every supported temporary key alongside the default free route in parallel for direct comparison.
                 </span>
               </button>
 
               <button
                 type="button"
+                data-selected={!draftMultiOutput ? 'true' : undefined}
                 onClick={() => setDraftMultiOutput(false)}
-                className={`flex flex-col items-start gap-1 rounded-xl border p-2.5 text-right transition ${
-                  !draftMultiOutput
-                    ? 'border-white/50 bg-white/12 text-white shadow-[0_0_20px_rgba(255,255,255,0.08)]'
-                    : 'border-white/10 bg-black/40 text-zinc-400 hover:border-white/25 hover:text-zinc-200'
-                }`}
+                className="nl-prism-card flex flex-col items-start gap-1 rounded-xl p-3 pl-4 text-left cursor-pointer"
               >
-                <span className="text-xs font-bold">المفاتيح المؤقتة فقط</span>
-                <span className="text-[10px] leading-relaxed text-zinc-400">
-                  يشغّل فقط المزودين الذين أدخلت مفاتيحهم المؤقتة ويدعمهم الموديل (أو المسار المجاني إن لم يتوفر مفتاح مطابق).
+                <span className="nl-prism-spine" aria-hidden="true" />
+                <span className="text-xs font-bold text-slate-900">Temp Keys Only</span>
+                <span className="text-[10px] leading-relaxed text-slate-600">
+                  Runs only configured providers supported by the active model (falls back to default if none match).
                 </span>
               </button>
             </div>
@@ -275,28 +272,28 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                   key={provider.id}
                   className={`flex flex-col justify-between gap-2 rounded-xl border p-3 transition ${
                     supportsActiveModel
-                      ? 'border-emerald-400/40 bg-emerald-500/[0.06]'
-                      : 'border-white/12 bg-white/[0.025]'
+                      ? 'border-emerald-300 bg-emerald-50/55 shadow-sm'
+                      : 'nl-prism-well'
                   }`}
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span dir="ltr" className="text-xs font-bold text-white">
+                      <span className="text-xs font-bold text-slate-900">
                         {provider.label}
                       </span>
                       {supportsActiveModel && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[9px] font-bold text-emerald-200">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-100/80 px-2 py-0.5 text-[9px] font-bold text-emerald-800">
                           <CheckCircle2 className="h-3 w-3 shrink-0" />
-                          <span>متاح للموديل النشط</span>
+                          <span>Supports Active Model</span>
                         </span>
                       )}
                     </div>
-                    <p dir="ltr" className="text-[10px] text-zinc-400">
+                    <p className="text-[10px] text-slate-600">
                       {provider.hint}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/75 px-2.5 py-1.5 focus-within:border-white/45">
+                  <div className="nl-prism-input flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 focus-within:border-sky-500">
                     <input
                       type={isVisible ? 'text' : 'password'}
                       name={`nl-admin-temp-key-${provider.id}`}
@@ -313,8 +310,8 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                         }))
                       }
                       placeholder={provider.placeholder}
-                      aria-label={`مفتاح ${provider.label} المؤقت`}
-                      className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-white placeholder:text-zinc-600 focus:outline-none"
+                      aria-label={`Temporary key for ${provider.label}`}
+                      className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:outline-none"
                     />
                     <button
                       type="button"
@@ -324,9 +321,9 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                           [provider.id]: !prev[provider.id],
                         }))
                       }
-                      aria-label={isVisible ? 'إخفاء المفتاح' : 'إظهار المفتاح'}
-                      title={isVisible ? 'إخفاء المفتاح' : 'إظهار المفتاح'}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                      aria-label={isVisible ? 'Hide key' : 'Show key'}
+                      title={isVisible ? 'Hide key' : 'Show key'}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
                     >
                       {isVisible ? (
                         <EyeOff className="h-3.5 w-3.5" />
@@ -344,9 +341,9 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                             return next;
                           })
                         }
-                        aria-label={`مسح مفتاح ${provider.label}`}
-                        title="مسح"
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/10 hover:text-white"
+                        aria-label={`Clear ${provider.label} key`}
+                        title="Clear"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -359,24 +356,24 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/10 bg-white/[0.03] px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-900/10 bg-white/55 px-5 py-3.5">
           <button
             type="button"
             onClick={handleClearAll}
             disabled={activeDraftCount === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/70 px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-rose-400/50 hover:bg-rose-950/40 hover:text-rose-100 disabled:cursor-not-allowed disabled:opacity-40"
+            className="nl-prism-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 cursor-pointer"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            <span>مسح جميع الرموز</span>
+            <span>Clear All Keys</span>
           </button>
 
           <button
             type="button"
             onClick={handleCommit}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black transition hover:bg-zinc-200"
+            className="nl-prism-cta inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>حفظ للجلسة وإغلاق</span>
+            <span>Save for Session</span>
           </button>
         </div>
       </div>

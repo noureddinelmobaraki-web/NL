@@ -42,7 +42,7 @@ function extractPromptFields(item: UniversalVaultRecord): SavedPromptRestoreData
   const title =
     (typeof payload.title === 'string' && payload.title.trim()) ||
     item.title ||
-    'برومبت محفوظ';
+    'Saved Prompt';
   const prompt =
     (typeof payload.prompt === 'string' && payload.prompt.trim()) ||
     item.summary ||
@@ -79,27 +79,28 @@ export function SavedPromptsDrawer({
 
   const drawer = (
     <div
-      dir="rtl"
+      data-nl-skin="prism-crystal-light"
+      dir="ltr"
       role="dialog"
       aria-modal="true"
-      aria-label="البرومبتات المحفوظة"
+      aria-label="Saved Prompts"
       onClick={onClose}
-      className="fixed inset-0 z-[9400] flex justify-end bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-[9400] flex items-center justify-end bg-slate-900/50 p-3 sm:p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[100dvh] w-full max-w-md flex-col border-r border-white/15 bg-[#09090b]/95 text-white shadow-[0_24px_80px_rgba(0,0,0,0.95)]"
+        className="nl-prism-surface flex h-full max-h-[calc(100vh-5.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4 py-3.5">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06]">
-              <Bookmark className="h-4 w-4 text-white" />
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/10 bg-white/55 px-4 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
+              <Bookmark className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">البرومبتات المحفوظة</h2>
-              <p className="text-[11px] text-zinc-400">
-                اضغط على أي برومبت لاستعادة النص والوصف السلبي مباشرة
+              <h2 className="text-sm font-bold text-slate-900">Saved Prompts</h2>
+              <p className="text-[11px] text-slate-600">
+                Click any saved prompt to load it into the Studio
               </p>
             </div>
           </div>
@@ -109,17 +110,17 @@ export function SavedPromptsDrawer({
               type="button"
               onClick={onRefresh}
               disabled={isLoading}
-              aria-label="تحديث القائمة"
-              title="تحديث القائمة"
-              className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 text-zinc-300 transition hover:border-white/35 hover:text-white disabled:opacity-40"
+              aria-label="Refresh saved prompts"
+              title="Refresh"
+              className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="إغلاق البرومبتات المحفوظة"
-              className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 text-zinc-300 transition hover:border-white/35 hover:text-white"
+              aria-label="Close saved prompts"
+              className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -127,38 +128,36 @@ export function SavedPromptsDrawer({
         </div>
 
         {/* Search Input */}
-        <div className="shrink-0 border-b border-white/10 px-4 py-3">
+        <div className="shrink-0 border-b border-slate-900/10 px-4 py-3">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="ابحث باسم البرومبت أو محتواه..."
-              className="w-full rounded-xl border border-white/15 bg-black py-2 pr-9 pl-3 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+              placeholder="Search prompts..."
+              className="nl-prism-input w-full rounded-xl py-2.5 pr-3 pl-9 text-xs"
             />
           </div>
         </div>
 
         {/* Prompts List */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2.5">
+        <div className="nl-prism-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
           {isLoading && items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-zinc-400 gap-2">
-              <Loader2 className="h-5 w-5 animate-spin text-white" />
-              <span className="text-xs">جاري تحميل البرومبتات المحفوظة...</span>
+            <div className="flex flex-col items-center justify-center py-16 text-slate-600 gap-2">
+              <Loader2 className="h-5 w-5 animate-spin text-sky-600" />
+              <span className="text-xs">Loading saved prompts...</span>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/15 bg-black/50 p-6 text-center">
-              <Bookmark className="mx-auto mb-2 h-6 w-6 text-zinc-500" />
-              <p className="text-xs font-semibold text-zinc-200">
-                {items.length === 0
-                  ? 'لا توجد برومبتات محفوظة بعد'
-                  : 'لا توجد نتائج مطابقة للبحث'}
+            <div className="nl-prism-well rounded-2xl border-dashed p-6 text-center">
+              <Bookmark className="mx-auto mb-2 h-6 w-6 text-slate-400" />
+              <p className="text-xs font-semibold text-slate-900">
+                {items.length === 0 ? 'No saved prompts yet' : 'No matching prompts'}
               </p>
-              <p className="mt-1 text-[11px] text-zinc-500">
+              <p className="mt-1 text-[11px] text-slate-600">
                 {items.length === 0
-                  ? 'اكتب وصفاً مميزاً ثم اضغط على «حفظ البرومبت» لإضافته باسم مخصص.'
-                  : 'جرّب كلمة مفتاحية أخرى.'}
+                  ? 'Click Save above the prompt box to store reusable prompts.'
+                  : 'Try another keyword.'}
               </p>
             </div>
           ) : (
@@ -168,7 +167,7 @@ export function SavedPromptsDrawer({
               return (
                 <div
                   key={item.id}
-                  className="group rounded-xl border border-white/12 bg-black/75 p-3 transition hover:border-white/35"
+                  className="nl-prism-card group rounded-xl p-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -177,19 +176,19 @@ export function SavedPromptsDrawer({
                         onSelectPrompt(fields);
                         onClose();
                       }}
-                      className="min-w-0 flex-1 text-right"
+                      className="min-w-0 flex-1 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-xs font-bold text-white group-hover:underline">
+                        <span dir="auto" className="truncate text-xs font-bold text-slate-900 group-hover:underline">
                           {fields.title}
                         </span>
                       </div>
-                      <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-zinc-300">
+                      <p dir="auto" className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-slate-700">
                         {fields.prompt}
                       </p>
                       {fields.negativePrompt && (
-                        <p className="mt-1.5 line-clamp-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-zinc-400">
-                          استبعاد: {fields.negativePrompt}
+                        <p dir="auto" className="mt-1.5 line-clamp-1 rounded-md border border-slate-900/10 bg-slate-100/85 px-2 py-0.5 text-[10px] text-slate-600">
+                          Negative: {fields.negativePrompt}
                         </p>
                       )}
                     </button>
@@ -201,26 +200,26 @@ export function SavedPromptsDrawer({
                           onSelectPrompt(fields);
                           onClose();
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[10px] font-bold text-black transition hover:bg-zinc-200"
+                        className="nl-prism-cta inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold cursor-pointer"
                       >
                         <Check className="h-3 w-3" />
-                        <span>استخدام</span>
+                        <span>Use</span>
                       </button>
 
                       <button
                         type="button"
                         disabled={isDeleting}
                         onClick={() => onDeletePrompt(item.id)}
-                        aria-label="حذف البرومبت"
-                        title="حذف البرومبت"
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] text-zinc-400 transition hover:border-red-400/40 hover:bg-red-950/40 hover:text-red-200 disabled:opacity-40"
+                        aria-label="Delete prompt"
+                        title="Delete"
+                        className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-semibold text-rose-700 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 cursor-pointer"
                       >
                         {isDeleting ? (
                           <Loader2 className="h-3 w-3 animate-spin" />
                         ) : (
                           <Trash2 className="h-3 w-3" />
                         )}
-                        <span>حذف</span>
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>

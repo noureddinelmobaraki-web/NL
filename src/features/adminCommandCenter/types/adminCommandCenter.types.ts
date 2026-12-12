@@ -19,6 +19,7 @@ export type AdminSectionId =
   | 'users'
   | 'archive'
   | 'aiStudios'
+  | 'pageBackgrounds'
   | 'broadcast'
   | 'siteControl'
   | 'moderation'

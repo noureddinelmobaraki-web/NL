@@ -17,6 +17,7 @@ import { AdminOverviewTab } from './components/tabs/AdminOverviewTab';
 import { AdminUsersControlTab } from './components/tabs/AdminUsersControlTab';
 import { AdminHfArchiveTab } from './components/tabs/AdminHfArchiveTab';
 import { AdminAiStudiosTab } from './components/tabs/AdminAiStudiosTab';
+import { AdminPageBackgroundsTab } from './components/tabs/AdminPageBackgroundsTab';
 import { AdminBroadcastTab } from './components/tabs/AdminBroadcastTab';
 import { AdminSiteControlTab } from './components/tabs/AdminSiteControlTab';
 import { AdminModerationTab } from './components/tabs/AdminModerationTab';
@@ -136,6 +137,10 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
                 savingSiteControl={cc.siteControlSaving}
                 onSaveSiteControl={cc.saveSiteControl}
               />
+            )}
+
+            {cc.activeSection === 'pageBackgrounds' && (
+              <AdminPageBackgroundsTab adminEmail={cc.adminEmail} />
             )}
 
             {cc.activeSection === 'broadcast' && (

@@ -45,6 +45,39 @@ export interface ResolvedStudioModel extends AiImageModelSpec {
   displayDescAr: string;
   hasCustomOverride: boolean;
   displayRank: number;
+  powerScore: number;
+}
+
+export const AI_IMAGE_MODEL_POWER_SCORES: Partial<Record<AiImageModelId, number>> = {
+  minimax_h3_image: 98,
+  flux_2_dev: 95,
+  ideogram_4_6_dev: 94,
+  flux_1_krea_dev: 93,
+  seedream_5_5: 91,
+  gpt_image_2_5: 90,
+  qwen_image_2_1: 89,
+  flux_kontext_edit: 88,
+  flux_1_dev: 86,
+  recraft_v4_vector: 85,
+  flux_2_klein_9b: 84,
+  grok_imagine: 84,
+  hidream_o1: 83,
+  sd35_large: 82,
+  leonardo_phoenix: 81,
+  leonardo_lucid: 80,
+  flux_3_klein: 80,
+  flux_2_klein: 78,
+  juggernaut_xl_horde: 78,
+  z_image_turbo: 77,
+  ernie_image_turbo: 76,
+  cogview_3_flash: 75,
+  sdxl_horde: 74,
+  prefect_pony_horde: 74,
+  flux_1_schnell: 72,
+};
+
+export function getModelPowerScore(id: AiImageModelId): number {
+  return AI_IMAGE_MODEL_POWER_SCORES[id] ?? 80;
 }
 
 export interface ResolvedStudioModelsResult {
@@ -296,6 +329,7 @@ export function resolveOrderedVisibleModels(
       displayDescAr: customDescAr || model.descAr,
       hasCustomOverride: Boolean(customName || customDescAr),
       displayRank,
+      powerScore: getModelPowerScore(model.id),
     };
   };
 

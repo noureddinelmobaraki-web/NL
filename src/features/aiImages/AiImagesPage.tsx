@@ -29,7 +29,6 @@ import {
   FolderOpen,
   Globe,
   Image as ImageIcon,
-  ImagePlus,
   KeyRound,
   Layers,
   Loader2,
@@ -113,6 +112,7 @@ import {
 import {
   createDefaultStudioImagesAdminConfig,
   fetchStudioImagesAdminConfig,
+  getModelPowerScore,
   loadCachedStudioImagesAdminConfig,
   resolveOrderedVisibleModels,
   saveCachedStudioImagesAdminConfig,
@@ -166,6 +166,44 @@ import {
   AGENT_SWITCH_TAB_EVENT,
   type DispatchAgentEventDetail,
 } from '../agentControl/types';
+import {
+  PrismApertureEmblem,
+  PrismCornerReticles,
+} from './components/PrismChromeSvg';
+import { usePrismPointerGlint } from './hooks/usePrismPointerGlint';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
+import './styles/prismCrystalLight.css';
+
+const ASPECT_LABEL_EN: Record<AiImageAspectId, string> = {
+  '1:1': 'Square',
+  '16:9': 'Wide',
+  '9:16': 'Vertical',
+  '4:3': 'Classic',
+  '3:4': 'Portrait',
+};
+
+const STYLE_CHIP_LABEL_EN: Record<string, string> = {
+  cinematic_realistic: 'Cinematic',
+  album_cover: 'Album Cover',
+  noir_bw: 'Noir B&W',
+  hd_anime: 'HD Anime',
+  classic_oil: 'Oil Painting',
+  modern_graphic: 'Graphic',
+  render_3d: '3D Render',
+};
+
+function get3dStageLabelEn(stage: Studio3dProgressStage | null): string {
+  switch (stage) {
+    case 'preparing_image':
+      return 'Preparing reference image...';
+    case 'generating_3d':
+      return 'Building 3D mesh & PBR textures...';
+    case 'downloading':
+      return 'Loading 3D viewer...';
+    default:
+      return 'Generating 3D model...';
+  }
+}
 
 const ADMIN_TEMP_KEYS_SESSION_KEY = 'nl_admin_temp_img_keys_v1';
 const ADMIN_TEMP_MULTI_OUTPUT_SESSION_KEY = 'nl_admin_temp_multi_output_v1';
@@ -307,6 +345,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       (signedInEmail ? signedInEmail.split('@')[0] : '');
     return (rawName || 'مبدع NL').slice(0, 60);
   }, [auth?.user?.user_metadata, signedInEmail]);
+
+  // Scoped pointer optical glint for Crystal Light Prism Glass cards
+  const prismRootRef = useRef<HTMLDivElement | null>(null);
+  usePrismPointerGlint(prismRootRef);
 
   // Active 7-tab switcher
   const [activeTab, setActiveTab] = useState<AiImageStudioTab>('create');
@@ -667,12 +709,13 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             isHidden: false,
             hasCustomOverride: false,
             displayRank: idx + 1,
+            powerScore: getModelPowerScore(id),
           } as ResolvedStudioModel);
         return {
           ...base,
           badge:
             activeTab === 'edit' && base.maxReferenceImages > 0
-              ? 'Zero 14-HF · تعديل'
+              ? 'Zero 14-HF · Edit'
               : 'Zero 14-HF',
           displayRank: idx + 1,
         };
@@ -2168,13 +2211,6 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
     setRef3dBase64(null);
   };
 
-  const get3dStageLabelAr = (stage: Studio3dProgressStage | null): string => {
-    if (stage === 'preparing_image') return 'جاري تجهيز الصورة المرجعية...';
-    if (stage === 'generating_3d') return 'جاري بناء المجسم ثلاثي الأبعاد وخامات PBR...';
-    if (stage === 'downloading') return 'جاري تجهيز العارض...';
-    return 'جاري تجهيز الصورة المرجعية...';
-  };
-
   const handleGenerate3dModel = async () => {
     const cleanPrompt = prompt3d.trim();
     if (!cleanPrompt && !ref3dBase64) {
@@ -2456,2281 +2492,2239 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
   return (
     <StudioGlassShell
-      dir="rtl"
-      dimmerOpacity={0.62}
+      dir="ltr"
+      dimmerOpacity={0}
+      showBackdrop={false}
       layoutMode="scroll"
       studioTone="aiImages"
-      className="fixed inset-0 z-50 overflow-y-auto text-white selection:bg-white selection:text-black"
+      className="fixed inset-0 z-50 overflow-y-auto text-slate-900 selection:bg-sky-200 selection:text-slate-950"
     >
-      {/* Top Studio Header Bar */}
-      <header className="nl-studio-glass-header sticky top-0 z-30">
-        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="nl-studio-glass-surface flex h-10 w-10 items-center justify-center rounded-xl">
-              <ImagePlus className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                  AI Images — استوديو الصور والمجسمات الذكي
-                </h1>
-                <span className="rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[11px] font-medium text-zinc-100">
-                  استوديو متكامل
-                </span>
-              </div>
-              <p className="text-xs text-zinc-300">
-                إنشاء صور سينمائية، تعديل ودمج المراجع، تحليل الصور إلى وصف، وتوليد مجسمات 3D بخصوصية تامة
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdminUser && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAdminEditMode((v) => !v);
-                    setEditingModelId(null);
-                  }}
-                  aria-pressed={isAdminEditMode}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                    isAdminEditMode
-                      ? 'border-white bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                      : 'border-white/20 bg-white/[0.06] text-white hover:border-white/40 hover:bg-white/10'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span>تخصيص الموديلات</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowTrashBinModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/[0.06] px-3 py-2 text-xs font-bold text-white transition hover:border-white/40 hover:bg-white/10"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>
-                    سلة الموديلات
-                    {resolvedCatalog.hiddenModels.length > 0
-                      ? ` (${resolvedCatalog.hiddenModels.length})`
-                      : ''}
-                  </span>
-                </button>
-
-                <div className="nl-studio-glass-surface hidden items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-zinc-200 xl:flex">
-                  <ShieldCheck className="h-3.5 w-3.5 text-white" />
-                  <span>أرشفة تلقائية مفعّلة للمسؤول</span>
-                </div>
-
-                <AdminHfTokenPoolPill />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAdminZeroGpuMode((prev) => {
-                      const next = !prev;
-                      try {
-                        window.localStorage.setItem(
-                          'nl_ai_images_admin_zero_mode',
-                          next ? '1' : '0',
-                        );
-                      } catch {
-                        /* ignore storage errors */
-                      }
-                      if (next) {
-                        if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedTextTier)) {
-                          setSelectedTextTier('qwen_image_2_1');
-                        }
-                        if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedEditTier)) {
-                          setSelectedEditTier('qwen_image_2_1');
-                        }
-                        setSelectedMultiModelIds((ids) => {
-                          const filtered = ids.filter((id) =>
-                            ADMIN_ZEROGPU_MODEL_IDS.includes(id),
-                          );
-                          return filtered.length > 0 ? filtered : ['qwen_image_2_1'];
-                        });
-                      }
-                      return next;
-                    });
-                  }}
-                  aria-pressed={adminZeroGpuMode}
-                  title="توجيه مهام Qwen 2.1 و MiniMax H3 و Ming 0.2 و Ideogram 4.6 عبر مجمع 14 رمز HF ZeroGPU"
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                    adminZeroGpuMode
-                      ? 'border-amber-400 bg-amber-400 text-black shadow-[0_0_24px_rgba(251,191,36,0.45)]'
-                      : 'border-white/20 bg-white/[0.06] text-white hover:border-amber-400/50 hover:bg-white/10'
-                  }`}
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  <span>Zero</span>
-                  {adminZeroGpuMode && (
-                    <span className="rounded bg-black/20 px-1.5 py-0.5 text-[10px] font-extrabold">
-                      14-HF
-                    </span>
-                  )}
-                </button>
-              </>
-            )}
-
-            <AdminArchiveDrawerButton toolScope="aiImages" />
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="nl-studio-glass-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white"
-            >
-              <span>العودة</span>
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* 7-Tab Navigation Bar */}
-        <div className="mx-auto max-w-[1560px] px-4 pb-3 sm:px-6">
-          <div
-            role="tablist"
-            aria-label="أقسام استوديو الصور الذكي"
-            className="nl-studio-glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'create'}
-              onClick={() => setActiveTab('create')}
-              className={`flex flex-1 min-w-[115px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'create'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>إنشاء صورة</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'edit'}
-              onClick={() => setActiveTab('edit')}
-              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'edit'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>تعديل ودمج الصور</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'creative_labs'}
-              onClick={() => setActiveTab('creative_labs')}
-              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'creative_labs'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <Wand2 className="h-3.5 w-3.5" />
-              <span>مختبرات إبداعية</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'vision'}
-              onClick={() => setActiveTab('vision')}
-              className={`flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'vision'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <ScanSearch className="h-3.5 w-3.5" />
-              <span>تحليل صورة إلى وصف</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'model3d'}
-              onClick={() => setActiveTab('model3d')}
-              className={`flex flex-1 min-w-[110px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'model3d'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <Box className="h-3.5 w-3.5" />
-              <span>مجسمات 3D</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'vault'}
-              onClick={() => setActiveTab('vault')}
-              className={`flex flex-1 min-w-[100px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'vault'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              <span>صوري</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'explore'}
-              onClick={() => setActiveTab('explore')}
-              className={`flex flex-1 min-w-[125px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                activeTab === 'explore'
-                  ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                  : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'
-              }`}
-            >
-              <Compass className="h-3.5 w-3.5" />
-              <span>Explore / المعرض</span>
-            </button>
-
-            {isAdminUser && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'admin'}
-                onClick={() => setActiveTab('admin')}
-                className={`flex flex-1 min-w-[95px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                  activeTab === 'admin'
-                    ? 'bg-white text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)]'
-                    : 'border border-white/15 text-zinc-200 hover:bg-white/[0.06] hover:text-white'
-                }`}
-              >
-                <Shield className="h-3.5 w-3.5" />
-                <span>إدارة</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Main Studio Workspace */}
-      <main
-        className={`mx-auto px-4 py-5 pb-24 sm:px-6 ${
-          activeTab === 'create' || activeTab === 'edit'
-            ? 'max-w-[1560px]'
-            : 'max-w-7xl'
-        }`}
+      <div
+        ref={prismRootRef}
+        data-nl-skin="prism-crystal-light"
+        dir="ltr"
+        className="relative min-h-full text-slate-900"
       >
-        {/* Status / Error Banners */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs text-red-100 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
-          >
-            <div className="flex items-center gap-2">
-              <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
-              <span className="leading-relaxed break-words">{errorMessage}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorMessage(null)}
-              className="rounded-lg p-1 text-red-200 hover:bg-red-500/20 hover:text-white"
-              aria-label="إغلاق التنبيه"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+        {/* Universal Admin-Configurable Page Backdrop + Prism Optical Veil */}
+        <PageSkinBackdrop pageId="ai-images" variant="prism-crystal-light" />
 
-        {noticeMessage && (
-          <div className="mb-4 flex items-center gap-2 rounded-2xl border border-white/20 bg-[#09090b] px-4 py-2.5 text-xs text-zinc-200 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-white" />
-            <span>{noticeMessage}</span>
-          </div>
-        )}
+        <div className="relative z-10">
+          {/* Top Studio Header Bar (pr-28 sm:pr-32 avoids floating top-right global Login pill) */}
+          <header className="nl-prism-header sticky top-0 z-30">
+            <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3 pr-28 sm:px-6 sm:pr-32">
+              <div className="flex items-center gap-3">
+                <div className="nl-prism-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                  <PrismApertureEmblem className="h-6 w-6" />
+                </div>
+                <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+                  AI Images
+                </h1>
+              </div>
 
-        {/* =====================================================================
-            TABS 1 & 2: 3-COLUMN WORKSTATION LAYOUT (Zero Endless Scrolling!)
-            Right Rail (3 cols): Golden Primary Models
-            Center Stage (6 cols): Preview + Thumbnail Strip + Prompt + Generate + Collapsible Settings
-            Left Rail (3 cols): Extended / Experimental Dimmed Models
-           ===================================================================== */}
-        {(activeTab === 'create' || activeTab === 'edit') && (
-          <div className="space-y-4">
-            {/* Admin-Only Customization Control Bar */}
-            {isAdminUser && isAdminEditMode && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/25 bg-[#09090b] px-4 py-3 shadow-[0_20px_50px_rgba(0,0,0,0.9)]">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold text-white">
-                    <Shield className="h-3.5 w-3.5" />
-                    <span>وضع تخصيص الموديلات للمسؤول</span>
-                  </span>
-
-                  <div className="flex items-center gap-2.5 rounded-xl border border-white/15 bg-black/70 px-3 py-1.5">
-                    <span className="text-xs font-semibold text-zinc-100">
-                      السماح للزوار بالتوليد المتعدد (Multi-Model)
-                    </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {isAdminUser && (
+                  <>
                     <button
                       type="button"
-                      role="switch"
-                      aria-checked={adminConfig.allowPublicMultiModel}
-                      aria-label="السماح للزوار بالتوليد المتعدد"
-                      onClick={handleToggleAllowPublicMultiModel}
-                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                        adminConfig.allowPublicMultiModel
-                          ? 'border-white bg-white'
-                          : 'border-white/20 bg-zinc-900'
+                      onClick={() => {
+                        setIsAdminEditMode((v) => !v);
+                        setEditingModelId(null);
+                      }}
+                      aria-pressed={isAdminEditMode}
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        isAdminEditMode
+                          ? 'nl-prism-cta'
+                          : 'nl-prism-btn'
                       }`}
                     >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
-                          adminConfig.allowPublicMultiModel
-                            ? '-translate-x-0.5 bg-black'
-                            : '-translate-x-5 bg-zinc-400'
-                        }`}
-                      />
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      <span>Customize Models</span>
                     </button>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {adminSaveStatus === 'saving' && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-zinc-300">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>جاري الحفظ للجميع...</span>
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowTrashBinModal(true)}
+                      className="nl-prism-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>
+                        Model Bin
+                        {resolvedCatalog.hiddenModels.length > 0
+                          ? ` (${resolvedCatalog.hiddenModels.length})`
+                          : ''}
+                      </span>
+                    </button>
+
+                    <div className="nl-prism-surface hidden min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-700 xl:flex">
+                      <ShieldCheck className="h-3.5 w-3.5 text-sky-700" />
+                      <span>Auto-Archive</span>
+                    </div>
+
+                    <AdminHfTokenPoolPill className="nl-prism-btn min-h-[40px] !border-slate-900/15 !bg-white/85 !text-slate-900 hover:!bg-white" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminZeroGpuMode((prev) => {
+                          const next = !prev;
+                          try {
+                            window.localStorage.setItem(
+                              'nl_ai_images_admin_zero_mode',
+                              next ? '1' : '0',
+                            );
+                          } catch {
+                            /* ignore storage errors */
+                          }
+                          if (next) {
+                            if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedTextTier)) {
+                              setSelectedTextTier('qwen_image_2_1');
+                            }
+                            if (!ADMIN_ZEROGPU_MODEL_IDS.includes(selectedEditTier)) {
+                              setSelectedEditTier('qwen_image_2_1');
+                            }
+                            setSelectedMultiModelIds((ids) => {
+                              const filtered = ids.filter((id) =>
+                                ADMIN_ZEROGPU_MODEL_IDS.includes(id),
+                              );
+                              return filtered.length > 0 ? filtered : ['qwen_image_2_1'];
+                            });
+                          }
+                          return next;
+                        });
+                      }}
+                      aria-pressed={adminZeroGpuMode}
+                      title="Route Qwen 2.1, MiniMax H3, Flux Krea, and Ideogram 4.6 through the 14-token HF ZeroGPU pool"
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                        adminZeroGpuMode
+                          ? 'border-amber-500/70 bg-amber-100 text-amber-950 shadow-[0_8px_20px_-8px_rgba(217,119,6,0.45)]'
+                          : 'nl-prism-btn'
+                      }`}
+                    >
+                      <Zap className="h-3.5 w-3.5 text-amber-600" />
+                      <span>Zero</span>
+                      {adminZeroGpuMode && (
+                        <span className="rounded bg-amber-900/15 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                          14-HF
+                        </span>
+                      )}
+                    </button>
+                  </>
+                )}
+
+                <AdminArchiveDrawerButton toolScope="aiImages" />
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="nl-prism-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>Back</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 7-Tab Navigation Bar */}
+            <div className="mx-auto max-w-[1560px] px-4 pb-3 sm:px-6">
+              <div
+                role="tablist"
+                aria-label="AI Images Studio sections"
+                className="nl-prism-tabs flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'create'}
+                  data-active={activeTab === 'create' ? 'true' : undefined}
+                  onClick={() => setActiveTab('create')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'create' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
                   )}
-                  {adminSaveStatus === 'saved' && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/[0.06] px-2.5 py-1 text-[11px] font-semibold text-zinc-100">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-white" />
-                      <span>تم الحفظ لجميع الزوار</span>
-                    </span>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Create</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'edit'}
+                  data-active={activeTab === 'edit' ? 'true' : undefined}
+                  onClick={() => setActiveTab('edit')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[115px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'edit' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
                   )}
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>Edit & Merge</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'creative_labs'}
+                  data-active={activeTab === 'creative_labs' ? 'true' : undefined}
+                  onClick={() => setActiveTab('creative_labs')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[120px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'creative_labs' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
+                  )}
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>Creative Labs</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'vision'}
+                  data-active={activeTab === 'vision' ? 'true' : undefined}
+                  onClick={() => setActiveTab('vision')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[130px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'vision' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
+                  )}
+                  <ScanSearch className="h-3.5 w-3.5" />
+                  <span>Image to Prompt</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'model3d'}
+                  data-active={activeTab === 'model3d' ? 'true' : undefined}
+                  onClick={() => setActiveTab('model3d')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[105px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'model3d' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
+                  )}
+                  <Box className="h-3.5 w-3.5" />
+                  <span>3D Models</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'vault'}
+                  data-active={activeTab === 'vault' ? 'true' : undefined}
+                  onClick={() => setActiveTab('vault')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'vault' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
+                  )}
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  <span>My Vault</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'explore'}
+                  data-active={activeTab === 'explore' ? 'true' : undefined}
+                  onClick={() => setActiveTab('explore')}
+                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                >
+                  {activeTab === 'explore' && (
+                    <span className="nl-prism-chip-dot" aria-hidden="true" />
+                  )}
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Explore</span>
+                </button>
+
+                {isAdminUser && (
                   <button
                     type="button"
-                    disabled={adminSaveStatus === 'saving'}
-                    onClick={() =>
-                      void persistAdminConfig(
-                        { ...adminConfig, updatedAt: Date.now() },
-                        'تم حفظ التعديلات وتطبيقها لجميع الزوار.',
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                    role="tab"
+                    aria-selected={activeTab === 'admin'}
+                    data-active={activeTab === 'admin' ? 'true' : undefined}
+                    onClick={() => setActiveTab('admin')}
+                    className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[90px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
                   >
-                    <span>حفظ التعديلات</span>
+                    {activeTab === 'admin' && (
+                      <span className="nl-prism-chip-dot" aria-hidden="true" />
+                    )}
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>Admin</span>
                   </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* Main Studio Workspace */}
+          <main
+            className={`mx-auto px-4 py-5 pb-24 sm:px-6 ${
+              activeTab === 'create' || activeTab === 'edit'
+                ? 'max-w-[1560px]'
+                : 'max-w-7xl'
+            }`}
+          >
+            {/* Status / Error Banners */}
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs font-medium text-rose-900 shadow-[0_12px_28px_-14px_rgba(225,29,72,0.28)] backdrop-blur-md"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-rose-600" />
+                  <span className="leading-relaxed break-words">{errorMessage}</span>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setErrorMessage(null)}
+                  className="rounded-lg p-1.5 text-rose-700 transition hover:bg-rose-200/70 hover:text-rose-950"
+                  aria-label="Dismiss alert"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-              {/* =================================================================
-                  RIGHT RAIL (Start in RTL, Desktop lg:col-span-3): Golden Primary Models
-                 ================================================================= */}
-              <aside
-                aria-label="الموديلات الأساسية"
-                className="hidden lg:sticky lg:top-[144px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-170px)] lg:flex-col rounded-2xl border border-white/12 bg-[#09090b] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
-              >
-                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-xs font-bold text-white">
-                      {activeTab === 'edit'
-                        ? `موديلات التعديل (${visiblePrimaryModels.length})`
-                        : `الموديلات الأساسية (${visiblePrimaryModels.length})`}
-                    </h2>
-                    <p className="text-[10px] text-zinc-400">
-                      سباق مزودين متوازٍ • الأسرع والأدق
-                    </p>
-                  </div>
+            {noticeMessage && (
+              <div className="nl-prism-surface mb-4 flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-medium text-slate-900">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>{noticeMessage}</span>
+              </div>
+            )}
 
-                  {canUseMultiModel && (
-                    <button
-                      type="button"
-                      onClick={handleToggleMultiModelMode}
-                      aria-pressed={effectiveMultiModelMode}
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
-                        effectiveMultiModelMode
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35 hover:text-white'
-                      }`}
-                    >
-                      <CheckSquare className="h-3 w-3" />
-                      <span>تحديد متعدد</span>
-                    </button>
-                  )}
-                </div>
+            {/* =====================================================================
+                TABS 1 & 2: 3-COLUMN WORKSTATION LAYOUT
+                Left Rail (3 cols): Core Models
+                Center Stage (6 cols): Preview + Thumbnail Strip + Prompt + Generate + Collapsible Settings
+                Right Rail (3 cols): Experimental & ZeroGPU Models
+               ===================================================================== */}
+            {(activeTab === 'create' || activeTab === 'edit') && (
+              <div className="space-y-4">
+                {/* Admin-Only Customization Control Bar */}
+                {isAdminUser && isAdminEditMode && (
+                  <div className="nl-prism-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-sky-600/25 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-900">
+                        <Shield className="h-3.5 w-3.5 text-sky-700" />
+                        <span>Model Customization Mode</span>
+                      </span>
 
-                <div className="flex-1 space-y-2 overflow-y-auto pl-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
-                  {visiblePrimaryModels.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-white/15 bg-black/50 p-4 text-center text-[11px] text-zinc-400">
-                      لا توجد موديلات أساسية ظاهرة حالياً.
-                    </div>
-                  ) : (
-                    visiblePrimaryModels.map((model, idx) =>
-                      renderModelRailCard(model, idx, visiblePrimaryModels.length, false),
-                    )
-                  )}
-                </div>
-              </aside>
-
-              {/* =================================================================
-                  CENTER MAIN STAGE (Desktop lg:col-span-6, Mobile FIRST order-1):
-                  Preview Canvas + Comparison Thumbnails + Always-Visible Prompt & Generate + Collapsible Settings
-                 ================================================================= */}
-              <section className="order-1 space-y-4 lg:order-none lg:col-span-6">
-                {/* 1. Preview Canvas Stage */}
-                <div className="rounded-2xl border border-white/12 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <ImageIcon className="h-4 w-4 text-white" />
-                      <h2 className="text-xs font-bold text-white">
-                        مسرح العرض والمعاينة الفورية
-                      </h2>
-                      {(activeJobsCount > 0 || waitingJobsCount > 0) && activeImage && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200">
-                          {activeJobsCount > 0 && (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          )}
-                          <span>
-                            {activeJobsCount > 0 ? `${activeJobsCount} قيد التنفيذ` : ''}
-                            {activeJobsCount > 0 && waitingJobsCount > 0 ? ' · ' : ''}
-                            {waitingJobsCount > 0 ? `${waitingJobsCount} بالانتظار` : ''}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-
-                    {activeImage && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {activeImage.isTransparentCutout && (
-                          <span className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white">
-                            <Scissors className="h-3 w-3" />
-                            <span>PNG شفاف</span>
-                          </span>
-                        )}
-                        <span className="rounded-lg border border-white/10 bg-black px-2 py-0.5 font-mono text-[10px] text-zinc-300">
-                          {activeImage.width}×{activeImage.height} ({activeImage.aspectId})
+                      <div className="nl-prism-well flex items-center gap-2.5 rounded-xl px-3 py-1.5">
+                        <span className="text-xs font-semibold text-slate-800">
+                          Allow Public Multi-Model
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSeedInput(String(activeImage.seed));
-                            setIsSeedLocked(true);
-                            showTransientNotice(
-                              `تم تثبيت البذرة #${activeImage.seed} للتوليدات القادمة.`,
-                            );
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2 py-0.5 font-mono text-[10px] text-zinc-200 hover:border-white/40 hover:text-white"
-                          title="اضغط لتثبيت رقم البذرة (Seed)"
+                          role="switch"
+                          aria-checked={adminConfig.allowPublicMultiModel}
+                          aria-label="Allow public multi-model generation"
+                          onClick={handleToggleAllowPublicMultiModel}
+                          className="nl-prism-switch relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full"
                         >
-                          <Lock className="h-2.5 w-2.5" />
-                          <span>#{activeImage.seed}</span>
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                              adminConfig.allowPublicMultiModel
+                                ? 'translate-x-5 bg-white shadow-sm'
+                                : 'translate-x-0.5 bg-slate-500'
+                            }`}
+                          />
                         </button>
-                        <span
-                          dir="auto"
-                          className="rounded-lg border border-white/15 bg-black px-2 py-0.5 text-[10px] font-semibold text-zinc-100"
-                        >
-                          {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
-                        </span>
-                        {isAdminUser && activeImage.usedProvider && (
-                          <span
-                            dir="ltr"
-                            className="rounded-lg border border-white/20 bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-zinc-200"
-                          >
-                            {activeImage.usedProvider}
-                          </span>
-                        )}
-                        {isAdminUser && activeImage.authMode && (
-                          <span
-                            dir="ltr"
-                            title="فتحة توكن Hugging Face المستخدمة في هذا التوليد"
-                            className="rounded-lg border border-white/25 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-white"
-                          >
-                            {activeImage.authMode.startsWith('token_pool_#')
-                              ? `HF ${activeImage.authMode.replace('token_pool_', '')}`
-                              : activeImage.authMode === 'anonymous_fallback'
-                                ? 'HF · Fallback'
-                                : activeImage.authMode === 'primary'
-                                  ? 'HF · Primary'
-                                  : `HF · ${activeImage.authMode}`}
-                          </span>
-                        )}
                       </div>
-                    )}
-                  </div>
-
-                  {!activeImage && latestActiveJob ? (
-                    <GenerationProgressCard
-                      stage={
-                        latestActiveJob.status === 'cutting_bg'
-                          ? 'cutting_bg'
-                          : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
-                            ? 'enhancing'
-                            : 'generating'
-                      }
-                      elapsedMs={latestActiveJob.elapsedMs}
-                      tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
-                      isSignedIn={Boolean(signedInUserId)}
-                      transparentBg={latestActiveJob.transparentBg}
-                      onCancel={() => handleCancelJob(latestActiveJob.id)}
-                    />
-                  ) : !activeImage ? (
-                    <div className="flex min-h-[280px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/70 p-6 text-center">
-                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-[#09090b]">
-                        <ImagePlus className="h-5 w-5 text-zinc-300" />
-                      </div>
-                      <h3 className="text-sm font-bold text-white">
-                        اكتب وصفاً بصرياً واضغط &quot;توليد الصورة الآن&quot;
-                      </h3>
-                      <p className="mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
-                        اختر موديلك من القائمتين الجانبيتين أو شغّل عدة موديلات بالتوازي لمقارنة النتائج مباشرة في مسرح العرض.
-                      </p>
                     </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {/* Interactive Before/After Split Slider when viewing an edited image with a reference */}
-                      {activeImage.beforePreviewUrl && showBeforeAfterCompare ? (
-                        <div className="space-y-2">
-                          <div className="relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black select-none">
-                            <img
-                              src={activeImage.objectUrl}
-                              alt="بعد التعديل"
-                              className="max-h-[420px] w-auto object-contain"
-                            />
-                            <div
-                              className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black/40"
-                              style={{
-                                clipPath: `inset(0 ${100 - splitComparePercent}% 0 0)`,
-                              }}
-                            >
-                              <img
-                                src={activeImage.beforePreviewUrl}
-                                alt="قبل التعديل"
-                                className="max-h-[420px] w-auto object-contain"
-                              />
-                            </div>
-                            <div className="pointer-events-none absolute top-3 right-3 rounded-md border border-white/20 bg-black/80 px-2 py-0.5 text-[10px] font-bold text-white">
-                              المرجع الأصلي (قبل)
-                            </div>
-                            <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-white/20 bg-white px-2 py-0.5 text-[10px] font-bold text-black">
-                              النتيجة (بعد)
-                            </div>
-                          </div>
 
-                          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/60 px-3 py-2">
-                            <span className="text-[11px] font-semibold text-zinc-300">
-                              مقارنة قبل / بعد
-                            </span>
-                            <input
-                              type="range"
-                              min={0}
-                              max={100}
-                              value={splitComparePercent}
-                              onChange={(e) =>
-                                setSplitComparePercent(Number(e.target.value))
-                              }
-                              aria-label="شريط مقارنة قبل وبعد التعديل"
-                              className="flex-1 accent-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowBeforeAfterCompare(false)}
-                              className="rounded-lg border border-white/15 bg-black px-2 py-1 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
-                            >
-                              عرض النتيجة فقط
-                            </button>
-                          </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {adminSaveStatus === 'saving' && (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" />
+                          <span>Saving...</span>
+                        </span>
+                      )}
+                      {adminSaveStatus === 'saved' && (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600/25 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                          <span>Saved globally</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={adminSaveStatus === 'saving'}
+                        onClick={() =>
+                          void persistAdminConfig(
+                            { ...adminConfig, updatedAt: Date.now() },
+                            'Model configuration saved for all users.',
+                          )
+                        }
+                        className="nl-prism-cta inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold"
+                      >
+                        <span>Save Changes</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+                  {/* =================================================================
+                      LEFT RAIL (Desktop lg:col-span-3): Core Models
+                     ================================================================= */}
+                  <aside
+                    aria-label="Core Models"
+                    className="nl-prism-surface hidden rounded-2xl p-3.5 lg:sticky lg:top-[136px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-160px)] lg:flex-col"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-900/10 pb-2.5">
+                      <h2 className="truncate text-xs font-bold text-slate-900">
+                        {activeTab === 'edit'
+                          ? `Edit Models (${visiblePrimaryModels.length})`
+                          : `Core Models (${visiblePrimaryModels.length})`}
+                      </h2>
+
+                      {canUseMultiModel && (
+                        <button
+                          type="button"
+                          onClick={handleToggleMultiModelMode}
+                          aria-pressed={effectiveMultiModelMode}
+                          data-active={effectiveMultiModelMode ? 'true' : undefined}
+                          className="nl-prism-chip inline-flex shrink-0 items-center gap-1 px-2.5 py-1 text-[10px] font-bold"
+                        >
+                          {effectiveMultiModelMode && (
+                            <span className="nl-prism-chip-dot" aria-hidden="true" />
+                          )}
+                          <CheckSquare className="h-3 w-3" />
+                          <span>Multi</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="nl-prism-scroll flex-1 space-y-2 overflow-y-auto pr-1">
+                      {visiblePrimaryModels.length === 0 ? (
+                        <div className="nl-prism-well rounded-xl border-dashed p-4 text-center text-[11px] text-slate-600">
+                          No core models visible.
                         </div>
                       ) : (
-                        <div
-                          className={`group relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl border border-white/15 ${
-                            activeImage.isTransparentCutout
-                              ? 'bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:14px_14px] bg-zinc-950'
-                              : 'bg-black'
-                          }`}
-                        >
-                          <img
-                            src={activeImage.objectUrl}
-                            alt={activeImage.prompt}
-                            className="max-h-[420px] w-auto object-contain"
-                          />
-                          {activeImage.beforePreviewUrl && (
+                        visiblePrimaryModels.map((model, idx) =>
+                          renderModelRailCard(model, idx, visiblePrimaryModels.length, false),
+                        )
+                      )}
+                    </div>
+                  </aside>
+
+                  {/* =================================================================
+                      CENTER MAIN STAGE (Desktop lg:col-span-6, Mobile FIRST order-1):
+                      Preview Canvas + Comparison Thumbnails + Always-Visible Prompt & Generate + Collapsible Settings
+                     ================================================================= */}
+                  <section className="order-1 space-y-4 lg:order-none lg:col-span-6">
+                    {/* 1. Preview Canvas Stage */}
+                    <div className="nl-prism-surface rounded-2xl p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <ImageIcon className="h-4 w-4 text-sky-700" />
+                          <h2 className="text-xs font-bold text-slate-900">
+                            Preview Stage
+                          </h2>
+                          {(activeJobsCount > 0 || waitingJobsCount > 0) && activeImage && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-sky-600/25 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-900">
+                              {activeJobsCount > 0 && (
+                                <Loader2 className="h-3 w-3 animate-spin text-sky-700" />
+                              )}
+                              <span>
+                                {activeJobsCount > 0 ? `${activeJobsCount} running` : ''}
+                                {activeJobsCount > 0 && waitingJobsCount > 0 ? ' · ' : ''}
+                                {waitingJobsCount > 0 ? `${waitingJobsCount} queued` : ''}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+
+                        {activeImage && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {activeImage.isTransparentCutout && (
+                              <span className="inline-flex items-center gap-1 rounded-lg border border-sky-600/25 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900">
+                                <Scissors className="h-3 w-3" />
+                                <span>Transparent PNG</span>
+                              </span>
+                            )}
+                            <span className="rounded-lg border border-slate-900/12 bg-white/85 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700">
+                              {activeImage.width}x{activeImage.height} ({activeImage.aspectId})
+                            </span>
                             <button
                               type="button"
-                              onClick={() => setShowBeforeAfterCompare(true)}
-                              className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
+                              onClick={() => {
+                                setSeedInput(String(activeImage.seed));
+                                setIsSeedLocked(true);
+                                showTransientNotice(
+                                  `Locked seed #${activeImage.seed} for upcoming generations.`,
+                                );
+                              }}
+                              className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-800"
+                              title="Click to lock this seed"
                             >
-                              <Layers className="h-3.5 w-3.5" />
-                              <span>مقارنة قبل/بعد</span>
+                              <Lock className="h-2.5 w-2.5 text-sky-700" />
+                              <span>#{activeImage.seed}</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setLightboxImage(activeImage)}
-                            className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:border-white hover:bg-black"
-                          >
-                            <Maximize2 className="h-3.5 w-3.5" />
-                            <span>تكبير</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Compact Action Bar: Download + Publish + Cross-Tool Handoffs */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 p-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <select
-                            aria-label="صيغة تحميل الصورة"
-                            value={downloadFormat}
-                            onChange={(e) =>
-                              setDownloadFormat(e.target.value as ImageExportFormat)
-                            }
-                            className="rounded-lg border border-white/15 bg-black px-2.5 py-1.5 text-[11px] font-semibold text-white focus:border-white focus:outline-none"
-                          >
-                            <option value="image/png">PNG</option>
-                            <option value="image/webp">WebP</option>
-                            <option value="image/jpeg">JPG</option>
-                          </select>
-
-                          <button
-                            type="button"
-                            disabled={isExporting}
-                            onClick={() =>
-                              void handleDownloadImage(activeImage, downloadFormat)
-                            }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>تحميل</span>
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={publishingImageId === activeImage.id}
-                            onClick={() => void handleTogglePublishActiveImage(activeImage)}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
-                              activeImage.isPublic
-                                ? 'bg-white text-black hover:bg-zinc-200'
-                                : 'border border-white/20 bg-[#09090b] text-white hover:border-white hover:bg-white/10'
-                            }`}
-                          >
-                            {publishingImageId === activeImage.id ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : activeImage.isPublic ? (
-                              <Globe className="h-3 w-3" />
-                            ) : (
-                              <Compass className="h-3 w-3" />
-                            )}
-                            <span>{activeImage.isPublic ? 'منشورة' : 'نشر بالمعرض'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => void handleUseAsReference(activeImage)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                          >
-                            <RefreshCw className="h-3 w-3" />
-                            <span>كمرجع</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSendToBgRe(activeImage)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                          >
-                            <Scissors className="h-3 w-3" />
-                            <span>BG RE</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSendToSubEditorialCover(activeImage)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                          >
-                            <Clapperboard className="h-3 w-3" />
-                            <span>غلاف Sub</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setEnhanceTargetImage(activeImage)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-purple-400/40 bg-purple-500/15 px-2.5 py-1.5 text-[11px] font-bold text-purple-200 transition hover:border-purple-300 hover:bg-purple-500/25"
-                          >
-                            <Sparkles className="h-3 w-3" />
-                            <span>تحسين الدقة / ترميم الوجه</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSendToAiVideo(activeImage)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-400/40 bg-indigo-500/15 px-2.5 py-1.5 text-[11px] font-bold text-indigo-200 transition hover:border-indigo-300 hover:bg-indigo-500/25"
-                          >
-                            <Wand2 className="h-3 w-3" />
-                            <span>تحريك إلى فيديو</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Compact Horizontal Session Comparison Thumbnail Strip */}
-                  {gallery.length > 0 && (
-                    <div className="mt-3 border-t border-white/10 pt-3">
-                      <div className="mb-2 flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-zinc-200">
-                          نتائج الجلسة والمقارنة الفورية ({gallery.length})
-                        </span>
-                        <span className="text-[10px] text-zinc-400">
-                          اضغط للمقارنة بين الموديلات
-                        </span>
-                      </div>
-
-                      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
-                        {gallery.map((item) => {
-                          const isCurrent = activeImage?.id === item.id;
-                          return (
-                            <div
-                              key={item.id}
-                              className={`group relative w-24 shrink-0 overflow-hidden rounded-xl border bg-black transition ${
-                                isCurrent
-                                  ? 'border-white ring-1 ring-white'
-                                  : 'border-white/12 hover:border-white/35'
-                              }`}
+                            <span
+                              dir="auto"
+                              className="rounded-lg border border-slate-900/12 bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-slate-900"
                             >
-                              <button
-                                type="button"
-                                onClick={() => setActiveImageId(item.id)}
-                                className="block aspect-square w-full overflow-hidden"
+                              {activeImage.usedModelName || tierLabelById(activeImage.usedTierId)}
+                            </span>
+                            {isAdminUser && activeImage.usedProvider && (
+                              <span
+                                dir="ltr"
+                                className="rounded-lg border border-violet-600/20 bg-violet-50/90 px-2 py-0.5 text-[10px] font-semibold text-violet-900"
                               >
+                                {activeImage.usedProvider}
+                              </span>
+                            )}
+                            {isAdminUser && activeImage.authMode && (
+                              <span
+                                dir="ltr"
+                                title="Hugging Face token slot used for this generation"
+                                className="rounded-lg border border-sky-600/25 bg-sky-50 px-2 py-0.5 font-mono text-[10px] font-bold text-sky-900"
+                              >
+                                {activeImage.authMode.startsWith('token_pool_#')
+                                  ? `HF ${activeImage.authMode.replace('token_pool_', '')}`
+                                  : activeImage.authMode === 'anonymous_fallback'
+                                    ? 'HF · Fallback'
+                                    : activeImage.authMode === 'primary'
+                                      ? 'HF · Primary'
+                                      : `HF · ${activeImage.authMode}`}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {!activeImage && latestActiveJob ? (
+                        <GenerationProgressCard
+                          stage={
+                            latestActiveJob.status === 'cutting_bg'
+                              ? 'cutting_bg'
+                              : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
+                                ? 'enhancing'
+                                : 'generating'
+                          }
+                          elapsedMs={latestActiveJob.elapsedMs}
+                          tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
+                          isSignedIn={Boolean(signedInUserId)}
+                          transparentBg={latestActiveJob.transparentBg}
+                          onCancel={() => handleCancelJob(latestActiveJob.id)}
+                        />
+                      ) : !activeImage ? (
+                        <div className="nl-prism-frame relative flex min-h-[280px] flex-col items-center justify-center rounded-xl border-dashed p-6 text-center">
+                          <PrismCornerReticles />
+                          <div className="nl-prism-surface mb-3 flex h-12 w-12 items-center justify-center rounded-2xl">
+                            <PrismApertureEmblem className="h-6 w-6" />
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Describe your image and press Generate
+                          </h3>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {/* Interactive Before/After Split Slider when viewing an edited image with a reference */}
+                          {activeImage.beforePreviewUrl && showBeforeAfterCompare ? (
+                            <div className="space-y-2">
+                              <div className="nl-prism-frame relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl select-none">
+                                <PrismCornerReticles />
                                 <img
-                                  src={item.objectUrl}
-                                  alt={item.prompt}
-                                  className="h-full w-full object-cover transition group-hover:scale-105"
+                                  src={activeImage.objectUrl}
+                                  alt="After edit"
+                                  className="max-h-[420px] w-auto object-contain"
                                 />
-                              </button>
-                              <div className="flex items-center justify-between gap-1 bg-black/90 px-1.5 py-1 text-[9px] text-zinc-300">
-                                <span
-                                  dir="auto"
-                                  className="truncate font-semibold"
-                                  title={item.usedModelName || tierLabelById(item.usedTierId)}
+                                <div
+                                  className="absolute inset-0 flex items-center justify-center overflow-hidden bg-slate-900/15"
+                                  style={{
+                                    clipPath: `inset(0 ${100 - splitComparePercent}% 0 0)`,
+                                  }}
                                 >
-                                  {item.usedModelName || tierLabelById(item.usedTierId)}
-                                </span>
-                                <div className="flex shrink-0 items-center gap-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => setLightboxImage(item)}
-                                    className="rounded p-0.5 text-zinc-400 hover:bg-white/15 hover:text-white"
-                                    aria-label="معاينة الصورة"
-                                  >
-                                    <Eye className="h-2.5 w-2.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteGalleryItem(item.id)}
-                                    className="rounded p-0.5 text-zinc-400 hover:bg-white/15 hover:text-white"
-                                    aria-label="حذف الصورة"
-                                  >
-                                    <Trash2 className="h-2.5 w-2.5" />
-                                  </button>
+                                  <img
+                                    src={activeImage.beforePreviewUrl}
+                                    alt="Before edit"
+                                    className="max-h-[420px] w-auto object-contain"
+                                  />
+                                </div>
+                                <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-slate-900/15 bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm backdrop-blur-md">
+                                  Before
+                                </div>
+                                <div className="pointer-events-none absolute top-3 right-3 rounded-md border border-slate-900 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
+                                  After
                                 </div>
                               </div>
+
+                              <div className="nl-prism-well flex items-center gap-3 rounded-xl px-3 py-2">
+                                <span className="text-[11px] font-semibold text-slate-700">
+                                  Compare
+                                </span>
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  value={splitComparePercent}
+                                  onChange={(e) =>
+                                    setSplitComparePercent(Number(e.target.value))
+                                  }
+                                  aria-label="Before and after comparison slider"
+                                  className="nl-prism-slider flex-1"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowBeforeAfterCompare(false)}
+                                  className="nl-prism-btn rounded-lg px-2.5 py-1 text-[10px] font-semibold text-slate-800"
+                                >
+                                  Result Only
+                                </button>
+                              </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. Always-Visible Prompt + Primary Generate Bar + Collapsible Settings Drawer */}
-                <div className="rounded-2xl border border-white/12 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      htmlFor="ai-images-prompt-input"
-                      className="text-xs font-bold text-white"
-                    >
-                      {activeTab === 'edit'
-                        ? 'وصف التعديل أو الدمج المطلوب (بالعربية أو الإنجليزية)'
-                        : 'وصف الصورة المطلوبة (بالعربية أو الإنجليزية)'}
-                    </label>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={handleOpenSavePromptPopover}
-                        disabled={!prompt.trim()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
-                      >
-                        <BookmarkPlus className="h-3 w-3" />
-                        <span>حفظ</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowSavedPromptsDrawer(true);
-                          void loadSavedPrompts();
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10"
-                      >
-                        <Bookmark className="h-3 w-3" />
-                        <span>المحفوظة</span>
-                        {savedPrompts.length > 0 && (
-                          <span className="rounded bg-white/15 px-1 font-mono text-[10px] text-white">
-                            {savedPrompts.length}
-                          </span>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => void handleEnhancePromptPreview()}
-                        disabled={isEnhancingText || !prompt.trim()}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-white transition hover:border-white/35 hover:bg-white/10 disabled:opacity-40"
-                      >
-                        {isEnhancingText ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : (
-                          <Wand2 className="h-3 w-3" />
-                        )}
-                        <span>توسيع الوصف</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Compact Save Prompt Name Popover */}
-                  {showSavePromptPopover && (
-                    <div className="mb-2.5 space-y-2 rounded-xl border border-white/20 bg-black/90 p-3 shadow-[0_14px_30px_rgba(0,0,0,0.85)]">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-white">
-                        <span className="inline-flex items-center gap-1.5">
-                          <BookmarkPlus className="h-3.5 w-3.5" />
-                          <span>تسمية البرومبت لحفظه</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowSavePromptPopover(false)}
-                          aria-label="إغلاق نافذة الحفظ"
-                          className="rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={savePromptTitle}
-                          onChange={(e) => setSavePromptTitle(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              void handleConfirmSavePrompt();
-                            }
-                          }}
-                          placeholder="مثال: بورتريه سينمائي ليلي"
-                          maxLength={120}
-                          className="flex-1 rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={isSavingPrompt || !savePromptTitle.trim()}
-                          onClick={() => void handleConfirmSavePrompt()}
-                          className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-40"
-                        >
-                          {isSavingPrompt && <Loader2 className="h-3 w-3 animate-spin" />}
-                          <span>حفظ</span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
-                  <div className="relative">
-                    <textarea
-                      id="ai-images-prompt-input"
-                      data-nl-input="ai-images-prompt"
-                      rows={3}
-                      value={prompt}
-                      onChange={(e) => setPrompt(e.target.value)}
-                      placeholder={
-                        activeTab === 'edit'
-                          ? 'مثال: اجعل الإضاءة سينمائية داكنة بأسلوب النوير مع الحفاظ على ملامح الشخصية...'
-                          : 'مثال: بورتريه سينمائي لشاعر عربي في مكتبة كلاسيكية مضاءة بالشموع، تفاصيل دقيقة جداً...'
-                      }
-                      className="w-full rounded-xl border border-white/15 bg-black p-3 pl-9 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                    />
-                    {prompt.trim().length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setPrompt('')}
-                        aria-label="مسح الوصف"
-                        title="مسح الوصف"
-                        className="absolute top-2.5 left-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-zinc-950/90 text-zinc-400 transition hover:border-white/40 hover:bg-white/10 hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Active Selected Model(s) Summary Pill */}
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-zinc-400">
-                        {effectiveMultiModelMode ? 'الموديلات المحددة:' : 'الموديل النشط:'}
-                      </span>
-                      {effectiveMultiModelMode ? (
-                        effectiveSelectedMultiIds.map((id) => (
-                          <span
-                            key={id}
-                            dir="auto"
-                            className="inline-flex items-center gap-1 rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
-                          >
-                            <span>{tierLabelById(id)}</span>
-                            {effectiveSelectedMultiIds.length > 1 && (
+                          ) : (
+                            <div
+                              className={`nl-prism-frame group relative flex max-h-[440px] min-h-[280px] items-center justify-center overflow-hidden rounded-xl ${
+                                activeImage.isTransparentCutout
+                                  ? 'nl-prism-cutout-grid'
+                                  : ''
+                              }`}
+                            >
+                              <PrismCornerReticles />
+                              <img
+                                src={activeImage.objectUrl}
+                                alt={activeImage.prompt}
+                                className="max-h-[420px] w-auto object-contain"
+                              />
+                              {activeImage.beforePreviewUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setShowBeforeAfterCompare(true)}
+                                  className="nl-prism-btn absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-900"
+                                >
+                                  <Layers className="h-3.5 w-3.5 text-sky-700" />
+                                  <span>Compare</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setSelectedMultiModelIds((prev) =>
-                                    prev.filter((mId) => mId !== id),
-                                  )
-                                }
-                                aria-label={`إزالة ${tierLabelById(id)}`}
-                                className="text-zinc-300 hover:text-white"
+                                onClick={() => setLightboxImage(activeImage)}
+                                className="nl-prism-btn absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-900"
                               >
-                                <X className="h-2.5 w-2.5" />
+                                <Maximize2 className="h-3.5 w-3.5 text-sky-700" />
+                                <span>Expand</span>
                               </button>
-                            )}
-                          </span>
-                        ))
-                      ) : (
-                        <span
-                          dir="auto"
-                          className="rounded-md border border-white/20 bg-white/[0.08] px-2 py-0.5 text-[10px] font-bold text-white"
-                        >
-                          {tierLabelById(currentTierSpec.id)}
-                        </span>
+                            </div>
+                          )}
+
+                          {/* Compact Action Bar: Download + Publish + Cross-Tool Handoffs */}
+                          <div className="nl-prism-well flex flex-wrap items-center justify-between gap-2 rounded-xl p-2.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                aria-label="Download image format"
+                                value={downloadFormat}
+                                onChange={(e) =>
+                                  setDownloadFormat(e.target.value as ImageExportFormat)
+                                }
+                                className="nl-prism-input min-h-[34px] rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-900"
+                              >
+                                <option value="image/png">PNG</option>
+                                <option value="image/webp">WebP</option>
+                                <option value="image/jpeg">JPG</option>
+                              </select>
+
+                              <button
+                                type="button"
+                                disabled={isExporting}
+                                onClick={() =>
+                                  void handleDownloadImage(activeImage, downloadFormat)
+                                }
+                                className="nl-prism-cta inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                <span>Download</span>
+                              </button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={publishingImageId === activeImage.id}
+                                onClick={() => void handleTogglePublishActiveImage(activeImage)}
+                                className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition disabled:opacity-50 ${
+                                  activeImage.isPublic
+                                    ? 'nl-prism-cta'
+                                    : 'nl-prism-btn'
+                                }`}
+                              >
+                                {publishingImageId === activeImage.id ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : activeImage.isPublic ? (
+                                  <Globe className="h-3 w-3" />
+                                ) : (
+                                  <Compass className="h-3 w-3" />
+                                )}
+                                <span>{activeImage.isPublic ? 'Published' : 'Publish'}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => void handleUseAsReference(activeImage)}
+                                className="nl-prism-btn inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-900"
+                              >
+                                <RefreshCw className="h-3 w-3" />
+                                <span>Use as Ref</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleSendToBgRe(activeImage)}
+                                className="nl-prism-btn inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-900"
+                              >
+                                <Scissors className="h-3 w-3" />
+                                <span>BG RE</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleSendToSubEditorialCover(activeImage)}
+                                className="nl-prism-btn inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-900"
+                              >
+                                <Clapperboard className="h-3 w-3" />
+                                <span>Sub Cover</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setEnhanceTargetImage(activeImage)}
+                                className="nl-prism-btn-violet inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                <span>Enhance 4K</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleSendToAiVideo(activeImage)}
+                                className="nl-prism-btn-sky inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
+                              >
+                                <Wand2 className="h-3 w-3" />
+                                <span>Animate</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       )}
 
-                      {isAdminUser && (
-                        <div className="inline-flex items-center gap-1">
+                      {/* Compact Horizontal Session Comparison Thumbnail Strip */}
+                      {gallery.length > 0 && (
+                        <div className="mt-3 border-t border-slate-900/10 pt-3">
+                          <div className="mb-2 flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-800">
+                              Session Results ({gallery.length})
+                            </span>
+                          </div>
+
+                          <div className="nl-prism-scroll flex gap-2 overflow-x-auto pb-1">
+                            {gallery.map((item) => {
+                              const isCurrent = activeImage?.id === item.id;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`group relative w-24 shrink-0 overflow-hidden rounded-xl border bg-white/90 transition ${
+                                    isCurrent
+                                      ? 'border-sky-600 ring-2 ring-sky-500/35 shadow-[0_8px_18px_-8px_rgba(2,132,199,0.4)]'
+                                      : 'border-slate-900/12 hover:border-sky-500/45'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveImageId(item.id)}
+                                    className="block aspect-square w-full overflow-hidden bg-slate-100"
+                                  >
+                                    <img
+                                      src={item.objectUrl}
+                                      alt={item.prompt}
+                                      className="h-full w-full object-cover transition group-hover:scale-105"
+                                    />
+                                  </button>
+                                  <div className="flex items-center justify-between gap-1 bg-white/95 px-1.5 py-1 text-[9px] text-slate-700">
+                                    <span
+                                      dir="auto"
+                                      className="truncate font-semibold"
+                                      title={item.usedModelName || tierLabelById(item.usedTierId)}
+                                    >
+                                      {item.usedModelName || tierLabelById(item.usedTierId)}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setLightboxImage(item)}
+                                        className="rounded p-0.5 text-slate-500 hover:bg-slate-900/10 hover:text-slate-900"
+                                        aria-label="Preview image"
+                                      >
+                                        <Eye className="h-2.5 w-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteGalleryItem(item.id)}
+                                        className="rounded p-0.5 text-slate-500 hover:bg-rose-100 hover:text-rose-700"
+                                        aria-label="Delete image"
+                                      >
+                                        <Trash2 className="h-2.5 w-2.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 2. Always-Visible Prompt + Primary Generate Bar + Collapsible Settings Drawer */}
+                    <div className="nl-prism-dock p-4">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="ai-images-prompt-input"
+                          className="text-xs font-bold text-slate-900"
+                        >
+                          {activeTab === 'edit' ? 'Edit Prompt' : 'Prompt'}
+                        </label>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setIsTempKeysModalOpen(true)}
-                            title="إدارة مفاتيح التجربة المؤقتة للمزودين (للأدمن فقط)"
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold backdrop-blur-md transition ${
-                              activeTempKeyCount > 0
-                                ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100 hover:border-emerald-300/70 hover:bg-emerald-500/25'
-                                : 'border-white/20 bg-white/[0.05] text-zinc-200 hover:border-white/40 hover:bg-white/[0.12] hover:text-white'
-                            }`}
+                            onClick={handleOpenSavePromptPopover}
+                            disabled={!prompt.trim()}
+                            className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-800"
                           >
-                            <KeyRound className="h-3 w-3 shrink-0" />
-                            <span>مفاتيح مؤقتة</span>
-                            {activeTempKeyCount > 0 && (
-                              <span className="rounded-full bg-emerald-400/25 px-1.5 py-0.2 font-mono text-[9px] text-emerald-100">
-                                {activeTempKeyCount}
+                            <BookmarkPlus className="h-3 w-3 text-sky-700" />
+                            <span>Save</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowSavedPromptsDrawer(true);
+                              void loadSavedPrompts();
+                            }}
+                            className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+                          >
+                            <Bookmark className="h-3 w-3 text-violet-700" />
+                            <span>Saved</span>
+                            {savedPrompts.length > 0 && (
+                              <span className="rounded bg-sky-100 px-1 font-mono text-[10px] font-bold text-sky-900">
+                                {savedPrompts.length}
                               </span>
                             )}
                           </button>
-                          {activeTempKeyCount > 0 && (
+
+                          <button
+                            type="button"
+                            onClick={() => void handleEnhancePromptPreview()}
+                            disabled={isEnhancingText || !prompt.trim()}
+                            className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+                          >
+                            {isEnhancingText ? (
+                              <Loader2 className="h-3 w-3 animate-spin text-sky-600" />
+                            ) : (
+                              <Wand2 className="h-3 w-3 text-sky-700" />
+                            )}
+                            <span>Expand</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Compact Save Prompt Name Popover */}
+                      {showSavePromptPopover && (
+                        <div className="nl-prism-surface mb-2.5 space-y-2 rounded-xl p-3">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-900">
+                            <span className="inline-flex items-center gap-1.5">
+                              <BookmarkPlus className="h-3.5 w-3.5 text-sky-700" />
+                              <span>Save Prompt</span>
+                            </span>
                             <button
                               type="button"
-                              onClick={clearAllAdminTempKeys}
-                              aria-label="مسح جميع المفاتيح المؤقتة"
-                              title="مسح جميع المفاتيح المؤقتة"
-                              className="flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] text-zinc-300 transition hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-white"
+                              onClick={() => setShowSavePromptPopover(false)}
+                              aria-label="Close save prompt dialog"
+                              className="rounded p-0.5 text-slate-500 hover:bg-slate-900/10 hover:text-slate-900"
                             >
-                              <X className="h-3 w-3" />
+                              <X className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedMultiModelIds([
-                            activeTab === 'edit' ? selectedEditTier : selectedTextTier,
-                          ])
-                        }
-                        className="text-[10px] font-semibold text-zinc-400 hover:text-white"
-                      >
-                        تحديد موديل واحد فقط
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Inline High-Contrast Error Banner right above Generate Action Bar */}
-                  {errorMessage && (
-                    <div
-                      ref={errorBoxRef}
-                      role="alert"
-                      className="mt-3 flex items-start justify-between gap-2.5 rounded-xl border border-red-500/60 bg-red-950/90 px-3.5 py-2.5 text-xs text-red-100"
-                    >
-                      <div className="flex items-start gap-2">
-                        <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full bg-red-400" />
-                        <span className="leading-relaxed break-words">{errorMessage}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setErrorMessage(null)}
-                        className="shrink-0 rounded-md p-0.5 text-red-200 hover:bg-red-500/20 hover:text-white"
-                        aria-label="إغلاق رسالة الخطأ"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Primary Action Bar: Generate Button + Collapsible Settings Toggle Pill */}
-                  <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-stretch">
-                    <button
-                      type="button"
-                      data-nl-action="ai-images.generate"
-                      onClick={handleGenerateImage}
-                      className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      <span>
-                        {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1
-                          ? `توليد عبر ${effectiveSelectedMultiIds.length} موديلات`
-                          : activeTab === 'edit'
-                            ? 'تطبيق التعديل وتوليد الصورة'
-                            : 'توليد الصورة الآن'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsSettingsDrawerOpen((v) => !v)}
-                      aria-expanded={isSettingsDrawerOpen}
-                      className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
-                        isSettingsDrawerOpen
-                          ? 'border-white bg-white/12 text-white'
-                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35 hover:text-white'
-                      }`}
-                    >
-                      <Settings2 className="h-4 w-4 shrink-0" />
-                      <span>الإعدادات والخيارات</span>
-                      <span className="rounded-md border border-white/15 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-200">
-                        {aspectId} · {clampedCurrentSteps} خطوة
-                        {transparentBg ? ' · PNG' : ''}
-                        {selectedStyleChipIds.length > 0
-                          ? ` · ${selectedStyleChipIds.length} نمط`
-                          : ''}
-                      </span>
-                      {isSettingsDrawerOpen ? (
-                        <ChevronUp className="h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Smooth Collapsible Settings Drawer */}
-                  {isSettingsDrawerOpen && (
-                    <div className="mt-4 space-y-4 border-t border-white/10 pt-4">
-                      {/* Reference Images Uploader (Auto-expanded on Edit tab or when supported) */}
-                      {maxSelectedReferenceImages > 0 && (
-                        <div className="rounded-xl border border-white/10 bg-black/60 p-3.5">
-                          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-white">
-                              {references.length} / {maxSelectedReferenceImages} صور مرجعية
-                              {activeTab === 'create' ? ' (اختياري للتعديل والدمج)' : ''}
-                            </span>
-                            {references.length < maxSelectedReferenceImages && (
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setShowUploadPicker(true)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2.5 py-1 text-[11px] font-medium text-zinc-200 transition hover:border-white hover:text-white"
-                                >
-                                  <FolderOpen className="h-3 w-3" />
-                                  <span>من صوري</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => refUploadInputRef.current?.click()}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white hover:border-white/30 hover:bg-white/10"
-                                >
-                                  <Plus className="h-3 w-3" />
-                                  <span>إضافة مرجع</span>
-                                </button>
-                              </div>
-                            )}
                           </div>
-
-                          <input
-                            ref={refUploadInputRef}
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            className="hidden"
-                            onChange={(e) => {
-                              if (e.target.files) {
-                                void addReferenceFiles(e.target.files);
-                              }
-                              e.target.value = '';
-                            }}
-                          />
-
-                          {references.length === 0 ? (
-                            <div
-                              onDragOver={(e) => {
-                                e.preventDefault();
-                                setIsDraggingRef(true);
-                              }}
-                              onDragLeave={() => setIsDraggingRef(false)}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                setIsDraggingRef(false);
-                                if (e.dataTransfer.files) {
-                                  void addReferenceFiles(e.dataTransfer.files);
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={savePromptTitle}
+                              onChange={(e) => setSavePromptTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleConfirmSavePrompt();
                                 }
                               }}
-                              onClick={() => refUploadInputRef.current?.click()}
-                              className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-4 text-center transition ${
-                                isDraggingRef
-                                  ? 'border-white bg-white/10'
-                                  : 'border-white/20 bg-black/60 hover:border-white/40 hover:bg-white/[0.03]'
-                              }`}
+                              placeholder="Prompt title..."
+                              maxLength={120}
+                              className="nl-prism-input flex-1 rounded-lg px-2.5 py-1.5 text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={isSavingPrompt || !savePromptTitle.trim()}
+                              onClick={() => void handleConfirmSavePrompt()}
+                              className="nl-prism-cta inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold"
                             >
-                              <Upload className="mb-1.5 h-5 w-5 text-zinc-300" />
-                              <p className="text-xs font-medium text-white">
-                                اسحب وأفلت حتى {maxSelectedReferenceImages} صور مرجعية هنا أو اضغط للاختيار
-                              </p>
-                              <p className="mt-1 text-[10.5px] text-zinc-400">
-                                يدعم الموديل المحدد تعديل ودمج الصور المرجعية مع مقارنة قبل/بعد
-                              </p>
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                              {references.map((slot, index) => (
-                                <div
-                                  key={slot.id}
-                                  className="group relative aspect-square overflow-hidden rounded-xl border border-white/15 bg-black"
-                                >
-                                  <img
-                                    src={slot.previewUrl}
-                                    alt={`مرجع ${index + 1}`}
-                                    className="h-full w-full object-cover"
-                                  />
-                                  <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/80 px-2 py-1 text-[10px] text-zinc-200">
-                                    <span>مرجع #{index + 1}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveReference(slot.id)}
-                                      className="rounded p-0.5 text-zinc-300 hover:bg-white/20 hover:text-white"
-                                      aria-label="حذف المرجع"
-                                    >
-                                      <Trash2 className="h-3 w-3" />
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
+                              {isSavingPrompt && <Loader2 className="h-3 w-3 animate-spin" />}
+                              <span>Save</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
-                              {references.length < maxSelectedReferenceImages && (
+                      {/* Preserved Prompt Box with 1-Click Quick Clear (x) Button */}
+                      <div className="relative">
+                        <textarea
+                          id="ai-images-prompt-input"
+                          data-nl-input="ai-images-prompt"
+                          dir="auto"
+                          rows={3}
+                          value={prompt}
+                          onChange={(e) => setPrompt(e.target.value)}
+                          placeholder={
+                            activeTab === 'edit'
+                              ? 'Describe the edit or merge you want to apply...'
+                              : 'Describe your image in English or Arabic...'
+                          }
+                          className="nl-prism-input w-full rounded-xl p-3 pr-9 text-xs leading-relaxed"
+                        />
+                        {prompt.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPrompt('')}
+                            aria-label="Clear prompt"
+                            title="Clear prompt"
+                            className="nl-prism-btn absolute top-2.5 right-2.5 flex h-6 w-6 items-center justify-center rounded-lg text-slate-600 hover:text-slate-950"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Active Selected Model(s) Summary Pill */}
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-slate-600">
+                            {effectiveMultiModelMode ? 'Selected:' : 'Model:'}
+                          </span>
+                          {effectiveMultiModelMode ? (
+                            effectiveSelectedMultiIds.map((id) => (
+                              <span
+                                key={id}
+                                dir="auto"
+                                className="inline-flex items-center gap-1 rounded-md border border-sky-600/25 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-950"
+                              >
+                                <span className="nl-prism-chip-dot" aria-hidden="true" />
+                                <span>{tierLabelById(id)}</span>
+                                {effectiveSelectedMultiIds.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedMultiModelIds((prev) =>
+                                        prev.filter((mId) => mId !== id),
+                                      )
+                                    }
+                                    aria-label={`Remove ${tierLabelById(id)}`}
+                                    className="text-sky-700 hover:text-slate-950"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </span>
+                            ))
+                          ) : (
+                            <span
+                              dir="auto"
+                              className="inline-flex items-center gap-1 rounded-md border border-sky-600/25 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-950"
+                            >
+                              <span className="nl-prism-chip-dot" aria-hidden="true" />
+                              <span>{tierLabelById(currentTierSpec.id)}</span>
+                            </span>
+                          )}
+
+                          {isAdminUser && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setIsTempKeysModalOpen(true)}
+                                title="Manage temporary provider API keys (Admin only)"
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                                  activeTempKeyCount > 0
+                                    ? 'border-emerald-500/45 bg-emerald-50 text-emerald-900 hover:border-emerald-600/60 hover:bg-emerald-100'
+                                    : 'nl-prism-btn'
+                                }`}
+                              >
+                                <KeyRound className="h-3 w-3 shrink-0" />
+                                <span>Temp Keys</span>
+                                {activeTempKeyCount > 0 && (
+                                  <span className="rounded-full bg-emerald-600/15 px-1.5 py-0.2 font-mono text-[9px] text-emerald-900">
+                                    {activeTempKeyCount}
+                                  </span>
+                                )}
+                              </button>
+                              {activeTempKeyCount > 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => refUploadInputRef.current?.click()}
-                                  className="flex aspect-square flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/60 text-xs text-zinc-400 transition hover:border-white/40 hover:text-white"
+                                  onClick={clearAllAdminTempKeys}
+                                  aria-label="Clear all temporary keys"
+                                  title="Clear all temporary keys"
+                                  className="nl-prism-btn flex h-5 w-5 items-center justify-center rounded-full text-slate-600 hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700"
                                 >
-                                  <Plus className="mb-1 h-4 w-4" />
-                                  <span>إضافة صورة</span>
+                                  <X className="h-3 w-3" />
                                 </button>
                               )}
                             </div>
                           )}
                         </div>
-                      )}
 
-                      {/* Enhance Prompt & Transparent PNG Cutout Toggles */}
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
-                          <div className="flex items-center gap-2">
-                            <Sparkles className="h-3.5 w-3.5 shrink-0 text-white" />
-                            <div>
-                              <div className="text-[11px] font-semibold text-white">
-                                تحسين وترجمة الوصف تلقائياً
-                              </div>
-                              <div className="text-[10px] text-zinc-400">
-                                يوسّع الوصف العربي لإخراج احترافي
-                              </div>
-                            </div>
-                          </div>
+                        {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1 && (
                           <button
                             type="button"
-                            role="switch"
-                            aria-checked={autoEnhancePrompt}
-                            onClick={() => setAutoEnhancePrompt((v) => !v)}
-                            className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                              autoEnhancePrompt
-                                ? 'border-white bg-white'
-                                : 'border-white/20 bg-zinc-900'
-                            }`}
+                            onClick={() =>
+                              setSelectedMultiModelIds([
+                                activeTab === 'edit' ? selectedEditTier : selectedTextTier,
+                              ])
+                            }
+                            className="text-[10px] font-semibold text-sky-700 hover:text-sky-900"
                           >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
-                                autoEnhancePrompt
-                                  ? '-translate-x-0.5 bg-black'
-                                  : '-translate-x-5 bg-zinc-400'
-                              }`}
-                            />
+                            Single model only
                           </button>
-                        </div>
-
-                        {currentTierSpec.supportsTransparentBg && (
-                          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <Scissors className="h-3.5 w-3.5 shrink-0 text-white" />
-                              <div>
-                                <div className="text-[11px] font-semibold text-white">
-                                  خلفية شفافة PNG
-                                </div>
-                                <div className="text-[10px] text-zinc-400">
-                                  تفريغ تلقائي للخلفية بالمتصفح
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-label="خلفية شفافة PNG"
-                              aria-checked={transparentBg}
-                              onClick={() => setTransparentBg((v) => !v)}
-                              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                                transparentBg
-                                  ? 'border-white bg-white'
-                                  : 'border-white/20 bg-zinc-900'
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
-                                  transparentBg
-                                    ? '-translate-x-0.5 bg-black'
-                                    : '-translate-x-5 bg-zinc-400'
-                                }`}
-                              />
-                            </button>
-                          </div>
                         )}
                       </div>
 
-                      {/* Quick Style Chips */}
-                      <div>
-                        <div className="mb-2 text-xs font-semibold text-zinc-200">
-                          الأنماط البصرية السريعة
+                      {/* Inline High-Contrast Error Banner right above Generate Action Bar */}
+                      {errorMessage && (
+                        <div
+                          ref={errorBoxRef}
+                          role="alert"
+                          className="mt-3 flex items-start justify-between gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900"
+                        >
+                          <div className="flex items-start gap-2">
+                            <span className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full bg-rose-600" />
+                            <span className="leading-relaxed break-words">{errorMessage}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setErrorMessage(null)}
+                            className="shrink-0 rounded-md p-0.5 text-rose-700 hover:bg-rose-200/70 hover:text-rose-950"
+                            aria-label="Dismiss error"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {AI_IMAGE_STYLE_CHIPS.map((chip) => {
-                            const active = selectedStyleChipIds.includes(chip.id);
-                            return (
-                              <button
-                                key={chip.id}
-                                type="button"
-                                onClick={() => handleToggleStyleChip(chip.id)}
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                                  active
-                                    ? 'border-white bg-white text-black'
-                                    : 'border-white/15 bg-black text-zinc-300 hover:border-white/35 hover:text-white'
-                                }`}
-                              >
-                                {chip.labelAr}
-                              </button>
-                            );
-                          })}
-                        </div>
+                      )}
+
+                      {/* Primary Action Bar: Generate Button + Collapsible Settings Toggle */}
+                      <div className="mt-3.5 flex flex-col gap-2 sm:flex-row sm:items-stretch">
+                        <button
+                          type="button"
+                          data-nl-action="ai-images.generate"
+                          data-loading={activeJobsCount > 0 ? 'true' : undefined}
+                          onClick={handleGenerateImage}
+                          className="nl-prism-cta flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold"
+                        >
+                          <Sparkles className="h-4 w-4" />
+                          <span>
+                            {effectiveMultiModelMode && effectiveSelectedMultiIds.length > 1
+                              ? `Generate (${effectiveSelectedMultiIds.length} Models)`
+                              : activeTab === 'edit'
+                                ? 'Apply Edit'
+                                : 'Generate'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setIsSettingsDrawerOpen((v) => !v)}
+                          aria-expanded={isSettingsDrawerOpen}
+                          data-active={isSettingsDrawerOpen ? 'true' : undefined}
+                          className="nl-prism-chip inline-flex min-h-[46px] items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold"
+                        >
+                          <Settings2 className="h-4 w-4 shrink-0 text-sky-700" />
+                          <span>Settings</span>
+                          <span className="rounded-md border border-slate-900/12 bg-white/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                            {aspectId} · {clampedCurrentSteps}st
+                            {transparentBg ? ' · PNG' : ''}
+                            {selectedStyleChipIds.length > 0
+                              ? ` · ${selectedStyleChipIds.length}`
+                              : ''}
+                          </span>
+                          {isSettingsDrawerOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                        </button>
                       </div>
 
-                      {/* Aspect Ratio Presets */}
-                      <div>
-                        <div className="mb-2 flex items-center justify-between text-xs font-semibold text-zinc-200">
-                          <span>أبعاد الصورة ونسبة العرض</span>
-                          <span className="font-mono text-[11px] text-zinc-400">
-                            {currentAspectSpec.width}×{currentAspectSpec.height}px
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {AI_IMAGE_ASPECT_PRESETS.map((preset) => {
-                            const active = aspectId === preset.id;
-                            return (
-                              <button
-                                key={preset.id}
-                                type="button"
-                                onClick={() => setAspectId(preset.id)}
-                                className={`flex flex-col items-center justify-center rounded-xl border py-2 text-center transition ${
-                                  active
-                                    ? 'border-white bg-white font-bold text-black'
-                                    : 'border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white'
-                                }`}
-                              >
-                                <span className="text-xs font-bold">{preset.ratioLabel}</span>
-                                <span
-                                  className={`mt-0.5 text-[10px] ${
-                                    active ? 'text-zinc-800' : 'text-zinc-400'
+                      {/* Smooth Collapsible Settings Drawer */}
+                      {isSettingsDrawerOpen && (
+                        <div className="mt-4 space-y-4 border-t border-slate-900/10 pt-4">
+                          {/* Reference Images Uploader */}
+                          {maxSelectedReferenceImages > 0 && (
+                            <div className="nl-prism-well rounded-xl p-3.5">
+                              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-slate-900">
+                                  Reference Images ({references.length}/{maxSelectedReferenceImages})
+                                </span>
+                                {references.length < maxSelectedReferenceImages && (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowUploadPicker(true)}
+                                      className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-800"
+                                    >
+                                      <FolderOpen className="h-3 w-3 text-sky-700" />
+                                      <span>From Vault</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => refUploadInputRef.current?.click()}
+                                      className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-900"
+                                    >
+                                      <Plus className="h-3 w-3 text-sky-700" />
+                                      <span>Add Reference</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              <input
+                                ref={refUploadInputRef}
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                  if (e.target.files) {
+                                    void addReferenceFiles(e.target.files);
+                                  }
+                                  e.target.value = '';
+                                }}
+                              />
+
+                              {references.length === 0 ? (
+                                <div
+                                  onDragOver={(e) => {
+                                    e.preventDefault();
+                                    setIsDraggingRef(true);
+                                  }}
+                                  onDragLeave={() => setIsDraggingRef(false)}
+                                  onDrop={(e) => {
+                                    e.preventDefault();
+                                    setIsDraggingRef(false);
+                                    if (e.dataTransfer.files) {
+                                      void addReferenceFiles(e.dataTransfer.files);
+                                    }
+                                  }}
+                                  onClick={() => refUploadInputRef.current?.click()}
+                                  className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-4 text-center transition ${
+                                    isDraggingRef
+                                      ? 'border-sky-500 bg-sky-50/90'
+                                      : 'border-slate-900/20 bg-white/70 hover:border-sky-500/50 hover:bg-white'
                                   }`}
                                 >
-                                  {preset.labelAr}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Negative Prompt (when supported by selected model(s)) */}
-                      {anySelectedSupportsNegativePrompt && (
-                        <div className="border-t border-white/10 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => setShowNegativeAccordion((v) => !v)}
-                            className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
-                          >
-                            <span>استبعاد عناصر من الصورة (Negative Prompt)</span>
-                            {showNegativeAccordion ? (
-                              <ChevronUp className="h-4 w-4" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4" />
-                            )}
-                          </button>
-                          {showNegativeAccordion && (
-                            <div className="mt-2">
-                              <input
-                                type="text"
-                                value={negativePrompt}
-                                onChange={(e) => setNegativePrompt(e.target.value)}
-                                placeholder="مثال: تشويش، نصوص مشوهة، علامة مائية، إضاءة باهتة..."
-                                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Advanced Sliders (Steps / CFG Scale / Seed) */}
-                      <div className="border-t border-white/10 pt-3">
-                        <button
-                          type="button"
-                          onClick={() => setShowAdvancedAccordion((v) => !v)}
-                          className="flex w-full items-center justify-between text-xs font-semibold text-zinc-300 hover:text-white"
-                        >
-                          <span className="inline-flex items-center gap-1.5">
-                            <Sliders className="h-3.5 w-3.5" />
-                            <span>
-                              {currentTierSpec.supportsGuidance
-                                ? 'إعدادات متقدمة (Steps / CFG Scale / Seed)'
-                                : 'إعدادات متقدمة (Steps / Seed)'}
-                            </span>
-                          </span>
-                          {showAdvancedAccordion ? (
-                            <ChevronUp className="h-4 w-4" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4" />
-                          )}
-                        </button>
-
-                        {showAdvancedAccordion && (
-                          <div className="mt-3 space-y-3 rounded-xl border border-white/10 bg-black/60 p-3">
-                            <div>
-                              <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                                <span>
-                                  عدد خطوات المعالجة (Steps: {currentTierSpec.steps.min}–{currentTierSpec.steps.max})
-                                </span>
-                                <span className="font-mono font-bold text-white">
-                                  {clampedCurrentSteps}
-                                </span>
-                              </div>
-                              <input
-                                type="range"
-                                min={currentTierSpec.steps.min}
-                                max={currentTierSpec.steps.max}
-                                value={clampedCurrentSteps}
-                                onChange={(e) => setSteps(Number(e.target.value))}
-                                className="w-full accent-white"
-                              />
-                            </div>
-
-                            {currentTierSpec.supportsGuidance && (
-                              <div>
-                                <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                                  <span>قوة الالتزام بالوصف (CFG Scale: 1.0–12.0)</span>
-                                  <span className="font-mono font-bold text-white">
-                                    {Math.max(1.0, Math.min(12.0, guidance)).toFixed(1)}
-                                  </span>
+                                  <Upload className="mb-1.5 h-5 w-5 text-sky-700" />
+                                  <p className="text-xs font-medium text-slate-900">
+                                    Drop up to {maxSelectedReferenceImages} reference images or click to browse
+                                  </p>
                                 </div>
-                                <input
-                                  type="range"
-                                  min={1.0}
-                                  max={12.0}
-                                  step={0.5}
-                                  value={Math.max(1.0, Math.min(12.0, guidance))}
-                                  onChange={(e) => setGuidance(Number(e.target.value))}
-                                  className="w-full accent-white"
+                              ) : (
+                                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                                  {references.map((slot, index) => (
+                                    <div
+                                      key={slot.id}
+                                      className="group relative aspect-square overflow-hidden rounded-xl border border-slate-900/15 bg-white"
+                                    >
+                                      <img
+                                        src={slot.previewUrl}
+                                        alt={`Reference ${index + 1}`}
+                                        className="h-full w-full object-cover"
+                                      />
+                                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-800 backdrop-blur-sm">
+                                        <span>Ref #{index + 1}</span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveReference(slot.id)}
+                                          className="rounded p-0.5 text-slate-600 hover:bg-rose-100 hover:text-rose-700"
+                                          aria-label="Remove reference"
+                                        >
+                                          <Trash2 className="h-3 w-3" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+
+                                  {references.length < maxSelectedReferenceImages && (
+                                    <button
+                                      type="button"
+                                      onClick={() => refUploadInputRef.current?.click()}
+                                      className="flex aspect-square flex-col items-center justify-center rounded-xl border border-dashed border-slate-900/20 bg-white/75 text-xs font-medium text-slate-600 transition hover:border-sky-500/50 hover:bg-white hover:text-slate-900"
+                                    >
+                                      <Plus className="mb-1 h-4 w-4 text-sky-700" />
+                                      <span>Add Image</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Enhance Prompt & Transparent PNG Cutout Toggles */}
+                          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                            <div className="nl-prism-well flex items-center justify-between gap-2 rounded-xl px-3 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <Sparkles className="h-3.5 w-3.5 shrink-0 text-sky-700" />
+                                <div>
+                                  <div className="text-[11px] font-semibold text-slate-900">
+                                    Auto-Enhance Prompt
+                                  </div>
+                                  <div className="text-[10px] text-slate-600">
+                                    Translate & expand for detail
+                                  </div>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-label="Auto-Enhance Prompt"
+                                aria-checked={autoEnhancePrompt}
+                                onClick={() => setAutoEnhancePrompt((v) => !v)}
+                                className="nl-prism-switch relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full"
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                                    autoEnhancePrompt
+                                      ? 'translate-x-5 bg-white shadow-sm'
+                                      : 'translate-x-0.5 bg-slate-500'
+                                  }`}
                                 />
+                              </button>
+                            </div>
+
+                            {currentTierSpec.supportsTransparentBg && (
+                              <div className="nl-prism-well flex items-center justify-between gap-2 rounded-xl px-3 py-2.5">
+                                <div className="flex items-center gap-2">
+                                  <Scissors className="h-3.5 w-3.5 shrink-0 text-violet-700" />
+                                  <div>
+                                    <div className="text-[11px] font-semibold text-slate-900">
+                                      Transparent PNG
+                                    </div>
+                                    <div className="text-[10px] text-slate-600">
+                                      Local background cutout
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-label="Transparent PNG"
+                                  aria-checked={transparentBg}
+                                  onClick={() => setTransparentBg((v) => !v)}
+                                  className="nl-prism-switch relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full"
+                                >
+                                  <span
+                                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                                      transparentBg
+                                        ? 'translate-x-5 bg-white shadow-sm'
+                                        : 'translate-x-0.5 bg-slate-500'
+                                    }`}
+                                  />
+                                </button>
                               </div>
                             )}
+                          </div>
 
-                            <div>
-                              <div className="mb-1.5 flex items-center justify-between text-[11px] text-zinc-300">
-                                <span>رقم البذرة البصرية (Seed)</span>
-                                <div className="flex items-center gap-1.5">
+                          {/* Quick Style Chips */}
+                          <div>
+                            <div className="mb-2 text-xs font-semibold text-slate-800">
+                              Style Presets
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {AI_IMAGE_STYLE_CHIPS.map((chip) => {
+                                const active = selectedStyleChipIds.includes(chip.id);
+                                return (
                                   <button
+                                    key={chip.id}
                                     type="button"
-                                    onClick={() => setIsSeedLocked((v) => !v)}
-                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition ${
-                                      isSeedLocked
-                                        ? 'border-white bg-white text-black'
-                                        : 'border-white/15 bg-black text-zinc-300 hover:border-white/35'
-                                    }`}
+                                    data-active={active ? 'true' : undefined}
+                                    onClick={() => handleToggleStyleChip(chip.id)}
+                                    className="nl-prism-chip inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
                                   >
-                                    <Lock className="h-2.5 w-2.5" />
-                                    <span>
-                                      {isSeedLocked ? 'البذرة مثبتة' : 'تثبيت البذرة'}
+                                    {active && (
+                                      <span className="nl-prism-chip-dot" aria-hidden="true" />
+                                    )}
+                                    <span>{STYLE_CHIP_LABEL_EN[chip.id] || chip.id}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Aspect Ratio Presets */}
+                          <div>
+                            <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-800">
+                              <span>Aspect Ratio</span>
+                              <span className="font-mono text-[11px] text-slate-600">
+                                {currentAspectSpec.width}x{currentAspectSpec.height}px
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {AI_IMAGE_ASPECT_PRESETS.map((preset) => {
+                                const active = aspectId === preset.id;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    data-active={active ? 'true' : undefined}
+                                    onClick={() => setAspectId(preset.id)}
+                                    className="nl-prism-chip flex flex-col items-center justify-center py-2 text-center"
+                                  >
+                                    <span className="flex items-center gap-1 text-xs font-bold">
+                                      {active && (
+                                        <span className="nl-prism-chip-dot" aria-hidden="true" />
+                                      )}
+                                      <span>{preset.ratioLabel}</span>
+                                    </span>
+                                    <span className="mt-0.5 text-[10px] text-slate-600">
+                                      {ASPECT_LABEL_EN[preset.id]}
                                     </span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={handleRandomizeSeed}
-                                    className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-black px-2 py-0.5 text-[10px] text-zinc-300 hover:border-white/35 hover:text-white"
-                                  >
-                                    <RefreshCw className="h-2.5 w-2.5" />
-                                    <span>بذرة عشوائية</span>
-                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Negative Prompt */}
+                          {anySelectedSupportsNegativePrompt && (
+                            <div className="border-t border-slate-900/10 pt-3">
+                              <button
+                                type="button"
+                                onClick={() => setShowNegativeAccordion((v) => !v)}
+                                className="flex w-full items-center justify-between text-xs font-semibold text-slate-700 hover:text-slate-950"
+                              >
+                                <span>Negative Prompt</span>
+                                {showNegativeAccordion ? (
+                                  <ChevronUp className="h-4 w-4" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4" />
+                                )}
+                              </button>
+                              {showNegativeAccordion && (
+                                <div className="mt-2">
+                                  <input
+                                    type="text"
+                                    value={negativePrompt}
+                                    onChange={(e) => setNegativePrompt(e.target.value)}
+                                    placeholder="blur, watermark, distorted text, low quality..."
+                                    className="nl-prism-input w-full rounded-xl px-3 py-2 text-xs"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Advanced Sliders (Steps / CFG Scale / Seed) */}
+                          <div className="border-t border-slate-900/10 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowAdvancedAccordion((v) => !v)}
+                              className="flex w-full items-center justify-between text-xs font-semibold text-slate-700 hover:text-slate-950"
+                            >
+                              <span className="inline-flex items-center gap-1.5">
+                                <Sliders className="h-3.5 w-3.5 text-sky-700" />
+                                <span>
+                                  {currentTierSpec.supportsGuidance
+                                    ? 'Advanced (Steps / CFG / Seed)'
+                                    : 'Advanced (Steps / Seed)'}
+                                </span>
+                              </span>
+                              {showAdvancedAccordion ? (
+                                <ChevronUp className="h-4 w-4" />
+                              ) : (
+                                <ChevronDown className="h-4 w-4" />
+                              )}
+                            </button>
+
+                            {showAdvancedAccordion && (
+                              <div className="nl-prism-well mt-3 space-y-3 rounded-xl p-3">
+                                <div>
+                                  <div className="mb-1.5 flex justify-between text-[11px] text-slate-700">
+                                    <span>
+                                      Steps ({currentTierSpec.steps.min}–{currentTierSpec.steps.max})
+                                    </span>
+                                    <span className="font-mono font-bold text-slate-950">
+                                      {clampedCurrentSteps}
+                                    </span>
+                                  </div>
+                                  <input
+                                    type="range"
+                                    min={currentTierSpec.steps.min}
+                                    max={currentTierSpec.steps.max}
+                                    value={clampedCurrentSteps}
+                                    onChange={(e) => setSteps(Number(e.target.value))}
+                                    className="nl-prism-slider w-full"
+                                  />
+                                </div>
+
+                                {currentTierSpec.supportsGuidance && (
+                                  <div>
+                                    <div className="mb-1.5 flex justify-between text-[11px] text-slate-700">
+                                      <span>CFG Scale (1.0–12.0)</span>
+                                      <span className="font-mono font-bold text-slate-950">
+                                        {Math.max(1.0, Math.min(12.0, guidance)).toFixed(1)}
+                                      </span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={1.0}
+                                      max={12.0}
+                                      step={0.5}
+                                      value={Math.max(1.0, Math.min(12.0, guidance))}
+                                      onChange={(e) => setGuidance(Number(e.target.value))}
+                                      className="nl-prism-slider w-full"
+                                    />
+                                  </div>
+                                )}
+
+                                <div>
+                                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-700">
+                                    <span>Seed</span>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        data-active={isSeedLocked ? 'true' : undefined}
+                                        onClick={() => setIsSeedLocked((v) => !v)}
+                                        className="nl-prism-chip inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold"
+                                      >
+                                        <Lock className="h-2.5 w-2.5" />
+                                        <span>{isSeedLocked ? 'Locked' : 'Lock Seed'}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleRandomizeSeed}
+                                        className="nl-prism-btn inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                                      >
+                                        <RefreshCw className="h-2.5 w-2.5" />
+                                        <span>Random</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={seedInput}
+                                    onChange={(e) => setSeedInput(e.target.value)}
+                                    placeholder="Leave blank for random seed"
+                                    className="nl-prism-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs placeholder:font-sans"
+                                  />
                                 </div>
                               </div>
-                              <input
-                                type="number"
-                                min={0}
-                                value={seedInput}
-                                onChange={(e) => setSeedInput(e.target.value)}
-                                placeholder="اتركه فارغاً لتوليد عشوائي متجدد"
-                                className="w-full rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white placeholder:font-sans placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* =================================================================
+                      RIGHT RAIL (Desktop lg:col-span-3): Experimental & ZeroGPU
+                     ================================================================= */}
+                  <aside
+                    aria-label="Experimental & ZeroGPU"
+                    className="nl-prism-surface-muted hidden rounded-2xl p-3.5 lg:sticky lg:top-[136px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-160px)] lg:flex-col"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-900/10 pb-2.5">
+                      <h2 className="truncate text-xs font-bold text-slate-800">
+                        Experimental & ZeroGPU ({visibleExtendedModels.length})
+                      </h2>
+                    </div>
+
+                    <div className="nl-prism-scroll flex-1 space-y-2 overflow-y-auto pr-1">
+                      {visibleExtendedModels.length === 0 ? (
+                        <div className="nl-prism-well rounded-xl border-dashed p-4 text-center text-[11px] text-slate-600">
+                          No experimental models visible.
+                        </div>
+                      ) : (
+                        visibleExtendedModels.map((model, idx) =>
+                          renderModelRailCard(model, idx, visibleExtendedModels.length, true),
+                        )
+                      )}
+                    </div>
+                  </aside>
+
+                  {/* =================================================================
+                      MOBILE (< 1024px) COMPACT TABBED MODEL PICKER
+                     ================================================================= */}
+                  <section className="nl-prism-surface order-2 rounded-2xl p-3.5 lg:hidden">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="nl-prism-tabs inline-flex rounded-xl p-1">
+                        <button
+                          type="button"
+                          data-active={mobileModelTab === 'primary' ? 'true' : undefined}
+                          onClick={() => setMobileModelTab('primary')}
+                          className="nl-prism-chip px-3 py-1.5 text-xs font-bold"
+                        >
+                          Core ({visiblePrimaryModels.length})
+                        </button>
+                        <button
+                          type="button"
+                          data-active={mobileModelTab === 'extended' ? 'true' : undefined}
+                          onClick={() => setMobileModelTab('extended')}
+                          className="nl-prism-chip px-3 py-1.5 text-xs font-bold"
+                        >
+                          Experimental ({visibleExtendedModels.length})
+                        </button>
+                      </div>
+
+                      {canUseMultiModel && (
+                        <button
+                          type="button"
+                          onClick={handleToggleMultiModelMode}
+                          aria-pressed={effectiveMultiModelMode}
+                          data-active={effectiveMultiModelMode ? 'true' : undefined}
+                          className="nl-prism-chip inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold"
+                        >
+                          {effectiveMultiModelMode && (
+                            <span className="nl-prism-chip-dot" aria-hidden="true" />
+                          )}
+                          <CheckSquare className="h-3.5 w-3.5" />
+                          <span>Multi</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="nl-prism-scroll grid max-h-[380px] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                      {mobileModelTab === 'primary'
+                        ? visiblePrimaryModels.map((model, idx) =>
+                            renderModelRailCard(
+                              model,
+                              idx,
+                              visiblePrimaryModels.length,
+                              false,
+                            ),
+                          )
+                        : visibleExtendedModels.map((model, idx) =>
+                            renderModelRailCard(
+                              model,
+                              idx,
+                              visibleExtendedModels.length,
+                              true,
+                            ),
+                          )}
+                    </div>
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {/* =====================================================================
+                TAB 3: Image to Prompt
+               ===================================================================== */}
+            {activeTab === 'vision' && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <section className="space-y-5 lg:col-span-5">
+                  <div className="nl-prism-surface rounded-2xl p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="text-xs font-bold text-slate-900">
+                        Image to Prompt
+                      </h2>
+                      <ScanSearch className="h-4 w-4 text-sky-700" />
+                    </div>
+
+                    <input
+                      ref={visionUploadInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void handleSelectVisionFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+
+                    {!visionPreviewUrl ? (
+                      <div
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const f = e.dataTransfer.files?.[0];
+                          if (f) void handleSelectVisionFile(f);
+                        }}
+                        onClick={() => visionUploadInputRef.current?.click()}
+                        className="nl-prism-frame flex min-h-[240px] cursor-pointer flex-col items-center justify-center rounded-xl border-dashed p-6 text-center transition hover:border-sky-500/50 hover:bg-white/95"
+                      >
+                        <Upload className="mb-3 h-6 w-6 text-sky-700" />
+                        <p className="text-xs font-bold text-slate-900">
+                          Drop an image here or click to upload
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="nl-prism-frame relative flex max-h-[300px] items-center justify-center overflow-hidden rounded-xl">
+                          <img
+                            src={visionPreviewUrl}
+                            alt="Image to analyze"
+                            className="max-h-[280px] w-auto object-contain"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => visionUploadInputRef.current?.click()}
+                            className="nl-prism-btn absolute right-2.5 bottom-2.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-900"
+                          >
+                            Change Image
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-4">
+                      <label className="mb-2 block text-xs font-semibold text-slate-800">
+                        Detail Level
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-active={visionDetailLevel === 'cinema_pro' ? 'true' : undefined}
+                          onClick={() => setVisionDetailLevel('cinema_pro')}
+                          className="nl-prism-chip flex min-h-[42px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold"
+                        >
+                          {visionDetailLevel === 'cinema_pro' && (
+                            <span className="nl-prism-chip-dot" aria-hidden="true" />
+                          )}
+                          <span>Detailed Cinema</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-active={visionDetailLevel === 'concise' ? 'true' : undefined}
+                          onClick={() => setVisionDetailLevel('concise')}
+                          className="nl-prism-chip flex min-h-[42px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-bold"
+                        >
+                          {visionDetailLevel === 'concise' && (
+                            <span className="nl-prism-chip-dot" aria-hidden="true" />
+                          )}
+                          <span>Concise</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!visionFile || isAnalyzingVision}
+                      data-loading={isAnalyzingVision ? 'true' : undefined}
+                      onClick={() => void handleAnalyzeVisionImage()}
+                      className="nl-prism-cta mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold"
+                    >
+                      {isAnalyzingVision ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Analyzing image...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ScanSearch className="h-4 w-4" />
+                          <span>Analyze Image</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </section>
+
+                <section className="space-y-5 lg:col-span-7">
+                  <div className="nl-prism-surface rounded-2xl p-5">
+                    {!visionResult ? (
+                      <div className="nl-prism-frame flex min-h-[380px] flex-col items-center justify-center rounded-xl border-dashed p-8 text-center">
+                        <ScanSearch className="mb-3 h-8 w-8 text-sky-700/70" />
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Extracted prompt details will appear here
+                        </h3>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900/10 pb-3">
+                          <div>
+                            <h3 className="text-sm font-bold text-slate-900">
+                              Extracted Prompt
+                            </h3>
+                            <p className="text-[11px] text-slate-600">
+                              Suggested Aspect: {visionResult.suggestedAspect}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleApplyVisionToCreate}
+                            className="nl-prism-cta inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>Use in Studio</span>
+                          </button>
+                        </div>
+
+                        {/* English Generation Prompt */}
+                        <div className="nl-prism-well rounded-xl p-3.5">
+                          <div className="mb-1.5 flex items-center justify-between">
+                            <span className="text-xs font-bold text-slate-900">
+                              English Prompt
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void navigator.clipboard?.writeText(
+                                  visionResult.englishPrompt,
+                                );
+                                showTransientNotice('Prompt copied to clipboard.');
+                              }}
+                              className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800"
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>Copy</span>
+                            </button>
+                          </div>
+                          <p
+                            dir="ltr"
+                            className="text-left font-mono text-xs leading-relaxed text-slate-800"
+                          >
+                            {visionResult.englishPrompt}
+                          </p>
+                        </div>
+
+                        {/* Arabic Summary */}
+                        {visionResult.arabicSummary && (
+                          <div className="nl-prism-well rounded-xl p-3.5">
+                            <span className="mb-1 block text-xs font-bold text-slate-900">
+                              Summary
+                            </span>
+                            <p dir="auto" className="text-xs leading-relaxed text-slate-700">
+                              {visionResult.arabicSummary}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Negative Prompt */}
+                        {visionResult.negativePrompt && (
+                          <div className="nl-prism-well rounded-xl p-3.5">
+                            <span className="mb-1 block text-xs font-bold text-slate-800">
+                              Negative Prompt
+                            </span>
+                            <p
+                              dir="ltr"
+                              className="text-left font-mono text-[11px] text-slate-600"
+                            >
+                              {visionResult.negativePrompt}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Style Tags */}
+                        {visionResult.styleTags.length > 0 && (
+                          <div>
+                            <span className="mb-2 block text-xs font-semibold text-slate-800">
+                              Style Tags
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {visionResult.styleTags.map((tag, i) => (
+                                <span
+                                  key={`${tag}_${i}`}
+                                  className="rounded-lg border border-slate-900/12 bg-white/85 px-2.5 py-1 text-[11px] font-medium text-slate-800"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
                             </div>
                           </div>
                         )}
                       </div>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* =================================================================
-                  LEFT RAIL (End in RTL, Desktop lg:col-span-3): Dimmed Extended Models
-                 ================================================================= */}
-              <aside
-                aria-label="موديلات إضافية وتجريبية"
-                className="hidden lg:sticky lg:top-[144px] lg:col-span-3 lg:flex lg:max-h-[calc(100dvh-170px)] lg:flex-col rounded-2xl border border-white/[0.08] bg-[#09090b]/85 p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)]"
-              >
-                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-xs font-bold text-zinc-200">
-                      موديلات إضافية وتجريبية ({visibleExtendedModels.length})
-                    </h2>
-                    <p className="text-[10px] text-zinc-500">
-                      تعمل بأرصدة مجتمعية أو ZeroGPU
-                    </p>
+                    )}
                   </div>
-                </div>
-
-                <div className="flex-1 space-y-2 overflow-y-auto pl-1 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.16)_transparent]">
-                  {visibleExtendedModels.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-white/10 bg-black/40 p-4 text-center text-[11px] text-zinc-500">
-                      لا توجد موديلات إضافية ظاهرة حالياً.
-                    </div>
-                  ) : (
-                    visibleExtendedModels.map((model, idx) =>
-                      renderModelRailCard(model, idx, visibleExtendedModels.length, true),
-                    )
-                  )}
-                </div>
-              </aside>
-
-              {/* =================================================================
-                  MOBILE (< 1024px) COMPACT TABBED MODEL PICKER (Rendered AFTER Center Stage)
-                 ================================================================= */}
-              <section className="order-2 rounded-2xl border border-white/12 bg-[#09090b] p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.95)] lg:hidden">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex rounded-xl border border-white/12 bg-black p-1">
-                    <button
-                      type="button"
-                      onClick={() => setMobileModelTab('primary')}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                        mobileModelTab === 'primary'
-                          ? 'bg-white text-black'
-                          : 'text-zinc-300 hover:text-white'
-                      }`}
-                    >
-                      الأساسية ({visiblePrimaryModels.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMobileModelTab('extended')}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                        mobileModelTab === 'extended'
-                          ? 'bg-white text-black'
-                          : 'text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      الإضافية ({visibleExtendedModels.length})
-                    </button>
-                  </div>
-
-                  {canUseMultiModel && (
-                    <button
-                      type="button"
-                      onClick={handleToggleMultiModelMode}
-                      aria-pressed={effectiveMultiModelMode}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
-                        effectiveMultiModelMode
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
-                      }`}
-                    >
-                      <CheckSquare className="h-3.5 w-3.5" />
-                      <span>تحديد متعدد</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid max-h-[380px] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                  {mobileModelTab === 'primary'
-                    ? visiblePrimaryModels.map((model, idx) =>
-                        renderModelRailCard(
-                          model,
-                          idx,
-                          visiblePrimaryModels.length,
-                          false,
-                        ),
-                      )
-                    : visibleExtendedModels.map((model, idx) =>
-                        renderModelRailCard(
-                          model,
-                          idx,
-                          visibleExtendedModels.length,
-                          true,
-                        ),
-                      )}
-                </div>
-              </section>
-            </div>
-          </div>
-        )}
-
-        {/* =====================================================================
-            TAB 3: تحليل صورة إلى وصف (Image-to-Prompt Reverse Engineering)
-           ===================================================================== */}
-        {activeTab === 'vision' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <section className="space-y-5 lg:col-span-5">
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-xs font-bold text-white">
-                    رفع صورة لاستخراج وصف التوليد البصري (Image-to-Prompt)
-                  </h2>
-                  <ScanSearch className="h-4 w-4 text-white" />
-                </div>
-
-                <input
-                  ref={visionUploadInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleSelectVisionFile(f);
-                    e.target.value = '';
-                  }}
-                />
-
-                {!visionPreviewUrl ? (
-                  <div
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const f = e.dataTransfer.files?.[0];
-                      if (f) void handleSelectVisionFile(f);
-                    }}
-                    onClick={() => visionUploadInputRef.current?.click()}
-                    className="flex min-h-[240px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/20 bg-black/60 p-6 text-center transition hover:border-white/40 hover:bg-white/[0.03]"
-                  >
-                    <Upload className="mb-3 h-6 w-6 text-zinc-300" />
-                    <p className="text-xs font-bold text-white">
-                      اسحب وأفلت أي صورة أو عمل فني هنا أو اضغط للاختيار
-                    </p>
-                    <p className="mt-1.5 text-[11px] text-zinc-400">
-                      يستخرج الإضاءة، العدسة، التكوين، الألوان، والوصف الإنجليزي والعربي الكامل لإعادة توليدها
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="relative flex max-h-[300px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-black">
-                      <img
-                        src={visionPreviewUrl}
-                        alt="الصورة المراد تحليلها"
-                        className="max-h-[280px] w-auto object-contain"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => visionUploadInputRef.current?.click()}
-                        className="absolute bottom-2.5 left-2.5 rounded-lg border border-white/20 bg-black/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:border-white"
-                      >
-                        تغيير الصورة
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-4">
-                  <label className="mb-2 block text-xs font-semibold text-zinc-200">
-                    مستوى عمق التحليل البصري
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setVisionDetailLevel('cinema_pro')}
-                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                        visionDetailLevel === 'cinema_pro'
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/10 bg-black text-zinc-300 hover:border-white/30'
-                      }`}
-                    >
-                      تحليل سينمائي شامل
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVisionDetailLevel('concise')}
-                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                        visionDetailLevel === 'concise'
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/10 bg-black text-zinc-300 hover:border-white/30'
-                      }`}
-                    >
-                      وصف مختصر ومركز
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={!visionFile || isAnalyzingVision}
-                  onClick={() => void handleAnalyzeVisionImage()}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200 disabled:opacity-40"
-                >
-                  {isAnalyzingVision ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>جاري قراءة التكوين البصري واستخراج الوصف...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ScanSearch className="h-4 w-4" />
-                      <span>تحليل الصورة واستخراج الوصف</span>
-                    </>
-                  )}
-                </button>
+                </section>
               </div>
-            </section>
+            )}
 
-            <section className="space-y-5 lg:col-span-7">
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                {!visionResult ? (
-                  <div className="flex min-h-[380px] flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/60 p-8 text-center">
-                    <ScanSearch className="mb-3 h-8 w-8 text-zinc-400" />
-                    <h3 className="text-sm font-bold text-white">
-                      نتائج الهندسة العكسية للصورة ستظهر هنا
-                    </h3>
-                    <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                      ارفع أي صورة على اليمين واضغط "تحليل الصورة واستخراج الوصف" للحصول على الوصف الإنجليزي الاحترافي، الملخص العربي، العناصر المستبعدة، والأبعاد المقترحة.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-white">
-                          البطاقة الهندسية المستخرجة من الصورة
-                        </h3>
-                        <p className="text-[11px] text-zinc-400">
-                          الأبعاد المقترحة: {visionResult.suggestedAspect}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleApplyVisionToCreate}
-                        className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>توليد صورة مشابهة</span>
-                      </button>
+            {/* =====================================================================
+                TAB 4: 3D Models (.glb)
+               ===================================================================== */}
+            {activeTab === 'model3d' && (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <section className="space-y-5 lg:col-span-5">
+                  <div className="nl-prism-surface rounded-2xl p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="text-xs font-bold text-slate-900">
+                        3D Model Generator (.glb)
+                      </h2>
+                      <Box className="h-4 w-4 text-sky-700" />
                     </div>
 
-                    {/* English Generation Prompt */}
-                    <div className="rounded-xl border border-white/10 bg-black p-3.5">
-                      <div className="mb-1.5 flex items-center justify-between">
-                        <span className="text-xs font-bold text-white">
-                          وصف التوليد الدقيق (English Prompt)
+                    {/* Optional Reference Image Upload (Image-to-3D) */}
+                    <div className="nl-prism-well mb-3 rounded-xl p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-800">
+                          Reference Image (Optional)
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            void navigator.clipboard?.writeText(
-                              visionResult.englishPrompt,
-                            );
-                            showTransientNotice('تم نسخ الوصف الإنجليزي.');
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-[11px] text-zinc-200 hover:border-white/35"
+                          onClick={() => ref3dUploadInputRef.current?.click()}
+                          className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-800"
                         >
-                          <Copy className="h-3 w-3" />
-                          <span>نسخ</span>
+                          <Upload className="h-3 w-3 text-sky-700" />
+                          <span>{ref3dPreviewUrl ? 'Change' : 'Upload'}</span>
                         </button>
                       </div>
-                      <p
-                        dir="ltr"
-                        className="text-left font-mono text-xs leading-relaxed text-zinc-200"
-                      >
-                        {visionResult.englishPrompt}
-                      </p>
+
+                      <input
+                        ref={ref3dUploadInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const picked = e.target.files?.[0] || null;
+                          if (picked) void handleSelect3dReferenceFile(picked);
+                          e.target.value = '';
+                        }}
+                      />
+
+                      {ref3dPreviewUrl ? (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-900/12 bg-white/90 p-2">
+                          <div className="flex items-center gap-2.5 overflow-hidden">
+                            <img
+                              src={ref3dPreviewUrl}
+                              alt="3D reference"
+                              className="h-12 w-12 shrink-0 rounded-lg border border-slate-900/12 bg-white object-cover"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-[11px] font-semibold text-slate-900">
+                                {ref3dFile?.name || 'Reference ready'}
+                              </div>
+                              <div className="text-[10px] text-slate-600">
+                                Image-to-3D GLB mesh with PBR textures
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleClear3dReferenceFile}
+                            aria-label="Remove reference image"
+                            className="nl-prism-btn rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-[10px] leading-relaxed text-slate-600">
+                          Upload a single object image for Image-to-3D, or leave empty to generate from text.
+                        </p>
+                      )}
                     </div>
 
-                    {/* Arabic Summary */}
-                    {visionResult.arabicSummary && (
-                      <div className="rounded-xl border border-white/10 bg-black p-3.5">
-                        <span className="mb-1 block text-xs font-bold text-white">
-                          الملخص البصري بالعربية
-                        </span>
-                        <p className="text-xs leading-relaxed text-zinc-300">
-                          {visionResult.arabicSummary}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Negative Prompt */}
-                    {visionResult.negativePrompt && (
-                      <div className="rounded-xl border border-white/10 bg-black p-3.5">
-                        <span className="mb-1 block text-xs font-bold text-zinc-300">
-                          العناصر المستبعدة المقترحة (Negative Prompt)
-                        </span>
-                        <p
-                          dir="ltr"
-                          className="text-left font-mono text-[11px] text-zinc-400"
-                        >
-                          {visionResult.negativePrompt}
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Style Tags */}
-                    {visionResult.styleTags.length > 0 && (
-                      <div>
-                        <span className="mb-2 block text-xs font-semibold text-zinc-300">
-                          الوسوم الفنية المكتشفة
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {visionResult.styleTags.map((tag, i) => (
-                            <span
-                              key={`${tag}_${i}`}
-                              className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-200"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* =====================================================================
-            TAB 4: مجسمات 3D (Text-to-3D & Image-to-3D `.glb` Studio + Orbit Viewer)
-           ===================================================================== */}
-        {activeTab === 'model3d' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <section className="space-y-5 lg:col-span-5">
-              <div className="rounded-2xl border border-white/10 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-xs font-bold text-white">
-                    توليد مجسم ثلاثي الأبعاد (.glb) من النص أو الصورة
-                  </h2>
-                  <Box className="h-4 w-4 text-white" />
-                </div>
-
-                {/* Optional Reference Image Upload (Image-to-3D) */}
-                <div className="mb-3 rounded-xl border border-white/10 bg-black/60 p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-zinc-200">
-                      صورة مرجعية اختيارية (تحويل صورة إلى 3D)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => ref3dUploadInputRef.current?.click()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-white/30 hover:bg-white/10"
+                    <label
+                      htmlFor="ai-3d-prompt-input"
+                      className="mb-2 block text-xs font-semibold text-slate-800"
                     >
-                      <Upload className="h-3 w-3" />
-                      <span>{ref3dPreviewUrl ? 'تغيير الصورة' : 'رفع صورة'}</span>
-                    </button>
-                  </div>
+                      3D Prompt {ref3dBase64 ? '(Optional with image)' : ''}
+                    </label>
+                    <textarea
+                      id="ai-3d-prompt-input"
+                      dir="auto"
+                      rows={4}
+                      value={prompt3d}
+                      onChange={(e) => setPrompt3d(e.target.value)}
+                      placeholder="Describe the 3D object to generate..."
+                      className="nl-prism-input w-full rounded-xl p-3 text-xs leading-relaxed"
+                    />
 
-                  <input
-                    ref={ref3dUploadInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const picked = e.target.files?.[0] || null;
-                      if (picked) void handleSelect3dReferenceFile(picked);
-                      e.target.value = '';
-                    }}
-                  />
-
-                  {ref3dPreviewUrl ? (
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-black p-2">
-                      <div className="flex items-center gap-2.5 overflow-hidden">
-                        <img
-                          src={ref3dPreviewUrl}
-                          alt="صورة مرجعية للتحويل إلى مجسم 3D"
-                          className="h-12 w-12 shrink-0 rounded-lg border border-white/15 bg-white object-cover"
-                        />
-                        <div className="min-w-0">
-                          <div className="truncate text-[11px] font-semibold text-white">
-                            {ref3dFile?.name || 'صورة مرجعية جاهزة'}
-                          </div>
-                          <div className="text-[10px] text-zinc-400">
-                            سيتم تحويل هذه الصورة مباشرة إلى مجسم GLB بخامات PBR
-                          </div>
+                    {/* Auto-Translate 3D Prompt Toggle */}
+                    <div className="nl-prism-well mt-3 flex items-center justify-between rounded-xl px-3 py-2.5">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">
+                          Auto-Enhance 3D Prompt
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          Optimizes prompt geometry details
                         </div>
                       </div>
                       <button
                         type="button"
-                        onClick={handleClear3dReferenceFile}
-                        aria-label="إزالة الصورة المرجعية"
-                        className="rounded-lg border border-white/15 bg-white/[0.05] p-1.5 text-zinc-300 transition hover:border-white/30 hover:text-white"
+                        role="switch"
+                        aria-label="Auto-Enhance 3D Prompt"
+                        aria-checked={autoEnhance3d}
+                        onClick={() => setAutoEnhance3d((v) => !v)}
+                        className="nl-prism-switch relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full transition ${
+                            autoEnhance3d
+                              ? 'translate-x-6 bg-white shadow-sm'
+                              : 'translate-x-1 bg-slate-500'
+                          }`}
+                        />
                       </button>
                     </div>
-                  ) : (
-                    <p className="text-[10px] leading-relaxed text-zinc-500">
-                      يمكنك رفع صورة عنصر واضح لتحويلها مباشرة إلى مجسم ثلاثي الأبعاد، أو تركها فارغة والاكتفاء بالوصف النصي أدناه.
-                    </p>
-                  )}
-                </div>
 
-                <label
-                  htmlFor="ai-3d-prompt-input"
-                  className="mb-2 block text-xs font-semibold text-zinc-200"
-                >
-                  وصف المجسم ثلاثي الأبعاد (بالعربية أو الإنجليزية{ref3dBase64 ? ' — اختياري مع الصورة' : ''})
-                </label>
-                <textarea
-                  id="ai-3d-prompt-input"
-                  rows={4}
-                  value={prompt3d}
-                  onChange={(e) => setPrompt3d(e.target.value)}
-                  placeholder="مثال: فانوس نحاسي مغربي تقليدي مزخرف بنقوش هندسية دقيقة، مجسم ثلاثي الأبعاد..."
-                  className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                />
+                    {/* 3D Guidance Sliders & Seed */}
+                    <div className="nl-prism-well mt-4 space-y-3 rounded-xl p-3">
+                      <div>
+                        <div className="mb-1.5 flex justify-between text-[11px] text-slate-700">
+                          <span>Structure Guidance (1–10)</span>
+                          <span className="font-mono font-bold text-slate-950">{ssCfgScale}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={10}
+                          step={0.5}
+                          value={ssCfgScale}
+                          onChange={(e) => setSsCfgScale(Number(e.target.value))}
+                          className="nl-prism-slider w-full"
+                        />
+                      </div>
 
-                {/* Auto-Translate 3D Prompt Toggle */}
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-white/10 bg-black/60 px-3 py-2.5">
-                  <div>
-                    <div className="text-xs font-semibold text-white">
-                      تحسين وترجمة وصف المجسم تلقائياً
-                    </div>
-                    <div className="text-[10px] text-zinc-400">
-                      يحول الوصف العربي إلى توصيف هندسي ثلاثي الأبعاد واضح المعالم
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autoEnhance3d}
-                    onClick={() => setAutoEnhance3d((v) => !v)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                      autoEnhance3d
-                        ? 'border-white bg-white'
-                        : 'border-white/20 bg-zinc-900'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-4 w-4 transform rounded-full transition ${
-                        autoEnhance3d
-                          ? '-translate-x-1 bg-black'
-                          : '-translate-x-5 bg-zinc-400'
-                      }`}
-                    />
-                  </button>
-                </div>
+                      <div>
+                        <div className="mb-1.5 flex justify-between text-[11px] text-slate-700">
+                          <span>Texture Guidance (1–10)</span>
+                          <span className="font-mono font-bold text-slate-950">{slCfgScale}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={10}
+                          step={0.5}
+                          value={slCfgScale}
+                          onChange={(e) => setSlCfgScale(Number(e.target.value))}
+                          className="nl-prism-slider w-full"
+                        />
+                      </div>
 
-                {/* 3D Guidance Sliders & Seed */}
-                <div className="mt-4 space-y-3 rounded-xl border border-white/10 bg-black/60 p-3">
-                  <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                      <span>دقة البنية الهندسية (Structure Guidance: 1–10)</span>
-                      <span className="font-mono font-bold text-white">{ssCfgScale}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={10}
-                      step={0.5}
-                      value={ssCfgScale}
-                      onChange={(e) => setSsCfgScale(Number(e.target.value))}
-                      className="w-full accent-white"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="mb-1 flex justify-between text-[11px] text-zinc-300">
-                      <span>تفاصيل السطح والخامات (Texture Guidance: 1–10)</span>
-                      <span className="font-mono font-bold text-white">{slCfgScale}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={1}
-                      max={10}
-                      step={0.5}
-                      value={slCfgScale}
-                      onChange={(e) => setSlCfgScale(Number(e.target.value))}
-                      className="w-full accent-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-[11px] text-zinc-300">
-                      رقم البذرة الهندسية (Seed — اختياري)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={seed3dInput}
-                      onChange={(e) => setSeed3dInput(e.target.value)}
-                      placeholder="اتركه فارغاً لتوليد عشوائي"
-                      className="w-full rounded-lg border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white placeholder:font-sans placeholder:text-zinc-500 focus:border-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={isGenerating3d}
-                  onClick={() => void handleGenerate3dModel()}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-black shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200 disabled:opacity-50"
-                >
-                  {isGenerating3d ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span>{get3dStageLabelAr(stage3d)}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Box className="h-4 w-4" />
-                      <span>
-                        {ref3dBase64 ? 'تحويل الصورة إلى مجسم 3D الآن' : 'توليد مجسم 3D الآن'}
-                      </span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </section>
-
-            <section className="space-y-5 lg:col-span-7">
-              {isGenerating3d && (
-                <div className="flex items-center gap-4 rounded-2xl border border-white/15 bg-[#09090b] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  {stage3dPreviewDataUrl ? (
-                    <img
-                      src={stage3dPreviewDataUrl}
-                      alt="معاينة الصورة المرجعية"
-                      className="h-16 w-16 shrink-0 rounded-xl border border-white/15 bg-white object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black">
-                      <Loader2 className="h-6 w-6 animate-spin text-white" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs font-bold text-white">
-                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                      <span>{get3dStageLabelAr(stage3d)}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                      <span
-                        className={`rounded-md border px-2 py-0.5 ${
-                          stage3d === 'preparing_image'
-                            ? 'border-white bg-white text-black font-semibold'
-                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
-                        }`}
-                      >
-                        1. تجهيز الصورة المرجعية
-                      </span>
-                      <span
-                        className={`rounded-md border px-2 py-0.5 ${
-                          stage3d === 'generating_3d'
-                            ? 'border-white bg-white text-black font-semibold'
-                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
-                        }`}
-                      >
-                        2. بناء المجسم وخامات PBR
-                      </span>
-                      <span
-                        className={`rounded-md border px-2 py-0.5 ${
-                          stage3d === 'downloading'
-                            ? 'border-white bg-white text-black font-semibold'
-                            : 'border-white/15 bg-white/[0.04] text-zinc-400'
-                        }`}
-                      >
-                        3. تجهيز العارض
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {!active3dModel ? (
-                <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center shadow-[0_24px_60px_rgba(0,0,0,0.95)]">
-                  <Box className="mb-3 h-10 w-10 text-zinc-400" />
-                  <h3 className="text-sm font-bold text-white">
-                    {isGenerating3d
-                      ? get3dStageLabelAr(stage3d)
-                      : 'مسرح معاينة المجسمات ثلاثية الأبعاد (.glb)'}
-                  </h3>
-                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-zinc-400">
-                    اكتب وصفاً لأي عنصر أو ارفع صورة مرجعية واضغط "توليد مجسم 3D الآن" لمعاينته وتدويره بزاوية 360° وتحميله بصيغة GLB القياسية.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <GlbOrbitViewer
-                    glbBlob={active3dModel.blob}
-                    promptLabel={active3dModel.prompt}
-                  />
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-[#09090b] p-3.5">
-                    <div className="flex items-center gap-2 text-xs text-zinc-300">
-                      <span className="rounded-lg border border-white/10 bg-black px-2.5 py-1 font-mono text-[11px]">
-                        Seed: #{active3dModel.seed}
-                      </span>
-                      <span className="rounded-lg border border-white/10 bg-black px-2.5 py-1 text-[11px]">
-                        {(active3dModel.blob.size / 1024).toFixed(1)} KB • GLB 2.0
-                      </span>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-700">
+                          Seed (Optional)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={seed3dInput}
+                          onChange={(e) => setSeed3dInput(e.target.value)}
+                          placeholder="Leave blank for random seed"
+                          className="nl-prism-input w-full rounded-lg px-2.5 py-1.5 font-mono text-xs placeholder:font-sans"
+                        />
+                      </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => handleDownload3dGlb(active3dModel)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-black shadow-[0_10px_25px_rgba(0,0,0,0.85)] transition hover:bg-zinc-200"
+                      disabled={isGenerating3d}
+                      data-loading={isGenerating3d ? 'true' : undefined}
+                      onClick={() => void handleGenerate3dModel()}
+                      className="nl-prism-cta mt-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold"
                     >
-                      <Download className="h-4 w-4" />
-                      <span>تحميل ملف .glb</span>
+                      {isGenerating3d ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>{get3dStageLabelEn(stage3d)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Box className="h-4 w-4" />
+                          <span>
+                            {ref3dBase64 ? 'Convert to 3D Model' : 'Generate 3D Model'}
+                          </span>
+                        </>
+                      )}
                     </button>
                   </div>
-                </div>
-              )}
-            </section>
-          </div>
-        )}
+                </section>
 
-        {/* =====================================================================
-            TAB 5: خزينتي (Personal Cloud Vault: Generated Images + Uploaded Refs)
-           ===================================================================== */}
-        {activeTab === 'vault' && (
-          <MyVaultTab
-            userId={signedInUserId || getOrCreateGuestVaultUserId()}
-            onReusePrompt={handleReusePromptFromGallery}
-            onUseUploadInEdit={handleSelectVaultUploadAsReference}
-            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
-            refreshSignal={vaultRefreshSignal}
-          />
-        )}
+                <section className="space-y-5 lg:col-span-7">
+                  {isGenerating3d && (
+                    <div className="nl-prism-surface flex items-center gap-4 rounded-2xl p-4">
+                      {stage3dPreviewDataUrl ? (
+                        <img
+                          src={stage3dPreviewDataUrl}
+                          alt="Reference preview"
+                          className="h-16 w-16 shrink-0 rounded-xl border border-slate-900/12 bg-white object-cover"
+                        />
+                      ) : (
+                        <div className="nl-prism-well flex h-16 w-16 shrink-0 items-center justify-center rounded-xl">
+                          <Loader2 className="h-6 w-6 animate-spin text-sky-600" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-600" />
+                          <span>{get3dStageLabelEn(stage3d)}</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span
+                            className={`rounded-md border px-2 py-0.5 ${
+                              stage3d === 'preparing_image'
+                                ? 'border-sky-600 bg-sky-50 font-semibold text-sky-950'
+                                : 'border-slate-900/10 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            1. Reference
+                          </span>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 ${
+                              stage3d === 'generating_3d'
+                                ? 'border-sky-600 bg-sky-50 font-semibold text-sky-950'
+                                : 'border-slate-900/10 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            2. Mesh & PBR
+                          </span>
+                          <span
+                            className={`rounded-md border px-2 py-0.5 ${
+                              stage3d === 'downloading'
+                                ? 'border-sky-600 bg-sky-50 font-semibold text-sky-950'
+                                : 'border-slate-900/10 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            3. Viewer
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-        {/* =====================================================================
-            TAB 6: Explore / المعرض (Public Community Gallery + Prompts + Stars)
-           ===================================================================== */}
-        {activeTab === 'explore' && (
-          <ExploreGalleryTab
-            userId={signedInUserId}
-            onTryPrompt={handleReusePromptFromGallery}
-            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
-            refreshSignal={vaultRefreshSignal}
-          />
-        )}
+                  {!active3dModel ? (
+                    <div className="nl-prism-surface flex min-h-[420px] flex-col items-center justify-center rounded-2xl border-dashed p-8 text-center">
+                      <Box className="mb-3 h-10 w-10 text-sky-700/75" />
+                      <h3 className="text-sm font-bold text-slate-900">
+                        {isGenerating3d
+                          ? get3dStageLabelEn(stage3d)
+                          : '3D Model Preview (.glb)'}
+                      </h3>
+                      <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600">
+                        Enter a prompt or upload an image to generate an interactive 3D GLB model.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <GlbOrbitViewer
+                        glbBlob={active3dModel.blob}
+                        promptLabel={active3dModel.prompt}
+                      />
 
-        {activeTab === 'creative_labs' && (
-          <CreativeLabsTab
-            adminEmail={signedInEmail}
-            onSendToBgRe={async (imageUrl, name) => {
-              try {
-                const res = await fetch(imageUrl);
-                const blob = await res.blob();
-                const file = new File([blob], name, { type: blob.type || 'image/png' });
-                setPendingBgReHandoff({ file });
-                openBgRe();
-              } catch {
-                setErrorMessage('تعذر إرسال الصورة إلى أداة تفريغ الخلفية.');
-              }
-            }}
-            onSendToAiVideo={async (imageUrl, promptText) => {
-              try {
-                const res = await fetch(imageUrl);
-                const blob = await res.blob();
-                const file = new File([blob], 'creative-lab-frame.png', {
-                  type: blob.type || 'image/png',
-                });
-                setPendingAiVideoHandoff({
-                  file,
-                  sourceImageBlob: blob,
-                  prompt: promptText,
-                  targetMode: 'i2v',
-                  sourceStudio: 'aiImages',
-                });
-                appCtx.openAiVideo?.();
-              } catch {
-                setErrorMessage('تعذر إرسال الصورة إلى استوديو الفيديو.');
-              }
-            }}
-          />
-        )}
+                      <div className="nl-prism-surface flex flex-wrap items-center justify-between gap-2 rounded-2xl p-3.5">
+                        <div className="flex items-center gap-2 text-xs text-slate-700">
+                          <span className="rounded-lg border border-slate-900/12 bg-white/85 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-800">
+                            Seed: #{active3dModel.seed}
+                          </span>
+                          <span className="rounded-lg border border-slate-900/12 bg-white/85 px-2.5 py-1 text-[11px] font-medium text-slate-700">
+                            {(active3dModel.blob.size / 1024).toFixed(1)} KB · GLB 2.0
+                          </span>
+                        </div>
 
-        {/* =====================================================================
-            TAB 7: إدارة (Admin-Only Full Moderation Panel)
-           ===================================================================== */}
-        {activeTab === 'admin' && isAdminUser && signedInEmail && (
-          <AdminModerationTab
-            adminEmail={signedInEmail}
-            onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
-            refreshSignal={vaultRefreshSignal}
-          />
-        )}
-      </main>
+                        <button
+                          type="button"
+                          onClick={() => handleDownload3dGlb(active3dModel)}
+                          className="nl-prism-cta inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold"
+                        >
+                          <Download className="h-4 w-4" />
+                          <span>Download .glb</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
 
-      {/* Non-Blocking Multi-Job Queue Floating Tray */}
-      <ImageJobQueueTray
-        jobs={jobs}
-        isAdminUser={isAdminUser}
-        onCancelJob={handleCancelJob}
-        onRetryJob={handleRetryJob}
-        onOpenJobInViewer={handleOpenJobInViewer}
-        onDownloadJob={handleDownloadJobOutput}
-        onReusePrompt={handleReusePromptFromGallery}
-        onDismissJob={handleDismissJob}
-        onClearFinished={handleClearFinishedJobs}
-      />
+            {/* =====================================================================
+                TAB 5: My Vault
+               ===================================================================== */}
+            {activeTab === 'vault' && (
+              <MyVaultTab
+                userId={signedInUserId || getOrCreateGuestVaultUserId()}
+                onReusePrompt={handleReusePromptFromGallery}
+                onUseUploadInEdit={handleSelectVaultUploadAsReference}
+                onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+                refreshSignal={vaultRefreshSignal}
+              />
+            )}
 
-      {/* Uploaded Reference Vault Picker Modal for Tab 2 */}
-      <UploadedVaultPickerModal
-        open={showUploadPicker}
-        userId={signedInUserId}
-        onClose={() => setShowUploadPicker(false)}
-        onSelectUpload={handleSelectVaultUploadAsReference}
-      />
+            {/* =====================================================================
+                TAB 6: Explore Gallery
+               ===================================================================== */}
+            {activeTab === 'explore' && (
+              <ExploreGalleryTab
+                userId={signedInUserId}
+                onTryPrompt={handleReusePromptFromGallery}
+                onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+                refreshSignal={vaultRefreshSignal}
+              />
+            )}
 
-      {/* Saved Prompts Drawer (restores prompt & negativePrompt only) */}
-      <SavedPromptsDrawer
-        open={showSavedPromptsDrawer}
-        items={savedPrompts}
-        isLoading={isLoadingPrompts}
-        deletingId={deletingPromptId}
-        onClose={() => setShowSavedPromptsDrawer(false)}
-        onRefresh={() => void loadSavedPrompts()}
-        onSelectPrompt={handleRestoreSavedPrompt}
-        onDeletePrompt={(id) => void handleDeleteSavedPrompt(id)}
-      />
-
-      {/* Admin-Only Model Trash Bin Modal (سلة الموديلات) */}
-      {isAdminUser && (
-        <ModelTrashBinModal
-          open={showTrashBinModal}
-          hiddenModels={resolvedCatalog.hiddenModels}
-          isSaving={adminSaveStatus === 'saving'}
-          onClose={() => setShowTrashBinModal(false)}
-          onRestoreModel={handleRestoreModel}
-          onRestoreAll={handleRestoreAllHiddenModels}
-          onResetAllToDefault={handleResetAllAdminConfig}
-        />
-      )}
-
-      {/* 4K Upscaling & Face Restoration Modal */}
-      <ImageEnhanceModal
-        open={Boolean(enhanceTargetImage)}
-        sourceImageUrl={enhanceTargetImage?.objectUrl ?? null}
-        sourcePrompt={enhanceTargetImage?.prompt ?? ''}
-        isAdmin={isAdminUser}
-        onClose={() => setEnhanceTargetImage(null)}
-        onSaveEnhancedToHistory={(url, label) =>
-          void handleSaveEnhancedToHistory(url, label)
-        }
-      />
-
-      {/* Admin-Only Multi-Provider Ephemeral API Keys Vault Modal */}
-      {isAdminUser && (
-        <AdminTempApiKeysModal
-          open={isTempKeysModalOpen}
-          keys={adminTempKeys}
-          multiOutputWithDefault={multiOutputWithDefault}
-          activeModelName={tierLabelById(currentTierSpec.id)}
-          activeModelSupportedProviders={activeModelSupportedProviders}
-          onSave={({ keys: nextKeys, multiOutputWithDefault: nextMulti }) => {
-            setAdminTempKeys(nextKeys);
-            saveSessionAdminTempKeys(nextKeys);
-            setMultiOutputWithDefault(nextMulti);
-            saveSessionMultiOutputFlag(nextMulti);
-          }}
-          onClearAll={clearAllAdminTempKeys}
-          onClose={() => setIsTempKeysModalOpen(false)}
-        />
-      )}
-
-      {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
-      {(lightboxImage || remoteLightbox) && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-4 backdrop-blur-xl"
-          onClick={() => {
-            setLightboxImage(null);
-            setRemoteLightbox(null);
-          }}
-        >
-          <div
-            className="nl-studio-glass-panel relative max-h-[92vh] max-w-5xl overflow-hidden rounded-2xl p-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-2 flex items-center justify-between gap-4 px-2">
-              <p className="truncate text-xs font-medium text-zinc-200">
-                {lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLightboxImage(null);
-                  setRemoteLightbox(null);
+            {activeTab === 'creative_labs' && (
+              <CreativeLabsTab
+                adminEmail={signedInEmail}
+                onSendToBgRe={async (imageUrl, name) => {
+                  try {
+                    const res = await fetch(imageUrl);
+                    const blob = await res.blob();
+                    const file = new File([blob], name, { type: blob.type || 'image/png' });
+                    setPendingBgReHandoff({ file });
+                    openBgRe();
+                  } catch {
+                    setErrorMessage('Could not send image to BG RE.');
+                  }
                 }}
-                className="nl-studio-glass-btn rounded-lg p-1.5 text-zinc-200 hover:text-white"
-                aria-label="إغلاق المعاينة"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <img
-              src={lightboxImage ? lightboxImage.objectUrl : remoteLightbox?.url}
-              alt={lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt || ''}
-              className="max-h-[80vh] w-auto rounded-xl object-contain"
+                onSendToAiVideo={async (imageUrl, promptText) => {
+                  try {
+                    const res = await fetch(imageUrl);
+                    const blob = await res.blob();
+                    const file = new File([blob], 'creative-lab-frame.png', {
+                      type: blob.type || 'image/png',
+                    });
+                    setPendingAiVideoHandoff({
+                      file,
+                      sourceImageBlob: blob,
+                      prompt: promptText,
+                      targetMode: 'i2v',
+                      sourceStudio: 'aiImages',
+                    });
+                    appCtx.openAiVideo?.();
+                  } catch {
+                    setErrorMessage('Could not send image to AI Video.');
+                  }
+                }}
+              />
+            )}
+
+            {/* =====================================================================
+                TAB 7: Admin Moderation
+               ===================================================================== */}
+            {activeTab === 'admin' && isAdminUser && signedInEmail && (
+              <AdminModerationTab
+                adminEmail={signedInEmail}
+                onOpenLightbox={(url, p) => setRemoteLightbox({ url, prompt: p })}
+                refreshSignal={vaultRefreshSignal}
+              />
+            )}
+          </main>
+
+          {/* Non-Blocking Multi-Job Queue Floating Tray */}
+          <ImageJobQueueTray
+            jobs={jobs}
+            isAdminUser={isAdminUser}
+            onCancelJob={handleCancelJob}
+            onRetryJob={handleRetryJob}
+            onOpenJobInViewer={handleOpenJobInViewer}
+            onDownloadJob={handleDownloadJobOutput}
+            onReusePrompt={handleReusePromptFromGallery}
+            onDismissJob={handleDismissJob}
+            onClearFinished={handleClearFinishedJobs}
+          />
+
+          {/* Uploaded Reference Vault Picker Modal */}
+          <UploadedVaultPickerModal
+            open={showUploadPicker}
+            userId={signedInUserId}
+            onClose={() => setShowUploadPicker(false)}
+            onSelectUpload={handleSelectVaultUploadAsReference}
+          />
+
+          {/* Saved Prompts Drawer */}
+          <SavedPromptsDrawer
+            open={showSavedPromptsDrawer}
+            items={savedPrompts}
+            isLoading={isLoadingPrompts}
+            deletingId={deletingPromptId}
+            onClose={() => setShowSavedPromptsDrawer(false)}
+            onRefresh={() => void loadSavedPrompts()}
+            onSelectPrompt={handleRestoreSavedPrompt}
+            onDeletePrompt={(id) => void handleDeleteSavedPrompt(id)}
+          />
+
+          {/* Admin-Only Model Trash Bin Modal */}
+          {isAdminUser && (
+            <ModelTrashBinModal
+              open={showTrashBinModal}
+              hiddenModels={resolvedCatalog.hiddenModels}
+              isSaving={adminSaveStatus === 'saving'}
+              onClose={() => setShowTrashBinModal(false)}
+              onRestoreModel={handleRestoreModel}
+              onRestoreAll={handleRestoreAllHiddenModels}
+              onResetAllToDefault={handleResetAllAdminConfig}
             />
-          </div>
+          )}
+
+          {/* 4K Upscaling & Face Restoration Modal */}
+          <ImageEnhanceModal
+            open={Boolean(enhanceTargetImage)}
+            sourceImageUrl={enhanceTargetImage?.objectUrl ?? null}
+            sourcePrompt={enhanceTargetImage?.prompt ?? ''}
+            isAdmin={isAdminUser}
+            onClose={() => setEnhanceTargetImage(null)}
+            onSaveEnhancedToHistory={(url, label) =>
+              void handleSaveEnhancedToHistory(url, label)
+            }
+          />
+
+          {/* Admin-Only Multi-Provider Ephemeral API Keys Vault Modal */}
+          {isAdminUser && (
+            <AdminTempApiKeysModal
+              open={isTempKeysModalOpen}
+              keys={adminTempKeys}
+              multiOutputWithDefault={multiOutputWithDefault}
+              activeModelName={tierLabelById(currentTierSpec.id)}
+              activeModelSupportedProviders={activeModelSupportedProviders}
+              onSave={({ keys: nextKeys, multiOutputWithDefault: nextMulti }) => {
+                setAdminTempKeys(nextKeys);
+                saveSessionAdminTempKeys(nextKeys);
+                setMultiOutputWithDefault(nextMulti);
+                saveSessionMultiOutputFlag(nextMulti);
+              }}
+              onClearAll={clearAllAdminTempKeys}
+              onClose={() => setIsTempKeysModalOpen(false)}
+            />
+          )}
+
+          {/* Fullscreen Lightbox Modal (Session + Remote Vault/Explore) */}
+          {(lightboxImage || remoteLightbox) && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xl"
+              onClick={() => {
+                setLightboxImage(null);
+                setRemoteLightbox(null);
+              }}
+            >
+              <div
+                className="nl-prism-surface relative max-h-[calc(100vh-5.5rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl p-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-2 flex items-center justify-between gap-4 px-2">
+                  <p dir="auto" className="truncate text-xs font-semibold text-slate-900">
+                    {lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLightboxImage(null);
+                      setRemoteLightbox(null);
+                    }}
+                    className="nl-prism-btn rounded-lg p-1.5 text-slate-700 hover:text-slate-950"
+                    aria-label="Close preview"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="nl-prism-frame relative overflow-hidden rounded-xl p-1">
+                  <PrismCornerReticles />
+                  <img
+                    src={lightboxImage ? lightboxImage.objectUrl : remoteLightbox?.url}
+                    alt={lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt || ''}
+                    className="max-h-[calc(100vh-12rem)] w-auto rounded-lg object-contain"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </StudioGlassShell>
   );
 }

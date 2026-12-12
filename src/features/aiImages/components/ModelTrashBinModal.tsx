@@ -55,30 +55,30 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="سلة الموديلات المخفية"
-      dir="rtl"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md"
+      aria-label="Hidden Models Bin"
+      dir="ltr"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/20 bg-[#09090b] text-white shadow-[0_28px_80px_rgba(0,0,0,0.95)]"
+        className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl text-slate-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-black/75 px-5 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-900/10 bg-white/55 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06]">
-              <Trash2 className="h-4 w-4 text-white" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+              <Trash2 className="h-4 w-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-white">سلة الموديلات</h2>
-                <span className="rounded-md border border-white/15 bg-white/[0.08] px-2 py-0.5 font-mono text-[11px] font-bold text-zinc-100">
+                <h2 className="text-sm font-bold text-slate-900">Model Bin</h2>
+                <span className="rounded-md border border-slate-900/12 bg-white/85 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800">
                   {hiddenModels.length}
                 </span>
               </div>
-              <p className="text-[11px] text-zinc-400">
-                الموديلات المخفية لا تظهر للزوار ويمكن استرجاعها في أي وقت دون فقدان إعداداتها
+              <p className="text-[11px] text-slate-600">
+                Hidden models are removed from public rails and can be restored anytime
               </p>
             </div>
           </div>
@@ -86,23 +86,23 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق سلة الموديلات"
-            className="rounded-xl border border-white/15 bg-black p-2 text-zinc-300 transition hover:border-white/40 hover:text-white"
+            aria-label="Close model bin"
+            className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="nl-prism-scroll flex-1 overflow-y-auto overscroll-contain p-5">
           {hiddenModels.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/50 px-6 py-12 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-[#09090b]">
-                <Shield className="h-5 w-5 text-zinc-400" />
+            <div className="nl-prism-well flex flex-col items-center justify-center rounded-xl border-dashed px-6 py-12 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-900/10 bg-white text-slate-500 shadow-sm">
+                <Shield className="h-5 w-5" />
               </div>
-              <h3 className="text-xs font-bold text-white">سلة الموديلات فارغة حالياً</h3>
-              <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-zinc-400">
-                جميع الموديلات الـ 24 نشطة وظاهرة في الاستوديو. عند إخفاء أي موديل من وضع التخصيص سيظهر هنا لاسترجاعه لاحقاً.
+              <h3 className="text-xs font-bold text-slate-900">Model bin is empty</h3>
+              <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-slate-600">
+                All models are currently active and visible in the Studio.
               </p>
             </div>
           ) : (
@@ -112,52 +112,45 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
                 return (
                   <div
                     key={model.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/12 bg-black/70 p-3.5 transition hover:border-white/25"
+                    className="nl-prism-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span dir="auto" className="text-xs font-bold text-white">
+                        <span dir="auto" className="text-xs font-bold text-slate-900">
                           {model.displayName}
                         </span>
                         <span
                           className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
                             model.tierGroup === 'primary'
-                              ? 'border-white/25 bg-white/10 text-white'
-                              : 'border-white/10 bg-white/[0.03] text-zinc-400'
+                              ? 'border-sky-200 bg-sky-50 text-sky-800'
+                              : 'border-slate-200 bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {model.tierGroup === 'primary' ? 'أساسي' : 'إضافي'}
+                          {model.tierGroup === 'primary' ? 'Core' : 'Experimental'}
                         </span>
-                        <span
-                          dir="ltr"
-                          className="rounded border border-white/10 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400"
-                        >
+                        <span className="rounded border border-slate-900/10 bg-slate-100/90 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                           {model.id}
                         </span>
                       </div>
 
                       {isRenamed && (
-                        <div className="text-[11px] text-zinc-400">
-                          الاسم الأصلي:{' '}
-                          <span dir="ltr" className="font-mono text-zinc-300">
+                        <div className="text-[11px] text-slate-600">
+                          Original:{' '}
+                          <span className="font-mono text-slate-800">
                             {model.name}
                           </span>
                         </div>
                       )}
-
-                      <p className="line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
-                        {model.displayDescAr}
-                      </p>
                     </div>
 
                     <button
                       type="button"
                       disabled={isSaving}
                       onClick={() => onRestoreModel(model.id)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                      className="nl-prism-cta inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
-                      <span>استرجاع</span>
+                      <span>Restore</span>
                     </button>
                   </div>
                 );
@@ -167,11 +160,11 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-white/10 bg-black/80 px-5 py-3.5">
+        <div className="border-t border-slate-900/10 bg-white/55 px-5 py-3.5">
           {confirmingResetAll ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-950/30 px-3.5 py-2.5">
-              <span className="text-xs font-semibold text-amber-100">
-                سيتم استعادة جميع الموديلات المخفية ومسح كل الأسماء والأوصاف والترتيب المخصص. هل أنت متأكد؟
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/95 px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-amber-950">
+                Restore all hidden models and reset custom names and order?
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -181,16 +174,16 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
                     onResetAllToDefault();
                     setConfirmingResetAll(false);
                   }}
-                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                  className="nl-prism-cta rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer"
                 >
-                  تأكيد إعادة الضبط
+                  Confirm Reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmingResetAll(false)}
-                  className="rounded-lg border border-white/20 bg-black px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:border-white/40 hover:text-white"
+                  className="nl-prism-btn rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
                 >
-                  إلغاء
+                  Cancel
                 </button>
               </div>
             </div>
@@ -200,20 +193,20 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
                 type="button"
                 disabled={isSaving || hiddenModels.length === 0}
                 onClick={onRestoreAll}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="nl-prism-cta inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>استرجاع الكل</span>
+                <span>Restore All</span>
               </button>
 
               <button
                 type="button"
                 disabled={isSaving}
                 onClick={() => setConfirmingResetAll(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-black px-3.5 py-2 text-xs font-semibold text-zinc-200 transition hover:border-white/40 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                className="nl-prism-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                <span>إعادة ضبط كل الأسماء والترتيب للافتراضي</span>
+                <span>Reset All to Defaults</span>
               </button>
             </div>
           )}

@@ -37,7 +37,7 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
       const list = await fetchMyUploadedRefs(userId);
       setItems(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحميل الصور المرفوعة.');
+      setError(err instanceof Error ? err.message : 'Failed to load uploaded reference images.');
     } finally {
       setLoading(false);
     }
@@ -56,19 +56,22 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
     <div
       role="dialog"
       aria-modal="true"
-      dir="rtl"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-lg"
+      aria-label="Uploaded Reference Vault"
+      dir="ltr"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_30px_90px_rgba(0,0,0,0.98)]"
+        className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl text-slate-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-slate-900/10 bg-white/55 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <FolderOpen className="h-4 w-4 text-white" />
-            <h3 className="text-sm font-bold text-white">صوري المرفوعة</h3>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
+              <FolderOpen className="h-4 w-4" />
+            </div>
+            <h3 className="text-sm font-bold text-slate-900">Uploaded References</h3>
           </div>
           <div className="flex items-center gap-2">
             {userId && (
@@ -76,8 +79,8 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
                 type="button"
                 onClick={() => void loadUploads()}
                 disabled={loading}
-                className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 transition hover:border-white hover:text-white disabled:opacity-50"
-                aria-label="تحديث"
+                className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+                aria-label="Refresh uploaded references"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               </button>
@@ -85,8 +88,8 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 transition hover:border-white hover:text-white"
-              aria-label="إغلاق"
+              className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+              aria-label="Close"
             >
               <X className="h-4 w-4" />
             </button>
@@ -94,32 +97,32 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="nl-prism-scroll flex-1 overflow-y-auto overscroll-contain p-5">
           {!userId ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black p-8 text-center">
-              <ImagePlus className="mb-3 h-8 w-8 text-zinc-500" />
-              <p className="text-xs font-semibold text-white">
-                سجّل الدخول لحفظ واسترجاع صورك المرجعية عبر جميع أجهزتك
+            <div className="nl-prism-well flex flex-col items-center justify-center rounded-xl border-dashed p-8 text-center">
+              <ImagePlus className="mb-3 h-8 w-8 text-slate-400" />
+              <p className="text-xs font-semibold text-slate-900">
+                Sign in to save and reuse reference images across devices
               </p>
-              <p className="mt-1 text-[11px] text-zinc-400">
-                يمكنك رفع صور مباشرة من جهازك في أي وقت حتى بدون تسجيل الدخول.
+              <p className="mt-1 text-[11px] text-slate-600">
+                You can also upload images directly from your device anytime without signing in.
               </p>
             </div>
           ) : loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-xs text-zinc-400">
-              <Loader2 className="h-4 w-4 animate-spin text-white" />
-              <span>جاري تحميل الصور المرفوعة...</span>
+            <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-600">
+              <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+              <span>Loading uploaded references...</span>
             </div>
           ) : error ? (
-            <div className="rounded-xl border border-white/20 bg-black p-4 text-xs text-zinc-300">
+            <div className="rounded-xl border border-rose-300 bg-rose-50/90 p-4 text-xs text-rose-800">
               {error}
             </div>
           ) : items.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-black p-8 text-center">
-              <FolderOpen className="mb-3 h-8 w-8 text-zinc-500" />
-              <p className="text-xs font-semibold text-white">لا توجد صور مرجعية محفوظة بعد</p>
-              <p className="mt-1 text-[11px] text-zinc-400">
-                ارفع صورك المفضلة من تبويب «صوري» أو اختر أي صورة من جهازك لاستخدامها بنقرة واحدة.
+            <div className="nl-prism-well flex flex-col items-center justify-center rounded-xl border-dashed p-8 text-center">
+              <FolderOpen className="mb-3 h-8 w-8 text-slate-400" />
+              <p className="text-xs font-semibold text-slate-900">No saved reference images yet</p>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Upload reference images in My Vault or pick one from your device for instant reuse.
               </p>
             </div>
           ) : (
@@ -138,13 +141,13 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
                         onClose();
                       } catch (err) {
                         setError(
-                          err instanceof Error ? err.message : 'تعذر تحميل الصورة المختارة.',
+                          err instanceof Error ? err.message : 'Failed to load selected image.',
                         );
                       } finally {
                         setPickingId(null);
                       }
                     }}
-                    className="group relative overflow-hidden rounded-xl border border-white/15 bg-black text-right transition hover:border-white disabled:opacity-60"
+                    className="nl-prism-card group relative overflow-hidden rounded-xl text-left cursor-pointer disabled:opacity-60"
                   >
                     <img
                       src={item.imageUrl}
@@ -152,9 +155,9 @@ export const UploadedVaultPickerModal: React.FC<UploadedVaultPickerModalProps> =
                       loading="lazy"
                       className="aspect-square w-full object-cover transition duration-300 group-hover:scale-105"
                     />
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-2 text-[11px] text-zinc-300">
+                    <div className="flex items-center justify-between gap-2 bg-white/85 px-2.5 py-2 text-[11px] font-medium text-slate-800">
                       <span className="truncate">{item.name}</span>
-                      {isPicking && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-white" />}
+                      {isPicking && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-sky-600" />}
                     </div>
                   </button>
                 );

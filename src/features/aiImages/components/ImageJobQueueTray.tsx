@@ -77,50 +77,50 @@ function getStatusBadgeMeta(
   queuePosition?: number,
   liveStageAr?: string,
 ): {
-  labelAr: string;
+  label: string;
   className: string;
 } {
   switch (status) {
     case 'queued':
       return {
-        labelAr:
+        label:
           typeof queuePosition === 'number' && queuePosition > 0
-            ? `في الطابور (#${queuePosition})...`
-            : 'في قائمة الانتظار',
-        className: 'border-white/20 bg-white/[0.06] text-zinc-200',
+            ? `Queued (#${queuePosition})`
+            : 'Queued',
+        className: 'border-slate-900/15 bg-white/85 text-slate-800',
       };
     case 'cooldown':
       return {
-        labelAr:
+        label:
           typeof cooldownRemainingSec === 'number' && cooldownRemainingSec > 0
-            ? `انتظار تجهيز الموديل: ${cooldownRemainingSec} ث`
-            : 'انتظار تجهيز الموديل...',
-        className: 'border-amber-400/40 bg-amber-950/50 text-amber-200',
+            ? `Cooldown ${cooldownRemainingSec}s`
+            : 'Cooldown...',
+        className: 'border-amber-500/45 bg-amber-50 text-amber-950',
       };
     case 'running':
       return {
-        labelAr: liveStageAr || 'جاري التوليد...',
-        className: 'border-white/30 bg-white/10 text-white',
+        label: liveStageAr || 'Generating...',
+        className: 'border-sky-500/45 bg-sky-50 text-sky-900',
       };
     case 'cutting_bg':
       return {
-        labelAr: 'جاري تفريغ الخلفية...',
-        className: 'border-white/30 bg-white/10 text-zinc-100',
+        label: 'Cutting BG...',
+        className: 'border-violet-500/40 bg-violet-50 text-violet-900',
       };
     case 'done':
       return {
-        labelAr: 'مكتمل',
-        className: 'border-white/25 bg-white text-black',
+        label: 'Done',
+        className: 'border-emerald-500/50 bg-emerald-50 text-emerald-900',
       };
     case 'error':
       return {
-        labelAr: 'فشل',
-        className: 'border-red-500/50 bg-red-950/80 text-red-200',
+        label: 'Failed',
+        className: 'border-rose-400/60 bg-rose-100 text-rose-900',
       };
     case 'cancelled':
       return {
-        labelAr: 'ملغى',
-        className: 'border-white/15 bg-zinc-900 text-zinc-400',
+        label: 'Cancelled',
+        className: 'border-slate-900/12 bg-slate-100 text-slate-600',
       };
   }
 }
@@ -147,12 +147,12 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
   const hasFinished = counts.doneCount + counts.errorCount + counts.cancelledCount > 0;
 
   const summarySegments: string[] = [];
-  if (counts.activeCount > 0) summarySegments.push(`${counts.activeCount} قيد التنفيذ`);
-  if (waitingCount > 0) summarySegments.push(`${waitingCount} بالانتظار`);
-  if (counts.doneCount > 0) summarySegments.push(`${counts.doneCount} مكتملة`);
-  if (counts.errorCount > 0) summarySegments.push(`${counts.errorCount} فشلت`);
+  if (counts.activeCount > 0) summarySegments.push(`${counts.activeCount} running`);
+  if (waitingCount > 0) summarySegments.push(`${waitingCount} queued`);
+  if (counts.doneCount > 0) summarySegments.push(`${counts.doneCount} done`);
+  if (counts.errorCount > 0) summarySegments.push(`${counts.errorCount} failed`);
   if (counts.cancelledCount > 0 && summarySegments.length === 0) {
-    summarySegments.push(`${counts.cancelledCount} ملغاة`);
+    summarySegments.push(`${counts.cancelledCount} cancelled`);
   }
 
   const toggleAdminReport = (jobId: string) => {
@@ -161,29 +161,29 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
 
   return (
     <aside
-      dir="rtl"
-      aria-label="قائمة مهام توليد الصور"
-      className="fixed bottom-4 left-4 z-40 w-[calc(100vw-2rem)] max-w-md overflow-hidden rounded-2xl border border-white/20 bg-[#09090b]/95 text-white shadow-[0_24px_65px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+      dir="ltr"
+      aria-label="Image generation queue"
+      className="nl-prism-surface fixed right-4 bottom-4 z-40 flex max-h-[calc(100vh-5.5rem)] w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
     >
       {/* Compact Header / Toggle Pill */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-black/80 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/10 bg-white/85 px-3.5 py-2.5 backdrop-blur-md">
         <button
           type="button"
           onClick={() => setIsExpanded((v) => !v)}
-          className="flex flex-1 items-center gap-2 text-right"
+          className="flex flex-1 items-center gap-2 text-left"
           aria-expanded={isExpanded}
         >
           {counts.activeCount > 0 ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-white" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-600" />
           ) : waitingCount > 0 ? (
-            <Clock className="h-4 w-4 shrink-0 text-amber-300" />
+            <Clock className="h-4 w-4 shrink-0 text-amber-600" />
           ) : counts.errorCount > 0 && counts.doneCount === 0 ? (
-            <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
           ) : (
-            <Layers className="h-4 w-4 shrink-0 text-white" />
+            <Layers className="h-4 w-4 shrink-0 text-sky-700" />
           )}
-          <span className="text-xs font-bold text-white">
-            المهام ({summarySegments.join(' • ')})
+          <span className="text-xs font-bold text-slate-900">
+            Jobs ({summarySegments.join(' · ')})
           </span>
         </button>
 
@@ -192,16 +192,16 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
             <button
               type="button"
               onClick={onClearFinished}
-              className="rounded-lg border border-white/15 bg-black px-2 py-1 text-[10px] font-semibold text-zinc-300 transition hover:border-white/35 hover:text-white"
+              className="nl-prism-btn rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-700"
             >
-              مسح المكتمل
+              Clear Done
             </button>
           )}
           <button
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
-            className="rounded-lg p-1 text-zinc-300 transition hover:bg-white/10 hover:text-white"
-            aria-label={isExpanded ? 'طي نافذة المهام' : 'توسيع نافذة المهام'}
+            className="nl-prism-btn rounded-lg p-1 text-slate-700"
+            aria-label={isExpanded ? 'Collapse queue tray' : 'Expand queue tray'}
           >
             {isExpanded ? (
               <ChevronDown className="h-4 w-4" />
@@ -214,7 +214,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
 
       {/* Expandable Compact Job Cards */}
       {isExpanded && (
-        <div className="max-h-[58vh] space-y-2.5 overflow-y-auto p-3">
+        <div className="nl-prism-scroll max-h-[calc(100vh-10rem)] space-y-2.5 overflow-y-auto overscroll-contain p-3">
           {jobs.map((job) => {
             const isActive = job.status === 'running' || job.status === 'cutting_bg';
             const isWaiting = job.status === 'queued' || job.status === 'cooldown';
@@ -234,35 +234,37 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
             return (
               <div
                 key={job.id}
-                className={`rounded-xl border p-3 transition ${
+                className={`rounded-xl border p-3 shadow-sm transition ${
                   job.status === 'error'
-                    ? 'border-red-500/40 bg-red-950/30'
-                    : isActive
-                      ? 'border-white/30 bg-black/90'
-                      : isWaiting
-                        ? 'border-amber-400/25 bg-black/80'
-                        : 'border-white/12 bg-black/75'
+                    ? 'border-rose-300/80 bg-rose-50/85'
+                    : job.status === 'done'
+                      ? 'border-emerald-400/70 bg-emerald-50/65'
+                      : isActive
+                        ? 'border-sky-400/60 bg-white/95 shadow-[0_8px_20px_-10px_rgba(2,132,199,0.28)]'
+                        : isWaiting
+                          ? 'border-amber-400/50 bg-amber-50/65'
+                          : 'border-slate-900/12 bg-white/80'
                 }`}
               >
                 {/* Row 1: Model name + Exact Live Timer + Status */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span dir="auto" className="truncate text-xs font-bold text-white">
+                    <span dir="auto" className="truncate text-xs font-bold text-slate-900">
                       {job.modelName}
                     </span>
                     {job.transparentBg && (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-white/20 bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold text-zinc-200">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded border border-sky-600/25 bg-sky-50 px-1.5 py-0.5 text-[9px] font-semibold text-sky-900">
                         <Scissors className="h-2.5 w-2.5" />
-                        <span>PNG شفاف</span>
+                        <span>PNG</span>
                       </span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
                     {!isWaiting && (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-zinc-300">
-                        <Clock className="h-3 w-3 text-zinc-400" />
-                        <span dir="ltr">{secStr}</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-slate-600">
+                        <Clock className="h-3 w-3 text-slate-500" />
+                        <span>{secStr}</span>
                       </span>
                     )}
                     <span
@@ -271,15 +273,15 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                       {isActive && <Loader2 className="h-2.5 w-2.5 animate-spin" />}
                       {isWaiting && <Clock className="h-2.5 w-2.5" />}
                       {job.status === 'done' && <CheckCircle2 className="h-2.5 w-2.5" />}
-                      <span>{badge.labelAr}</span>
+                      <span>{badge.label}</span>
                     </span>
                     {isWaiting ? (
                       <button
                         type="button"
                         onClick={() => onCancelJob(job.id)}
-                        className="rounded p-0.5 text-zinc-400 transition hover:bg-white/15 hover:text-white"
-                        aria-label="إلغاء المهمة المنتظرة"
-                        title="إلغاء المهمة"
+                        className="rounded p-0.5 text-slate-500 transition hover:bg-slate-900/10 hover:text-slate-900"
+                        aria-label="Cancel queued job"
+                        title="Cancel job"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -287,8 +289,8 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                       <button
                         type="button"
                         onClick={() => onDismissJob(job.id)}
-                        className="rounded p-0.5 text-zinc-400 transition hover:bg-white/10 hover:text-white"
-                        aria-label="إزالة المهمة من القائمة"
+                        className="rounded p-0.5 text-slate-500 transition hover:bg-slate-900/10 hover:text-slate-900"
+                        aria-label="Dismiss job"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -297,27 +299,27 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                 </div>
 
                 {/* Prompt snippet */}
-                <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-300">
+                <p dir="auto" className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-700">
                   {job.prompt}
                 </p>
 
                 {/* Waiting / Cooldown Banner + Cancel */}
                 {isWaiting && (
-                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5">
-                    <span className="text-[10px] text-zinc-300">
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-white/80 px-2.5 py-1.5">
+                    <span className="text-[10px] font-medium text-amber-950">
                       {job.status === 'cooldown' &&
                       typeof job.cooldownRemainingSec === 'number' &&
                       job.cooldownRemainingSec > 0
-                        ? `انتظار تجهيز الموديل: ${job.cooldownRemainingSec} ث (فترة تهدئة لحماية نفس الموديل)`
-                        : 'بانتظار دور الموديل أو توفر قناة تنفيذ متوازية...'}
+                        ? `Model cooldown: ${job.cooldownRemainingSec}s`
+                        : 'Waiting for available worker slot...'}
                     </span>
                     <button
                       type="button"
                       onClick={() => onCancelJob(job.id)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/20 bg-black px-2 py-0.5 text-[10px] font-bold text-zinc-200 transition hover:border-white hover:bg-white hover:text-black"
+                      className="nl-prism-btn inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold text-slate-800"
                     >
                       <X className="h-3 w-3" />
-                      <span>إلغاء</span>
+                      <span>Cancel</span>
                     </button>
                   </div>
                 )}
@@ -325,9 +327,9 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                 {/* Active Progress + Cancel */}
                 {isActive && (
                   <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full border border-white/10 bg-zinc-900">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full border border-slate-900/10 bg-slate-200/80">
                       <div
-                        className="h-full animate-pulse rounded-full bg-white transition-all duration-300"
+                        className="nl-prism-shimmer-bar h-full rounded-full transition-all duration-300"
                         style={{
                           width: job.status === 'cutting_bg' ? '88%' : '58%',
                         }}
@@ -336,10 +338,10 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                     <button
                       type="button"
                       onClick={() => onCancelJob(job.id)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/25 bg-black px-2.5 py-1 text-[10px] font-bold text-white transition hover:border-white hover:bg-white hover:text-black"
+                      className="nl-prism-btn inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold text-slate-900"
                     >
-                      <XCircle className="h-3 w-3" />
-                      <span>إلغاء</span>
+                      <XCircle className="h-3 w-3 text-rose-600" />
+                      <span>Cancel</span>
                     </button>
                   </div>
                 )}
@@ -351,12 +353,12 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenJobInViewer(job)}
-                        className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-white/20 ${
+                        className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-900/15 ${
                           job.cutoutSucceeded
-                            ? 'bg-[radial-gradient(#3f3f46_1px,transparent_1px)] [background-size:8px_8px] bg-zinc-900'
-                            : 'bg-black'
+                            ? 'nl-prism-cutout-grid'
+                            : 'bg-slate-100'
                         }`}
-                        aria-label="فتح الصورة في المسرح"
+                        aria-label="Open image in stage"
                       >
                         <img
                           src={job.previewUrl}
@@ -367,20 +369,17 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                     )}
 
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600">
                         {typeof job.seed === 'number' && job.seed > 0 && (
-                          <span dir="ltr" className="font-mono text-zinc-300">
+                          <span className="font-mono font-medium text-slate-700">
                             Seed #{job.seed}
                           </span>
                         )}
-                        <span dir="ltr" className="font-mono">
-                          {job.width}×{job.height}
+                        <span className="font-mono">
+                          {job.width}x{job.height}
                         </span>
                         {isAdminUser && job.usedProvider && (
-                          <span
-                            dir="ltr"
-                            className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold text-zinc-200"
-                          >
+                          <span className="rounded border border-violet-600/20 bg-violet-50 px-1.5 py-0.5 text-[9px] font-semibold text-violet-900">
                             {job.usedProvider}
                           </span>
                         )}
@@ -390,26 +389,26 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenJobInViewer(job)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-bold text-black transition hover:bg-zinc-200"
+                          className="nl-prism-cta inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold"
                         >
                           <Eye className="h-3 w-3" />
-                          <span>عرض</span>
+                          <span>View</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onDownloadJob(job)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-black px-2 py-1 text-[10px] font-semibold text-white transition hover:border-white/40 hover:bg-white/10"
+                          className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-900"
                         >
                           <Download className="h-3 w-3" />
-                          <span>تحميل</span>
+                          <span>Download</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => onReusePrompt(job.prompt)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-black px-2 py-1 text-[10px] font-semibold text-zinc-300 transition hover:border-white/35 hover:text-white"
+                          className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-700"
                         >
                           <Copy className="h-3 w-3" />
-                          <span>نسخ الوصف</span>
+                          <span>Reuse</span>
                         </button>
                       </div>
                     </div>
@@ -419,7 +418,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                 {/* Failed State (Role-Aware) */}
                 {job.status === 'error' && (
                   <div className="mt-2 space-y-2">
-                    <p className="text-[11px] font-medium leading-relaxed text-red-100">
+                    <p dir="auto" className="text-[11px] font-medium leading-relaxed text-rose-900">
                       {job.userError || FRIENDLY_TRY_ANOTHER_MODEL_ERROR}
                     </p>
 
@@ -427,20 +426,20 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                       <button
                         type="button"
                         onClick={() => onRetryJob(job)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/25 bg-black px-2.5 py-1 text-[10px] font-bold text-white transition hover:border-white hover:bg-white hover:text-black"
+                        className="nl-prism-cta inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold"
                       >
                         <RefreshCw className="h-3 w-3" />
-                        <span>إعادة المحاولة</span>
+                        <span>Retry</span>
                       </button>
 
                       {hasAdminDetails && (
                         <button
                           type="button"
                           onClick={() => toggleAdminReport(job.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-400/40 bg-black/70 px-2 py-1 text-[10px] font-semibold text-red-200 transition hover:border-red-300 hover:text-white"
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white/90 px-2 py-1 text-[10px] font-semibold text-rose-900 transition hover:bg-rose-100"
                         >
                           <Shield className="h-3 w-3" />
-                          <span>تقرير الأدمن التقني</span>
+                          <span>Admin Diagnostics</span>
                           {isAdminReportOpen ? (
                             <ChevronUp className="h-3 w-3" />
                           ) : (
@@ -453,32 +452,32 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                     {hasAdminDetails && isAdminReportOpen && (
                       <div
                         dir="ltr"
-                        className="mt-2 space-y-1.5 rounded-lg border border-red-500/35 bg-black/90 p-2.5 text-left font-mono text-[10px] text-zinc-200"
+                        className="mt-2 space-y-1.5 rounded-lg border border-slate-300 bg-slate-100/95 p-2.5 text-left font-mono text-[10px] text-slate-900"
                       >
                         {job.adminAttempts && job.adminAttempts.length > 0 ? (
                           <div className="space-y-1">
                             {job.adminAttempts.map((att, idx) => (
                               <div
                                 key={`${job.id}_att_${idx}`}
-                                className="rounded border border-white/10 bg-zinc-950 px-2 py-1"
+                                className="rounded border border-slate-300/80 bg-white px-2 py-1"
                               >
-                                <div className="flex items-center justify-between gap-2 font-bold text-white">
+                                <div className="flex items-center justify-between gap-2 font-bold text-slate-900">
                                   <span>{att.provider}</span>
-                                  <span className="text-red-300">
+                                  <span className="text-rose-700">
                                     {att.status ? `HTTP ${att.status}` : 'ERR'}
                                     {typeof att.elapsedMs === 'number'
-                                      ? ` • ${att.elapsedMs}ms`
+                                      ? ` · ${att.elapsedMs}ms`
                                       : ''}
                                   </span>
                                 </div>
-                                <div className="mt-0.5 break-words text-zinc-400">
+                                <div className="mt-0.5 break-words text-slate-700">
                                   {att.reason}
                                 </div>
                               </div>
                             ))}
                           </div>
                         ) : (
-                          <div className="break-words text-red-200">{job.adminDetail}</div>
+                          <div className="break-words text-rose-900">{job.adminDetail}</div>
                         )}
                       </div>
                     )}
@@ -488,20 +487,21 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
                 {/* Cancelled State */}
                 {job.status === 'cancelled' && (
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-zinc-400">تم إيقاف هذه المهمة.</span>
+                    <span className="text-[11px] text-slate-600">Job cancelled.</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => onRetryJob(job)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-black px-2 py-1 text-[10px] font-semibold text-white transition hover:border-white/40 hover:bg-white/10"
+                        className="nl-prism-btn inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-900"
                       >
                         <RefreshCw className="h-3 w-3" />
-                        <span>إعادة المحاولة</span>
+                        <span>Retry</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onDismissJob(job.id)}
-                        className="rounded-lg border border-white/10 bg-black px-2 py-1 text-[10px] text-zinc-400 hover:text-white"
+                        className="nl-prism-btn rounded-lg px-2 py-1 text-[10px] text-slate-600 hover:text-rose-700"
+                        aria-label="Remove job"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>

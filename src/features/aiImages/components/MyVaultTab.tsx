@@ -71,7 +71,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       setImages(imgs);
       setUploads(ups);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحميل صورك حالياً.');
+      setError(err instanceof Error ? err.message : 'Unable to load vault images.');
     } finally {
       setLoading(false);
     }
@@ -96,7 +96,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       });
       setImages((prev) => prev.map((img) => (img.id === item.id ? updated : img)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تغيير حالة النشر.');
+      setError(err instanceof Error ? err.message : 'Unable to update visibility.');
     } finally {
       setBusyId(null);
     }
@@ -110,7 +110,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       await deleteVaultImageItem({ id: item.id, userId });
       setImages((prev) => prev.filter((img) => img.id !== item.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حذف الصورة.');
+      setError(err instanceof Error ? err.message : 'Unable to delete image.');
     } finally {
       setBusyId(null);
     }
@@ -126,7 +126,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       const saved = await saveUploadedRefToVault({ userId, file });
       setUploads((prev) => [saved, ...prev.filter((u) => u.id !== saved.id)]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر رفع الصورة المرجعية.');
+      setError(err instanceof Error ? err.message : 'Unable to upload reference image.');
     } finally {
       setUploadingRef(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -141,7 +141,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       await deleteUploadedRefFromVault({ userId, id: item.id });
       setUploads((prev) => prev.filter((u) => u.id !== item.id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر حذف الصورة المرجعية.');
+      setError(err instanceof Error ? err.message : 'Unable to delete reference image.');
     } finally {
       setBusyId(null);
     }
@@ -160,51 +160,47 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
     } catch {
-      setError('تعذر تنزيل الصورة حالياً.');
+      setError('Unable to download image.');
     }
   };
 
   if (!userId) {
     return (
-      <div className="flex min-h-[360px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center">
-        <Lock className="mb-3 h-9 w-9 text-zinc-400" />
-        <h2 className="text-sm font-bold text-white">سجل صوري</h2>
-        <p className="mt-2 max-w-md text-xs leading-relaxed text-zinc-400">
-          جميع الصور التي تنشئها والصور المرجعية التي ترفعها تظهر هنا، مع إمكانية نشر أعمالك في المعرض العام.
+      <div className="nl-prism-surface flex min-h-[360px] flex-col items-center justify-center rounded-2xl border-dashed p-8 text-center">
+        <Lock className="mb-3 h-9 w-9 text-sky-700/70" />
+        <h2 className="text-sm font-bold text-slate-900">My Vault</h2>
+        <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-600">
+          Generated images and uploaded references appear here for reuse and publishing.
         </p>
       </div>
     );
   }
 
   return (
-    <div dir="rtl" className="space-y-5">
+    <div dir="ltr" className="space-y-5">
       {/* Sub-tab Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#09090b] p-3">
+      <div className="nl-prism-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
+            data-active={subTab === 'generated' ? 'true' : undefined}
             onClick={() => setSubTab('generated')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              subTab === 'generated'
-                ? 'bg-white text-black'
-                : 'border border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white'
-            }`}
+            className="nl-prism-chip inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs font-bold"
           >
+            {subTab === 'generated' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <ImageIcon className="h-3.5 w-3.5" />
-            <span>صوري المولّدة ({images.length})</span>
+            <span>Generated ({images.length})</span>
           </button>
 
           <button
             type="button"
+            data-active={subTab === 'uploads' ? 'true' : undefined}
             onClick={() => setSubTab('uploads')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              subTab === 'uploads'
-                ? 'bg-white text-black'
-                : 'border border-white/10 bg-black text-zinc-300 hover:border-white/30 hover:text-white'
-            }`}
+            className="nl-prism-chip inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs font-bold"
           >
+            {subTab === 'uploads' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <FolderOpen className="h-3.5 w-3.5" />
-            <span>صوري المرفوعة ({uploads.length})</span>
+            <span>Uploads ({uploads.length})</span>
           </button>
         </div>
 
@@ -222,14 +218,14 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                 type="button"
                 disabled={uploadingRef}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                className="nl-prism-cta inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold"
               >
                 {uploadingRef ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Upload className="h-3.5 w-3.5" />
                 )}
-                <span>رفع صورة مرجعية جديدة</span>
+                <span>Upload Reference</span>
               </button>
             </>
           )}
@@ -237,32 +233,32 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
             type="button"
             disabled={loading}
             onClick={() => void loadAll()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:border-white hover:text-white disabled:opacity-50"
+            className="nl-prism-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>تحديث</span>
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-white/20 bg-[#09090b] px-4 py-3 text-xs text-zinc-200">
+        <div className="rounded-xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs font-medium text-rose-900">
           {error}
         </div>
       )}
 
       {loading && images.length === 0 && uploads.length === 0 ? (
-        <div className="flex min-h-[260px] items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#09090b] text-xs text-zinc-400">
-          <Loader2 className="h-4 w-4 animate-spin text-white" />
-          <span>جاري تحميل صورك...</span>
+        <div className="nl-prism-surface flex min-h-[260px] items-center justify-center gap-2 rounded-2xl text-xs text-slate-600">
+          <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+          <span>Loading your vault...</span>
         </div>
       ) : subTab === 'generated' ? (
         images.length === 0 ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center">
-            <Sparkles className="mb-3 h-8 w-8 text-zinc-500" />
-            <p className="text-xs font-bold text-white">لا توجد صور مولّدة في سجلك حالياً</p>
-            <p className="mt-1 text-[11px] text-zinc-400">
-              أي صورة تنشئها من تبويب «إنشاء صورة» ستظهر هنا تلقائياً مع كامل تفاصيلها.
+          <div className="nl-prism-surface flex min-h-[260px] flex-col items-center justify-center rounded-2xl border-dashed p-8 text-center">
+            <Sparkles className="mb-3 h-8 w-8 text-sky-700/70" />
+            <p className="text-xs font-bold text-slate-900">No generated images yet</p>
+            <p className="mt-1 text-[11px] text-slate-600">
+              Images created in the Studio will automatically appear here.
             </p>
           </div>
         ) : (
@@ -272,12 +268,12 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#09090b]"
+                  className="nl-prism-surface nl-prism-interactive flex flex-col overflow-hidden rounded-2xl"
                 >
                   <button
                     type="button"
                     onClick={() => onOpenLightbox(item.imageUrl, item.prompt)}
-                    className="group relative aspect-square w-full overflow-hidden bg-black"
+                    className="group relative aspect-square w-full overflow-hidden bg-slate-100"
                   >
                     <img
                       src={item.imageUrl}
@@ -285,29 +281,29 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                       loading="lazy"
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                     />
-                    <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold backdrop-blur-md ${
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm backdrop-blur-md ${
                           item.isPublic
-                            ? 'bg-white text-black'
-                            : 'border border-white/20 bg-black/80 text-zinc-200'
+                            ? 'border border-sky-600/30 bg-white/95 text-sky-900'
+                            : 'border border-slate-900/15 bg-white/90 text-slate-800'
                         }`}
                       >
                         {item.isPublic ? (
                           <>
-                            <Globe className="h-3 w-3" />
-                            <span>منشورة</span>
+                            <Globe className="h-3 w-3 text-sky-700" />
+                            <span>Public</span>
                           </>
                         ) : (
                           <>
-                            <Lock className="h-3 w-3" />
-                            <span>خاصة</span>
+                            <Lock className="h-3 w-3 text-slate-600" />
+                            <span>Private</span>
                           </>
                         )}
                       </span>
                       {item.starsCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-black/80 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur-md">
-                          <Star className="h-3 w-3 fill-white text-white" />
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-white/95 px-2 py-1 text-[10px] font-semibold text-amber-950 shadow-sm backdrop-blur-md">
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                           <span>{item.avgRating.toFixed(1)}</span>
                         </span>
                       )}
@@ -316,26 +312,26 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
 
                   <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
                     <div className="space-y-1.5">
-                      <p className="line-clamp-2 text-xs leading-relaxed text-zinc-200">
+                      <p dir="auto" className="line-clamp-2 text-xs leading-relaxed text-slate-800">
                         {item.prompt}
                       </p>
-                      <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                      <div className="flex items-center justify-between text-[10px] text-slate-500">
                         <span className="font-mono">
-                          {item.width}×{item.height}
+                          {item.width}x{item.height}
                         </span>
                         <span className="font-mono">Seed #{item.seed}</span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-900/10 pt-2.5">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleTogglePublic(item)}
-                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        className={`inline-flex min-h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
                           item.isPublic
-                            ? 'border border-white/20 bg-black text-zinc-200 hover:border-white'
-                            : 'bg-white text-black hover:bg-zinc-200'
+                            ? 'nl-prism-btn text-slate-800'
+                            : 'nl-prism-cta'
                         }`}
                       >
                         {isBusy ? (
@@ -345,14 +341,14 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         ) : (
                           <Globe className="h-3 w-3" />
                         )}
-                        <span>{item.isPublic ? 'إخفاء من المعرض' : 'نشر في المعرض'}</span>
+                        <span>{item.isPublic ? 'Make Private' : 'Publish'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onReusePrompt(item.prompt)}
-                        title="إعادة استخدام البرومبت"
-                        className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 transition hover:border-white hover:text-white"
+                        title="Use in Studio"
+                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         <Wand2 className="h-3.5 w-3.5" />
                       </button>
@@ -364,11 +360,11 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                           setCopiedId(item.id);
                           setTimeout(() => setCopiedId(null), 1500);
                         }}
-                        title="نسخ الوصف"
-                        className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 transition hover:border-white hover:text-white"
+                        title="Copy Prompt"
+                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         {copiedId === item.id ? (
-                          <Check className="h-3.5 w-3.5 text-white" />
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
@@ -377,8 +373,8 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleDownloadRemote(item.imageUrl, `nl-${item.id}.webp`)}
-                        title="تنزيل"
-                        className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-300 transition hover:border-white hover:text-white"
+                        title="Download"
+                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         <Download className="h-3.5 w-3.5" />
                       </button>
@@ -387,8 +383,8 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleDeleteImage(item)}
-                        title="حذف نهائي"
-                        className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-400 transition hover:border-white hover:text-white disabled:opacity-50"
+                        title="Delete"
+                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -400,11 +396,11 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
           </div>
         )
       ) : uploads.length === 0 ? (
-        <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#09090b] p-8 text-center">
-          <Upload className="mb-3 h-8 w-8 text-zinc-500" />
-          <p className="text-xs font-bold text-white">لا توجد صور مرفوعة محفوظة بعد</p>
-          <p className="mt-1 text-[11px] text-zinc-400">
-            ارفع صورك المرجعية هنا لتتمكن من استدعائها فوراً داخل تبويب «تعديل ودمج الصور».
+        <div className="nl-prism-surface flex min-h-[260px] flex-col items-center justify-center rounded-2xl border-dashed p-8 text-center">
+          <Upload className="mb-3 h-8 w-8 text-sky-700/70" />
+          <p className="text-xs font-bold text-slate-900">No uploaded references yet</p>
+          <p className="mt-1 text-[11px] text-slate-600">
+            Upload reference images here to reuse them in Edit & Merge.
           </p>
         </div>
       ) : (
@@ -414,9 +410,9 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
             return (
               <div
                 key={item.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#09090b]"
+                className="nl-prism-surface nl-prism-interactive flex flex-col overflow-hidden rounded-2xl"
               >
-                <div className="aspect-square w-full overflow-hidden bg-black">
+                <div className="aspect-square w-full overflow-hidden bg-slate-100">
                   <img
                     src={item.imageUrl}
                     alt={item.name}
@@ -425,7 +421,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                   />
                 </div>
                 <div className="space-y-2.5 p-3">
-                  <p className="truncate text-xs font-medium text-zinc-200">{item.name}</p>
+                  <p className="truncate text-xs font-medium text-slate-800">{item.name}</p>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -438,21 +434,21 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                           setBusyId(null);
                         }
                       }}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-black transition hover:bg-zinc-200 disabled:opacity-50"
+                      className="nl-prism-cta inline-flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold"
                     >
                       {isBusy ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : (
                         <Wand2 className="h-3 w-3" />
                       )}
-                      <span>استخدام في التعديل</span>
+                      <span>Use in Edit</span>
                     </button>
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleDeleteUpload(item)}
-                      title="حذف"
-                      className="rounded-lg border border-white/15 bg-black p-1.5 text-zinc-400 transition hover:border-white hover:text-white disabled:opacity-50"
+                      title="Delete"
+                      className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

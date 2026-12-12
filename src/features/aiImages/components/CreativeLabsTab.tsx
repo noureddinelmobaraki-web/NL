@@ -46,6 +46,19 @@ export interface CreativeLabsTabProps {
   onSendToAiVideo: (imageUrl: string, prompt: string) => void;
 }
 
+const CATEGORY_LABEL_EN: Record<CreativeLabCategoryId, string> = {
+  ocr_code_forensics: 'OCR, UI Code & Forensics',
+  svg_360_3d: 'SVG, 360 & 3DGS',
+  erase_relight: 'Erase & Relight',
+  game_pbr_pixel: 'Game, PBR & Pixel',
+  colorize_art: 'Colorize & Art',
+  sketch_control: 'Sketch & Control',
+  outpaint_fill: 'Outpaint & Fill',
+  relight_color: 'Relight & Color',
+  stickers_svg: 'Stickers & Vector',
+  depth_pbr: 'Depth & Normals',
+};
+
 export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
   adminEmail,
   onSendToBgRe,
@@ -184,12 +197,12 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
   );
 
   return (
-    <div className="space-y-5">
+    <div dir="ltr" className="space-y-5">
       {/* Category Switcher — Horizontally Scrollable Frosted Segmented Rail */}
-      <div className="nl-studio-glass-panel rounded-2xl p-1.5 backdrop-blur-xl">
+      <div className="nl-prism-tabs rounded-2xl p-1.5">
         <div
           role="tablist"
-          aria-label="تصنيفات المختبرات الإبداعية"
+          aria-label="Creative Labs Categories"
           className="flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {orderedCategories.map((cat) => {
@@ -201,22 +214,19 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                data-active={active ? 'true' : undefined}
                 onClick={() => handleSelectCategory(cat.id)}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white text-black shadow-[0_8px_24px_rgba(0,0,0,0.85)]'
-                    : 'border border-white/8 bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:bg-white/[0.08] hover:text-white'
-                }`}
+                className="nl-prism-chip inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 py-2 text-xs font-bold"
               >
-                {isRare2026 && (
+                {active ? (
+                  <span className="nl-prism-chip-dot" aria-hidden="true" />
+                ) : isRare2026 ? (
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      active ? 'bg-emerald-500' : 'bg-indigo-400'
-                    }`}
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500"
                   />
-                )}
-                <span>{cat.labelAr}</span>
+                ) : null}
+                <span>{CATEGORY_LABEL_EN[cat.id] || cat.labelAr}</span>
               </button>
             );
           })}
@@ -228,34 +238,34 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
       {lab.errorMessage && (
         <div
           role="alert"
-          className="rounded-2xl border border-red-500/50 bg-red-950/75 px-4 py-3 text-xs text-red-100 flex items-center justify-between gap-2"
+          className="flex items-center justify-between gap-2 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs font-medium text-rose-900"
         >
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-300" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
             <span>{lab.errorMessage}</span>
           </div>
           <button
             type="button"
             onClick={() => lab.setErrorMessage(null)}
-            className="underline text-red-200 hover:text-white cursor-pointer"
+            className="cursor-pointer font-semibold text-rose-800 underline hover:text-rose-950"
           >
-            إغلاق
+            Dismiss
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         {/* Left: Category Tools */}
-        <div className="lg:col-span-4 nl-studio-glass-panel rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-            <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
-              <Layers className="w-4 h-4 text-zinc-200" />
-              <span>أدوات المختبر ({categoryModels.length})</span>
+        <div className="nl-prism-surface space-y-2.5 rounded-2xl p-4 lg:col-span-4">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-900/10 pb-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+              <Layers className="h-4 w-4 text-sky-700" />
+              <span>Lab Tools ({categoryModels.length})</span>
             </div>
-            <span className="text-[10px] text-zinc-400">معالجة سريعة</span>
+            <span className="text-[10px] font-medium text-slate-600">Fast Inference</span>
           </div>
 
-          <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1 [scrollbar-width:thin]">
+          <div className="nl-prism-scroll max-h-[600px] space-y-2 overflow-y-auto pr-1">
             {categoryModels.map((model) => {
               const active = model.id === selectedModelId;
               return (
@@ -263,6 +273,7 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                   key={model.id}
                   role="button"
                   tabIndex={0}
+                  data-selected={active ? 'true' : undefined}
                   onClick={() => setSelectedModelId(model.id)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -270,32 +281,28 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                       setSelectedModelId(model.id);
                     }
                   }}
-                  className={`relative overflow-hidden w-full text-right p-3 pr-3.5 rounded-2xl border transition-all cursor-pointer ${
-                    active
-                      ? 'border-white/80 bg-gradient-to-l from-white/15 to-white/[0.04] text-white shadow-[0_8px_24px_rgba(255,255,255,0.1)] before:absolute before:right-0 before:inset-y-2 before:w-1 before:rounded-full before:bg-gradient-to-b before:from-white before:to-indigo-400'
-                      : 'border-white/10 bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06] text-zinc-300'
-                  }`}
+                  className="nl-prism-card nl-prism-interactive relative w-full cursor-pointer rounded-2xl p-3 pl-4 text-left"
                 >
+                  <span className="nl-prism-spine" aria-hidden="true" />
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold">{model.displayName}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-lg border border-white/15 bg-black/50 text-zinc-200 shrink-0">
-                      {model.badgeAr}
+                    <span className="text-xs font-extrabold text-slate-900">
+                      {model.displayName}
+                    </span>
+                    <span className="shrink-0 rounded-lg border border-slate-900/12 bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                      {model.outputsGlb ? '3D GLB' : model.outputsText ? 'Text / Code' : model.requiresStartImage ? 'Image In' : 'Studio'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-1.5 leading-relaxed">
-                    {model.displayDescAr}
-                  </p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {model.outputsGlb && (
-                      <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-400/25">
-                        <Box className="w-2.5 h-2.5" />
+                      <span className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                        <Box className="h-2.5 w-2.5" />
                         <span>3D GLB</span>
                       </span>
                     )}
                     {model.outputsText && (
-                      <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-200 border border-sky-400/25">
-                        <FileText className="w-2.5 h-2.5" />
-                        <span>نص / كود</span>
+                      <span className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-900">
+                        <FileText className="h-2.5 w-2.5" />
+                        <span>Text / Code</span>
                       </span>
                     )}
                     {adminManager.isAdmin && (
@@ -308,12 +315,12 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                             title: model.displayName,
                           });
                         }}
-                        className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 hover:bg-indigo-500/30 font-bold cursor-pointer"
+                        className="nl-prism-btn-violet inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold"
                       >
-                        <Route className="w-2.5 h-2.5" />
-                        <span>مسارات</span>
+                        <Route className="h-2.5 w-2.5" />
+                        <span>Routes</span>
                         {adminManager.getPinnedRouteKey(model.id) && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                         )}
                       </button>
                     )}
@@ -325,19 +332,19 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
         </div>
 
         {/* Right: Controls + Result Viewer */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="space-y-4 lg:col-span-8">
           {/* Input & Uploads */}
-          <div className="nl-studio-glass-panel rounded-2xl p-4 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="nl-prism-surface space-y-4 rounded-2xl p-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {/* Primary Image Slot */}
-              <div className="rounded-2xl border border-white/12 bg-black/45 p-3 space-y-2.5">
+              <div className="nl-prism-well space-y-2.5 rounded-2xl p-3">
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="flex items-center gap-1.5 text-white">
-                    <ImagePlus className="w-4 h-4 text-zinc-300" />
-                    <span>الصورة الأساسية (Start / Sketch / Target)</span>
+                  <span className="flex items-center gap-1.5 text-slate-900">
+                    <ImagePlus className="h-4 w-4 text-sky-700" />
+                    <span>Primary Image (Start / Sketch / Target)</span>
                   </span>
-                  <span className="text-[10px] text-zinc-400">
-                    {selectedModel.requiresStartImage ? 'مطلوبة' : 'اختيارية'}
+                  <span className="text-[10px] text-slate-600">
+                    {selectedModel.requiresStartImage ? 'Required' : 'Optional'}
                   </span>
                 </div>
 
@@ -354,42 +361,42 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                 />
 
                 {startPreview ? (
-                  <div className="relative rounded-xl overflow-hidden border border-white/15 bg-black">
+                  <div className="nl-prism-frame relative overflow-hidden rounded-xl">
                     <img
                       src={startPreview}
-                      alt="الصورة الأساسية"
-                      className="w-full h-44 object-contain"
+                      alt="Primary input"
+                      className="h-44 w-full object-contain"
                     />
                     <button
                       type="button"
                       onClick={() => handleUploadStart(null)}
-                      className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/80 text-white hover:text-red-300 cursor-pointer"
-                      aria-label="إزالة الصورة الأساسية"
+                      className="nl-prism-btn absolute top-2 right-2 cursor-pointer rounded-lg p-1.5 text-slate-700 hover:text-rose-700"
+                      aria-label="Remove primary image"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => startInputRef.current?.click()}
-                    className="w-full h-36 rounded-xl border border-dashed border-white/25 hover:border-white/50 bg-white/[0.02] flex flex-col items-center justify-center gap-2 text-xs text-zinc-300 cursor-pointer"
+                    className="flex h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-900/20 bg-white/75 text-xs font-medium text-slate-700 transition hover:border-sky-500/50 hover:bg-white hover:text-slate-900"
                   >
-                    <Upload className="w-5 h-5 text-zinc-400" />
-                    <span>اضغط لرفع صورة (PNG / JPG / WebP)</span>
+                    <Upload className="h-5 w-5 text-sky-700" />
+                    <span>Upload image (PNG / JPG / WebP)</span>
                   </button>
                 )}
               </div>
 
               {/* Optional Mask Image Slot */}
               {selectedModel.supportsMaskImage && (
-                <div className="rounded-2xl border border-white/12 bg-black/45 p-3 space-y-2.5">
+                <div className="nl-prism-well space-y-2.5 rounded-2xl p-3">
                   <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="flex items-center gap-1.5 text-white">
-                      <Layers className="w-4 h-4 text-zinc-300" />
-                      <span>قناع التعديل / المسح (Mask - اختياري)</span>
+                    <span className="flex items-center gap-1.5 text-slate-900">
+                      <Layers className="h-4 w-4 text-violet-700" />
+                      <span>Edit / Erase Mask (Optional)</span>
                     </span>
-                    <span className="text-[10px] text-zinc-400">أبيض على أسود</span>
+                    <span className="text-[10px] text-slate-600">White on black</span>
                   </div>
 
                   <input
@@ -405,29 +412,29 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                   />
 
                   {maskPreview ? (
-                    <div className="relative rounded-xl overflow-hidden border border-white/15 bg-black">
+                    <div className="nl-prism-frame relative overflow-hidden rounded-xl">
                       <img
                         src={maskPreview}
-                        alt="قناع التعديل"
-                        className="w-full h-44 object-contain"
+                        alt="Mask image"
+                        className="h-44 w-full object-contain"
                       />
                       <button
                         type="button"
                         onClick={() => handleUploadMask(null)}
-                        className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/80 text-white hover:text-red-300 cursor-pointer"
-                        aria-label="إزالة القناع"
+                        className="nl-prism-btn absolute top-2 right-2 cursor-pointer rounded-lg p-1.5 text-slate-700 hover:text-rose-700"
+                        aria-label="Remove mask image"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
                       onClick={() => maskInputRef.current?.click()}
-                      className="w-full h-36 rounded-xl border border-dashed border-white/25 hover:border-white/50 bg-white/[0.02] flex flex-col items-center justify-center gap-2 text-xs text-zinc-300 cursor-pointer"
+                      className="flex h-36 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-900/20 bg-white/75 text-xs font-medium text-slate-700 transition hover:border-sky-500/50 hover:bg-white hover:text-slate-900"
                     >
-                      <Upload className="w-5 h-5 text-zinc-400" />
-                      <span>ارفع صورة القناع (Mask) لتحديد المنطقة بدقة</span>
+                      <Upload className="h-5 w-5 text-violet-700" />
+                      <span>Upload mask image to target a region</span>
                     </button>
                   )}
                 </div>
@@ -436,16 +443,16 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
 
             {/* Relighting Sliders (IC-Light / LBM) */}
             {selectedModel.supportsRelightControls && (
-              <div className="rounded-2xl border border-white/15 bg-black/45 p-3.5 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                  <Sun className="w-4 h-4 text-zinc-200" />
-                  <span>التحكم بزوايا الإضاءة ثلاثية الأبعاد</span>
+              <div className="nl-prism-well space-y-3 rounded-2xl p-3.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <Sun className="h-4 w-4 text-amber-600" />
+                  <span>3D Relighting Angles</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
                   <div>
-                    <div className="flex justify-between text-zinc-300 mb-1">
-                      <span>الاتجاه (Azimuth)</span>
-                      <span>{azimuth}°</span>
+                    <div className="mb-1.5 flex justify-between text-slate-700">
+                      <span>Azimuth</span>
+                      <span className="font-mono font-bold text-slate-950">{azimuth}°</span>
                     </div>
                     <input
                       type="range"
@@ -454,13 +461,13 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                       step={5}
                       value={azimuth}
                       onChange={(e) => setAzimuth(Number(e.target.value))}
-                      className="w-full accent-white cursor-pointer"
+                      className="nl-prism-slider w-full cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-zinc-300 mb-1">
-                      <span>الارتفاع (Elevation)</span>
-                      <span>{elevation}°</span>
+                    <div className="mb-1.5 flex justify-between text-slate-700">
+                      <span>Elevation</span>
+                      <span className="font-mono font-bold text-slate-950">{elevation}°</span>
                     </div>
                     <input
                       type="range"
@@ -469,13 +476,15 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                       step={5}
                       value={elevation}
                       onChange={(e) => setElevation(Number(e.target.value))}
-                      className="w-full accent-white cursor-pointer"
+                      className="nl-prism-slider w-full cursor-pointer"
                     />
                   </div>
                   <div>
-                    <div className="flex justify-between text-zinc-300 mb-1">
-                      <span>صلابة الإضاءة</span>
-                      <span>{Math.round(hardness * 100)}%</span>
+                    <div className="mb-1.5 flex justify-between text-slate-700">
+                      <span>Light Hardness</span>
+                      <span className="font-mono font-bold text-slate-950">
+                        {Math.round(hardness * 100)}%
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -484,7 +493,7 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                       step={0.05}
                       value={hardness}
                       onChange={(e) => setHardness(Number(e.target.value))}
-                      className="w-full accent-white cursor-pointer"
+                      className="nl-prism-slider w-full cursor-pointer"
                     />
                   </div>
                 </div>
@@ -497,28 +506,30 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                 rows={2}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="اكتب وصف المعالجة أو التعديل المطلوب (بالعربية أو الإنجليزية)..."
-                className="w-full rounded-xl border border-white/15 bg-black/55 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-white focus:outline-none"
+                placeholder="Describe the transformation, edit, or target style..."
+                className="nl-prism-input w-full rounded-xl px-3.5 py-2.5 text-xs"
               />
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[11px] text-zinc-400">
-                  الأداة المختارة: <strong className="text-white">{selectedModel.name}</strong>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] text-slate-600">
+                  Selected Tool:{' '}
+                  <strong className="text-slate-900">{selectedModel.name}</strong>
                 </span>
                 <button
                   type="button"
                   disabled={lab.isRunning}
+                  data-loading={lab.isRunning ? 'true' : undefined}
                   onClick={handleRun}
-                  className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-white hover:bg-zinc-200 text-black text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+                  className="nl-prism-cta inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl px-5 text-xs font-extrabold"
                 >
                   {lab.isRunning ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>جاري المعالجة...</span>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Processing...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>تنفيذ المعالجة الإبداعية</span>
+                      <Sparkles className="h-4 w-4" />
+                      <span>Run Creative Lab</span>
                     </>
                   )}
                 </button>
@@ -528,19 +539,19 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
 
           {/* Result Stage */}
           {(lab.isRunning || lab.activeResult) && (
-            <div className="nl-studio-glass-panel rounded-2xl p-4 space-y-3">
+            <div className="nl-prism-surface space-y-3 rounded-2xl p-4">
               {lab.isRunning && (
-                <div className="py-8 flex flex-col items-center justify-center gap-2 text-xs text-zinc-200">
-                  <Loader2 className="w-7 h-7 animate-spin text-white" />
-                  <span>{lab.statusMessage || 'جاري التنفيذ...'}</span>
+                <div className="flex flex-col items-center justify-center gap-2 py-8 text-xs font-medium text-slate-700">
+                  <Loader2 className="h-7 w-7 animate-spin text-sky-600" />
+                  <span>{lab.statusMessage || 'Running model...'}</span>
                 </div>
               )}
 
               {lab.activeResult && !lab.isRunning && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-                    <span className="text-xs font-bold text-white">
-                      النتيجة — {lab.activeResult.modelName}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-900/10 pb-2.5">
+                    <span className="text-xs font-bold text-slate-900">
+                      Output — {lab.activeResult.modelName}
                     </span>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {!lab.activeResult.isText && !lab.activeResult.isGlb && lab.activeResult.mediaUrl && (
@@ -553,10 +564,10 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                                 `${lab.activeResult!.modelId}.png`,
                               )
                             }
-                            className="nl-studio-glass-btn inline-flex items-center gap-1 h-8 px-3 rounded-xl text-[11px] font-bold text-white cursor-pointer"
+                            className="nl-prism-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-3 text-[11px] font-bold text-slate-900"
                           >
-                            <Scissors className="w-3.5 h-3.5" />
-                            <span>تفريغ الخلفية (BG RE)</span>
+                            <Scissors className="h-3.5 w-3.5" />
+                            <span>Remove BG</span>
                           </button>
                           <button
                             type="button"
@@ -566,10 +577,10 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                                 lab.activeResult!.prompt,
                               )
                             }
-                            className="nl-studio-glass-btn inline-flex items-center gap-1 h-8 px-3 rounded-xl text-[11px] font-bold text-white cursor-pointer"
+                            className="nl-prism-btn-sky inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-3 text-[11px] font-bold"
                           >
-                            <Clapperboard className="w-3.5 h-3.5" />
-                            <span>تحريك في استوديو الفيديو</span>
+                            <Clapperboard className="h-3.5 w-3.5" />
+                            <span>Animate in Video</span>
                           </button>
                         </>
                       )}
@@ -578,17 +589,17 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleCopyText(lab.activeResult!.textContent!)}
-                          className="inline-flex items-center gap-1 h-8 px-3.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-[11px] font-extrabold cursor-pointer"
+                          className="nl-prism-btn inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-3.5 text-[11px] font-extrabold text-slate-900"
                         >
                           {copiedText ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>تم النسخ</span>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" />
+                              <span>Copied</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>نسخ النص / الكود</span>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copy Text / Code</span>
                             </>
                           )}
                         </button>
@@ -608,17 +619,17 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                           }`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 h-8 px-3.5 rounded-xl bg-white hover:bg-zinc-200 text-black text-[11px] font-extrabold"
+                          className="nl-prism-cta inline-flex h-8 items-center gap-1 rounded-xl px-3.5 text-[11px] font-extrabold"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Download className="h-3.5 w-3.5" />
                           <span>
                             {lab.activeResult.isGlb
-                              ? 'تحميل GLB'
+                              ? 'Download GLB'
                               : lab.activeResult.isSvg
-                                ? 'تحميل SVG'
+                                ? 'Download SVG'
                                 : lab.activeResult.isText
-                                  ? 'تحميل الملف'
-                                  : 'تحميل PNG'}
+                                  ? 'Download File'
+                                  : 'Download PNG'}
                           </span>
                         </a>
                       )}
@@ -631,16 +642,16 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                       promptLabel={lab.activeResult.modelName}
                     />
                   ) : lab.activeResult.isText ? (
-                    <div className="rounded-2xl border border-white/15 bg-black/80 p-4">
+                    <div className="nl-prism-well rounded-2xl p-4">
                       <pre
                         dir="auto"
-                        className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-zinc-100"
+                        className="nl-prism-scroll max-h-[420px] overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-slate-900"
                       >
-                        {lab.activeResult.textContent || 'تم إتمام المعالجة بنجاح. يمكنك تحميل الملف الناتج من الأعلى.'}
+                        {lab.activeResult.textContent || 'Processing complete. Download the generated output above.'}
                       </pre>
                     </div>
                   ) : (
-                    <div className="rounded-2xl border border-white/12 bg-black/70 p-2 flex items-center justify-center">
+                    <div className="nl-prism-frame flex items-center justify-center rounded-2xl p-2">
                       <img
                         src={lab.activeResult.mediaUrl}
                         alt={lab.activeResult.modelName}

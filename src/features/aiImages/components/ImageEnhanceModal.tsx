@@ -12,8 +12,31 @@ import {
 } from 'lucide-react';
 import {
   IMAGE_ENHANCE_MODELS,
+  type ImageEnhanceModelId,
   useImageEnhance,
 } from '../hooks/useImageEnhance';
+
+const ENHANCE_MODEL_EN: Record<
+  ImageEnhanceModelId,
+  { badge: string; desc: string }
+> = {
+  seedvr2_3b: {
+    badge: 'Flagship · Photoreal',
+    desc: 'Ultra-high-resolution upscaling with realistic fine texture reconstruction.',
+  },
+  flux_controlnet_upscaler: {
+    badge: 'Creative · 4K',
+    desc: 'Rebuilds cinematic visual detail while preserving the original composition.',
+  },
+  finegrain_enhancer: {
+    badge: 'Photo · Crisp Edges',
+    desc: 'Enhances optical sharpness and removes noise with natural color fidelity.',
+  },
+  codeformer: {
+    badge: 'Face Restoration',
+    desc: 'Restores facial features, eyes, and skin clarity with tunable fidelity control.',
+  },
+};
 
 export interface ImageEnhanceModalProps {
   open: boolean;
@@ -89,14 +112,17 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
 
   const handleSaveToStudio = () => {
     if (!result?.imageUrl || !onSaveEnhancedToHistory) return;
-    onSaveEnhancedToHistory(result.imageUrl, activeSpec.titleAr);
+    onSaveEnhancedToHistory(result.imageUrl, activeSpec.titleEn);
     setSavedFlag(true);
   };
 
   return (
     <div
-      dir="rtl"
-      className="fixed inset-0 z-[9200] flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-xl animate-fadeIn"
+      dir="ltr"
+      role="dialog"
+      aria-modal="true"
+      aria-label="4K Super-Resolution & Face Restoration Studio"
+      className="fixed inset-0 z-[9200] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-md animate-fadeIn"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isRunning) {
           resetEnhance();
@@ -104,19 +130,19 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
         }
       }}
     >
-      <div className="nl-studio-glass-panel relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-white/15 bg-zinc-950/90 text-white shadow-2xl p-5 sm:p-6">
+      <div className="nl-prism-surface nl-prism-scroll relative w-full max-w-4xl max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-3xl text-slate-900 p-5 sm:p-6">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-900/10">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-purple-500/30 to-sky-500/30 border border-purple-400/30 flex items-center justify-center text-purple-200">
+            <div className="w-10 h-10 rounded-2xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-700 shadow-sm">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-white">
-                استوديو تحسين الدقة الفائقة وترميم الوجوه (4K)
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                4K Upscale &amp; Face Restoration
               </h2>
-              <p className="text-xs text-white/65">
-                4 محركات عصبية متخصصة لتكبير الصور، تعزيز الحدة الفوتوغرافية، وترميم الملامح
+              <p className="text-xs text-slate-600">
+                4 specialized neural engines for super-resolution, optical sharpening, and facial recovery
               </p>
             </div>
           </div>
@@ -127,8 +153,8 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
               resetEnhance();
               onClose();
             }}
-            className="nl-studio-glass-btn w-9 h-9 rounded-xl flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
-            aria-label="إغلاق"
+            className="nl-prism-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 hover:text-slate-900 cursor-pointer"
+            aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
@@ -139,31 +165,36 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
           {/* Controls Column */}
           <div className="lg:col-span-5 space-y-4">
             <div>
-              <label className="block text-xs font-bold text-white/80 mb-2">
-                اختر محرك التحسين أو الترميم:
+              <label className="block text-xs font-bold text-slate-800 mb-2">
+                Select Enhancement Engine
               </label>
               <div className="space-y-2">
                 {IMAGE_ENHANCE_MODELS.map((m) => {
                   const active = m.id === selectedModel;
+                  const meta = ENHANCE_MODEL_EN[m.id];
                   return (
                     <button
                       key={m.id}
                       type="button"
                       disabled={isRunning}
+                      data-selected={active ? 'true' : undefined}
                       onClick={() => setSelectedModel(m.id)}
-                      className={`w-full text-right p-3 rounded-2xl border transition-all cursor-pointer ${
-                        active
-                          ? 'border-purple-400/70 bg-purple-500/15 text-white shadow-sm'
-                          : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06] text-white/80'
-                      }`}
+                      className="nl-prism-card nl-prism-interactive w-full text-left p-3 pl-4 rounded-2xl cursor-pointer disabled:opacity-60"
                     >
+                      <span className="nl-prism-spine" aria-hidden="true" />
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs sm:text-sm font-bold">{m.titleAr}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-lg bg-white/10 text-purple-200 font-semibold shrink-0">
-                          {m.badgeAr}
+                        <span className="text-xs sm:text-sm font-bold text-slate-900">{m.titleEn}</span>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-lg border font-semibold shrink-0 ${
+                            active
+                              ? 'bg-sky-50 border-sky-200 text-sky-800'
+                              : 'bg-slate-100 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {meta.badge}
                         </span>
                       </div>
-                      <p className="text-[11px] text-white/60 mt-1 leading-relaxed">{m.descAr}</p>
+                      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{meta.desc}</p>
                     </button>
                   );
                 })}
@@ -172,13 +203,13 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
 
             {/* Scale Selector */}
             {activeSpec.supportsScale && (
-              <div className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03] space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-white/85">
+              <div className="nl-prism-well p-3.5 rounded-2xl space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="inline-flex items-center gap-1.5">
-                    <Maximize2 className="w-3.5 h-3.5 text-sky-400" />
-                    <span>مضاعف التكبير (Upscale Factor):</span>
+                    <Maximize2 className="w-3.5 h-3.5 text-sky-600" />
+                    <span>Upscale Factor</span>
                   </span>
-                  <span className="text-sky-300">{scale}x</span>
+                  <span className="font-mono text-sky-700">{scale}x</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {([2, 4] as const).map((factor) => (
@@ -186,14 +217,12 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
                       key={factor}
                       type="button"
                       disabled={isRunning}
+                      data-active={scale === factor ? 'true' : undefined}
                       onClick={() => setScale(factor)}
-                      className={`h-9 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                        scale === factor
-                          ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                          : 'border-white/10 bg-white/[0.03] text-white/70 hover:text-white'
-                      }`}
+                      className="nl-prism-chip h-10 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      تكبير {factor}x ({factor === 4 ? '4K Ultra' : '2K HD'})
+                      {scale === factor && <span className="nl-prism-chip-dot" aria-hidden="true" />}
+                      <span>{factor}x ({factor === 4 ? '4K Ultra' : '2K HD'})</span>
                     </button>
                   ))}
                 </div>
@@ -202,13 +231,13 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
 
             {/* CodeFormer Fidelity Slider */}
             {activeSpec.supportsFidelity && (
-              <div className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03] space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-white/85">
+              <div className="nl-prism-well p-3.5 rounded-2xl space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-800">
                   <span className="inline-flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-purple-400" />
-                    <span>توازن الترميم والمطابقة للأصل (Fidelity):</span>
+                    <Sliders className="w-3.5 h-3.5 text-violet-600" />
+                    <span>Restoration Fidelity</span>
                   </span>
-                  <span className="text-purple-300">{Math.round(fidelity * 100)}%</span>
+                  <span className="font-mono text-violet-700">{Math.round(fidelity * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -218,11 +247,11 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
                   value={fidelity}
                   disabled={isRunning}
                   onChange={(e) => setFidelity(parseFloat(e.target.value))}
-                  className="w-full accent-purple-400 cursor-pointer"
+                  className="nl-prism-slider w-full"
                 />
-                <div className="flex justify-between text-[10px] text-white/50">
-                  <span>ترميم إبداعي أقصى (0.1)</span>
-                  <span>مطابقة صارمة للملامح (1.0)</span>
+                <div className="flex justify-between text-[10px] text-slate-600">
+                  <span>Max Restoration (0.1)</span>
+                  <span>Strict Identity (1.0)</span>
                 </div>
               </div>
             )}
@@ -230,16 +259,16 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
             {/* Optional Guidance Prompt */}
             {activeSpec.supportsPrompt && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-white/80">
-                  وصف توجيهي للتفاصيل (اختياري):
+                <label className="block text-xs font-bold text-slate-800">
+                  Detail Guidance Prompt (Optional)
                 </label>
                 <input
                   type="text"
                   value={prompt}
                   disabled={isRunning}
-                  placeholder={sourcePrompt || 'مثال: تفاصيل بشرة واقعية، إضاءة سينمائية حادة، 8k...'}
+                  placeholder={sourcePrompt || 'e.g., realistic skin pores, sharp studio lighting, 8k...'}
                   onChange={(e) => setPrompt(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-white/12 bg-black/40 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-purple-400"
+                  className="nl-prism-input w-full h-10 px-3 rounded-xl text-xs"
                 />
               </div>
             )}
@@ -248,31 +277,32 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
             <button
               type="button"
               disabled={isRunning}
+              data-loading={isRunning ? 'true' : undefined}
               onClick={handleRunEnhance}
-              className="nl-studio-glass-btn-primary w-full h-11 rounded-2xl text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
+              className="nl-prism-cta w-full h-11 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               {isRunning ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>{statusMessage || 'جاري تحسين الدقة...'}</span>
+                  <span>{statusMessage || 'Enhancing resolution...'}</span>
                 </>
               ) : (
                 <>
                   <Wand2 className="w-4 h-4" />
-                  <span>بدء التحسين والترميم الآن</span>
+                  <span>Start Enhancement</span>
                 </>
               )}
             </button>
 
             {errorMessage && (
-              <div className="p-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+              <div className="p-3 rounded-2xl border border-rose-300 bg-rose-50/90 text-rose-800 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
             {isAdmin && result?.diagnostics && (
-              <div className="p-2.5 rounded-xl border border-amber-400/30 bg-amber-500/10 text-[11px] text-amber-200 font-mono" dir="ltr">
+              <div className="p-2.5 rounded-xl border border-slate-300 bg-slate-100/95 text-[11px] text-slate-900 font-mono" dir="ltr">
                 <div>Space: {result.diagnostics.spaceId || 'verified-space'}</div>
                 {result.diagnostics.apiName && <div>Endpoint: {result.diagnostics.apiName}</div>}
               </div>
@@ -280,32 +310,32 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
           </div>
 
           {/* Preview / Before-After Compare Column */}
-          <div className="lg:col-span-7 flex flex-col justify-between rounded-2xl border border-white/10 bg-black/45 p-4 min-h-[340px]">
+          <div className="nl-prism-well lg:col-span-7 flex flex-col justify-between rounded-2xl p-4 min-h-[340px]">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-xs font-bold text-white/80">
-                {result?.imageUrl ? 'مقارنة تفاعلية (قبل / بعد التحسين)' : 'معاينة الصورة المصدر'}
+              <span className="text-xs font-bold text-slate-800">
+                {result?.imageUrl ? 'Interactive Compare (Before / After)' : 'Source Image Preview'}
               </span>
               {result?.imageUrl && (
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-white/60">حرك المؤشر للمقارنة:</span>
+                  <span className="text-[11px] text-slate-600">Split:</span>
                   <input
                     type="range"
                     min={0}
                     max={100}
                     value={splitPercent}
                     onChange={(e) => setSplitPercent(Number(e.target.value))}
-                    className="w-28 accent-sky-400 cursor-pointer"
+                    className="nl-prism-slider w-28"
                   />
                 </div>
               )}
             </div>
 
             {/* Stage */}
-            <div className="relative flex-1 flex items-center justify-center overflow-hidden rounded-xl bg-zinc-900/80 border border-white/10 min-h-[260px]">
+            <div className="nl-prism-frame relative flex-1 flex items-center justify-center overflow-hidden rounded-xl min-h-[260px]">
               {!result?.imageUrl ? (
                 <img
                   src={sourceImageUrl}
-                  alt="الصورة المصدر"
+                  alt="Source image"
                   className="max-h-[360px] w-auto object-contain rounded-lg"
                 />
               ) : (
@@ -313,7 +343,7 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
                   {/* After (Enhanced) Full Image */}
                   <img
                     src={result.imageUrl}
-                    alt="بعد التحسين"
+                    alt="Enhanced result"
                     className="max-h-[360px] w-auto object-contain"
                   />
                   {/* Before (Original) Clipped Overlay */}
@@ -323,16 +353,16 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
                   >
                     <img
                       src={sourceImageUrl}
-                      alt="قبل التحسين"
+                      alt="Before enhancement"
                       className="max-h-[360px] w-auto object-contain"
                     />
                   </div>
                   {/* Badges */}
-                  <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/70 border border-white/15 text-[11px] font-bold text-white/90">
-                    قبل
+                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-900/15 text-[11px] font-bold text-slate-900 shadow-sm">
+                    Before
                   </span>
-                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-purple-600/80 border border-purple-300/30 text-[11px] font-bold text-white">
-                    بعد ({scale}x)
+                  <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-sky-400/40 text-[11px] font-bold text-white shadow-sm">
+                    After ({scale}x)
                   </span>
                 </div>
               )}
@@ -340,26 +370,26 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
 
             {/* Footer actions when result is ready */}
             {result?.imageUrl && (
-              <div className="flex flex-wrap items-center justify-end gap-2.5 mt-4 pt-3 border-t border-white/10">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 mt-4 pt-3 border-t border-slate-900/10">
                 {onSaveEnhancedToHistory && (
                   <button
                     type="button"
                     onClick={handleSaveToStudio}
                     disabled={savedFlag}
-                    className="nl-studio-glass-btn h-9 px-3.5 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    className="nl-prism-btn h-10 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>{savedFlag ? 'تم الحفظ في سجل الاستوديو' : 'حفظ كنسخة في الاستوديو'}</span>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{savedFlag ? 'Saved to Studio' : 'Save Copy to Studio'}</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={handleDownloadEnhanced}
-                  className="nl-studio-glass-btn-primary h-9 px-4 rounded-xl text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="nl-prism-cta h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>تحميل الصورة المحسّنة (PNG)</span>
+                  <span>Download Enhanced (PNG)</span>
                 </button>
               </div>
             )}
