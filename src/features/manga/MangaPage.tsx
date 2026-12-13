@@ -20,6 +20,7 @@ import {
   History,
   Pin,
   Search,
+  SlidersHorizontal,
   Star,
   Trash2,
   X,
@@ -105,6 +106,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
 
   const [activeView, setActiveView] = useState<'catalog' | 'favorites'>('catalog');
   const [continueDrawerOpen, setContinueDrawerOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedWork, setSelectedWork] = useState<MangaWork | null>(null);
   const [heroAnimeAdaptation, setHeroAnimeAdaptation] =
     useState<MangaAnimeAdaptation | null>(null);
@@ -496,32 +498,32 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Sticky Liquid Glass Top Bar */}
-        <header className="sticky top-0 z-30 px-4 sm:px-8 py-3 bg-slate-950/60 backdrop-blur-2xl border-b border-white/14">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 px-2.5 sm:px-8 py-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 sm:backdrop-blur-2xl border-b border-white/14">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:flex-wrap md:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق المكتبة والمانجا"
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+                className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
               >
-                <X size={18} />
+                <X size={16} className="md:w-[18px] md:h-[18px]" />
               </button>
               <div>
-                <h1 className="text-base sm:text-xl font-black tracking-tight">
+                <h1 className="text-xs sm:text-base md:text-xl font-black tracking-tight whitespace-nowrap">
                   المكتبة والمانجا
                 </h1>
-                <p className="text-[11px] text-slate-300 hidden sm:block">
+                <p className="text-[11px] text-slate-300 hidden md:block">
                   مانجا، مانهوا، وويب-تون بالعربية والعالمية
                 </p>
               </div>
             </div>
 
             {/* Live Search */}
-            <div className="relative flex-1 min-w-[200px] max-w-md">
+            <div className="relative flex-1 min-w-0 md:min-w-[200px] md:max-w-md">
               <Search
-                size={15}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none"
+                size={14}
+                className="absolute right-2.5 md:right-3.5 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none"
               />
               <input
                 type="text"
@@ -530,23 +532,50 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                   setSearchQuery(e.target.value);
                   if (activeView === 'favorites') setActiveView('catalog');
                 }}
-                placeholder="ابحث عن مانجا، مانهوا، أو مؤلف..."
-                className="w-full pr-10 pl-9 py-2 rounded-full bg-white/10 border border-white/20 text-sm text-white placeholder:text-slate-300/75 focus:outline-none focus:border-sky-400/70"
+                placeholder="ابحث عن مانجا أو مؤلف..."
+                className="w-full pr-8 md:pr-10 pl-7 md:pl-9 py-1.5 md:py-2 rounded-full bg-white/10 border border-white/20 text-xs md:text-sm text-white placeholder:text-slate-300/75 focus:outline-none focus:border-sky-400/70"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="مسح البحث"
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+                  className="absolute left-2 md:left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 md:w-6 md:h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
                 >
-                  <X size={12} />
+                  <X size={11} />
                 </button>
               )}
             </div>
 
-            {/* Interactive Controls Cluster */}
-            <div className="flex flex-wrap items-center gap-2">
+            {/* Mobile-only Compact Filter Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              aria-expanded={mobileFiltersOpen}
+              aria-label="تصفية المكتبة"
+              className={`md:hidden relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-bold shrink-0 cursor-pointer transition ${
+                mobileFiltersOpen ||
+                languageFilter !== 'all' ||
+                genreFilter !== 'all' ||
+                activeView === 'favorites'
+                  ? 'bg-sky-500/25 border-sky-400/60 text-sky-100'
+                  : 'bg-white/10 border-white/18 text-white'
+              }`}
+            >
+              <SlidersHorizontal size={13} />
+              <span>تصفية</span>
+              {(languageFilter !== 'all' ||
+                genreFilter !== 'all' ||
+                activeView === 'favorites') && (
+                <span
+                  className="w-1.5 h-1.5 rounded-full bg-sky-300"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+
+            {/* Desktop Interactive Controls Cluster (unchanged on md+) */}
+            <div className="hidden md:flex flex-wrap items-center gap-2">
               <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/8 border border-white/15">
                 {LANGUAGE_PILLS.map((pill) => {
                   const active = languageFilter === pill.id;
@@ -602,9 +631,95 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
             </div>
           </div>
 
-          {/* Interactive Genre Strip */}
+          {/* Mobile-only Collapsible Filter Panel */}
+          {mobileFiltersOpen && (
+            <div className="md:hidden mt-2.5 pt-2.5 border-t border-white/12 space-y-2.5 max-h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/8 border border-white/15">
+                  {LANGUAGE_PILLS.map((pill) => {
+                    const active = languageFilter === pill.id;
+                    return (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => {
+                          setLanguageFilter(pill.id);
+                          setActiveView('catalog');
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                          active
+                            ? 'bg-sky-500 text-slate-950 shadow'
+                            : 'text-slate-200 hover:text-white'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContinueDrawerOpen(true);
+                    setMobileFiltersOpen(false);
+                  }}
+                  className="px-2.5 py-1.5 rounded-full bg-white/10 border border-white/18 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  <History size={13} className="text-sky-300" />
+                  <span>متابعة القراءة</span>
+                  {continueReadingList.length > 0 && (
+                    <span className="text-sky-300">({continueReadingList.length})</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveView((v) => (v === 'favorites' ? 'catalog' : 'favorites'));
+                    setMobileFiltersOpen(false);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-full border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                    activeView === 'favorites'
+                      ? 'bg-amber-400/25 border-amber-300/60 text-amber-100'
+                      : 'bg-white/10 border-white/18 text-white'
+                  }`}
+                >
+                  <Star
+                    size={13}
+                    className={activeView === 'favorites' ? 'fill-amber-300 text-amber-300' : ''}
+                  />
+                  <span>المفضلة ({favoriteMangaItems.length})</span>
+                </button>
+              </div>
+
+              {activeView === 'catalog' && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                  {MANGA_GENRE_OPTIONS.map((g) => {
+                    const active = genreFilter === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setGenreFilter(g.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap border transition cursor-pointer ${
+                          active
+                            ? 'bg-white/22 border-white/45 text-white'
+                            : 'bg-white/6 border-white/10 text-slate-300 hover:bg-white/12'
+                        }`}
+                      >
+                        {g.labelAr}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Desktop Interactive Genre Strip (unchanged on md+) */}
           {activeView === 'catalog' && (
-            <div className="max-w-7xl mx-auto mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+            <div className="hidden md:flex max-w-7xl mx-auto mt-2.5 items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {MANGA_GENRE_OPTIONS.map((g) => {
                 const active = genreFilter === g.id;
                 return (
@@ -626,7 +741,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
           )}
         </header>
 
-        <main className="max-w-7xl mx-auto px-4 sm:px-8 pt-6 space-y-8">
+        <main className="max-w-7xl mx-auto px-3 sm:px-8 pt-3.5 sm:pt-6 space-y-5 sm:space-y-8">
           {activeView === 'favorites' ? (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
@@ -706,9 +821,9 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
             <>
               {/* Hero Showcase Banner */}
               {heroWork && (
-                <section className="relative rounded-3xl overflow-hidden border border-white/20 bg-slate-950/65 backdrop-blur-xl shadow-2xl p-5 sm:p-8">
-                  <div className="flex flex-col md:flex-row items-center md:items-stretch gap-6">
-                    <div className="w-40 sm:w-48 shrink-0 aspect-[2/3] rounded-2xl overflow-hidden border border-white/25 shadow-2xl">
+                <section className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 bg-slate-950/65 sm:backdrop-blur-xl shadow-2xl p-3.5 sm:p-8">
+                  <div className="flex flex-col md:flex-row items-center md:items-stretch gap-3.5 sm:gap-6">
+                    <div className="w-28 sm:w-48 shrink-0 aspect-[2/3] rounded-xl sm:rounded-2xl overflow-hidden border border-white/25 shadow-2xl">
                       <MangaCoverArtwork
                         src={heroWork.coverUrl}
                         alt={heroWork.arabicTitle || heroWork.title}
@@ -717,16 +832,16 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                       />
                     </div>
 
-                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-4 text-center md:text-right">
-                      <div className="space-y-2.5">
-                        <p className="text-xs font-black tracking-wide text-amber-300 flex items-center justify-center md:justify-start gap-1.5">
+                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-3 sm:gap-4 text-center md:text-right">
+                      <div className="space-y-1.5 sm:space-y-2.5">
+                        <p className="text-[11px] sm:text-xs font-black tracking-wide text-amber-300 flex items-center justify-center md:justify-start gap-1.5">
                           <Flame size={14} />
                           <span>اختيار اليوم للمانجا</span>
                         </p>
-                        <h2 className="text-2xl sm:text-3xl font-black leading-tight">
+                        <h2 className="text-lg sm:text-3xl font-black leading-tight">
                           {heroWork.arabicTitle || heroWork.title}
                         </h2>
-                        <p className="text-xs sm:text-sm text-sky-200/90 font-semibold">
+                        <p className="text-[11px] sm:text-sm text-sky-200/90 font-semibold">
                           {[
                             heroWork.author,
                             heroWork.rating ? `★ ${heroWork.rating}` : '',
@@ -736,7 +851,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                             .filter(Boolean)
                             .join(' · ')}
                         </p>
-                        <p className="text-sm text-slate-200/90 leading-relaxed line-clamp-3 max-w-2xl">
+                        <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed line-clamp-2 sm:line-clamp-3 max-w-2xl">
                           {heroWork.description}
                         </p>
                       </div>

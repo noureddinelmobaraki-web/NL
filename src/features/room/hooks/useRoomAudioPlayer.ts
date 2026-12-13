@@ -11,10 +11,16 @@ function formatAudioTime(seconds: number): string {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
-function resolveRoomItemAudioUrl(item: RoomItem): string | null {
+export function resolveRoomItemAudioUrl(item: RoomItem): string | null {
   if (item.type === 'song') {
     const url = item.songMeta?.url?.trim();
     return url ? url : null;
+  }
+  if (
+    (item.type === 'photo' || item.type === 'photos') &&
+    item.songMeta?.url?.trim()
+  ) {
+    return item.songMeta.url.trim();
   }
   if (item.type === 'audio' || item.type === 'voice') {
     const url = item.mediaUrls[0]?.trim();
@@ -26,6 +32,7 @@ function resolveRoomItemAudioUrl(item: RoomItem): string | null {
 export interface RoomWallAudioControl {
   playingItemId: string | null;
   isMuted: boolean;
+  playItem: (item: RoomItem) => void;
   togglePlay: (item: RoomItem) => void;
   startHoverPreview: (item: RoomItem) => void;
   stopHoverPreview: (itemId: string) => void;
@@ -156,9 +163,14 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
       setProgress(0);
       setCurrentTimeText('0:00');
 
+      const usesUniversalSongSource =
+        item.type === 'song' ||
+        ((item.type === 'photo' || item.type === 'photos') &&
+          Boolean(item.songMeta?.url?.trim()));
+
       void (async () => {
         try {
-          if (item.type === 'song') {
+          if (usesUniversalSongSource) {
             const detach = await attachUniversalAudioSource(audio, url);
             if (playTokenRef.current !== myToken) {
               detach();
@@ -180,6 +192,17 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
       })();
     },
     [ensureAudioElement, stopPlayback],
+  );
+
+  const playItem = useCallback(
+    (item: RoomItem) => {
+      if (playingIdRef.current === item.id) {
+        hoverPreviewIdRef.current = null;
+        return;
+      }
+      launchPlayback(item, false);
+    },
+    [launchPlayback],
   );
 
   const togglePlay = useCallback(
@@ -223,6 +246,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     () => ({
       playingItemId,
       isMuted,
+      playItem,
       togglePlay,
       startHoverPreview,
       stopHoverPreview,
@@ -232,6 +256,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     [
       playingItemId,
       isMuted,
+      playItem,
       togglePlay,
       startHoverPreview,
       stopHoverPreview,
@@ -245,6 +270,7 @@ export function useRoomAudioPlayer(): RoomAudioPlayerState {
     isMuted,
     progress,
     currentTimeText,
+    playItem,
     togglePlay,
     startHoverPreview,
     stopHoverPreview,

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -6,6 +6,8 @@ import {
   Pause,
   Play,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
@@ -27,6 +29,29 @@ export interface RoomFocusOverlayProps {
   onReport?: (itemId: string, reason: string) => Promise<void> | void;
   onAdminUpdateSignature?: (itemId: string, signature: string) => Promise<void> | void;
   onAdminDelete?: (itemId: string) => Promise<void> | void;
+}
+
+const decodedPhotoCache = new Map<string, HTMLImageElement>();
+const MAX_DECODED_CACHE = 120;
+
+function preloadAndDecodePhotoUrls(urls: readonly string[]): void {
+  if (typeof Image === 'undefined') return;
+  for (let i = 0; i < urls.length; i += 1) {
+    const raw = urls[i]?.trim();
+    if (!raw || decodedPhotoCache.has(raw)) continue;
+    if (decodedPhotoCache.size >= MAX_DECODED_CACHE) {
+      const oldestKey = decodedPhotoCache.keys().next().value;
+      if (oldestKey) decodedPhotoCache.delete(oldestKey);
+    }
+    const img = new Image();
+    img.decoding = 'async';
+    img.referrerPolicy = 'no-referrer';
+    img.src = raw;
+    decodedPhotoCache.set(raw, img);
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+  }
 }
 
 function FocusedArtifactContent({
@@ -79,13 +104,16 @@ function FocusedArtifactContent({
 interface FocusActionBarProps {
   item: RoomItem;
   slideIndex: number;
+  slideCount: number;
+  isPhotoFocus: boolean;
+  hasHiddenSoundtrack: boolean;
   isPlaying: boolean;
+  isMuted: boolean;
   userIsAdmin: boolean;
   sigDraft: string;
   busy: boolean;
-  onPrev: () => void;
-  onNext: () => void;
   onTogglePlay: () => void;
+  onToggleMute: () => void;
   onToggleReport: () => void;
   onSigChange: (val: string) => void;
   onSaveName: () => void;
@@ -95,38 +123,53 @@ interface FocusActionBarProps {
 function FocusActionBar({
   item,
   slideIndex,
+  slideCount,
+  isPhotoFocus,
+  hasHiddenSoundtrack,
   isPlaying,
+  isMuted,
   userIsAdmin,
   sigDraft,
   busy,
-  onPrev,
-  onNext,
   onTogglePlay,
+  onToggleMute,
   onToggleReport,
   onSigChange,
   onSaveName,
   onDelete,
 }: FocusActionBarProps) {
-  const isPhotosStack = item.type === 'photos' && item.mediaUrls.length > 1;
+  const isPhotosStack = item.type === 'photos' && slideCount > 1;
   const isAudioItem =
     item.type === 'audio' || item.type === 'voice' || item.type === 'song';
 
   return (
-    <div className="nl-floating-bar">
+    <div
+      className={`nl-floating-bar ${isPhotoFocus ? 'nl-photo-focus-bar' : ''}`}
+      onClick={(e) => e.stopPropagation()}
+    >
       {isPhotosStack && (
+        <span className="nl-lightbox-counter" aria-live="polite">
+          {slideIndex + 1} / {slideCount}
+        </span>
+      )}
+
+      {hasHiddenSoundtrack && (
         <>
-          <button type="button" className="nl-bar-pill" disabled={slideIndex <= 0} onClick={onPrev}>
-            <ChevronLeft size={16} />
-            <span>Prev</span>
+          <button
+            type="button"
+            className="nl-bar-pill nl-soundtrack-icon-pill is-accent"
+            aria-label={isPlaying ? 'Pause soundtrack' : 'Play soundtrack'}
+            onClick={onTogglePlay}
+          >
+            {isPlaying ? <Pause size={16} /> : <Play size={16} />}
           </button>
           <button
             type="button"
-            className="nl-bar-pill"
-            disabled={slideIndex >= item.mediaUrls.length - 1}
-            onClick={onNext}
+            className="nl-bar-pill nl-soundtrack-icon-pill"
+            aria-label={isMuted ? 'Unmute soundtrack' : 'Mute soundtrack'}
+            onClick={onToggleMute}
           >
-            <span>Next</span>
-            <ChevronRight size={16} />
+            {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
           </button>
         </>
       )}
@@ -194,6 +237,20 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
   const [sigDraft, setSigDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const audioPlayerRef = useRef(audioPlayer);
+  audioPlayerRef.current = audioPlayer;
+
+  const validPhotoUrls =
+    item && (item.type === 'photo' || item.type === 'photos')
+      ? item.mediaUrls.filter((u) => Boolean(u && u.trim()))
+      : [];
+  const slideCount = validPhotoUrls.length;
+  const isPhotoFocus = Boolean(item && (item.type === 'photo' || item.type === 'photos'));
+  const isPhotosStack = Boolean(item && item.type === 'photos' && slideCount > 1);
+  const hasHiddenSoundtrack = Boolean(
+    isPhotoFocus && item?.songMeta?.url?.trim(),
+  );
+
   useEffect(() => {
     setSlideIndex(0);
     setReportOpen(false);
@@ -202,14 +259,60 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
     setBusy(false);
   }, [item]);
 
+  // Eagerly preload and decode all images in a photo / photos stack for 0 ms swaps
+  useEffect(() => {
+    if (!item || (item.type !== 'photo' && item.type !== 'photos')) return;
+    preloadAndDecodePhotoUrls(item.mediaUrls);
+  }, [item]);
+
+  // Auto-play hidden photo soundtrack on open and stop cleanly on close/switch
+  useEffect(() => {
+    if (!item) return;
+    const itemHasSoundtrack =
+      (item.type === 'photo' || item.type === 'photos') &&
+      Boolean(item.songMeta?.url?.trim());
+    if (!itemHasSoundtrack) return;
+
+    audioPlayerRef.current.playItem(item);
+    const activeId = item.id;
+
+    return () => {
+      if (audioPlayerRef.current.playingItemId === activeId) {
+        audioPlayerRef.current.stopPlayback();
+      }
+    };
+  }, [item]);
+
+  const handleClose = useCallback(() => {
+    if (
+      item &&
+      (item.type === 'photo' || item.type === 'photos') &&
+      item.songMeta?.url?.trim() &&
+      audioPlayerRef.current.playingItemId === item.id
+    ) {
+      audioPlayerRef.current.stopPlayback();
+    }
+    onClose();
+  }, [item, onClose]);
+
   useEffect(() => {
     if (!item) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        handleClose();
+        return;
+      }
+      if (isPhotosStack && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setSlideIndex((prev) => Math.max(0, prev - 1));
+      } else if (isPhotosStack && e.key === 'ArrowRight') {
+        e.preventDefault();
+        setSlideIndex((prev) => Math.min(slideCount - 1, prev + 1));
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, onClose]);
+  }, [item, isPhotosStack, slideCount, handleClose]);
 
   if (!item) return null;
 
@@ -250,7 +353,7 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
     setBusy(true);
     try {
       await onAdminDelete(item.id);
-      onClose();
+      handleClose();
     } finally {
       setBusy(false);
     }
@@ -258,52 +361,94 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
 
   return (
     <div
-      className="nl-frameless-backdrop"
+      className={`nl-frameless-backdrop ${isPhotoFocus ? 'is-photo-lightbox' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label="Focused wall memory"
-      onClick={onClose}
+      onClick={handleClose}
     >
-      <button type="button" className="nl-overlay-close-btn" aria-label="Close" onClick={onClose}>
+      <button
+        type="button"
+        className="nl-overlay-close-btn"
+        aria-label="Close"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleClose();
+        }}
+      >
         <X size={18} />
       </button>
+
+      {isPhotosStack && (
+        <>
+          <button
+            type="button"
+            className="nl-lightbox-nav-btn is-prev"
+            aria-label="Previous photo"
+            disabled={slideIndex <= 0}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSlideIndex((prev) => Math.max(0, prev - 1));
+            }}
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <button
+            type="button"
+            className="nl-lightbox-nav-btn is-next"
+            aria-label="Next photo"
+            disabled={slideIndex >= slideCount - 1}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSlideIndex((prev) => Math.min(slideCount - 1, prev + 1));
+            }}
+          >
+            <ChevronRight size={22} />
+          </button>
+        </>
+      )}
 
       <div
         className={`nl-frameless-stage nl-focus-stage ${isMediaWide ? 'is-media-wide' : ''} ${
           isCatalogType ? 'is-catalog-wide' : ''
-        }`}
+        } ${isPhotoFocus ? 'nl-focus-photo-stage' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="nl-focus-object-shell">
+        <div className={`nl-focus-object-shell ${isPhotoFocus ? 'is-photo-focus' : ''}`}>
           <FocusedArtifactContent
             item={item}
             slideIndex={slideIndex}
             audioPlayer={audioPlayer}
-            onClose={onClose}
+            onClose={handleClose}
           />
           {!isCatalogType && (
             <FlowersSignature signature={item.signature} seed={item.id} />
           )}
         </div>
 
-        <FocusActionBar
-          item={item}
-          slideIndex={slideIndex}
-          isPlaying={isPlaying}
-          userIsAdmin={userIsAdmin}
-          sigDraft={sigDraft}
-          busy={busy}
-          onPrev={() => setSlideIndex((prev) => Math.max(0, prev - 1))}
-          onNext={() => setSlideIndex((prev) => Math.min(item.mediaUrls.length - 1, prev + 1))}
-          onTogglePlay={() => audioPlayer.togglePlay(item)}
-          onToggleReport={() => setReportOpen((prev) => !prev)}
-          onSigChange={setSigDraft}
-          onSaveName={() => void handleSaveName()}
-          onDelete={() => void handleDelete()}
-        />
+        {!isPhotoFocus && (
+          <FocusActionBar
+            item={item}
+            slideIndex={slideIndex}
+            slideCount={slideCount}
+            isPhotoFocus={false}
+            hasHiddenSoundtrack={false}
+            isPlaying={isPlaying}
+            isMuted={audioPlayer.isMuted}
+            userIsAdmin={userIsAdmin}
+            sigDraft={sigDraft}
+            busy={busy}
+            onTogglePlay={() => audioPlayer.togglePlay(item)}
+            onToggleMute={() => audioPlayer.setMuted(!audioPlayer.isMuted)}
+            onToggleReport={() => setReportOpen((prev) => !prev)}
+            onSigChange={setSigDraft}
+            onSaveName={() => void handleSaveName()}
+            onDelete={() => void handleDelete()}
+          />
+        )}
 
         {!userIsAdmin && reportOpen && (
-          <div className="nl-floating-bar">
+          <div className={`nl-floating-bar ${isPhotoFocus ? 'nl-photo-report-bar' : ''}`}>
             <input
               type="text"
               className="nl-admin-sig-input"
@@ -325,6 +470,27 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
           </div>
         )}
       </div>
+
+      {isPhotoFocus && (
+        <FocusActionBar
+          item={item}
+          slideIndex={slideIndex}
+          slideCount={slideCount}
+          isPhotoFocus={true}
+          hasHiddenSoundtrack={hasHiddenSoundtrack}
+          isPlaying={isPlaying}
+          isMuted={audioPlayer.isMuted}
+          userIsAdmin={userIsAdmin}
+          sigDraft={sigDraft}
+          busy={busy}
+          onTogglePlay={() => audioPlayer.togglePlay(item)}
+          onToggleMute={() => audioPlayer.setMuted(!audioPlayer.isMuted)}
+          onToggleReport={() => setReportOpen((prev) => !prev)}
+          onSigChange={setSigDraft}
+          onSaveName={() => void handleSaveName()}
+          onDelete={() => void handleDelete()}
+        />
+      )}
     </div>
   );
 });

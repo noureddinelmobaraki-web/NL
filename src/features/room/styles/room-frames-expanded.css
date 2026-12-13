@@ -1,0 +1,2696 @@
+/* ============================================================
+   NL Room — Expanded 100% STATIC Wall Frames & Fast Lightbox
+   Strictly scoped under .nl-room-root.
+   Zero idle @keyframes, zero data:image/svg+xml, zero external URLs.
+   ============================================================ */
+
+.nl-room-root {
+  --frame-shadow-sm: 0 3px 6px rgba(24, 14, 5, 0.28), 0 1px 2px rgba(24, 14, 5, 0.22);
+  --frame-shadow-md: -3px 8px 16px rgba(20, 11, 4, 0.36), -1px 3px 5px rgba(20, 11, 4, 0.24);
+  --frame-shadow-lg: -5px 14px 26px rgba(18, 10, 4, 0.44), -2px 5px 8px rgba(18, 10, 4, 0.28);
+}
+
+/* 100% STATIC wall enforcement */
+.nl-room-root [data-room-static-frame='true'],
+.nl-room-root [data-room-static-frame='true'] * {
+  animation: none !important;
+}
+
+/* ------------------------------------------------------------
+   0. Style Picker, Soundtrack Editor Controls & Fast Photo Lightbox
+   ------------------------------------------------------------ */
+.nl-room-root .nl-style-picker {
+  max-width: min(92vw, 720px);
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 224, 178, 0.35) transparent;
+}
+
+.nl-room-root .nl-style-picker .nl-bar-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nl-room-root .nl-photo-editor-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.nl-room-root .nl-photo-soundtrack-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(28, 17, 9, 0.78);
+  border: 1px solid rgba(255, 224, 178, 0.24);
+  color: #f8ebd7;
+  font-size: 12px;
+}
+
+.nl-room-root .nl-photo-soundtrack-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #fde68a;
+  padding-inline-end: 4px;
+}
+
+.nl-room-root .nl-photo-soundtrack-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 178, 0.28);
+  background: rgba(255, 240, 214, 0.1);
+  color: #f9ecda;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.nl-room-root .nl-photo-soundtrack-btn:hover {
+  background: rgba(255, 240, 214, 0.22);
+}
+
+/* Enlarged Photo Lightbox */
+.nl-room-root .nl-frameless-backdrop.is-photo-lightbox {
+  padding: 56px 68px 84px;
+  overflow: hidden;
+}
+
+.nl-room-root .nl-frameless-stage.nl-focus-photo-stage {
+  width: min(92vw, 1120px);
+  max-width: min(92vw, 1120px);
+  max-height: 78vh;
+  justify-content: center;
+  gap: 10px;
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus {
+  width: auto;
+  max-width: 100%;
+  max-height: 78vh;
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus > figure,
+.nl-room-root .nl-focus-object-shell.is-photo-focus > div {
+  width: auto;
+  max-width: min(88vw, 1080px);
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus .frame-media-img,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .nl-slide-img {
+  width: auto;
+  height: auto;
+  max-width: min(84vw, 1020px);
+  max-height: 72vh;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus .polaroid-well {
+  aspect-ratio: auto;
+  max-height: 70vh;
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus .polaroid-well .frame-media-img,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .polaroid-well .nl-slide-img {
+  width: auto;
+  height: auto;
+  max-height: 68vh;
+  object-fit: contain;
+}
+
+/* Reduce heavy outer chrome in photo focus mode so the photo is the hero */
+.nl-room-root .nl-focus-object-shell.is-photo-focus .frame-gold-museum,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .frame-walnut,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .rf-baroque,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .rf-museum-mat,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .rf-wetplate {
+  padding: 10px;
+}
+
+.nl-room-root .nl-focus-object-shell.is-photo-focus .card-polaroid,
+.nl-room-root .nl-focus-object-shell.is-photo-focus .rf-polaroid89 {
+  padding: 10px 10px 22px;
+}
+
+/* Pre-Mounted Instant Slide Layer */
+.nl-room-root .nl-photo-slide-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+.nl-room-root .nl-slide-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: 1px;
+}
+
+.nl-room-root .nl-slide-img.is-active {
+  position: relative;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.nl-room-root .nl-slide-img.is-inactive {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Fixed Viewport Prev / Next Lightbox Arrows */
+.nl-room-root .nl-lightbox-nav-btn {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 60;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 232, 196, 0.34);
+  background: rgba(20, 12, 6, 0.78);
+  backdrop-filter: blur(10px);
+  color: #fff4df;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(6, 3, 1, 0.55);
+  transition: background 0.16s ease, opacity 0.16s ease;
+}
+
+.nl-room-root .nl-lightbox-nav-btn.is-prev {
+  left: clamp(12px, 3vw, 36px);
+}
+
+.nl-room-root .nl-lightbox-nav-btn.is-next {
+  right: clamp(12px, 3vw, 36px);
+}
+
+.nl-room-root .nl-lightbox-nav-btn:hover:not(:disabled) {
+  background: rgba(42, 24, 12, 0.92);
+}
+
+.nl-room-root .nl-lightbox-nav-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+.nl-room-root .nl-floating-bar.nl-photo-focus-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: auto;
+  max-width: calc(100vw - 24px);
+}
+
+.nl-room-root .nl-lightbox-counter {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fde68a;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nl-room-root .nl-soundtrack-icon-pill {
+  padding: 7px 10px;
+}
+
+.nl-room-root .nl-photo-report-bar {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 61;
+  width: auto;
+  max-width: calc(100vw - 24px);
+}
+
+@media (max-width: 640px) {
+  .nl-room-root .nl-frameless-backdrop.is-photo-lightbox {
+    padding: 48px 12px 86px;
+  }
+
+  .nl-room-root .nl-frameless-stage.nl-focus-photo-stage {
+    width: 94vw;
+    max-width: 94vw;
+    max-height: 72vh;
+  }
+
+  .nl-room-root .nl-focus-object-shell.is-photo-focus .frame-media-img,
+  .nl-room-root .nl-focus-object-shell.is-photo-focus .nl-slide-img {
+    max-width: 88vw;
+    max-height: 64vh;
+  }
+
+  .nl-room-root .nl-lightbox-nav-btn {
+    top: 46%;
+    width: 40px;
+    height: 40px;
+  }
+
+  .nl-room-root .nl-lightbox-nav-btn.is-prev {
+    left: 8px;
+  }
+
+  .nl-room-root .nl-lightbox-nav-btn.is-next {
+    right: 8px;
+  }
+}
+
+/* ============================================================
+   PART A — PHOTO FRAMES (11 NEW STATIC FRAMES)
+   ============================================================ */
+
+/* 1. Baroque Gold (.rf-baroque) */
+.nl-room-root .rf-baroque {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 15px;
+  border-radius: 3px;
+  background: linear-gradient(
+    135deg,
+    #f1d47a 0%,
+    #b88728 32%,
+    #7a5414 52%,
+    #d7af4b 78%,
+    #63420d 100%
+  );
+  border: 2px solid #4a3310;
+  box-shadow:
+    var(--frame-shadow-lg),
+    inset 0 2px 2px rgba(255, 243, 198, 0.75),
+    inset 0 -3px 5px rgba(52, 34, 8, 0.72),
+    inset 0 0 0 4px rgba(138, 96, 24, 0.55);
+}
+
+.nl-room-root .rf-baroque-corner {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-baroque-corner.tl { top: 2px; left: 2px; }
+.nl-room-root .rf-baroque-corner.tr { top: 2px; right: 2px; transform: scaleX(-1); }
+.nl-room-root .rf-baroque-corner.bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
+.nl-room-root .rf-baroque-corner.br { bottom: 2px; right: 2px; transform: scale(-1); }
+
+.nl-room-root .rf-baroque-mat {
+  padding: 10px;
+  background: #efe7d6;
+  border: 1.5px solid #96722c;
+  box-shadow: inset 0 2px 6px rgba(34, 20, 6, 0.38);
+}
+
+.nl-room-root .rf-baroque .frame-caption {
+  color: #fff6dc;
+  text-shadow: 0 1px 2px rgba(40, 24, 4, 0.75);
+}
+
+/* 2. Kodak 35mm Slide Mount (.rf-kodak-slide) */
+.nl-room-root .rf-kodak-slide {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 18px 18px 16px;
+  border-radius: 5px;
+  background: linear-gradient(165deg, #efe9da 0%, #e2d9c5 100%);
+  border: 1px solid #c6bca6;
+  box-shadow: var(--frame-shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  color: #2f261b;
+}
+
+.nl-room-root .rf-kodak-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.nl-room-root .rf-kodak-stamp {
+  color: #b8292f;
+}
+
+.nl-room-root .rf-kodak-window {
+  padding: 4px;
+  background: #1a1815;
+  border: 2px solid #c6bca6;
+  border-radius: 3px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.52);
+}
+
+.nl-room-root .rf-kodak-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 7px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  color: #6b5f4a;
+}
+
+/* 3. SLR Viewfinder (.rf-slr-viewfinder) */
+.nl-room-root .rf-slr-viewfinder {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 12px 12px 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #25272b 0%, #1c1d20 100%);
+  border: 1px solid #3a3d44;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #e6dfd5;
+}
+
+.nl-room-root .rf-slr-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #0d0e10;
+  border: 1.5px solid #0a0b0c;
+}
+
+.nl-room-root .rf-slr-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nl-room-root .rf-slr-reticle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-slr-chin {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: #101113;
+  border: 1px solid #2b2d33;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: #e04f2e;
+}
+
+.nl-room-root .rf-slr-viewfinder .frame-caption {
+  color: #e9dfd0;
+}
+
+/* 4. Deckle Washi Print (.rf-deckle-wrap) */
+.nl-room-root .rf-deckle-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 14px rgba(18, 10, 4, 0.38));
+}
+
+.nl-room-root .rf-deckle-sheet {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 14px 13px 16px;
+  background: #f6f1e6;
+  clip-path: polygon(
+    1% 2%, 6% 0.5%, 14% 1.8%, 23% 0.4%, 34% 1.6%, 47% 0.3%, 60% 1.7%,
+    73% 0.5%, 86% 1.9%, 96% 0.8%, 99.5% 4%, 98.4% 19%, 99.6% 36%,
+    98.2% 55%, 99.4% 76%, 98.5% 94%, 95% 99%, 83% 98.2%, 68% 99.5%,
+    52% 98.3%, 36% 99.4%, 20% 98.1%, 7% 99.3%, 1.2% 96%, 0.4% 79%,
+    1.6% 58%, 0.3% 38%, 1.5% 18%
+  );
+}
+
+.nl-room-root .rf-deckle-tape {
+  position: absolute;
+  width: 68px;
+  height: 20px;
+  background: rgba(212, 118, 84, 0.72);
+  clip-path: polygon(
+    2% 10%, 10% 0%, 88% 4%, 98% 12%, 94% 52%, 100% 88%, 89% 97%, 8% 100%, 0% 82%, 5% 46%
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-deckle-tape.tl {
+  top: -8px;
+  left: -10px;
+  transform: rotate(-28deg);
+}
+
+.nl-room-root .rf-deckle-tape.br {
+  bottom: -6px;
+  right: -10px;
+  transform: rotate(-26deg);
+}
+
+/* 5. Museum Mat (.rf-museum-mat-wrap) */
+.nl-room-root .rf-museum-mat-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 16px;
+}
+
+.nl-room-root .rf-museum-wire {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.nl-room-root .rf-museum-mat {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  margin: 0;
+  padding: 13px;
+  background: linear-gradient(150deg, #4b3322 0%, #3b281b 55%, #2a1b12 100%);
+  border: 2px solid #24170e;
+  border-radius: 2px;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(235, 198, 150, 0.22);
+}
+
+.nl-room-root .rf-museum-board {
+  padding: 13px;
+  background: #f5f1e6;
+  box-shadow: inset 0 2px 5px rgba(24, 14, 6, 0.28);
+}
+
+.nl-room-root .rf-museum-bevel {
+  padding: 3px;
+  background: #dfd7c5;
+  border: 1px solid #c6bca6;
+}
+
+.nl-room-root .rf-museum-plaque {
+  margin: 8px 0 0 auto;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #dfbf6e, #c8a85b 55%, #8f6f2c);
+  border: 1px solid #594316;
+  color: #261a06;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.nl-room-root .rf-museum-mat .frame-caption {
+  color: #f3e6cf;
+}
+
+/* 6. Wet-Plate Brass (.rf-wetplate) */
+.nl-room-root .rf-wetplate {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #bfa05a 0%, #8c6e34 38%, #d8ba74 68%, #634b20 100%);
+  border: 1.5px solid #4e3b17;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 1px rgba(255, 245, 208, 0.65);
+}
+
+.nl-room-root .rf-wetplate-velvet {
+  position: relative;
+  padding: 10px;
+  border-radius: 4px;
+  background: radial-gradient(circle at 40% 30%, #3e1f22 0%, #2a1517 100%);
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.55);
+}
+
+.nl-room-root .rf-wetplate-aperture {
+  overflow: hidden;
+  border-radius: 14px;
+  border: 2px solid #bfa05a;
+}
+
+.nl-room-root .rf-wetplate-filigree {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-wetplate-filigree.tl { top: 4px; left: 4px; }
+.nl-room-root .rf-wetplate-filigree.tr { top: 4px; right: 4px; transform: scaleX(-1); }
+.nl-room-root .rf-wetplate-filigree.bl { bottom: 4px; left: 4px; transform: scaleY(-1); }
+.nl-room-root .rf-wetplate-filigree.br { bottom: 4px; right: 4px; transform: scale(-1); }
+
+.nl-room-root .rf-wetplate .frame-caption {
+  color: #f8ebd0;
+}
+
+/* 7. Cyanotype Print (.rf-cyanotype) */
+.nl-room-root .rf-cyanotype {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 14px 14px 12px;
+  background: #f3efe4;
+  border-radius: 2px;
+  box-shadow: var(--frame-shadow-md);
+}
+
+.nl-room-root .rf-cyano-tape {
+  position: absolute;
+  top: -9px;
+  width: 62px;
+  height: 18px;
+  background: rgba(235, 224, 194, 0.82);
+  border: 1px solid rgba(168, 152, 118, 0.35);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-cyano-tape.tl { left: -8px; transform: rotate(-24deg); }
+.nl-room-root .rf-cyano-tape.tr { right: -8px; transform: rotate(24deg); }
+
+.nl-room-root .rf-cyano-plate {
+  position: relative;
+  padding: 7px;
+  background: #173b61;
+  border: 1.5px solid #102a46;
+}
+
+.nl-room-root .rf-cyano-crosshairs {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-cyano-foot {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nl-room-root .rf-cyano-stamp {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: #173b61;
+  padding: 2px 6px;
+  border: 1px dashed #173b61;
+}
+
+/* 8. Botanical Scrapbook (.rf-botanical — Source 3) */
+.nl-room-root .rf-botanical {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: #a68b8a;
+  box-shadow: var(--frame-shadow-md), inset 0 1px 0 rgba(255, 248, 240, 0.25);
+  color: #362520;
+}
+
+.nl-room-root .rf-botanical-tape {
+  position: absolute;
+  width: 72px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-botanical-tape.tl {
+  top: -8px;
+  left: -10px;
+  transform: rotate(-26deg);
+}
+
+.nl-room-root .rf-botanical-tape.br {
+  bottom: -8px;
+  right: -10px;
+  transform: rotate(-24deg);
+}
+
+.nl-room-root .rf-botanical-mat {
+  position: relative;
+  padding: 10px;
+  border-radius: 10px;
+  background: #faf3e8;
+  box-shadow: inset 0 1px 4px rgba(58, 36, 28, 0.16);
+}
+
+.nl-room-root .rf-botanical-accent {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  width: 34px;
+  height: 22px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.nl-room-root .rf-botanical .frame-caption {
+  color: #fef6ee;
+}
+
+/* 9. Vintage Polaroid '89 (.rf-polaroid89 — Source 3) */
+.nl-room-root .rf-polaroid89 {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 12px 12px 26px;
+  background: #ffffff;
+  border-radius: 2px;
+  box-shadow:
+    var(--frame-shadow-md),
+    0 1px 0 #e6e2d8,
+    0 3px 0 #d5cfc2;
+  color: #24211e;
+}
+
+.nl-room-root .rf-polaroid89-well {
+  position: relative;
+  overflow: hidden;
+  background: #141312;
+  border: 1px solid #d8d4cc;
+}
+
+.nl-room-root .rf-polaroid89-well::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, transparent 56%, rgba(28, 18, 8, 0.32) 100%);
+  pointer-events: none;
+}
+
+.nl-room-root .rf-polaroid89-dust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nl-room-root .rf-polaroid89-foot {
+  margin-top: 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'Courier New', 'Share Tech Mono', monospace;
+  font-size: 12px;
+  color: #2b2723;
+}
+
+.nl-room-root .rf-polaroid89-cap {
+  flex: 1;
+  min-width: 0;
+}
+
+.nl-room-root .rf-polaroid89 .frame-caption {
+  margin-top: 0;
+  font-family: 'Courier New', 'Share Tech Mono', monospace;
+  font-size: 12.5px;
+  text-align: left;
+  color: #2b2723;
+}
+
+/* 10. Source 4 Photo: Contact Sheet Proof (.rf-contact-sheet) */
+.nl-room-root .rf-contact-sheet {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 20px 12px 18px;
+  background: #141414;
+  border: 1px solid #2c2c2c;
+  border-radius: 2px;
+  box-shadow: var(--frame-shadow-lg);
+  color: #e4ddd0;
+}
+
+.nl-room-root .rf-contact-sprockets {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.nl-room-root .rf-contact-sprockets span {
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+  background: #2f2923;
+  border: 1px solid #090909;
+}
+
+.nl-room-root .rf-contact-frame {
+  position: relative;
+  margin: 8px 0;
+  padding: 4px;
+  background: #1f1f1f;
+  border: 1px solid #404040;
+}
+
+.nl-room-root .rf-contact-grease {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-contact-nums {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  color: #e0983b;
+  letter-spacing: 0.12em;
+  margin-bottom: 6px;
+}
+
+.nl-room-root .rf-contact-sheet .frame-caption {
+  color: #f0e6d2;
+}
+
+/* 11. Source 4 Photo: Shoji Lattice Frame (.rf-shoji) */
+.nl-room-root .rf-shoji {
+  position: relative;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #d4b183 0%, #b89060 48%, #9c7446 100%);
+  border: 2px solid #75532c;
+  box-shadow: var(--frame-shadow-md), inset 0 1px 0 rgba(255, 245, 224, 0.55);
+}
+
+.nl-room-root .rf-shoji-paper {
+  position: relative;
+  padding: 12px;
+  background: #f6f0e2;
+  border: 1px solid #c9b594;
+}
+
+.nl-room-root .rf-shoji-lattice-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.nl-room-root .rf-shoji-inner {
+  position: relative;
+  z-index: 3;
+}
+
+.nl-room-root .rf-shoji-foot {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nl-room-root .rf-shoji .frame-caption {
+  margin-top: 0;
+  text-align: left;
+  color: #2f2014;
+}
+
+/* ============================================================
+   PART B — MUSIC PLAYERS (11 NEW STATIC FRAMES)
+   ============================================================ */
+
+/* 1. CD Jewel Case (.rf-cd-jewel) */
+.nl-room-root .rf-cd-jewel {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #17191d;
+  border: 1.5px solid rgba(235, 242, 250, 0.45);
+  box-shadow: var(--frame-shadow-lg), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  color: #f4f6f9;
+}
+
+.nl-room-root .rf-cd-spine {
+  background: repeating-linear-gradient(
+    180deg,
+    #1f2126 0 4px,
+    #353942 4px 7px
+  );
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.nl-room-root .rf-cd-bay {
+  position: relative;
+  padding: 10px;
+  background: linear-gradient(160deg, #252830 0%, #14161a 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-cd-bay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.04) 26%,
+    transparent 42%
+  );
+  pointer-events: none;
+}
+
+.nl-room-root .rf-cd-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #23262d;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-room-root .rf-cd-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nl-room-root .rf-cd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 2. Sony MiniDisc (.rf-minidisc) */
+.nl-room-root .rf-minidisc {
+  position: relative;
+  width: 100%;
+  padding: 12px 12px 12px 26px;
+  border-radius: 5px 5px 5px 14px;
+  background: linear-gradient(155deg, rgba(46, 82, 134, 0.94) 0%, rgba(28, 48, 84, 0.95) 100%);
+  border: 1.5px solid rgba(164, 200, 245, 0.42);
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  color: #edf4ff;
+}
+
+.nl-room-root .rf-md-shutter {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 18px;
+  background: linear-gradient(180deg, #dce1e6 0%, #9ca4ad 65%, #bfc6ce 100%);
+  border-right: 1px solid #4d5661;
+  border-radius: 0 3px 3px 0;
+}
+
+.nl-room-root .rf-md-well {
+  background: #f5f2eb;
+  color: #161d28;
+  border-radius: 4px;
+  padding: 9px;
+  border: 1px solid rgba(18, 30, 52, 0.35);
+}
+
+.nl-room-root .rf-md-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #26426e;
+  margin-bottom: 6px;
+}
+
+.nl-room-root .rf-md-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nl-room-root .rf-md-body {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.nl-room-root .rf-md-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #26426e;
+  color: #dce9ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 3. 12" LP Sleeve (.rf-lp-sleeve) */
+.nl-room-root .rf-lp-sleeve {
+  position: relative;
+  width: 100%;
+  padding-right: 54px;
+}
+
+.nl-room-root .rf-lp-disc {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at center, #141414 0 9px, #c84b31 9px 32px, #121212 32px 35px, transparent 35px),
+    repeating-radial-gradient(circle at center, #151515 0 2px, #232323 2px 4px);
+  box-shadow: var(--frame-shadow-md);
+  z-index: 1;
+}
+
+.nl-room-root .rf-lp-jacket {
+  position: relative;
+  z-index: 2;
+  padding: 11px;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 56%, rgba(112, 92, 68, 0.14) 58%, transparent 62%),
+    #ede6d8;
+  border: 1px solid #c9bfa9;
+  box-shadow: var(--frame-shadow-md);
+  color: #211912;
+}
+
+.nl-room-root .rf-lp-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #2b241d;
+  color: #efe5d5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.nl-room-root .rf-lp-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 4. Studio VU Plaque (.rf-vu-plaque) */
+.nl-room-root .rf-vu-plaque {
+  position: relative;
+  width: 100%;
+  padding: 12px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #323539 0%, #1b1d20 100%);
+  border: 1.5px solid #484d54;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #f2ece0;
+}
+
+.nl-room-root .rf-vu-window {
+  padding: 5px 8px 2px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #f4e4bc 0%, #e7d098 100%);
+  border: 2px solid #121316;
+  box-shadow: inset 0 2px 6px rgba(42, 28, 6, 0.35);
+  margin-bottom: 10px;
+}
+
+.nl-room-root .rf-vu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nl-room-root .rf-vu-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #282c31;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nl-room-root .rf-vu-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  border: 1px solid #6e1c16;
+  background: linear-gradient(180deg, #d84336 0%, #a5241b 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 5. Matte Kraft Sleeve (.rf-matte-sleeve) */
+.nl-room-root .rf-matte-sleeve {
+  position: relative;
+  width: 100%;
+  padding: 10px 10px 12px 16px;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, rgba(64, 48, 30, 0.18) 0 8px, transparent 8px),
+    #eae3d5;
+  border: 1px solid #c6bba6;
+  box-shadow: var(--frame-shadow-md);
+  color: #221912;
+}
+
+.nl-room-root .rf-matte-hype {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: #c23b2b;
+  color: #fff8f0;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transform: rotate(6deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* 6. Cassette J-Card (.rf-jcard) */
+.nl-room-root .rf-jcard {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #f6f0e2;
+  border: 1px solid #c8bda6;
+  box-shadow: var(--frame-shadow-md);
+  color: #1f1b16;
+}
+
+.nl-room-root .rf-jcard-spine {
+  background: #1e5648;
+  color: #f4ecdc;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  padding: 8px 2px;
+  border-left: 1px dashed rgba(246, 240, 226, 0.45);
+}
+
+.nl-room-root .rf-jcard-main {
+  display: flex;
+  flex-direction: column;
+}
+
+.nl-room-root .rf-jcard-header {
+  background: #d96b27;
+  color: #fffaf0;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.nl-room-root .rf-jcard-body {
+  padding: 10px;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 22px,
+    rgba(30, 86, 72, 0.16) 22px 23px
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 7. Noir Pill Player (.rf-noir-pill — Source 3) */
+.nl-room-root .rf-noir-pill {
+  position: relative;
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: 35px;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: var(--frame-shadow-lg);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.nl-room-root .rf-noir-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nl-room-root .rf-noir-art {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: linear-gradient(135deg, #f59e0b, #be123c);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nl-room-root .rf-noir-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.nl-room-root .rf-noir-eq span {
+  width: 3px;
+  border-radius: 2px;
+  background: #b3b3b3;
+}
+
+.nl-room-root .rf-noir-progress {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: #444444;
+  overflow: hidden;
+}
+
+.nl-room-root .rf-noir-progress-fill {
+  height: 100%;
+  background: #ffffff;
+  border-radius: 999px;
+}
+
+.nl-room-root .rf-noir-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nl-room-root .rf-noir-btn-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nl-room-root .rf-noir-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #1a1a1a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nl-room-root .rf-noir-btn.is-primary {
+  background: #ffffff;
+  color: #000000;
+}
+
+/* 8. Dark Bar Player (.rf-spotify-bar — Source 3) */
+.nl-room-root .rf-spotify-bar {
+  position: relative;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #282828;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--frame-shadow-md);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.nl-room-root .rf-spotify-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #181818;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nl-room-root .rf-spotify-track {
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #4d4d4d;
+  overflow: hidden;
+}
+
+.nl-room-root .rf-spotify-fill {
+  height: 100%;
+  background: #1db954;
+}
+
+.nl-room-root .rf-spotify-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #1db954;
+  color: #09180d;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 9. Sage Turntable (.rf-sage-turntable — Source 3) */
+.nl-room-root .rf-sage-turntable {
+  position: relative;
+  width: 100%;
+  padding: 16px 14px 14px;
+  border-radius: 10px;
+  background: #abc4aa;
+  box-shadow: 0 8px 0 #675d50, var(--frame-shadow-lg);
+  color: #211d18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.nl-room-root .rf-sage-deck {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-room-root .rf-sage-disc {
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at center, #181312 0 3px, #25201e 3px 5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(24, 19, 18, 0.35);
+}
+
+.nl-room-root .rf-sage-label {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: #f3deba;
+  border: 2px solid #675d50;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-room-root .rf-sage-label img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nl-room-root .rf-sage-arm {
+  position: absolute;
+  top: 6px;
+  right: 2px;
+  width: 58px;
+  height: 112px;
+  pointer-events: none;
+}
+
+.nl-room-root .rf-sage-foot {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #f3deba;
+  border: 1px solid #675d50;
+}
+
+/* 10. Source 4 Music: 8-Track Cartridge (.rf-eight-track) */
+.nl-room-root .rf-eight-track {
+  position: relative;
+  width: 100%;
+  padding: 14px 14px 12px;
+  border-radius: 8px 8px 4px 4px;
+  background: linear-gradient(180deg, #e7dfd0 0%, #cfc4ae 100%);
+  border: 2px solid #8c7f67;
+  box-shadow: var(--frame-shadow-lg), inset 0 2px 0 rgba(255, 255, 255, 0.65);
+  color: #1f1912;
+}
+
+.nl-room-root .rf-8t-stripes {
+  height: 10px;
+  border-radius: 2px;
+  margin-bottom: 10px;
+  background: linear-gradient(90deg, #b83a28 0 33%, #d9822b 33% 66%, #3f6b4b 66% 100%);
+}
+
+.nl-room-root .rf-8t-label {
+  padding: 10px;
+  border-radius: 4px;
+  background: #faf6eb;
+  border: 1.5px solid #3c3429;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-8t-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #5b4d39;
+}
+
+/* 11. Source 4 Music: Sheet Music Folio (.rf-sheet-folio) */
+.nl-room-root .rf-sheet-folio {
+  position: relative;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 2px;
+  background: #f8f3e4;
+  border: 1px solid #cbbda2;
+  box-shadow: var(--frame-shadow-md);
+  color: #1e1710;
+}
+
+.nl-room-root .rf-sheet-staff {
+  width: 100%;
+  height: 44px;
+  margin-bottom: 8px;
+}
+
+.nl-room-root .rf-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1.5px double #8a785c;
+  padding-top: 8px;
+}
+
+/* ============================================================
+   PART C — VOICE RECORDING FRAMES (9 NEW STATIC FRAMES)
+   ============================================================ */
+
+/* 1. Broadcast Mic Tag (.rf-broadcast-mic) */
+.nl-room-root .rf-broadcast-mic {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.nl-room-root .rf-bmic-eyelet {
+  margin-bottom: -3px;
+  z-index: 2;
+}
+
+.nl-room-root .rf-bmic-head {
+  position: relative;
+  width: 92px;
+  height: 78px;
+  border-radius: 44px 44px 12px 12px;
+  background: linear-gradient(
+    90deg,
+    #6f767e 0%,
+    #e6eaee 28%,
+    #8e959e 52%,
+    #dde1e6 78%,
+    #585e66 100%
+  );
+  border: 1.5px solid #41464c;
+  box-shadow: var(--frame-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px 14px;
+}
+
+.nl-room-root .rf-bmic-slot {
+  height: 3px;
+  border-radius: 999px;
+  background: #23272c;
+}
+
+.nl-room-root .rf-bmic-tag {
+  width: 100%;
+  margin-top: -6px;
+  padding: 12px;
+  border-radius: 4px;
+  background: #f4efe2;
+  border: 1px solid #c7bca6;
+  border-top: 3px solid #8f2420;
+  box-shadow: var(--frame-shadow-md);
+  color: #211912;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-bmic-stamp {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #8f2420;
+  letter-spacing: 0.1em;
+}
+
+/* 2. Micro-Dictaphone (.rf-micro-dicta) */
+.nl-room-root .rf-micro-dicta {
+  position: relative;
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: linear-gradient(155deg, #d9dde0 0%, #b5bbc2 55%, #9aa0a8 100%);
+  border: 1.5px solid #6b7178;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  color: #1c1f24;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px;
+  gap: 10px;
+}
+
+.nl-room-root .rf-micro-window {
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: #17191d;
+  border: 1.5px solid #595e66;
+  color: #eef1f5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-micro-spools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nl-room-root .rf-micro-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nl-room-root .rf-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c82a24;
+  border: 1px solid #5b110e;
+}
+
+/* 3. Reel-to-Reel Box (.rf-reel-box) */
+.nl-room-root .rf-reel-box {
+  position: relative;
+  width: 100%;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #e4d3b3;
+  border: 1.5px solid #9d8763;
+  box-shadow: var(--frame-shadow-md);
+  color: #1f1912;
+}
+
+.nl-room-root .rf-reel-band {
+  padding: 8px 12px;
+  background: #254d3e;
+  color: #f4ecdc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.nl-room-root .rf-reel-body {
+  position: relative;
+  padding: 12px;
+  overflow: hidden;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 22px,
+    rgba(37, 77, 62, 0.18) 22px 23px
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nl-room-root .rf-reel-watermark {
+  position: absolute;
+  right: 8px;
+  bottom: -10px;
+  width: 66px;
+  height: 66px;
+  pointer-events: none;
+}
+
+/* 4. Oscilloscope Strip (.rf-oscilloscope) */
+.nl-room-root .rf-oscilloscope {
+  position: relative;
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #434a4e 0%, #2f3538 100%);
+  border: 1.5px solid #1d2224;
+  box-shadow: var(--frame-shadow-lg);
+}
+
+.nl-room-root .rf-osc-crt {
+  padding: 8px;
+  border-radius: 4px;
+  background-color: #11221c;
+  background-image:
+    linear-gradient(rgba(92, 214, 152, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(92, 214, 152, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1.5px solid #09130f;
+}
+
+.nl-room-root .rf-osc-label {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 2px;
+  background: #f2ece0;
+  color: #1d1a16;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 5. Condenser Mic Tag (.rf-condenser-wrap) */
+.nl-room-root .rf-condenser-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 14px rgba(18, 10, 4, 0.36));
+}
+
+.nl-room-root .rf-condenser-tag {
+  position: relative;
+  width: 100%;
+  padding: 26px 14px 14px;
+  background: #e9d9b5;
+  clip-path: polygon(16% 0%, 84% 0%, 100% 14%, 100% 100%, 0% 100%, 0% 14%);
+  color: #2c241b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.nl-room-root .rf-condenser-capsule {
+  color: #4a3f32;
+  opacity: 0.85;
+}
+
+.nl-room-root .rf-condenser-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 30px;
+  width: 100%;
+}
+
+.nl-room-root .rf-condenser-bars span {
+  width: 4px;
+  border-radius: 2px;
+  background: #4a3f32;
+}
+
+/* 6. Field Recorder (.rf-field-rec) */
+.nl-room-root .rf-field-rec {
+  position: relative;
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #434b46 0%, #313833 100%);
+  border: 1.5px solid #222724;
+  box-shadow: var(--frame-shadow-lg);
+  color: #eef3ec;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.nl-room-root .rf-field-top {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+}
+
+.nl-room-root .rf-field-lcd {
+  padding: 7px 9px;
+  border-radius: 3px;
+  background: #b8c5b0;
+  border: 2px solid #1f2621;
+  color: #1e2821;
+  font-family: 'Share Tech Mono', monospace;
+}
+
+.nl-room-root .rf-field-dymo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 2px;
+  background: #141514;
+  color: #f4f4f0;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.nl-room-root .rf-field-play {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid #8a3414;
+  background: #d85a2a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* 7. Dictaphone Cartridge (.rf-dicta-cart) */
+.nl-room-root .rf-dicta-cart {
+  position: relative;
+  width: 100%;
+  padding: 10px;
+  border-radius: 6px;
+  background: #2c2b29;
+  border: 1.5px solid #484642;
+  box-shadow: var(--frame-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-dicta-memo {
+  padding: 8px 10px;
+  border-radius: 3px;
+  background: #f5f2eb;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 18px,
+    rgba(47, 94, 152, 0.24) 18px 19px
+  );
+  color: #1c1d22;
+}
+
+.nl-room-root .rf-dicta-window {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #221a12;
+  border: 1px solid #4c4338;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 8. Source 4 Voice: Telephone Memo Slip (.rf-tel-memo) */
+.nl-room-root .rf-tel-memo {
+  position: relative;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 2px;
+  background: #f7dbe0;
+  border: 1px solid #d19aa4;
+  box-shadow: var(--frame-shadow-md);
+  color: #3a1821;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-tel-header {
+  text-align: center;
+  border-bottom: 2px solid #8a2c3f;
+  padding-bottom: 5px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #7d2335;
+}
+
+.nl-room-root .rf-tel-checks {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  color: #6b2634;
+}
+
+/* 9. Source 4 Voice: Broadcast Patch-Bay Plate (.rf-patchbay) */
+.nl-room-root .rf-patchbay {
+  position: relative;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #2d3035 0%, #1a1c1f 100%);
+  border: 1.5px solid #484d55;
+  box-shadow: var(--frame-shadow-lg);
+  color: #eef1f5;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.nl-room-root .rf-patchbay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nl-room-root .rf-patchbay-strip {
+  padding: 4px 8px;
+  background: #f4f1e8;
+  color: #141517;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ============================================================
+   PART D — NOTE FRAMES (11 NEW STATIC FRAMES)
+   ============================================================ */
+
+.nl-room-root .rf-note-base {
+  position: relative;
+  width: 100%;
+  min-height: 175px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* 1. Vintage Telegram (.note-page-vintage_telegram) */
+.nl-room-root .note-page-vintage_telegram {
+  padding: 16px 18px 18px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #efe0a2 0%, #e4ca78 100%);
+  border: 1px solid #b89d4e;
+  box-shadow: var(--frame-shadow-md);
+  color: #2a200d;
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+}
+
+.nl-room-root .rf-telegram-mast {
+  border-top: 2px solid #4a3714;
+  border-bottom: 2px double #4a3714;
+  padding: 4px 0;
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+.nl-room-root .note-page-vintage_telegram .note-body {
+  background: rgba(244, 235, 208, 0.72);
+  padding: 6px 8px;
+  color: #241b0a;
+}
+
+.nl-room-root .rf-telegram-postmark {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+/* 2. Thermal Receipt (.rf-receipt-wrap / .note-page-thermal_receipt) */
+.nl-room-root .rf-receipt-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 12px rgba(18, 10, 4, 0.34));
+}
+
+.nl-room-root .note-page-thermal_receipt {
+  padding: 22px 16px 24px;
+  background: #f7f6f2;
+  color: #242422;
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+  mask-image:
+    conic-gradient(from 135deg at top, transparent, #000 1deg 89deg, transparent 90deg),
+    linear-gradient(#000, #000),
+    conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg);
+  mask-size: 12px 7px, 100% calc(100% - 14px), 12px 7px;
+  mask-position: top, center, bottom;
+  mask-repeat: repeat-x, no-repeat, repeat-x;
+  -webkit-mask-image:
+    conic-gradient(from 135deg at top, transparent, #000 1deg 89deg, transparent 90deg),
+    linear-gradient(#000, #000),
+    conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg);
+  -webkit-mask-size: 12px 7px, 100% calc(100% - 14px), 12px 7px;
+  -webkit-mask-position: top, center, bottom;
+  -webkit-mask-repeat: repeat-x, no-repeat, repeat-x;
+}
+
+.nl-room-root .rf-receipt-div {
+  border-top: 1px dashed #6b6a66;
+  margin: 8px 0;
+}
+
+.nl-room-root .rf-receipt-head {
+  text-align: center;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: #42413e;
+}
+
+/* 3. Library Wax Card (.rf-wax-wrap / .note-page-library_wax_card) */
+.nl-room-root .rf-wax-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 14px rgba(18, 10, 4, 0.36));
+}
+
+.nl-room-root .note-page-library_wax_card {
+  padding: 20px 18px 34px 36px;
+  border-radius: 3px;
+  background-color: #f4eedb;
+  background-image:
+    linear-gradient(90deg, transparent 26px, #c85a53 26px, #c85a53 27.5px, transparent 27.5px),
+    linear-gradient(180deg, transparent 34px, #c85a53 34px, #c85a53 35.5px, transparent 35.5px),
+    repeating-linear-gradient(180deg, transparent 0 25px, rgba(127, 169, 190, 0.55) 25px 26px);
+  color: #241c13;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+  mask-image: radial-gradient(circle 8px at 50% calc(100% - 14px), transparent 95%, #000 100%);
+  -webkit-mask-image: radial-gradient(circle 8px at 50% calc(100% - 14px), transparent 95%, #000 100%);
+}
+
+.nl-room-root .rf-wax-seal {
+  position: absolute;
+  bottom: 8px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* 4. Blueprint Drafting (.note-page-blueprint_slip) */
+.nl-room-root .note-page-blueprint_slip {
+  padding: 18px 18px 38px;
+  border-radius: 2px;
+  background-color: #1d4b7a;
+  background-image:
+    linear-gradient(rgba(244, 249, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(244, 249, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(rgba(244, 249, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(244, 249, 255, 0.06) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
+  border: 2px solid rgba(244, 249, 255, 0.65);
+  box-shadow: var(--frame-shadow-md), inset 0 0 0 4px #1d4b7a, inset 0 0 0 5px rgba(244, 249, 255, 0.42);
+  color: #f4f9ff;
+  font-family: 'Share Tech Mono', monospace;
+}
+
+.nl-room-root .note-page-blueprint_slip .note-title,
+.nl-room-root .note-page-blueprint_slip .note-body,
+.nl-room-root .note-page-blueprint_slip .note-subtitle {
+  color: #f4f9ff;
+}
+
+.nl-room-root .note-page-blueprint_slip .nl-direct-input::placeholder,
+.nl-room-root .note-page-blueprint_slip .nl-direct-textarea::placeholder {
+  color: rgba(244, 249, 255, 0.56);
+}
+
+.nl-room-root .rf-blueprint-foot {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: rgba(244, 249, 255, 0.86);
+}
+
+.nl-room-root .rf-blueprint-block {
+  padding: 2px 6px;
+  border: 1px solid rgba(244, 249, 255, 0.65);
+}
+
+/* 5. Ticket Stub (.rf-ticket-wrap / .note-page-ticket_stub) */
+.nl-room-root .rf-ticket-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 14px rgba(18, 10, 4, 0.36));
+}
+
+.nl-room-root .note-page-ticket_stub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  padding: 0;
+  background: #efe0c2;
+  color: #2b1d12;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+  mask-image:
+    radial-gradient(circle 10px at 0 0, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 100% 0, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 0 100%, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 100% 100%, transparent 95%, #000 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    radial-gradient(circle 10px at 0 0, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 100% 0, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 0 100%, transparent 95%, #000 100%),
+    radial-gradient(circle 10px at 100% 100%, transparent 95%, #000 100%);
+  -webkit-mask-composite: source-in;
+}
+
+.nl-room-root .rf-ticket-main {
+  padding: 16px 14px;
+  border-top: 3px double #a93226;
+  border-bottom: 3px double #a93226;
+  margin: 8px 0 8px 8px;
+}
+
+.nl-room-root .rf-ticket-stub-col {
+  border-left: 2px dotted #a93226;
+  margin: 8px 8px 8px 0;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  writing-mode: vertical-rl;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #a93226;
+}
+
+/* 6. Archival Index (.rf-archival-wrap / .note-page-archival_stamp) */
+.nl-room-root .rf-archival-wrap {
+  position: relative;
+  width: 100%;
+  filter: drop-shadow(-3px 8px 14px rgba(18, 10, 4, 0.36));
+}
+
+.nl-room-root .note-page-archival_stamp {
+  padding: 20px 18px 34px;
+  border-radius: 3px;
+  background-color: #f7f1df;
+  background-image:
+    linear-gradient(180deg, transparent 34px, #c45a52 34px, #c45a52 35.5px, transparent 35.5px),
+    repeating-linear-gradient(180deg, transparent 0 26px, rgba(154, 179, 201, 0.55) 26px 27px);
+  border: 1px solid #d2c5a6;
+  color: #241b12;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+  mask-image: radial-gradient(circle 8px at 50% calc(100% - 14px), transparent 95%, #000 100%);
+  -webkit-mask-image: radial-gradient(circle 8px at 50% calc(100% - 14px), transparent 95%, #000 100%);
+}
+
+.nl-room-root .rf-archival-stamp-svg {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 78px;
+  height: 34px;
+  opacity: 0.72;
+  transform: rotate(-10deg);
+  pointer-events: none;
+}
+
+/* 7. School Notebook (.note-page-school_margin — Source 3) */
+.nl-room-root .note-page-school_margin {
+  padding: 22px 18px 22px 44px;
+  border-radius: 3px;
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 27px,
+    rgba(63, 135, 166, 0.45) 27px 28px
+  );
+  border: 1px solid #d6dce0;
+  box-shadow: var(--frame-shadow-md);
+  color: #1c242b;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+}
+
+.nl-room-root .note-page-school_margin::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 32px;
+  width: 1.5px;
+  background: #c73030;
+  pointer-events: none;
+}
+
+/* 8. Crisp Lined Pad (.note-page-crisp_lined — Source 3) */
+.nl-room-root .note-page-crisp_lined {
+  padding: 22px 20px;
+  border-radius: 2px;
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 29px,
+    #222222 29px 30px
+  );
+  border: 1px solid #cfcfcf;
+  box-shadow: var(--frame-shadow-md);
+  color: #161616;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+}
+
+/* 9. Dark Callout Note (.note-page-dark_callout — Source 3) */
+.nl-room-root .note-page-dark_callout {
+  padding: 16px 18px 18px 20px;
+  border-radius: 8px;
+  background: #1d1e21;
+  border: 1px solid #32363a;
+  box-shadow: var(--frame-shadow-lg), inset 3px 0 0 #373c3d;
+  color: #e5e7eb;
+  font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
+}
+
+.nl-room-root .note-page-dark_callout .note-title {
+  color: #e5e7eb;
+}
+
+.nl-room-root .note-page-dark_callout .note-body {
+  color: #c4c7cc;
+}
+
+.nl-room-root .note-page-dark_callout .note-subtitle {
+  color: #9ea3ab;
+}
+
+.nl-room-root .note-page-dark_callout .nl-direct-input::placeholder,
+.nl-room-root .note-page-dark_callout .nl-direct-textarea::placeholder {
+  color: rgba(229, 231, 235, 0.45);
+}
+
+/* 10. Source 4 Note: Air-Mail Slip (.note-page-airmail_slip) */
+.nl-room-root .note-page-airmail_slip {
+  padding: 10px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #b8302c 0 10px,
+    #f7f4ec 10px 18px,
+    #214275 18px 28px,
+    #f7f4ec 28px 36px
+  );
+  box-shadow: var(--frame-shadow-md);
+  color: #1c2432;
+}
+
+.nl-room-root .rf-airmail-inner {
+  position: relative;
+  min-height: 156px;
+  padding: 16px 16px 18px;
+  background-color: #fbf9f3;
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0 25px,
+    rgba(33, 66, 117, 0.16) 25px 26px
+  );
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+}
+
+.nl-room-root .rf-airmail-stamp {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 64px;
+  height: 24px;
+  pointer-events: none;
+}
+
+/* 11. Source 4 Note: Vintage Matchbook (.note-page-matchbook_note) */
+.nl-room-root .note-page-matchbook_note {
+  padding: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #f3ead6;
+  border: 1.5px solid #6e2d28;
+  box-shadow: var(--frame-shadow-md);
+  color: #241911;
+  font-family: 'Patrick Hand', 'Scheherazade New', cursive;
+}
+
+.nl-room-root .rf-match-striker {
+  height: 24px;
+  background:
+    radial-gradient(circle, rgba(240, 212, 168, 0.25) 1px, transparent 1.5px),
+    #4c211e;
+  background-size: 6px 6px;
+  border-bottom: 2px solid #8a3a30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nl-room-root .rf-match-body {
+  padding: 14px 16px 16px;
+}
+
+/* ============================================================
+   PART E — VIDEO & YOUTUBE FRAMES (7 NEW STATIC FRAMES)
+   ============================================================ */
+
+/* 1. Retro CRT TV (.rf-video-crt) */
+.nl-room-root .rf-video-crt {
+  position: relative;
+  width: 100%;
+  padding: 11px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(
+    92deg,
+    #5e3a1e 0 3px,
+    #4d2e16 3px 7px,
+    #3e2411 7px 11px
+  );
+  border: 2px solid #2b180b;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 224, 180, 0.22);
+  color: #f6ead6;
+}
+
+.nl-room-root .rf-crt-bezel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #232427;
+  border: 1.5px solid #121316;
+}
+
+.nl-room-root .rf-crt-screen {
+  position: relative;
+  border-radius: 14px / 11px;
+  overflow: hidden;
+  border: 2px solid #0e0f11;
+}
+
+.nl-room-root .rf-crt-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 3px),
+    linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0%, transparent 36%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-crt-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+/* 2. Cinema Clapperboard (.rf-video-clapper) */
+.nl-room-root .rf-video-clapper {
+  position: relative;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #18191c;
+  border: 1.5px solid #35383f;
+  box-shadow: var(--frame-shadow-lg);
+  color: #f4f1ea;
+}
+
+.nl-room-root .rf-clapper-sticks {
+  height: 26px;
+  background: repeating-linear-gradient(
+    -55deg,
+    #f2efe9 0 14px,
+    #18191c 14px 28px
+  );
+  border-bottom: 3px solid #0e0f11;
+  position: relative;
+}
+
+.nl-room-root .rf-clapper-hinge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 34px;
+  height: 26px;
+  pointer-events: none;
+}
+
+.nl-room-root .rf-clapper-body {
+  padding: 10px 10px 12px;
+}
+
+.nl-room-root .rf-clapper-viewport {
+  position: relative;
+}
+
+.nl-room-root .rf-clapper-ticks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-clapper-slate {
+  margin-top: 9px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid rgba(242, 239, 233, 0.32);
+  border-bottom: 1px solid rgba(242, 239, 233, 0.22);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(242, 239, 233, 0.78);
+}
+
+.nl-room-root .rf-clapper-slate span {
+  padding: 4px 3px;
+  text-align: center;
+  border-right: 1px solid rgba(242, 239, 233, 0.22);
+}
+
+.nl-room-root .rf-clapper-slate span:last-child {
+  border-right: none;
+}
+
+/* 3. VHS Slipcase (.rf-video-vhs) */
+.nl-room-root .rf-video-vhs {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #efe7d4;
+  border: 1px solid #bfb49d;
+  box-shadow: var(--frame-shadow-lg);
+  color: #1b1c1f;
+}
+
+.nl-room-root .rf-vhs-tri {
+  background: linear-gradient(180deg, #d93829 0 33.3%, #e88b28 33.3% 66.6%, #e6b835 66.6% 100%);
+}
+
+.nl-room-root .rf-vhs-main {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nl-room-root .rf-vhs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #363026;
+}
+
+.nl-room-root .rf-vhs-cutout {
+  padding: 4px;
+  background: #1b1c1f;
+  border-radius: 3px;
+}
+
+.nl-room-root .rf-vhs-cassette-strip {
+  padding: 6px 10px;
+  border-radius: 3px;
+  background: #1b1c1f;
+  color: #efe7d4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nl-room-root .rf-video-vhs .card-video-title {
+  color: #1b1c1f;
+}
+
+.nl-room-root .rf-video-vhs .card-video-sub {
+  color: #5b5244;
+}
+
+/* 4. Super-8 Gate (.rf-video-super8) */
+.nl-room-root .rf-video-super8 {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 10px 12px 8px;
+  border-radius: 3px;
+  background: #181615;
+  border: 1px solid #332e2b;
+  box-shadow: var(--frame-shadow-lg);
+  color: #f3e8d4;
+}
+
+.nl-room-root .rf-super8-sprockets {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+}
+
+.nl-room-root .rf-super8-gate-window {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #090808;
+}
+
+.nl-room-root .rf-super8-code {
+  margin-top: 6px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: #d89636;
+}
+
+/* 5. Broadcast PVM (.rf-video-pvm) */
+.nl-room-root .rf-video-pvm {
+  position: relative;
+  width: 100%;
+  padding: 14px 16px 12px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #52514e 0%, #464542 55%, #373634 100%);
+  border: 1.5px solid #262523;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: #f2ece0;
+}
+
+.nl-room-root .rf-pvm-screw {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.nl-room-root .rf-pvm-screw.tl { top: 4px; left: 4px; }
+.nl-room-root .rf-pvm-screw.tr { top: 4px; right: 4px; }
+.nl-room-root .rf-pvm-screw.bl { bottom: 4px; left: 4px; }
+.nl-room-root .rf-pvm-screw.br { bottom: 4px; right: 4px; }
+
+.nl-room-root .rf-pvm-bay {
+  position: relative;
+  overflow: hidden;
+  padding: 6px;
+  border-radius: 4px;
+  background: #14171a;
+  border: 2px solid #292a2c;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.65);
+}
+
+.nl-room-root .rf-pvm-bay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(128deg, rgba(255, 255, 255, 0.13) 0%, transparent 34%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.nl-room-root .rf-pvm-chin {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  color: #d7d2c8;
+}
+
+.nl-room-root .rf-pvm-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.nl-room-root .rf-pvm-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c9382e;
+  border: 1px solid #591410;
+}
+
+.nl-room-root .rf-pvm-caps {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.nl-room-root .rf-pvm-caps span {
+  width: 12px;
+  height: 7px;
+  border-radius: 1px;
+  background: #2b2a28;
+  border: 1px solid #6b6a66;
+}
+
+/* 6. Source 4 Video: Cinema Marquee (.rf-video-marquee) */
+.nl-room-root .rf-video-marquee {
+  position: relative;
+  width: 100%;
+  padding: 14px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #c69a3f 0%, #87601c 50%, #d4ab53 100%);
+  border: 2px solid #52380c;
+  box-shadow: var(--frame-shadow-lg);
+  color: #fff8e7;
+}
+
+.nl-room-root .rf-marquee-velvet {
+  padding: 8px;
+  border-radius: 3px;
+  background: #4e1518;
+  border: 1.5px solid #2b090b;
+}
+
+.nl-room-root .rf-marquee-board {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 2px;
+  background: #faf3e0;
+  border: 1.5px solid #52380c;
+  color: #1c130a;
+  text-align: center;
+}
+
+.nl-room-root .rf-marquee-board .card-video-title {
+  color: #1c130a;
+  font-family: 'Share Tech Mono', monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.nl-room-root .rf-marquee-board .card-video-sub {
+  color: #5b4528;
+}
+
+/* 7. Source 4 Video: Hi8 Camcorder (.rf-video-hi8) */
+.nl-room-root .rf-video-hi8 {
+  position: relative;
+  width: 100%;
+  padding: 11px 11px 12px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, #989ea6 0%, #6d737b 52%, #50555c 100%);
+  border: 1.5px solid #35393f;
+  box-shadow: var(--frame-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #f4f6f8;
+}
+
+.nl-room-root .rf-hi8-screen-wrap {
+  position: relative;
+  padding: 4px;
+  border-radius: 4px;
+  background: #141619;
+}
+
+.nl-room-root .rf-hi8-osd {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9.5px;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.nl-room-root .rf-hi8-foot {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nl-room-root .rf-hi8-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #16181c;
+  background: #d8dde2;
+  padding: 2px 6px;
+  border-radius: 2px;
+}
+
+.nl-room-root .rf-video-crt .nl-direct-input::placeholder,
+.nl-room-root .rf-video-clapper .nl-direct-input::placeholder,
+.nl-room-root .rf-video-super8 .nl-direct-input::placeholder,
+.nl-room-root .rf-video-pvm .nl-direct-input::placeholder,
+.nl-room-root .rf-video-hi8 .nl-direct-input::placeholder {
+  color: rgba(246, 234, 214, 0.52);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-room-root .nl-lightbox-nav-btn,
+  .nl-room-root .nl-photo-soundtrack-btn {
+    transition: none;
+  }
+}

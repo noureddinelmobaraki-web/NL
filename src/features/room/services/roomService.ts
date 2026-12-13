@@ -583,12 +583,14 @@ export async function createRoomItem(
     hfPaths = uploaded.map((item) => item.hfPath);
   }
 
-  const posterUrl =
-    draft.posterUrl ||
-    draft.catalogMeta?.posterUrl ||
-    draft.songMeta?.coverUrl ||
-    draft.youtubeMeta?.thumbnailUrl ||
-    null;
+  const isPhotoDraft = draft.type === 'photo' || draft.type === 'photos';
+  const posterUrl = isPhotoDraft
+    ? draft.posterUrl || mediaUrls[0] || null
+    : draft.posterUrl ||
+      draft.catalogMeta?.posterUrl ||
+      draft.songMeta?.coverUrl ||
+      draft.youtubeMeta?.thumbnailUrl ||
+      null;
 
   if (mediaUrls.length === 0 && draft.type === 'card' && posterUrl) {
     mediaUrls = [posterUrl];

@@ -172,7 +172,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
       aria-label="All Converter Tools"
     >
       {/* Minimal Top Control Bar */}
-      <div className="flex flex-wrap items-center gap-3 border-y border-[#E5E7EB] px-6 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-y border-[#E5E7EB] px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
         <button
           type="button"
           onClick={onClose}
@@ -183,7 +183,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
           <span>Back</span>
         </button>
 
-        <div className="relative min-w-[200px] flex-1 max-w-sm">
+        <div className="relative min-w-0 flex-1 sm:min-w-[200px] sm:max-w-sm">
           <MagnifyingGlass
             size={15}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
@@ -195,7 +195,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search formats or tools..."
             aria-label="Search formats or tools"
-            className="h-10 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-8 text-[13px] text-[#111111] placeholder:text-[#9CA3AF] focus:border-[#111111] focus:outline-none"
+            className="h-9 sm:h-10 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-8 text-[13px] text-[#111111] placeholder:text-[#9CA3AF] focus:border-[#111111] focus:outline-none"
           />
           {query && (
             <button
@@ -209,7 +209,11 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Tool categories">
+        <div
+          className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:w-auto sm:flex-wrap sm:overflow-visible sm:pb-0"
+          role="tablist"
+          aria-label="Tool categories"
+        >
           {COMPACT_CATEGORIES.map((cat) => {
             const active = category === cat.id;
             return (
@@ -219,7 +223,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setCategory(cat.id)}
-                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] sm:min-h-[36px] shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11.5px] sm:text-xs font-medium whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[#111111] text-white'
                     : 'bg-transparent text-[#52525B] hover:bg-[#F5F5F4] hover:text-[#111111]'
@@ -238,7 +242,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
           No tools matched &quot;{query}&quot;.
         </div>
       ) : (
-        <div className="w-full flex-1">
+        <div className="w-full flex-1 pb-10">
           <div className="nlc-tile-grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {tools.map((tool) => {
               const isFav = favoriteIds.includes(tool.id);
@@ -259,7 +263,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
                       onSelectTool(tool);
                     }
                   }}
-                  className="nlc-tile group"
+                  className="nlc-tile group !p-3 sm:!p-4"
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="text-[#111111]">

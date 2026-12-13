@@ -1096,16 +1096,16 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
         {/* Main Chat Column */}
         <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
-          {/* Tactical Editorial Top Bar (pr-28 sm:pr-32 preserves global Login pill clearance) */}
-          <header className="nl-nb-topbar flex h-16 shrink-0 items-center justify-between gap-2 pl-3 pr-28 sm:pl-4 sm:pr-32">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          {/* Tactical Editorial Top Bar (md:pr-32 preserves global Login pill clearance on desktop) */}
+          <header className="nl-nb-topbar flex h-12 sm:h-16 shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:pl-4 md:pr-32">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   if (window.innerWidth < 768) setSidebarMobileOpen((p) => !p);
                   else setSidebarDesktopOpen((p) => !p);
                 }}
-                className="nl-nb-btn h-10 w-10 shrink-0"
+                className="nl-nb-btn h-8 w-8 sm:h-10 sm:w-10 shrink-0"
                 aria-label="Toggle conversations sidebar"
                 title="Sidebar"
               >
@@ -1121,7 +1121,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               />
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {canAdmin && isCloudSignedIn && (
                 <span
                   className="nl-nb-badge nl-nb-mono hidden h-9 items-center gap-1.5 px-2.5 text-[11px] xl:inline-flex"
@@ -1151,7 +1151,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={() => setSkillsModalOpen(true)}
-                className={`nl-nb-btn h-10 px-2.5 text-xs sm:px-3 ${
+                className={`nl-nb-btn hidden sm:inline-flex h-10 px-2.5 text-xs sm:px-3 ${
                   activeSkillsCount > 0 ? 'nl-nb-btn-lilac' : ''
                 }`}
                 title="Skills"
@@ -1167,7 +1167,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={() => setMemoryModalOpen(true)}
-                className={`nl-nb-btn h-10 px-2.5 text-xs sm:px-3 ${
+                className={`nl-nb-btn h-8 px-2 sm:h-10 sm:px-3 text-xs ${
                   memoryState.enabled && memoryState.items.length > 0 ? 'nl-nb-btn-mint' : ''
                 }`}
                 title="Memory"
@@ -1183,7 +1183,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="nl-nb-btn nl-nb-btn-yellow h-10 px-2.5 text-xs sm:px-3"
+                className="nl-nb-btn nl-nb-btn-yellow h-8 px-2 sm:h-10 sm:px-3 text-xs"
                 title="New chat"
               >
                 <Plus weight="bold" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
@@ -1192,7 +1192,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="nl-nb-btn h-10 px-2.5 text-xs sm:px-3"
+                className="nl-nb-btn h-8 px-2 sm:h-10 sm:px-3 text-xs"
                 aria-label="Back"
                 title="Back"
               >
@@ -1203,7 +1203,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
           </header>
 
           {/* Scrollable Message Feed or Empty Welcome State */}
-          <main className="nl-nb-scroll flex-1 overflow-y-auto px-3 py-6 sm:px-6">
+          <main className="nl-nb-scroll flex-1 overflow-y-auto px-3 py-3 sm:py-6 sm:px-6">
             {loadingCloudChatId && activeId === loadingCloudChatId ? (
               <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center gap-3 text-xs font-bold text-[#111111]">
                 <div className="nl-nb-card flex items-center gap-2.5 px-4 py-3">
@@ -1212,18 +1212,18 @@ export function ChatPage({ onClose }: ChatPageProps) {
                 </div>
               </div>
             ) : !activeConversation || activeConversation.messages.length === 0 ? (
-              <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center py-6">
-                <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FFE566] shadow-[4px_4px_0_0_#111111]">
-                  <Sparkle weight="duotone" className="h-7 w-7 text-[#111111]" aria-hidden="true" />
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center py-3 sm:py-6">
+                <div className="mb-2.5 sm:mb-4 inline-flex h-10 w-10 sm:h-14 sm:w-14 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FFE566] shadow-[3px_3px_0_0_#111111] sm:shadow-[4px_4px_0_0_#111111]">
+                  <Sparkle weight="duotone" className="h-5 w-5 sm:h-7 sm:w-7 text-[#111111]" aria-hidden="true" />
                 </div>
-                <h1 className="nl-nb-display text-center text-3xl font-bold tracking-tight text-[#111111] sm:text-4xl">
+                <h1 className="nl-nb-display text-center text-xl font-bold tracking-tight text-[#111111] sm:text-4xl">
                   What are we building?
                 </h1>
-                <p className="mt-2 max-w-lg text-center text-sm font-medium text-[#4A4A46]">
+                <p className="hidden sm:block mt-2 max-w-lg text-center text-sm font-medium text-[#4A4A46]">
                   Multi-model reasoning, custom skills, persistent memory, vision OCR, and in-chat image studio.
                 </p>
 
-                <div className="mt-8 grid w-full grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="mt-4 sm:mt-8 grid w-full grid-cols-2 gap-2 sm:gap-3.5">
                   {CHAT_STARTER_CARDS.map((card) => {
                     const meta = getStarterDisplayMeta(card);
                     return (
@@ -1231,22 +1231,22 @@ export function ChatPage({ onClose }: ChatPageProps) {
                         key={card.id}
                         type="button"
                         onClick={() => handleStarterClick(card)}
-                        className="nl-nb-starter group flex flex-col items-start gap-2.5 p-4 text-left"
+                        className="nl-nb-starter group flex flex-col items-start gap-1.5 sm:gap-2.5 p-2.5 sm:p-4 text-left"
                       >
                         <div className="flex w-full items-center justify-between gap-2">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F5]">
+                          <div className="flex h-7 w-7 sm:h-9 sm:w-9 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F5]">
                             <StarterIcon iconKey={card.iconKey} />
                           </div>
                           <span
-                            className={`nl-nb-mono rounded border-2 border-[#111111] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#111111] ${meta.tagBg}`}
+                            className={`nl-nb-mono hidden sm:inline-block rounded border-2 border-[#111111] px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#111111] ${meta.tagBg}`}
                           >
                             {meta.tag}
                           </span>
                         </div>
-                        <div className="nl-nb-display text-sm font-bold text-[#111111]">
+                        <div className="nl-nb-display text-xs sm:text-sm font-bold text-[#111111] leading-snug">
                           {meta.title}
                         </div>
-                        <p className="text-xs leading-relaxed text-[#4A4A46]">{meta.description}</p>
+                        <p className="hidden sm:block text-xs leading-relaxed text-[#4A4A46]">{meta.description}</p>
                       </button>
                     );
                   })}

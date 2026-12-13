@@ -280,7 +280,7 @@ export default function ProfilePage() {
               {/* Sticky Editorial Rail */}
               <aside className="nl-owner-rail">
                 {/* Identity & Theme Song Card */}
-                <div className="nl-glass-pane relative overflow-hidden p-5 flex flex-col items-center text-center gap-3">
+                <div className="nl-glass-pane relative overflow-hidden p-3.5 sm:p-5 flex flex-col items-center text-center gap-2 sm:gap-3">
                   {coverRotator.activeUrl && (
                     <>
                       <ProfileCoverMedia
@@ -292,17 +292,6 @@ export default function ProfilePage() {
                         className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
                       />
                     </>
-                  )}
-                  {Boolean(themeSong || themeSongMeta) && (
-                    <ThemeSongBar
-                      variant="dock"
-                      songId={themeSong}
-                      themeSongMeta={themeSongMeta}
-                      start={themeSongStart}
-                      end={themeSongEnd}
-                      canRemove={true}
-                      onRemove={handleRemoveThemeSong}
-                    />
                   )}
                   <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
                     <button
@@ -413,6 +402,17 @@ export default function ProfilePage() {
                       </div>
                     )}
                   </div>
+                  {Boolean(themeSong || themeSongMeta) && (
+                    <ThemeSongBar
+                      variant="dock"
+                      songId={themeSong}
+                      themeSongMeta={themeSongMeta}
+                      start={themeSongStart}
+                      end={themeSongEnd}
+                      canRemove={true}
+                      onRemove={handleRemoveThemeSong}
+                    />
+                  )}
                 </div>
 
                 {/* 3-Stat Soft-Glow Ribbon */}

@@ -999,7 +999,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               : 'No public items in this showcase yet.'}
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-3.5 sm:space-y-6">
             {overviewShelves.map((shelf) => {
               const sectionBackdropUrl =
                 shelf.items.map((item) => item.coverUrl).find(Boolean) || null;
@@ -1008,10 +1008,10 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
               return (
                 <section
                   key={shelf.id}
-                  className="nl-aqua-glass-pane p-4"
+                  className="nl-aqua-glass-pane p-2.5 sm:p-4"
                 >
                   <SectionAquaBackdrop imageUrl={sectionBackdropUrl} />
-                  <div className="relative z-10 space-y-3">
+                  <div className="relative z-10 space-y-2 sm:space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-white/95">
                         {shelf.icon}
@@ -1184,7 +1184,7 @@ export const ProfileUniversalShowcase: React.FC<ProfileUniversalShowcaseProps> =
           const activeBackdropUrl =
             visibleCards.map((item) => item.coverUrl).find(Boolean) || null;
           return (
-            <section className="nl-aqua-glass-pane p-4">
+            <section className="nl-aqua-glass-pane p-2.5 sm:p-4">
               <SectionAquaBackdrop imageUrl={activeBackdropUrl} />
               <div className="relative z-10">
                 {renderCardCollection(visibleCards, activeTab, false)}

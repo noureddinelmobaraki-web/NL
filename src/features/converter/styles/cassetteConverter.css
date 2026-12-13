@@ -22,7 +22,11 @@
 
   position: relative;
   width: 100%;
-  min-height: 100dvh;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   color: var(--nlc-ink);
   font-family: var(--nlc-font-sans);
   direction: ltr;
@@ -39,7 +43,7 @@
   position: relative;
   z-index: 10;
   width: 100%;
-  min-height: 100dvh;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -627,6 +631,25 @@
   color: #111111;
   padding: 0 2px;
   border-bottom: 1px solid #111111;
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin='cassette-futurism-converter'] .nlc-topbar {
+    height: 48px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  [data-nl-skin='cassette-futurism-converter'] .nlc-icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  [data-nl-skin='cassette-futurism-converter'] .nlc-root {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -20,6 +20,7 @@ import {
   MagicWand,
   PaperPlaneRight,
   Paperclip,
+  Plus,
   SlidersHorizontal,
   Sparkle,
   Stop,
@@ -105,14 +106,46 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mobilePopoverRef = useRef<HTMLDivElement | null>(null);
   const [showSystemPopover, setShowSystemPopover] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChangeViewport = () => setIsMobileViewport(mq.matches);
+    onChangeViewport();
+    mq.addEventListener('change', onChangeViewport);
+    return () => mq.removeEventListener('change', onChangeViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileToolsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (mobilePopoverRef.current && !mobilePopoverRef.current.contains(e.target as Node)) {
+        setMobileToolsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileToolsOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileToolsOpen]);
 
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
-  }, [value]);
+    el.style.height = `${Math.min(el.scrollHeight, isMobileViewport ? 132 : 180)}px`;
+  }, [value, isMobileViewport]);
 
   const activeSkills = useMemo(() => skills.filter((s) => s.enabled), [skills]);
 
@@ -143,10 +176,15 @@ export function ChatComposer({
 
   const canSend = Boolean(value.trim() || attachments.length > 0);
   const showImageControls = imageModeEnabled || Boolean(editingTargetImage);
+  const mobileActiveToolsCount =
+    (thinkingMode !== 'off' ? 1 : 0) +
+    (activeSkills.length > 0 ? 1 : 0) +
+    (imageModeEnabled ? 1 : 0) +
+    (systemPrompt.trim() ? 1 : 0);
 
   return (
-    <div className="relative z-10 mx-auto w-full max-w-3xl px-3 pb-4 pt-2 sm:px-4">
-      <div className="nl-nb-dock relative px-3.5 py-3">
+    <div className="relative z-10 mx-auto w-full max-w-3xl px-2 pb-2 pt-1.5 sm:px-4 sm:pb-4 sm:pt-2">
+      <div ref={mobilePopoverRef} className="nl-nb-dock relative px-2 py-1.5 sm:px-3.5 sm:py-3">
         {/* Inline @skill Autocomplete Popover */}
         {mentionSuggestions.length > 0 && (
           <div className="nl-nb-popover mb-2.5 max-h-[calc(100vh-14rem)] overflow-y-auto overscroll-contain p-2">
@@ -350,45 +388,197 @@ export function ChatComposer({
           </div>
         )}
 
-        {/* Textarea */}
-        <textarea
-          ref={textareaRef}
-          dir="auto"
-          rows={1}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              if (!isStreaming && canSend) onSubmit();
+        {/* Mobile-Only Upward "+" Tools Popover */}
+        {mobileToolsOpen && (
+          <div
+            role="menu"
+            aria-label="Composer tools"
+            className="nl-nb-popover sm:hidden absolute bottom-full left-0 right-0 mb-2 z-30 max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain p-2.5 space-y-2"
+          >
+            {/* Thinking Mode Segmented Control */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-[#111111] bg-[#F2EFE9] px-2.5 py-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#111111]">
+                <Brain weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+                <span>Thinking</span>
+              </span>
+              <div className="inline-flex items-center gap-0.5" role="group" aria-label="Thinking mode">
+                {THINKING_OPTIONS.map((opt) => {
+                  const active = thinkingMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChangeThinkingMode(opt.id)}
+                      className={`h-7 cursor-pointer rounded-md px-2 text-[11px] font-bold transition-colors ${
+                        active
+                          ? 'border border-[#111111] bg-[#B8F2E6] text-[#111111]'
+                          : 'border border-transparent text-[#4A4A46]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileToolsOpen(false);
+                  fileInputRef.current?.click();
+                }}
+                className="nl-nb-btn-sm h-9 justify-start px-2.5 text-xs"
+              >
+                <Paperclip weight="bold" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                <span>Attach File</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileToolsOpen(false);
+                  onOpenSkillsModal();
+                }}
+                className={`nl-nb-btn-sm h-9 justify-start px-2.5 text-xs ${
+                  activeSkills.length > 0 ? 'is-active-lilac' : ''
+                }`}
+              >
+                <Sparkle weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                <span>Skills{activeSkills.length > 0 ? ` (${activeSkills.length})` : ''}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleImageMode();
+                  setMobileToolsOpen(false);
+                }}
+                aria-pressed={imageModeEnabled}
+                className={`nl-nb-btn-sm h-9 justify-start px-2.5 text-xs ${
+                  imageModeEnabled ? 'is-active-mint' : ''
+                }`}
+              >
+                <ImageIcon weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                <span>Image Gen</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSystemPopover((p) => !p);
+                  setMobileToolsOpen(false);
+                }}
+                className={`nl-nb-btn-sm h-9 justify-start px-2.5 text-xs ${
+                  systemPrompt.trim() || showSystemPopover ? 'is-active-mint' : ''
+                }`}
+              >
+                <SlidersHorizontal weight="duotone" className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                <span>System</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Single-Row Mobile Bar (ChatGPT-style) / Stacked Textarea on Desktop */}
+        <div className="flex items-end gap-1.5 sm:block">
+          <button
+            type="button"
+            onClick={() => setMobileToolsOpen((p) => !p)}
+            aria-label="Open composer tools"
+            aria-expanded={mobileToolsOpen}
+            className={`nl-nb-btn-sm sm:hidden relative h-9 w-9 shrink-0 rounded-full ${
+              mobileToolsOpen ? 'is-active-mint' : ''
+            }`}
+          >
+            <Plus
+              weight="bold"
+              className={`h-4 w-4 text-[#111111] transition-transform ${
+                mobileToolsOpen ? 'rotate-45' : ''
+              }`}
+              aria-hidden="true"
+            />
+            {mobileActiveToolsCount > 0 && !mobileToolsOpen && (
+              <span
+                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[#111111] bg-[#FFE566]"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            dir="auto"
+            rows={1}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (!isStreaming && canSend) onSubmit();
+              }
+            }}
+            placeholder={
+              editingTargetImage
+                ? 'Describe the edit for this image...'
+                : imageModeEnabled
+                  ? 'Describe the image to generate...'
+                  : isMobileViewport
+                    ? 'Message AI...'
+                    : 'Message AI, type @ for a skill, or attach a file...'
             }
+            className="min-w-0 flex-1 max-h-[132px] sm:max-h-[180px] w-full resize-none bg-transparent px-1 py-1.5 text-[15px] leading-snug sm:leading-relaxed text-[#111111] placeholder-[#6B6A64] outline-none"
+          />
+
+          {/* Mobile-Only Compact Send / Stop Button */}
+          {isStreaming ? (
+            <button
+              type="button"
+              onClick={onStop}
+              className="nl-nb-btn nl-nb-btn-coral sm:hidden h-9 w-9 shrink-0 p-0"
+              aria-label="Stop generation"
+              title="Stop"
+            >
+              <Stop weight="duotone" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canSend}
+              onClick={onSubmit}
+              className="nl-nb-btn nl-nb-btn-yellow sm:hidden h-9 w-9 shrink-0 p-0"
+              aria-label="Send message"
+              title="Send"
+            >
+              <PaperPlaneRight
+                weight="duotone"
+                className="h-4 w-4 text-[#111111]"
+                aria-hidden="true"
+              />
+            </button>
+          )}
+        </div>
+
+        {/* Hidden shared file input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.txt,.md,.json,.js,.ts,.tsx,.jsx,.py,.srt,.ass,.vtt,.lrc,.sbv,.csv,.html,.css"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              onAddFiles(e.target.files);
+            }
+            e.target.value = '';
           }}
-          placeholder={
-            editingTargetImage
-              ? 'Describe the edit for this image...'
-              : imageModeEnabled
-                ? 'Describe the image to generate...'
-                : 'Message AI, type @ for a skill, or attach a file...'
-          }
-          className="max-h-[180px] w-full resize-none bg-transparent px-1 py-1.5 text-[15px] leading-relaxed text-[#111111] placeholder-[#6B6A64] outline-none"
         />
 
-        {/* Bottom Controls Bar */}
-        <div className="mt-2 flex items-center justify-between gap-2">
+        {/* Desktop Bottom Controls Bar (preserved 100% intact on sm+) */}
+        <div className="hidden sm:flex mt-2 items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept="image/*,.txt,.md,.json,.js,.ts,.tsx,.jsx,.py,.srt,.ass,.vtt,.lrc,.sbv,.csv,.html,.css"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onAddFiles(e.target.files);
-                }
-                e.target.value = '';
-              }}
-            />
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -512,7 +702,7 @@ export function ChatComposer({
         </div>
       </div>
 
-      <p className="nl-nb-mono mt-2 text-center text-[10px] text-[#4A4A46]">
+      <p className="hidden sm:block nl-nb-mono mt-2 text-center text-[10px] text-[#4A4A46]">
         {isCloudSignedIn
           ? 'Local-first storage · Private cloud vault synced'
           : 'Local browser storage · Sign in to sync across devices'}

@@ -371,6 +371,26 @@
   background-clip: content-box;
 }
 
+/* Compact mobile polish (desktop >= 640px untouched) */
+@media (max-width: 639px) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-dock {
+    box-shadow: 3px 3px 0 0 #111111;
+    border-radius: 12px;
+  }
+
+  [data-nl-skin="neobrutal-chat"] .nl-nb-dock:focus-within {
+    box-shadow: 4px 4px 0 0 #111111;
+  }
+
+  [data-nl-skin="neobrutal-chat"] .nl-nb-starter {
+    box-shadow: 2px 2px 0 0 #111111;
+  }
+
+  [data-nl-skin="neobrutal-chat"] .nl-nb-topbar .nl-nb-btn {
+    box-shadow: 2px 2px 0 0 #111111;
+  }
+}
+
 /* Respect Reduced Motion Preference */
 @media (prefers-reduced-motion: reduce) {
   [data-nl-skin="neobrutal-chat"] .nl-nb-btn,

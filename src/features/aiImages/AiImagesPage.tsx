@@ -2509,19 +2509,19 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
         <PageSkinBackdrop pageId="ai-images" variant="prism-crystal-light" />
 
         <div className="relative z-10">
-          {/* Top Studio Header Bar (pr-28 sm:pr-32 avoids floating top-right global Login pill) */}
-          <header className="nl-prism-header sticky top-0 z-30">
-            <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3 pr-28 sm:px-6 sm:pr-32">
-              <div className="flex items-center gap-3">
-                <div className="nl-prism-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                  <PrismApertureEmblem className="h-6 w-6" />
+          {/* Top Studio Header Bar (md:pr-32 avoids floating top-right global Login pill on desktop) */}
+          <header className="nl-prism-header relative md:sticky md:top-0 z-30">
+            <div className="mx-auto flex max-w-[1560px] flex-wrap items-center justify-between gap-2 sm:gap-3 px-3 py-2 sm:px-6 sm:py-3 md:pr-32">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div className="nl-prism-surface flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl">
+                  <PrismApertureEmblem className="h-5 w-5 sm:h-6 sm:w-6" />
                 </div>
-                <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+                <h1 className="text-sm font-bold tracking-tight text-slate-900 sm:text-lg truncate">
                   AI Images
                 </h1>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 {isAdminUser && (
                   <>
                     <button
@@ -2616,7 +2616,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                 <button
                   type="button"
                   onClick={onClose}
-                  className="nl-prism-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900"
+                  className="nl-prism-btn inline-flex min-h-[34px] sm:min-h-[40px] items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold text-slate-900"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Back</span>
@@ -2624,12 +2624,12 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               </div>
             </div>
 
-            {/* 7-Tab Navigation Bar */}
-            <div className="mx-auto max-w-[1560px] px-4 pb-3 sm:px-6">
+            {/* 7-Tab Navigation Bar (single horizontal scrollable rail on mobile, wrapped on md+) */}
+            <div className="mx-auto max-w-[1560px] px-3 pb-2 sm:px-6 sm:pb-3">
               <div
                 role="tablist"
                 aria-label="AI Images Studio sections"
-                className="nl-prism-tabs flex flex-wrap items-center gap-1.5 rounded-2xl p-1.5"
+                className="nl-prism-tabs flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible items-center gap-1 sm:gap-1.5 rounded-xl sm:rounded-2xl p-1 sm:p-1.5"
               >
                 <button
                   type="button"
@@ -2637,7 +2637,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'create'}
                   data-active={activeTab === 'create' ? 'true' : undefined}
                   onClick={() => setActiveTab('create')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[100px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'create' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2652,7 +2652,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'edit'}
                   data-active={activeTab === 'edit' ? 'true' : undefined}
                   onClick={() => setActiveTab('edit')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[115px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[115px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'edit' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2667,7 +2667,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'creative_labs'}
                   data-active={activeTab === 'creative_labs' ? 'true' : undefined}
                   onClick={() => setActiveTab('creative_labs')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[120px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[120px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'creative_labs' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2682,7 +2682,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'vision'}
                   data-active={activeTab === 'vision' ? 'true' : undefined}
                   onClick={() => setActiveTab('vision')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[130px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[130px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'vision' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2697,7 +2697,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'model3d'}
                   data-active={activeTab === 'model3d' ? 'true' : undefined}
                   onClick={() => setActiveTab('model3d')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[105px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[105px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'model3d' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2712,7 +2712,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'vault'}
                   data-active={activeTab === 'vault' ? 'true' : undefined}
                   onClick={() => setActiveTab('vault')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[100px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'vault' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2727,7 +2727,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   aria-selected={activeTab === 'explore'}
                   data-active={activeTab === 'explore' ? 'true' : undefined}
                   onClick={() => setActiveTab('explore')}
-                  className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[100px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                  className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[100px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                 >
                   {activeTab === 'explore' && (
                     <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2743,7 +2743,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                     aria-selected={activeTab === 'admin'}
                     data-active={activeTab === 'admin' ? 'true' : undefined}
                     onClick={() => setActiveTab('admin')}
-                    className="nl-prism-chip flex min-h-[40px] flex-1 min-w-[90px] items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                    className="nl-prism-chip flex shrink-0 whitespace-nowrap min-h-[34px] sm:min-h-[40px] md:flex-1 md:min-w-[90px] items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold"
                   >
                     {activeTab === 'admin' && (
                       <span className="nl-prism-chip-dot" aria-hidden="true" />
@@ -2758,7 +2758,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
 
           {/* Main Studio Workspace */}
           <main
-            className={`mx-auto px-4 py-5 pb-24 sm:px-6 ${
+            className={`mx-auto px-3 py-3.5 pb-20 sm:px-6 sm:py-5 sm:pb-24 ${
               activeTab === 'create' || activeTab === 'edit'
                 ? 'max-w-[1560px]'
                 : 'max-w-7xl'
@@ -4686,17 +4686,17 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             <div
               role="dialog"
               aria-modal="true"
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xl"
+              className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/65 p-2.5 sm:p-4 sm:backdrop-blur-xl"
               onClick={() => {
                 setLightboxImage(null);
                 setRemoteLightbox(null);
               }}
             >
               <div
-                className="nl-prism-surface relative max-h-[calc(100vh-5.5rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl p-3"
+                className="nl-prism-surface relative max-h-[90dvh] w-full max-w-5xl overflow-y-auto overscroll-contain rounded-2xl p-2.5 sm:p-3"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="mb-2 flex items-center justify-between gap-4 px-2">
+                <div className="mb-2 flex items-center justify-between gap-3 px-1.5 sm:px-2">
                   <p dir="auto" className="truncate text-xs font-semibold text-slate-900">
                     {lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt}
                   </p>
@@ -4717,7 +4717,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                   <img
                     src={lightboxImage ? lightboxImage.objectUrl : remoteLightbox?.url}
                     alt={lightboxImage ? lightboxImage.prompt : remoteLightbox?.prompt || ''}
-                    className="max-h-[calc(100vh-12rem)] w-auto rounded-lg object-contain"
+                    className="mx-auto max-h-[75dvh] sm:max-h-[calc(100vh-12rem)] w-auto rounded-lg object-contain"
                   />
                 </div>
               </div>

@@ -280,37 +280,97 @@
   .nl-pub-top-row { grid-template-columns: 1fr; }
 }
 
-/* Mobile Breakpoint (<= 767px) — Performance Caps & Snap Shelves */
+/* Mobile Breakpoint (<= 767px) — Performance Caps, Compact Hero & Pro-App Grids */
 @media (max-width: 767px) {
+  .nl-profile-overlay {
+    overscroll-behavior: contain;
+    padding: max(8px, env(safe-area-inset-top)) 6px max(24px, env(safe-area-inset-bottom));
+  }
   .nl-crystal-shell {
     max-width: 100%;
-    min-height: calc(100dvh - 20px);
-    border-radius: 24px;
+    min-height: auto;
+    border-radius: 20px;
+  }
+  .nl-win-topbar {
+    padding: 9px 12px;
+    gap: 8px;
+  }
+  .nl-win-body {
+    padding: 10px 10px 24px;
   }
   .nl-crystal-shell input,
   .nl-crystal-shell textarea,
   .nl-crystal-shell select {
     font-size: 16px;
   }
-  .nl-sheet-grabber { display: block; }
-  .nl-pinned-grid,
+  .nl-sheet-grabber { display: block; margin: 6px auto -2px; }
+  .nl-glass-pane,
+  .nl-aqua-glass-pane {
+    border-radius: 16px;
+  }
+
+  /* Compact Hero (~30% shorter on phones) */
+  .nl-pub-hero-grid {
+    gap: 10px;
+  }
+  .nl-pub-hero-grid .avatar-frame,
+  .nl-owner-rail .avatar-frame {
+    width: 78px !important;
+    height: 78px !important;
+  }
+  .nl-pub-hero-grid .nl-avatar-mist,
+  .nl-owner-rail .nl-avatar-mist {
+    inset: -20px;
+  }
+  .nl-pub-identity-row {
+    flex-direction: column;
+    text-align: center;
+    gap: 8px !important;
+  }
+  .nl-pub-identity-row .rb-chips {
+    justify-content: center;
+    gap: 4px;
+  }
+  .nl-pub-identity-row .rb-chip {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
+  /* Letterboxd-style 4-across Pinned Top 4 */
+  .nl-pinned-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .nl-pinned-grid .nl-art-gallery-frame {
+    padding: 3px !important;
+  }
+  .nl-pinned-grid .nl-art-gallery-mat {
+    padding: 3px !important;
+  }
+  .nl-pinned-grid .nl-anime-header,
+  .nl-pinned-grid .nl-game-banner,
+  .nl-pinned-grid .nl-crt-chin {
+    font-size: 6.5px;
+    padding: 2px 3px;
+  }
+
+  /* 3-across compact media grids */
   .nl-poster-grid,
   .nl-art-grid,
   .nl-jewel-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
   .nl-shelf-row {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     padding-bottom: 4px;
     scrollbar-width: none;
   }
   .nl-shelf-row::-webkit-scrollbar { display: none; }
-  .nl-shelf-row > * { flex: 0 0 118px; scroll-snap-align: start; }
-  .nl-pub-identity-row { flex-direction: column; text-align: center; }
+  .nl-shelf-row > * { flex: 0 0 104px; width: 104px; scroll-snap-align: start; }
 }
 
 @media (hover: none) {

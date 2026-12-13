@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 import type { RoomAudioPlayerState } from '../../hooks/useRoomAudioPlayer';
 import { formatVoiceDuration, type VoiceRecorderState } from '../../hooks/useVoiceRecorder';
-import type { AudioPlayerStyle, NoteStyle, RoomItem } from '../../types/roomTypes';
-import { AudioArtifact } from '../artifacts/AudioArtifact';
+import type { RoomItem } from '../../types/roomTypes';
+import { AudioArtifact, resolveAudioOrVoiceStyle } from '../artifacts/AudioArtifact';
+import { NoteFrameShell, resolveNoteStyle } from '../artifacts/NoteArtifact';
 import type { DirectEditorFormState } from './DirectArtifactBodies';
 
 export function DirectNoteBody({
@@ -22,11 +23,9 @@ export function DirectNoteBody({
   form: DirectEditorFormState;
   onPatch: (patch: Partial<DirectEditorFormState>) => void;
 }) {
-  const noteStyle: NoteStyle =
-    form.style === 'pink' || form.style === 'parchment' ? form.style : 'curled';
+  const noteStyle = resolveNoteStyle(form.style);
   return (
-    <div className={`note-page-${noteStyle} nl-editor-note-shell`} dir="auto">
-      {noteStyle === 'curled' && <div className="margin-line" aria-hidden="true" />}
+    <NoteFrameShell noteStyle={noteStyle} extraClassName="nl-editor-note-shell">
       <input
         type="text"
         className="nl-direct-input note-title"
@@ -34,6 +33,7 @@ export function DirectNoteBody({
         maxLength={90}
         placeholder="Note title (optional)..."
         aria-label="Note title"
+        dir="auto"
         onChange={(e) => onPatch({ title: e.target.value })}
       />
       <textarea
@@ -43,9 +43,10 @@ export function DirectNoteBody({
         maxLength={1400}
         placeholder="Write directly on the paper..."
         aria-label="Note body"
+        dir="auto"
         onChange={(e) => onPatch({ body: e.target.value })}
       />
-    </div>
+    </NoteFrameShell>
   );
 }
 
@@ -230,15 +231,7 @@ export function DirectAudioBody({
   onPickFiles: (files: FileList | null) => void;
   onOpenSongPicker?: () => void;
 }) {
-  const audioStyle: AudioPlayerStyle =
-    form.style === 'vinyl' ||
-    form.style === 'glass' ||
-    form.style === 'cassette' ||
-    form.style === 'voice_card'
-      ? form.style
-      : form.type === 'voice'
-        ? 'voice_card'
-        : 'cassette';
+  const audioStyle = resolveAudioOrVoiceStyle(form.style, form.type === 'voice');
 
   const activeMediaUrl =
     form.type === 'voice'

@@ -3,6 +3,15 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { computeRoomWallLayout } from '../utils/roomLayoutMath';
 import { mapRowToRoomItem } from '../services/roomService';
+import { resolveRoomItemAudioUrl } from '../hooks/useRoomAudioPlayer';
+import {
+  getStyleChoicesForType,
+  MUSIC_STYLE_CHOICES,
+  NOTE_STYLE_CHOICES,
+  PHOTO_STYLE_CHOICES,
+  VIDEO_STYLE_CHOICES,
+  VOICE_STYLE_CHOICES,
+} from '../components/editor/DirectArtifactBodies';
 import type { RoomItem, RoomItemType } from '../types/roomTypes';
 
 function makeItem(
@@ -201,5 +210,85 @@ describe('Room 4-Stage Implementation & Polish Verification', () => {
     );
     const pinCount = (cinemaSrc.match(/\{pinToRoomButton\}/g) || []).length;
     expect(pinCount).toBe(2);
+  });
+
+  it('Expansion Part 1: resolves hidden soundtrack URLs for photo and photos items', () => {
+    const photoWithSong = makeItem(201, 'photo', {
+      songMeta: {
+        id: 'track-1',
+        title: 'Midnight Waltz',
+        artist: 'NL Artist',
+        source: 'jamendo',
+        url: 'https://example.com/tracks/midnight-waltz.mp3',
+        coverUrl: 'https://example.com/covers/waltz.jpg',
+      },
+    });
+    const stackWithSong = makeItem(202, 'photos', {
+      mediaUrls: [
+        'https://example.com/p1.jpg',
+        'https://example.com/p2.jpg',
+      ],
+      songMeta: {
+        id: 'track-2',
+        title: 'Rain Loop',
+        artist: 'NL Artist',
+        source: 'jamendo',
+        url: 'https://example.com/tracks/rain-loop.mp3',
+      },
+    });
+    const plainPhoto = makeItem(203, 'photo');
+
+    expect(resolveRoomItemAudioUrl(photoWithSong)).toBe(
+      'https://example.com/tracks/midnight-waltz.mp3',
+    );
+    expect(resolveRoomItemAudioUrl(stackWithSong)).toBe(
+      'https://example.com/tracks/rain-loop.mp3',
+    );
+    expect(resolveRoomItemAudioUrl(plainPhoto)).toBeNull();
+  });
+
+  it('Expansion Part 3: places all newly added static Photo, Music, Voice, Note, and Video frames with zero overlaps', () => {
+    const items: RoomItem[] = [];
+    let idx = 300;
+
+    for (const choice of PHOTO_STYLE_CHOICES) {
+      items.push(makeItem(idx++, 'photo', { style: choice.value }));
+    }
+    for (const choice of MUSIC_STYLE_CHOICES) {
+      items.push(makeItem(idx++, 'song', { style: choice.value }));
+    }
+    for (const choice of VOICE_STYLE_CHOICES) {
+      items.push(makeItem(idx++, 'voice', { style: choice.value }));
+    }
+    for (const choice of NOTE_STYLE_CHOICES) {
+      items.push(makeItem(idx++, 'note', { style: choice.value }));
+    }
+    for (const choice of VIDEO_STYLE_CHOICES) {
+      items.push(makeItem(idx++, 'video', { style: choice.value }));
+    }
+
+    const layout = computeRoomWallLayout(items, 1280);
+    expect(layout.entries).toHaveLength(items.length);
+
+    for (let i = 0; i < layout.entries.length; i += 1) {
+      const a = layout.entries[i];
+      for (let j = i + 1; j < layout.entries.length; j += 1) {
+        const b = layout.entries[j];
+        const overlapsX = a.x < b.x + b.w && a.x + a.w > b.x;
+        const overlapsY = a.y < b.y + b.h && a.y + a.h > b.y;
+        expect(overlapsX && overlapsY).toBe(false);
+      }
+    }
+  });
+
+  it('Expansion Part 3: returns expanded style choices for photo, photos, song, audio, voice, note, video, and youtube', () => {
+    expect(getStyleChoicesForType('photo')).toHaveLength(17);
+    expect(getStyleChoicesForType('photos')).toHaveLength(17);
+    expect(getStyleChoicesForType('song')).toHaveLength(14);
+    expect(getStyleChoicesForType('audio')).toHaveLength(14);
+    expect(getStyleChoicesForType('voice')).toHaveLength(11);
+    expect(getStyleChoicesForType('note')).toHaveLength(14);
+    expect(getStyleChoicesForType('video')).toHaveLength(8);
+    expect(getStyleChoicesForType('youtube')).toHaveLength(8);
   });
 });

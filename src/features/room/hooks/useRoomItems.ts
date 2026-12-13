@@ -157,14 +157,14 @@ export function useRoomItems(): UseRoomItemsResult {
           ? files.map((file) => URL.createObjectURL(file))
           : [];
 
-      const optimisticPosterUrl =
-        draft.posterUrl ||
-        draft.catalogMeta?.posterUrl ||
-        draft.songMeta?.coverUrl ||
-        draft.youtubeMeta?.thumbnailUrl ||
-        (draft.type === 'photo' || draft.type === 'photos' || draft.type === 'card'
-          ? localPreviewObjectUrls[0]
-          : undefined);
+      const isPhotoDraft = draft.type === 'photo' || draft.type === 'photos';
+      const optimisticPosterUrl = isPhotoDraft
+        ? draft.posterUrl || localPreviewObjectUrls[0]
+        : draft.posterUrl ||
+          draft.catalogMeta?.posterUrl ||
+          draft.songMeta?.coverUrl ||
+          draft.youtubeMeta?.thumbnailUrl ||
+          (draft.type === 'card' ? localPreviewObjectUrls[0] : undefined);
 
       const optimisticItem: RoomItem = {
         id: optimisticId,

@@ -299,7 +299,7 @@ export function PublicProfilePanel({
           </div>
         </header>
 
-        <div className="nl-win-body space-y-5">
+        <div className="nl-win-body space-y-3.5 sm:space-y-5">
           {!p ? (
             <p className="profile-loading">
               <Loader2 className="spin" size={18} /> Loading...
@@ -307,7 +307,7 @@ export function PublicProfilePanel({
           ) : (
             <>
               {/* Wide Cinematic Horizontal Hero */}
-              <div className="nl-glass-pane relative overflow-hidden p-5 sm:p-6">
+              <div className="nl-glass-pane relative overflow-hidden p-3.5 sm:p-6">
                 {coverRotator.activeUrl && (
                   <>
                     <ProfileCoverMedia
@@ -319,17 +319,6 @@ export function PublicProfilePanel({
                       className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
                     />
                   </>
-                )}
-                {Boolean(p.theme_song_id || p.theme_song_meta) && (
-                  <ThemeSongBar
-                    variant="dock"
-                    songId={p.theme_song_id}
-                    themeSongMeta={p.theme_song_meta}
-                    start={p.theme_song_start}
-                    end={p.theme_song_end}
-                    canRemove={admin}
-                    onRemove={admin ? handleAdminClearThemeSong : undefined}
-                  />
                 )}
                 {admin && (
                   <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5">
@@ -382,7 +371,7 @@ export function PublicProfilePanel({
                 )}
                 <div className="nl-pub-hero-grid">
                   {/* Identity + Serif Bio Quote */}
-                  <div className="nl-pub-identity-row flex items-center gap-5 min-w-0 pointer-events-auto">
+                  <div className="nl-pub-identity-row flex items-center gap-3 sm:gap-5 min-w-0 pointer-events-auto">
                     <AvatarFrame frame={p.frame} size={112} withMist>
                       {p.avatar_url ? (
                         <img
@@ -398,8 +387,8 @@ export function PublicProfilePanel({
                       )}
                     </AvatarFrame>
 
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <h2 className="text-xl sm:text-2xl font-extrabold text-white m-0 truncate">
+                    <div className="min-w-0 flex-1 space-y-1 sm:space-y-2">
+                      <h2 className="text-lg sm:text-2xl font-extrabold text-white m-0 truncate">
                         {p.display_name || 'User'}
                       </h2>
                       <div>
@@ -407,7 +396,7 @@ export function PublicProfilePanel({
                       </div>
                       {p.bio && (
                         <blockquote
-                          className="m-0 pt-1 text-sm sm:text-[15px] leading-relaxed text-white/90"
+                          className="m-0 pt-0.5 sm:pt-1 text-xs sm:text-[15px] leading-snug sm:leading-relaxed text-white/90"
                           style={{ fontFamily: 'var(--nl-serif)' }}
                         >
                           &ldquo;{p.bio}&rdquo;
@@ -417,35 +406,35 @@ export function PublicProfilePanel({
                   </div>
 
                   {/* Star / Share / Admin Actions */}
-                  <div className="flex flex-col gap-3 min-w-0 pointer-events-none" dir="ltr">
-                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5 pointer-events-auto">
+                  <div className="flex flex-col gap-2.5 sm:gap-3 min-w-0 pointer-events-none" dir="ltr">
+                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2 sm:gap-2.5 pointer-events-auto">
                       <button
                         type="button"
                         onClick={onStar}
                         disabled={busy}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-extrabold border transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 py-1.5 sm:px-5 sm:py-2.5 rounded-full text-xs sm:text-sm font-extrabold border transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
                           mine
                             ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
                             : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
                         }`}
                       >
-                        <Star size={17} fill={mine ? 'currentColor' : 'none'} />
+                        <Star size={15} fill={mine ? 'currentColor' : 'none'} />
                         <span>{count}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleShareProfile}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-bold bg-white/10 hover:bg-white/18 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-bold bg-white/10 hover:bg-white/18 border border-white/20 text-white transition cursor-pointer whitespace-nowrap shrink-0"
                       >
                         {copiedShare ? (
                           <>
-                            <Check size={14} className="text-emerald-300" />
+                            <Check size={13} className="text-emerald-300" />
                             <span>Link Copied</span>
                           </>
                         ) : (
                           <>
-                            <Share2 size={14} />
+                            <Share2 size={13} />
                             <span>Share Profile</span>
                           </>
                         )}
@@ -504,6 +493,17 @@ export function PublicProfilePanel({
                   </div>
                 </div>
                 </div>
+                {Boolean(p.theme_song_id || p.theme_song_meta) && (
+                  <ThemeSongBar
+                    variant="dock"
+                    songId={p.theme_song_id}
+                    themeSongMeta={p.theme_song_meta}
+                    start={p.theme_song_start}
+                    end={p.theme_song_end}
+                    canRemove={admin}
+                    onRemove={admin ? handleAdminClearThemeSong : undefined}
+                  />
+                )}
               </div>
 
               {/* Full-Width Universal Showcase */}

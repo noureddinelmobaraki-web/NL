@@ -28,6 +28,7 @@ import type {
 } from './types/roomTypes';
 import './styles/room-wall.css';
 import './styles/room-artifacts.css';
+import './styles/room-frames-expanded.css';
 
 export interface RoomPageProps {
   onClose?: () => void;
@@ -427,6 +428,7 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         isCommitting={isSubmitting}
         onClose={handleCloseEditor}
         onOpenSongPicker={() => setIsSongPickerOpen(true)}
+        onClearSelectedSong={resetSongSelection}
         onStyleChange={handleStyleChange}
         onResolveYouTube={handleResolveYouTube}
         onCommit={handleCommitDraft}

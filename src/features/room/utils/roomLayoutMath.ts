@@ -61,38 +61,83 @@ export function getOrganicWidth(item: RoomItem, vw: number): number {
 
   switch (item.type) {
     case 'note': {
+      const style = item.style ?? 'curled';
       const { width } = getNoteAutoMetrics(item);
+      if (style === 'thermal_receipt') return Math.min(238, maxContentW);
+      if (style === 'ticket_stub') return Math.min(Math.max(width, 286), maxContentW);
+      if (style === 'vintage_telegram' || style === 'blueprint_slip' || style === 'airmail_slip') {
+        return Math.min(Math.max(width, 272), maxContentW);
+      }
+      if (style === 'matchbook_note') return Math.min(Math.max(226, width - 24), maxContentW);
       return Math.min(width, maxContentW);
     }
     case 'photo': {
       const style = item.style ?? 'polaroid';
       let base = 260;
-      if (style === 'gold_museum') base = 258 + (h % 48);
-      else if (style === 'walnut_wood') base = 248 + (h % 44);
-      else if (style === 'film_35mm') base = 274 + (h % 38);
-      else if (style === 'washi_tape') base = 238 + (h % 46);
-      else if (style === 'polaroid') base = 228 + (h % 36);
-      else base = 246 + (h % 44);
+      if (style === 'gold_museum' || style === 'baroque_ornate' || style === 'museum_mat') {
+        base = 262 + (h % 44);
+      } else if (style === 'walnut_wood' || style === 'wetplate_brass' || style === 'shoji_lattice') {
+        base = 252 + (h % 40);
+      } else if (style === 'film_35mm' || style === 'slr_viewfinder' || style === 'contact_sheet') {
+        base = 278 + (h % 36);
+      } else if (style === 'kodak_slide') {
+        base = 248 + (h % 28);
+      } else if (style === 'washi_tape' || style === 'deckle_washi' || style === 'cyanotype_print') {
+        base = 244 + (h % 42);
+      } else if (style === 'botanical_taped') {
+        base = 258 + (h % 32);
+      } else if (style === 'polaroid' || style === 'vintage_polaroid_89') {
+        base = 232 + (h % 34);
+      } else {
+        base = 246 + (h % 44);
+      }
       return Math.min(base, maxContentW);
     }
     case 'photos': {
-      const base = 258 + (h % 42);
+      const base = 262 + (h % 40);
       return Math.min(base, maxContentW);
     }
     case 'card':
       return Math.min(330, maxContentW);
-    case 'voice':
+    case 'voice': {
+      const style = item.style ?? 'voice_card';
+      if (style === 'broadcast_mic') return Math.min(236, maxContentW);
+      if (style === 'condenser_tag') return Math.min(242, maxContentW);
+      if (style === 'reel_box') return Math.min(258, maxContentW);
+      if (style === 'oscilloscope_strip' || style === 'patchbay_plate') {
+        return Math.min(312, maxContentW);
+      }
+      if (style === 'micro_dictaphone' || style === 'field_recorder' || style === 'dictaphone_cart') {
+        return Math.min(286, maxContentW);
+      }
+      if (style === 'telephone_memo') return Math.min(264, maxContentW);
       return Math.min(292, maxContentW);
+    }
     case 'audio':
     case 'song': {
       const style = item.style ?? 'cassette';
-      if (style === 'vinyl') return Math.min(268, maxContentW);
+      if (style === 'vinyl' || style === 'sage_turntable') return Math.min(268, maxContentW);
+      if (style === 'cd_jewel' || style === 'minidisc_shell') return Math.min(276, maxContentW);
+      if (style === 'vinyl_peek_lp' || style === 'matte_sleeve') return Math.min(296, maxContentW);
+      if (style === 'vu_plaque' || style === 'cassette_jcard' || style === 'apple_dark_pill') {
+        return Math.min(314, maxContentW);
+      }
+      if (style === 'spotify_mini_bar') return Math.min(306, maxContentW);
+      if (style === 'eight_track') return Math.min(288, maxContentW);
+      if (style === 'sheet_folio') return Math.min(278, maxContentW);
       if (style === 'glass') return Math.min(296, maxContentW);
       if (style === 'voice_card') return Math.min(292, maxContentW);
       return Math.min(304, maxContentW);
     }
     case 'video':
     case 'youtube': {
+      const style = item.style ?? 'classic_video';
+      if (style === 'crt_woodgrain' || style === 'broadcast_pvm' || style === 'cinema_marquee') {
+        return Math.min(324 + (h % 28), maxContentW);
+      }
+      if (style === 'vhs_slipcase' || style === 'cinema_clapper' || style === 'super8_gate' || style === 'hi8_camcorder') {
+        return Math.min(316 + (h % 32), maxContentW);
+      }
       const base = 308 + (h % 40);
       return Math.min(base, maxContentW);
     }
@@ -127,15 +172,25 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
 
   switch (item.type) {
     case 'note': {
+      const style = item.style ?? 'curled';
       const { fontSize } = getNoteAutoMetrics(item);
-      const innerW = Math.max(110, w - 44);
+      const innerW = Math.max(110, w - (style === 'ticket_stub' ? 96 : 48));
       const cpl = Math.max(12, Math.floor(innerW / (fontSize * 0.54)));
       const titleLines = countWrappedLines(item.title, Math.max(10, cpl - 2));
       const bodyLines = Math.max(1, countWrappedLines(item.body, cpl));
       const titleH = titleLines > 0 ? titleLines * (fontSize * 1.32) + 12 : 0;
       const bodyH = bodyLines * (fontSize * 1.52);
       const subH = item.subtitle && item.subtitle.trim() ? 26 : 0;
-      baseHeight = Math.max(168, Math.round(64 + titleH + bodyH + subH));
+      let chromeExtra = 64;
+      if (style === 'thermal_receipt') chromeExtra = 112;
+      else if (style === 'vintage_telegram' || style === 'blueprint_slip' || style === 'airmail_slip') {
+        chromeExtra = 96;
+      } else if (style === 'library_wax_card' || style === 'archival_stamp' || style === 'matchbook_note') {
+        chromeExtra = 92;
+      } else if (style === 'ticket_stub') {
+        chromeExtra = 78;
+      }
+      baseHeight = Math.max(176, Math.round(chromeExtra + titleH + bodyH + subH));
       break;
     }
     case 'photo': {
@@ -149,24 +204,43 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
       const arHeightFactor = hasStoredAr
         ? Math.max(0.5, Math.min(1.8, 1 / item.aspectRatio!))
         : 0.92 + ((hSeed % 34) / 100);
-      if (style === 'gold_museum') {
-        const imgH = Math.min(360, Math.round((w - 52) * arHeightFactor));
-        baseHeight = Math.round(56 + imgH + captionH);
-      } else if (style === 'walnut_wood') {
+      if (
+        style === 'gold_museum' ||
+        style === 'baroque_ornate' ||
+        style === 'museum_mat' ||
+        style === 'wetplate_brass'
+      ) {
+        const imgH = Math.min(360, Math.round((w - 56) * arHeightFactor));
+        baseHeight = Math.round(74 + imgH + captionH);
+      } else if (style === 'walnut_wood' || style === 'shoji_lattice') {
         const imgH = Math.min(360, Math.round((w - 50) * arHeightFactor));
+        baseHeight = Math.round(62 + imgH + captionH);
+      } else if (
+        style === 'film_35mm' ||
+        style === 'slr_viewfinder' ||
+        style === 'contact_sheet'
+      ) {
+        const imgH = Math.min(360, Math.round((w - 28) * (hasStoredAr ? arHeightFactor : 0.8)));
+        baseHeight = Math.round(74 + imgH + captionH);
+      } else if (style === 'kodak_slide') {
+        const imgH = Math.round((w - 44) * 0.68);
+        baseHeight = Math.round(84 + imgH + captionH);
+      } else if (
+        style === 'washi_tape' ||
+        style === 'deckle_washi' ||
+        style === 'cyanotype_print'
+      ) {
+        const imgH = Math.min(360, Math.round((w - 28) * arHeightFactor));
         baseHeight = Math.round(52 + imgH + captionH);
-      } else if (style === 'film_35mm') {
-        const imgH = Math.min(360, Math.round((w - 24) * (hasStoredAr ? arHeightFactor : 0.82)));
-        baseHeight = Math.round(64 + imgH + captionH);
-      } else if (style === 'washi_tape') {
-        const imgH = Math.min(360, Math.round((w - 18) * arHeightFactor));
-        baseHeight = Math.round(30 + imgH + captionH);
+      } else if (style === 'botanical_taped') {
+        const imgH = Math.min(360, Math.round((w - 48) * arHeightFactor));
+        baseHeight = Math.round(68 + imgH + captionH);
       } else if (style === 'bw_stack') {
         const imgH = Math.min(360, Math.round((w - 44) * arHeightFactor));
         baseHeight = Math.round(48 + imgH + captionH);
       } else {
-        const wellH = Math.round((w - 26) * 0.75);
-        baseHeight = Math.round(52 + wellH + captionH);
+        const wellH = Math.round((w - 26) * 0.78);
+        baseHeight = Math.round(64 + wellH + captionH);
       }
       break;
     }
@@ -180,8 +254,8 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
       const arHeightFactor = hasStoredAr
         ? Math.max(0.5, Math.min(1.8, 1 / item.aspectRatio!))
         : 0.95;
-      const imgH = Math.min(360, Math.round((w - 44) * arHeightFactor));
-      baseHeight = Math.round(66 + imgH + captionH);
+      const imgH = Math.min(360, Math.round((w - 48) * arHeightFactor));
+      baseHeight = Math.round(82 + imgH + captionH);
       break;
     }
     case 'card': {
@@ -191,8 +265,19 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
       break;
     }
     case 'voice': {
+      const style = item.style ?? 'voice_card';
       const capLines = countWrappedLines(item.caption ?? item.title, Math.floor((w - 40) / 8));
-      baseHeight = Math.round(104 + Math.min(3, capLines) * 20);
+      if (style === 'broadcast_mic') baseHeight = 258;
+      else if (style === 'condenser_tag') baseHeight = 228;
+      else if (style === 'reel_box') baseHeight = 238;
+      else if (style === 'micro_dictaphone') baseHeight = 168;
+      else if (style === 'oscilloscope_strip') baseHeight = 172;
+      else if (style === 'field_recorder') baseHeight = 192;
+      else if (style === 'dictaphone_cart') baseHeight = 186;
+      else if (style === 'telephone_memo') baseHeight = 204;
+      else if (style === 'patchbay_plate') baseHeight = 148;
+      else if (style === 'cassette') baseHeight = Math.round(200 * Math.min(1, w / 304));
+      else baseHeight = Math.round(104 + Math.min(3, capLines) * 20);
       break;
     }
     case 'audio':
@@ -204,6 +289,28 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
         baseHeight = 86;
       } else if (style === 'voice_card') {
         baseHeight = 104;
+      } else if (style === 'cd_jewel') {
+        baseHeight = Math.round(w * 0.88) + 18;
+      } else if (style === 'minidisc_shell') {
+        baseHeight = 236;
+      } else if (style === 'vinyl_peek_lp') {
+        baseHeight = 228;
+      } else if (style === 'vu_plaque') {
+        baseHeight = 196;
+      } else if (style === 'matte_sleeve') {
+        baseHeight = 248;
+      } else if (style === 'cassette_jcard') {
+        baseHeight = 202;
+      } else if (style === 'apple_dark_pill') {
+        baseHeight = 148;
+      } else if (style === 'spotify_mini_bar') {
+        baseHeight = 96;
+      } else if (style === 'sage_turntable') {
+        baseHeight = 266;
+      } else if (style === 'eight_track') {
+        baseHeight = 212;
+      } else if (style === 'sheet_folio') {
+        baseHeight = 220;
       } else {
         baseHeight = Math.round(200 * Math.min(1, w / 304));
       }
@@ -211,13 +318,24 @@ export function estimateItemHeight(item: RoomItem, w: number): number {
     }
     case 'video':
     case 'youtube': {
+      const style = item.style ?? 'classic_video';
       const titleLines = countWrappedLines(
         item.title ?? item.youtubeMeta?.title,
         Math.floor((w - 28) / 8.2),
       );
       const capLines = countWrappedLines(item.caption, Math.floor((w - 28) / 7.8));
-      const posterH = Math.round((w - 20) * 0.5625);
-      baseHeight = Math.round(34 + posterH + Math.max(1, titleLines) * 21 + capLines * 19);
+      const posterH = Math.round((w - 24) * 0.5625);
+      let chromeExtra = 34;
+      if (style === 'cinema_clapper') chromeExtra = 92;
+      else if (style === 'vhs_slipcase') chromeExtra = 96;
+      else if (style === 'crt_woodgrain') chromeExtra = 54;
+      else if (style === 'broadcast_pvm') chromeExtra = 78;
+      else if (style === 'super8_gate') chromeExtra = 58;
+      else if (style === 'cinema_marquee') chromeExtra = 84;
+      else if (style === 'hi8_camcorder') chromeExtra = 72;
+      baseHeight = Math.round(
+        chromeExtra + posterH + Math.max(1, titleLines) * 21 + capLines * 19,
+      );
       break;
     }
     case 'movie':

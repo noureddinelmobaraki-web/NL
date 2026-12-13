@@ -299,7 +299,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
 
       {/* Layer 2: Frosted Daylight Luminance Veil controlled by Admin veilOpacity (0.15..0.85) */}
       <div
-        className="absolute inset-0"
+        className="nl-page-skin-scrim absolute inset-0"
         style={{
           background: `linear-gradient(155deg, rgba(247, 250, 255, ${veilOpacity}) 0%, rgba(238, 243, 251, ${Math.min(0.92, veilOpacity + 0.08)}) 55%, rgba(232, 239, 249, ${Math.min(0.94, veilOpacity + 0.06)}) 100%)`,
           backdropFilter: 'blur(2px) saturate(118%)',
@@ -309,7 +309,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
 
       {/* Layer 3: Prism Daylight Caustics Overlay */}
       <div
-        className="absolute inset-0"
+        className="nl-page-skin-blend absolute inset-0"
         style={{
           opacity: causticsOpacity,
           backgroundImage: [
@@ -334,7 +334,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         }}
       />
       <div
-        className="absolute inset-0"
+        className="nl-page-skin-blend absolute inset-0"
         style={{
           backgroundImage: "url('/assets/skins/prism-crystal/crystal-grain.webp')",
           backgroundSize: '256px 256px',

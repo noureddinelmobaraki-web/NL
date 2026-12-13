@@ -50,6 +50,7 @@ export interface RoomDirectEditorProps {
   isCommitting?: boolean;
   onClose: () => void;
   onOpenSongPicker?: () => void;
+  onClearSelectedSong?: () => void;
   onStyleChange?: (style: RoomItemStyle | undefined) => void;
   onResolveYouTube?: (videoId: string) => Promise<RoomYouTubeMeta | null> | void;
   onCommit: (draft: RoomDraftPayload, files: File[]) => Promise<void> | void;
@@ -146,6 +147,7 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
   isCommitting = false,
   onClose,
   onOpenSongPicker,
+  onClearSelectedSong,
   onStyleChange,
   onResolveYouTube,
   onCommit,
@@ -182,14 +184,29 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
   }, [form.style, onStyleChange]);
 
   useEffect(() => {
-    if (!selectedSong) return;
-    setForm((prev) => ({
-      ...prev,
-      songMeta: selectedSong,
-      title: selectedSong.title,
-      artist: selectedSong.artist || '',
-    }));
-  }, [selectedSong]);
+    if (!activeType) return;
+    if (!selectedSong) {
+      if (activeType === 'photo' || activeType === 'photos') {
+        setForm((prev) => (prev.songMeta ? { ...prev, songMeta: null } : prev));
+      }
+      return;
+    }
+    if (activeType === 'photo' || activeType === 'photos') {
+      setForm((prev) => ({
+        ...prev,
+        songMeta: selectedSong,
+      }));
+      return;
+    }
+    if (activeType === 'song') {
+      setForm((prev) => ({
+        ...prev,
+        songMeta: selectedSong,
+        title: selectedSong.title,
+        artist: selectedSong.artist || '',
+      }));
+    }
+  }, [activeType, selectedSong]);
 
   useEffect(() => {
     if (!resolvedYouTube) return;
@@ -222,6 +239,11 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
 
   const handlePatch = (patch: Partial<DirectEditorFormState>) => {
     setForm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleClearSong = () => {
+    setForm((prev) => ({ ...prev, songMeta: null }));
+    onClearSelectedSong?.();
   };
 
   const handlePickFiles = (list: FileList | null) => {
@@ -289,11 +311,13 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
         onClick={(e) => e.stopPropagation()}
       >
         {styleChoices.length > 0 && (
-          <div className="nl-floating-bar">
+          <div className="nl-floating-bar nl-style-picker" role="listbox" aria-label="Frame styles">
             {styleChoices.map((choice) => (
               <button
                 key={choice.value}
                 type="button"
+                role="option"
+                aria-selected={form.style === choice.value}
                 className={`nl-bar-pill ${form.style === choice.value ? 'is-accent' : ''}`}
                 onClick={() => handlePatch({ style: choice.value })}
               >
@@ -311,6 +335,7 @@ export const RoomDirectEditor = memo(function RoomDirectEditor({
           onPickFiles={handlePickFiles}
           onYouTubeUrlChange={handleYouTubeUrlChange}
           onOpenSongPicker={onOpenSongPicker}
+          onClearSong={handleClearSong}
         />
 
         <FlowersSignature editable signature={signature} seed={activeType} onChange={setSignature} />

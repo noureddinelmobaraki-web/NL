@@ -9,7 +9,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { AudioPlayerStyle, RoomItem } from '../../types/roomTypes';
+import type {
+  AudioPlayerStyle,
+  RoomItem,
+  VoiceFrameStyle,
+} from '../../types/roomTypes';
+import { ExpandedAudioPlayer } from './ExpandedAudioPlayers';
 
 export interface AudioArtifactProps {
   item: RoomItem;
@@ -34,6 +39,43 @@ interface SubPlayerProps {
   currentTimeText: string;
   onTogglePlay: (item: RoomItem) => void;
   onSetMuted: (muted: boolean) => void;
+}
+
+const VALID_AUDIO_OR_VOICE_STYLES = new Set<AudioPlayerStyle | VoiceFrameStyle>([
+  'cassette',
+  'vinyl',
+  'glass',
+  'voice_card',
+  'cd_jewel',
+  'minidisc_shell',
+  'vinyl_peek_lp',
+  'vu_plaque',
+  'matte_sleeve',
+  'cassette_jcard',
+  'apple_dark_pill',
+  'spotify_mini_bar',
+  'sage_turntable',
+  'eight_track',
+  'sheet_folio',
+  'broadcast_mic',
+  'micro_dictaphone',
+  'reel_box',
+  'oscilloscope_strip',
+  'condenser_tag',
+  'field_recorder',
+  'dictaphone_cart',
+  'telephone_memo',
+  'patchbay_plate',
+]);
+
+export function resolveAudioOrVoiceStyle(
+  raw: string | undefined,
+  isVoice: boolean,
+): AudioPlayerStyle | VoiceFrameStyle {
+  if (raw && VALID_AUDIO_OR_VOICE_STYLES.has(raw as AudioPlayerStyle | VoiceFrameStyle)) {
+    return raw as AudioPlayerStyle | VoiceFrameStyle;
+  }
+  return isVoice ? 'voice_card' : 'cassette';
 }
 
 function getAudioTitles(item: RoomItem): { title: string; artist: string } {
@@ -272,16 +314,7 @@ function GlassPlayer({
 
 export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactProps) {
   const { item, isFocus = false, isPlaying, onTogglePlay } = props;
-  const defaultStyle: AudioPlayerStyle =
-    item.type === 'voice' ? 'voice_card' : 'cassette';
-  const style: AudioPlayerStyle =
-    item.style === 'cassette' ||
-    item.style === 'vinyl' ||
-    item.style === 'glass' ||
-    item.style === 'voice_card'
-      ? item.style
-      : defaultStyle;
-
+  const style = resolveAudioOrVoiceStyle(item.style, item.type === 'voice');
   const { title, artist } = getAudioTitles(item);
   const coverUrl = item.songMeta?.coverUrl || item.posterUrl || item.mediaUrls[1];
 
@@ -296,6 +329,24 @@ export const AudioArtifact = memo(function AudioArtifact(props: AudioArtifactPro
   if (style === 'voice_card') return <VoiceCardPlayer {...subProps} />;
   if (style === 'vinyl') return <VinylPlayer {...subProps} />;
   if (style === 'glass') return <GlassPlayer {...subProps} />;
+  if (style !== 'cassette') {
+    return (
+      <ExpandedAudioPlayer
+        style={style}
+        item={item}
+        isFocus={isFocus}
+        title={title}
+        artist={artist}
+        coverUrl={coverUrl}
+        isPlaying={isPlaying}
+        isMuted={props.isMuted}
+        progress={props.progress}
+        currentTimeText={props.currentTimeText}
+        onTogglePlay={onTogglePlay}
+        onSetMuted={props.onSetMuted}
+      />
+    );
+  }
 
   return (
     <div

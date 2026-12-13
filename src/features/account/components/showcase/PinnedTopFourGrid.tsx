@@ -126,9 +126,9 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
     visiblePinned.map((p) => resolveCover(p.cover_url)).find(Boolean) || null;
 
   return (
-    <section className="nl-aqua-glass-pane p-4">
+    <section className="nl-aqua-glass-pane p-2.5 sm:p-4">
       <SectionAquaBackdrop imageUrl={sectionBackdropUrl} />
-      <div className="relative z-10 space-y-3">
+      <div className="relative z-10 space-y-2 sm:space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
           <Pin className="w-3.5 h-3.5" />
@@ -307,7 +307,7 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
                   className={`nl-art-cinema ${pin.category === 'noir' ? 'nl-art-cinema--noir' : ''} aspect-[2/3] relative`}
                 >
                   {coverNode}
-                  <span className="absolute bottom-1.5 left-1.5 z-20 px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[8.5px] font-extrabold uppercase tracking-wider text-amber-200">
+                  <span className="absolute bottom-1 left-1 sm:bottom-1.5 sm:left-1.5 z-20 px-1 py-0.5 sm:px-1.5 rounded bg-black/75 border border-white/15 text-[7px] sm:text-[8.5px] font-extrabold uppercase tracking-wider text-amber-200">
                     {cardModel.badgeLabel}
                   </span>
                   {unpinBtn}
@@ -319,12 +319,12 @@ export const PinnedTopFourGrid = memo(function PinnedTopFourGrid({
               <div
                 key={cardModel.key}
                 onClick={() => onInspect(cardModel)}
-                className="nl-artifact-wrap group flex flex-col gap-1.5"
+                className="nl-artifact-wrap group flex flex-col gap-1 sm:gap-1.5"
               >
                 {renderFrame()}
                 <p
                   dir={pin.category === 'poetry' ? 'rtl' : undefined}
-                  className="text-xs font-bold text-white/95 truncate px-0.5 m-0"
+                  className="text-[9.5px] leading-tight sm:text-xs font-bold text-white/95 truncate px-0.5 m-0"
                 >
                   {pin.title}
                 </p>

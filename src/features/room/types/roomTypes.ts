@@ -20,7 +20,21 @@ export type RoomUploadFolder =
   | 'audio'
   | 'video';
 
-export type NoteStyle = 'curled' | 'pink' | 'parchment';
+export type NoteStyle =
+  | 'curled'
+  | 'pink'
+  | 'parchment'
+  | 'vintage_telegram'
+  | 'thermal_receipt'
+  | 'library_wax_card'
+  | 'blueprint_slip'
+  | 'ticket_stub'
+  | 'archival_stamp'
+  | 'school_margin'
+  | 'crisp_lined'
+  | 'dark_callout'
+  | 'airmail_slip'
+  | 'matchbook_note';
 
 export type PhotoFrameStyle =
   | 'gold_museum'
@@ -28,11 +42,65 @@ export type PhotoFrameStyle =
   | 'film_35mm'
   | 'washi_tape'
   | 'bw_stack'
-  | 'polaroid';
+  | 'polaroid'
+  | 'baroque_ornate'
+  | 'kodak_slide'
+  | 'slr_viewfinder'
+  | 'deckle_washi'
+  | 'museum_mat'
+  | 'wetplate_brass'
+  | 'cyanotype_print'
+  | 'botanical_taped'
+  | 'vintage_polaroid_89'
+  | 'contact_sheet'
+  | 'shoji_lattice';
 
-export type AudioPlayerStyle = 'cassette' | 'vinyl' | 'glass' | 'voice_card';
+export type AudioPlayerStyle =
+  | 'cassette'
+  | 'vinyl'
+  | 'glass'
+  | 'voice_card'
+  | 'cd_jewel'
+  | 'minidisc_shell'
+  | 'vinyl_peek_lp'
+  | 'vu_plaque'
+  | 'matte_sleeve'
+  | 'cassette_jcard'
+  | 'apple_dark_pill'
+  | 'spotify_mini_bar'
+  | 'sage_turntable'
+  | 'eight_track'
+  | 'sheet_folio';
 
-export type RoomItemStyle = NoteStyle | PhotoFrameStyle | AudioPlayerStyle;
+export type VoiceFrameStyle =
+  | 'voice_card'
+  | 'cassette'
+  | 'broadcast_mic'
+  | 'micro_dictaphone'
+  | 'reel_box'
+  | 'oscilloscope_strip'
+  | 'condenser_tag'
+  | 'field_recorder'
+  | 'dictaphone_cart'
+  | 'telephone_memo'
+  | 'patchbay_plate';
+
+export type VideoFrameStyle =
+  | 'classic_video'
+  | 'crt_woodgrain'
+  | 'cinema_clapper'
+  | 'vhs_slipcase'
+  | 'super8_gate'
+  | 'broadcast_pvm'
+  | 'cinema_marquee'
+  | 'hi8_camcorder';
+
+export type RoomItemStyle =
+  | NoteStyle
+  | PhotoFrameStyle
+  | AudioPlayerStyle
+  | VoiceFrameStyle
+  | VideoFrameStyle;
 
 export interface RoomYouTubeMeta {
   videoId: string;

@@ -223,6 +223,22 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
   }
 }
 
+@media (max-width: 767px) {
+  .nl-wheel-dock-bar {
+    top: max(6px, env(safe-area-inset-top));
+    gap: 5px;
+  }
+
+  .nl-wheel-trigger-pill {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 11px;
+    gap: 4px;
+    opacity: 0.92;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nl-time-freeze-stage,
   .nl-gta-wheel-overlay,

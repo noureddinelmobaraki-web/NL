@@ -106,3 +106,16 @@ html[data-mobile-wheel-home="true"] .auth-launcher {
    Login button, so hide the global floating one to avoid a duplicate. */
 body:has(#nl-launcher) .auth-launcher { display: none !important; }
 
+/* Mobile-only: prevent floating Login pill from colliding with top-center NL pill and page headers */
+@media (max-width: 767px) {
+  html[data-active-page="aiImages"] .auth-launcher,
+  html[data-active-page="manga"] .auth-launcher,
+  html[data-active-page="chat"] .auth-launcher,
+  html[data-active-page="converter"] .auth-launcher,
+  html[data-active-page="room"] .auth-launcher,
+  html[data-active-page="accounts"] .auth-launcher,
+  html[data-active-page="profile"] .auth-launcher {
+    display: none !important;
+  }
+}
+

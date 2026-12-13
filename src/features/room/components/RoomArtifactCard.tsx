@@ -19,6 +19,18 @@ export interface RoomArtifactCardProps {
 
 const AUDIO_HOVER_INTENT_MS = 220;
 
+const TAPE_OR_HARDWARE_STYLES = new Set<string>([
+  'washi_tape',
+  'deckle_washi',
+  'cyanotype_print',
+  'botanical_taped',
+  'museum_mat',
+  'broadcast_mic',
+  'condenser_tag',
+  'patchbay_plate',
+  'broadcast_pvm',
+]);
+
 export const RoomArtifactCard = memo(function RoomArtifactCard({
   entry,
   audioControl,
@@ -28,9 +40,15 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
   const { item } = entry;
   const cardRef = useRef<HTMLDivElement | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
-  const usesWashiTape = item.type === 'photo' && item.style === 'washi_tape';
+  const usesTapeOrHardwareMount = Boolean(
+    item.style && TAPE_OR_HARDWARE_STYLES.has(item.style),
+  );
   const isAudioType =
     item.type === 'audio' || item.type === 'voice' || item.type === 'song';
+  const hasHiddenSoundtrack =
+    (item.type === 'photo' || item.type === 'photos') &&
+    Boolean(item.songMeta?.url?.trim());
+  const hasHoverAudio = isAudioType || hasHiddenSoundtrack;
 
   useEffect(() => {
     return () => {
@@ -109,6 +127,17 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
     audioControl.stopHoverPreview(item.id);
   };
 
+  const handleSelectCard = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (hasHiddenSoundtrack) {
+      audioControl.playItem(item);
+    }
+    onSelect(item);
+  };
+
   const renderArtifact = () => {
     switch (item.type) {
       case 'note':
@@ -153,18 +182,18 @@ export const RoomArtifactCard = memo(function RoomArtifactCard({
       role="button"
       tabIndex={0}
       aria-label={item.title || item.caption || `${item.type} memory`}
-      onClick={() => onSelect(item)}
-      onMouseEnter={isAudioType ? handleAudioMouseEnter : undefined}
-      onMouseLeave={isAudioType ? handleAudioMouseLeave : undefined}
+      onClick={handleSelectCard}
+      onMouseEnter={hasHoverAudio ? handleAudioMouseEnter : undefined}
+      onMouseLeave={hasHoverAudio ? handleAudioMouseLeave : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onSelect(item);
+          handleSelectCard();
         }
       }}
     >
       <div className="nl-wall-item-inner">
-        {!usesWashiTape && <div className="nl-pushpin" aria-hidden="true" />}
+        {!usesTapeOrHardwareMount && <div className="nl-pushpin" aria-hidden="true" />}
         {item.isPendingUpload && (
           <div
             className="nl-wall-sync-pill"

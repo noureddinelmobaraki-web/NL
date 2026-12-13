@@ -128,25 +128,25 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
   return (
     <div dir="ltr" className="space-y-5">
       {/* Toolbar */}
-      <div className="nl-prism-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
+      <div className="nl-prism-surface flex flex-wrap items-center justify-between gap-2 sm:gap-3 rounded-2xl p-2.5 sm:p-3.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700">
             <Compass className="h-4 w-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900">Explore</h2>
-            <p className="text-[11px] text-slate-600">
+            <p className="hidden sm:block text-[11px] text-slate-600">
               Community artworks with instant prompt copy and studio remixing.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             data-active={sort === 'top' ? 'true' : undefined}
             onClick={() => setSort('top')}
-            className="nl-prism-chip inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
+            className="nl-prism-chip inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
           >
             {sort === 'top' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <Star className="h-3.5 w-3.5" />
@@ -157,7 +157,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             type="button"
             data-active={sort === 'recent' ? 'true' : undefined}
             onClick={() => setSort('recent')}
-            className="nl-prism-chip inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
+            className="nl-prism-chip inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
           >
             {sort === 'recent' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <Clock className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             type="button"
             disabled={loading}
             onClick={() => void loadExplore(sort)}
-            className="nl-prism-btn inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800"
+            className="nl-prism-btn inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-800"
             aria-label="Refresh gallery"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -197,7 +197,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-start">
           {items.map((item) => {
             const myRating = userRatings[item.id] || 0;
             const activeHover = hoverRating[item.id] || 0;
@@ -205,27 +205,34 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             const isRatingBusy = ratingBusyId === item.id;
             const isRatingExpanded = activeRatingCardId === item.id;
             const isCopied = copiedId === item.id;
+            const hasValidDims = Number(item.width) > 0 && Number(item.height) > 0;
+            const rawAspect = hasValidDims ? item.width / item.height : 1;
+            const clampedAspect = Math.min(1.78, Math.max(0.62, rawAspect));
+            const useContainFit = !hasValidDims || rawAspect < 0.62 || rawAspect > 1.78;
 
             return (
               <article
                 key={item.id}
-                className="nl-prism-surface nl-prism-interactive flex flex-col overflow-hidden rounded-2xl transition hover:border-sky-500/40"
+                className="nl-prism-surface nl-prism-interactive min-w-0 flex flex-col overflow-hidden rounded-2xl transition hover:border-sky-500/40"
               >
-                {/* Clean Artwork Stage */}
+                {/* Clean Artwork Stage (preserves real artwork aspect ratio) */}
                 <button
                   type="button"
                   onClick={() => onOpenLightbox(item.imageUrl, item.prompt)}
                   aria-label={`View artwork by ${item.authorName}`}
-                  className="group relative aspect-square w-full cursor-pointer overflow-hidden bg-slate-100"
+                  style={{ aspectRatio: String(clampedAspect) }}
+                  className="group relative w-full max-h-[70vh] cursor-pointer overflow-hidden bg-slate-100"
                 >
                   <img
                     src={item.imageUrl}
                     alt={item.prompt}
                     loading="lazy"
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                    className={`h-full w-full ${
+                      useContainFit ? 'object-contain' : 'object-cover'
+                    } transition duration-300 group-hover:scale-[1.02]`}
                   />
                   {item.featured && (
-                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-white/95 px-2 py-0.5 text-[10px] font-bold text-amber-900 shadow-sm backdrop-blur-md">
+                    <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-white/95 px-2 py-0.5 text-[10px] font-bold text-amber-900 shadow-sm sm:backdrop-blur-md">
                       <Award className="h-3 w-3 text-amber-600" />
                       <span>Featured</span>
                     </span>
@@ -233,8 +240,8 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                 </button>
 
                 {/* Compact Footer Bar (No inline prompt clutter) */}
-                <div className="border-t border-slate-900/8 bg-white/60 px-3 py-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div className="border-t border-slate-900/8 bg-white/80 sm:bg-white/60 px-2.5 py-2 sm:px-3 sm:py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
                     {/* Left: Creator + Compact Rating Trigger */}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
@@ -271,13 +278,13 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                     </div>
 
                     {/* Right: 2 Crisp Crystal Buttons (Copy & Expand) */}
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                       <button
                         type="button"
                         onClick={() => void handleCopyPrompt(item)}
                         aria-label="Copy prompt"
                         title="Copy prompt"
-                        className="nl-prism-btn inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-800"
+                        className="nl-prism-btn inline-flex min-h-[30px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-semibold text-slate-800"
                       >
                         {isCopied ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -292,7 +299,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                         onClick={() => setExpandedItemId(item.id)}
                         aria-label="Expand full prompt"
                         title="Expand prompt"
-                        className="nl-prism-btn-sky inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-bold"
+                        className="nl-prism-btn-sky inline-flex min-h-[30px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-bold"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
                         <span>Expand</span>
@@ -358,11 +365,11 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             aria-modal="true"
             aria-label="Prompt details"
             dir="ltr"
-            className="fixed inset-0 z-[10500] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[10500] flex items-center justify-center bg-slate-900/60 p-2.5 sm:p-4 sm:backdrop-blur-md"
             onClick={() => setExpandedItemId(null)}
           >
             <div
-              className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl text-slate-900"
+              className="nl-prism-surface flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
