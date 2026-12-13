@@ -22,7 +22,9 @@ export type PageSkinBackdropVariant =
   | 'prism-crystal-light'
   | 'neobrutal-paper'
   | 'minimal-retro-paper'
-  | 'cassette-putty';
+  | 'cassette-putty'
+  | 'y2k-chrome'
+  | 'bossa-nova-lounge';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -81,6 +83,208 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     isMobile && !previewMode
       ? { transform: 'translate3d(0, 0, 0)', backfaceVisibility: 'hidden' }
       : undefined;
+
+  // Y2K Chrome (Signal Mesh) variant (/music-battle)
+  if (variant === 'y2k-chrome') {
+    const defaultChromeGradient =
+      'linear-gradient(150deg, #e1e8ef 0%, #cdd7e2 48%, #b9c5d2 100%)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="y2k-chrome"
+          className={positionClass}
+          style={{
+            backgroundColor: '#cfd7e1',
+            backgroundImage: defaultChromeGradient,
+            ...mobileGpuLayerStyle,
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: "url('/assets/music-battle/brushed-aluminum-tile.webp')",
+              backgroundSize: '512px 512px',
+              backgroundRepeat: 'repeat',
+              opacity: isMobile ? 0.22 : 0.34,
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: "url('/assets/music-battle/signal-mesh-grid.webp')",
+              backgroundSize: '256px 256px',
+              backgroundRepeat: 'repeat',
+              opacity: isMobile ? 0.35 : 0.55,
+            }}
+          />
+          {!isMobile && (
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(64% 52% at 16% 10%, rgba(255, 255, 255, 0.58) 0%, transparent 66%), radial-gradient(50% 42% at 86% 18%, rgba(124, 211, 232, 0.22) 0%, transparent 68%)',
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.74);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="y2k-chrome"
+        className={positionClass}
+        style={{
+          backgroundColor: '#cfd7e1',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Brushed Silver Metallic Veil preserving dark-slate & LCD legibility */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(225, 232, 239, ${veilOpacity})`,
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: "url('/assets/music-battle/signal-mesh-grid.webp')",
+            backgroundSize: '256px 256px',
+            backgroundRepeat: 'repeat',
+            opacity: isMobile ? 0.26 : 0.42,
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Bossa Nova Lounge (1958 Copacabana Editorial) variant (/anime)
+  if (variant === 'bossa-nova-lounge') {
+    const defaultLoungeGradient =
+      'radial-gradient(68% 54% at 84% 12%, rgba(232, 115, 90, 0.14) 0%, transparent 64%), radial-gradient(62% 52% at 14% 22%, rgba(46, 107, 138, 0.24) 0%, transparent 68%), linear-gradient(160deg, #1B2838 0%, #1F2E40 48%, #26252B 100%)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="bossa-nova-lounge"
+          className={positionClass}
+          style={{
+            backgroundColor: '#1B2838',
+            backgroundImage: defaultLoungeGradient,
+            ...mobileGpuLayerStyle,
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: "url('/assets/anime-bossa/paper-grain.webp')",
+              backgroundSize: '256px 256px',
+              backgroundRepeat: 'repeat',
+              opacity: isMobile ? 0.04 : 0.06,
+            }}
+          />
+          {!isMobile && (
+            <div
+              className="absolute inset-0"
+              style={{
+                backgroundImage: "url('/assets/anime-bossa/vinyl-grooves.webp')",
+                backgroundSize: '640px 640px',
+                backgroundPosition: 'right -140px top -120px',
+                backgroundRepeat: 'no-repeat',
+                opacity: 0.14,
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.62);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="bossa-nova-lounge"
+        className={positionClass}
+        style={{
+          backgroundColor: '#1B2838',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Azul Noturno Calibrated Veil (Zero #000000) */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(27, 40, 56, ${veilOpacity})`,
+            backgroundImage:
+              'radial-gradient(64% 50% at 86% 12%, rgba(232, 115, 90, 0.12) 0%, transparent 66%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: "url('/assets/anime-bossa/paper-grain.webp')",
+            backgroundSize: '256px 256px',
+            backgroundRepeat: 'repeat',
+            opacity: isMobile ? 0.035 : 0.055,
+          }}
+        />
+      </div>
+    );
+  }
 
   // Pure Minimalist White Canvas variant (/converter)
   if (variant === 'cassette-putty') {

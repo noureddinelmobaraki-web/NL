@@ -10,7 +10,17 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bookmark, Search, Languages, X } from 'lucide-react';
+import {
+  Award,
+  Bookmark,
+  Disc3,
+  Film,
+  Mic,
+  Radio,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
 
 import { CinemaHeroBanner } from '../../components/Movies/components/CinemaHeroBanner';
 import { CinemaDetailModal } from '../../components/Movies/components/CinemaDetailModal';
@@ -27,7 +37,7 @@ import {
 } from '../cinema/progress/progressStore';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { useVirtualizedShelves } from '../../hooks/useVirtualizedShelves';
-import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 
 import { ANIME_TABS } from './constants/animeTabs';
 import type { AnimeItem } from './types/anime.types';
@@ -42,6 +52,34 @@ import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
 } from '../universalVault/components/RecentSearchDropdown';
+import {
+  BossaAcousticDivider,
+  CopacabanaSunEmblem,
+} from './components/bossa/BossaNovaMotifs';
+import './styles/bossaNovaAnime.css';
+
+const BOSSA_WOOD_TRIM_URL =
+  'https://images.pexels.com/photos/218535/pexels-photo-218535.jpeg?auto=compress&cs=tinysrgb&w=640';
+const BOSSA_LINEN_WEAVE_URL =
+  'https://images.pexels.com/photos/5908241/pexels-photo-5908241.jpeg?cs=tinysrgb&dpr=1&w=500';
+const BOSSA_VINYL_STACK_URL =
+  'https://images.pexels.com/photos/38744166/pexels-photo-38744166.jpeg?auto=compress&cs=tinysrgb&w=640';
+
+function renderBossaTabIcon(tabId: (typeof ANIME_TABS)[number]['id']): React.ReactNode {
+  switch (tabId) {
+    case 'trending':
+      return <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />;
+    case 'seasonal':
+      return <Radio size={14} strokeWidth={1.5} aria-hidden="true" />;
+    case 'top_rated':
+      return <Award size={14} strokeWidth={1.5} aria-hidden="true" />;
+    case 'arabic_dub':
+      return <Mic size={14} strokeWidth={1.5} aria-hidden="true" />;
+    case 'movies':
+    default:
+      return <Film size={14} strokeWidth={1.5} aria-hidden="true" />;
+  }
+}
 
 export interface AnimePageProps {
   onClose?: () => void;
@@ -112,6 +150,9 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
   );
 
   const [showWatchlist, setShowWatchlist] = useState(false);
+  const [woodTexFailed, setWoodTexFailed] = useState(false);
+  const [linenTexFailed, setLinenTexFailed] = useState(false);
+  const [vinylTexFailed, setVinylTexFailed] = useState(false);
   const continueWatchingAnime = useContinueWatching('anime');
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -166,64 +207,84 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
 
   const content = (
     <div
-      className="nl-cinema-root fixed inset-0 z-[10050] w-full h-[100dvh] text-white select-none overflow-hidden pointer-events-auto bg-transparent"
+      data-nl-skin="bossa-nova-lounge"
+      className="nl-cinema-root fixed inset-0 z-[10050] w-full h-[100dvh] text-[#FFF8E7] select-none overflow-hidden pointer-events-auto"
       dir="ltr"
     >
-      <LiquidGlassBooksBackdrop dimmerOpacity={0.52} />
+      <PageSkinBackdrop pageId="anime" variant="bossa-nova-lounge" />
 
       <div
         className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24 max-md:pb-32 pointer-events-auto"
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
-        {/* Clean Top Floating Liquid Glass Navigation Bar — Text Pills Only */}
-        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 bg-slate-950/45 backdrop-blur-2xl border-b border-white/15 flex flex-wrap items-center justify-between gap-3">
-          <div className="hidden md:flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 w-full sm:w-auto">
+        {/* Top Bossa Nova Lounge Bar */}
+        <header className="bn-lounge-header relative overflow-hidden px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+          {!woodTexFailed ? (
+            <img
+              src={BOSSA_WOOD_TRIM_URL}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setWoodTexFailed(true)}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.07]"
+            />
+          ) : null}
+
+          <div className="relative z-10 hidden md:flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full sm:w-auto">
+            <span className="inline-flex items-center gap-2 pr-2 mr-1 border-r border-[#D4A574]/25">
+              <CopacabanaSunEmblem size={24} />
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#D4A574]">
+                Lounge
+              </span>
+            </span>
+
             {ANIME_TABS.map((tab) => {
               const active = !showWatchlist && activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
+                  data-active={active ? 'true' : 'false'}
                   onClick={() => {
                     setShowWatchlist(false);
                     setActiveTab(tab.id);
                   }}
-                  className={`px-3.5 py-1.5 rounded-2xl text-xs font-extrabold transition-all shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-white/20 text-white border border-white/45 shadow-lg'
-                      : 'bg-white/8 text-slate-200 hover:bg-white/15 border border-white/15'
-                  }`}
+                  className="bn-nav-tab inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
+                  {renderBossaTabIcon(tab.id)}
                   <span>{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center gap-2.5 flex-1 sm:flex-initial justify-end w-full sm:w-auto">
-            <div className="inline-flex items-center rounded-2xl bg-white/10 border border-white/25 p-1 backdrop-blur-md shrink-0">
+          <div className="relative z-10 flex items-center gap-2.5 flex-1 sm:flex-initial justify-end w-full sm:w-auto">
+            {/* Vinyl LP Side A / Side B Audio Switcher */}
+            <div
+              className="bn-vinyl-toggle inline-flex items-center shrink-0"
+              role="group"
+              aria-label="Audio track mode"
+            >
               <button
                 type="button"
                 data-compact-touch="true"
+                data-side="sub"
+                data-active={audioMode === 'sub' ? 'true' : 'false'}
                 onClick={() => setAudioMode('sub')}
-                className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition cursor-pointer flex items-center gap-1 ${
-                  audioMode === 'sub'
-                    ? 'bg-sky-500 text-white shadow'
-                    : 'text-slate-200 hover:text-white'
-                }`}
+                className="bn-vinyl-btn cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Languages size={12} />
+                <Disc3 size={13} strokeWidth={1.5} aria-hidden="true" />
                 <span>SUB</span>
               </button>
               <button
                 type="button"
                 data-compact-touch="true"
+                data-side="dub"
+                data-active={audioMode === 'dub' ? 'true' : 'false'}
                 onClick={() => setAudioMode('dub')}
-                className={`px-2.5 py-1 rounded-xl text-[11px] font-black transition cursor-pointer ${
-                  audioMode === 'dub'
-                    ? 'bg-amber-500 text-slate-950 shadow'
-                    : 'text-slate-200 hover:text-white'
-                }`}
+                className="bn-vinyl-btn cursor-pointer inline-flex items-center"
               >
                 <span>DUB</span>
               </button>
@@ -232,7 +293,9 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
             <div className="relative flex-1 min-w-0 sm:flex-initial sm:w-64">
               <Search
                 size={14}
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 pointer-events-none"
+                strokeWidth={1.5}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#D4A574] pointer-events-none"
+                aria-hidden="true"
               />
               <input
                 type="search"
@@ -252,16 +315,17 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search anime (One Piece, Attack on Titan)..."
-                className="w-full pl-9 pr-7 py-2 rounded-2xl bg-white/12 border border-white/25 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-sky-400 backdrop-blur-md"
+                className="bn-search-input w-full pl-9 pr-8 py-2"
               />
               {searchQuery && (
                 <button
                   type="button"
                   data-compact-touch="true"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300 hover:text-white cursor-pointer"
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#C8D6E5] hover:text-[#FFF8E7] cursor-pointer"
                 >
-                  <X size={13} />
+                  <X size={13} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               )}
               <RecentSearchDropdown
@@ -284,16 +348,18 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 aria-pressed={showWatchlist}
                 aria-label="My Anime Library"
                 title="My Library"
-                className={`relative px-3 py-2 rounded-2xl text-xs font-extrabold border transition cursor-pointer shrink-0 backdrop-blur-md inline-flex items-center gap-1.5 ${
-                  showWatchlist
-                    ? 'bg-amber-500/35 border-amber-300/60 text-amber-100 shadow-md'
-                    : 'bg-white/12 hover:bg-white/22 border-white/25 text-slate-200 hover:text-white'
-                }`}
+                className="bn-library-btn relative px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1.5"
               >
-                <Bookmark size={14} fill={showWatchlist ? 'currentColor' : 'none'} />
+                <Bookmark
+                  size={14}
+                  strokeWidth={1.5}
+                  fill={showWatchlist ? 'currentColor' : 'none'}
+                  className="text-[#D4A574]"
+                  aria-hidden="true"
+                />
                 <span className="hidden sm:inline">My Library</span>
                 {totalSavedCount > 0 && (
-                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 border border-white/35 text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                  <span className="bn-coral-chip min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {totalSavedCount}
                   </span>
                 )}
@@ -305,38 +371,42 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="p-2 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/25 text-slate-200 hover:text-white transition cursor-pointer shrink-0 backdrop-blur-md"
+                className="bn-library-btn p-2.5 cursor-pointer shrink-0 inline-flex items-center justify-center"
               >
-                <X size={16} />
+                <X size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             )}
           </div>
         </header>
 
         {activeHeroItem && !debouncedQuery && !showWatchlist && (
-          <CinemaHeroBanner
-            activeHeroItem={activeHeroItem}
-            isMobile={controller.isMobile}
-            heroIndex={controller.heroTrailer.heroIndex}
-            setHeroIndex={controller.heroTrailer.setHeroIndex}
-            currentLang="en"
-            localizedHeroTitle={activeHeroItem.title}
-            heroServersOpen={controller.heroTrailer.heroServersOpen}
-            setHeroServersOpen={controller.heroTrailer.setHeroServersOpen}
-            slideshowSlides={controller.slideshowSlides}
-            setSelectedItemId={controller.setSelectedItemId}
-            handleQuickWatch={controller.handleQuickWatch}
-            t={controller.t}
-          />
+          <div className="bn-hero-stage">
+            <CinemaHeroBanner
+              activeHeroItem={activeHeroItem}
+              isMobile={controller.isMobile}
+              heroIndex={controller.heroTrailer.heroIndex}
+              setHeroIndex={controller.heroTrailer.setHeroIndex}
+              currentLang="en"
+              localizedHeroTitle={activeHeroItem.title}
+              heroServersOpen={controller.heroTrailer.heroServersOpen}
+              setHeroServersOpen={controller.heroTrailer.setHeroServersOpen}
+              slideshowSlides={controller.slideshowSlides}
+              setSelectedItemId={controller.setSelectedItemId}
+              handleQuickWatch={controller.handleQuickWatch}
+              t={controller.t}
+            />
+          </div>
         )}
 
         <div className="relative z-20 px-4 sm:px-10 pt-6 space-y-6">
           {!debouncedQuery && !showWatchlist && continueWatchingAnime.length > 0 && (
-            <div className="relative z-20 flex flex-col gap-1.5 py-2.5">
-              <div className="flex items-center justify-between px-2">
-                <h2 className="text-sm sm:text-lg font-extrabold text-white tracking-tight drop-shadow">
+            <div className="relative z-20 flex flex-col gap-2 py-2.5">
+              <div className="flex items-center gap-3 px-2">
+                <CopacabanaSunEmblem size={22} />
+                <h2 className="bn-section-title">
                   Continue Watching
                 </h2>
+                <BossaAcousticDivider className="hidden sm:block" />
               </div>
               <div
                 className="nl-cinema-row flex gap-4 overflow-x-auto select-none px-3 scroll-smooth scrollbar-none snap-x snap-mandatory"
@@ -391,84 +461,123 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
           )}
 
           {showWatchlist && !debouncedQuery ? (
-            <CinemaLibraryPanel
-              hub="anime"
-              currentLang="en"
-              watchlistItems={watchlistRecords}
-              favoriteItems={favoriteRecords}
-              watchedItems={watchedRecords}
-              onOpenItem={(rec) => {
-                setShowWatchlist(false);
-                controller.setSelectedItemId(rec.tmdb_id, rec.media_type);
-              }}
-              onRemoveItem={(rec, status) => {
-                void controller.toggle(
-                  rec.tmdb_id,
-                  rec.media_type,
-                  status,
-                  rec.title,
-                  rec.poster_path,
-                );
-              }}
-              onBack={() => setShowWatchlist(false)}
-              containerClassName="pt-2 pb-10"
-            />
+            <div className="bn-library-shell relative overflow-hidden">
+              {!linenTexFailed ? (
+                <img
+                  src={BOSSA_LINEN_WEAVE_URL}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setLinenTexFailed(true)}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.05]"
+                />
+              ) : null}
+              {totalSavedCount === 0 && !vinylTexFailed ? (
+                <img
+                  src={BOSSA_VINYL_STACK_URL}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setVinylTexFailed(true)}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-4 bottom-4 w-56 h-56 rounded-2xl object-cover opacity-[0.14]"
+                />
+              ) : null}
+              <div className="relative z-10">
+                <CinemaLibraryPanel
+                  hub="anime"
+                  currentLang="en"
+                  watchlistItems={watchlistRecords}
+                  favoriteItems={favoriteRecords}
+                  watchedItems={watchedRecords}
+                  onOpenItem={(rec) => {
+                    setShowWatchlist(false);
+                    controller.setSelectedItemId(rec.tmdb_id, rec.media_type);
+                  }}
+                  onRemoveItem={(rec, status) => {
+                    void controller.toggle(
+                      rec.tmdb_id,
+                      rec.media_type,
+                      status,
+                      rec.title,
+                      rec.poster_path,
+                    );
+                  }}
+                  onBack={() => setShowWatchlist(false)}
+                  containerClassName="pt-2 pb-10"
+                />
+              </div>
+            </div>
           ) : showShelvesView ? (
             <>
-              {visibleShelves.map((shelf) => (
-                <MovieRow
-                  key={shelf.id}
-                  title={shelf.title}
-                  items={shelf.items}
-                  onReachEnd={() => void fetchNextShelfPage(shelf.id)}
-                  setSelectedItemId={controller.setSelectedItemId}
-                  onQuickWatch={controller.handleQuickWatch}
-                  isTouch={controller.isTouch}
-                  activeHoverId={controller.activeHoverId}
-                  setActiveHoverId={controller.setActiveHoverId}
-                  hoverTimer={hoverTimerRef}
-                  t={controller.t}
-                  isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
-                    controller.has(id, mediaType, 'favorite')
-                  }
-                  isWatchlistedFn={
-                    controller.user
-                      ? (id: number, mediaType: 'movie' | 'tv') =>
-                          controller.has(id, mediaType, 'watchlist')
-                      : undefined
-                  }
-                  onToggleWatchlist={
-                    controller.user ? handleToggleAnimeWatchlist : undefined
-                  }
-                />
+              {visibleShelves.map((shelf, idx) => (
+                <div key={shelf.id} className="bn-shelf-block space-y-1.5">
+                  {idx > 0 && (
+                    <div className="px-2 pt-1 flex items-center gap-3">
+                      <BossaAcousticDivider />
+                    </div>
+                  )}
+                  <MovieRow
+                    title={shelf.title}
+                    items={shelf.items}
+                    onReachEnd={() => void fetchNextShelfPage(shelf.id)}
+                    setSelectedItemId={controller.setSelectedItemId}
+                    onQuickWatch={controller.handleQuickWatch}
+                    isTouch={controller.isTouch}
+                    activeHoverId={controller.activeHoverId}
+                    setActiveHoverId={controller.setActiveHoverId}
+                    hoverTimer={hoverTimerRef}
+                    t={controller.t}
+                    isFavoriteFn={(id: number, mediaType: 'movie' | 'tv') =>
+                      controller.has(id, mediaType, 'favorite')
+                    }
+                    isWatchlistedFn={
+                      controller.user
+                        ? (id: number, mediaType: 'movie' | 'tv') =>
+                            controller.has(id, mediaType, 'watchlist')
+                        : undefined
+                    }
+                    onToggleWatchlist={
+                      controller.user ? handleToggleAnimeWatchlist : undefined
+                    }
+                  />
+                </div>
               ))}
               {hasMoreShelves && (
                 <div
                   ref={sentinelRef}
-                  className="w-full h-16 flex items-center justify-center text-xs text-slate-400 font-semibold"
+                  className="w-full h-16 flex items-center justify-center gap-2 text-xs font-mono text-[#D4A574]/85"
                 >
-                  Loading more anime shelves...
+                  <CopacabanaSunEmblem size={18} />
+                  <span>Loading more anime shelves...</span>
                 </div>
               )}
             </>
           ) : (
             <section className="pt-2">
-              <h2 className="text-lg sm:text-xl font-black text-white mb-4 px-2 drop-shadow">
-                {debouncedQuery
-                  ? `Search Results for "${debouncedQuery}"`
-                  : ANIME_TABS.find((t) => t.id === activeTab)?.label || 'Anime Catalog'}
-              </h2>
+              <div className="flex items-center gap-3 mb-4 px-2">
+                <CopacabanaSunEmblem size={24} />
+                <h2 className="bn-section-title">
+                  {debouncedQuery
+                    ? `Search Results for "${debouncedQuery}"`
+                    : ANIME_TABS.find((t) => t.id === activeTab)?.label || 'Anime Catalog'}
+                </h2>
+                <BossaAcousticDivider className="hidden sm:block" />
+              </div>
               {loading ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
                   {Array.from({ length: 12 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="aspect-[2/3] rounded-2xl bg-white/10 border border-white/15 animate-pulse backdrop-blur-md"
+                      className="aspect-[2/3] rounded-2xl bg-[#223246]/80 border border-[#D4A574]/20 animate-pulse"
                     />
                   ))}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-4 px-2">
+                <div className="bn-catalog-grid flex flex-wrap gap-4 px-2">
                   {cinemaItems.map((item) => (
                     <MoviePosterCard
                       key={item.id}
@@ -498,12 +607,12 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
         </div>
       </div>
 
-      {/* Mobile-Only Crunchyroll-Style Liquid Glass Bottom Tab Bar */}
+      {/* Mobile-Only Bossa Nova Lounge Floating Bottom Tab Bar */}
       {controller.selectedItemId === null && (
         <nav
           aria-label="Anime categories"
           data-mobile-bottom-bar="true"
-          className="md:hidden fixed bottom-3 inset-x-3 z-40 rounded-full bg-slate-950/75 backdrop-blur-2xl border border-white/20 px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shadow-[0_14px_38px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.22)]"
+          className="bn-mobile-bottom-bar md:hidden fixed bottom-3 inset-x-3 z-40 rounded-full px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar"
           style={{
             bottom: 'max(12px, env(safe-area-inset-bottom, 12px))',
           }}
@@ -525,15 +634,12 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 key={`mobile-tab-${tab.id}`}
                 type="button"
                 data-compact-touch="true"
+                data-active={active ? 'true' : 'false'}
                 onClick={() => {
                   setActiveTab(tab.id);
                   if (searchQuery) setSearchQuery('');
                 }}
-                className={`flex-1 min-w-fit px-3 py-2 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white/22 text-white border border-white/40 shadow-[0_4px_14px_rgba(255,255,255,0.16)]'
-                    : 'text-slate-300 hover:text-white border border-transparent'
-                }`}
+                className="bn-mobile-tab flex-1 min-w-fit px-3 py-2 rounded-full border border-transparent whitespace-nowrap shrink-0 transition-all cursor-pointer"
               >
                 {shortLabel}
               </button>

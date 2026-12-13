@@ -36,12 +36,22 @@
   color: #b53508;
 }
 
-.mwh-wedge-icon-slot.is-active[data-skin-preview='cassette-retro'] .mwh-wedge-count {
-  color: #b53508;
+.mwh-wedge-icon-slot.is-active[data-skin-preview='y2k-chrome'] .mwh-wedge-count {
+  color: #20627a;
 }
 
-.mwh-wedge-icon-slot.is-active[data-skin-preview='cassette-retro'] .mwh-wedge-count {
-  color: #b53508;
+.mwh-wedge-icon-slot.is-active[data-skin-preview='bossa-nova'] .mwh-counter-rot {
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(27, 40, 56, 0.94) 0%,
+    rgba(27, 40, 56, 0.78) 68%,
+    rgba(27, 40, 56, 0) 100%
+  );
+  color: #fff8e7;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='bossa-nova'] .mwh-wedge-count {
+  color: #d4a574;
 }
 
 /* ── Layering Guarantees for Sub-Header, Cards & Grouped Mini Cards ─────── */
@@ -396,7 +406,141 @@
 }
 
 /* ==========================================================================
-   SKIN 6: EDITORIAL DEFAULT (Unmodified Destinations)
+   SKIN 6: Y2K CHROME SIGNAL MESH (/music-battle/ & Listen)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='y2k-chrome'],
+.mwh-card[data-skin-preview='y2k-chrome'],
+.mwh-ios-mini[data-skin-preview='y2k-chrome'],
+.mwh-sub-header[data-world-skin='y2k-chrome'],
+.mwh-card[data-world-skin='y2k-chrome'],
+.mwh-ios-mini[data-world-skin='y2k-chrome'] {
+  background: #d9e2ec;
+  color: #162736;
+}
+
+.mwh-sub-header[data-skin-preview='y2k-chrome']::before,
+.mwh-card[data-skin-preview='y2k-chrome']::before,
+.mwh-ios-mini[data-skin-preview='y2k-chrome']::before,
+.mwh-sub-header[data-world-skin='y2k-chrome']::before,
+.mwh-card[data-world-skin='y2k-chrome']::before,
+.mwh-ios-mini[data-world-skin='y2k-chrome']::before {
+  background-color: #d9e2ec;
+  background-image:
+    linear-gradient(135deg, #edf2f7 0%, #cfd9e4 52%, #b9c5d2 100%),
+    linear-gradient(
+      to left,
+      #21394e 0px,
+      #21394e 15px,
+      #66c5e0 15px,
+      #66c5e0 17px,
+      transparent 17px
+    ),
+    linear-gradient(to right, rgba(140, 159, 180, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(140, 159, 180, 0.22) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 20px 20px, 20px 20px;
+}
+
+.mwh-sub-header[data-skin-preview='y2k-chrome']::after,
+.mwh-card[data-skin-preview='y2k-chrome']::after,
+.mwh-ios-mini[data-skin-preview='y2k-chrome']::after,
+.mwh-sub-header[data-world-skin='y2k-chrome']::after,
+.mwh-card[data-world-skin='y2k-chrome']::after,
+.mwh-ios-mini[data-world-skin='y2k-chrome']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(244, 247, 250, 0.88) 0%,
+    rgba(244, 247, 250, 0.6) 72%,
+    rgba(244, 247, 250, 0.08) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 0 0 1.5px rgba(156, 176, 197, 0.85);
+}
+
+.mwh-card[data-skin-preview='y2k-chrome'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='y2k-chrome'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='y2k-chrome'] .mwh-ios-mini-label,
+.mwh-card[data-world-skin='y2k-chrome'] .mwh-card-title,
+.mwh-sub-header[data-world-skin='y2k-chrome'] .mwh-sub-title,
+.mwh-ios-mini[data-world-skin='y2k-chrome'] .mwh-ios-mini-label {
+  color: #162736;
+  font-weight: 700;
+}
+
+.mwh-card[data-skin-preview='y2k-chrome'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='y2k-chrome'] .mwh-sub-tagline,
+.mwh-card[data-world-skin='y2k-chrome'] .mwh-card-sub,
+.mwh-sub-header[data-world-skin='y2k-chrome'] .mwh-sub-tagline {
+  color: #466178;
+}
+
+/* ==========================================================================
+   SKIN 7: BOSSA NOVA LOUNGE (/anime/ & Watch)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='bossa-nova'],
+.mwh-card[data-skin-preview='bossa-nova'],
+.mwh-ios-mini[data-skin-preview='bossa-nova'],
+.mwh-sub-header[data-world-skin='bossa-nova'],
+.mwh-card[data-world-skin='bossa-nova'],
+.mwh-ios-mini[data-world-skin='bossa-nova'] {
+  background: #1b2838;
+  color: #fff8e7;
+}
+
+.mwh-sub-header[data-skin-preview='bossa-nova']::before,
+.mwh-card[data-skin-preview='bossa-nova']::before,
+.mwh-ios-mini[data-skin-preview='bossa-nova']::before,
+.mwh-sub-header[data-world-skin='bossa-nova']::before,
+.mwh-card[data-world-skin='bossa-nova']::before,
+.mwh-ios-mini[data-world-skin='bossa-nova']::before {
+  background-color: #1b2838;
+  background-image:
+    radial-gradient(circle at 86% 24%, rgba(232, 115, 90, 0.28) 0%, transparent 48%),
+    radial-gradient(circle at 82% 82%, rgba(212, 165, 116, 0.18) 0%, transparent 55%),
+    repeating-radial-gradient(
+      circle at 88% 50%,
+      transparent 0px,
+      transparent 9px,
+      rgba(212, 165, 116, 0.18) 9px,
+      rgba(212, 165, 116, 0.18) 10px
+    ),
+    linear-gradient(145deg, #1b2838 0%, #223246 62%, #2c2520 100%);
+}
+
+.mwh-sub-header[data-skin-preview='bossa-nova']::after,
+.mwh-card[data-skin-preview='bossa-nova']::after,
+.mwh-ios-mini[data-skin-preview='bossa-nova']::after,
+.mwh-sub-header[data-world-skin='bossa-nova']::after,
+.mwh-card[data-world-skin='bossa-nova']::after,
+.mwh-ios-mini[data-world-skin='bossa-nova']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(27, 40, 56, 0.88) 0%,
+    rgba(27, 40, 56, 0.56) 68%,
+    rgba(27, 40, 56, 0.12) 100%
+  );
+  box-shadow: inset 0 0 0 1.5px rgba(212, 165, 116, 0.45);
+}
+
+.mwh-card[data-skin-preview='bossa-nova'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='bossa-nova'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='bossa-nova'] .mwh-ios-mini-label,
+.mwh-card[data-world-skin='bossa-nova'] .mwh-card-title,
+.mwh-sub-header[data-world-skin='bossa-nova'] .mwh-sub-title,
+.mwh-ios-mini[data-world-skin='bossa-nova'] .mwh-ios-mini-label {
+  color: #fff8e7;
+  font-weight: 700;
+}
+
+.mwh-card[data-skin-preview='bossa-nova'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='bossa-nova'] .mwh-sub-tagline,
+.mwh-card[data-world-skin='bossa-nova'] .mwh-card-sub,
+.mwh-sub-header[data-world-skin='bossa-nova'] .mwh-sub-tagline {
+  color: #d4a574;
+}
+
+/* ==========================================================================
+   SKIN 8: EDITORIAL DEFAULT (Unmodified Destinations)
    ========================================================================== */
 
 .mwh-sub-header[data-skin-preview='editorial-default']::before,

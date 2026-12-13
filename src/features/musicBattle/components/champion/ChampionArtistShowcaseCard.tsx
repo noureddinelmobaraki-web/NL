@@ -21,6 +21,13 @@ import {
   downloadChampionPosterPng,
   type ChampionExportPayload,
 } from './championCardCanvasExporter';
+import {
+  ChromeChampionSparkles,
+  HardwareRivetCorners,
+} from '../chrome/Y2kChromeMotifs';
+
+const CHAMPION_METAL_SHEEN_URL =
+  'https://images.unsplash.com/photo-1786870376519-7987d1c29755?fm=webp&q=75&w=960&auto=format&fit=crop';
 
 export type ChampionArtistProfileMeta = BattleArtistProfile;
 
@@ -207,18 +214,18 @@ const ChampionActionBar: React.FC<{
     <button
       type="button"
       onClick={onViewPath}
-      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-sm font-medium text-white transition-colors cursor-pointer whitespace-nowrap"
+      className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
     >
-      <GitBranch className="w-4 h-4 text-[#00e5ff]" aria-hidden="true" />
+      <GitBranch className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
       <span>View Full Bracket</span>
     </button>
 
     <button
       type="button"
       onClick={onRestart}
-      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+      className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
     >
-      <RotateCcw className="w-4 h-4 text-[#f5f347]" aria-hidden="true" />
+      <RotateCcw className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
       <span>New Tournament</span>
     </button>
 
@@ -226,9 +233,9 @@ const ChampionActionBar: React.FC<{
       <button
         type="button"
         onClick={onPinToRoom}
-        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-sm font-medium text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#f5ebd2] hover:bg-[#efe0bb] border border-[#c9a14a] text-sm font-semibold text-[#573e0c] transition-colors cursor-pointer whitespace-nowrap"
       >
-        <Pin className="w-4 h-4" aria-hidden="true" />
+        <Pin className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         <span>Pin Gold Card to Room</span>
       </button>
     ) : null}
@@ -237,16 +244,13 @@ const ChampionActionBar: React.FC<{
       <button
         type="button"
         onClick={onSaveToProfile}
-        className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-          isSavedToProfile
-            ? 'bg-emerald-400/15 hover:bg-emerald-400/25 border-emerald-400/45 text-emerald-200'
-            : 'bg-cyan-400/15 hover:bg-cyan-400/25 border-cyan-400/40 text-cyan-200'
-        }`}
+        data-active={isSavedToProfile ? 'true' : 'false'}
+        className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
       >
         {isSavedToProfile ? (
-          <Check className="w-4 h-4" aria-hidden="true" />
+          <Check className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         ) : (
-          <Bookmark className="w-4 h-4" aria-hidden="true" />
+          <Bookmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
         )}
         <span>{isSavedToProfile ? 'Saved in Profile' : 'Save to Profile'}</span>
       </button>
@@ -314,12 +318,31 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
   const activeBackdropUrl =
     !backdropFailed && artistProfile?.backdropUrl ? artistProfile.backdropUrl : null;
 
+  const [sheenFailed, setSheenFailed] = useState(false);
+
   return (
     <section
       aria-label="Championship Collector Showcase"
       className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8"
     >
       <div className="nl-mb-champion-card nl-mb-champion-collector relative overflow-hidden rounded-3xl p-6 sm:p-8">
+        <HardwareRivetCorners />
+        <ChromeChampionSparkles />
+
+        {!sheenFailed ? (
+          <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
+            <img
+              src={CHAMPION_METAL_SHEEN_URL}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setSheenFailed(true)}
+              className="w-full h-full object-cover opacity-15"
+            />
+          </div>
+        ) : null}
+
         {activeBackdropUrl ? (
           <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
             <img
@@ -329,32 +352,31 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setBackdropFailed(true)}
-              className="w-full h-full object-cover opacity-20 scale-105"
+              className="w-full h-full object-cover opacity-12 scale-105"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-slate-950/70 via-slate-950/85 to-slate-950/95" />
           </div>
         ) : null}
 
         <div className="relative z-10 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <span className="inline-flex items-center gap-1.5 text-[#f5f347] font-bold tracking-wider">
-              <Crown className="w-4 h-4" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#21394e] border border-[#c9a14a] text-[#f5e3b0] font-bold tracking-wider">
+              <Crown className="w-4 h-4 text-[#e8c670]" strokeWidth={1.75} aria-hidden="true" />
               <span>CHAMPION CROWNED</span>
             </span>
 
-            <div className="flex flex-wrap items-center gap-2 text-slate-300 tabular-nums">
-              <span className="text-[#f5f347] font-semibold">
+            <div className="flex flex-wrap items-center gap-2 text-[#466178] tabular-nums font-semibold">
+              <span className="text-[#20627a]">
                 {session.config.countryCode.toUpperCase()}
               </span>
-              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
               <span>{genreLabel}</span>
-              <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className="text-[#00e5ff]">{session.config.durationTierSec}s</span>
+              <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
+              <span className="text-[#20627a]">{session.config.durationTierSec}s</span>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-center">
-            <div className="w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border-2 border-[#f5f347] bg-black/60 shadow-[0_0_36px_rgba(245,243,71,0.3)] shrink-0">
+            <div className="w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border-2 border-[#c9a14a] bg-[#1a3044] shadow-[0_14px_34px_rgba(33,57,78,0.26)] shrink-0">
               {activeCoverUrl && !imgFailed ? (
                 <img
                   src={activeCoverUrl}
@@ -366,9 +388,9 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#f5f347]">
-                  <Disc3 className="w-12 h-12" aria-hidden="true" />
-                  <span className="text-xs font-mono text-slate-400">CHAMPION</span>
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#e8c670]">
+                  <Disc3 className="w-12 h-12" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="text-xs font-mono text-[#e5f4fa]">CHAMPION</span>
                 </div>
               )}
             </div>
@@ -378,27 +400,27 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                 <h2 className="mb-chromatic-title text-3xl sm:text-4xl leading-tight text-balance">
                   {champion.artistName}
                 </h2>
-                <p className="text-base sm:text-lg text-[#f5f347] font-semibold truncate">{champion.title}</p>
+                <p className="text-base sm:text-lg text-[#20627a] font-semibold truncate">{champion.title}</p>
               </div>
 
               <ArtistProfileEnrichmentSection artistProfile={artistProfile} />
 
               <div className="grid grid-cols-3 gap-2.5 pt-1">
-                <div className="rounded-xl bg-white/[0.05] border border-white/10 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Final ELO</div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-amber-300">
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                  <div className="text-[11px] text-[#9dd4e6]">Final ELO</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#f5e3b0]">
                     {Math.round(champion.eloRating)}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/[0.05] border border-white/10 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Record</div>
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                  <div className="text-[11px] text-[#9dd4e6]">Record</div>
                   <div className="text-lg font-bold font-mono tabular-nums text-white">
                     {champion.wins}-{champion.losses}
                   </div>
                 </div>
-                <div className="rounded-xl bg-white/[0.05] border border-white/10 p-3 text-center">
-                  <div className="text-[11px] text-slate-400">Upsets</div>
-                  <div className="text-lg font-bold font-mono tabular-nums text-cyan-300">
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                  <div className="text-[11px] text-[#9dd4e6]">Upsets</div>
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#7cd3e8]">
                     {upsetCount}
                   </div>
                 </div>

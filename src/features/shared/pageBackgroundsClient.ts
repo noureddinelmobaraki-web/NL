@@ -93,6 +93,18 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Future Page Skin',
   },
   {
+    id: 'music-battle',
+    label: 'NL Music Battle',
+    route: '/music-battle/',
+    skinLabel: 'Y2K Chrome — Signal Mesh',
+  },
+  {
+    id: 'anime',
+    label: 'Anime Studio',
+    route: '/anime/',
+    skinLabel: 'Bossa Nova Lounge — Copacabana Editorial',
+  },
+  {
     id: 'movies',
     label: 'Cinema Hub',
     route: '/movies/',

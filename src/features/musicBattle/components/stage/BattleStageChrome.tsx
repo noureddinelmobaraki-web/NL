@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pause, Play, Swords, Volume2, Zap } from 'lucide-react';
+import { Pause, Play, SpeakerHigh, Sword } from '@phosphor-icons/react';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import type { BattleChampionshipSession } from '../../types/battleTypes';
+import { ChromeVsEmblem } from '../chrome/Y2kChromeMotifs';
 
 interface RibbonStage {
   key: string;
@@ -144,26 +145,11 @@ export const BattleVsCore: React.FC<{
 
   return (
     <div className="mb-vs-core">
-      <div className="mb-vs-ring">
-        <svg className="mb-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4" />
-          <circle
-            cx="50"
-            cy="50"
-            r="46"
-            fill="none"
-            stroke={isOpen ? '#f5f347' : '#00e5ff'}
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeDasharray={289}
-            strokeDashoffset={289 * (1 - combinedGateRatio)}
-          />
-        </svg>
-        <div className="flex flex-col items-center justify-center leading-none">
-          <Zap className="w-3.5 h-3.5 text-[#f5f347] mb-0.5" aria-hidden="true" />
-          <span className="mb-vs-text">VS</span>
-        </div>
-      </div>
+      <ChromeVsEmblem
+        isPlaying={deck.isPlaying}
+        isOpen={isOpen}
+        gateRatio={combinedGateRatio}
+      />
       <span className="mb-gate-label" data-open={isOpen ? 'true' : 'false'}>
         {isOpen ? 'VOTE OPEN' : `${durationTierSec}s GATE`}
       </span>
@@ -182,12 +168,13 @@ export const BattleAudioDeckBar: React.FC<{
     <button
       type="button"
       onClick={() => (deck.isPlaying ? onPauseAudio() : onToggleSide(deck.activeSide ?? 'A'))}
-      className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+      data-active={deck.isPlaying ? 'true' : 'false'}
+      className="mb-deck-btn inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-full text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
     >
       {deck.isPlaying ? (
-        <Pause className="w-3.5 h-3.5 text-[#f5f347]" aria-hidden="true" />
+        <Pause size={14} weight="duotone" aria-hidden="true" />
       ) : (
-        <Play className="w-3.5 h-3.5 text-[#f5f347]" aria-hidden="true" />
+        <Play size={14} weight="duotone" aria-hidden="true" />
       )}
       <span>{deck.isPlaying ? 'Pause' : 'Play'}</span>
     </button>
@@ -196,22 +183,16 @@ export const BattleAudioDeckBar: React.FC<{
       <button
         type="button"
         onClick={() => onToggleSide('A')}
-        className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
-          deck.activeSide === 'A'
-            ? 'bg-[#ff1e8a] text-[#09070f]'
-            : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
-        }`}
+        data-active={deck.activeSide === 'A' ? 'true' : 'false'}
+        className="mb-deck-btn min-h-[36px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors"
       >
         Red
       </button>
       <button
         type="button"
         onClick={() => onToggleSide('B')}
-        className={`min-h-[34px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors ${
-          deck.activeSide === 'B'
-            ? 'bg-[#00e5ff] text-[#09070f]'
-            : 'bg-white/[0.06] text-slate-200 hover:bg-white/[0.12]'
-        }`}
+        data-active={deck.activeSide === 'B' ? 'true' : 'false'}
+        className="mb-deck-btn min-h-[36px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors"
       >
         Blue
       </button>
@@ -220,26 +201,23 @@ export const BattleAudioDeckBar: React.FC<{
     <button
       type="button"
       aria-pressed={fullPreviewEnabled}
+      data-active={fullPreviewEnabled ? 'true' : 'false'}
       onClick={onToggleFullPreview}
-      className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-full text-xs font-mono font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-        fullPreviewEnabled
-          ? 'bg-[#f5f347]/20 text-[#f5f347] border border-[#f5f347]/55'
-          : 'bg-white/[0.05] text-slate-300 border border-white/10 hover:bg-white/[0.1]'
-      }`}
+      className="mb-deck-btn inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full text-xs font-mono font-semibold cursor-pointer transition-colors whitespace-nowrap"
     >
-      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+      <SpeakerHigh size={14} weight="duotone" aria-hidden="true" />
       <span>30s Preview</span>
     </button>
 
-    <span className="hidden md:inline-flex items-center gap-1.5 pl-2 text-[11px] font-mono text-slate-400">
-      <Swords className="w-3 h-3 text-[#f5f347]" aria-hidden="true" />
-      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+    <span className="hidden md:inline-flex items-center gap-1.5 pl-2 text-[11px] font-mono text-[#466178]">
+      <Sword size={13} weight="duotone" className="text-[#20627a]" aria-hidden="true" />
+      <kbd className="px-1.5 py-0.5 rounded border text-[#162736]">
         Space
       </kbd>
-      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+      <kbd className="px-1.5 py-0.5 rounded border text-[#162736]">
         A / B
       </kbd>
-      <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/15 text-slate-200">
+      <kbd className="px-1.5 py-0.5 rounded border text-[#162736]">
         1 / 2
       </kbd>
     </span>

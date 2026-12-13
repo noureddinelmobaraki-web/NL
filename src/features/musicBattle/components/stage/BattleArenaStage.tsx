@@ -31,6 +31,7 @@ import {
   BattleVsCore,
   RoundProgressRibbon,
 } from './BattleStageChrome';
+import { HardwareRivetCorners } from '../chrome/Y2kChromeMotifs';
 
 const LazyChampionArtistShowcaseCard = React.lazy(
   () => import('../champion/ChampionArtistShowcaseCard'),
@@ -414,80 +415,85 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
       {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
       <RoundProgressRibbon session={session} onViewPath={onViewPath} />
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono text-slate-300">
-        <span className="text-[#f5f347] font-bold">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono text-[#466178]">
+        <span className="px-2.5 py-0.5 rounded-full bg-[#21394e] text-[#e5f4fa] border border-[#66c5e0] font-bold">
           {session.config.durationTierSec}s Gate
         </span>
         {session.config.blindMode ? (
           <>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="text-[#00e5ff] font-semibold">Blind Audio</span>
+            <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#d7e3ee] text-[#162736] border border-[#9cb0c5] font-semibold">
+              Blind Audio
+            </span>
           </>
         ) : null}
         {eraExpandedNotice ? (
           <>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span role="status" className="text-[#f5f347]">
+            <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
+            <span role="status" className="text-[#20627a] font-semibold">
               {eraExpandedNotice}
             </span>
           </>
         ) : null}
       </div>
 
-      <div className="mb-arena w-full">
-        <BattleContenderCard
-          side="A"
-          competitor={currentMatchup.competitorA}
-          isActive={deck.activeSide === 'A'}
-          isPlaying={deck.activeSide === 'A' && deck.isPlaying}
-          isBuffering={deck.activeSide === 'A' && deck.isBuffering}
-          hasError={deck.errorSide === 'A'}
-          warmStatus={readiness.audioA}
-          listenMs={deck.listenAMs}
-          progressPct={deck.progressA}
-          durationTierSec={session.config.durationTierSec}
-          gateStatus={deck.gateStatus}
-          blindMode={session.config.blindMode}
-          isRevealed={true}
-          voteUnlocked={voteUnlocked}
-          spotlightState={stateA}
-          onTogglePlay={() => onToggleSide('A')}
-          onVote={() =>
-            onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
-          }
-        />
+      <div className="mb-duel-deck-frame w-full">
+        <HardwareRivetCorners />
+        <div className="mb-arena w-full relative z-10">
+          <BattleContenderCard
+            side="A"
+            competitor={currentMatchup.competitorA}
+            isActive={deck.activeSide === 'A'}
+            isPlaying={deck.activeSide === 'A' && deck.isPlaying}
+            isBuffering={deck.activeSide === 'A' && deck.isBuffering}
+            hasError={deck.errorSide === 'A'}
+            warmStatus={readiness.audioA}
+            listenMs={deck.listenAMs}
+            progressPct={deck.progressA}
+            durationTierSec={session.config.durationTierSec}
+            gateStatus={deck.gateStatus}
+            blindMode={session.config.blindMode}
+            isRevealed={true}
+            voteUnlocked={voteUnlocked}
+            spotlightState={stateA}
+            onTogglePlay={() => onToggleSide('A')}
+            onVote={() =>
+              onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
+            }
+          />
 
-        <BattleVsCore
-          deck={deck}
-          durationTierSec={session.config.durationTierSec}
-          voteUnlocked={voteUnlocked}
-        />
+          <BattleVsCore
+            deck={deck}
+            durationTierSec={session.config.durationTierSec}
+            voteUnlocked={voteUnlocked}
+          />
 
-        <BattleContenderCard
-          side="B"
-          competitor={currentMatchup.competitorB}
-          isActive={deck.activeSide === 'B'}
-          isPlaying={deck.activeSide === 'B' && deck.isPlaying}
-          isBuffering={deck.activeSide === 'B' && deck.isBuffering}
-          hasError={deck.errorSide === 'B'}
-          warmStatus={readiness.audioB}
-          listenMs={deck.listenBMs}
-          progressPct={deck.progressB}
-          durationTierSec={session.config.durationTierSec}
-          gateStatus={deck.gateStatus}
-          blindMode={session.config.blindMode}
-          isRevealed={blueRevealed}
-          voteUnlocked={voteUnlocked}
-          spotlightState={stateB}
-          onRevealCorner={handleRevealBlue}
-          onTogglePlay={() => {
-            if (!blueRevealed) handleRevealBlue();
-            else onToggleSide('B');
-          }}
-          onVote={() =>
-            onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
-          }
-        />
+          <BattleContenderCard
+            side="B"
+            competitor={currentMatchup.competitorB}
+            isActive={deck.activeSide === 'B'}
+            isPlaying={deck.activeSide === 'B' && deck.isPlaying}
+            isBuffering={deck.activeSide === 'B' && deck.isBuffering}
+            hasError={deck.errorSide === 'B'}
+            warmStatus={readiness.audioB}
+            listenMs={deck.listenBMs}
+            progressPct={deck.progressB}
+            durationTierSec={session.config.durationTierSec}
+            gateStatus={deck.gateStatus}
+            blindMode={session.config.blindMode}
+            isRevealed={blueRevealed}
+            voteUnlocked={voteUnlocked}
+            spotlightState={stateB}
+            onRevealCorner={handleRevealBlue}
+            onTogglePlay={() => {
+              if (!blueRevealed) handleRevealBlue();
+              else onToggleSide('B');
+            }}
+            onVote={() =>
+              onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
+            }
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -495,9 +501,9 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           <button
             type="button"
             onClick={handleSkipToVote}
-            className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-full bg-[#110d1b] hover:bg-[#1a1429] border border-white/20 text-xs sm:text-sm font-semibold text-white shadow-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md transition-colors cursor-pointer whitespace-nowrap"
           >
-            <SkipForward className="w-4 h-4 text-[#f5f347]" aria-hidden="true" />
+            <SkipForward className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
             <span>Skip to the vote</span>
           </button>
         ) : null}

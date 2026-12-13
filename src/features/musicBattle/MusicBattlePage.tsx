@@ -1,5 +1,6 @@
 import React, { Suspense, useState } from 'react';
 import { NlStagLoader } from '../../components/common/NlStagLoader';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { BattleArenaStage } from './components/stage/BattleArenaStage';
 import { BattleTopControlBar } from './components/topbar/BattleTopControlBar';
@@ -11,6 +12,7 @@ import type {
   BattleCompetitor,
 } from './types/battleTypes';
 import './styles/musicBattle.css';
+import './styles/y2kChromeSkin.css';
 
 const LazyChampionshipPathView = React.lazy(
   () => import('./components/path/ChampionshipPathView'),
@@ -78,12 +80,19 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   const activeGenreLabel = activeGenre.labelEn;
 
   return (
-    <StudioGlassShell studioTone="musicBattle" layoutMode="scroll">
+    <StudioGlassShell
+      studioTone="musicBattle"
+      layoutMode="scroll"
+      showBackdrop={false}
+      dimmerOpacity={0}
+    >
       <div
-        className="nl-mb-root w-full min-h-dvh pt-[76px] pb-12 px-3 sm:px-6"
+        data-nl-skin="y2k-chrome-signal-mesh"
+        className="nl-mb-root relative w-full min-h-dvh pt-[76px] pb-12 px-3 sm:px-6"
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
-        <div className="mb-shell w-full max-w-[1320px] mx-auto flex flex-col gap-4">
+        <PageSkinBackdrop pageId="music-battle" variant="y2k-chrome" />
+        <div className="mb-shell relative z-10 w-full max-w-[1320px] mx-auto flex flex-col gap-4">
           <BattleTopControlBar
             countries={arena.countries}
             config={arena.config}

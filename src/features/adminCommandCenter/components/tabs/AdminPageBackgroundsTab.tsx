@@ -75,7 +75,15 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
       setDraftUrl('');
       setDraftMediaType('image');
       setDraftVeilOpacity(
-        pageId === 'converter' ? 0.84 : pageId === 'magazines' ? 0.78 : 0.42,
+        pageId === 'converter'
+          ? 0.84
+          : pageId === 'magazines'
+            ? 0.78
+            : pageId === 'music-battle'
+              ? 0.74
+              : pageId === 'anime'
+                ? 0.62
+                : 0.42,
       );
     }
   };
@@ -481,28 +489,36 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'converter'
-                ? 'Live Cassette Futurism Preview'
-                : selectedPageId === 'magazines'
-                  ? 'Live Minimal-Retro Preview'
-                  : selectedPageId === 'art'
-                    ? 'Live Gallery Zine Preview'
-                    : selectedPageId === 'chat'
-                      ? 'Live Neo-Brutalist Preview'
-                      : 'Live Prism Glass Preview'}
+              {selectedPageId === 'music-battle'
+                ? 'Live Y2K Chrome Signal Mesh Preview'
+                : selectedPageId === 'anime'
+                  ? 'Live Bossa Nova Lounge Preview'
+                  : selectedPageId === 'converter'
+                    ? 'Live Cassette Futurism Preview'
+                    : selectedPageId === 'magazines'
+                      ? 'Live Minimal-Retro Preview'
+                      : selectedPageId === 'art'
+                        ? 'Live Gallery Zine Preview'
+                        : selectedPageId === 'chat'
+                          ? 'Live Neo-Brutalist Preview'
+                          : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'converter'
-                  ? 'Default Warm Putty Hardware'
-                  : selectedPageId === 'magazines'
-                    ? 'Default Archival Newsprint'
-                    : selectedPageId === 'art'
-                      ? 'Default Archival Grid'
-                      : selectedPageId === 'chat'
-                        ? 'Default Paper & Micro-Dot'
-                        : 'Default Optical Backdrop'}
+                : selectedPageId === 'music-battle'
+                  ? 'Default Brushed Aluminum & Signal Mesh'
+                  : selectedPageId === 'anime'
+                    ? 'Default Copacabana Azul Noturno'
+                    : selectedPageId === 'converter'
+                      ? 'Default Warm Putty Hardware'
+                      : selectedPageId === 'magazines'
+                        ? 'Default Archival Newsprint'
+                        : selectedPageId === 'art'
+                          ? 'Default Archival Grid'
+                          : selectedPageId === 'chat'
+                            ? 'Default Paper & Micro-Dot'
+                            : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -510,20 +526,83 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <PageSkinBackdrop
               pageId={selectedPageId}
               variant={
-                selectedPageId === 'converter'
-                  ? 'cassette-putty'
-                  : selectedPageId === 'magazines'
-                    ? 'minimal-retro-paper'
-                    : selectedPageId === 'chat' || selectedPageId === 'art'
-                      ? 'neobrutal-paper'
-                      : 'prism-crystal-light'
+                selectedPageId === 'music-battle'
+                  ? 'y2k-chrome'
+                  : selectedPageId === 'anime'
+                    ? 'bossa-nova-lounge'
+                    : selectedPageId === 'converter'
+                      ? 'cassette-putty'
+                      : selectedPageId === 'magazines'
+                        ? 'minimal-retro-paper'
+                        : selectedPageId === 'chat' || selectedPageId === 'art'
+                          ? 'neobrutal-paper'
+                          : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode
             />
 
             {/* Sample Skin Workstation Card inside Preview */}
-            {selectedPageId === 'converter' ? (
+            {selectedPageId === 'music-battle' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4 text-[#162736]">
+                <div className="flex items-center justify-between rounded-[6px_16px_6px_6px] border border-[#9cb0c5] bg-gradient-to-b from-[#edf2f7] to-[#d6e0ea] px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_3px_10px_rgba(33,57,78,0.12)]">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#20627a]" />
+                    <span className="text-xs font-bold italic tracking-tight">MUSIC BATTLE DECK</span>
+                  </div>
+                  <span className="rounded bg-[#21394e] px-2 py-0.5 font-mono text-[9px] font-bold text-[#e5f4fa]">
+                    MATCH 04 / 16
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-[12px_22px_12px_12px] border border-[#9cb0c5] bg-[#f4f7fa]/90 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+                    <div className="mb-1.5 h-12 rounded-[6px] bg-gradient-to-br from-[#21394e] to-[#20627a] p-1.5 font-mono text-[8px] text-[#e5f4fa]">
+                      TRACK A · PLAYING
+                    </div>
+                    <div className="truncate text-[11px] font-bold">Signal Mesh Anthem</div>
+                    <div className="mt-1 h-1.5 w-full rounded-full bg-[#cfd7e1] overflow-hidden">
+                      <div className="h-full w-3/4 bg-[#66c5e0]" />
+                    </div>
+                  </div>
+                  <div className="rounded-[12px_22px_12px_12px] border border-[#9cb0c5] bg-[#f4f7fa]/90 p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
+                    <div className="mb-1.5 h-12 rounded-[6px] bg-gradient-to-br from-[#35536d] to-[#1a344c] p-1.5 font-mono text-[8px] text-[#7cd3e8]">
+                      TRACK B · READY
+                    </div>
+                    <div className="truncate text-[11px] font-bold">Chrome Horizon</div>
+                    <div className="mt-1 h-1.5 w-full rounded-full bg-[#cfd7e1] overflow-hidden">
+                      <div className="h-full w-1/3 bg-[#20627a]" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : selectedPageId === 'anime' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4 text-[#FFF8E7]">
+                <div className="flex items-center justify-between rounded-full border border-[#D4A574]/30 bg-[#1B2838]/90 px-3.5 py-2">
+                  <span className="font-serif text-xs font-semibold tracking-wide text-[#FFF8E7]">
+                    Bossa Nova Lounge
+                  </span>
+                  <span className="rounded-full border border-[#D4A574]/40 bg-[#2E6B8A]/35 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#D4A574]">
+                    SIDE A · SUB
+                  </span>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-[#D4A574]/28 bg-[#223246]/90 p-3.5">
+                  <div className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#D4A574]">
+                    FEATURED PRESSING · 1958 COPACABANA
+                  </div>
+                  <div className="font-serif text-sm font-semibold text-[#FFF8E7]">
+                    Midnight Jazz in Rio
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="rounded-full bg-[#D4A574] px-2.5 py-1 text-[10px] font-bold text-[#3C2415]">
+                      Watch Now
+                    </span>
+                    <span className="font-mono text-[10px] text-[#E8735A]">9.1 / 10</span>
+                  </div>
+                </div>
+              </div>
+            ) : selectedPageId === 'converter' ? (
               <div className="relative z-10 flex h-full flex-col justify-between p-4 text-[#1C1B18]">
                 <div className="flex items-center justify-between rounded-[4px] border border-[#6E685C] bg-[#F2EFE9] px-3 py-2 shadow-[inset_0_1px_0_#FAF8F4,0_2px_0_#B9B2A3]">
                   <div className="flex items-center gap-2">
@@ -678,15 +757,19 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ) : (
               <span>
                 No custom background published for {selectedPageId}. Using{' '}
-                {selectedPageId === 'converter'
-                  ? 'default warm ABS putty & machined calibration grid'
-                  : selectedPageId === 'magazines'
-                    ? 'default archival newsprint & editorial grid'
-                    : selectedPageId === 'art'
-                      ? 'default archival paper & gallery grid'
-                      : selectedPageId === 'chat'
-                        ? 'default warm paper & micro-dot canvas'
-                        : 'default daylight caustics'}
+                {selectedPageId === 'music-battle'
+                  ? 'default brushed aluminum & Y2K signal mesh'
+                  : selectedPageId === 'anime'
+                    ? 'default Copacabana Azul Noturno & warm vinyl groove canvas'
+                    : selectedPageId === 'converter'
+                      ? 'default warm ABS putty & machined calibration grid'
+                      : selectedPageId === 'magazines'
+                        ? 'default archival newsprint & editorial grid'
+                        : selectedPageId === 'art'
+                          ? 'default archival paper & gallery grid'
+                          : selectedPageId === 'chat'
+                            ? 'default warm paper & micro-dot canvas'
+                            : 'default daylight caustics'}
                 .
               </span>
             )}

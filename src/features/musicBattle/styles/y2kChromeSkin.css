@@ -1,0 +1,819 @@
+/* ==========================================================================
+   NL Music Battle — Skin 43: Y2K Chrome (Signal Mesh)
+   Strictly scoped under [data-nl-skin="y2k-chrome-signal-mesh"].
+   Zero leaks into global styles or other NL platform pages.
+   ========================================================================== */
+
+[data-nl-skin="y2k-chrome-signal-mesh"] {
+  --mb-page: #cfd7e1;
+  --mb-surface: rgba(244, 247, 250, 0.88);
+  --mb-surface-strong: rgba(246, 249, 252, 0.96);
+  --mb-surface-metal: linear-gradient(180deg, rgba(251, 253, 255, 0.94) 0%, rgba(225, 233, 242, 0.9) 100%);
+  --mb-lcd-bg: #21394e;
+  --mb-lcd-ink: #e5f4fa;
+  --mb-lcd-edge: #66c5e0;
+  --mb-ink: #162736;
+  --mb-ink-muted: #466178;
+  --mb-accent: #20627a;
+  --mb-accent-hover: #174c60;
+  --mb-line: #9cb0c5;
+  --mb-border: #9cb0c5;
+  --mb-yellow: #20627a;
+  --mb-yellow-glow: rgba(32, 98, 122, 0.28);
+  --mb-red: #b8295b;
+  --mb-blue: #156686;
+  --mb-font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --mb-font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --mb-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  color: var(--mb-ink);
+  font-family: var(--mb-font-body);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Explicit dark-shell override so no StudioGlassShell white-on-light leakage occurs */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-shell {
+  position: relative;
+  z-index: 10;
+  color: var(--mb-ink);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] h1,
+[data-nl-skin="y2k-chrome-signal-mesh"] h2,
+[data-nl-skin="y2k-chrome-signal-mesh"] h3 {
+  font-family: var(--mb-font-display);
+  color: var(--mb-ink);
+}
+
+/* Override Tailwind light-on-dark utility text classes inside the daylight brushed chrome skin */
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-white {
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-100,
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-200 {
+  color: #1f3547;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-300,
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-400 {
+  color: #466178;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-500,
+[data-nl-skin="y2k-chrome-signal-mesh"] .text-slate-600 {
+  color: #6b849c;
+}
+
+/* Keep intentional white / LCD ink inside dark LCD modules and cobalt primary CTAs */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface .text-white,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface .text-slate-100,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface .text-slate-200 {
+  color: var(--mb-lcd-ink);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface .text-slate-300,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-lcd-surface .text-slate-400 {
+  color: #a9d5e6;
+}
+
+/* Chromatic display title re-calibrated to crisp brushed metallic navy-slate */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chromatic-title {
+  font-family: var(--mb-font-display);
+  font-style: italic;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  background: linear-gradient(180deg, #10202e 0%, #204a63 58%, #20627a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(255, 255, 255, 0.72));
+}
+
+/* Shared hardware glass plate */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-glass {
+  background: var(--mb-surface-metal);
+  border: 1px solid var(--mb-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(134, 155, 178, 0.45),
+    0 12px 30px rgba(33, 57, 78, 0.14);
+  color: var(--mb-ink);
+}
+
+/* ── 1. Top Control Strip (Hardware Faceplate) ──────────────────────────── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar {
+  border-radius: 10px 26px 12px 10px;
+  background:
+    linear-gradient(180deg, rgba(248, 251, 254, 0.94) 0%, rgba(219, 229, 239, 0.92) 100%);
+  border: 1px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 10px 26px rgba(33, 57, 78, 0.14);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-icon-circle {
+  background: linear-gradient(180deg, #f3f7fb 0%, #d2dee9 100%);
+  border: 1px solid #9cb0c5;
+  color: #162736;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 6px rgba(33, 57, 78, 0.12);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-icon-circle:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #dce7f1 100%);
+  border-color: #20627a;
+  color: #20627a;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar-pill {
+  background: linear-gradient(180deg, #eff4f9 0%, #d1dde8 100%);
+  border: 1px solid #9cb0c5;
+  color: #162736;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar-pill:hover {
+  border-color: #20627a;
+  background: linear-gradient(180deg, #ffffff 0%, #dce7f1 100%);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar-pill[data-active="true"] {
+  background: linear-gradient(180deg, #27455e 0%, #193044 100%);
+  border-color: #66c5e0;
+  color: #e5f4fa;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.42),
+    0 4px 12px rgba(33, 57, 78, 0.26);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-slanted-badge {
+  background: linear-gradient(180deg, #27455e 0%, #193044 100%);
+  color: #e5f4fa;
+  border: 1px solid #66c5e0;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.45),
+    0 6px 18px rgba(33, 57, 78, 0.24);
+  font-family: var(--mb-font-display);
+  font-style: italic;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-slanted-badge span {
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-iso-badge {
+  background: #21394e;
+  color: #e5f4fa;
+  border: 1px solid #66c5e0;
+}
+
+/* Popover & Dropdown Viewport Discipline */
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-popover {
+  background: linear-gradient(180deg, rgba(248, 251, 254, 0.98) 0%, rgba(228, 236, 244, 0.98) 100%);
+  border: 1px solid #8fa6bc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 20px 44px rgba(22, 39, 54, 0.24);
+  color: #162736;
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-popover input,
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-popover select {
+  background: #ffffff;
+  border: 1px solid #9cb0c5;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-popover option {
+  background: #f4f7fa;
+  color: #162736;
+}
+
+/* Segmented Hardware Selector */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-segmented {
+  background: #d1dde5;
+  border: 1px solid #9cb0c5;
+  box-shadow: inset 0 2px 4px rgba(22, 39, 54, 0.14);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-segmented button {
+  color: #2e485d;
+  min-height: 36px;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-segmented button:hover {
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-segmented button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #27455e 0%, #1b3145 100%);
+  color: #e5f4fa;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.5),
+    0 2px 8px rgba(22, 39, 54, 0.24);
+}
+
+/* ── 2. Intro Splash Equipment Deck ─────────────────────────────────────── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-intro-deck {
+  position: relative;
+  border-radius: 10px 44px 18px 10px;
+  background:
+    url('/assets/music-battle/brushed-aluminum-tile.webp'),
+    linear-gradient(165deg, rgba(247, 250, 253, 0.94) 0%, rgba(222, 232, 241, 0.92) 100%);
+  background-blend-mode: soft-light, normal;
+  border: 1.5px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -2px 0 rgba(140, 159, 180, 0.45),
+    0 18px 42px rgba(33, 57, 78, 0.18);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-intro-viewport {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px 28px 10px 10px;
+  background: linear-gradient(150deg, #193e59 0%, #21394e 60%, #162a3d 100%);
+  border: 1.5px solid #66c5e0;
+  box-shadow:
+    inset 0 2px 14px rgba(7, 17, 27, 0.62),
+    0 10px 24px rgba(22, 39, 54, 0.2);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-fan-card {
+  background: linear-gradient(155deg, #27455e 0%, #172b3e 100%);
+  border: 1.5px solid rgba(124, 211, 232, 0.6);
+  color: #e5f4fa;
+  box-shadow: 0 10px 20px rgba(10, 22, 34, 0.42);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-fan-card[data-corner="red"] {
+  border-color: rgba(235, 114, 154, 0.75);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-stat-cell {
+  border-radius: 8px 16px 8px 8px;
+  background: linear-gradient(180deg, #27455e 0%, #1a3044 100%);
+  border: 1px solid #66c5e0;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.38),
+    0 6px 14px rgba(22, 39, 54, 0.16);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-stat-value {
+  font-family: var(--mb-font-display);
+  color: #e5f4fa;
+  text-shadow: 0 0 12px rgba(102, 197, 224, 0.42);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-stat-label {
+  color: #8fd2e6;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-select {
+  background: linear-gradient(180deg, #f3f7fb 0%, #d5e0ea 100%);
+  border: 1px solid #9cb0c5;
+  color: #162736;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-select option {
+  background: #f4f7fa;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow {
+  background: linear-gradient(180deg, #287591 0%, #20627a 55%, #174c60 100%);
+  color: #ffffff;
+  border: 1.5px solid #7cd3e8;
+  border-radius: 10px 24px 10px 24px;
+  font-family: var(--mb-font-display);
+  font-style: italic;
+  letter-spacing: 0.06em;
+  min-height: 52px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 12px 28px rgba(32, 98, 122, 0.36);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2d82a1 0%, #20627a 100%);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    0 16px 32px rgba(32, 98, 122, 0.44);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+/* ── 3. Round Progress Ribbon & Duel Deck Stage ─────────────────────────── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip {
+  background: linear-gradient(180deg, rgba(248, 251, 254, 0.92) 0%, rgba(221, 231, 240, 0.92) 100%);
+  border: 1px solid #9cb0c5;
+  color: #162736;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="now"] {
+  background: linear-gradient(180deg, #27455e 0%, #1a3044 100%);
+  border-color: #66c5e0;
+  color: #e5f4fa;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.42),
+    0 8px 18px rgba(33, 57, 78, 0.24);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="now"] b,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="now"] small {
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="done"] {
+  border-color: #20627a;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-pips i {
+  background: rgba(33, 57, 78, 0.2);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-pips i[data-on="true"] {
+  background: #20627a;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="now"] .mb-pips i[data-on="true"],
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-round-chip[data-state="now"] .mb-pips i[data-current="true"] {
+  background: #66c5e0;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-duel-deck-frame {
+  position: relative;
+  border-radius: 10px 44px 18px 10px;
+  padding: 20px;
+  background:
+    linear-gradient(180deg, rgba(246, 250, 253, 0.88) 0%, rgba(218, 228, 238, 0.86) 100%);
+  border: 1.5px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 40px rgba(33, 57, 78, 0.16);
+}
+
+/* ── 4. Contender Cards + Holographic Disc + Segmented LED Meter ────────── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter {
+  position: relative;
+  overflow: visible;
+  border-radius: 12px 28px 14px 12px;
+  background: linear-gradient(180deg, rgba(249, 252, 255, 0.94) 0%, rgba(226, 234, 243, 0.92) 100%);
+  border: 1.5px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 12px 28px rgba(33, 57, 78, 0.14);
+  color: #162736;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="playing"] {
+  border-color: #66c5e0;
+  box-shadow:
+    inset 0 3px 0 #66c5e0,
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 18px 36px rgba(32, 98, 122, 0.24);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="winner"] {
+  border-color: #20627a;
+  box-shadow:
+    inset 0 3px 0 #20627a,
+    0 18px 38px rgba(32, 98, 122, 0.28);
+}
+
+/* Holographic Disc positioned behind contender square album art */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-art-disc-stage {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap {
+  position: absolute;
+  top: 7%;
+  right: -10%;
+  width: 78%;
+  aspect-ratio: 1 / 1;
+  z-index: 0;
+  opacity: 0.78;
+  transform: translate3d(-12%, 0, 0) scale(0.92);
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms ease;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-side="B"] {
+  right: auto;
+  left: -10%;
+  transform: translate3d(12%, 0, 0) scale(0.92);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-playing="true"] {
+  opacity: 0.98;
+  transform: translate3d(6%, 0, 0) scale(0.97);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-side="B"][data-playing="true"] {
+  transform: translate3d(-6%, 0, 0) scale(0.97);
+}
+
+@keyframes mb-chrome-disc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-playing="true"] .mb-holo-disc-svg {
+  animation: mb-chrome-disc-spin 4.6s linear infinite;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-orbit-spin {
+  transform-origin: 44px 44px;
+  animation: mb-chrome-disc-spin 9s linear infinite;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-photo-frame {
+  position: relative;
+  z-index: 2;
+  border-radius: 10px 20px 10px 10px;
+  border: 1.5px solid #8fa6bc;
+  background: #1a3044;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 10px 22px rgba(22, 39, 54, 0.22);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-corner-overlay {
+  background: rgba(25, 48, 68, 0.9);
+  color: #e5f4fa;
+  border: 1px solid rgba(102, 197, 224, 0.58);
+  font-family: var(--mb-font-mono);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-country-overlay {
+  background: rgba(244, 247, 250, 0.92);
+  color: #162736;
+  border: 1px solid #9cb0c5;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-play-fab {
+  background: linear-gradient(180deg, #27455e 0%, #193044 100%);
+  color: #e5f4fa;
+  border: 1.5px solid #7cd3e8;
+  box-shadow: 0 8px 20px rgba(15, 31, 45, 0.45);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-art-progress {
+  background: rgba(22, 39, 54, 0.65);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-art-progress i {
+  background: linear-gradient(90deg, #66c5e0 0%, #e5f4fa 100%);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-stamp {
+  background: #21394e;
+  color: #e5f4fa;
+  border: 2px solid #66c5e0;
+  box-shadow: 0 8px 20px rgba(22, 39, 54, 0.42);
+}
+
+/* Blind Audio Shield with recessed LCD disc feel */
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-blind-shield {
+  background: linear-gradient(155deg, rgba(25, 48, 68, 0.95) 0%, rgba(18, 35, 51, 0.98) 100%);
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-blind-shield span {
+  color: #e5f4fa;
+}
+
+/* Contender Card Info & Active LCD Readout Strip */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-card-info {
+  border-radius: 8px 14px 8px 8px;
+  padding: 10px 12px;
+  background: rgba(235, 241, 247, 0.85);
+  border: 1px solid rgba(156, 176, 197, 0.72);
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="playing"] .mb-card-info {
+  background: linear-gradient(180deg, #243e55 0%, #192f42 100%);
+  border-color: #66c5e0;
+  color: #e5f4fa;
+  box-shadow: inset 0 1px 0 rgba(124, 211, 232, 0.35);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter-name {
+  color: #162736;
+  font-family: var(--mb-font-display);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter-sub,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-meta-line {
+  color: #466178;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="playing"] .mb-fighter-name {
+  color: #ffffff;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="playing"] .mb-fighter-sub,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter[data-state="playing"] .mb-meta-line {
+  color: #b4dce9;
+}
+
+/* Segmented LED Level Meter inside Contender Card */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-led-meter {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 3px;
+  height: 7px;
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: #172a3b;
+  border: 1px solid rgba(102, 197, 224, 0.45);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-led-meter i {
+  display: block;
+  height: 100%;
+  border-radius: 1.5px;
+  background: rgba(102, 197, 224, 0.22);
+  transition: background-color 140ms ease;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-led-meter i[data-lit="true"] {
+  background: #66c5e0;
+  box-shadow: 0 0 6px rgba(102, 197, 224, 0.72);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-led-meter i[data-peak="true"] {
+  background: #e5f4fa;
+}
+
+/* Signature track pills */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-track-pill {
+  background: #d7e2ec;
+  border: 1px solid #9cb0c5;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-track-pill[data-active="true"] {
+  background: #21394e;
+  border-color: #66c5e0;
+  color: #e5f4fa;
+}
+
+/* Vote Button */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick {
+  min-height: 46px;
+  border-radius: 8px 18px 8px 18px;
+  background: linear-gradient(180deg, #dde6ef 0%, #c8d5e2 100%);
+  border: 1.5px solid #8ea4ba;
+  color: #3a5368;
+  font-family: var(--mb-font-display);
+  font-weight: 700;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick-fill {
+  background: rgba(102, 197, 224, 0.28);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick[data-unlocked="true"] {
+  background: linear-gradient(180deg, #27738f 0%, #20627a 60%, #174c60 100%);
+  border-color: #7cd3e8;
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 10px 22px rgba(32, 98, 122, 0.3);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick[data-unlocked="true"]:hover {
+  background: linear-gradient(180deg, #2e84a4 0%, #20627a 100%);
+  transform: translateY(-1px);
+}
+
+/* VS Core Gate Label */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-gate-label {
+  background: #21394e;
+  border: 1px solid #66c5e0;
+  color: #e5f4fa;
+  font-family: var(--mb-font-mono);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-gate-label[data-open="true"] {
+  background: #20627a;
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+/* Audio Deck Transport Bar */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-deck {
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(248, 251, 254, 0.94) 0%, rgba(221, 231, 240, 0.94) 100%);
+  border: 1.5px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 10px 24px rgba(33, 57, 78, 0.14);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-deck-btn {
+  background: linear-gradient(180deg, #eff4f9 0%, #d2dee9 100%);
+  border: 1px solid #9cb0c5;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-deck-btn[data-active="true"] {
+  background: #21394e;
+  border-color: #66c5e0;
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-deck kbd {
+  background: #ffffff;
+  border-color: #9cb0c5;
+  color: #162736;
+}
+
+/* ── 5. Bracket, Standings, Dashboard & Cards ───────────────────────────── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-card,
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-dashboard-card,
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-standings-wrap,
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-bracket-card {
+  background: linear-gradient(180deg, rgba(247, 250, 253, 0.92) 0%, rgba(225, 234, 243, 0.9) 100%);
+  border: 1.5px solid #9cb0c5;
+  color: #162736;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 12px 28px rgba(33, 57, 78, 0.14);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-bracket-board,
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-bracket-scroll {
+  background-image: url('/assets/music-battle/signal-mesh-grid.webp');
+  background-size: 256px 256px;
+  border-radius: 12px 32px 14px 12px;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-bracket-slot,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-tree-match,
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-match {
+  background: rgba(246, 249, 252, 0.94);
+  border-color: #9cb0c5;
+  color: #162736;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-slot {
+  background: linear-gradient(180deg, #f5f8fb 0%, #dde6ef 100%);
+  border-color: #9cb0c5;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-slot[data-state="mystery"] {
+  background: #21394e;
+  border-color: #66c5e0;
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-slot[data-state="just_won"],
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-match[data-live="true"],
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-bracket-slot[data-active="true"],
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-tree-match[data-active="true"] {
+  background: #21394e;
+  border-color: #66c5e0;
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-sym-slot[data-state="eliminated"] {
+  opacity: 0.56;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-progress-track {
+  background: #cfd9e3;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-progress-fill {
+  background: linear-gradient(90deg, #20627a 0%, #66c5e0 100%);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-standings-wrap table thead {
+  background: #21394e;
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-standings-wrap table thead th {
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-standings-wrap tbody tr {
+  border-color: rgba(156, 176, 197, 0.45);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-standings-wrap tbody tr:hover {
+  background: rgba(102, 197, 224, 0.14);
+}
+
+/* ── 6. Champion Collector Showcase (Brushed Chrome + Champagne Gold Foil) ─ */
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-champion-card {
+  border-radius: 12px 44px 18px 12px;
+  background:
+    radial-gradient(75% 55% at 50% 0%, rgba(232, 198, 112, 0.34), transparent 64%),
+    linear-gradient(155deg, rgba(250, 252, 255, 0.96) 0%, rgba(226, 234, 242, 0.95) 58%, rgba(215, 224, 234, 0.96) 100%);
+  border: 2px solid #c9a14a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 48px rgba(33, 57, 78, 0.22),
+    0 0 0 1px rgba(156, 176, 197, 0.8);
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-champion-card .nl-mb-vote-btn--unlocked-a {
+  background: linear-gradient(180deg, #27738f 0%, #20627a 100%);
+  color: #ffffff;
+  border: 1.5px solid #7cd3e8;
+  box-shadow: 0 10px 24px rgba(32, 98, 122, 0.32);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-champion-stat-tile {
+  background: linear-gradient(180deg, #254159 0%, #1a3044 100%);
+  border: 1px solid #66c5e0;
+  color: #e5f4fa;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-champion-stat-tile .text-slate-400 {
+  color: #9dd4e6;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-champion-stat-tile .text-white {
+  color: #ffffff;
+}
+
+/* ── 7. Mobile (<= 767px) Stacking & Touch Targets ──────────────────────── */
+@media (max-width: 767px) {
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-duel-deck-frame {
+    padding: 12px;
+    border-radius: 10px 24px 12px 10px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-intro-deck {
+    border-radius: 10px 26px 12px 10px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap {
+    display: none;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar {
+    top: 64px;
+    padding: 8px 10px;
+    border-radius: 10px 18px 10px 10px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-icon-circle {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-segmented button {
+    min-height: 40px;
+    padding-inline: 12px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-vs-emblem {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+/* ── 8. Reduced Motion Discipline ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-playing="true"] .mb-holo-disc-svg,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-orbit-spin {
+    animation: none !important;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick {
+    transition: none !important;
+  }
+}

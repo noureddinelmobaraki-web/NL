@@ -174,7 +174,84 @@ export const WorldWheelSkinDefs = memo(function WorldWheelSkinDefs() {
         />
       </pattern>
 
-      {/* 6. Editorial Default (Pages Not Yet Redesigned) */}
+      {/* 6. Y2K Chrome Signal Mesh (Listen & Music Battle / /music-battle/) */}
+      <linearGradient id="mwh-y2k-chrome-metal" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#e8edf2" />
+        <stop offset="52%" stopColor="#d4dde7" />
+        <stop offset="100%" stopColor="#bdc8d6" />
+      </linearGradient>
+      <pattern
+        id="mwh-skin-pat-y2k-chrome"
+        width="56"
+        height="56"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="56" height="56" fill="url(#mwh-y2k-chrome-metal)" />
+        {/* Signal mesh schematic hairlines & crosshairs */}
+        <path
+          d="M 28 0 L 28 56 M 0 28 L 56 28"
+          stroke="#8c9fb4"
+          strokeOpacity="0.28"
+          strokeWidth="0.75"
+        />
+        <path
+          d="M 24 28 L 32 28 M 28 24 L 28 32"
+          stroke="#8c9fb4"
+          strokeOpacity="0.75"
+          strokeWidth="0.9"
+        />
+        {/* Recessed cobalt LCD module with cyan highlight bar */}
+        <rect
+          x="6"
+          y="8"
+          width="24"
+          height="11"
+          rx="2.5"
+          fill="#21394e"
+          stroke="#8c9fb4"
+          strokeWidth="0.9"
+        />
+        <rect x="9" y="12" width="14" height="2.2" rx="1" fill="#66c5e0" fillOpacity="0.92" />
+        <rect x="25" y="12" width="2.4" height="2.2" rx="0.8" fill="#e5f4fa" fillOpacity="0.9" />
+        {/* Subtle orbital ring */}
+        <ellipse
+          cx="40"
+          cy="40"
+          rx="11"
+          ry="5.5"
+          transform="rotate(-22 40 40)"
+          fill="none"
+          stroke="#20627a"
+          strokeOpacity="0.45"
+          strokeWidth="1"
+        />
+        <circle cx="40" cy="40" r="2.2" fill="#20627a" fillOpacity="0.65" />
+      </pattern>
+
+      {/* 7. Bossa Nova Lounge (Watch & Anime / /anime/) */}
+      <pattern
+        id="mwh-skin-pat-bossa-nova"
+        width="56"
+        height="56"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="56" height="56" fill="#1B2838" />
+        {/* Concentric Copacabana sun / vinyl arcs */}
+        <circle cx="28" cy="28" r="24" fill="none" stroke="#2E6B8A" strokeOpacity="0.38" strokeWidth="0.85" />
+        <circle cx="28" cy="28" r="18" fill="none" stroke="#D4A574" strokeOpacity="0.42" strokeWidth="0.85" />
+        <circle cx="28" cy="28" r="12" fill="none" stroke="#D4A574" strokeOpacity="0.58" strokeWidth="0.9" />
+        <circle cx="28" cy="28" r="3.4" fill="#E8735A" fillOpacity="0.9" />
+        {/* Horizontal acoustic guitar wave line */}
+        <path
+          d="M 0 46 Q 14 41 28 46 T 56 46"
+          fill="none"
+          stroke="#D4A574"
+          strokeOpacity="0.55"
+          strokeWidth="0.9"
+        />
+      </pattern>
+
+      {/* 8. Editorial Default (Pages Not Yet Redesigned) */}
       <pattern
         id="mwh-skin-pat-editorial-default"
         width="36"

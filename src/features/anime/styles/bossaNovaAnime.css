@@ -1,0 +1,357 @@
+/* ==========================================================================
+   NL Anime Studio — Bossa Nova Lounge (1958 Copacabana Editorial)
+   Strictly scoped under [data-nl-skin="bossa-nova-lounge"].
+   ZERO pure black (#000000) anywhere. ZERO leaks into /movies or /series.
+   ========================================================================== */
+
+[data-nl-skin="bossa-nova-lounge"] {
+  --bn-bg-canvas: #1b2838;
+  --bn-bg-surface: #223246;
+  --bn-bg-surface-elevated: #283a51;
+  --bn-bg-cafe: #3c2415;
+  --bn-sea: #2e6b8a;
+  --bn-cream: #fff8e7;
+  --bn-brass: #d4a574;
+  --bn-brass-soft: rgba(212, 165, 116, 0.24);
+  --bn-coral: #e8735a;
+  --bn-text-muted: #c8d6e5;
+  --bn-font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --bn-font-accent: 'Playfair Display', Georgia, serif;
+  --bn-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  color: var(--bn-cream);
+  background-color: var(--bn-bg-canvas);
+  isolation: isolate;
+}
+
+/* Banish pure black (#000000) inside /anime — map dark backdrops to Azul Noturno */
+[data-nl-skin="bossa-nova-lounge"] .bg-black,
+[data-nl-skin="bossa-nova-lounge"] .bg-zinc-950,
+[data-nl-skin="bossa-nova-lounge"] .bg-neutral-950,
+[data-nl-skin="bossa-nova-lounge"] .bg-slate-950 {
+  background-color: #1b2838;
+}
+
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-black/"],
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-slate-950/"],
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-zinc-950/"] {
+  background-color: rgba(27, 40, 56, 0.86);
+}
+
+/* Typography Hierarchy */
+[data-nl-skin="bossa-nova-lounge"] h1,
+[data-nl-skin="bossa-nova-lounge"] h2,
+[data-nl-skin="bossa-nova-lounge"] h3 {
+  font-family: var(--bn-font-display);
+  color: var(--bn-cream);
+  letter-spacing: 0.015em;
+}
+
+/* ── 1. Top Lounge Navigation Bar ───────────────────────────────────────── */
+[data-nl-skin="bossa-nova-lounge"] .bn-lounge-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background-color: rgba(27, 40, 56, 0.88);
+  border-bottom: 1px solid rgba(212, 165, 116, 0.24);
+  box-shadow: 0 10px 30px rgba(20, 30, 42, 0.36);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-nav-tab {
+  position: relative;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: var(--bn-text-muted);
+  font-family: var(--bn-font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-nav-tab:hover {
+  color: var(--bn-cream);
+  background-color: rgba(46, 107, 138, 0.22);
+  border-color: rgba(212, 165, 116, 0.28);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-nav-tab[data-active="true"] {
+  color: var(--bn-cream);
+  background-color: rgba(46, 107, 138, 0.34);
+  border-color: rgba(212, 165, 116, 0.56);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-nav-tab[data-active="true"]::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--bn-brass);
+}
+
+/* Vinyl LP Side A / Side B Audio Switcher */
+[data-nl-skin="bossa-nova-lounge"] .bn-vinyl-toggle {
+  background-color: rgba(34, 50, 70, 0.92);
+  border: 1px solid rgba(212, 165, 116, 0.32);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-vinyl-btn {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-family: var(--bn-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--bn-text-muted);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-vinyl-btn[data-side="sub"][data-active="true"] {
+  background-color: var(--bn-sea);
+  color: var(--bn-cream);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-vinyl-btn[data-side="dub"][data-active="true"] {
+  background-color: var(--bn-brass);
+  color: var(--bn-bg-cafe);
+}
+
+/* Search Pill */
+[data-nl-skin="bossa-nova-lounge"] .bn-search-input {
+  min-height: 40px;
+  border-radius: 999px;
+  background-color: rgba(34, 50, 70, 0.85);
+  border: 1px solid rgba(212, 165, 116, 0.3);
+  color: var(--bn-cream);
+  font-size: 0.8125rem;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-search-input::placeholder {
+  color: rgba(200, 214, 229, 0.72);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-search-input:focus {
+  outline: none;
+  border-color: var(--bn-brass);
+  box-shadow: 0 0 0 2px rgba(212, 165, 116, 0.24);
+}
+
+/* Library Button & Coral Count Chip */
+[data-nl-skin="bossa-nova-lounge"] .bn-library-btn {
+  min-height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 165, 116, 0.34);
+  background-color: rgba(34, 50, 70, 0.88);
+  color: var(--bn-cream);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-library-btn:hover {
+  border-color: var(--bn-brass);
+  background-color: rgba(46, 107, 138, 0.32);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-library-btn[aria-pressed="true"] {
+  background-color: rgba(212, 165, 116, 0.22);
+  border-color: var(--bn-brass);
+  color: var(--bn-cream);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-coral-chip {
+  background-color: var(--bn-coral);
+  color: var(--bn-cream);
+  border: 1px solid rgba(255, 248, 231, 0.45);
+  font-family: var(--bn-font-mono);
+}
+
+/* ── 2. Hero Showcase Scoped Overrides (CinemaHeroBanner untouched globally) */
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background-image:
+    radial-gradient(56% 48% at 88% 18%, rgba(232, 115, 90, 0.14) 0%, transparent 66%),
+    url('/assets/anime-bossa/vinyl-grooves.webp');
+  background-size: 100% 100%, 420px 420px;
+  background-position: center, right -80px top -60px;
+  background-repeat: no-repeat;
+  opacity: 0.22;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage > * {
+  position: relative;
+  z-index: 2;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage h1 {
+  font-family: var(--bn-font-display);
+  font-weight: 700;
+  color: var(--bn-cream);
+  letter-spacing: 0.01em;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage p {
+  color: #e8dfd0;
+  max-width: 72ch;
+}
+
+/* Restyle primary Watch CTA inside Anime hero to warm Dourado Quente pill */
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-white"],
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="from-amber"],
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-amber"] {
+  background: var(--bn-brass);
+  color: var(--bn-bg-cafe);
+  border: 1px solid rgba(255, 248, 231, 0.55);
+  box-shadow: 0 10px 24px rgba(60, 36, 21, 0.34);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-white"]:hover,
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="from-amber"]:hover,
+[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-amber"]:hover {
+  background: #e1b586;
+  color: var(--bn-bg-cafe);
+}
+
+/* ── 3. Shelves, Continue Watching & Poster Cards ───────────────────────── */
+[data-nl-skin="bossa-nova-lounge"] .bn-section-title {
+  font-family: var(--bn-font-display);
+  font-size: clamp(1.3rem, 2.2vw, 1.55rem);
+  font-weight: 600;
+  color: var(--bn-cream);
+  letter-spacing: 0.018em;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-shelf-block h2,
+[data-nl-skin="bossa-nova-lounge"] .bn-shelf-block h3 {
+  font-family: var(--bn-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--bn-cream);
+  letter-spacing: 0.018em;
+}
+
+/* Hairline brass framing & warm hover lift on Anime poster cards */
+[data-nl-skin="bossa-nova-lounge"] .nl-cinema-row > div,
+[data-nl-skin="bossa-nova-lounge"] .bn-catalog-grid > div {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .nl-cinema-row [class*="rounded-2xl"],
+[data-nl-skin="bossa-nova-lounge"] .bn-catalog-grid [class*="rounded-2xl"] {
+  border-color: rgba(212, 165, 116, 0.22);
+  box-shadow: 0 10px 26px rgba(20, 29, 41, 0.42);
+  transition: border-color 200ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .nl-cinema-row [class*="rounded-2xl"]:hover,
+[data-nl-skin="bossa-nova-lounge"] .bn-catalog-grid [class*="rounded-2xl"]:hover {
+  border-color: rgba(212, 165, 116, 0.78);
+  box-shadow: 0 16px 34px rgba(60, 36, 21, 0.42);
+  transform: translateY(-4px);
+}
+
+/* Continue Watching brass progress track & fill */
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-amber-400"],
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-sky-400"],
+[data-nl-skin="bossa-nova-lounge"] [class*="bg-rose-500"] {
+  background-color: var(--bn-brass);
+}
+
+/* Warm Brass Rating Badges inside Poster Cards & Detail Modals */
+[data-nl-skin="bossa-nova-lounge"] [class*="text-amber-400"] {
+  color: var(--bn-brass);
+  font-family: var(--bn-font-mono);
+}
+
+/* ── 4. Scoped Detail Modal, Episode Tracklist & My Library ─────────────── */
+[data-nl-skin="bossa-nova-lounge"] [role="dialog"],
+[data-nl-skin="bossa-nova-lounge"] .bn-library-shell {
+  background-color: rgba(27, 40, 56, 0.96);
+  border: 1px solid rgba(212, 165, 116, 0.28);
+  color: var(--bn-cream);
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+}
+
+[data-nl-skin="bossa-nova-lounge"] [role="dialog"] p {
+  max-width: 72ch;
+  line-height: 1.7;
+  color: #e4ded1;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-library-shell {
+  border-radius: 22px;
+  padding: 20px;
+  background-image:
+    linear-gradient(155deg, rgba(34, 50, 70, 0.94) 0%, rgba(27, 40, 56, 0.96) 100%);
+  box-shadow: 0 18px 42px rgba(20, 29, 41, 0.44);
+}
+
+/* ── 5. Mobile Lounge Bar & Touch Discipline (<= 767px) ─────────────────── */
+[data-nl-skin="bossa-nova-lounge"] .bn-mobile-bottom-bar {
+  background-color: rgba(27, 40, 56, 0.94);
+  border: 1px solid rgba(212, 165, 116, 0.34);
+  box-shadow: 0 14px 34px rgba(20, 29, 41, 0.56);
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-mobile-tab {
+  min-height: 40px;
+  color: var(--bn-text-muted);
+  font-family: var(--bn-font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+[data-nl-skin="bossa-nova-lounge"] .bn-mobile-tab[data-active="true"] {
+  background-color: rgba(46, 107, 138, 0.45);
+  border-color: rgba(212, 165, 116, 0.65);
+  color: var(--bn-cream);
+}
+
+@media (max-width: 767px) {
+  [data-nl-skin="bossa-nova-lounge"] .bn-lounge-header {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: rgba(27, 40, 56, 0.96);
+    padding-top: max(10px, env(safe-area-inset-top, 10px));
+  }
+
+  [data-nl-skin="bossa-nova-lounge"] .bn-hero-stage::after {
+    opacity: 0.1;
+  }
+
+  [data-nl-skin="bossa-nova-lounge"] .bn-mobile-bottom-bar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ── 6. Reduced Motion Discipline ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="bossa-nova-lounge"] .nl-cinema-row [class*="rounded-2xl"],
+  [data-nl-skin="bossa-nova-lounge"] .bn-catalog-grid [class*="rounded-2xl"],
+  [data-nl-skin="bossa-nova-lounge"] .bn-nav-tab,
+  [data-nl-skin="bossa-nova-lounge"] .bn-library-btn {
+    transition: none !important;
+    transform: none !important;
+  }
+}

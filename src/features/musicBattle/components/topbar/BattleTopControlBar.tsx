@@ -1,15 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BarChart3,
-  GitBranch,
-  Search,
-  SlidersHorizontal,
-  Swords,
-  Trophy,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
+  ChartBar,
+  GitBranch as PhosphorGitBranch,
+  SlidersHorizontal as PhosphorSliders,
+  SpeakerHigh,
+  SpeakerSlash,
+  Sword,
+  Trophy as PhosphorTrophy,
+} from '@phosphor-icons/react';
+import { Search, X } from 'lucide-react';
 import { BATTLE_ERA_PRESETS, getBattleEraPresetById } from '../../data/battleEras';
 import { BATTLE_GENRES } from '../../data/battleGenres';
 import type { BattleArenaView, BattleStageFlow } from '../../hooks/useMusicBattleArena';
@@ -133,13 +132,13 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             onClick={onExitToIntro}
             aria-label="Exit to tournament setup"
             title="Exit to tournament setup"
-            className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5f347]"
+            className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         ) : (
-          <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#f5f347]/15 border border-[#f5f347]/40 text-[#f5f347] shrink-0">
-            <Swords className="w-4 h-4" aria-hidden="true" />
+          <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#21394e] border border-[#66c5e0] text-[#e5f4fa] shrink-0 shadow-sm">
+            <Sword size={17} weight="duotone" aria-hidden="true" />
           </span>
         )}
 
@@ -147,13 +146,10 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           type="button"
           onClick={() => onSelectView(activeView === 'path' ? 'arena' : 'path')}
           aria-pressed={activeView === 'path'}
-          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeView === 'path'
-              ? 'bg-[#f5f347] text-[#09070f] border-[#f5f347]'
-              : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-slate-100'
-          }`}
+          data-active={activeView === 'path' ? 'true' : 'false'}
+          className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
         >
-          <GitBranch className="w-3.5 h-3.5" aria-hidden="true" />
+          <PhosphorGitBranch size={15} weight="duotone" aria-hidden="true" />
           <span>Bracket</span>
         </button>
 
@@ -164,9 +160,9 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             aria-expanded={settingsOpen}
             aria-haspopup="dialog"
             aria-label="Open arena filters and settings"
-            className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00e5ff]"
+            className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
           >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            <PhosphorSliders size={16} weight="duotone" aria-hidden="true" />
           </button>
 
           {settingsOpen ? (
@@ -175,11 +171,11 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
               aria-label="Arena filters and options"
               className="nl-mb-popover absolute left-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl p-4 space-y-3 z-50"
             >
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#f5f347]">
+              <div className="flex items-center justify-between border-b border-[#9cb0c5]/60 pb-2">
+                <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#20627a]">
                   Arena Filters & Rules
                 </span>
-                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                <span className="font-mono text-[11px] text-[#466178] tabular-nums">
                   {localStats.rankTier} · {localStats.battleXp} XP
                 </span>
               </div>
@@ -272,7 +268,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
                   setSettingsOpen(false);
                   onRestart();
                 }}
-                className="w-full min-h-[38px] rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                className="mb-topbar-pill w-full min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer"
               >
                 New Draw / Reset Tournament
               </button>
@@ -281,14 +277,14 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
         </div>
       </div>
 
-      {/* Center Slanted Neon-Yellow Round Badge */}
+      {/* Center Slanted Hardware LCD Round Badge */}
       <div className="hidden sm:flex items-center justify-center">
-        <div className="mb-round-slanted-badge">
-          <span className="font-display text-base md:text-lg font-black italic tracking-wider">
+        <div className="mb-round-slanted-badge mb-lcd-surface">
+          <span className="font-display text-base md:text-lg font-bold italic tracking-wider">
             {badge.title}
           </span>
           {badge.sub ? (
-            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#09070f] text-[#f5f347] tabular-nums">
+            <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#142636] border border-[#66c5e0]/60 text-[#7cd3e8] tabular-nums">
               {badge.sub}
             </span>
           ) : null}
@@ -305,12 +301,12 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           onClick={onToggleSfxMuted}
           aria-label={sfxMuted ? 'Unmute arena SFX' : 'Mute arena SFX'}
           title={sfxMuted ? 'Unmute arena SFX' : 'Mute arena SFX'}
-          className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5f347]"
+          className="mb-icon-circle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
         >
           {sfxMuted ? (
-            <VolumeX className="w-4 h-4 text-slate-400" aria-hidden="true" />
+            <SpeakerSlash size={16} weight="duotone" className="text-[#466178]" aria-hidden="true" />
           ) : (
-            <Volume2 className="w-4 h-4 text-[#00e5ff]" aria-hidden="true" />
+            <SpeakerHigh size={16} weight="duotone" className="text-[#20627a]" aria-hidden="true" />
           )}
         </button>
 
@@ -320,13 +316,10 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           aria-pressed={activeView === 'standings'}
           aria-label="Standings"
           title="Standings"
-          className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-full border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeView === 'standings'
-              ? 'bg-[#f5f347] text-[#09070f] border-[#f5f347]'
-              : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-slate-200'
-          }`}
+          data-active={activeView === 'standings' ? 'true' : 'false'}
+          className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
         >
-          <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+          <ChartBar size={15} weight="duotone" aria-hidden="true" />
           <span className="hidden md:inline">Standings</span>
         </button>
 
@@ -336,13 +329,10 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           aria-pressed={activeView === 'dashboard'}
           aria-label="Dashboard"
           title="Dashboard"
-          className={`inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-full border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-            activeView === 'dashboard'
-              ? 'bg-[#f5f347] text-[#09070f] border-[#f5f347]'
-              : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-slate-200'
-          }`}
+          data-active={activeView === 'dashboard' ? 'true' : 'false'}
+          className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[38px] px-2.5 sm:px-3 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
         >
-          <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+          <PhosphorTrophy size={15} weight="duotone" aria-hidden="true" />
           <span className="hidden md:inline">Dashboard</span>
         </button>
       </nav>

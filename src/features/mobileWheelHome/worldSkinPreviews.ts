@@ -13,6 +13,8 @@ export type WorldSkinPreviewId =
   | 'neobrutal-gallery'  // /art/ (Gallery Zine / Museum Poster Neo-Brutalism)
   | 'minimal-retro'      // /magazines/ (Minimal-Retro Hybrid)
   | 'cassette-retro'     // /converter/ (Cassette Futurism Retro Hardware)
+  | 'y2k-chrome'         // /music-battle/ (Y2K Chrome Signal Mesh)
+  | 'bossa-nova'         // /anime/ (Bossa Nova Lounge Copacabana Editorial)
   | 'editorial-default'; // Clean tactile default for pages not yet redesigned
 
 export interface WorldSkinPreviewMeta {
@@ -56,6 +58,18 @@ export const WORLD_SKIN_META: Record<WorldSkinPreviewId, WorldSkinPreviewMeta> =
     dryInkFill: '#e6e2d8',
     accentInk: '#b53508',
   },
+  'y2k-chrome': {
+    id: 'y2k-chrome',
+    svgPatternId: 'mwh-skin-pat-y2k-chrome',
+    dryInkFill: '#d6dfe9',
+    accentInk: '#20627a',
+  },
+  'bossa-nova': {
+    id: 'bossa-nova',
+    svgPatternId: 'mwh-skin-pat-bossa-nova',
+    dryInkFill: '#1B2838',
+    accentInk: '#D4A574',
+  },
   'editorial-default': {
     id: 'editorial-default',
     svgPatternId: 'mwh-skin-pat-editorial-default',
@@ -71,6 +85,8 @@ export const ITEM_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
   'photos-museums': 'neobrutal-gallery',
   magazines: 'minimal-retro',
   converter: 'cassette-retro',
+  'music-battle': 'y2k-chrome',
+  anime: 'bossa-nova',
 };
 
 /** Slice-level representative skin map for the outer radial wheel wedges & world headers */
@@ -79,6 +95,8 @@ export const SLICE_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
   art: 'neobrutal-gallery',
   read: 'minimal-retro',
   'browser-tools': 'cassette-retro',
+  listen: 'y2k-chrome',
+  watch: 'bossa-nova',
 };
 
 export function resolveItemSkin(itemId: string): WorldSkinPreviewId {
