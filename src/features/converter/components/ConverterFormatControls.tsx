@@ -2,27 +2,25 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Category-aware Exhaustive Format Selector, Local/Cloud Mode Switcher,
- * and Basic + Collapsible Advanced Settings Panel for NL Universal Converter Studio.
+ * Unified Full-Width Attached-Tile Format Selector & Advanced Settings Bar
+ * for NL Universal Converter (`/converter`).
  */
 
 import { useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
-  Cloud,
-  Cpu,
-  FileCode2,
-  Film,
-  FlipHorizontal2,
-  FlipVertical2,
+  ArrowClockwise,
+  CaretDown,
+  CaretUp,
+  Code,
+  FilmStrip,
+  FlipHorizontal,
+  FlipVertical,
   Image as ImageIcon,
-  Music,
   Play,
-  RotateCw,
   SlidersHorizontal,
-  VolumeX,
-} from 'lucide-react';
+  SpeakerSlash,
+  Waveform,
+} from '@phosphor-icons/react';
 import {
   AUDIO_TARGET_OPTIONS,
   DATA_FORMAT_IDS,
@@ -30,12 +28,14 @@ import {
   SUBTITLE_FORMAT_IDS,
   VIDEO_TARGET_OPTIONS,
   type AudioConversionOptions,
+  type AudioTargetFormat,
   type ConverterCategory,
   type ConverterProcessingMode,
   type ImageConversionOptions,
   type ImageCropAspect,
   type ImageIcoSize,
   type ImageResizeMode,
+  type ImageTargetFormat,
   type SubtitleDataConversionOptions,
   type SubtitleDataTargetFormat,
   type SubtitleFpsConvert,
@@ -44,6 +44,7 @@ import {
   type VideoQualityPreset,
   type VideoReencodeMode,
   type VideoResolutionPreset,
+  type VideoTargetFormat,
 } from '../converter.types';
 
 export interface ConverterFormatControlsProps {
@@ -65,33 +66,92 @@ export interface ConverterFormatControlsProps {
   onStartBatchConvert: () => void;
 }
 
+const VIDEO_TILE_META: Record<VideoTargetFormat, { code: string; hint: string }> = {
+  mp4: { code: 'MP4', hint: 'H.264' },
+  mp4_whatsapp: { code: 'MP4 Lite', hint: 'Compact' },
+  webm: { code: 'WEBM', hint: 'VP8' },
+  webm_vp9: { code: 'WEBM', hint: 'VP9' },
+  mov: { code: 'MOV', hint: 'QuickTime' },
+  mkv: { code: 'MKV', hint: 'Matroska' },
+  avi: { code: 'AVI', hint: 'MPEG-4' },
+  flv: { code: 'FLV', hint: 'Flash' },
+  mpeg: { code: 'MPEG', hint: 'MPEG-2' },
+  '3gp': { code: '3GP', hint: 'Mobile' },
+  ts: { code: 'TS', hint: 'Stream' },
+  ogv: { code: 'OGV', hint: 'Theora' },
+  gif: { code: 'GIF', hint: 'Animated' },
+  webp_anim: { code: 'WEBP', hint: 'Animated' },
+  mp3: { code: 'MP3', hint: 'Audio' },
+  wav: { code: 'WAV', hint: 'PCM Audio' },
+  m4a: { code: 'M4A', hint: 'AAC Audio' },
+  aac: { code: 'AAC', hint: 'Raw Audio' },
+  ogg: { code: 'OGG', hint: 'Vorbis' },
+  opus: { code: 'OPUS', hint: '48 kHz' },
+  flac: { code: 'FLAC', hint: 'Lossless' },
+  aiff: { code: 'AIFF', hint: 'PCM' },
+  m4r: { code: 'M4R', hint: 'Ringtone' },
+  frames_png: { code: 'PNG ZIP', hint: 'Frames' },
+  frames_jpg: { code: 'JPG ZIP', hint: 'Frames' },
+  frames_webp: { code: 'WEBP ZIP', hint: 'Frames' },
+};
+
+const AUDIO_TILE_META: Record<AudioTargetFormat, { code: string; hint: string }> = {
+  mp3: { code: 'MP3', hint: 'Universal' },
+  wav: { code: 'WAV', hint: '16-bit PCM' },
+  wav_24: { code: 'WAV 24', hint: '24-bit PCM' },
+  m4a: { code: 'M4A', hint: 'AAC' },
+  aac: { code: 'AAC', hint: 'Raw ADTS' },
+  ogg: { code: 'OGG', hint: 'Vorbis' },
+  opus: { code: 'OPUS', hint: '48 kHz' },
+  webm_audio: { code: 'WEBM', hint: 'Opus Audio' },
+  flac: { code: 'FLAC', hint: 'Lossless' },
+  aiff: { code: 'AIFF', hint: 'Apple PCM' },
+  m4r: { code: 'M4R', hint: 'Ringtone' },
+  ac3: { code: 'AC3', hint: 'Dolby' },
+  wma: { code: 'WMA', hint: 'Windows' },
+};
+
+const IMAGE_TILE_META: Record<ImageTargetFormat, { code: string; hint: string }> = {
+  webp: { code: 'WEBP', hint: 'Web' },
+  png: { code: 'PNG', hint: 'Lossless' },
+  jpg: { code: 'JPG', hint: 'Photo' },
+  avif: { code: 'AVIF', hint: 'Next-Gen' },
+  gif: { code: 'GIF', hint: '256 Color' },
+  bmp: { code: 'BMP', hint: 'Bitmap' },
+  tiff: { code: 'TIFF', hint: 'Print' },
+  ico: { code: 'ICO', hint: 'Icon' },
+  svg: { code: 'SVG', hint: 'Vector' },
+  pdf: { code: 'PDF', hint: 'Document' },
+  mp4: { code: 'MP4', hint: 'Video' },
+  webm: { code: 'WEBM', hint: 'Video' },
+  mov: { code: 'MOV', hint: 'Video' },
+};
+
 const DATA_FORMAT_HINTS: Record<SubtitleDataTargetFormat, string> = {
   srt: 'SubRip',
   vtt: 'WebVTT',
-  ass: 'Advanced SubStation',
-  lrc: 'كلمات متزامنة',
-  sbv: 'YouTube SBV',
-  txt: 'نص عادي',
-  json: 'JSON منسق',
-  jsonl: 'JSON Lines',
-  csv: 'جدول CSV',
-  tsv: 'جدول TSV',
-  yaml: 'YAML',
-  xml: 'XML',
-  toml: 'TOML',
-  ini: 'ملف إعدادات INI',
-  md: 'Markdown / جدول',
-  html: 'صفحة / جدول HTML',
-  rtf: 'مستند RTF لـ Word',
-  pdf: 'مستند PDF',
+  ass: 'SubStation',
+  lrc: 'Synced',
+  sbv: 'YouTube',
+  txt: 'Plain Text',
+  json: 'Structured',
+  jsonl: 'Lines',
+  csv: 'Table',
+  tsv: 'Tab Table',
+  yaml: 'Config',
+  xml: 'Markup',
+  toml: 'Config',
+  ini: 'Settings',
+  md: 'Markdown',
+  html: 'Web Table',
+  rtf: 'Rich Text',
+  pdf: 'Document',
 };
 
 export function ConverterFormatControls({
   activeCategory,
   categoryCounts,
   onSelectCategory,
-  processingMode,
-  onChangeProcessingMode,
   videoOptions,
   onChangeVideoOptions,
   audioOptions,
@@ -104,13 +164,13 @@ export function ConverterFormatControls({
   isConverting,
   onStartBatchConvert,
 }: ConverterFormatControlsProps) {
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(true);
 
-  const categories: Array<{ id: ConverterCategory; label: string; Icon: typeof Film }> = [
-    { id: 'video', label: 'فيديو', Icon: Film },
-    { id: 'audio', label: 'صوت', Icon: Music },
-    { id: 'image', label: 'صور', Icon: ImageIcon },
-    { id: 'subtitle_data', label: 'ترجمة وبيانات', Icon: FileCode2 },
+  const categories: Array<{ id: ConverterCategory; label: string; Icon: typeof FilmStrip }> = [
+    { id: 'video', label: 'Video', Icon: FilmStrip },
+    { id: 'audio', label: 'Audio', Icon: Waveform },
+    { id: 'image', label: 'Image', Icon: ImageIcon },
+    { id: 'subtitle_data', label: 'Data & Subs', Icon: Code },
   ];
 
   const availableCategories = categories.filter((c) => categoryCounts[c.id] > 0);
@@ -132,15 +192,15 @@ export function ConverterFormatControls({
     'm4r',
   ].includes(videoOptions.target);
 
-  const videoGroups = Array.from(new Set(VIDEO_TARGET_OPTIONS.map((o) => o.group || 'أخرى')));
-  const audioGroups = Array.from(new Set(AUDIO_TARGET_OPTIONS.map((o) => o.group || 'أخرى')));
-  const imageGroups = Array.from(new Set(IMAGE_TARGET_OPTIONS.map((o) => o.group || 'أخرى')));
+  const dataFormats = hasSubtitleFiles
+    ? Array.from(new Set<SubtitleDataTargetFormat>([...SUBTITLE_FORMAT_IDS, ...DATA_FORMAT_IDS]))
+    : DATA_FORMAT_IDS;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#09090b] p-4 sm:p-5 space-y-5">
-      {/* Top Bar: Category Tabs + Local/Cloud Switch + Start CTA */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-        <div className="flex flex-wrap items-center gap-1.5">
+    <section className="w-full space-y-5 bg-white">
+      {/* Category Switcher + Primary Convert CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1">
           {visibleTabs.map(({ id, label, Icon }) => {
             const active = activeCategory === id;
             const count = categoryCounts[id];
@@ -149,132 +209,65 @@ export function ConverterFormatControls({
                 key={id}
                 type="button"
                 onClick={() => onSelectCategory(id)}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+                className={`inline-flex min-h-[36px] items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   active
-                    ? 'bg-white text-black'
-                    : 'border border-white/10 bg-black text-zinc-300 hover:border-white/25 hover:text-white'
+                    ? 'bg-[#111111] text-white'
+                    : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#F5F5F4] hover:text-[#111111]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon size={15} weight="duotone" aria-hidden="true" />
                 <span>{label}</span>
-                {count > 0 ? (
+                {count > 0 && (
                   <span
                     className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-black/70' : 'text-zinc-500'
+                      active ? 'text-white/75' : 'text-[#6B7280]'
                     }`}
                   >
                     {count}
                   </span>
-                ) : null}
+                )}
               </button>
             );
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Local vs Cloud Processing Mode Toggle */}
-          <div
-            className="inline-flex rounded-xl border border-white/10 bg-black p-0.5 text-xs"
-            role="group"
-            aria-label="وضع المعالجة"
-          >
-            <button
-              type="button"
-              onClick={() => onChangeProcessingMode('local')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
-                processingMode === 'local'
-                  ? 'bg-white text-black'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-              title="تحويل خاص داخل متصفحك بدون رفع الملفات"
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              <span>محلي</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeProcessingMode('cloud')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
-                processingMode === 'cloud'
-                  ? 'bg-white text-black'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-              title="معالجة سحابية عالية السرعة للملفات الكبيرة ومستندات Office"
-            >
-              <Cloud className="h-3.5 w-3.5" />
-              <span>سحابي فائق</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            data-nl-action="converter.start"
-            disabled={isConverting || categoryCounts[activeCategory] === 0}
-            onClick={onStartBatchConvert}
-            className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            <span>
-              {isConverting
-                ? 'جاري التحويل...'
-                : processingMode === 'cloud'
-                  ? `بدء التحويل السحابي (${categoryCounts[activeCategory]})`
-                  : `بدء التحويل (${categoryCounts[activeCategory]})`}
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          data-nl-action="converter.start"
+          disabled={isConverting || categoryCounts[activeCategory] === 0}
+          onClick={onStartBatchConvert}
+          className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#111111] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+        >
+          <Play size={14} weight="fill" aria-hidden="true" />
+          <span>{isConverting ? 'Converting...' : 'Convert'}</span>
+        </button>
       </div>
 
-      {/* ==================== VIDEO OPTIONS ==================== */}
-      {activeCategory === 'video' ? (
+      {/* ==================== VIDEO FORMATS & PARAMETERS ==================== */}
+      {activeCategory === 'video' && (
         <div className="space-y-4">
-          {/* Format Matrix Grouped */}
-          <div className="space-y-3">
-            {videoGroups.map((groupName) => (
-              <div key={groupName}>
-                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">{groupName}</div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-6">
-                  {VIDEO_TARGET_OPTIONS.filter((o) => (o.group || 'أخرى') === groupName).map(
-                    (opt) => {
-                      const active = videoOptions.target === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onChangeVideoOptions({ ...videoOptions, target: opt.id })
-                          }
-                          className={`rounded-xl border px-2.5 py-2 text-right transition ${
-                            active
-                              ? 'border-white bg-white text-black'
-                              : 'border-white/10 bg-black text-zinc-200 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="text-xs font-semibold">{opt.label}</div>
-                          {opt.hint ? (
-                            <div
-                              className={`mt-0.5 truncate text-[10px] ${
-                                active ? 'text-black/70' : 'text-zinc-500'
-                              }`}
-                            >
-                              {opt.hint}
-                            </div>
-                          ) : null}
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-9">
+            {VIDEO_TARGET_OPTIONS.map((opt) => {
+              const active = videoOptions.target === opt.id;
+              const meta = VIDEO_TILE_META[opt.id] ?? { code: opt.id.toUpperCase(), hint: 'Video' };
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeVideoOptions({ ...videoOptions, target: opt.id })}
+                  className={`nlc-tile !gap-1 !p-3 ${active ? 'is-selected' : ''}`}
+                >
+                  <span className="font-mono text-xs font-semibold">{meta.code}</span>
+                  <span className="nlc-tile-sub">{meta.hint}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Video Basic Controls */}
-          {!isVideoFramesTarget && !isVideoAudioExtract ? (
-            <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-              {/* Reencode Mode */}
+          {!isVideoFramesTarget && !isVideoAudioExtract && (
+            <div className="grid grid-cols-1 gap-3 border-t border-[#E5E7EB] pt-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">نمط المعالجة</span>
+                <span className="cf-mono-label">Mode</span>
                 <select
                   value={videoOptions.reencodeMode}
                   onChange={(e) =>
@@ -283,17 +276,16 @@ export function ConverterFormatControls({
                       reencodeMode: e.target.value as VideoReencodeMode,
                     })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  className="cf-select"
                 >
-                  <option value="auto">تلقائي ذكي</option>
-                  <option value="force_reencode">إعادة ترميز كاملة (مضمون)</option>
-                  <option value="fast_remux">نسخ مباشر بدون إعادة ضغط</option>
+                  <option value="auto">Auto</option>
+                  <option value="force_reencode">Re-encode</option>
+                  <option value="fast_remux">Fast Remux</option>
                 </select>
               </label>
 
-              {/* Resolution */}
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">الدقة (Resolution)</span>
+                <span className="cf-mono-label">Resolution</span>
                 <select
                   value={videoOptions.resolution}
                   onChange={(e) =>
@@ -302,22 +294,21 @@ export function ConverterFormatControls({
                       resolution: e.target.value as VideoResolutionPreset,
                     })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  className="cf-select"
                 >
-                  <option value="original">الأصلية</option>
+                  <option value="original">Original</option>
                   <option value="2160p">4K (2160p)</option>
                   <option value="1440p">2K (1440p)</option>
-                  <option value="1080p">Full HD (1080p)</option>
-                  <option value="720p">HD (720p)</option>
-                  <option value="480p">SD (480p)</option>
-                  <option value="360p">خفيف (360p)</option>
-                  <option value="custom">مخصص (عرض × ارتفاع)</option>
+                  <option value="1080p">1080p</option>
+                  <option value="720p">720p</option>
+                  <option value="480p">480p</option>
+                  <option value="360p">360p</option>
+                  <option value="custom">Custom</option>
                 </select>
               </label>
 
-              {/* FPS */}
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">معدل الإطارات (FPS)</span>
+                <span className="cf-mono-label">FPS</span>
                 <select
                   value={String(videoOptions.fps)}
                   onChange={(e) => {
@@ -326,24 +317,23 @@ export function ConverterFormatControls({
                       v === 'original' || v === 'custom' ? v : (Number(v) as VideoFpsPreset);
                     onChangeVideoOptions({ ...videoOptions, fps: parsed });
                   }}
-                  className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  className="cf-select"
                 >
-                  <option value="original">الأصلي</option>
-                  <option value="60">60 إطار/ث</option>
-                  <option value="50">50 إطار/ث</option>
-                  <option value="30">30 إطار/ث</option>
-                  <option value="25">25 إطار/ث (PAL)</option>
-                  <option value="24">24 إطار/ث (سينمائي)</option>
-                  <option value="15">15 إطار/ث (خفيف)</option>
-                  <option value="12">12 إطار/ث</option>
-                  <option value="10">10 إطارات/ث</option>
-                  <option value="custom">مخصص...</option>
+                  <option value="original">Original</option>
+                  <option value="60">60 FPS</option>
+                  <option value="50">50 FPS</option>
+                  <option value="30">30 FPS</option>
+                  <option value="25">25 FPS</option>
+                  <option value="24">24 FPS</option>
+                  <option value="15">15 FPS</option>
+                  <option value="12">12 FPS</option>
+                  <option value="10">10 FPS</option>
+                  <option value="custom">Custom</option>
                 </select>
               </label>
 
-              {/* Quality */}
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">مستوى الجودة والضغط</span>
+                <span className="cf-mono-label">Quality</span>
                 <select
                   value={videoOptions.quality}
                   onChange={(e) =>
@@ -352,25 +342,24 @@ export function ConverterFormatControls({
                       quality: e.target.value as VideoQualityPreset,
                     })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  className="cf-select"
                 >
-                  <option value="lossless_near">شبه بدون فقدان (CRF 17)</option>
-                  <option value="high">جودة عالية (CRF 20)</option>
-                  <option value="balanced">متوازن (CRF 24)</option>
-                  <option value="compact">مضغوط (CRF 29)</option>
-                  <option value="tiny">أصغر حجم ممكن (CRF 34)</option>
+                  <option value="lossless_near">Near Lossless (CRF 17)</option>
+                  <option value="high">High (CRF 20)</option>
+                  <option value="balanced">Balanced (CRF 24)</option>
+                  <option value="compact">Compact (CRF 29)</option>
+                  <option value="tiny">Smallest (CRF 34)</option>
                 </select>
               </label>
             </div>
-          ) : null}
+          )}
 
-          {/* Custom Resolution / Custom FPS inline row */}
-          {videoOptions.resolution === 'custom' || videoOptions.fps === 'custom' ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/60 p-3">
-              {videoOptions.resolution === 'custom' ? (
+          {(videoOptions.resolution === 'custom' || videoOptions.fps === 'custom') && (
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3">
+              {videoOptions.resolution === 'custom' && (
                 <>
-                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                    <span>العرض:</span>
+                  <label className="flex items-center gap-2 text-xs text-[#52525B]">
+                    <span>Width</span>
                     <input
                       type="number"
                       min={64}
@@ -380,11 +369,11 @@ export function ConverterFormatControls({
                       onChange={(e) =>
                         onChangeVideoOptions({ ...videoOptions, customWidth: e.target.value })
                       }
-                      className="w-24 rounded-lg border border-white/15 bg-black px-2 py-1 text-xs text-white font-mono"
+                      className="cf-input !w-24 !py-1.5"
                     />
                   </label>
-                  <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                    <span>الارتفاع:</span>
+                  <label className="flex items-center gap-2 text-xs text-[#52525B]">
+                    <span>Height</span>
                     <input
                       type="number"
                       min={64}
@@ -394,14 +383,14 @@ export function ConverterFormatControls({
                       onChange={(e) =>
                         onChangeVideoOptions({ ...videoOptions, customHeight: e.target.value })
                       }
-                      className="w-24 rounded-lg border border-white/15 bg-black px-2 py-1 text-xs text-white font-mono"
+                      className="cf-input !w-24 !py-1.5"
                     />
                   </label>
                 </>
-              ) : null}
-              {videoOptions.fps === 'custom' ? (
-                <label className="flex items-center gap-1.5 text-xs text-zinc-300">
-                  <span>FPS مخصص:</span>
+              )}
+              {videoOptions.fps === 'custom' && (
+                <label className="flex items-center gap-2 text-xs text-[#52525B]">
+                  <span>Custom FPS</span>
                   <input
                     type="number"
                     min={1}
@@ -412,36 +401,29 @@ export function ConverterFormatControls({
                     onChange={(e) =>
                       onChangeVideoOptions({ ...videoOptions, customFps: e.target.value })
                     }
-                    className="w-24 rounded-lg border border-white/15 bg-black px-2 py-1 text-xs text-white font-mono"
+                    className="cf-input !w-24 !py-1.5"
                   />
                 </label>
-              ) : null}
+              )}
             </div>
-          ) : null}
+          )}
 
-          {/* Frame Extraction Mode */}
-          {isVideoFramesTarget ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-black/60 p-3">
-              <span className="text-xs text-zinc-400">نمط التقاط الإطارات:</span>
+          {isVideoFramesTarget && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-4">
+              <span className="cf-mono-label mr-1">Capture</span>
               {(['1fps', 'custom', 'keyframes'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => onChangeVideoOptions({ ...videoOptions, frameMode: mode })}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    videoOptions.frameMode === mode
-                      ? 'bg-white text-black'
-                      : 'border border-white/10 bg-black text-zinc-300 hover:border-white/25'
+                  className={`cf-keycap cf-keycap--sm ${
+                    videoOptions.frameMode === mode ? 'is-active' : ''
                   }`}
                 >
-                  {mode === '1fps'
-                    ? 'إطار كل ثانية (1 FPS)'
-                    : mode === 'custom'
-                      ? 'معدل مخصص'
-                      : 'الإطارات المفتاحية فقط (Keyframes)'}
+                  {mode === '1fps' ? '1 FPS' : mode === 'custom' ? 'Custom FPS' : 'Keyframes'}
                 </button>
               ))}
-              {videoOptions.frameMode === 'custom' ? (
+              {videoOptions.frameMode === 'custom' && (
                 <input
                   type="number"
                   min={0.1}
@@ -451,33 +433,28 @@ export function ConverterFormatControls({
                   onChange={(e) =>
                     onChangeVideoOptions({ ...videoOptions, customFrameFps: e.target.value })
                   }
-                  className="w-20 rounded-lg border border-white/15 bg-black px-2 py-1 text-xs font-mono text-white"
+                  className="cf-input !w-20 !py-1.5"
                   placeholder="2"
                 />
-              ) : null}
+              )}
             </div>
-          ) : null}
+          )}
 
-          {/* Collapsible Advanced Video Settings */}
-          <div className="border-t border-white/10 pt-3">
+          <div className="border-t border-[#E5E7EB] pt-3">
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>إعدادات متقدمة (القص، السرعة، الدوران، معدل البت، الميتاداتا)</span>
-              {advancedOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
+              <SlidersHorizontal size={14} weight="bold" />
+              <span>More parameters</span>
+              {advancedOpen ? <CaretUp size={13} /> : <CaretDown size={13} />}
             </button>
 
-            {advancedOpen ? (
-              <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-black/50 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {advancedOpen && (
+              <div className="mt-3 grid grid-cols-1 gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:grid-cols-2 lg:grid-cols-5">
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">بداية القص (ثانية أو 00:01:30)</span>
+                  <span className="cf-mono-label">Trim Start</span>
                   <input
                     type="text"
                     placeholder="00:00:00"
@@ -485,47 +462,45 @@ export function ConverterFormatControls({
                     onChange={(e) =>
                       onChangeVideoOptions({ ...videoOptions, trimStartSec: e.target.value })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">نهاية القص (ثانية أو 00:02:00)</span>
+                  <span className="cf-mono-label">Trim End</span>
                   <input
                     type="text"
-                    placeholder="النهاية"
+                    placeholder="End"
                     value={videoOptions.trimEndSec}
                     onChange={(e) =>
                       onChangeVideoOptions({ ...videoOptions, trimEndSec: e.target.value })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">
-                    سرعة الفيديو ({videoOptions.speed}x)
-                  </span>
+                  <span className="cf-mono-label">Speed ({videoOptions.speed}x)</span>
                   <select
                     value={String(videoOptions.speed)}
                     onChange={(e) =>
                       onChangeVideoOptions({ ...videoOptions, speed: Number(e.target.value) })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 text-xs text-white"
+                    className="cf-select"
                   >
-                    <option value="0.25">0.25x (بطيء جداً)</option>
-                    <option value="0.5">0.5x (بطيء)</option>
+                    <option value="0.25">0.25x</option>
+                    <option value="0.5">0.5x</option>
                     <option value="0.75">0.75x</option>
-                    <option value="1">1x (عادي)</option>
+                    <option value="1">1x</option>
                     <option value="1.25">1.25x</option>
                     <option value="1.5">1.5x</option>
-                    <option value="2">2x (سريع)</option>
-                    <option value="4">4x (تايم لابس)</option>
+                    <option value="2">2x</option>
+                    <option value="4">4x</option>
                   </select>
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">معدل بت الصوت</span>
+                  <span className="cf-mono-label">Audio Bitrate</span>
                   <select
                     value={String(videoOptions.audioBitrateKbps || 128)}
                     onChange={(e) =>
@@ -534,7 +509,7 @@ export function ConverterFormatControls({
                         audioBitrateKbps: Number(e.target.value) as 64 | 96 | 128 | 192 | 256 | 320,
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 text-xs text-white"
+                    className="cf-select"
                   >
                     <option value="64">64 kbps</option>
                     <option value="96">96 kbps</option>
@@ -546,12 +521,12 @@ export function ConverterFormatControls({
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">معدل بت فيديو مخصص (kbps)</span>
+                  <span className="cf-mono-label">Video Bitrate (kbps)</span>
                   <input
                     type="number"
                     min={100}
                     max={50000}
-                    placeholder="تلقائي (CRF)"
+                    placeholder="Auto"
                     value={videoOptions.customBitrateKbps || ''}
                     onChange={(e) =>
                       onChangeVideoOptions({
@@ -559,11 +534,11 @@ export function ConverterFormatControls({
                         customBitrateKbps: e.target.value,
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
-                <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3 pt-4">
+                <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-5 pt-1">
                   <button
                     type="button"
                     onClick={() =>
@@ -572,10 +547,10 @@ export function ConverterFormatControls({
                         rotateDeg: (((videoOptions.rotateDeg + 90) % 360) as 0 | 90 | 180 | 270),
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-3 py-1.5 text-xs text-zinc-200 hover:border-white/35"
+                    className="cf-keycap cf-keycap--sm"
                   >
-                    <RotateCw className="h-3.5 w-3.5" />
-                    <span>تدوير ({videoOptions.rotateDeg}°)</span>
+                    <ArrowClockwise size={14} weight="bold" />
+                    <span>Rotate {videoOptions.rotateDeg}°</span>
                   </button>
 
                   <button
@@ -583,14 +558,10 @@ export function ConverterFormatControls({
                     onClick={() =>
                       onChangeVideoOptions({ ...videoOptions, flipH: !videoOptions.flipH })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition ${
-                      videoOptions.flipH
-                        ? 'border-white bg-white text-black'
-                        : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
-                    }`}
+                    className={`cf-keycap cf-keycap--sm ${videoOptions.flipH ? 'is-active' : ''}`}
                   >
-                    <FlipHorizontal2 className="h-3.5 w-3.5" />
-                    <span>قلب أفقي</span>
+                    <FlipHorizontal size={14} weight="bold" />
+                    <span>Flip H</span>
                   </button>
 
                   <button
@@ -598,14 +569,10 @@ export function ConverterFormatControls({
                     onClick={() =>
                       onChangeVideoOptions({ ...videoOptions, flipV: !videoOptions.flipV })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition ${
-                      videoOptions.flipV
-                        ? 'border-white bg-white text-black'
-                        : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
-                    }`}
+                    className={`cf-keycap cf-keycap--sm ${videoOptions.flipV ? 'is-active' : ''}`}
                   >
-                    <FlipVertical2 className="h-3.5 w-3.5" />
-                    <span>قلب عمودي</span>
+                    <FlipVertical size={14} weight="bold" />
+                    <span>Flip V</span>
                   </button>
 
                   <button
@@ -613,14 +580,10 @@ export function ConverterFormatControls({
                     onClick={() =>
                       onChangeVideoOptions({ ...videoOptions, muteAudio: !videoOptions.muteAudio })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition ${
-                      videoOptions.muteAudio
-                        ? 'border-white bg-white text-black'
-                        : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
-                    }`}
+                    className={`cf-keycap cf-keycap--sm ${videoOptions.muteAudio ? 'is-active' : ''}`}
                   >
-                    <VolumeX className="h-3.5 w-3.5" />
-                    <span>كتم الصوت</span>
+                    <SpeakerSlash size={14} weight="bold" />
+                    <span>Mute</span>
                   </button>
 
                   <button
@@ -631,65 +594,43 @@ export function ConverterFormatControls({
                         stripMetadata: !videoOptions.stripMetadata,
                       })
                     }
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition ${
-                      videoOptions.stripMetadata
-                        ? 'border-white bg-white text-black'
-                        : 'border-white/15 bg-black text-zinc-200 hover:border-white/35'
+                    className={`cf-keycap cf-keycap--sm ${
+                      videoOptions.stripMetadata ? 'is-active' : ''
                     }`}
                   >
-                    <span>مسح البيانات الوصفية</span>
+                    <span>Strip Metadata</span>
                   </button>
                 </div>
               </div>
-            ) : null}
+            )}
           </div>
         </div>
-      ) : null}
+      )}
 
-      {/* ==================== AUDIO OPTIONS ==================== */}
-      {activeCategory === 'audio' ? (
+      {/* ==================== AUDIO FORMATS & PARAMETERS ==================== */}
+      {activeCategory === 'audio' && (
         <div className="space-y-4">
-          <div className="space-y-3">
-            {audioGroups.map((groupName) => (
-              <div key={groupName}>
-                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">{groupName}</div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-6">
-                  {AUDIO_TARGET_OPTIONS.filter((o) => (o.group || 'أخرى') === groupName).map(
-                    (opt) => {
-                      const active = audioOptions.target === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onChangeAudioOptions({ ...audioOptions, target: opt.id })}
-                          className={`rounded-xl border px-2.5 py-2 text-right transition ${
-                            active
-                              ? 'border-white bg-white text-black'
-                              : 'border-white/10 bg-black text-zinc-200 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="text-xs font-semibold">{opt.label}</div>
-                          {opt.hint ? (
-                            <div
-                              className={`mt-0.5 truncate text-[10px] ${
-                                active ? 'text-black/70' : 'text-zinc-500'
-                              }`}
-                            >
-                              {opt.hint}
-                            </div>
-                          ) : null}
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7">
+            {AUDIO_TARGET_OPTIONS.map((opt) => {
+              const active = audioOptions.target === opt.id;
+              const meta = AUDIO_TILE_META[opt.id] ?? { code: opt.id.toUpperCase(), hint: 'Audio' };
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeAudioOptions({ ...audioOptions, target: opt.id })}
+                  className={`nlc-tile !gap-1 !p-3 ${active ? 'is-selected' : ''}`}
+                >
+                  <span className="font-mono text-xs font-semibold">{meta.code}</span>
+                  <span className="nlc-tile-sub">{meta.hint}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 border-t border-[#E5E7EB] pt-4 sm:grid-cols-3">
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">الجودة (Bitrate)</span>
+              <span className="cf-mono-label">Bitrate</span>
               <select
                 value={String(audioOptions.bitrateKbps)}
                 onChange={(e) =>
@@ -698,19 +639,19 @@ export function ConverterFormatControls({
                     bitrateKbps: Number(e.target.value) as 64 | 96 | 128 | 192 | 256 | 320,
                   })
                 }
-                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                className="cf-select"
               >
-                <option value="64">64 kbps (صوت كلامي)</option>
+                <option value="64">64 kbps</option>
                 <option value="96">96 kbps</option>
-                <option value="128">128 kbps (قياسي)</option>
-                <option value="192">192 kbps (عالي)</option>
+                <option value="128">128 kbps</option>
+                <option value="192">192 kbps</option>
                 <option value="256">256 kbps</option>
-                <option value="320">320 kbps (أقصى جودة)</option>
+                <option value="320">320 kbps</option>
               </select>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">معدل العيّنة (Sample Rate)</span>
+              <span className="cf-mono-label">Sample Rate</span>
               <select
                 value={String(audioOptions.sampleRate)}
                 onChange={(e) => {
@@ -723,20 +664,20 @@ export function ConverterFormatControls({
                         : (Number(val) as 8000 | 16000 | 22050 | 44100 | 48000 | 96000),
                   });
                 }}
-                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                className="cf-select"
               >
-                <option value="original">الأصلي</option>
+                <option value="original">Original</option>
                 <option value="8000">8000 Hz</option>
                 <option value="16000">16000 Hz</option>
                 <option value="22050">22050 Hz</option>
-                <option value="44100">44100 Hz (CD)</option>
-                <option value="48000">48000 Hz (Studio / Opus)</option>
-                <option value="96000">96000 Hz (Hi-Res)</option>
+                <option value="44100">44100 Hz</option>
+                <option value="48000">48000 Hz</option>
+                <option value="96000">96000 Hz</option>
               </select>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">القنوات (Channels)</span>
+              <span className="cf-mono-label">Channels</span>
               <select
                 value={audioOptions.channels}
                 onChange={(e) =>
@@ -745,34 +686,30 @@ export function ConverterFormatControls({
                     channels: e.target.value as 'original' | 'stereo' | 'mono',
                   })
                 }
-                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                className="cf-select"
               >
-                <option value="original">الأصلي</option>
-                <option value="stereo">ستيريو (2.0)</option>
-                <option value="mono">أحادي (Mono)</option>
+                <option value="original">Original</option>
+                <option value="stereo">Stereo</option>
+                <option value="mono">Mono</option>
               </select>
             </label>
           </div>
 
-          <div className="border-t border-white/10 pt-3">
+          <div className="border-t border-[#E5E7EB] pt-3">
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>إعدادات الصوت المتقدمة (السرعة، تضخيم dB، تلاشي، -14 LUFS، قص)</span>
-              {advancedOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
+              <SlidersHorizontal size={14} weight="bold" />
+              <span>More parameters</span>
+              {advancedOpen ? <CaretUp size={13} /> : <CaretDown size={13} />}
             </button>
 
-            {advancedOpen ? (
-              <div className="mt-3 grid grid-cols-1 gap-3 rounded-xl border border-white/10 bg-black/50 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+            {advancedOpen && (
+              <div className="mt-3 grid grid-cols-1 gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">السرعة ({audioOptions.speed}x)</span>
+                  <span className="cf-mono-label">Speed ({audioOptions.speed}x)</span>
                   <input
                     type="range"
                     min={0.5}
@@ -782,13 +719,13 @@ export function ConverterFormatControls({
                     onChange={(e) =>
                       onChangeAudioOptions({ ...audioOptions, speed: Number(e.target.value) })
                     }
-                    className="w-full accent-white"
+                    className="w-full accent-[#111111]"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">
-                    مستوى الصوت ({audioOptions.volumeDb > 0 ? `+${audioOptions.volumeDb}` : audioOptions.volumeDb} dB)
+                  <span className="cf-mono-label">
+                    Gain ({audioOptions.volumeDb > 0 ? `+${audioOptions.volumeDb}` : audioOptions.volumeDb} dB)
                   </span>
                   <input
                     type="range"
@@ -799,12 +736,12 @@ export function ConverterFormatControls({
                     onChange={(e) =>
                       onChangeAudioOptions({ ...audioOptions, volumeDb: Number(e.target.value) })
                     }
-                    className="w-full accent-white"
+                    className="w-full accent-[#111111]"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">تلاشي دخول (ثانية)</span>
+                  <span className="cf-mono-label">Fade In (s)</span>
                   <input
                     type="number"
                     min={0}
@@ -817,12 +754,12 @@ export function ConverterFormatControls({
                         fadeInSec: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">تلاشي خروج (ثانية)</span>
+                  <span className="cf-mono-label">Fade Out (s)</span>
                   <input
                     type="number"
                     min={0}
@@ -835,12 +772,12 @@ export function ConverterFormatControls({
                         fadeOutSec: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">بداية القص (ثانية أو MM:SS)</span>
+                  <span className="cf-mono-label">Trim Start</span>
                   <input
                     type="text"
                     placeholder="00:00"
@@ -848,24 +785,24 @@ export function ConverterFormatControls({
                     onChange={(e) =>
                       onChangeAudioOptions({ ...audioOptions, trimStartSec: e.target.value })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">نهاية القص</span>
+                  <span className="cf-mono-label">Trim End</span>
                   <input
                     type="text"
-                    placeholder="النهاية"
+                    placeholder="End"
                     value={audioOptions.trimEndSec}
                     onChange={(e) =>
                       onChangeAudioOptions({ ...audioOptions, trimEndSec: e.target.value })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-1.5 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
-                <div className="flex flex-wrap items-center gap-2 sm:col-span-2 pt-4">
+                <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
                   <button
                     type="button"
                     onClick={() =>
@@ -874,13 +811,11 @@ export function ConverterFormatControls({
                         normalizeLoudness: !audioOptions.normalizeLoudness,
                       })
                     }
-                    className={`rounded-xl border px-3 py-1.5 text-xs transition ${
-                      audioOptions.normalizeLoudness
-                        ? 'border-white bg-white text-black font-semibold'
-                        : 'border-white/15 bg-black text-zinc-300 hover:border-white/35'
+                    className={`cf-keycap cf-keycap--sm ${
+                      audioOptions.normalizeLoudness ? 'is-active' : ''
                     }`}
                   >
-                    تطبيع الصوت (-14 LUFS)
+                    Normalize -14 LUFS
                   </button>
                   <button
                     type="button"
@@ -890,67 +825,43 @@ export function ConverterFormatControls({
                         stripMetadata: !audioOptions.stripMetadata,
                       })
                     }
-                    className={`rounded-xl border px-3 py-1.5 text-xs transition ${
-                      audioOptions.stripMetadata
-                        ? 'border-white bg-white text-black font-semibold'
-                        : 'border-white/15 bg-black text-zinc-300 hover:border-white/35'
+                    className={`cf-keycap cf-keycap--sm ${
+                      audioOptions.stripMetadata ? 'is-active' : ''
                     }`}
                   >
-                    مسح الميتاداتا
+                    Strip Metadata
                   </button>
                 </div>
               </div>
-            ) : null}
+            )}
           </div>
         </div>
-      ) : null}
+      )}
 
-      {/* ==================== IMAGE OPTIONS ==================== */}
-      {activeCategory === 'image' ? (
+      {/* ==================== IMAGE FORMATS & PARAMETERS ==================== */}
+      {activeCategory === 'image' && (
         <div className="space-y-4">
-          <div className="space-y-3">
-            {imageGroups.map((groupName) => (
-              <div key={groupName}>
-                <div className="mb-1.5 text-[11px] font-medium text-zinc-400">{groupName}</div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-6">
-                  {IMAGE_TARGET_OPTIONS.filter((o) => (o.group || 'أخرى') === groupName).map(
-                    (opt) => {
-                      const active = imageOptions.target === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onChangeImageOptions({ ...imageOptions, target: opt.id })}
-                          className={`rounded-xl border px-2.5 py-2 text-right transition ${
-                            active
-                              ? 'border-white bg-white text-black'
-                              : 'border-white/10 bg-black text-zinc-200 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="text-xs font-semibold">{opt.label}</div>
-                          {opt.hint ? (
-                            <div
-                              className={`mt-0.5 truncate text-[10px] ${
-                                active ? 'text-black/70' : 'text-zinc-500'
-                              }`}
-                            >
-                              {opt.hint}
-                            </div>
-                          ) : null}
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </div>
-            ))}
+          <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7">
+            {IMAGE_TARGET_OPTIONS.map((opt) => {
+              const active = imageOptions.target === opt.id;
+              const meta = IMAGE_TILE_META[opt.id] ?? { code: opt.id.toUpperCase(), hint: 'Image' };
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeImageOptions({ ...imageOptions, target: opt.id })}
+                  className={`nlc-tile !gap-1 !p-3 ${active ? 'is-selected' : ''}`}
+                >
+                  <span className="font-mono text-xs font-semibold">{meta.code}</span>
+                  <span className="nlc-tile-sub">{meta.hint}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 border-t border-[#E5E7EB] pt-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">
-                الجودة ({imageOptions.qualityPercent}%)
-              </span>
+              <span className="cf-mono-label">Quality ({imageOptions.qualityPercent}%)</span>
               <input
                 type="range"
                 min={10}
@@ -959,12 +870,12 @@ export function ConverterFormatControls({
                 onChange={(e) =>
                   onChangeImageOptions({ ...imageOptions, qualityPercent: Number(e.target.value) })
                 }
-                className="w-full accent-white"
+                className="mt-2 w-full accent-[#111111]"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">نسبة القص (Crop)</span>
+              <span className="cf-mono-label">Crop</span>
               <select
                 value={imageOptions.cropAspect}
                 onChange={(e) =>
@@ -973,19 +884,19 @@ export function ConverterFormatControls({
                     cropAspect: e.target.value as ImageCropAspect,
                   })
                 }
-                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                className="cf-select"
               >
-                <option value="none">بدون قص</option>
-                <option value="1:1">مربع 1:1</option>
-                <option value="16:9">عريض 16:9</option>
-                <option value="9:16">عمودي 9:16 (Reels/TikTok)</option>
-                <option value="4:3">كلاسيكي 4:3</option>
-                <option value="4:5">إنستغرام 4:5</option>
+                <option value="none">None</option>
+                <option value="1:1">1:1</option>
+                <option value="16:9">16:9</option>
+                <option value="9:16">9:16</option>
+                <option value="4:3">4:3</option>
+                <option value="4:5">4:5</option>
               </select>
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[11px] text-zinc-400">وضع تغيير الحجم</span>
+              <span className="cf-mono-label">Resize</span>
               <select
                 value={imageOptions.resizeMode}
                 onChange={(e) =>
@@ -994,43 +905,43 @@ export function ConverterFormatControls({
                     resizeMode: e.target.value as ImageResizeMode,
                   })
                 }
-                className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                className="cf-select"
               >
-                <option value="fit">احتواء متناسب (Fit)</option>
-                <option value="cover">تغطية وقص (Cover)</option>
-                <option value="exact">أبعاد دقيقة (Exact)</option>
+                <option value="fit">Fit</option>
+                <option value="cover">Cover</option>
+                <option value="exact">Exact</option>
               </select>
             </label>
 
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">أقصى عرض</span>
+                <span className="cf-mono-label">Max W</span>
                 <input
                   type="number"
-                  placeholder="تلقائي"
+                  placeholder="Auto"
                   value={imageOptions.maxWidth}
                   onChange={(e) =>
                     onChangeImageOptions({ ...imageOptions, maxWidth: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-black px-2.5 py-2 font-mono text-xs text-white"
+                  className="cf-input"
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[11px] text-zinc-400">أقصى ارتفاع</span>
+                <span className="cf-mono-label">Max H</span>
                 <input
                   type="number"
-                  placeholder="تلقائي"
+                  placeholder="Auto"
                   value={imageOptions.maxHeight}
                   onChange={(e) =>
                     onChangeImageOptions({ ...imageOptions, maxHeight: e.target.value })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-black px-2.5 py-2 font-mono text-xs text-white"
+                  className="cf-input"
                 />
               </label>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-3">
             <button
               type="button"
               onClick={() =>
@@ -1039,52 +950,43 @@ export function ConverterFormatControls({
                   rotateDeg: (((imageOptions.rotateDeg + 90) % 360) as 0 | 90 | 180 | 270),
                 })
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-3 py-1.5 text-xs text-zinc-200 hover:border-white/35"
+              className="cf-keycap cf-keycap--sm"
             >
-              <RotateCw className="h-3.5 w-3.5" />
-              <span>تدوير ({imageOptions.rotateDeg}°)</span>
+              <ArrowClockwise size={14} weight="bold" />
+              <span>Rotate {imageOptions.rotateDeg}°</span>
             </button>
+
             <button
               type="button"
               onClick={() => onChangeImageOptions({ ...imageOptions, flipH: !imageOptions.flipH })}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs ${
-                imageOptions.flipH
-                  ? 'border-white bg-white text-black'
-                  : 'border-white/15 bg-black text-zinc-200'
-              }`}
+              className={`cf-keycap cf-keycap--sm ${imageOptions.flipH ? 'is-active' : ''}`}
             >
-              <FlipHorizontal2 className="h-3.5 w-3.5" />
-              <span>قلب أفقي</span>
+              <FlipHorizontal size={14} weight="bold" />
+              <span>Flip H</span>
             </button>
+
             <button
               type="button"
               onClick={() => onChangeImageOptions({ ...imageOptions, flipV: !imageOptions.flipV })}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs ${
-                imageOptions.flipV
-                  ? 'border-white bg-white text-black'
-                  : 'border-white/15 bg-black text-zinc-200'
-              }`}
+              className={`cf-keycap cf-keycap--sm ${imageOptions.flipV ? 'is-active' : ''}`}
             >
-              <FlipVertical2 className="h-3.5 w-3.5" />
-              <span>قلب عمودي</span>
+              <FlipVertical size={14} weight="bold" />
+              <span>Flip V</span>
             </button>
+
             <button
               type="button"
               onClick={() =>
                 onChangeImageOptions({ ...imageOptions, grayscale: !imageOptions.grayscale })
               }
-              className={`rounded-xl border px-3 py-1.5 text-xs ${
-                imageOptions.grayscale
-                  ? 'border-white bg-white text-black font-semibold'
-                  : 'border-white/15 bg-black text-zinc-200'
-              }`}
+              className={`cf-keycap cf-keycap--sm ${imageOptions.grayscale ? 'is-active' : ''}`}
             >
-              أبيض وأسود
+              Grayscale
             </button>
 
-            {imageOptions.target === 'ico' ? (
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-2.5 py-1 text-xs text-zinc-300">
-                <span>حجم الأيقونة:</span>
+            {imageOptions.target === 'ico' && (
+              <label className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
+                <span>Size</span>
                 <select
                   value={String(imageOptions.icoSize)}
                   onChange={(e) =>
@@ -1093,32 +995,32 @@ export function ConverterFormatControls({
                       icoSize: Number(e.target.value) as ImageIcoSize,
                     })
                   }
-                  className="bg-black text-white focus:outline-none"
+                  className="bg-white font-mono text-[#111111] focus:outline-none"
                 >
                   {[16, 32, 48, 64, 128, 256].map((sz) => (
                     <option key={sz} value={sz}>
-                      حتى {sz}px
+                      {sz}px
                     </option>
                   ))}
                 </select>
               </label>
-            ) : null}
+            )}
 
-            {['jpg', 'bmp', 'tiff', 'gif', 'pdf'].includes(imageOptions.target) ? (
-              <label className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black px-2.5 py-1 text-xs text-zinc-300">
-                <span>خلفية الشفافية:</span>
+            {['jpg', 'bmp', 'tiff', 'gif', 'pdf'].includes(imageOptions.target) && (
+              <label className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
+                <span>Background</span>
                 <input
                   type="color"
                   value={imageOptions.backgroundColor}
                   onChange={(e) =>
                     onChangeImageOptions({ ...imageOptions, backgroundColor: e.target.value })
                   }
-                  className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
+                  className="h-5 w-6 cursor-pointer border-0 bg-transparent"
                 />
               </label>
-            ) : null}
+            )}
 
-            {imageOptions.target === 'pdf' ? (
+            {imageOptions.target === 'pdf' && (
               <button
                 type="button"
                 onClick={() =>
@@ -1127,95 +1029,44 @@ export function ConverterFormatControls({
                     mergeImagesIntoSinglePdf: !imageOptions.mergeImagesIntoSinglePdf,
                   })
                 }
-                className={`rounded-xl border px-3 py-1.5 text-xs ${
-                  imageOptions.mergeImagesIntoSinglePdf
-                    ? 'border-white bg-white text-black font-semibold'
-                    : 'border-white/15 bg-black text-zinc-200'
+                className={`cf-keycap cf-keycap--sm ${
+                  imageOptions.mergeImagesIntoSinglePdf ? 'is-active' : ''
                 }`}
               >
-                دمج جميع الصور في PDF واحد
+                Single PDF
               </button>
-            ) : null}
+            )}
           </div>
         </div>
-      ) : null}
+      )}
 
-      {/* ==================== SUBTITLE / DATA / DOC OPTIONS ==================== */}
-      {activeCategory === 'subtitle_data' ? (
+      {/* ==================== SUBTITLE / DATA FORMATS & PARAMETERS ==================== */}
+      {activeCategory === 'subtitle_data' && (
         <div className="space-y-4">
-          {hasSubtitleFiles ? (
-            <div>
-              <div className="mb-1.5 text-[11px] font-medium text-zinc-400">صيغ الترجمة</div>
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                {SUBTITLE_FORMAT_IDS.map((fmt) => {
-                  const active = subtitleDataOptions.target === fmt;
-                  return (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={() =>
-                        onChangeSubtitleDataOptions({ ...subtitleDataOptions, target: fmt })
-                      }
-                      className={`rounded-xl border px-2.5 py-2 text-right transition ${
-                        active
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/10 bg-black text-zinc-200 hover:border-white/25'
-                      }`}
-                    >
-                      <div className="font-mono text-xs font-semibold uppercase">{fmt}</div>
-                      <div
-                        className={`mt-0.5 truncate text-[10px] ${
-                          active ? 'text-black/70' : 'text-zinc-500'
-                        }`}
-                      >
-                        {DATA_FORMAT_HINTS[fmt]}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          <div>
-            <div className="mb-1.5 text-[11px] font-medium text-zinc-400">
-              البيانات المنظمة والمستندات
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 md:grid-cols-7">
-              {DATA_FORMAT_IDS.map((fmt) => {
-                const active = subtitleDataOptions.target === fmt;
-                return (
-                  <button
-                    key={fmt}
-                    type="button"
-                    onClick={() =>
-                      onChangeSubtitleDataOptions({ ...subtitleDataOptions, target: fmt })
-                    }
-                    className={`rounded-xl border px-2.5 py-2 text-right transition ${
-                      active
-                        ? 'border-white bg-white text-black'
-                        : 'border-white/10 bg-black text-zinc-200 hover:border-white/25'
-                    }`}
-                  >
-                    <div className="font-mono text-xs font-semibold uppercase">{fmt}</div>
-                    <div
-                      className={`mt-0.5 truncate text-[10px] ${
-                        active ? 'text-black/70' : 'text-zinc-500'
-                      }`}
-                    >
-                      {DATA_FORMAT_HINTS[fmt]}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8">
+            {dataFormats.map((fmt) => {
+              const active = subtitleDataOptions.target === fmt;
+              return (
+                <button
+                  key={fmt}
+                  type="button"
+                  onClick={() =>
+                    onChangeSubtitleDataOptions({ ...subtitleDataOptions, target: fmt })
+                  }
+                  className={`nlc-tile !gap-1 !p-3 ${active ? 'is-selected' : ''}`}
+                >
+                  <span className="font-mono text-xs font-semibold uppercase">{fmt}</span>
+                  <span className="nlc-tile-sub">{DATA_FORMAT_HINTS[fmt]}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 border-t border-white/10 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            {hasSubtitleFiles ? (
+          <div className="grid grid-cols-1 gap-3 border-t border-[#E5E7EB] pt-4 sm:grid-cols-2 lg:grid-cols-4">
+            {hasSubtitleFiles && (
               <>
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">إزاحة التوقيت (مللي ثانية ±ms)</span>
+                  <span className="cf-mono-label">Time Shift (ms)</span>
                   <input
                     type="number"
                     step={100}
@@ -1226,12 +1077,12 @@ export function ConverterFormatControls({
                         timeShiftMs: Number(e.target.value) || 0,
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 font-mono text-xs text-white"
+                    className="cf-input"
                   />
                 </label>
 
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-zinc-400">مزامنة سرعة الإطارات (FPS Sync)</span>
+                  <span className="cf-mono-label">FPS Sync</span>
                   <select
                     value={subtitleDataOptions.fpsConvert}
                     onChange={(e) =>
@@ -1240,19 +1091,19 @@ export function ConverterFormatControls({
                         fpsConvert: e.target.value as SubtitleFpsConvert,
                       })
                     }
-                    className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
+                    className="cf-select"
                   >
-                    <option value="none">بدون تغيير</option>
-                    <option value="23.976_to_25">23.976 → 25 FPS (PAL)</option>
-                    <option value="25_to_23.976">25 → 23.976 FPS (NTSC)</option>
+                    <option value="none">None</option>
+                    <option value="23.976_to_25">23.976 → 25 FPS</option>
+                    <option value="25_to_23.976">25 → 23.976 FPS</option>
                     <option value="23.976_to_24">23.976 → 24 FPS</option>
                     <option value="24_to_23.976">24 → 23.976 FPS</option>
                   </select>
                 </label>
               </>
-            ) : null}
+            )}
 
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 pt-3">
+            <div className="flex flex-wrap items-end gap-2 sm:col-span-2">
               {hasSubtitleFiles ? (
                 <button
                   type="button"
@@ -1262,13 +1113,11 @@ export function ConverterFormatControls({
                       stripTags: !subtitleDataOptions.stripTags,
                     })
                   }
-                  className={`rounded-xl border px-3 py-1.5 text-xs ${
-                    subtitleDataOptions.stripTags
-                      ? 'border-white bg-white text-black font-semibold'
-                      : 'border-white/15 bg-black text-zinc-200'
+                  className={`cf-keycap cf-keycap--sm ${
+                    subtitleDataOptions.stripTags ? 'is-active' : ''
                   }`}
                 >
-                  تنظيف وسوم التنسيق (HTML/ASS)
+                  Strip Tags
                 </button>
               ) : (
                 <button
@@ -1279,13 +1128,11 @@ export function ConverterFormatControls({
                       prettyPrint: !subtitleDataOptions.prettyPrint,
                     })
                   }
-                  className={`rounded-xl border px-3 py-1.5 text-xs ${
-                    subtitleDataOptions.prettyPrint
-                      ? 'border-white bg-white text-black font-semibold'
-                      : 'border-white/15 bg-black text-zinc-200'
+                  className={`cf-keycap cf-keycap--sm ${
+                    subtitleDataOptions.prettyPrint ? 'is-active' : ''
                   }`}
                 >
-                  تنسيق مقروء (Pretty Print)
+                  Pretty Print
                 </button>
               )}
 
@@ -1297,18 +1144,16 @@ export function ConverterFormatControls({
                     includeBom: !subtitleDataOptions.includeBom,
                   })
                 }
-                className={`rounded-xl border px-3 py-1.5 text-xs ${
-                  subtitleDataOptions.includeBom
-                    ? 'border-white bg-white text-black font-semibold'
-                    : 'border-white/15 bg-black text-zinc-200'
+                className={`cf-keycap cf-keycap--sm ${
+                  subtitleDataOptions.includeBom ? 'is-active' : ''
                 }`}
               >
-                ترميز UTF-8 BOM (لتوافق Excel وWindows)
+                UTF-8 BOM
               </button>
             </div>
           </div>
         </div>
-      ) : null}
+      )}
     </section>
   );
 }

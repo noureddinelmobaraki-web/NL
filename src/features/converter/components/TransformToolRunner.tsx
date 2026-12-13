@@ -47,7 +47,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
     async (nextInput: string, nextOptions: Record<string, string | boolean | number>) => {
       if (!tool.loadTransform) return;
       if (!nextInput.trim() && !tool.allowEmptyInput) {
-        setResult({ output: '', meta: 'Enter input to run transform.' });
+        setResult({ output: '', meta: 'Enter input to run.' });
         return;
       }
       setRunning(true);
@@ -114,27 +114,16 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      {/* Hardware Options Bar */}
+    <div className="flex w-full flex-col gap-4">
       {tool.optionFields && tool.optionFields.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            gap: '12px',
-            padding: '12px',
-            background: '#E6E2D8',
-            border: '2px solid #1C1B18',
-          }}
-        >
+        <div className="flex flex-wrap items-end gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3">
           {tool.optionFields.map((field) => {
             const val = options[field.key] ?? field.defaultValue;
             if (field.type === 'boolean') {
               return (
                 <label
                   key={field.key}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', paddingBottom: '6px' }}
+                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs text-[#111111]"
                 >
                   <input
                     type="checkbox"
@@ -142,24 +131,22 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
                     onChange={(e) =>
                       setOptions((prev) => ({ ...prev, [field.key]: e.target.checked }))
                     }
+                    className="accent-[#111111]"
                   />
-                  <span className="cf-mono-label" style={{ color: '#1C1B18' }}>
-                    {field.label}
-                  </span>
+                  <span>{field.label}</span>
                 </label>
               );
             }
 
             if (field.type === 'select') {
               return (
-                <div key={field.key} style={{ minWidth: '150px' }}>
+                <div key={field.key} className="min-w-[150px]">
                   <label className="cf-mono-label" htmlFor={`cf-opt-${field.key}`}>
                     {field.label}
                   </label>
                   <select
                     id={`cf-opt-${field.key}`}
-                    className="cf-select"
-                    style={{ marginTop: '4px' }}
+                    className="cf-select mt-1"
                     value={String(val)}
                     onChange={(e) => {
                       const raw = e.target.value;
@@ -178,7 +165,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
             }
 
             return (
-              <div key={field.key} style={{ minWidth: field.type === 'number' ? '100px' : '180px' }}>
+              <div key={field.key} className={field.type === 'number' ? 'min-w-[100px]' : 'min-w-[180px]'}>
                 <label className="cf-mono-label" htmlFor={`cf-opt-${field.key}`}>
                   {field.label}
                 </label>
@@ -187,8 +174,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
                   type={field.type === 'number' ? 'number' : 'text'}
                   min={field.min}
                   max={field.max}
-                  className="cf-input"
-                  style={{ marginTop: '4px' }}
+                  className="cf-input mt-1"
                   value={String(val)}
                   placeholder={field.placeholder}
                   onChange={(e) =>
@@ -205,7 +191,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
       )}
 
       {/* Action Controls */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           className="cf-keycap cf-keycap--orange cf-keycap--sm"
@@ -217,7 +203,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
           ) : (
             <Play size={14} weight="fill" />
           )}
-          {running ? 'RUNNING...' : tool.allowEmptyInput ? 'REGENERATE' : 'RUN'}
+          <span>{running ? 'Running...' : tool.allowEmptyInput ? 'Regenerate' : 'Run'}</span>
         </button>
 
         {tool.swapOptionKey && (
@@ -228,7 +214,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
             onClick={handleSwap}
           >
             <ArrowsLeftRight size={14} weight="bold" />
-            SWAP DIRECTION
+            <span>Swap</span>
           </button>
         )}
 
@@ -239,7 +225,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
           onClick={() => void handleCopy()}
         >
           {copied ? <Check size={14} weight="bold" /> : <Copy size={14} weight="bold" />}
-          {copied ? 'COPIED' : 'COPY OUTPUT'}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
 
         <button
@@ -249,7 +235,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
           onClick={handleDownload}
         >
           <DownloadSimple size={14} weight="bold" />
-          DOWNLOAD
+          <span>Download</span>
         </button>
 
         {!tool.allowEmptyInput && (
@@ -262,50 +248,34 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
             }}
           >
             <Trash size={14} weight="bold" />
-            CLEAR
+            <span>Clear</span>
           </button>
         )}
       </div>
 
-      {/* Color Swatch Preview if present */}
       {result.swatchHex && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            padding: '10px 12px',
-            border: '2px solid #1C1B18',
-            background: '#FAF8F4',
-          }}
-        >
+        <div className="flex items-center gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3">
           <div
-            style={{
-              width: '54px',
-              height: '38px',
-              background: result.swatchHex,
-              border: '2px solid #1C1B18',
-            }}
+            className="h-9 w-14 rounded border border-[#E5E7EB]"
+            style={{ background: result.swatchHex }}
           />
-          <span className="cf-mono-label" style={{ color: '#1C1B18', fontSize: '13px' }}>
-            ACTIVE SWATCH: {result.swatchHex}
+          <span className="font-mono text-xs font-semibold text-[#111111]">
+            {result.swatchHex}
           </span>
         </div>
       )}
 
       {result.error && <div className="cf-banner cf-banner--error">{result.error}</div>}
 
-      {/* Dual Cassette Editor */}
       <div className={tool.allowEmptyInput ? undefined : 'cf-split-grid'}>
         {!tool.allowEmptyInput && (
           <div>
             <label className="cf-mono-label" htmlFor="cf-transform-input">
-              INPUT TAPE
+              Input
             </label>
             <textarea
               id="cf-transform-input"
-              className="cf-textarea"
-              style={{ marginTop: '6px' }}
+              className="cf-textarea mt-1.5"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={tool.inputPlaceholder || 'Paste input here...'}
@@ -315,12 +285,11 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
 
         <div>
           <label className="cf-mono-label" htmlFor="cf-transform-output">
-            OUTPUT READOUT
+            Output
           </label>
           <textarea
             id="cf-transform-output"
-            className="cf-textarea"
-            style={{ marginTop: '6px', background: '#F4F1E9' }}
+            className="cf-textarea mt-1.5 !bg-[#FAFAFA]"
             readOnly
             value={result.output}
             placeholder="Output will appear here..."
@@ -328,10 +297,12 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
         </div>
       </div>
 
-      <div className="cf-readout">
-        <span>TOOL: {tool.id.toUpperCase()}</span>
-        <span>{result.meta || (running ? 'PROCESSING...' : 'READY')}</span>
-      </div>
+      {result.meta && (
+        <div className="cf-readout">
+          <span>{tool.shortName}</span>
+          <span>{result.meta}</span>
+        </div>
+      )}
     </div>
   );
 };

@@ -20,9 +20,9 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
   const [wifiPass, setWifiPass] = useState<string>('');
   const [wifiAuth, setWifiAuth] = useState<'WPA' | 'WEP' | 'nopass'>('WPA');
   const [ecc, setEcc] = useState<EccLevel>('M');
-  const [fgColor, setFgColor] = useState<string>('#1C1B18');
-  const [bgColor, setBgColor] = useState<string>('#FAF8F4');
-  const [status, setStatus] = useState<string>('QR matrix rendered locally.');
+  const [fgColor, setFgColor] = useState<string>('#111111');
+  const [bgColor, setBgColor] = useState<string>('#FFFFFF');
+  const [status, setStatus] = useState<string>('Ready');
 
   const payload = useMemo(() => {
     if (mode === 'wifi') {
@@ -76,7 +76,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
     a.download = 'nl-qr-code.svg';
     a.click();
     URL.revokeObjectURL(url);
-    setStatus('Downloaded SVG vector QR code.');
+    setStatus('Downloaded SVG');
     onResultReady?.('Exported QR SVG');
   };
 
@@ -93,7 +93,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
       a.href = dataUrl;
       a.download = 'nl-qr-code.png';
       a.click();
-      setStatus('Downloaded 512x512 PNG QR code.');
+      setStatus('Downloaded PNG');
       onResultReady?.('Exported QR PNG');
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'PNG export failed.');
@@ -105,9 +105,9 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
     if (!svg || !navigator.clipboard) return;
     try {
       await navigator.clipboard.writeText(svg);
-      setStatus('Copied SVG markup to clipboard.');
+      setStatus('Copied SVG');
     } catch {
-      setStatus('Clipboard write denied by browser.');
+      setStatus('Clipboard write denied.');
     }
   };
 
@@ -115,7 +115,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
   const viewSize = qrMatrix ? qrMatrix.size + margin * 2 : 29;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+    <div className="flex w-full flex-col gap-4">
       <div className="cf-segmented">
         <button
           type="button"
@@ -123,7 +123,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => setMode('text')}
         >
           <QrCode size={15} weight="duotone" />
-          URL / TEXT
+          <span>URL / Text</span>
         </button>
         <button
           type="button"
@@ -131,84 +131,79 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => setMode('wifi')}
         >
           <WifiHigh size={15} weight="duotone" />
-          WI-FI CONFIG
+          <span>Wi-Fi</span>
         </button>
       </div>
 
       <div className="cf-split-grid">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div className="flex flex-col gap-3">
           {mode === 'text' ? (
             <div>
               <label className="cf-mono-label" htmlFor="cf-qr-text">
-                PAYLOAD (URL OR TEXT)
+                Payload
               </label>
               <textarea
                 id="cf-qr-text"
-                className="cf-textarea"
-                style={{ minHeight: '140px', marginTop: '6px' }}
+                className="cf-textarea mt-1.5 !min-h-[140px]"
                 value={textPayload}
                 onChange={(e) => setTextPayload(e.target.value)}
                 placeholder="https://example.com"
               />
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="flex flex-col gap-2.5">
               <div>
                 <label className="cf-mono-label" htmlFor="cf-qr-ssid">
-                  NETWORK NAME (SSID)
+                  SSID
                 </label>
                 <input
                   id="cf-qr-ssid"
-                  className="cf-input"
-                  style={{ marginTop: '4px' }}
+                  className="cf-input mt-1"
                   value={wifiSsid}
                   onChange={(e) => setWifiSsid(e.target.value)}
                 />
               </div>
               <div>
                 <label className="cf-mono-label" htmlFor="cf-qr-auth">
-                  SECURITY
+                  Security
                 </label>
                 <select
                   id="cf-qr-auth"
-                  className="cf-select"
-                  style={{ marginTop: '4px' }}
+                  className="cf-select mt-1"
                   value={wifiAuth}
                   onChange={(e) => setWifiAuth(e.target.value as 'WPA' | 'WEP' | 'nopass')}
                 >
                   <option value="WPA">WPA / WPA2 / WPA3</option>
                   <option value="WEP">WEP</option>
-                  <option value="nopass">Open Network</option>
+                  <option value="nopass">Open</option>
                 </select>
               </div>
               {wifiAuth !== 'nopass' && (
                 <div>
                   <label className="cf-mono-label" htmlFor="cf-qr-pass">
-                    PASSWORD
+                    Password
                   </label>
                   <input
                     id="cf-qr-pass"
                     type="password"
-                    className="cf-input"
-                    style={{ marginTop: '4px' }}
+                    className="cf-input mt-1"
                     value={wifiPass}
                     onChange={(e) => setWifiPass(e.target.value)}
-                    placeholder="Enter Wi-Fi passphrase"
+                    placeholder="Wi-Fi password"
                   />
                 </div>
               )}
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+          <div className="grid grid-cols-3 gap-2">
             <div>
               <label className="cf-mono-label" htmlFor="cf-qr-ecc">
-                ECC LEVEL
+                ECC
               </label>
               <select
                 id="cf-qr-ecc"
-                className="cf-select"
-                style={{ marginTop: '4px' }}
+                className="cf-select mt-1"
                 value={ecc}
                 onChange={(e) => setEcc(e.target.value as EccLevel)}
               >
@@ -220,26 +215,24 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
             </div>
             <div>
               <label className="cf-mono-label" htmlFor="cf-qr-fg">
-                INK
+                Ink
               </label>
               <input
                 id="cf-qr-fg"
                 type="color"
-                className="cf-input"
-                style={{ marginTop: '4px', height: '40px', padding: '4px' }}
+                className="cf-input mt-1 !h-10 !p-1"
                 value={fgColor}
                 onChange={(e) => setFgColor(e.target.value)}
               />
             </div>
             <div>
               <label className="cf-mono-label" htmlFor="cf-qr-bg">
-                PAPER
+                Background
               </label>
               <input
                 id="cf-qr-bg"
                 type="color"
-                className="cf-input"
-                style={{ marginTop: '4px', height: '40px', padding: '4px' }}
+                className="cf-input mt-1 !h-10 !p-1"
                 value={bgColor}
                 onChange={(e) => setBgColor(e.target.value)}
               />
@@ -247,18 +240,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '12px',
-            padding: '18px',
-            background: '#D8D3C5',
-            border: '2px solid #1C1B18',
-          }}
-        >
+        <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-5">
           {qrMatrix?.error ? (
             <div className="cf-banner cf-banner--error">{qrMatrix.error}</div>
           ) : qrMatrix && qrMatrix.size > 0 ? (
@@ -269,7 +251,8 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
               shapeRendering="crispEdges"
               role="img"
               aria-label="Generated QR Code"
-              style={{ border: '2px solid #1C1B18', background: bgColor }}
+              className="rounded border border-[#E5E7EB]"
+              style={{ background: bgColor }}
             >
               <rect width={viewSize} height={viewSize} fill={bgColor} />
               {qrMatrix.cells.map((cell) => (
@@ -284,21 +267,21 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
               ))}
             </svg>
           ) : (
-            <span className="cf-mono-label">ENTER DATA TO GENERATE MATRIX</span>
+            <span className="cf-mono-label">Enter data to generate QR</span>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
+          <div className="flex flex-wrap justify-center gap-2">
             <button type="button" className="cf-keycap cf-keycap--orange cf-keycap--sm" onClick={handleDownloadPng}>
               <DownloadSimple size={14} weight="bold" />
-              PNG 512PX
+              <span>PNG</span>
             </button>
             <button type="button" className="cf-keycap cf-keycap--sm" onClick={handleDownloadSvg}>
               <DownloadSimple size={14} weight="bold" />
-              SVG VECTOR
+              <span>SVG</span>
             </button>
             <button type="button" className="cf-keycap cf-keycap--sm" onClick={handleCopySvg}>
               <Copy size={14} weight="bold" />
-              COPY SVG
+              <span>Copy SVG</span>
             </button>
           </div>
         </div>
@@ -306,7 +289,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
 
       <div className="cf-readout">
         <span>{status}</span>
-        <span>{qrMatrix ? `${qrMatrix.size}x${qrMatrix.size} MODULES · ECC ${ecc}` : 'IDLE'}</span>
+        <span>{qrMatrix ? `${qrMatrix.size}x${qrMatrix.size} · ECC ${ecc}` : 'Idle'}</span>
       </div>
     </div>
   );

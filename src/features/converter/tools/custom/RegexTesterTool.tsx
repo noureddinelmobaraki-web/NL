@@ -78,16 +78,15 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
   }, [pattern, flags, sample]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 120px', gap: '10px' }}>
+    <div className="flex w-full flex-col gap-3.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2.5">
         <div>
           <label className="cf-mono-label" htmlFor="cf-regex-pattern">
-            REGULAR EXPRESSION
+            Pattern
           </label>
           <input
             id="cf-regex-pattern"
-            className="cf-input"
-            style={{ marginTop: '4px' }}
+            className="cf-input mt-1"
             value={pattern}
             onChange={(e) => setPattern(e.target.value)}
             placeholder="Enter pattern..."
@@ -95,12 +94,11 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
         </div>
         <div>
           <label className="cf-mono-label" htmlFor="cf-regex-flags">
-            FLAGS
+            Flags
           </label>
           <input
             id="cf-regex-flags"
-            className="cf-input"
-            style={{ marginTop: '4px' }}
+            className="cf-input mt-1"
             value={flags}
             onChange={(e) => setFlags(e.target.value)}
             placeholder="gim"
@@ -113,34 +111,19 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
       <div className="cf-split-grid">
         <div>
           <label className="cf-mono-label" htmlFor="cf-regex-sample">
-            TEST INPUT
+            Test Input
           </label>
           <textarea
             id="cf-regex-sample"
-            className="cf-textarea"
-            style={{ minHeight: '170px', marginTop: '6px' }}
+            className="cf-textarea mt-1.5 !min-h-[170px]"
             value={sample}
             onChange={(e) => setSample(e.target.value)}
           />
         </div>
 
         <div>
-          <span className="cf-mono-label">LIVE HIGHLIGHT PREVIEW</span>
-          <div
-            style={{
-              marginTop: '6px',
-              minHeight: '170px',
-              maxHeight: '260px',
-              overflowY: 'auto',
-              background: '#FBF9F4',
-              border: '2px solid #1C1B18',
-              padding: '10px 12px',
-              fontFamily: "'Share Tech Mono', monospace",
-              fontSize: '13px',
-              lineHeight: 1.55,
-              whiteSpace: 'pre-wrap',
-            }}
-          >
+          <span className="cf-mono-label">Matches</span>
+          <div className="mt-1.5 min-h-[170px] max-h-[260px] overflow-y-auto whitespace-pre-wrap rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3 font-mono text-[13px] leading-relaxed text-[#111111]">
             {analysis.segments.map((seg, i) =>
               seg.matched ? (
                 <mark key={i} className="cf-regex-mark">
@@ -159,12 +142,12 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
           {analysis.matches.slice(0, 20).map((m, idx) => (
             <div key={idx} className="cf-queue-item">
               <span className="cf-queue-name">
-                #{idx + 1} @ index {m.index}: &quot;{m.text}&quot;
+                #{idx + 1} @ {m.index}: &quot;{m.text}&quot;
               </span>
               <span className="cf-queue-sub">
                 {m.groups.length > 0
-                  ? `Groups: ${m.groups.map((g, gi) => `$${gi + 1}="${g ?? ''}"`).join(', ')}`
-                  : 'No capture groups'}
+                  ? m.groups.map((g, gi) => `$${gi + 1}="${g ?? ''}"`).join(', ')
+                  : 'No groups'}
               </span>
             </div>
           ))}
@@ -172,8 +155,8 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
       )}
 
       <div className="cf-readout">
-        <span>ENGINE: NATIVE JS REGEXP</span>
-        <span>{analysis.matches.length} MATCH(ES)</span>
+        <span>RegExp</span>
+        <span>{analysis.matches.length} match(es)</span>
       </div>
     </div>
   );

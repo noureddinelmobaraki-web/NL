@@ -199,7 +199,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+    <div className="flex w-full flex-col gap-4">
       <div className="cf-segmented">
         <button
           type="button"
@@ -207,7 +207,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => setSubMode('inspect')}
         >
           <FileArchive size={14} weight="duotone" />
-          INSPECT ARCHIVE
+          <span>Inspect</span>
         </button>
         <button
           type="button"
@@ -215,18 +215,18 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => setSubMode('create')}
         >
           <Plus size={14} weight="bold" />
-          CREATE ZIP
+          <span>Create ZIP</span>
         </button>
       </div>
 
       {subMode === 'inspect' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={inspectInputRef}
               type="file"
               accept=".zip,application/zip"
-              style={{ display: 'none' }}
+              className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void inspectArchive(file);
@@ -239,12 +239,12 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
               onClick={() => inspectInputRef.current?.click()}
             >
               <FileArchive size={14} weight="bold" />
-              LOAD .ZIP ARCHIVE
+              <span>Open ZIP</span>
             </button>
-            <div style={{ position: 'relative', flex: '1 1 220px' }}>
+            <div className="relative flex-1 min-w-[220px]">
               <input
                 className="cf-input"
-                placeholder="Filter entries by path..."
+                placeholder="Filter entries..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -253,20 +253,20 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
 
           {archiveFile && (
             <div className="cf-readout">
-              <span>ARCHIVE: {archiveFile.name}</span>
+              <span>{archiveFile.name}</span>
               <span>
-                {entries.length} ENTRIES · {formatBytes(archiveFile.size)}
+                {entries.length} entries · {formatBytes(archiveFile.size)}
               </span>
             </div>
           )}
 
           {filteredEntries.length > 0 ? (
-            <div className="cf-queue-list" style={{ maxHeight: '280px', overflowY: 'auto' }}>
+            <div className="cf-queue-list max-h-[300px] overflow-y-auto">
               {filteredEntries.map((entry) => (
                 <div key={entry.path} className="cf-queue-item">
                   <div className="cf-queue-meta">
                     <span className="cf-spec-tag">{entry.dir ? 'DIR' : 'FILE'}</span>
-                    <div style={{ minWidth: 0 }}>
+                    <div className="min-w-0">
                       <div className="cf-queue-name">{entry.path}</div>
                       <div className="cf-queue-sub">
                         {entry.dir ? 'Folder' : formatBytes(entry.size)}
@@ -275,7 +275,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                     </div>
                   </div>
                   {!entry.dir && (
-                    <div style={{ display: 'flex', gap: '6px' }}>
+                    <div className="flex items-center gap-1.5">
                       {TEXT_EXT_RE.test(entry.path) && (
                         <button
                           type="button"
@@ -283,7 +283,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                           onClick={() => void handlePreviewEntry(entry)}
                         >
                           <MagnifyingGlass size={13} weight="bold" />
-                          PREVIEW
+                          <span>Preview</span>
                         </button>
                       )}
                       <button
@@ -292,7 +292,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                         onClick={() => void handleExtractEntry(entry.path)}
                       >
                         <DownloadSimple size={13} weight="bold" />
-                        EXTRACT
+                        <span>Extract</span>
                       </button>
                     </div>
                   )}
@@ -301,25 +301,25 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
             </div>
           ) : (
             <div className="cf-banner">
-              <span>Load a .zip archive to browse files, preview text, and extract locally.</span>
+              <span>Open a .zip file to inspect and extract entries.</span>
             </div>
           )}
 
           {previewPath && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <span className="cf-mono-label">PREVIEW: {previewPath}</span>
-              <textarea className="cf-textarea" readOnly value={previewText} style={{ minHeight: '160px' }} />
+            <div className="flex flex-col gap-1.5">
+              <span className="cf-mono-label">Preview: {previewPath}</span>
+              <textarea className="cf-textarea !min-h-[160px] !bg-[#FAFAFA]" readOnly value={previewText} />
             </div>
           )}
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               ref={createInputRef}
               type="file"
               multiple
-              style={{ display: 'none' }}
+              className="hidden"
               onChange={(e) => {
                 const list = e.target.files ? Array.from(e.target.files) : [];
                 setPackFiles((prev) => [...prev, ...list]);
@@ -332,7 +332,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
               onClick={() => createInputRef.current?.click()}
             >
               <Plus size={14} weight="bold" />
-              ADD FILES TO PACK
+              <span>Add Files</span>
             </button>
             {packFiles.length > 0 && (
               <button
@@ -344,7 +344,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                 }}
               >
                 <Trash size={14} weight="bold" />
-                CLEAR ({packFiles.length})
+                <span>Clear ({packFiles.length})</span>
               </button>
             )}
           </div>
@@ -352,24 +352,22 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
           <div className="cf-split-grid">
             <div>
               <label className="cf-mono-label" htmlFor="cf-zip-name">
-                ARCHIVE FILENAME
+                Archive Name
               </label>
               <input
                 id="cf-zip-name"
-                className="cf-input"
-                style={{ marginTop: '4px' }}
+                className="cf-input mt-1"
                 value={archiveName}
                 onChange={(e) => setArchiveName(e.target.value)}
               />
             </div>
             <div>
               <label className="cf-mono-label" htmlFor="cf-zip-level">
-                DEFLATE COMPRESSION LEVEL
+                Compression
               </label>
               <select
                 id="cf-zip-level"
-                className="cf-select"
-                style={{ marginTop: '4px' }}
+                className="cf-select mt-1"
                 value={compressionLevel}
                 onChange={(e) => setCompressionLevel(Number(e.target.value) as 1 | 6 | 9)}
               >
@@ -386,7 +384,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                 <div key={`${file.name}-${idx}`} className="cf-queue-item">
                   <div className="cf-queue-meta">
                     <span className="cf-spec-tag">#{idx + 1}</span>
-                    <div style={{ minWidth: 0 }}>
+                    <div className="min-w-0">
                       <div className="cf-queue-name">{file.name}</div>
                       <div className="cf-queue-sub">{formatBytes(file.size)}</div>
                     </div>
@@ -404,7 +402,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
             </div>
           )}
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               className="cf-keycap cf-keycap--orange"
@@ -412,13 +410,13 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
               onClick={() => void handleCreateZip()}
             >
               <Play size={15} weight="fill" />
-              {busy ? 'PACKAGING ZIP...' : 'BUILD ZIP ARCHIVE'}
+              <span>{busy ? 'Packaging...' : 'Build ZIP'}</span>
             </button>
 
             {createdZip && (
               <button
                 type="button"
-                className="cf-keycap cf-keycap--dark"
+                className="cf-keycap"
                 onClick={() => {
                   const url = URL.createObjectURL(createdZip.blob);
                   const a = document.createElement('a');
@@ -429,7 +427,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                 }}
               >
                 <DownloadSimple size={15} weight="bold" />
-                DOWNLOAD {createdZip.name}
+                <span>Download {createdZip.name}</span>
               </button>
             )}
           </div>
@@ -437,16 +435,16 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
           {createdZip && (
             <div className="cf-readout">
               <span>
-                INPUT {formatBytes(createdZip.inputBytes)} -&gt; ZIP {formatBytes(createdZip.blob.size)}
+                {formatBytes(createdZip.inputBytes)} -&gt; {formatBytes(createdZip.blob.size)}
               </span>
-              <span>LEVEL {compressionLevel} DEFLATE</span>
+              <span>Level {compressionLevel}</span>
             </div>
           )}
         </div>
       )}
 
       {(busy || progress > 0) && (
-        <SegmentedLedMeter percent={progress} label="ZIP ARCHIVE ENGINE" />
+        <SegmentedLedMeter percent={progress} label={busy ? 'Processing' : 'Ready'} />
       )}
 
       {error && <div className="cf-banner cf-banner--error">{error}</div>}

@@ -44,8 +44,8 @@ const TextDiffTool: React.FC<CustomToolPanelProps> = ({
   }, [diffResult.changes]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="cf-segmented">
           {(['lines', 'words', 'json'] as DiffMode[]).map((m) => (
             <button
@@ -55,7 +55,7 @@ const TextDiffTool: React.FC<CustomToolPanelProps> = ({
               onClick={() => setMode(m)}
             >
               <GitDiff size={14} weight="duotone" />
-              {m.toUpperCase()} DIFF
+              <span>{m === 'json' ? 'JSON' : m.charAt(0).toUpperCase() + m.slice(1)}</span>
             </button>
           ))}
         </div>
@@ -69,31 +69,29 @@ const TextDiffTool: React.FC<CustomToolPanelProps> = ({
           }}
         >
           <ArrowsLeftRight size={14} weight="bold" />
-          SWAP SIDES
+          <span>Swap</span>
         </button>
       </div>
 
       <div className="cf-split-grid">
         <div>
           <label className="cf-mono-label" htmlFor="cf-diff-left">
-            ORIGINAL (A)
+            Original (A)
           </label>
           <textarea
             id="cf-diff-left"
-            className="cf-textarea"
-            style={{ minHeight: '170px', marginTop: '6px' }}
+            className="cf-textarea mt-1.5 !min-h-[170px]"
             value={leftText}
             onChange={(e) => setLeftText(e.target.value)}
           />
         </div>
         <div>
           <label className="cf-mono-label" htmlFor="cf-diff-right">
-            MODIFIED (B)
+            Modified (B)
           </label>
           <textarea
             id="cf-diff-right"
-            className="cf-textarea"
-            style={{ minHeight: '170px', marginTop: '6px' }}
+            className="cf-textarea mt-1.5 !min-h-[170px]"
             value={rightText}
             onChange={(e) => setRightText(e.target.value)}
           />
@@ -103,20 +101,7 @@ const TextDiffTool: React.FC<CustomToolPanelProps> = ({
       {diffResult.error ? (
         <div className="cf-banner cf-banner--error">{diffResult.error}</div>
       ) : (
-        <div
-          style={{
-            background: '#FBF9F4',
-            border: '2px solid #1C1B18',
-            padding: '12px',
-            fontFamily: "'Share Tech Mono', monospace",
-            fontSize: '13px',
-            lineHeight: 1.55,
-            whiteSpace: 'pre-wrap',
-            overflowX: 'auto',
-            maxHeight: '300px',
-            overflowY: 'auto',
-          }}
-        >
+        <div className="max-h-[300px] overflow-auto whitespace-pre-wrap rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3 font-mono text-[13px] leading-relaxed text-[#111111]">
           {diffResult.changes.map((part, idx) => (
             <span
               key={idx}
@@ -131,9 +116,9 @@ const TextDiffTool: React.FC<CustomToolPanelProps> = ({
       )}
 
       <div className="cf-readout">
-        <span>MODE: {mode.toUpperCase()}</span>
+        <span>{mode.toUpperCase()}</span>
         <span>
-          +{stats.added} ADDED / -{stats.removed} REMOVED
+          +{stats.added} / -{stats.removed}
         </span>
       </div>
     </div>

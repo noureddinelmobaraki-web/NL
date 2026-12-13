@@ -2,13 +2,12 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * ConverterPage — NL Universal Converter Deck (`/converter`).
- * Cassette Futurism (Retro) Drop-First Workbench with:
- * - Hybrid In-Browser Media Engine (WORKERFS FFmpeg.wasm, Web Audio, Canvas, Subtitle/Data)
- * - Stealth Cloud Converter Engine + Admin Pre-Warm Standby Pill
- * - 100% Client-Side PDF Studio (pdf-lib, lazy) & ZIP Archive Inspector (jszip, lazy)
+ * ConverterPage — NL Universal Converter (`/converter`).
+ * Pure full-screen minimalist white canvas with:
+ * - 100% In-Browser Media Engine (FFmpeg.wasm, Web Audio, Canvas, Subtitle/Data)
+ * - Client-Side PDF Studio (pdf-lib, lazy) & ZIP Archive Inspector (jszip, lazy)
  * - 26-Tool Lazy-Loaded Utilities Suite + Smart Paste Auto-Detection + Ctrl+K Library
- * - Recessed VFD AI Agent Console (`nemotron-3-ultra-550b`) with 7-Action Page Control
+ * - Compact Help AI Popover with Full 7-Action Page Control
  */
 
 import '@fontsource/space-grotesk/500.css';
@@ -19,40 +18,45 @@ import './styles/cassetteConverter.css';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BracketsAngle,
+  BracketsCurly,
   CaretDown,
   CaretUp,
-  CassetteTape,
   Check,
-  ClockCounterClockwise,
-  Cloud,
-  Desktop,
+  Clock,
+  Code,
+  CurrencyDollar,
   DownloadSimple,
-  Eject,
   FileArchive,
+  FileCsv,
+  FileMd,
   FilePdf,
+  FileSql,
+  FileText,
   FilmStrip,
+  Fingerprint,
+  GitDiff,
   Image as ImageIcon,
-  MagnifyingGlass,
+  Key,
+  Palette,
   Play,
+  Plus,
+  QrCode,
   SlidersHorizontal,
   Sparkle,
+  SquaresFour,
   Stop,
+  TerminalWindow,
   Trash,
-  UploadSimple,
-  Warning,
   Waveform,
   X,
 } from '@phosphor-icons/react';
 import { introAudioController } from '../../audio/introAudioController';
-import { AdminCloudPrewarmPill } from '../../components/AdminCloudPrewarmPill';
-import { isAdmin } from '../../config/admin';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { buildZipBlob, type ZipEntryInput } from '../sub/zipBuilder';
-import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
-import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 import { convertAudioFile } from './audioConverter';
 import {
@@ -63,7 +67,6 @@ import {
   detectFileCategory,
   formatBytesCompact,
   getFileExtension,
-  isOfficeExtension,
   isSubtitleExtension,
   stripFileExtension,
   suggestDefaultSubtitleDataTarget,
@@ -82,44 +85,33 @@ import {
   type VideoTargetFormat,
 } from './converter.types';
 import {
-  cancelConverterCloudJob,
-  createConverterCloudJobId,
-  dispatchConverterCloudJob,
-  downloadConverterCloudBlob,
-  fetchConverterCloudStatus,
-  uploadConverterCloudAsset,
-} from './converterCloudClient';
-import {
-  buildPreflightAdvisories,
   requestScreenWakeLock,
   translateConverterErrorAr,
-  type PreflightReport,
   type WakeLockHandle,
 } from './converterDiagnostics';
 import {
   abortActiveFfmpegRun,
-  buildAudioFfmpegArgs,
-  buildVideoFfmpegArgs,
   convertVideoFile,
   extractVideoFramesZip,
-  getOutputExtForAudioTarget,
   getOutputExtForVideoTarget,
   runFfmpegArgsOnFile,
 } from './ffmpegEngine';
 import { convertImageFile } from './imageConverter';
 import { convertSubtitleOrDataFile } from './subtitleDataConverter';
 import { ConverterFormatControls } from './components/ConverterFormatControls';
-import { CassetteDeckMotif, SegmentedLedMeter } from './components/CassetteHardwareMotifs';
+import { SegmentedLedMeter } from './components/CassetteHardwareMotifs';
 import { ConverterAgentBar } from './components/ConverterAgentBar';
 import { BrowseToolsModal, renderConverterToolIcon } from './components/BrowseToolsModal';
 import { TransformToolRunner } from './components/TransformToolRunner';
 import {
-  CONVERTER_TOOLS,
+  useBilingualTypewriter,
+  type BilingualPhrase,
+} from './hooks/useBilingualTypewriter';
+import {
   detectBestToolForPastedText,
   getToolById,
   getToolsForFileExtension,
   loadFavoriteToolIds,
-  loadRecentToolIds,
   recordRecentToolId,
   toggleFavoriteToolId,
   type SmartPasteMatch,
@@ -144,6 +136,85 @@ export interface ConverterPageProps {
   onClose: () => void;
 }
 
+const HEADLINE_PHRASES: readonly [BilingualPhrase, BilingualPhrase] = [
+  { text: 'Drop anything here', dir: 'ltr' },
+  { text: 'اسحب أي ملف هنا', dir: 'rtl' },
+];
+
+interface MarqueeFormatItem {
+  code: string;
+  toolId?: string;
+  renderIcon: () => React.ReactNode;
+}
+
+const MARQUEE_ITEMS: MarqueeFormatItem[] = [
+  { code: 'MP4', renderIcon: () => <FilmStrip size={16} weight="duotone" /> },
+  { code: 'WEBM', renderIcon: () => <FilmStrip size={16} weight="duotone" /> },
+  { code: 'MP3', renderIcon: () => <Waveform size={16} weight="duotone" /> },
+  { code: 'WAV', renderIcon: () => <Waveform size={16} weight="duotone" /> },
+  { code: 'FLAC', renderIcon: () => <Waveform size={16} weight="duotone" /> },
+  { code: 'WEBP', renderIcon: () => <ImageIcon size={16} weight="duotone" /> },
+  { code: 'PNG', renderIcon: () => <ImageIcon size={16} weight="duotone" /> },
+  { code: 'AVIF', renderIcon: () => <ImageIcon size={16} weight="duotone" /> },
+  { code: 'GIF', renderIcon: () => <ImageIcon size={16} weight="duotone" /> },
+  { code: 'PDF', toolId: 'pdf-studio', renderIcon: () => <FilePdf size={16} weight="duotone" /> },
+  { code: 'ZIP', toolId: 'zip-archive', renderIcon: () => <FileArchive size={16} weight="duotone" /> },
+  { code: 'JSON', toolId: 'json-format', renderIcon: () => <BracketsCurly size={16} weight="duotone" /> },
+  { code: 'YAML', toolId: 'yaml-json', renderIcon: () => <BracketsCurly size={16} weight="duotone" /> },
+  { code: 'XML', toolId: 'xml-json', renderIcon: () => <BracketsAngle size={16} weight="duotone" /> },
+  { code: 'CSV', toolId: 'csv-json', renderIcon: () => <FileCsv size={16} weight="duotone" /> },
+  { code: 'SQL', toolId: 'sql-format', renderIcon: () => <FileSql size={16} weight="duotone" /> },
+  { code: 'MD', toolId: 'markdown-html', renderIcon: () => <FileMd size={16} weight="duotone" /> },
+  { code: 'JWT', toolId: 'jwt-decode', renderIcon: () => <Key size={16} weight="duotone" /> },
+  { code: 'BASE64', toolId: 'base64-codec', renderIcon: () => <Code size={16} weight="duotone" /> },
+  { code: 'QR', toolId: 'qr-generator', renderIcon: () => <QrCode size={16} weight="duotone" /> },
+  { code: 'SHA-256', toolId: 'webcrypto-hash', renderIcon: () => <Fingerprint size={16} weight="duotone" /> },
+  { code: 'DIFF', toolId: 'text-diff', renderIcon: () => <GitDiff size={16} weight="duotone" /> },
+  { code: 'REGEX', toolId: 'regex-tester', renderIcon: () => <TerminalWindow size={16} weight="duotone" /> },
+  { code: 'CRON', toolId: 'cron-explainer', renderIcon: () => <Clock size={16} weight="duotone" /> },
+  { code: 'HEX', toolId: 'color-convert', renderIcon: () => <Palette size={16} weight="duotone" /> },
+  { code: 'SRT', renderIcon: () => <FileText size={16} weight="duotone" /> },
+  { code: 'FX', toolId: 'currency-live', renderIcon: () => <CurrencyDollar size={16} weight="duotone" /> },
+];
+
+const QUICK_IMAGE_TARGETS: Array<{ id: ImageTargetFormat; code: string; hint: string }> = [
+  { id: 'webp', code: 'WEBP', hint: 'Web' },
+  { id: 'png', code: 'PNG', hint: 'Lossless' },
+  { id: 'jpg', code: 'JPG', hint: 'Photo' },
+  { id: 'avif', code: 'AVIF', hint: 'Next-Gen' },
+  { id: 'ico', code: 'ICO', hint: 'Icon' },
+  { id: 'pdf', code: 'PDF', hint: 'Document' },
+];
+
+const QUICK_AUDIO_TARGETS: Array<{ id: AudioTargetFormat; code: string; hint: string }> = [
+  { id: 'mp3', code: 'MP3', hint: 'Universal' },
+  { id: 'wav', code: 'WAV', hint: 'PCM' },
+  { id: 'ogg', code: 'OGG', hint: 'Vorbis' },
+  { id: 'm4a', code: 'M4A', hint: 'AAC' },
+  { id: 'flac', code: 'FLAC', hint: 'Lossless' },
+  { id: 'opus', code: 'OPUS', hint: '48 kHz' },
+];
+
+const QUICK_VIDEO_TARGETS: Array<{ id: VideoTargetFormat; code: string; hint: string }> = [
+  { id: 'mp4', code: 'MP4', hint: 'H.264' },
+  { id: 'webm', code: 'WEBM', hint: 'VP8' },
+  { id: 'mov', code: 'MOV', hint: 'QuickTime' },
+  { id: 'gif', code: 'GIF', hint: 'Animated' },
+  { id: 'mp3', code: 'MP3', hint: 'Audio' },
+  { id: 'wav', code: 'WAV', hint: 'PCM Audio' },
+];
+
+const QUICK_DATA_TARGETS: Array<{ id: SubtitleDataTargetFormat; code: string; hint: string }> = [
+  { id: 'json', code: 'JSON', hint: 'Structured' },
+  { id: 'csv', code: 'CSV', hint: 'Table' },
+  { id: 'yaml', code: 'YAML', hint: 'Config' },
+  { id: 'xml', code: 'XML', hint: 'Markup' },
+  { id: 'srt', code: 'SRT', hint: 'SubRip' },
+  { id: 'vtt', code: 'VTT', hint: 'WebVTT' },
+  { id: 'md', code: 'MD', hint: 'Markdown' },
+  { id: 'pdf', code: 'PDF', hint: 'Document' },
+];
+
 const IMAGE_TARGET_SET = new Set<string>(['webp', 'png', 'jpg', 'avif', 'bmp', 'tiff', 'gif', 'ico', 'svg', 'pdf']);
 const AUDIO_TARGET_SET = new Set<string>(['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus', 'webm_audio']);
 const VIDEO_TARGET_SET = new Set<string>(['mp4', 'webm', 'webm_vp9', 'mov', 'mkv', 'gif', 'webp_anim', 'mp3', 'wav']);
@@ -166,15 +237,14 @@ function mapCategoryForAgent(
 export function ConverterPage({ onClose }: ConverterPageProps) {
   const auth = useAuthOptional();
   const userEmail = auth?.user?.email ?? null;
-  const userIsAdmin = isAdmin(userEmail);
 
-  // Media Queue & Conversion State
+  // Media Queue & Conversion State (strictly local in-browser)
+  const processingMode: ConverterProcessingMode = 'local';
   const [queue, setQueue] = useState<ConverterQueueItem[]>([]);
-  const [processingMode, setProcessingMode] = useState<ConverterProcessingMode>('local');
   const [isConverting, setIsConverting] = useState<boolean>(false);
   const [dragOver, setDragOver] = useState<boolean>(false);
   const [showAdvancedControls, setShowAdvancedControls] = useState<boolean>(false);
-  const [preflight, setPreflight] = useState<PreflightReport | null>(null);
+  const [selectedCategoryOverride, setSelectedCategoryOverride] = useState<ConverterCategory | null>(null);
 
   const [imageOptions, setImageOptions] = useState<ImageConversionOptions>(DEFAULT_IMAGE_OPTIONS);
   const [audioOptions, setAudioOptions] = useState<AudioConversionOptions>(DEFAULT_AUDIO_OPTIONS);
@@ -197,35 +267,38 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   const [toolZipAction, setToolZipAction] = useState<ZipArchiveInitialAction | null>(null);
   const [toolAutoRunToken, setToolAutoRunToken] = useState<number>(0);
 
-  // Browse Library Modal, Favorites, Recents & Smart Paste
+  // Full-Page Tools View, Favorites & Smart Paste
   const [browseOpen, setBrowseOpen] = useState<boolean>(false);
   const [browseQuery, setBrowseQuery] = useState<string>('');
   const [browseCategory, setBrowseCategory] = useState<ConverterToolCategory | 'all'>('all');
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteToolIds());
-  const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentToolIds());
   const [smartPasteMatch, setSmartPasteMatch] = useState<{
     match: SmartPasteMatch;
     text: string;
   } | null>(null);
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
 
-  // VFD AI Agent State
+  // Compact Help AI Popover State
   const [agentBusy, setAgentBusy] = useState<boolean>(false);
-  const [agentStatus, setAgentStatus] = useState<string>(
-    'READY — DROP MEDIA, PDF, ZIP, PASTE CODE, OR ISSUE A COMMAND'
-  );
+  const [agentStatus, setAgentStatus] = useState<string>('');
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cancelRequestedRef = useRef<boolean>(false);
-  const activeCloudJobIdRef = useRef<string | null>(null);
-  const activeCloudAbortRef = useRef<AbortController | null>(null);
   const agentAbortRef = useRef<AbortController | null>(null);
   const wakeLockRef = useRef<WakeLockHandle | null>(null);
 
+  const isLandingView = !browseOpen && !activeTool && queue.length === 0;
+  const headlineState = useBilingualTypewriter({
+    phrases: HEADLINE_PHRASES,
+    typeSpeedMs: 72,
+    eraseSpeedMs: 40,
+    pauseMs: 1800,
+    enabled: isLandingView,
+  });
+
   useOverlayPageFrame({
     onClose,
-    isInnerLayerOpen: () => browseOpen || historyOpen,
+    isInnerLayerOpen: () => browseOpen || Boolean(activeTool),
   });
 
   // Pause ambient intro audio while workbench is mounted & sync URL
@@ -237,13 +310,12 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       // non-critical audio teardown
     }
     return () => {
-      activeCloudAbortRef.current?.abort();
       agentAbortRef.current?.abort();
       void wakeLockRef.current?.release();
     };
   }, []);
 
-  // Global Ctrl+K / Cmd+K shortcut for Browse All Tools
+  // Global Ctrl+K / Cmd+K shortcut for View All Tools
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -272,7 +344,6 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       const match = detectBestToolForPastedText(text);
       if (match) {
         setSmartPasteMatch({ match, text });
-        setAgentStatus(`SMART PASTE: ${match.reason.toUpperCase()} -> ${match.toolName.toUpperCase()}`);
       }
     };
     window.addEventListener('paste', onPaste);
@@ -280,25 +351,11 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   }, []);
 
   const activeCategory: ConverterCategory = useMemo(() => {
-    return queue[0]?.category ?? 'image';
-  }, [queue]);
-
-  // Run Preflight diagnostics whenever media queue or format changes
-  useEffect(() => {
-    if (queue.length === 0) {
-      setPreflight(null);
-      return;
+    if (selectedCategoryOverride && queue.some((q) => q.category === selectedCategoryOverride)) {
+      return selectedCategoryOverride;
     }
-    let cancelled = false;
-    void buildPreflightAdvisories(queue, activeCategory, videoOptions, audioOptions).then(
-      (report) => {
-        if (!cancelled) setPreflight(report);
-      }
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [queue, activeCategory, videoOptions, audioOptions]);
+    return queue[0]?.category ?? 'image';
+  }, [queue, selectedCategoryOverride]);
 
   const openTool = useCallback(
     async (
@@ -323,8 +380,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       if (opts?.autoRun) {
         setToolAutoRunToken((n) => n + 1);
       }
-      setRecentIds(recordRecentToolId(tool.id));
-      setAgentStatus(`CARTRIDGE LOADED: ${tool.name.toUpperCase()}`);
+      recordRecentToolId(tool.id);
 
       if (tool.kind === 'custom' && tool.loadCustomComponent) {
         setCustomToolLoading(true);
@@ -366,6 +422,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     (rawFiles: File[]) => {
       if (!rawFiles.length) return;
       setDeckNotice(null);
+      setBrowseOpen(false);
 
       const allPdf = rawFiles.every(
         (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'
@@ -398,7 +455,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         }
       }
 
-      // Otherwise load into the Media / Subtitle / Data Conversion Queue
+      // Load into the Media / Subtitle / Data Conversion Queue
       setActiveTool(null);
       const newItems: ConverterQueueItem[] = rawFiles.map((file) => {
         const ext = getFileExtension(file.name);
@@ -421,129 +478,16 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         setSubtitleDataOptions((prev) => ({ ...prev, target: suggested }));
       }
 
+      setSelectedCategoryOverride(null);
       setQueue((prev) => [...prev, ...newItems]);
-      setAgentStatus(
-        `LOADED ${newItems.length} FILE(S) INTO CASSETTE BAY (${newItems[0]?.category.toUpperCase() ?? 'MEDIA'})`
-      );
     },
     [openTool]
-  );
-
-  const runCloudConversionForItem = useCallback(
-    async (
-      item: ConverterQueueItem,
-      overrideVideoOpts?: VideoConversionOptions
-    ): Promise<{ blob: Blob; filename: string; ext: string; notice?: string }> => {
-      const controller = new AbortController();
-      activeCloudAbortRef.current = controller;
-      const startedAt = Date.now();
-      const jobId = createConverterCloudJobId();
-      activeCloudJobIdRef.current = jobId;
-
-      applyStageUpdate(item.id, {
-        stage: 'uploading',
-        percent: 12,
-        detail: 'Uploading file to cloud processor...',
-      });
-
-      const uploaded = await uploadConverterCloudAsset(jobId, item.file, controller.signal);
-
-      let targetExt = 'mp4';
-      let ffmpegArgs: string[] | undefined;
-      let modeKind: ConverterCategory = item.category;
-
-      if (item.category === 'video') {
-        const vOpts = overrideVideoOpts || videoOptions;
-        targetExt = getOutputExtForVideoTarget(vOpts.target);
-        ffmpegArgs = buildVideoFfmpegArgs(vOpts).args;
-      } else if (item.category === 'audio') {
-        targetExt = getOutputExtForAudioTarget(audioOptions.target);
-        ffmpegArgs = buildAudioFfmpegArgs(audioOptions, item.durationSec).args;
-      } else if (item.category === 'image') {
-        targetExt = imageOptions.target;
-      } else {
-        targetExt = subtitleDataOptions.target;
-        if (isOfficeExtension(item.ext)) modeKind = 'subtitle_data';
-      }
-
-      const payload: Record<string, unknown> = {
-        input_url: uploaded.url,
-        input_filename: uploaded.filename,
-        source_ext: item.ext,
-        category: modeKind,
-        target_ext: targetExt,
-        ffmpeg_args: ffmpegArgs,
-        options:
-          item.category === 'video'
-            ? overrideVideoOpts || videoOptions
-            : item.category === 'audio'
-              ? audioOptions
-              : item.category === 'image'
-                ? imageOptions
-                : subtitleDataOptions,
-      };
-
-      const dispatchRes = await dispatchConverterCloudJob(jobId, payload, controller.signal);
-      applyStageUpdate(item.id, {
-        stage: 'cloud_queued',
-        percent: 24,
-        detail:
-          dispatchRes.handoff === 'warm'
-            ? 'Warm standby worker attached...'
-            : 'Queued for cloud processing...',
-      });
-
-      const maxWaitMs = 20 * 60 * 1000;
-      while (Date.now() - startedAt < maxWaitMs) {
-        if (cancelRequestedRef.current || controller.signal.aborted) {
-          throw new Error('Cloud conversion cancelled.');
-        }
-        await new Promise((r) => setTimeout(r, 2500));
-        let st;
-        try {
-          st = await fetchConverterCloudStatus(jobId, controller.signal);
-        } catch {
-          continue;
-        }
-        if (st.state === 'cancelled') throw new Error('Cloud conversion cancelled.');
-        if (st.state === 'failed') throw new Error(st.error || 'Cloud conversion failed.');
-
-        const mappedPct = Math.max(25, Math.min(95, Math.round(st.progress)));
-        applyStageUpdate(item.id, {
-          stage: st.state === 'queued' ? 'cloud_queued' : 'cloud_processing',
-          percent: mappedPct,
-          detail: st.stage || 'Processing in cloud worker...',
-        });
-
-        if (st.state === 'completed') {
-          applyStageUpdate(item.id, {
-            stage: 'downloading',
-            percent: 97,
-            detail: 'Downloading converted output...',
-          });
-          const dl = await downloadConverterCloudBlob(jobId, controller.signal);
-          const finalName =
-            dl.filename || st.filename || `${stripFileExtension(item.name)}.${targetExt}`;
-          const finalExt = getFileExtension(finalName) || targetExt;
-          activeCloudJobIdRef.current = null;
-          return {
-            blob: dl.blob,
-            filename: finalName,
-            ext: finalExt,
-            notice: 'Converted via high-speed cloud engine.',
-          };
-        }
-      }
-      throw new Error('Cloud conversion timed out.');
-    },
-    [audioOptions, imageOptions, subtitleDataOptions, videoOptions, applyStageUpdate]
   );
 
   const processSingleItem = useCallback(
     async (
       item: ConverterQueueItem,
       opts?: {
-        forceCloud?: boolean;
         aiPlan?: ConvertAiPlan | null;
         overrideImageOpts?: ImageConversionOptions;
         overrideAudioOpts?: AudioConversionOptions;
@@ -551,7 +495,6 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         overrideSubOpts?: SubtitleDataConversionOptions;
       }
     ) => {
-      const useCloud = opts?.forceCloud ?? processingMode === 'cloud';
       const imgOpts = opts?.overrideImageOpts ?? imageOptions;
       const audOpts = opts?.overrideAudioOpts ?? audioOptions;
       const vidOpts = opts?.overrideVideoOpts ?? videoOptions;
@@ -561,9 +504,9 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         status: 'processing',
         progress: 5,
         stage: 'checking',
-        stageDetail: 'Preparing conversion pipeline...',
+        stageDetail: 'Preparing...',
         startedAtMs: Date.now(),
-        processingMode: useCloud ? 'cloud' : 'local',
+        processingMode: 'local',
         errorMessage: undefined,
         errorHint: undefined,
         noticeMessage: undefined,
@@ -629,14 +572,8 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
             outExt = dataRes.ext;
             outFilename = `${stripFileExtension(item.name)}.${outExt}`;
           } else {
-            throw new Error('Incomplete AI FFmpeg conversion plan.');
+            throw new Error('Incomplete conversion plan.');
           }
-        } else if (useCloud || isOfficeExtension(item.ext)) {
-          const cloudRes = await runCloudConversionForItem(item, vidOpts);
-          outBlob = cloudRes.blob;
-          outFilename = cloudRes.filename;
-          outExt = cloudRes.ext;
-          noticeMessage = cloudRes.notice;
         } else if (item.category === 'video') {
           if (
             vidOpts.target === 'frames_png' ||
@@ -711,7 +648,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           status: 'done',
           progress: 100,
           stage: 'done',
-          stageDetail: 'Conversion complete',
+          stageDetail: 'Done',
           outputBlob: outBlob,
           outputFilename: outFilename,
           outputSizeBytes: outBlob.size,
@@ -724,7 +661,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           category: 'tools',
           tool: 'converter',
           title: `${item.name} -> .${outExt}`,
-          summary: `${formatBytesCompact(item.sizeBytes)} -> ${formatBytesCompact(outBlob.size)} (${useCloud ? 'cloud' : 'local'})`,
+          summary: `${formatBytesCompact(item.sizeBytes)} -> ${formatBytesCompact(outBlob.size)} (local)`,
           file: outBlob,
           fileName: outFilename,
           mimeType: outBlob.type || 'application/octet-stream',
@@ -734,27 +671,25 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
         updateItem(item.id, {
           status: 'error',
           progress: 0,
-          errorMessage: err instanceof Error ? err.message : translated.titleAr,
+          errorMessage: err instanceof Error ? err.message : 'Conversion failed.',
           errorHint: translated.hintAr,
           canSafeRetry: translated.canSafeRetry,
         });
       }
     },
     [
-      processingMode,
+      auth?.user,
       imageOptions,
       audioOptions,
       videoOptions,
       subtitleDataOptions,
       updateItem,
       applyStageUpdate,
-      runCloudConversionForItem,
     ]
   );
 
   const runQueueConversion = useCallback(
     async (opts?: {
-      forceCloud?: boolean;
       aiPlan?: ConvertAiPlan | null;
       overrideImageOpts?: ImageConversionOptions;
       overrideAudioOpts?: AudioConversionOptions;
@@ -782,12 +717,8 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   const handleAbortConversion = () => {
     cancelRequestedRef.current = true;
     abortActiveFfmpegRun();
-    if (activeCloudJobIdRef.current) {
-      void cancelConverterCloudJob(activeCloudJobIdRef.current).catch(() => undefined);
-    }
-    activeCloudAbortRef.current?.abort();
     setIsConverting(false);
-    setAgentStatus('CONVERSION ABORTED BY OPERATOR');
+    setAgentStatus('Conversion cancelled.');
   };
 
   const handleDownloadAll = useCallback(async () => {
@@ -821,7 +752,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     URL.revokeObjectURL(url);
   }, [queue]);
 
-  // ── Full 7-Action AI Agent Dispatcher ─────────────────────────────────────
+  // Full 7-Action AI Agent Dispatcher
   const executeConverterAgentAction = useCallback(
     async (action: ConverterAgentAction, rawCommand: string) => {
       setAgentStatus(action.reply);
@@ -830,25 +761,21 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       switch (action.action) {
         case 'convert_file': {
           if (queue.length === 0) {
-            setDeckNotice('Load a media, image, audio, or data file into the Cassette Bay first.');
+            setAgentStatus('Drop a file first, then specify the format.');
             return;
           }
           const fmt = action.targetFormat.toLowerCase();
-          const forceCloud =
-            action.engine === 'cloud' ? true : action.engine === 'local' ? false : undefined;
-          if (action.engine === 'cloud') setProcessingMode('cloud');
-          else if (action.engine === 'local') setProcessingMode('local');
 
           if (action.useAiFfmpegPlan) {
             try {
               const plan = await resolveCustomFfmpegPlan(rawCommand, queue);
               if (action.autoStart !== false) {
-                void runQueueConversion({ forceCloud, aiPlan: plan });
+                void runQueueConversion({ aiPlan: plan });
               }
               return;
             } catch (err) {
               setDeckNotice(
-                err instanceof Error ? err.message : 'Custom FFmpeg planner failed; falling back to presets.'
+                err instanceof Error ? err.message : 'Custom planner failed; falling back to presets.'
               );
             }
           }
@@ -897,7 +824,6 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
           if (action.autoStart !== false) {
             void runQueueConversion({
-              forceCloud,
               overrideImageOpts: nextImg,
               overrideAudioOpts: nextAud,
               overrideVideoOpts: nextVid,
@@ -971,22 +897,14 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           switch (action.command) {
             case 'clear_queue':
               setQueue([]);
-              setPreflight(null);
               break;
             case 'download_all':
               void handleDownloadAll();
               break;
-            case 'open_history':
-              setHistoryOpen(true);
-              break;
             case 'close_tool':
               setActiveTool(null);
               break;
-            case 'switch_engine_local':
-              setProcessingMode('local');
-              break;
-            case 'switch_engine_cloud':
-              setProcessingMode('cloud');
+            default:
               break;
           }
           return;
@@ -994,7 +912,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
         case 'explain':
         default:
-          setDeckNotice(action.reply);
+          setAgentStatus(action.reply);
       }
     },
     [
@@ -1016,7 +934,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       const controller = new AbortController();
       agentAbortRef.current = controller;
       setAgentBusy(true);
-      setAgentStatus('ROUTING COMMAND VIA NEMOTRON 3 ULTRA 550B...');
+      setAgentStatus('Working...');
 
       const runtimeState: ConverterAgentRuntimeState = {
         activeView: activeTool ? 'tool' : queue.length > 0 ? 'media_queue' : 'dropzone',
@@ -1042,7 +960,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError') {
           setAgentStatus(
-            err instanceof Error ? `AGENT ERR: ${err.message}` : 'AI agent temporarily unavailable.'
+            err instanceof Error ? err.message : 'Unable to process request right now.'
           );
         }
       } finally {
@@ -1059,14 +977,6 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     ]
   );
 
-  const pinnedTools = useMemo(() => {
-    const orderedIds = Array.from(new Set([...favoriteIds, ...recentIds])).slice(0, 8);
-    const list = orderedIds
-      .map((id) => getToolById(id))
-      .filter((t): t is ConverterToolDefinition => Boolean(t));
-    return list.length > 0 ? list : CONVERTER_TOOLS.slice(0, 6);
-  }, [favoriteIds, recentIds]);
-
   const allQueueImages = queue.length >= 2 && queue.every((q) => q.category === 'image');
   const matchingQueueTool = useMemo(() => {
     if (!queue[0]) return undefined;
@@ -1079,172 +989,69 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
     return Math.round(sum / queue.length);
   }, [queue]);
 
-  const contextSuggestions = useMemo(() => {
-    if (queue.length > 0 && activeCategory === 'image') {
-      return ['Convert to WebP quality 85', 'Pack images into PDF', 'Resize to 1280px PNG'];
+  const handleTopBack = () => {
+    if (browseOpen) {
+      setBrowseOpen(false);
+      return;
     }
-    if (queue.length > 0 && activeCategory === 'video') {
-      return ['Extract MP3 audio', 'Convert to MP4', 'Switch to cloud engine'];
+    if (activeTool) {
+      setActiveTool(null);
+      setLoadedCustomTool(null);
+      return;
     }
-    return [
-      'Open PDF Studio',
-      'Explain cron */15 9-17 * * 1-5',
-      'Generate 5 ULIDs',
-      'Open QR Code Generator',
-    ];
-  }, [queue.length, activeCategory]);
+    if (queue.length > 0 && !isConverting) {
+      setQueue([]);
+      setShowAdvancedControls(false);
+      return;
+    }
+    onClose();
+  };
+
+  const handleMarqueeClick = (item: MarqueeFormatItem) => {
+    if (item.toolId) {
+      const def = getToolById(item.toolId);
+      if (def) {
+        void openTool(def);
+        return;
+      }
+    }
+    fileInputRef.current?.click();
+  };
 
   return (
     <div data-nl-skin="cassette-futurism-converter">
       <PageSkinBackdrop pageId="converter" variant="cassette-putty" />
 
-      <div className="cf-shell">
-        {/* Hardware Top Faceplate Bar */}
-        <header className="cf-topbar">
-          <div className="cf-brand-block">
-            <button
-              type="button"
-              className="cf-keycap cf-keycap--sm"
-              onClick={onClose}
-              aria-label="Back to NL Home"
-            >
-              <ArrowLeft size={14} weight="bold" />
-              HOME
-            </button>
+      <div className="nlc-root">
+        {/* Minimal Top Bar: Back on Left, Help on Right */}
+        <header className="nlc-topbar">
+          <button
+            type="button"
+            className="nlc-icon-btn !px-2.5"
+            onClick={handleTopBack}
+            aria-label={isLandingView ? 'Back to NL Home' : 'Back'}
+          >
+            <ArrowLeft size={16} weight="bold" />
+          </button>
 
-            <span className="cf-model-badge">
-              <CassetteTape size={14} weight="duotone" />
-              NL-DECK 09
-            </span>
-
-            <div className="cf-title-group">
-              <h1 className="cf-title">Universal Converter</h1>
-              <p className="cf-subtitle">
-                MEDIA · PDF STUDIO · ZIP · 26 LOCAL CARTRIDGES
-              </p>
-            </div>
-          </div>
-
-          <div className="cf-topbar-actions">
-            <button
-              type="button"
-              className="cf-keycap cf-keycap--sm"
-              onClick={() => setBrowseOpen(true)}
-            >
-              <MagnifyingGlass size={14} weight="bold" />
-              ALL TOOLS
-              <span className="cf-kbd">CTRL+K</span>
-            </button>
-
-            <button
-              type="button"
-              className={`cf-keycap cf-keycap--sm ${processingMode === 'local' ? 'is-active' : ''}`}
-              onClick={() => setProcessingMode('local')}
-              title="Run locally in browser (zero uploads)"
-            >
-              <Desktop size={14} weight="duotone" />
-              LOCAL
-            </button>
-
-            <button
-              type="button"
-              className={`cf-keycap cf-keycap--sm ${processingMode === 'cloud' ? 'is-active' : ''}`}
-              onClick={() => setProcessingMode('cloud')}
-              title="Offload heavy video or office jobs to cloud"
-            >
-              <Cloud size={14} weight="duotone" />
-              CLOUD
-            </button>
-
-            <button
-              type="button"
-              className="cf-keycap cf-keycap--sm"
-              onClick={() => setHistoryOpen(true)}
-            >
-              <ClockCounterClockwise size={14} weight="bold" />
-              HISTORY
-            </button>
-
-            {userIsAdmin && (
-              <>
-                <AdminCloudPrewarmPill isAdminUser={userIsAdmin} compact />
-                <AdminArchiveDrawerButton />
-              </>
-            )}
-          </div>
+          <ConverterAgentBar
+            busy={agentBusy}
+            statusMessage={agentStatus}
+            onSubmitCommand={(cmd) => void handleAgentCommand(cmd)}
+            onCancel={() => {
+              agentAbortRef.current?.abort();
+              setAgentBusy(false);
+              setAgentStatus('Cancelled.');
+            }}
+          />
         </header>
-
-        {/* Compact Recessed VFD AI Agent Console */}
-        <ConverterAgentBar
-          busy={agentBusy}
-          statusMessage={agentStatus}
-          suggestions={contextSuggestions}
-          onSubmitCommand={(cmd) => void handleAgentCommand(cmd)}
-          onCancel={() => {
-            agentAbortRef.current?.abort();
-            setAgentBusy(false);
-            setAgentStatus('AGENT REQUEST CANCELLED');
-          }}
-        />
-
-        {/* Smart Paste Instant Detection Banner */}
-        {smartPasteMatch && (
-          <div className="cf-banner cf-banner--vfd">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Sparkle size={16} weight="fill" />
-              <span>
-                <strong>Smart Paste:</strong> {smartPasteMatch.match.reason}
-              </span>
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                className="cf-keycap cf-keycap--orange cf-keycap--sm"
-                onClick={() => {
-                  const def = getToolById(smartPasteMatch.match.toolId);
-                  if (def) {
-                    void openTool(def, {
-                      input: smartPasteMatch.text,
-                      options: smartPasteMatch.match.suggestedOptions,
-                      autoRun: true,
-                    });
-                  }
-                }}
-              >
-                OPEN IN {smartPasteMatch.match.toolName.toUpperCase()}
-              </button>
-              <button
-                type="button"
-                className="cf-keycap cf-keycap--sm"
-                onClick={() => setSmartPasteMatch(null)}
-                aria-label="Dismiss smart paste"
-              >
-                <X size={13} weight="bold" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {deckNotice && (
-          <div className="cf-banner">
-            <span>{deckNotice}</span>
-            <button
-              type="button"
-              className="cf-keycap cf-keycap--sm"
-              onClick={() => setDeckNotice(null)}
-              aria-label="Dismiss notice"
-            >
-              <X size={13} weight="bold" />
-            </button>
-          </div>
-        )}
 
         {/* Hidden Master File Input */}
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          style={{ display: 'none' }}
+          className="hidden"
           onChange={(e) => {
             const files = e.target.files ? Array.from(e.target.files) : [];
             ingestDroppedFiles(files);
@@ -1252,101 +1059,136 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           }}
         />
 
-        {/* VIEW 1: ACTIVE UTILITY TOOL OR CUSTOM STUDIO (PDF / ZIP / QR / DIFF / REGEX / CURRENCY) */}
-        {activeTool ? (
-          <main className="cf-panel">
-            <div className="cf-panel-header">
-              <div>
-                <h2 className="cf-panel-title">
-                  {renderConverterToolIcon(activeTool.iconName, 20)}
-                  {activeTool.name}
-                </h2>
-                <span className="cf-mono-label">{activeTool.description}</span>
-              </div>
+        {/* STATE 1: FULL-PAGE ATTACHED-TILE TOOLS VIEW */}
+        {browseOpen ? (
+          <BrowseToolsModal
+            open={browseOpen}
+            initialQuery={browseQuery}
+            initialCategory={browseCategory}
+            favoriteIds={favoriteIds}
+            recentIds={[]}
+            onToggleFavorite={(id) => setFavoriteIds(toggleFavoriteToolId(id))}
+            onSelectTool={(tool) => void openTool(tool)}
+            onClose={() => setBrowseOpen(false)}
+          />
+        ) : activeTool ? (
+          /* STATE 2: FULL-WIDTH ACTIVE TOOL WORKSPACE */
+          <main className="nlc-workspace">
+            <div className="cf-panel">
+              <div className="cf-panel-header">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    className="cf-keycap cf-keycap--sm"
+                    onClick={() => {
+                      setActiveTool(null);
+                      setLoadedCustomTool(null);
+                    }}
+                  >
+                    <ArrowLeft size={14} weight="bold" />
+                    <span>Back</span>
+                  </button>
 
-              <div style={{ display: 'flex', gap: '8px' }}>
+                  <h1 className="cf-panel-title">
+                    {renderConverterToolIcon(activeTool.iconName, 20)}
+                    <span>{activeTool.shortName}</span>
+                  </h1>
+                </div>
+
                 <button
                   type="button"
                   className="cf-keycap cf-keycap--sm"
                   onClick={() => setBrowseOpen(true)}
                 >
-                  SWITCH CARTRIDGE
-                </button>
-                <button
-                  type="button"
-                  className="cf-keycap cf-keycap--sm"
-                  onClick={() => {
-                    setActiveTool(null);
-                    setLoadedCustomTool(null);
-                  }}
-                >
-                  <Eject size={14} weight="bold" />
-                  EJECT TO BAY
+                  <SquaresFour size={14} weight="bold" />
+                  <span>View All</span>
                 </button>
               </div>
-            </div>
 
-            {activeTool.kind === 'transform' ? (
-              <TransformToolRunner
-                tool={activeTool}
-                initialInput={toolInitialInput}
-                initialOptions={toolInitialOptions}
-                autoRunToken={toolAutoRunToken}
-                onResultReady={(summary) => setAgentStatus(summary.toUpperCase())}
-              />
-            ) : customToolLoading ? (
-              <div className="cf-banner">
-                <span>Loading {activeTool.shortName} module chunk...</span>
-              </div>
-            ) : LoadedCustomTool ? (
-              <LoadedCustomTool
-                initialInput={toolInitialInput}
-                initialOptions={toolInitialOptions}
-                initialFiles={toolInitialFiles}
-                initialPdfAction={toolPdfAction}
-                initialZipAction={toolZipAction}
-                onResultReady={(summary) => setAgentStatus(summary.toUpperCase())}
-                onClose={() => setActiveTool(null)}
-              />
-            ) : (
-              <div className="cf-banner cf-banner--error">
-                <span>Unable to mount {activeTool.shortName}. Try reloading the cartridge.</span>
-              </div>
-            )}
+              {deckNotice && (
+                <div className="cf-banner mb-4">
+                  <span>{deckNotice}</span>
+                  <button
+                    type="button"
+                    className="cf-keycap cf-keycap--sm"
+                    onClick={() => setDeckNotice(null)}
+                    aria-label="Dismiss notice"
+                  >
+                    <X size={13} weight="bold" />
+                  </button>
+                </div>
+              )}
+
+              {activeTool.kind === 'transform' ? (
+                <TransformToolRunner
+                  tool={activeTool}
+                  initialInput={toolInitialInput}
+                  initialOptions={toolInitialOptions}
+                  autoRunToken={toolAutoRunToken}
+                  onResultReady={(summary) => setAgentStatus(summary)}
+                />
+              ) : customToolLoading ? (
+                <div className="cf-banner">
+                  <span>Loading {activeTool.shortName}...</span>
+                </div>
+              ) : LoadedCustomTool ? (
+                <LoadedCustomTool
+                  initialInput={toolInitialInput}
+                  initialOptions={toolInitialOptions}
+                  initialFiles={toolInitialFiles}
+                  initialPdfAction={toolPdfAction}
+                  initialZipAction={toolZipAction}
+                  onResultReady={(summary) => setAgentStatus(summary)}
+                  onClose={() => setActiveTool(null)}
+                />
+              ) : (
+                <div className="cf-banner cf-banner--error">
+                  <span>Unable to load {activeTool.shortName}.</span>
+                </div>
+              )}
+            </div>
           </main>
         ) : queue.length > 0 ? (
-          /* VIEW 2: LOADED MEDIA / SUBTITLE / DATA CONVERSION QUEUE */
-          <main className="cf-panel" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div className="cf-panel-header" style={{ marginBottom: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <CassetteDeckMotif spinning={isConverting} compact label={`${queue.length} LOADED`} />
-                <div>
-                  <h2 className="cf-panel-title">
-                    {activeCategory === 'image' && <ImageIcon size={18} weight="duotone" />}
-                    {activeCategory === 'audio' && <Waveform size={18} weight="duotone" />}
-                    {activeCategory === 'video' && <FilmStrip size={18} weight="duotone" />}
-                    CASSETTE BAY — {queue.length} {activeCategory.toUpperCase()} FILE(S)
-                  </h2>
-                  <span className="cf-mono-label">
-                    ENGINE: {processingMode.toUpperCase()} · {completedCount}/{queue.length} DONE
-                  </span>
-                </div>
+          /* STATE 3: FULL-WIDTH ACTIVE FILE WORKSPACE */
+          <main
+            className={`nlc-workspace ${dragOver ? 'ring-2 ring-inset ring-[#111111] bg-[#F9FAFB]' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              ingestDroppedFiles(Array.from(e.dataTransfer.files));
+            }}
+          >
+            {/* Compact Top Queue Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                <span className="cf-spec-tag">{activeCategory.replace('_', ' ')}</span>
+                <span className="truncate text-sm font-semibold text-[#111111]">
+                  {queue.length === 1 ? queue[0].name : `${queue.length} files`}
+                </span>
+                <span className="font-mono text-xs text-[#6B7280] tabular-nums">
+                  {formatBytesCompact(queue.reduce((acc, q) => acc + q.sizeBytes, 0))}
+                </span>
               </div>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   className="cf-keycap cf-keycap--sm"
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <UploadSimple size={14} weight="bold" />
-                  ADD FILES
+                  <Plus size={14} weight="bold" />
+                  <span>Add</span>
                 </button>
 
                 {allQueueImages && (
                   <button
                     type="button"
-                    className="cf-keycap cf-keycap--dark cf-keycap--sm"
+                    className="cf-keycap cf-keycap--sm"
                     onClick={() => {
                       const pdfTool = getToolById('pdf-studio');
                       if (pdfTool) {
@@ -1358,14 +1200,14 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                     }}
                   >
                     <FilePdf size={14} weight="duotone" />
-                    PACK AS PDF
+                    <span>Pack as PDF</span>
                   </button>
                 )}
 
                 {matchingQueueTool && (
                   <button
                     type="button"
-                    className="cf-keycap cf-keycap--dark cf-keycap--sm"
+                    className="cf-keycap cf-keycap--sm"
                     onClick={() => {
                       const firstFile = queue[0]?.file;
                       if (!firstFile) return;
@@ -1375,7 +1217,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                     }}
                   >
                     {renderConverterToolIcon(matchingQueueTool.iconName, 14)}
-                    OPEN IN {matchingQueueTool.shortName.toUpperCase()}
+                    <span>{matchingQueueTool.shortName}</span>
                   </button>
                 )}
 
@@ -1385,117 +1227,45 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                   disabled={isConverting}
                   onClick={() => {
                     setQueue([]);
-                    setPreflight(null);
+                    setShowAdvancedControls(false);
                   }}
                 >
                   <Trash size={14} weight="bold" />
-                  EJECT ALL
+                  <span>Clear</span>
                 </button>
               </div>
             </div>
 
-            {/* Preflight Cloud Recommendation Banner */}
-            {preflight?.shouldRecommendCloud && processingMode === 'local' && (
+            {deckNotice && (
               <div className="cf-banner">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Warning size={16} weight="bold" />
-                  <span>
-                    Heavy workload detected (est. {formatBytesCompact(preflight.estimatedTotalOutputBytes)}).
-                    Cloud engine recommended for faster, memory-safe output.
-                  </span>
-                </div>
+                <span>{deckNotice}</span>
                 <button
                   type="button"
                   className="cf-keycap cf-keycap--sm"
-                  onClick={() => setProcessingMode('cloud')}
+                  onClick={() => setDeckNotice(null)}
+                  aria-label="Dismiss notice"
                 >
-                  <Cloud size={14} weight="duotone" />
-                  SWITCH TO CLOUD
+                  <X size={13} weight="bold" />
                 </button>
               </div>
             )}
 
-            {/* Quick Format Selector + Collapsible Advanced Controls */}
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '10px',
-                padding: '12px',
-                background: '#E6E2D8',
-                border: '2px solid #1C1B18',
-              }}
-            >
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-                <span className="cf-mono-label" style={{ color: '#1C1B18' }}>
-                  TARGET FORMAT:
-                </span>
-                {activeCategory === 'image' &&
-                  (['webp', 'png', 'jpg', 'avif', 'ico', 'pdf'] as ImageTargetFormat[]).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      className={`cf-keycap cf-keycap--sm ${imageOptions.target === fmt ? 'is-active' : ''}`}
-                      onClick={() => setImageOptions((prev) => ({ ...prev, target: fmt }))}
-                    >
-                      .{fmt.toUpperCase()}
-                    </button>
-                  ))}
+            {/* Format Selection: Quick Attached-Tile Bar or Full Advanced Format Controls */}
+            {showAdvancedControls ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="cf-mono-label">All Target Formats & Parameters</span>
+                  <button
+                    type="button"
+                    className="cf-keycap cf-keycap--sm"
+                    onClick={() => setShowAdvancedControls(false)}
+                  >
+                    <SlidersHorizontal size={14} weight="bold" />
+                    <span>Compact</span>
+                    <CaretUp size={13} />
+                  </button>
+                </div>
 
-                {activeCategory === 'audio' &&
-                  (['mp3', 'wav', 'ogg', 'm4a', 'flac'] as AudioTargetFormat[]).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      className={`cf-keycap cf-keycap--sm ${audioOptions.target === fmt ? 'is-active' : ''}`}
-                      onClick={() => setAudioOptions((prev) => ({ ...prev, target: fmt }))}
-                    >
-                      .{fmt.toUpperCase()}
-                    </button>
-                  ))}
-
-                {activeCategory === 'video' &&
-                  (['mp4', 'webm', 'gif', 'mp3', 'wav'] as VideoTargetFormat[]).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      className={`cf-keycap cf-keycap--sm ${videoOptions.target === fmt ? 'is-active' : ''}`}
-                      onClick={() => setVideoOptions((prev) => ({ ...prev, target: fmt }))}
-                    >
-                      .{fmt.toUpperCase()}
-                    </button>
-                  ))}
-
-                {activeCategory === 'subtitle_data' &&
-                  (['json', 'csv', 'yaml', 'xml', 'srt', 'vtt', 'md', 'pdf'] as SubtitleDataTargetFormat[]).map(
-                    (fmt) => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        className={`cf-keycap cf-keycap--sm ${subtitleDataOptions.target === fmt ? 'is-active' : ''}`}
-                        onClick={() => setSubtitleDataOptions((prev) => ({ ...prev, target: fmt }))}
-                      >
-                        .{fmt.toUpperCase()}
-                      </button>
-                    )
-                  )}
-              </div>
-
-              <button
-                type="button"
-                className="cf-keycap cf-keycap--sm"
-                onClick={() => setShowAdvancedControls((v) => !v)}
-              >
-                <SlidersHorizontal size={14} weight="bold" />
-                ADVANCED
-                {showAdvancedControls ? <CaretUp size={13} /> : <CaretDown size={13} />}
-              </button>
-            </div>
-
-            {showAdvancedControls && (
-              <div style={{ padding: '12px', border: '2px solid #1C1B18', background: '#FAF8F4' }}>
                 <ConverterFormatControls
                   activeCategory={activeCategory}
                   categoryCounts={{
@@ -1504,9 +1274,9 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                     image: queue.filter((q) => q.category === 'image').length,
                     subtitle_data: queue.filter((q) => q.category === 'subtitle_data').length,
                   }}
-                  onSelectCategory={() => undefined}
+                  onSelectCategory={(cat) => setSelectedCategoryOverride(cat)}
                   processingMode={processingMode}
-                  onChangeProcessingMode={setProcessingMode}
+                  onChangeProcessingMode={() => undefined}
                   imageOptions={imageOptions}
                   onChangeImageOptions={setImageOptions}
                   audioOptions={audioOptions}
@@ -1520,13 +1290,92 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                   onStartBatchConvert={() => void runQueueConversion()}
                 />
               </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="cf-mono-label">Target Format</span>
+                  <button
+                    type="button"
+                    className="cf-keycap cf-keycap--sm"
+                    onClick={() => setShowAdvancedControls(true)}
+                  >
+                    <SlidersHorizontal size={14} weight="bold" />
+                    <span>Advanced</span>
+                    <CaretDown size={13} />
+                  </button>
+                </div>
+
+                {activeCategory === 'image' && (
+                  <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-6">
+                    {QUICK_IMAGE_TARGETS.map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => setImageOptions((prev) => ({ ...prev, target: fmt.id }))}
+                        className={`nlc-tile !gap-1 !p-3 ${imageOptions.target === fmt.id ? 'is-selected' : ''}`}
+                      >
+                        <span className="font-mono text-xs font-semibold">{fmt.code}</span>
+                        <span className="nlc-tile-sub">{fmt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeCategory === 'audio' && (
+                  <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-6">
+                    {QUICK_AUDIO_TARGETS.map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => setAudioOptions((prev) => ({ ...prev, target: fmt.id }))}
+                        className={`nlc-tile !gap-1 !p-3 ${audioOptions.target === fmt.id ? 'is-selected' : ''}`}
+                      >
+                        <span className="font-mono text-xs font-semibold">{fmt.code}</span>
+                        <span className="nlc-tile-sub">{fmt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeCategory === 'video' && (
+                  <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-6">
+                    {QUICK_VIDEO_TARGETS.map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => setVideoOptions((prev) => ({ ...prev, target: fmt.id }))}
+                        className={`nlc-tile !gap-1 !p-3 ${videoOptions.target === fmt.id ? 'is-selected' : ''}`}
+                      >
+                        <span className="font-mono text-xs font-semibold">{fmt.code}</span>
+                        <span className="nlc-tile-sub">{fmt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {activeCategory === 'subtitle_data' && (
+                  <div className="nlc-tile-grid grid-cols-4 sm:grid-cols-8">
+                    {QUICK_DATA_TARGETS.map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => setSubtitleDataOptions((prev) => ({ ...prev, target: fmt.id }))}
+                        className={`nlc-tile !gap-1 !p-3 ${subtitleDataOptions.target === fmt.id ? 'is-selected' : ''}`}
+                      >
+                        <span className="font-mono text-xs font-semibold">{fmt.code}</span>
+                        <span className="nlc-tile-sub">{fmt.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
 
-            {/* Segmented LED Progress Bar */}
+            {/* Progress Bar */}
             {(isConverting || completedCount > 0) && (
               <SegmentedLedMeter
                 percent={averageProgress}
-                label={isConverting ? 'DECK TRANSPORT ACTIVE' : 'BATCH COMPLETE'}
+                label={isConverting ? 'Converting' : 'Complete'}
               />
             )}
 
@@ -1536,7 +1385,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 <div key={item.id} className="cf-queue-item">
                   <div className="cf-queue-meta">
                     <span className="cf-spec-tag">{item.ext.toUpperCase() || 'FILE'}</span>
-                    <div style={{ minWidth: 0 }}>
+                    <div className="min-w-0">
                       <div className="cf-queue-name">{item.name}</div>
                       <div className="cf-queue-sub">
                         {formatBytesCompact(item.sizeBytes)}
@@ -1546,14 +1395,12 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                         {item.stageDetail ? ` · ${item.stageDetail}` : ''}
                       </div>
                       {item.errorMessage && (
-                        <div style={{ fontSize: '12px', color: '#9E1F13', marginTop: '3px' }}>
-                          {item.errorMessage}
-                        </div>
+                        <div className="mt-0.5 text-xs text-[#B91C1C]">{item.errorMessage}</div>
                       )}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div className="flex items-center gap-2">
                     {item.status === 'done' && item.outputBlob && item.outputFilename && (
                       <button
                         type="button"
@@ -1568,14 +1415,14 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                         }}
                       >
                         <DownloadSimple size={14} weight="bold" />
-                        SAVE
+                        <span>Save</span>
                       </button>
                     )}
 
                     {item.status === 'done' && (
-                      <span className="cf-spec-tag" style={{ background: '#D5F2DF' }}>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#166534]">
                         <Check size={12} weight="bold" />
-                        DONE
+                        Done
                       </span>
                     )}
 
@@ -1593,8 +1440,8 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
               ))}
             </div>
 
-            {/* Primary Transport Keycaps */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+            {/* Primary Actions */}
+            <div className="flex flex-wrap items-center gap-2.5">
               {isConverting ? (
                 <button
                   type="button"
@@ -1602,7 +1449,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                   onClick={handleAbortConversion}
                 >
                   <Stop size={15} weight="fill" />
-                  STOP DECK
+                  <span>Stop</span>
                 </button>
               ) : (
                 <button
@@ -1611,164 +1458,142 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                   onClick={() => void runQueueConversion()}
                 >
                   <Play size={15} weight="fill" />
-                  CONVERT {queue.length} FILE(S)
+                  <span>Convert</span>
                 </button>
               )}
 
               {completedCount > 0 && (
                 <button
                   type="button"
-                  className="cf-keycap cf-keycap--dark"
+                  className="cf-keycap"
                   onClick={() => void handleDownloadAll()}
                 >
                   <DownloadSimple size={15} weight="bold" />
-                  {completedCount > 1 ? `DOWNLOAD ALL (${completedCount} ZIP)` : 'DOWNLOAD OUTPUT'}
+                  <span>
+                    {completedCount > 1 ? `Download All (${completedCount})` : 'Download'}
+                  </span>
                 </button>
               )}
             </div>
           </main>
         ) : (
-          /* VIEW 3: ZEN DROP-FIRST CASSETTE BAY + PINNED CARTRIDGE DECK */
+          /* STATE 0: FULL-SCREEN PURE WHITE ZEN RECEPTION SCREEN */
           <>
-            <main className="cf-panel">
-              <div
-                className={`cf-dropbay ${dragOver ? 'is-dragover' : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-label="Drop files into Cassette Bay or click to browse"
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                onDragOver={(e) => {
+            <main
+              className={`nlc-dropzone ${dragOver ? 'is-dragover' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-label="Drop any file here or click to upload"
+              onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  const files = Array.from(e.dataTransfer.files);
-                  ingestDroppedFiles(files);
-                }}
-              >
-                <CassetteDeckMotif spinning={dragOver} label="DROP BAY · AUTO-DETECT" />
-
-                <h2 className="cf-dropbay-headline">
-                  DROP ANY MEDIA, PDF, OR ZIP INTO THE BAY
-                </h2>
-
-                <p className="cf-dropbay-sub">
-                  Instant local routing: drop <strong>.PDF</strong> to launch PDF Studio,{' '}
-                  <strong>.ZIP</strong> to inspect archives, images/audio/video to convert offline,
-                  or press <strong>Ctrl+V</strong> anywhere to auto-detect JSON, JWT, SQL, YAML,
-                  or Cron.
-                </p>
-
-                <div className="cf-dropbay-formats">
-                  <span className="cf-spec-tag">
-                    <ImageIcon size={13} weight="duotone" />
-                    WEBP / PNG / AVIF / JPG
-                  </span>
-                  <span className="cf-spec-tag">
-                    <FilmStrip size={13} weight="duotone" />
-                    MP4 / WEBM / GIF / MP3
-                  </span>
-                  <span className="cf-spec-tag">
-                    <FilePdf size={13} weight="duotone" />
-                    PDF STUDIO
-                  </span>
-                  <span className="cf-spec-tag">
-                    <FileArchive size={13} weight="duotone" />
-                    ZIP ARCHIVE
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '4px' }}>
-                  <button
-                    type="button"
-                    className="cf-keycap cf-keycap--orange"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    <UploadSimple size={15} weight="bold" />
-                    INSERT FILES
-                  </button>
-                  <button
-                    type="button"
-                    className="cf-keycap"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setBrowseOpen(true);
-                    }}
-                  >
-                    <MagnifyingGlass size={15} weight="bold" />
-                    BROWSE 26 TOOLS
-                  </button>
-                </div>
+                  fileInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                ingestDroppedFiles(Array.from(e.dataTransfer.files));
+              }}
+            >
+              <div className="nlc-typewriter-wrap">
+                <h1 className="nlc-typewriter-headline" dir={headlineState.dir}>
+                  <span>{headlineState.text}</span>
+                  {!headlineState.reducedMotion && (
+                    <span className="nlc-caret" aria-hidden="true" />
+                  )}
+                </h1>
               </div>
+
+              <p className="nlc-dropzone-sub">
+                Drop any file and convert it to any format.
+              </p>
+
+              {smartPasteMatch && (
+                <div
+                  className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#111111] bg-white py-1 pl-3 pr-1.5 text-xs text-[#111111]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Sparkle size={13} weight="fill" />
+                  <button
+                    type="button"
+                    className="font-medium hover:underline"
+                    onClick={() => {
+                      const def = getToolById(smartPasteMatch.match.toolId);
+                      if (def) {
+                        void openTool(def, {
+                          input: smartPasteMatch.text,
+                          options: smartPasteMatch.match.suggestedOptions,
+                          autoRun: true,
+                        });
+                      }
+                    }}
+                  >
+                    Open pasted content in {smartPasteMatch.match.toolName}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSmartPasteMatch(null)}
+                    aria-label="Dismiss pasted content suggestion"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F5F5F4] hover:text-[#111111]"
+                  >
+                    <X size={12} weight="bold" />
+                  </button>
+                </div>
+              )}
             </main>
 
-            {/* Quick Cartridge Launch Strip */}
-            <section className="cf-panel">
-              <div className="cf-panel-header">
-                <h2 className="cf-panel-title">QUICK CARTRIDGES</h2>
+            {/* Bottom 3-Layer Stack */}
+            <div className="nlc-bottom-stack">
+              <div className="nlc-viewall-wrap">
                 <button
                   type="button"
-                  className="cf-keycap cf-keycap--sm"
+                  className="nlc-viewall-btn"
                   onClick={() => setBrowseOpen(true)}
                 >
-                  VIEW ALL 26 TOOLS
+                  <SquaresFour size={16} weight="duotone" />
+                  <span>View All</span>
                 </button>
               </div>
 
-              <div className="cf-quick-deck">
-                {pinnedTools.map((tool) => (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    className="cf-cartridge"
-                    onClick={() => void openTool(tool)}
-                  >
-                    <div className="cf-cartridge-top">
-                      {renderConverterToolIcon(tool.iconName, 18)}
-                      <span className="cf-spec-tag">{tool.badge || tool.category}</span>
+              <div className="nlc-marquee-shell" aria-label="Supported formats and tools">
+                <div className="nlc-marquee-track">
+                  {[0, 1].map((dup) => (
+                    <div
+                      key={dup}
+                      className="nlc-marquee-group"
+                      aria-hidden={dup === 1 ? true : undefined}
+                    >
+                      {MARQUEE_ITEMS.map((item) => (
+                        <button
+                          key={`${dup}-${item.code}`}
+                          type="button"
+                          tabIndex={dup === 1 ? -1 : 0}
+                          className="nlc-marquee-item"
+                          onClick={() => handleMarqueeClick(item)}
+                        >
+                          {item.renderIcon()}
+                          <span>{item.code}</span>
+                        </button>
+                      ))}
                     </div>
-                    <span className="cf-cartridge-name">{tool.shortName}</span>
-                    <span className="cf-cartridge-desc">{tool.description}</span>
-                  </button>
-                ))}
+                  ))}
+                </div>
               </div>
-            </section>
+            </div>
           </>
         )}
+
+        <footer className="nlc-privacy-footer">
+          100% local in your browser — no files or data are ever uploaded anywhere.
+        </footer>
       </div>
-
-      {/* Ctrl+K Cartridge Library Modal */}
-      <BrowseToolsModal
-        open={browseOpen}
-        initialQuery={browseQuery}
-        initialCategory={browseCategory}
-        favoriteIds={favoriteIds}
-        recentIds={recentIds}
-        onToggleFavorite={(id) => setFavoriteIds(toggleFavoriteToolId(id))}
-        onSelectTool={(tool) => void openTool(tool)}
-        onClose={() => setBrowseOpen(false)}
-      />
-
-      {/* Converter History Drawer */}
-      <UserHistoryDrawer
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        category="tools"
-        tool="converter"
-        title="Converter History"
-      />
     </div>
   );
 }

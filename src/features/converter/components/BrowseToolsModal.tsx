@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BracketsAngle,
   BracketsCurly,
   Clock,
@@ -25,10 +26,7 @@ import {
   TextAa,
   X,
 } from '@phosphor-icons/react';
-import {
-  CONVERTER_TOOL_CATEGORIES,
-  searchConverterTools,
-} from '../tools/toolRegistry';
+import { searchConverterTools } from '../tools/toolRegistry';
 import type { ConverterToolCategory, ConverterToolDefinition } from '../tools/toolTypes';
 
 interface BrowseToolsModalProps {
@@ -42,7 +40,49 @@ interface BrowseToolsModalProps {
   onClose: () => void;
 }
 
-export function renderConverterToolIcon(iconName: string, size = 18): React.ReactNode {
+const COMPACT_CATEGORIES: Array<{ id: ConverterToolCategory | 'all'; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'pdf', label: 'PDF' },
+  { id: 'media', label: 'Archive' },
+  { id: 'data', label: 'Data' },
+  { id: 'code', label: 'Code' },
+  { id: 'security', label: 'Security' },
+  { id: 'text', label: 'Text' },
+  { id: 'time', label: 'Time' },
+  { id: 'color', label: 'Color' },
+  { id: 'finance', label: 'Finance' },
+];
+
+const COMPACT_TOOL_META: Record<string, { title: string; pair: string }> = {
+  'pdf-studio': { title: 'PDF Studio', pair: 'MERGE · SPLIT · ROTATE' },
+  'zip-archive': { title: 'ZIP', pair: 'INSPECT · PACK' },
+  'json-format': { title: 'JSON', pair: 'FORMAT · VALIDATE' },
+  'yaml-json': { title: 'YAML ↔ JSON', pair: 'YAML · JSON' },
+  'xml-json': { title: 'XML ↔ JSON', pair: 'XML · JSON' },
+  'csv-json': { title: 'CSV ↔ JSON', pair: 'CSV · TSV · JSON' },
+  'sql-format': { title: 'SQL', pair: 'FORMAT · DIALECTS' },
+  'markdown-html': { title: 'MD ↔ HTML', pair: 'MARKDOWN · HTML' },
+  'json-to-ts': { title: 'JSON → TS', pair: 'INFER · TYPES' },
+  'base64-codec': { title: 'Base64', pair: 'ENCODE · DECODE' },
+  'jwt-decode': { title: 'JWT', pair: 'HEADER · CLAIMS' },
+  'webcrypto-hash': { title: 'SHA-256', pair: 'SHA · DIGEST' },
+  'hmac-sign': { title: 'HMAC', pair: 'SIGN · HEX · B64' },
+  'id-password-gen': { title: 'UUID / ULID', pair: 'UUID · PASSWORDS' },
+  'qr-generator': { title: 'QR Code', pair: 'SVG · PNG · WIFI' },
+  'url-codec': { title: 'URL', pair: 'PARSE · ENCODE' },
+  'html-unicode-codec': { title: 'HTML / Unicode', pair: 'ESCAPE · DECODE' },
+  'text-diff': { title: 'Diff', pair: 'LINES · WORDS · JSON' },
+  'regex-tester': { title: 'Regex', pair: 'MATCH · GROUPS' },
+  'case-converter': { title: 'Case', pair: 'CAMEL · SNAKE · KEBAB' },
+  'text-lines-inspector': { title: 'Lines', pair: 'STATS · DEDUPE · SORT' },
+  'cron-explainer': { title: 'Cron', pair: 'SCHEDULE · PARSE' },
+  'timestamp-converter': { title: 'Unix Time', pair: 'EPOCH · ISO-8601' },
+  'number-base-bytes': { title: 'Number Base', pair: 'HEX · BIN · BYTES' },
+  'color-convert': { title: 'Color', pair: 'HEX · RGB · HSL' },
+  'currency-live': { title: 'Currency', pair: '150+ RATES' },
+};
+
+export function renderConverterToolIcon(iconName: string, size = 20): React.ReactNode {
   switch (iconName) {
     case 'FilePdf':
       return <FilePdf size={size} weight="duotone" />;
@@ -94,7 +134,6 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
   initialQuery = '',
   initialCategory = 'all',
   favoriteIds,
-  recentIds,
   onToggleFavorite,
   onSelectTool,
   onClose,
@@ -128,112 +167,131 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
   if (!open) return null;
 
   return (
-    <div
-      className="cf-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Browse All Converter Tools"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <section
+      className="flex w-full flex-1 flex-col bg-white"
+      aria-label="All Converter Tools"
     >
-      <div className="cf-modal">
-        <div className="cf-modal-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <MagnifyingGlass size={18} weight="bold" />
-            <span style={{ fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              CARTRIDGE LIBRARY — 26 LOCAL TOOLS
-            </span>
-          </div>
-          <button type="button" className="cf-keycap cf-keycap--sm" onClick={onClose} aria-label="Close library">
-            <X size={15} weight="bold" />
-            ESC
-          </button>
-        </div>
+      {/* Minimal Top Control Bar */}
+      <div className="flex flex-wrap items-center gap-3 border-y border-[#E5E7EB] px-6 py-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="nlc-icon-btn"
+          aria-label="Back to dropzone"
+        >
+          <ArrowLeft size={15} weight="bold" />
+          <span>Back</span>
+        </button>
 
-        <div className="cf-modal-body">
+        <div className="relative min-w-[200px] flex-1 max-w-sm">
+          <MagnifyingGlass
+            size={15}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#6B7280]"
+          />
           <input
             ref={searchInputRef}
-            className="cf-input"
+            type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search tools (pdf, zip, yaml, sql, qr, cron, hash, diff, currency)..."
+            placeholder="Search formats or tools..."
+            aria-label="Search formats or tools"
+            className="h-10 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-8 text-[13px] text-[#111111] placeholder:text-[#9CA3AF] focus:border-[#111111] focus:outline-none"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#111111]"
+            >
+              <X size={13} weight="bold" />
+            </button>
+          )}
+        </div>
 
-          <div className="cf-segmented">
-            {CONVERTER_TOOL_CATEGORIES.map((cat) => (
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Tool categories">
+          {COMPACT_CATEGORIES.map((cat) => {
+            const active = category === cat.id;
+            return (
               <button
                 key={cat.id}
                 type="button"
-                className={`cf-keycap cf-keycap--sm ${category === cat.id ? 'is-active' : ''}`}
+                role="tab"
+                aria-selected={active}
                 onClick={() => setCategory(cat.id)}
+                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-[#111111] text-white'
+                    : 'bg-transparent text-[#52525B] hover:bg-[#F5F5F4] hover:text-[#111111]'
+                }`}
               >
                 {cat.label}
               </button>
-            ))}
-          </div>
-
-          {tools.length === 0 ? (
-            <div className="cf-banner">
-              <span>No tool cartridge matched &quot;{query}&quot;. Try clearing the search filter.</span>
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                gap: '10px',
-              }}
-            >
-              {tools.map((tool) => {
-                const isFav = favoriteIds.includes(tool.id);
-                const isRecent = recentIds.includes(tool.id);
-                return (
-                  <div
-                    key={tool.id}
-                    className="cf-cartridge"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onSelectTool(tool)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectTool(tool);
-                      }
-                    }}
-                  >
-                    <div className="cf-cartridge-top">
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-                        {renderConverterToolIcon(tool.iconName, 18)}
-                        <span className="cf-spec-tag">{tool.badge || tool.category}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="cf-keycap cf-keycap--sm"
-                        style={{ padding: '4px 6px' }}
-                        aria-label={isFav ? `Unpin ${tool.shortName}` : `Pin ${tool.shortName}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(tool.id);
-                        }}
-                      >
-                        <Star size={13} weight={isFav ? 'fill' : 'regular'} />
-                      </button>
-                    </div>
-                    <div className="cf-cartridge-name">{tool.name}</div>
-                    <div className="cf-cartridge-desc">{tool.description}</div>
-                    {isRecent && (
-                      <span className="cf-mono-label" style={{ color: '#B53508' }}>
-                        RECENTLY USED
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+            );
+          })}
         </div>
       </div>
-    </div>
+
+      {/* Seamless Attached-Tile Grid */}
+      {tools.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center px-6 py-16 text-sm text-[#6B7280]">
+          No tools matched &quot;{query}&quot;.
+        </div>
+      ) : (
+        <div className="w-full flex-1">
+          <div className="nlc-tile-grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {tools.map((tool) => {
+              const isFav = favoriteIds.includes(tool.id);
+              const meta = COMPACT_TOOL_META[tool.id] ?? {
+                title: tool.shortName,
+                pair: (tool.badge || tool.category).toUpperCase(),
+              };
+
+              return (
+                <div
+                  key={tool.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectTool(tool)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectTool(tool);
+                    }
+                  }}
+                  className="nlc-tile group"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-[#111111]">
+                      {renderConverterToolIcon(tool.iconName, 20)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={isFav ? `Unpin ${meta.title}` : `Pin ${meta.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(tool.id);
+                      }}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded text-[#6B7280] transition-opacity hover:text-[#111111] ${
+                        isFav ? 'opacity-100 text-[#111111]' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                      }`}
+                    >
+                      <Star size={14} weight={isFav ? 'fill' : 'regular'} />
+                    </button>
+                  </div>
+
+                  <div className="w-full min-w-0">
+                    <div className="truncate text-[13px] font-bold text-[#111111]">
+                      {meta.title}
+                    </div>
+                    <div className="nlc-tile-sub mt-0.5">{meta.pair}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
   );
 };

@@ -278,15 +278,15 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
   };
 
   const tabs: Array<{ id: PdfStudioSubMode; label: string }> = [
-    { id: 'merge', label: 'MERGE' },
-    { id: 'split', label: 'SPLIT / EXTRACT' },
-    { id: 'rotate', label: 'ROTATE' },
-    { id: 'watermark', label: 'WATERMARK & META' },
-    { id: 'images-to-pdf', label: 'IMAGES TO PDF' },
+    { id: 'merge', label: 'Merge' },
+    { id: 'split', label: 'Split' },
+    { id: 'rotate', label: 'Rotate' },
+    { id: 'watermark', label: 'Watermark' },
+    { id: 'images-to-pdf', label: 'Images to PDF' },
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+    <div className="flex w-full flex-col gap-4">
       <div className="cf-segmented">
         {tabs.map((tab) => (
           <button
@@ -304,19 +304,19 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             ) : (
               <FilePdf size={14} weight="duotone" />
             )}
-            {tab.label}
+            <span>{tab.label}</span>
           </button>
         ))}
       </div>
 
       {/* File Loader Bar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+      <div className="flex flex-wrap items-center gap-2">
         <input
           ref={fileInputRef}
           type="file"
           multiple
           accept={subMode === 'images-to-pdf' ? 'image/*' : '.pdf,application/pdf'}
-          style={{ display: 'none' }}
+          className="hidden"
           onChange={(e) => {
             const list = e.target.files ? Array.from(e.target.files) : [];
             void ingestFiles(list);
@@ -329,7 +329,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => fileInputRef.current?.click()}
         >
           <Plus size={14} weight="bold" />
-          {subMode === 'images-to-pdf' ? 'ADD IMAGES' : 'ADD PDF FILES'}
+          <span>{subMode === 'images-to-pdf' ? 'Add Images' : 'Add PDFs'}</span>
         </button>
         {files.length > 0 && (
           <button
@@ -342,10 +342,9 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             }}
           >
             <Trash size={14} weight="bold" />
-            CLEAR BAY ({files.length})
+            <span>Clear ({files.length})</span>
           </button>
         )}
-        <span className="cf-mono-label">100% LOCAL BROWSER ENGINE (PDF-LIB) · ZERO UPLOAD</span>
       </div>
 
       {/* Loaded Files Queue */}
@@ -355,7 +354,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             <div key={item.id} className="cf-queue-item">
               <div className="cf-queue-meta">
                 <span className="cf-spec-tag">#{idx + 1}</span>
-                <div style={{ minWidth: 0 }}>
+                <div className="min-w-0">
                   <div className="cf-queue-name">{item.file.name}</div>
                   <div className="cf-queue-sub">
                     {formatBytes(item.bytes.byteLength)}
@@ -364,7 +363,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
                   </div>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   className="cf-keycap cf-keycap--sm"
@@ -398,8 +397,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
       ) : (
         <div className="cf-banner">
           <span>
-            Drop or add {subMode === 'images-to-pdf' ? 'PNG/JPG/WebP images' : 'PDF files'} to start
-            processing locally.
+            Add {subMode === 'images-to-pdf' ? 'images' : 'PDF files'} to begin.
           </span>
         </div>
       )}
@@ -409,24 +407,24 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
         <div className="cf-split-grid">
           <div>
             <label className="cf-mono-label" htmlFor="cf-pdf-range">
-              PAGE RANGE (E.G. 1-3, 5 OR ALL)
+              Page Range (e.g. 1-3, 5 or all)
             </label>
             <input
               id="cf-pdf-range"
-              className="cf-input"
-              style={{ marginTop: '4px' }}
+              className="cf-input mt-1"
               value={pageRange}
               onChange={(e) => setPageRange(e.target.value)}
             />
           </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+          <div className="flex items-end">
+            <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
               <input
                 type="checkbox"
                 checked={splitToZip}
                 onChange={(e) => setSplitToZip(e.target.checked)}
+                className="accent-[#111111]"
               />
-              <span className="cf-mono-label">EXPORT EACH PAGE AS SEPARATE PDF INSIDE ZIP</span>
+              <span>Separate PDF per page (ZIP)</span>
             </label>
           </div>
         </div>
@@ -436,28 +434,26 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
         <div className="cf-split-grid">
           <div>
             <label className="cf-mono-label" htmlFor="cf-pdf-deg">
-              ROTATION ANGLE (CLOCKWISE)
+              Rotation
             </label>
             <select
               id="cf-pdf-deg"
-              className="cf-select"
-              style={{ marginTop: '4px' }}
+              className="cf-select mt-1"
               value={rotateDeg}
               onChange={(e) => setRotateDeg(Number(e.target.value) as 90 | 180 | 270)}
             >
-              <option value={90}>90 deg Clockwise</option>
-              <option value={180}>180 deg Flip</option>
-              <option value={270}>270 deg (90 deg CCW)</option>
+              <option value={90}>90° Clockwise</option>
+              <option value={180}>180° Flip</option>
+              <option value={270}>270° (90° CCW)</option>
             </select>
           </div>
           <div>
             <label className="cf-mono-label" htmlFor="cf-pdf-rot-range">
-              TARGET PAGES (ALL OR 1-2, 4)
+              Pages (all or 1-2, 4)
             </label>
             <input
               id="cf-pdf-rot-range"
-              className="cf-input"
-              style={{ marginTop: '4px' }}
+              className="cf-input mt-1"
               value={pageRange}
               onChange={(e) => setPageRange(e.target.value)}
               placeholder="all"
@@ -467,16 +463,15 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
       )}
 
       {subMode === 'watermark' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div className="flex flex-col gap-3">
           <div className="cf-split-grid">
             <div>
               <label className="cf-mono-label" htmlFor="cf-pdf-wm">
-                DIAGONAL WATERMARK TEXT
+                Watermark Text
               </label>
               <input
                 id="cf-pdf-wm"
-                className="cf-input"
-                style={{ marginTop: '4px' }}
+                className="cf-input mt-1"
                 value={watermarkText}
                 onChange={(e) => setWatermarkText(e.target.value)}
                 disabled={stripMeta}
@@ -484,7 +479,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             </div>
             <div>
               <label className="cf-mono-label" htmlFor="cf-pdf-op">
-                OPACITY ({Math.round(watermarkOpacity * 100)}%)
+                Opacity ({Math.round(watermarkOpacity * 100)}%)
               </label>
               <input
                 id="cf-pdf-op"
@@ -495,7 +490,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
                 value={watermarkOpacity}
                 onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
                 disabled={stripMeta}
-                style={{ width: '100%', marginTop: '12px' }}
+                className="mt-3 w-full accent-[#111111]"
               />
             </div>
           </div>
@@ -503,12 +498,11 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
           <div className="cf-split-grid">
             <div>
               <label className="cf-mono-label" htmlFor="cf-pdf-title">
-                METADATA TITLE
+                Title
               </label>
               <input
                 id="cf-pdf-title"
-                className="cf-input"
-                style={{ marginTop: '4px' }}
+                className="cf-input mt-1"
                 value={metaTitle}
                 onChange={(e) => setMetaTitle(e.target.value)}
                 disabled={stripMeta}
@@ -516,12 +510,11 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             </div>
             <div>
               <label className="cf-mono-label" htmlFor="cf-pdf-author">
-                METADATA AUTHOR
+                Author
               </label>
               <input
                 id="cf-pdf-author"
-                className="cf-input"
-                style={{ marginTop: '4px' }}
+                className="cf-input mt-1"
                 value={metaAuthor}
                 onChange={(e) => setMetaAuthor(e.target.value)}
                 disabled={stripMeta}
@@ -529,13 +522,14 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             </div>
           </div>
 
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
             <input
               type="checkbox"
               checked={stripMeta}
               onChange={(e) => setStripMeta(e.target.checked)}
+              className="accent-[#111111]"
             />
-            <span className="cf-mono-label">STRIP ALL IDENTIFYING PDF METADATA (PRIVACY CLEAN)</span>
+            <span>Strip all PDF metadata</span>
           </label>
         </div>
       )}
@@ -543,24 +537,23 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
       {subMode === 'images-to-pdf' && (
         <div>
           <label className="cf-mono-label" htmlFor="cf-pdf-pagesize">
-            PAGE DIMENSIONS
+            Page Size
           </label>
           <select
             id="cf-pdf-pagesize"
-            className="cf-select"
-            style={{ marginTop: '4px', maxWidth: '280px' }}
+            className="cf-select mt-1 max-w-[280px]"
             value={imagePageSize}
             onChange={(e) => setImagePageSize(e.target.value as 'auto' | 'a4' | 'letter')}
           >
-            <option value="a4">A4 Fit with Margins</option>
-            <option value="letter">US Letter Fit with Margins</option>
-            <option value="auto">Native Image Size (Auto)</option>
+            <option value="a4">A4</option>
+            <option value="letter">US Letter</option>
+            <option value="auto">Native Image Size</option>
           </select>
         </div>
       )}
 
       {/* Action Row */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           className="cf-keycap cf-keycap--orange"
@@ -568,19 +561,19 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
           onClick={() => void handleRun()}
         >
           <Play size={15} weight="fill" />
-          {busy ? 'PROCESSING PDF...' : `RUN ${subMode.toUpperCase()}`}
+          <span>{busy ? 'Processing...' : 'Run'}</span>
         </button>
 
         {artifact && (
-          <button type="button" className="cf-keycap cf-keycap--dark" onClick={handleDownload}>
+          <button type="button" className="cf-keycap" onClick={handleDownload}>
             <DownloadSimple size={15} weight="bold" />
-            DOWNLOAD {artifact.fileName}
+            <span>Download {artifact.fileName}</span>
           </button>
         )}
       </div>
 
       {(busy || progress > 0) && (
-        <SegmentedLedMeter percent={progress} label="PDF ENGINE TELEMETRY" />
+        <SegmentedLedMeter percent={progress} label={busy ? 'Processing' : 'Ready'} />
       )}
 
       {error && <div className="cf-banner cf-banner--error">{error}</div>}
@@ -588,11 +581,9 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
       {artifact && (
         <div className="cf-readout">
           <span>
-            INPUT {formatBytes(artifact.inputBytes)} -&gt; OUTPUT {formatBytes(artifact.outputBytes)}
+            {formatBytes(artifact.inputBytes)} -&gt; {formatBytes(artifact.outputBytes)}
           </span>
-          <span>
-            {artifact.pageCount} PAGE(S) · READY FOR DOWNLOAD
-          </span>
+          <span>{artifact.pageCount} page(s)</span>
         </div>
       )}
     </div>

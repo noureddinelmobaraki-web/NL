@@ -50,11 +50,8 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
 
-  // Cassette Futurism Warm ABS Putty Hardware variant (/converter)
+  // Pure Minimalist White Canvas variant (/converter)
   if (variant === 'cassette-putty') {
-    const hardwareGridImage =
-      'linear-gradient(to right, rgba(28, 27, 24, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(28, 27, 24, 0.045) 1px, transparent 1px)';
-
     if (!entry || !entry.url || mediaError) {
       return (
         <div
@@ -62,15 +59,13 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           data-nl-backdrop="cassette-putty"
           className={positionClass}
           style={{
-            backgroundColor: '#E6E2D8',
-            backgroundImage: hardwareGridImage,
-            backgroundSize: '24px 24px',
+            backgroundColor: '#FFFFFF',
           }}
         />
       );
     }
 
-    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.84);
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.86);
 
     return (
       <div
@@ -101,13 +96,11 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           />
         )}
 
-        {/* Warm ABS Putty Hardware Veil + Machined 24px Calibration Grid */}
+        {/* Crisp Light Translucent White Veil for WCAG AA contrast */}
         <div
           className="absolute inset-0"
           style={{
-            backgroundColor: `rgba(230, 226, 216, ${veilOpacity})`,
-            backgroundImage: hardwareGridImage,
-            backgroundSize: '24px 24px',
+            backgroundColor: `rgba(255, 255, 255, ${veilOpacity})`,
           }}
         />
       </div>
