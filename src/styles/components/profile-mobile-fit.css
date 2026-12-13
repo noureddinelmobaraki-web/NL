@@ -18,21 +18,25 @@
 
   /* شبكة الحسابات: عمودان متراصّان وبطاقات مدمجة على الهاتف فقط */
   .nl-accounts {
-    padding: env(safe-area-inset-top, 0) 0.55rem env(safe-area-inset-bottom, 0) 0.55rem;
+    padding: max(42px, calc(env(safe-area-inset-top, 0px) + 38px)) 0.6rem env(safe-area-inset-bottom, 0px) 0.6rem;
   }
   .nl-accounts__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: 192px;
     gap: 10px;
-    padding: 0.75rem 0.15rem max(28px, env(safe-area-inset-bottom));
+    padding: 8px 2px max(28px, env(safe-area-inset-bottom));
     align-content: start;
-    align-items: start;
+    align-items: stretch;
   }
   .nl-accounts .nl-acc-card,
   .nl-accounts .nl-acct-card {
-    min-height: 185px;
-    max-height: 225px;
+    content-visibility: visible;
+    contain-intrinsic-size: auto;
+    height: 192px;
+    min-height: 192px;
+    max-height: 192px;
     padding: 12px 8px 10px;
-    border-radius: 14px !important;
+    border-radius: 16px !important;
     justify-content: flex-start;
   }
   .nl-acc-card__content {
@@ -40,40 +44,50 @@
     justify-content: flex-start;
   }
   .nl-acc-card .avatar-frame {
-    width: 56px !important;
-    height: 56px !important;
+    width: 54px !important;
+    height: 54px !important;
   }
   .nl-acc-card__ph {
     font-size: 0.95rem;
   }
   .nl-acc-card__name {
-    margin-top: 0.45rem;
+    margin-top: 6px;
     font-size: 0.82rem;
-    line-height: 1.2;
-    -webkit-line-clamp: 1;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .nl-acc-card .rb-chips {
-    max-height: 44px;
+    height: 22px;
+    max-height: 22px;
     overflow: hidden;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     justify-content: center;
+    align-items: center;
     gap: 3px;
-    margin-top: 4px;
+    margin-top: 5px;
   }
   .nl-acc-card .rb-chip {
     font-size: 9.5px;
-    padding: 1px 5px;
+    line-height: 1;
+    padding: 3px 6px;
     gap: 2px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .nl-acc-card .rb-chip:nth-child(n + 3) {
+    display: none;
   }
   .nl-acc-card__stars {
     margin-top: auto;
-    padding-top: 5px;
+    padding-top: 4px;
     font-size: 0.78rem;
   }
-  .nl-accounts__title { font-size: 0.98rem; gap: 0.35rem; }
-  .nl-accounts__bar { padding: 0.6rem 0.2rem; gap: 0.45rem; }
-  .nl-accounts__search { padding: 0.35rem 0.65rem; border-radius: 10px; }
+  .nl-accounts__title { font-size: 0.95rem; gap: 0.35rem; }
+  .nl-accounts__bar { padding: 6px 4px 10px; gap: 8px; }
+  .nl-accounts__search { padding: 6px 10px; border-radius: 12px; }
   .nl-accounts__search input { font-size: 0.85rem; }
   .nl-accounts__close { width: 34px; height: 34px; flex-shrink: 0; }
   /* على اللمس نلغي رفع البطاقة عند hover (لا فائدة منه ويكلّف رسمًا) */

@@ -48,6 +48,7 @@ import {
   Stop,
   TerminalWindow,
   Trash,
+  UploadSimple,
   Waveform,
   X,
 } from '@phosphor-icons/react';
@@ -139,6 +140,11 @@ export interface ConverterPageProps {
 const HEADLINE_PHRASES: readonly [BilingualPhrase, BilingualPhrase] = [
   { text: 'Drop anything here', dir: 'ltr' },
   { text: 'اسحب أي ملف هنا', dir: 'rtl' },
+];
+
+const MOBILE_HEADLINE_PHRASES: readonly [BilingualPhrase, BilingualPhrase] = [
+  { text: 'Upload any file', dir: 'ltr' },
+  { text: 'ارفع أي ملف', dir: 'rtl' },
 ];
 
 interface MarqueeFormatItem {
@@ -287,9 +293,31 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
   const agentAbortRef = useRef<AbortController | null>(null);
   const wakeLockRef = useRef<WakeLockHandle | null>(null);
 
+  const [isMobileTouch, setIsMobileTouch] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(max-width: 767px), (hover: none) and (pointer: coarse)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileTouch(e.matches);
+    setIsMobileTouch(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
   const isLandingView = !browseOpen && !activeTool && queue.length === 0;
   const headlineState = useBilingualTypewriter({
-    phrases: HEADLINE_PHRASES,
+    phrases: isMobileTouch ? MOBILE_HEADLINE_PHRASES : HEADLINE_PHRASES,
     typeSpeedMs: 72,
     eraseSpeedMs: 40,
     pauseMs: 1800,
@@ -1481,16 +1509,20 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
           <>
             <main
               className={`nlc-dropzone ${dragOver ? 'is-dragover' : ''}`}
-              role="button"
-              tabIndex={0}
-              aria-label="Drop any file here or click to upload"
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
+              role={isMobileTouch ? undefined : 'button'}
+              tabIndex={isMobileTouch ? undefined : 0}
+              aria-label={isMobileTouch ? undefined : 'Drop any file here or click to upload'}
+              onClick={isMobileTouch ? undefined : () => fileInputRef.current?.click()}
+              onKeyDown={
+                isMobileTouch
+                  ? undefined
+                  : (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }
+              }
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOver(true);
@@ -1512,8 +1544,24 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
               </div>
 
               <p className="nlc-dropzone-sub">
-                Drop any file and convert it to any format.
+                {isMobileTouch
+                  ? 'Choose any file from your device and convert it to any format.'
+                  : 'Drop any file and convert it to any format.'}
               </p>
+
+              {isMobileTouch && (
+                <button
+                  type="button"
+                  className="nlc-mobile-upload-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <UploadSimple size={18} weight="bold" />
+                  <span>Upload File</span>
+                </button>
+              )}
 
               {smartPasteMatch && (
                 <div

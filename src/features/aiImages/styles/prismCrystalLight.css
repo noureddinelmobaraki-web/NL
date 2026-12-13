@@ -810,7 +810,22 @@
    Reduced Motion & Mobile GPU Budget (Android Chrome Skia/Vulkan Glitch Fix)
    Strictly mobile-only (<= 768px); Desktop Crystal Light Prism Glass untouched.
    ========================================================================== */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
+  [data-nl-skin="prism-crystal-light"] {
+    background-color: transparent;
+    isolation: auto;
+  }
+
+  [data-nl-skin="prism-crystal-light"] [data-nl-backdrop="prism-crystal-light"],
+  [data-nl-skin="prism-crystal-light"] .nl-prism-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+
   [data-nl-skin="prism-crystal-light"] .nl-prism-surface,
   [data-nl-skin="prism-crystal-light"] .nl-prism-surface-muted,
   [data-nl-skin="prism-crystal-light"] .nl-prism-dock,

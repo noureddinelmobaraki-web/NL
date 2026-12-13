@@ -32,6 +32,32 @@ export interface PageSkinBackdropProps {
   previewMode?: boolean;
 }
 
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  return isMobile;
+}
+
 export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   pageId,
   variant = 'prism-crystal-light',
@@ -41,6 +67,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const { background: fetchedEntry } = usePageSkinBackground(pageId);
   const entry = overrideEntry !== undefined ? overrideEntry : fetchedEntry;
   const [mediaError, setMediaError] = useState(false);
+  const isMobile = useIsMobileViewport();
 
   useEffect(() => {
     setMediaError(false);
@@ -49,6 +76,11 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
+
+  const mobileGpuLayerStyle: React.CSSProperties | undefined =
+    isMobile && !previewMode
+      ? { transform: 'translate3d(0, 0, 0)', backfaceVisibility: 'hidden' }
+      : undefined;
 
   // Pure Minimalist White Canvas variant (/converter)
   if (variant === 'cassette-putty') {
@@ -60,6 +92,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           className={positionClass}
           style={{
             backgroundColor: '#FFFFFF',
+            ...mobileGpuLayerStyle,
           }}
         />
       );
@@ -72,6 +105,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         aria-hidden="true"
         data-nl-backdrop="cassette-putty"
         className={positionClass}
+        style={{
+          backgroundColor: '#FFFFFF',
+          ...mobileGpuLayerStyle,
+        }}
       >
         {entry.mediaType === 'video' ? (
           <video
@@ -122,6 +159,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
             backgroundColor: '#F4F1EA',
             backgroundImage: editorialGridImage,
             backgroundSize: '24px 24px',
+            ...mobileGpuLayerStyle,
           }}
         />
       );
@@ -134,6 +172,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         aria-hidden="true"
         data-nl-backdrop="minimal-retro-paper"
         className={positionClass}
+        style={{
+          backgroundColor: '#F4F1EA',
+          ...mobileGpuLayerStyle,
+        }}
       >
         {entry.mediaType === 'video' ? (
           <video
@@ -190,6 +232,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
             backgroundColor: defaultBgColor,
             backgroundImage: patternImage,
             backgroundSize: patternSize,
+            ...mobileGpuLayerStyle,
           }}
         />
       );
@@ -205,6 +248,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         aria-hidden="true"
         data-nl-backdrop={isArtGrid ? 'neobrutal-art-grid' : 'neobrutal-paper'}
         className={positionClass}
+        style={{
+          backgroundColor: defaultBgColor,
+          ...mobileGpuLayerStyle,
+        }}
       >
         {entry.mediaType === 'video' ? (
           <video
@@ -265,14 +312,29 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         />
       );
     }
-    return <div className="nl-prism-backdrop" aria-hidden="true" />;
+    return (
+      <div
+        className="nl-prism-backdrop"
+        data-nl-backdrop="prism-crystal-light"
+        aria-hidden="true"
+        style={mobileGpuLayerStyle}
+      />
+    );
   }
 
   const veilOpacity = clampVeilOpacity(entry.veilOpacity);
   const causticsOpacity = Math.min(0.68, Math.max(0.22, veilOpacity * 0.85));
 
   return (
-    <div aria-hidden="true" className={positionClass}>
+    <div
+      aria-hidden="true"
+      data-nl-backdrop="prism-crystal-light"
+      className={positionClass}
+      style={{
+        backgroundColor: '#f4f7fc',
+        ...mobileGpuLayerStyle,
+      }}
+    >
       {/* Layer 1: Custom Admin Image or Video Media */}
       {entry.mediaType === 'video' ? (
         <video
@@ -300,29 +362,37 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       {/* Layer 2: Frosted Daylight Luminance Veil controlled by Admin veilOpacity (0.15..0.85) */}
       <div
         className="nl-page-skin-scrim absolute inset-0"
-        style={{
-          background: `linear-gradient(155deg, rgba(247, 250, 255, ${veilOpacity}) 0%, rgba(238, 243, 251, ${Math.min(0.92, veilOpacity + 0.08)}) 55%, rgba(232, 239, 249, ${Math.min(0.94, veilOpacity + 0.06)}) 100%)`,
-          backdropFilter: 'blur(2px) saturate(118%)',
-          WebkitBackdropFilter: 'blur(2px) saturate(118%)',
-        }}
+        style={
+          isMobile
+            ? {
+                backgroundColor: `rgba(244, 247, 252, ${veilOpacity})`,
+              }
+            : {
+                background: `linear-gradient(155deg, rgba(247, 250, 255, ${veilOpacity}) 0%, rgba(238, 243, 251, ${Math.min(0.92, veilOpacity + 0.08)}) 55%, rgba(232, 239, 249, ${Math.min(0.94, veilOpacity + 0.06)}) 100%)`,
+                backdropFilter: 'blur(2px) saturate(118%)',
+                WebkitBackdropFilter: 'blur(2px) saturate(118%)',
+              }
+        }
       />
 
-      {/* Layer 3: Prism Daylight Caustics Overlay */}
-      <div
-        className="nl-page-skin-blend absolute inset-0"
-        style={{
-          opacity: causticsOpacity,
-          backgroundImage: [
-            "url('/assets/skins/prism-crystal/daylight-caustics.webp')",
-            'radial-gradient(62% 50% at 14% 12%, rgba(125, 211, 252, 0.28) 0%, transparent 68%)',
-            'radial-gradient(56% 48% at 54% 16%, rgba(196, 181, 253, 0.24) 0%, transparent 66%)',
-            'radial-gradient(52% 46% at 88% 20%, rgba(253, 230, 138, 0.22) 0%, transparent 65%)',
-          ].join(', '),
-          backgroundSize: 'cover, 100% 100%, 100% 100%, 100% 100%',
-          backgroundPosition: 'center',
-          mixBlendMode: 'screen',
-        }}
-      />
+      {/* Layer 3: Prism Daylight Caustics Overlay (desktop only blend mode; clean RGBA on mobile) */}
+      {!isMobile && (
+        <div
+          className="nl-page-skin-blend absolute inset-0"
+          style={{
+            opacity: causticsOpacity,
+            backgroundImage: [
+              "url('/assets/skins/prism-crystal/daylight-caustics.webp')",
+              'radial-gradient(62% 50% at 14% 12%, rgba(125, 211, 252, 0.28) 0%, transparent 68%)',
+              'radial-gradient(56% 48% at 54% 16%, rgba(196, 181, 253, 0.24) 0%, transparent 66%)',
+              'radial-gradient(52% 46% at 88% 20%, rgba(253, 230, 138, 0.22) 0%, transparent 65%)',
+            ].join(', '),
+            backgroundSize: 'cover, 100% 100%, 100% 100%, 100% 100%',
+            backgroundPosition: 'center',
+            mixBlendMode: 'screen',
+          }}
+        />
+      )}
 
       {/* Layer 4: Subtle 28px Optical Calibration Hairline Grid + Micro Quartz Grain */}
       <div
@@ -333,16 +403,18 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           backgroundSize: '28px 28px',
         }}
       />
-      <div
-        className="nl-page-skin-blend absolute inset-0"
-        style={{
-          backgroundImage: "url('/assets/skins/prism-crystal/crystal-grain.webp')",
-          backgroundSize: '256px 256px',
-          backgroundRepeat: 'repeat',
-          opacity: 0.28,
-          mixBlendMode: 'soft-light',
-        }}
-      />
+      {!isMobile && (
+        <div
+          className="nl-page-skin-blend absolute inset-0"
+          style={{
+            backgroundImage: "url('/assets/skins/prism-crystal/crystal-grain.webp')",
+            backgroundSize: '256px 256px',
+            backgroundRepeat: 'repeat',
+            opacity: 0.28,
+            mixBlendMode: 'soft-light',
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -30,7 +30,7 @@ export type ResolvedAiVideoModel = ResolvedStudioWindowModel<
 
 function normalizeSubWindow(tab: AiVideoStudioTab): AiVideoSubWindowId {
   if (tab === 'avatar') return 'avatar_dub_swap';
-  if (tab === 'gallery') return 'generate';
+  if (tab === 'gallery' || tab === 'explore' || tab === 'admin') return 'generate';
   return tab;
 }
 
@@ -137,7 +137,7 @@ export function useAiVideoModels(isAdminUser = false) {
   const handleSwitchTab = useCallback(
     (tab: AiVideoStudioTab) => {
       setActiveTab(tab);
-      if (tab === 'gallery') return;
+      if (tab === 'gallery' || tab === 'explore' || tab === 'admin') return;
       const windowKey = normalizeSubWindow(tab);
       const candidates = getAiVideoModelsForSubWindow(windowKey);
       if (candidates.length > 0 && !candidates.some((m) => m.id === selectedModelId)) {

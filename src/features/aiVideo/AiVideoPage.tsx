@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, AlertCircle, Download, Sparkles, ArrowUpRight, Film, Route } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Globe,
+  Loader2,
+  Sparkles,
+  ArrowUpRight,
+  Film,
+  Route,
+} from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
@@ -10,6 +21,8 @@ import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
+import { AiVideoAdminModerationTab } from './components/AiVideoAdminModerationTab';
+import { AiVideoExploreTab } from './components/AiVideoExploreTab';
 import { AiVideoHeader } from './components/AiVideoHeader';
 import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { AiVideoJobTray } from './components/AiVideoJobTray';
@@ -25,7 +38,13 @@ import {
   useAiVideoQueue,
   type BatchAiVideoJobRequest,
 } from './hooks/useAiVideoQueue';
-import type { AiVideoJobItem, AiVideoModelId } from './types/aiVideo.types';
+import { publishVideoToExploreVault } from './services/aiVideoExploreClient';
+import type {
+  AiVideoAspectRatio,
+  AiVideoJobItem,
+  AiVideoModelId,
+  VaultVideoRecord,
+} from './types/aiVideo.types';
 
 export interface AiVideoPageProps {
   onClose: () => void;
@@ -44,6 +63,9 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
   const [negativePrompt, setNegativePrompt] = useState<string>('');
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [publishedJobIds, setPublishedJobIds] = useState<Record<string, boolean>>({});
+  const [publishingJobId, setPublishingJobId] = useState<string | null>(null);
+  const [exploreRefreshSignal, setExploreRefreshSignal] = useState<number>(0);
 
   // Admin-only Multi-Select + Route Fan-Out + Session-only Backup HF Token
   const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
@@ -387,6 +409,64 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
     }
   };
 
+  const handlePublishJobToExplore = async (job: AiVideoJobItem) => {
+    if (!job.videoUrl || publishingJobId || publishedJobIds[job.id]) return;
+    setPublishingJobId(job.id);
+    queueState.setErrorBanner(null);
+    try {
+      const userMeta = auth?.user?.user_metadata as
+        | { full_name?: string; name?: string; display_name?: string }
+        | undefined;
+      const authorName =
+        userMeta?.full_name ||
+        userMeta?.display_name ||
+        userMeta?.name ||
+        auth?.user?.email?.split('@')[0] ||
+        'زائر (بدون حساب)';
+
+      await publishVideoToExploreVault({
+        videoUrl: job.videoUrl,
+        userId: auth?.user?.id,
+        isGuest: !auth?.user,
+        authorName,
+        prompt: job.prompt,
+        negativePrompt: job.negativePrompt,
+        modelId: job.modelId,
+        modelTitleAr: job.modelTitleAr,
+        mode: job.mode,
+        aspectRatio: job.aspectRatio,
+        durationSec: job.durationSec,
+        syncAudio: job.syncAudio,
+        isPublic: true,
+      });
+
+      setPublishedJobIds((prev) => ({ ...prev, [job.id]: true }));
+      setExploreRefreshSignal((prev) => prev + 1);
+      setNoticeBanner('تم نشر الفيديو في المعرض العام بنجاح.');
+      window.setTimeout(() => setNoticeBanner(null), 4000);
+    } catch (err) {
+      queueState.setErrorBanner(
+        err instanceof Error
+          ? err.message
+          : 'تعذر نشر الفيديو في المعرض العام حالياً.',
+      );
+    } finally {
+      setPublishingJobId(null);
+    }
+  };
+
+  const handleRemixFromExplore = (record: VaultVideoRecord) => {
+    setPrompt(record.prompt || '');
+    setNegativePrompt(record.negativePrompt || '');
+    const validRatios: AiVideoAspectRatio[] = ['16:9', '9:16', '1:1'];
+    if (validRatios.includes(record.aspectRatio)) {
+      modelsState.setAspectRatio(record.aspectRatio);
+    }
+    modelsState.setActiveTab('generate');
+    setNoticeBanner('تم تحميل وصف وإعدادات المشهد في الاستوديو.');
+    window.setTimeout(() => setNoticeBanner(null), 3500);
+  };
+
   const completedJobs = queueState.jobs.filter((j) => j.status === 'completed' && j.videoUrl);
   const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
 
@@ -410,6 +490,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         adminManager={modelsState.adminManager}
         hiddenCount={modelsState.hiddenModels.length}
         galleryCount={completedJobs.length}
+        isAdminUser={isAdminUser}
         hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
@@ -452,7 +533,18 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
           </div>
         )}
 
-        {modelsState.activeTab === 'gallery' ? (
+        {modelsState.activeTab === 'explore' ? (
+          <AiVideoExploreTab
+            userId={auth?.user?.id}
+            refreshSignal={exploreRefreshSignal}
+            onRemixPrompt={handleRemixFromExplore}
+          />
+        ) : modelsState.activeTab === 'admin' && isAdminUser ? (
+          <AiVideoAdminModerationTab
+            adminEmail={auth?.user?.email || ''}
+            refreshSignal={exploreRefreshSignal}
+          />
+        ) : modelsState.activeTab === 'gallery' ? (
           <section className="nl-studio-glass-panel rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
@@ -528,6 +620,33 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                           <ArrowUpRight className="w-3 h-3" />
                           <span>المونتاج</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={
+                            publishingJobId === job.id || Boolean(publishedJobIds[job.id])
+                          }
+                          onClick={() => void handlePublishJobToExplore(job)}
+                          className={`nl-studio-glass-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:cursor-default ${
+                            publishedJobIds[job.id]
+                              ? 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15'
+                              : 'text-sky-200 hover:text-white'
+                          }`}
+                        >
+                          {publishingJobId === job.id ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : publishedJobIds[job.id] ? (
+                            <Check className="w-3 h-3" />
+                          ) : (
+                            <Globe className="w-3 h-3" />
+                          )}
+                          <span>
+                            {publishingJobId === job.id
+                              ? 'جارٍ النشر...'
+                              : publishedJobIds[job.id]
+                                ? 'تم النشر'
+                                : 'نشر في المعرض العام'}
+                          </span>
+                        </button>
                         {job.videoUrl && (
                           <a
                             href={job.videoUrl}
@@ -593,6 +712,15 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 isAdminUser={isAdminUser}
                 onUpscaleVideo={(job) => void handleUpscaleCompletedVideo(job)}
                 onOpenVidEdit={openVidEdit}
+                onPublishToExplore={(job) => void handlePublishJobToExplore(job)}
+                isPublishing={
+                  Boolean(queueState.activeJob) &&
+                  publishingJobId === queueState.activeJob?.id
+                }
+                isPublished={
+                  Boolean(queueState.activeJob) &&
+                  Boolean(publishedJobIds[queueState.activeJob?.id || ''])
+                }
               />
 
               <AiVideoPromptAndMediaBar

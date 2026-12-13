@@ -5,7 +5,36 @@ export type AiVideoSubWindowId =
   | 'relight_foley'
   | 'avatar_dub_swap';
 
-export type AiVideoStudioTab = AiVideoSubWindowId | 'avatar' | 'gallery';
+export type AiVideoStudioTab =
+  | AiVideoSubWindowId
+  | 'avatar'
+  | 'gallery'
+  | 'explore'
+  | 'admin';
+
+export type AiVideoExploreSortMode = 'top' | 'recent';
+
+export interface VaultVideoRecord {
+  id: string;
+  userKey: string;
+  authorName: string;
+  isGuest?: boolean;
+  videoPath: string;
+  videoUrl: string;
+  prompt: string;
+  negativePrompt?: string;
+  modelId: string;
+  modelTitleAr: string;
+  mode: string;
+  aspectRatio: AiVideoAspectRatio;
+  durationSec: number;
+  syncAudio?: boolean;
+  isPublic: boolean;
+  featured?: boolean;
+  starsCount: number;
+  avgRating: number;
+  createdAt: string;
+}
 
 export type AiVideoMode =
   | 't2v'

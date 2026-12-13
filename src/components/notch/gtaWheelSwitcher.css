@@ -230,12 +230,23 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
   }
 
   .nl-wheel-trigger-pill {
-    height: 26px;
-    padding: 0 9px;
+    height: 28px !important;
+    min-height: 28px !important;
+    min-width: auto !important;
+    padding: 0 11px !important;
+    border-radius: 999px !important;
     font-size: 11px;
     gap: 4px;
     opacity: 0.92;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+    overflow: clip;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    backface-visibility: hidden;
+  }
+
+  .nl-wheel-trigger-pill:active {
+    opacity: 0.84;
+    transform: none !important;
   }
 }
 

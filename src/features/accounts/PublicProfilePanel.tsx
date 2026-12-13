@@ -307,16 +307,17 @@ export function PublicProfilePanel({
           ) : (
             <>
               {/* Wide Cinematic Horizontal Hero */}
-              <div className="nl-glass-pane relative overflow-hidden p-3.5 sm:p-6">
+              <div className="nl-glass-pane nl-pub-hero-card relative isolate overflow-hidden p-3.5 sm:p-6">
                 {coverRotator.activeUrl && (
                   <>
                     <ProfileCoverMedia
                       url={coverRotator.activeUrl}
                       mediaType={coverRotator.activeItem?.mediaType}
+                      className="absolute inset-0 z-0 w-full h-full object-cover object-center pointer-events-none select-none"
                     />
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/10 to-black/15"
+                      className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/70 via-black/35 to-black/25"
                     />
                   </>
                 )}
@@ -363,7 +364,7 @@ export function PublicProfilePanel({
                     />
                   </div>
                 )}
-                <div className="relative z-10 pointer-events-none">
+                <div className="nl-pub-hero-fg relative z-20 pointer-events-none">
                 {coverError && (
                   <p className="mb-3 text-xs font-semibold text-rose-200 bg-rose-950/60 border border-rose-400/35 rounded-xl px-3 py-1.5 pointer-events-auto">
                     {coverError}
@@ -387,7 +388,7 @@ export function PublicProfilePanel({
                       )}
                     </AvatarFrame>
 
-                    <div className="min-w-0 flex-1 space-y-1 sm:space-y-2">
+                    <div className="min-w-0 flex-1 w-full sm:w-auto space-y-1 sm:space-y-2">
                       <h2 className="text-lg sm:text-2xl font-extrabold text-white m-0 truncate">
                         {p.display_name || 'User'}
                       </h2>
@@ -494,15 +495,17 @@ export function PublicProfilePanel({
                 </div>
                 </div>
                 {Boolean(p.theme_song_id || p.theme_song_meta) && (
-                  <ThemeSongBar
-                    variant="dock"
-                    songId={p.theme_song_id}
-                    themeSongMeta={p.theme_song_meta}
-                    start={p.theme_song_start}
-                    end={p.theme_song_end}
-                    canRemove={admin}
-                    onRemove={admin ? handleAdminClearThemeSong : undefined}
-                  />
+                  <div className="relative z-20">
+                    <ThemeSongBar
+                      variant="dock"
+                      songId={p.theme_song_id}
+                      themeSongMeta={p.theme_song_meta}
+                      start={p.theme_song_start}
+                      end={p.theme_song_end}
+                      canRemove={admin}
+                      onRemove={admin ? handleAdminClearThemeSong : undefined}
+                    />
+                  </div>
                 )}
               </div>
 

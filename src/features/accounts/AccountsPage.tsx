@@ -171,7 +171,7 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
           <Search size={16} />
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search for user..." />
         </label>
-        <button type="button" className="nl-accounts__close" onClick={onClose} aria-label="Close"><X size={20} /></button>
+        <button type="button" className="nl-accounts__close" data-compact-touch="true" onClick={onClose} aria-label="Close"><X size={20} /></button>
       </header>
 
       {error && <p className="nl-accounts__error">{error}</p>}

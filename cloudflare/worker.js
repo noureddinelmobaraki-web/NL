@@ -498,6 +498,51 @@ export default {
         }
         return await handleStudioImagesFile(request, env, ctx);
       }
+      if (path === "/studio/videos/save") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosSave(request, env, ctx);
+      }
+      if (path === "/studio/videos/mine") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosMine(request, env);
+      }
+      if (path === "/studio/videos/item") {
+        if (request.method === "PATCH") {
+          return await handleStudioVideosPatchItem(request, env, ctx);
+        }
+        if (request.method === "DELETE") {
+          return await handleStudioVideosDeleteItem(request, env, ctx);
+        }
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
+      if (path === "/studio/videos/explore") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosExplore(request, env, ctx);
+      }
+      if (path === "/studio/videos/star") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosStar(request, env, ctx);
+      }
+      if (path === "/studio/videos/admin/all") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosAdminAll(request, env);
+      }
+      if (path === "/studio/videos/file") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVideosFile(request, env, ctx);
+      }
       if (path === "/studio/avatars/upload") {
         if (request.method !== "POST") {
           return avatarAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
@@ -35809,6 +35854,816 @@ async function handleStudioImagesFile(request, env, ctx) {
   }
 
   return response;
+}
+
+/* ---------------- Studio AI Videos Vault, Public Explore Gallery & Admin Moderation ---------------- */
+/* Stored in Hugging Face dataset (env.HF_USER_VAULT_DATASET || "Nordinegb/nl-poetry-archive") with Cloudflare Edge Cache & HTTP Range support. */
+
+const STUDIO_VIDEOS_MASTER_INDEX_PATH = "studio_video_gallery/master_index.json";
+const STUDIO_VIDEO_SAFE_FILE_PATH_RE =
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/videos\/[a-zA-Z0-9_-]{4,80}\.(mp4|webm)$/;
+const STUDIO_VIDEO_MAX_BINARY_BYTES = 45 * 1024 * 1024;
+const STUDIO_USER_VIDEOS_MAX = 80;
+const STUDIO_MASTER_VIDEOS_MAX = 800;
+const STUDIO_VIDEO_VALID_ASPECTS = new Set(["16:9", "9:16", "1:1"]);
+
+function isSafeExternalVideoSourceUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!host || host.includes("..")) return null;
+  // Block loopback, private networks, metadata services, and bare IP literals
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "0.0.0.0" ||
+    host === "::1" ||
+    host.startsWith("[") ||
+    /^(\d{1,3}\.){3}\d{1,3}$/.test(host)
+  ) {
+    return null;
+  }
+  return parsed.toString();
+}
+
+function detectVideoFormatFromBytesAndHeaders(bytes, contentTypeHeader, fallbackUrl = "") {
+  const ct = String(contentTypeHeader || "").toLowerCase();
+  // WebM / EBML magic header: 0x1A 0x45 0xDF 0xA3
+  if (
+    bytes &&
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return { ext: "webm", mime: "video/webm" };
+  }
+  // MP4 ISO Base Media box: bytes[4..7] === 'ftyp'
+  if (
+    bytes &&
+    bytes.byteLength >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    return { ext: "mp4", mime: "video/mp4" };
+  }
+  if (ct.includes("video/webm") || /\.webm(?:$|[?#])/i.test(fallbackUrl)) {
+    return { ext: "webm", mime: "video/webm" };
+  }
+  return { ext: "mp4", mime: "video/mp4" };
+}
+
+function sanitizeStudioVideoRecord(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id || "").trim();
+  const userKey = String(raw.userKey || "").trim();
+  const videoPath = String(raw.videoPath || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(id) || !STUDIO_USER_KEY_RE.test(userKey)) return null;
+  if (!STUDIO_VIDEO_SAFE_FILE_PATH_RE.test(videoPath)) return null;
+
+  const isGuest = Boolean(raw.isGuest || userKey.startsWith("g_"));
+  const defaultAuthor = isGuest ? "زائر (بدون حساب)" : "مبدع NL";
+  const aspectRaw = String(raw.aspectRatio || "16:9").trim();
+  const aspectRatio = STUDIO_VIDEO_VALID_ASPECTS.has(aspectRaw) ? aspectRaw : "16:9";
+  const durationNum = Number(raw.durationSec);
+  const durationSec = Number.isFinite(durationNum)
+    ? Math.max(1, Math.min(120, Math.round(durationNum)))
+    : 5;
+
+  let createdAtIso;
+  if (typeof raw.createdAt === "string" && !Number.isNaN(Date.parse(raw.createdAt))) {
+    createdAtIso = new Date(raw.createdAt).toISOString();
+  } else if (typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt)) {
+    createdAtIso = new Date(raw.createdAt).toISOString();
+  } else {
+    createdAtIso = new Date().toISOString();
+  }
+
+  const ratings = {};
+  if (raw.ratings && typeof raw.ratings === "object" && !Array.isArray(raw.ratings)) {
+    for (const [k, v] of Object.entries(raw.ratings)) {
+      const n = Number(v);
+      if (typeof k === "string" && k.length > 0 && k.length <= 64 && Number.isInteger(n) && n >= 1 && n <= 5) {
+        ratings[k] = n;
+      }
+    }
+  }
+  const ratingVals = Object.values(ratings);
+  const computedCount = ratingVals.length;
+  const computedAvg =
+    computedCount > 0
+      ? Math.round((ratingVals.reduce((acc, v) => acc + v, 0) / computedCount) * 10) / 10
+      : 0;
+
+  const starsCount =
+    computedCount > 0
+      ? computedCount
+      : Math.max(0, Math.floor(Number(raw.starsCount) || 0));
+  const avgRating =
+    computedCount > 0
+      ? computedAvg
+      : Math.max(0, Math.min(5, Number(raw.avgRating) || 0));
+
+  const negativePrompt = String(raw.negativePrompt || "").trim().slice(0, 1200);
+
+  return {
+    id,
+    userKey,
+    authorName:
+      String(raw.authorName || defaultAuthor).trim().slice(0, 64) || defaultAuthor,
+    isGuest,
+    videoPath,
+    prompt: String(raw.prompt || "").trim().slice(0, 2000),
+    ...(negativePrompt ? { negativePrompt } : {}),
+    modelId: String(raw.modelId || "ltx_2_5").trim().slice(0, 64),
+    modelTitleAr: String(raw.modelTitleAr || raw.modelId || "AI Video").trim().slice(0, 100),
+    mode: String(raw.mode || "t2v").trim().slice(0, 48),
+    aspectRatio,
+    durationSec,
+    syncAudio: Boolean(raw.syncAudio),
+    isPublic: Boolean(raw.isPublic),
+    featured: Boolean(raw.featured),
+    starsCount,
+    avgRating,
+    ratings,
+    createdAt: createdAtIso,
+  };
+}
+
+function toPublicStudioVideoRecord(item, workerOrigin) {
+  const { ratings: _strippedRatings, ...rest } = item;
+  return {
+    ...rest,
+    videoUrl: `${workerOrigin}/studio/videos/file?path=${encodeURIComponent(item.videoPath)}`,
+  };
+}
+
+function attachStudioVideoUrls(items, workerOrigin) {
+  return items.map((item) => toPublicStudioVideoRecord(item, workerOrigin));
+}
+
+async function readStudioVideosListFromHf(repoPath, env, dataset, noCache = false) {
+  const data = await readFromHfArchive(repoPath, env, false, null, 6500, dataset, noCache);
+  const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeStudioVideoRecord(item);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
+async function purgeStudioVideosExploreEdgeCache(workerOrigin) {
+  try {
+    if (typeof caches === "undefined" || !caches.default) return;
+    await Promise.all([
+      caches.default.delete(new Request(`${workerOrigin}/studio/videos/explore?sort=top`, { method: "GET" })),
+      caches.default.delete(new Request(`${workerOrigin}/studio/videos/explore?sort=recent`, { method: "GET" })),
+      caches.default.delete(new Request(`${workerOrigin}/studio/videos/explore`, { method: "GET" })),
+    ]);
+  } catch {
+    // Non-fatal cache purge failure
+  }
+}
+
+async function extractVideoPayloadFromRequest(request) {
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  if (ct.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const file = formData.get("file") || formData.get("video");
+    let bytes = null;
+    let contentType = "";
+    if (file && typeof file === "object" && typeof file.arrayBuffer === "function") {
+      contentType = String(file.type || "");
+      const buf = await file.arrayBuffer();
+      bytes = new Uint8Array(buf);
+    }
+    const fields = {};
+    for (const [k, v] of formData.entries()) {
+      if (typeof v === "string") fields[k] = v;
+    }
+    return { bytes, contentType, fields };
+  }
+
+  const body = await request.json();
+  const fields = body && typeof body === "object" ? body : {};
+  const sourceUrl = isSafeExternalVideoSourceUrl(fields.sourceUrl);
+  if (!sourceUrl) {
+    return { bytes: null, contentType: "", fields, invalidSourceUrl: true };
+  }
+
+  const upstreamRes = await fetchWithTimeout(
+    sourceUrl,
+    {
+      method: "GET",
+      headers: {
+        "User-Agent": WIKI_UA,
+        Accept: "video/mp4, video/webm, application/octet-stream, */*",
+      },
+      redirect: "follow",
+    },
+    25000,
+  );
+  if (!upstreamRes.ok) {
+    return { bytes: null, contentType: "", fields, fetchFailedStatus: upstreamRes.status };
+  }
+  const declaredLen = Number(upstreamRes.headers.get("Content-Length") || 0);
+  if (Number.isFinite(declaredLen) && declaredLen > STUDIO_VIDEO_MAX_BINARY_BYTES) {
+    try { await upstreamRes.body?.cancel(); } catch {}
+    return { bytes: null, contentType: "", fields, tooLarge: true };
+  }
+  const buf = await upstreamRes.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const contentType = String(upstreamRes.headers.get("Content-Type") || "");
+  return { bytes, contentType, fields, sourceUrl };
+}
+
+async function handleStudioVideosSave(request, env, _ctx) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey, isGuest: derivedGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let parsed;
+  try {
+    parsed = await extractVideoPayloadFromRequest(request);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_payload" }, 400, 0);
+  }
+
+  if (parsed.invalidSourceUrl) {
+    return jsonResponse({ ok: false, error: "invalid_source_url" }, 400, 0);
+  }
+  if (parsed.tooLarge) {
+    return jsonResponse({ ok: false, error: "video_too_large", maxBytes: STUDIO_VIDEO_MAX_BINARY_BYTES }, 413, 0);
+  }
+  if (parsed.fetchFailedStatus) {
+    return jsonResponse({ ok: false, error: "source_video_fetch_failed", status: parsed.fetchFailedStatus }, 502, 0);
+  }
+
+  const { bytes, contentType, fields, sourceUrl } = parsed;
+  if (!bytes || bytes.byteLength < 128) {
+    return jsonResponse({ ok: false, error: "missing_video_bytes" }, 400, 0);
+  }
+  if (bytes.byteLength > STUDIO_VIDEO_MAX_BINARY_BYTES) {
+    return jsonResponse({ ok: false, error: "video_too_large", maxBytes: STUDIO_VIDEO_MAX_BINARY_BYTES }, 413, 0);
+  }
+
+  const { ext } = detectVideoFormatFromBytesAndHeaders(bytes, contentType, sourceUrl || "");
+  const id = generateSafeStudioId("vid");
+  const videoPath = `user_vault/${userKey}/videos/${id}.${ext}`;
+  const isGuestFlag = derivedGuest || fields.isGuest === true || fields.isGuest === "true";
+  const isPublicFlag = fields.isPublic === true || fields.isPublic === "true";
+  const defaultAuthor = isGuestFlag ? "زائر (بدون حساب)" : "مبدع NL";
+
+  const record = sanitizeStudioVideoRecord({
+    id,
+    userKey,
+    authorName: String(fields.authorName || defaultAuthor).trim().slice(0, 64) || defaultAuthor,
+    isGuest: isGuestFlag,
+    videoPath,
+    prompt: String(fields.prompt || "").trim().slice(0, 2000) || "AI generated cinematic video",
+    negativePrompt: String(fields.negativePrompt || "").trim().slice(0, 1200),
+    modelId: String(fields.modelId || "ltx_2_5").trim().slice(0, 64),
+    modelTitleAr: String(fields.modelTitleAr || fields.modelId || "AI Video").trim().slice(0, 100),
+    mode: String(fields.mode || "t2v").trim().slice(0, 48),
+    aspectRatio: String(fields.aspectRatio || "16:9").trim(),
+    durationSec: Number(fields.durationSec) || 5,
+    syncAudio: fields.syncAudio === true || fields.syncAudio === "true",
+    isPublic: isPublicFlag,
+    featured: false,
+    starsCount: 0,
+    avgRating: 0,
+    ratings: {},
+    createdAt: new Date().toISOString(),
+  });
+
+  if (!record) {
+    return jsonResponse({ ok: false, error: "invalid_video_record" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const userIndexPath = `user_vault/${userKey}/videos/index.json`;
+
+  try {
+    const [existingUserList, existingMasterList] = await Promise.all([
+      readStudioVideosListFromHf(userIndexPath, env, dataset, true),
+      readStudioVideosListFromHf(STUDIO_VIDEOS_MASTER_INDEX_PATH, env, dataset, true),
+    ]);
+
+    const nextUserList = [record, ...existingUserList.filter((i) => i.id !== record.id)].slice(
+      0,
+      STUDIO_USER_VIDEOS_MAX,
+    );
+    const nextMasterList = [record, ...existingMasterList.filter((i) => i.id !== record.id)].slice(
+      0,
+      STUDIO_MASTER_VIDEOS_MAX,
+    );
+
+    const enc = new TextEncoder();
+    const commitRes = await commitFilesToHfArchive(
+      [
+        { path: videoPath, bytes, isBinary: true },
+        { path: userIndexPath, bytes: enc.encode(JSON.stringify(nextUserList)), isBinary: false },
+        {
+          path: STUDIO_VIDEOS_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
+        },
+      ],
+      `NL Studio video save (${record.id}${isGuestFlag ? " guest" : ""})`,
+      env,
+      dataset,
+    );
+    if (!commitRes || commitRes.ok === false) {
+      throw new Error(commitRes?.error || "hf_commit_failed");
+    }
+
+    await purgeStudioVideosExploreEdgeCache(workerOrigin);
+  } catch (err) {
+    return jsonResponse(
+      { ok: false, error: "vault_persist_failed", detail: String((err && err.message) || err) },
+      502,
+      0,
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      item: toPublicStudioVideoRecord(record, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioVideosMine(request, env) {
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const userIndexPath = `user_vault/${userKey}/videos/index.json`;
+  const [userItems, masterItems] = await Promise.all([
+    readStudioVideosListFromHf(userIndexPath, env, dataset),
+    readStudioVideosListFromHf(STUDIO_VIDEOS_MASTER_INDEX_PATH, env, dataset),
+  ]);
+
+  const masterById = new Map(masterItems.map((m) => [m.id, m]));
+  const merged = userItems
+    .filter((item) => masterItems.length === 0 || masterById.has(item.id))
+    .map((item) => {
+      const m = masterById.get(item.id);
+      return m
+        ? {
+            ...item,
+            prompt: m.prompt,
+            isPublic: m.isPublic,
+            featured: m.featured,
+            starsCount: m.starsCount,
+            avgRating: m.avgRating,
+          }
+        : item;
+    })
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  return jsonResponse(
+    {
+      ok: true,
+      items: attachStudioVideoUrls(merged, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioVideosPatchItem(request, env, _ctx) {
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey: callerUserKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+
+  if (!adminAuthorized && !rawUserId.trim()) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const itemId = String(body?.id || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(itemId)) {
+    return jsonResponse({ ok: false, error: "invalid_item_id" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const masterList = await readStudioVideosListFromHf(
+    STUDIO_VIDEOS_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
+  const idx = masterList.findIndex((i) => i.id === itemId);
+  if (idx === -1) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
+  }
+
+  const existing = masterList[idx];
+  if (!adminAuthorized && existing.userKey !== callerUserKey) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, 0);
+  }
+
+  const updated = { ...existing };
+  if (typeof body?.isPublic === "boolean") {
+    updated.isPublic = body.isPublic;
+  }
+  if (typeof body?.prompt === "string" && body.prompt.trim().length > 0) {
+    updated.prompt = body.prompt.trim().slice(0, 2000);
+  }
+  if (typeof body?.featured === "boolean") {
+    if (!adminAuthorized) {
+      return jsonResponse({ ok: false, error: "admin_required_for_featured" }, 403, 0);
+    }
+    updated.featured = body.featured;
+  }
+
+  const nextMasterList = [...masterList];
+  nextMasterList[idx] = updated;
+
+  const ownerIndexPath = `user_vault/${existing.userKey}/videos/index.json`;
+  const ownerList = await readStudioVideosListFromHf(ownerIndexPath, env, dataset, true);
+  const nextOwnerList = ownerList.map((item) => (item.id === itemId ? updated : item));
+  const enc = new TextEncoder();
+
+  await commitFilesToHfArchive(
+    [
+      {
+        path: STUDIO_VIDEOS_MASTER_INDEX_PATH,
+        bytes: enc.encode(JSON.stringify(nextMasterList)),
+        isBinary: false,
+      },
+      {
+        path: ownerIndexPath,
+        bytes: enc.encode(JSON.stringify(nextOwnerList)),
+        isBinary: false,
+      },
+    ],
+    `NL Studio video update (${itemId})`,
+    env,
+    dataset,
+  );
+  await purgeStudioVideosExploreEdgeCache(workerOrigin);
+
+  return jsonResponse(
+    {
+      ok: true,
+      item: toPublicStudioVideoRecord(updated, workerOrigin),
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioVideosDeleteItem(request, env, _ctx) {
+  const adminAuthorized = isAuthorizedPoemAudioAdmin(request, env);
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  const { userKey: callerUserKey } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+
+  if (!adminAuthorized && !rawUserId.trim()) {
+    return jsonResponse({ ok: false, error: "unauthorized" }, 401, 0);
+  }
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  const url = new URL(request.url);
+  const itemId = String(url.searchParams.get("id") || "").trim();
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(itemId)) {
+    return jsonResponse({ ok: false, error: "invalid_item_id" }, 400, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = url.origin;
+  const masterList = await readStudioVideosListFromHf(
+    STUDIO_VIDEOS_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
+  const target = masterList.find((i) => i.id === itemId);
+  if (!target) {
+    return jsonResponse({ ok: false, error: "not_found" }, 404, 0);
+  }
+  if (!adminAuthorized && target.userKey !== callerUserKey) {
+    return jsonResponse({ ok: false, error: "forbidden" }, 403, 0);
+  }
+
+  const ownerIndexPath = `user_vault/${target.userKey}/videos/index.json`;
+  const ownerList = await readStudioVideosListFromHf(ownerIndexPath, env, dataset, true);
+  const nextMasterList = masterList.filter((i) => i.id !== itemId);
+  const nextOwnerList = ownerList.filter((i) => i.id !== itemId);
+  const enc = new TextEncoder();
+
+  await deleteFilesFromHfDataset(
+    [target.videoPath],
+    `NL Studio video delete (${itemId})`,
+    env,
+    dataset,
+    [
+      {
+        path: STUDIO_VIDEOS_MASTER_INDEX_PATH,
+        bytes: enc.encode(JSON.stringify(nextMasterList)),
+      },
+      {
+        path: ownerIndexPath,
+        bytes: enc.encode(JSON.stringify(nextOwnerList)),
+      },
+    ],
+  );
+  await purgeStudioVideosExploreEdgeCache(workerOrigin);
+
+  return jsonResponse({ ok: true, deletedId: itemId, purged: true }, 200, 0);
+}
+
+async function handleStudioVideosExplore(request, env, ctx) {
+  const url = new URL(request.url);
+  const sort = url.searchParams.get("sort") === "recent" ? "recent" : "top";
+  const workerOrigin = url.origin;
+  const cacheKey = new Request(`${workerOrigin}/studio/videos/explore?sort=${sort}`, {
+    method: "GET",
+  });
+
+  const canUseEdgeCache =
+    typeof caches !== "undefined" && caches.default && request.method === "GET";
+  if (canUseEdgeCache) {
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+    } catch {}
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const masterList = await readStudioVideosListFromHf(
+    STUDIO_VIDEOS_MASTER_INDEX_PATH,
+    env,
+    dataset,
+  );
+  const publicItems = masterList.filter((item) => item.isPublic === true);
+
+  publicItems.sort((a, b) => {
+    if (sort === "recent") {
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    }
+    if (a.featured !== b.featured) return a.featured ? -1 : 1;
+    if (b.avgRating !== a.avgRating) return b.avgRating - a.avgRating;
+    if (b.starsCount !== a.starsCount) return b.starsCount - a.starsCount;
+    return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  });
+
+  const response = new Response(
+    JSON.stringify({
+      ok: true,
+      sort,
+      total: publicItems.length,
+      items: attachStudioVideoUrls(publicItems.slice(0, 120), workerOrigin),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, s-maxage=60",
+      },
+    },
+  );
+
+  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
+  }
+
+  return response;
+}
+
+async function handleStudioVideosStar(request, env, ctx) {
+  if (!getHfWriteToken(env)) {
+    return jsonResponse({ ok: false, error: "vault_write_token_missing" }, 503, 0);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_json" }, 400, 0);
+  }
+
+  const videoId = String(body?.videoId || body?.id || "").trim();
+  const rawRating = Number(body?.rating);
+  if (!STUDIO_IMAGE_SAFE_ID_RE.test(videoId)) {
+    return jsonResponse({ ok: false, error: "invalid_video_id" }, 400, 0);
+  }
+  if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+    return jsonResponse({ ok: false, error: "invalid_rating_range" }, 400, 0);
+  }
+
+  const rawUserId = request.headers.get("X-NL-User-Id") || "";
+  let voterKey = await deriveSafeVaultUserKey(rawUserId);
+  if (!voterKey) {
+    const ip = request.headers.get("CF-Connecting-IP") || "anon";
+    const ua = (request.headers.get("User-Agent") || "").slice(0, 64);
+    const anonHash = await sha256Hex(new TextEncoder().encode(`nl-video-star:${ip}:${ua}`));
+    voterKey = `v_${anonHash.slice(0, 24)}`;
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const masterList = await readStudioVideosListFromHf(
+    STUDIO_VIDEOS_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
+  const idx = masterList.findIndex((i) => i.id === videoId);
+  if (idx === -1 || !masterList[idx].isPublic) {
+    return jsonResponse({ ok: false, error: "public_video_not_found" }, 404, 0);
+  }
+
+  const target = masterList[idx];
+  const ratings = { ...(target.ratings || {}) };
+  ratings[voterKey] = rawRating;
+
+  const values = Object.values(ratings).filter(
+    (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5,
+  );
+  const starsCount = values.length;
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  const avgRating = starsCount > 0 ? Math.round((sum / starsCount) * 10) / 10 : 0;
+
+  const nextMasterList = [...masterList];
+  nextMasterList[idx] = {
+    ...target,
+    ratings,
+    starsCount,
+    avgRating,
+  };
+
+  const persistStar = async () => {
+    const enc = new TextEncoder();
+    await commitFilesToHfArchive(
+      [
+        {
+          path: STUDIO_VIDEOS_MASTER_INDEX_PATH,
+          bytes: enc.encode(JSON.stringify(nextMasterList)),
+          isBinary: false,
+        },
+      ],
+      `NL Studio video star (${videoId})`,
+      env,
+      dataset,
+    );
+    await purgeStudioVideosExploreEdgeCache(workerOrigin);
+  };
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(persistStar());
+  } else {
+    await persistStar();
+  }
+
+  return jsonResponse(
+    {
+      ok: true,
+      videoId,
+      starsCount,
+      avgRating,
+      userRating: rawRating,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioVideosAdminAll(request, env) {
+  if (!isAuthorizedPoemAudioAdmin(request, env)) {
+    return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const workerOrigin = new URL(request.url).origin;
+  const masterList = await readStudioVideosListFromHf(
+    STUDIO_VIDEOS_MASTER_INDEX_PATH,
+    env,
+    dataset,
+    true,
+  );
+  masterList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      total: masterList.length,
+      items: attachStudioVideoUrls(masterList, workerOrigin),
+    }),
+    {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+      },
+    },
+  );
+}
+
+async function handleStudioVideosFile(request, env, _ctx) {
+  const url = new URL(request.url);
+  const rawPath = String(url.searchParams.get("path") || "").trim();
+  const isRetryBypass = Boolean(url.searchParams.get("_r"));
+
+  if (
+    !rawPath ||
+    rawPath.includes("..") ||
+    rawPath.includes("\\") ||
+    !STUDIO_VIDEO_SAFE_FILE_PATH_RE.test(rawPath)
+  ) {
+    return new Response(JSON.stringify({ ok: false, error: "invalid_file_path" }), {
+      status: 400,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
+  const rangeHeader = request.headers.get("Range") || null;
+  const dataset = getHfUserVaultDataset(env);
+  const upstreamRes = await readFromHfArchive(
+    rawPath,
+    env,
+    true,
+    rangeHeader,
+    18000,
+    dataset,
+    isRetryBypass,
+  );
+
+  if (!upstreamRes || (!upstreamRes.ok && upstreamRes.status !== 206)) {
+    return new Response(JSON.stringify({ ok: false, error: "video_not_found" }), {
+      status: 404,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, no-cache",
+      },
+    });
+  }
+
+  const mime = rawPath.endsWith(".webm") ? "video/webm" : "video/mp4";
+  const status = upstreamRes.status === 206 ? 206 : 200;
+  const headers = new Headers({
+    ...CORS,
+    "Content-Type": mime,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "public, max-age=86400",
+    "X-Content-Type-Options": "nosniff",
+  });
+
+  const contentRange = upstreamRes.headers.get("Content-Range");
+  if (contentRange) {
+    headers.set("Content-Range", contentRange);
+  }
+  const contentLength = upstreamRes.headers.get("Content-Length");
+  if (contentLength) {
+    headers.set("Content-Length", contentLength);
+  }
+
+  return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+    status,
+    headers,
+  });
 }
 
 /* ============================================================================

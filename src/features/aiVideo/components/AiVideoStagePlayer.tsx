@@ -1,7 +1,9 @@
 import React from 'react';
 import {
   Clapperboard,
+  Check,
   Download,
+  Globe,
   Loader2,
   Sparkles,
   AlertCircle,
@@ -16,6 +18,9 @@ export interface AiVideoStagePlayerProps {
   isAdminUser?: boolean;
   onUpscaleVideo?: (job: AiVideoJobItem) => void;
   onOpenVidEdit?: () => void;
+  onPublishToExplore?: (job: AiVideoJobItem) => void;
+  isPublishing?: boolean;
+  isPublished?: boolean;
 }
 
 export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
@@ -23,6 +28,9 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
   isAdminUser = false,
   onUpscaleVideo,
   onOpenVidEdit,
+  onPublishToExplore,
+  isPublishing = false,
+  isPublished = false,
 }) => {
   if (!activeJob) {
     return (
@@ -82,6 +90,34 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>رفع دقة الفيديو (VSR)</span>
+              </button>
+            )}
+
+            {onPublishToExplore && (
+              <button
+                type="button"
+                disabled={isPublishing || isPublished}
+                onClick={() => onPublishToExplore(activeJob)}
+                className={`nl-studio-glass-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold cursor-pointer disabled:cursor-default ${
+                  isPublished
+                    ? 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15'
+                    : 'text-sky-200 hover:text-white'
+                }`}
+              >
+                {isPublishing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : isPublished ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isPublishing
+                    ? 'جارٍ النشر...'
+                    : isPublished
+                      ? 'تم النشر في المعرض'
+                      : 'نشر في المعرض العام'}
+                </span>
               </button>
             )}
 

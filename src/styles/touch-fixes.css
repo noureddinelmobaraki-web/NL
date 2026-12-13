@@ -1,9 +1,9 @@
 @media (hover: none) and (pointer: coarse) {
   /* Remove stuck hover states on touch */
   *:hover { transition: none !important; }
-  
-  /* Minimum 44×44px tap target (Apple HIG + WCAG 2.5.5) — exclude compact dots & micro-controls */
-  button:not([data-compact-touch]):not(.nl-dot-btn),
+
+  /* Minimum 44x44px tap target (Apple HIG + WCAG 2.5.5) — exclude compact pills, dots & micro-controls */
+  button:not([data-compact-touch]):not(.nl-dot-btn):not(.nl-wheel-trigger-pill):not(.nl-active-call-pill):not(.nl-accounts__close),
   a:not([data-compact-touch]),
   [role="button"]:not([data-compact-touch]) {
     min-width: 44px;
@@ -13,7 +13,7 @@
     min-height: unset;
     min-width: unset;
   }
-  
+
   /* No tap flash rectangle */
   button, a, [role="button"], nav, .fab-button {
     -webkit-tap-highlight-color: transparent;
@@ -21,19 +21,57 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  
+
+  /* Suppress rectangular touch focus outlines while preserving desktop keyboard :focus-visible */
+  button:focus:not(:focus-visible),
+  [role="button"]:focus:not(:focus-visible) {
+    outline: none !important;
+  }
+
+  /* Mobile rounded-button anti-square-warp guard: replace scale() press warp with opacity feedback */
+  .nl-wheel-trigger-pill,
+  .fab-button,
+  .ios-btn,
+  .lg-close-btn,
+  .lg-back-orbs-btn,
+  .mwh-top-btn,
+  .nl-glass-close,
+  .nl-accounts__close,
+  .icon-btn,
+  .nlc-icon-btn,
+  .nlc-viewall-btn {
+    overflow: clip;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    backface-visibility: hidden;
+  }
+
+  .nl-wheel-trigger-pill:active,
+  .fab-button:active,
+  .ios-btn:active,
+  .lg-close-btn:active,
+  .lg-back-orbs-btn:active,
+  .mwh-top-btn:active,
+  .nl-glass-close:active,
+  .nl-accounts__close:active,
+  .icon-btn:active,
+  .nlc-icon-btn:active,
+  .nlc-viewall-btn:active {
+    transform: none !important;
+    opacity: 0.82;
+  }
+
   /* Allow text selection in content areas */
   p, .lyrics-text, [data-lyric], article {
     -webkit-user-select: text;
     user-select: text;
   }
-  
+
   /* Momentum scrolling in all scroll containers */
   [data-scroll], .scroll-container, .no-scrollbar {
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
   }
-  
+
   /* Prevent double-tap zoom on interactive elements */
   button, a, [role="button"], [role="tab"] {
     touch-action: manipulation;

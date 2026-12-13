@@ -284,7 +284,7 @@
 @media (max-width: 767px) {
   .nl-profile-overlay {
     overscroll-behavior: contain;
-    padding: max(8px, env(safe-area-inset-top)) 6px max(24px, env(safe-area-inset-bottom));
+    padding: max(40px, calc(env(safe-area-inset-top) + 34px)) 6px max(24px, env(safe-area-inset-bottom));
   }
   .nl-crystal-shell {
     max-width: 100%;
@@ -308,6 +308,48 @@
   .nl-aqua-glass-pane {
     border-radius: 16px;
   }
+  .nl-aqua-glass-pane {
+    content-visibility: visible;
+    contain-intrinsic-size: auto;
+  }
+
+  /* Promote hero foreground strictly above hardware <video> surface on Android/iOS */
+  .nl-pub-hero-card video {
+    z-index: 0;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+  }
+  .nl-pub-hero-fg {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+  }
+
+  /* Eliminate mobile GPU horizontal scanline corruption over cover video */
+  .nl-avatar-mist,
+  .nl-pub-hero-grid .nl-avatar-mist,
+  .nl-owner-rail .nl-avatar-mist {
+    display: none !important;
+  }
+  .nl-pub-hero-card .avatar-frame,
+  .nl-owner-rail .avatar-frame {
+    isolation: auto;
+    backface-visibility: hidden;
+    transform: translateZ(0);
+  }
+  .nl-pub-hero-card .avatar-frame-spin,
+  .nl-owner-rail .avatar-frame-spin {
+    inset: 0;
+    background: linear-gradient(135deg, var(--c1, #85ced1), var(--c2, #ffffff), var(--c3, #bb2649));
+    backface-visibility: hidden;
+  }
+  .nl-pub-hero-card .frame-rainbow .avatar-frame-spin,
+  .nl-owner-rail .frame-rainbow .avatar-frame-spin {
+    background: linear-gradient(135deg, #ff7a1a, #ffd34d, #3cdc82, #37b6ff, #a06bff);
+  }
+  .nl-pub-hero-card .frame-neon .avatar-frame-spin,
+  .nl-owner-rail .frame-neon .avatar-frame-spin {
+    background: linear-gradient(135deg, #3cdc82, #7dffb0, #37ffd1);
+  }
 
   /* Compact Hero (~30% shorter on phones) */
   .nl-pub-hero-grid {
@@ -317,10 +359,6 @@
   .nl-owner-rail .avatar-frame {
     width: 78px !important;
     height: 78px !important;
-  }
-  .nl-pub-hero-grid .nl-avatar-mist,
-  .nl-owner-rail .nl-avatar-mist {
-    inset: -20px;
   }
   .nl-pub-identity-row {
     flex-direction: column;

@@ -368,11 +368,135 @@
 
 /* الاستجابة: شبكة ثنائية مدمجة على الجوال فقط دون تعديل سطح المكتب */
 @media (max-width: 767px) {
+  .nl-accounts {
+    padding: max(42px, calc(env(safe-area-inset-top, 0px) + 38px)) 0.6rem env(safe-area-inset-bottom, 0px) 0.6rem !important;
+  }
+
+  .nl-accounts__bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 4px 10px !important;
+  }
+
+  .nl-accounts__title {
+    order: 1;
+    font-size: 0.95rem !important;
+    margin-inline-end: auto;
+  }
+
+  .nl-accounts__close {
+    order: 2;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    min-height: 34px !important;
+  }
+
+  .nl-accounts__search {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100% !important;
+    padding: 6px 10px !important;
+    border-radius: 12px !important;
+  }
+
   .nl-accounts .nl-accounts__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    align-content: start;
-    align-items: start;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: 192px !important;
+    gap: 10px !important;
+    align-items: stretch !important;
+    align-content: start !important;
+    padding: 8px 2px max(28px, env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nl-accounts .nl-acc-card,
+  .nl-accounts .nl-acct-card {
+    content-visibility: visible !important;
+    contain-intrinsic-size: auto !important;
+    contain: layout paint style !important;
+    position: relative !important;
+    height: 192px !important;
+    min-height: 192px !important;
+    max-height: 192px !important;
+    margin: 0 !important;
+    padding: 12px 8px 10px !important;
+    border-radius: 16px !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    isolation: isolate !important;
+    transform: none !important;
+  }
+
+  .nl-accounts .nl-acc-card__content {
+    position: relative !important;
+    z-index: 2 !important;
+    width: 100% !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    overflow: hidden !important;
+  }
+
+  .nl-accounts .nl-acc-card .avatar-frame {
+    width: 54px !important;
+    height: 54px !important;
+    flex-shrink: 0 !important;
+  }
+
+  .nl-accounts .nl-acc-card__name {
+    margin-top: 6px !important;
+    font-size: 0.82rem !important;
+    line-height: 1.25 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    display: block !important;
+  }
+
+  /* Single clean row of badges — never slice a badge vertically */
+  .nl-accounts .nl-acc-card .rb-chips {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 3px !important;
+    margin-top: 5px !important;
+    max-width: 100% !important;
+    height: 22px !important;
+    max-height: 22px !important;
+    overflow: hidden !important;
+    flex-shrink: 0 !important;
+  }
+
+  .nl-accounts .nl-acc-card .rb-chip {
+    font-size: 9.5px !important;
+    line-height: 1 !important;
+    padding: 3px 6px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .nl-accounts .nl-acc-card .rb-chip:nth-child(n + 3) {
+    display: none !important;
+  }
+
+  .nl-accounts .nl-acc-card__stars {
+    margin-top: auto !important;
+    padding-top: 4px !important;
+    font-size: 0.78rem !important;
+    line-height: 1 !important;
+    flex-shrink: 0 !important;
   }
 }
 

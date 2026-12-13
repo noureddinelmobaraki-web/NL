@@ -65,6 +65,7 @@ export function NotchIsland() {
         <button
           type="button"
           className="nl-wheel-trigger-pill"
+          data-compact-touch="true"
           aria-expanded={open}
           aria-label="Open NL World Wheel"
           onClick={toggleOverlay}

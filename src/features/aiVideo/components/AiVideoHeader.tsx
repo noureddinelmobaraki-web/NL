@@ -2,9 +2,11 @@ import React from 'react';
 import {
   ArrowRight,
   Clapperboard,
+  Compass,
   Film,
   History,
   Scissors,
+  Shield,
   Sparkles,
   Sun,
   UserCheck,
@@ -24,6 +26,7 @@ export interface AiVideoHeaderProps {
   adminManager: StudioModelManagerHandle;
   hiddenCount: number;
   galleryCount: number;
+  isAdminUser?: boolean;
   hfPoolMonitor?: React.ReactNode;
 }
 
@@ -38,7 +41,18 @@ const SUB_WINDOW_TABS: readonly {
   { id: 'relight_foley', labelAr: 'الإضاءة والمؤثرات الصوتية', icon: Sun },
   { id: 'avatar_dub_swap', labelAr: 'الأفاتار والدبلجة وتبديل الوجه', icon: UserCheck },
   { id: 'gallery', labelAr: 'معرض الجلسة', icon: Sparkles },
+  { id: 'explore', labelAr: 'الاستكشاف', icon: Compass },
 ];
+
+const ADMIN_MODERATION_TAB: {
+  id: AiVideoStudioTab;
+  labelAr: string;
+  icon: React.ComponentType<{ className?: string }>;
+} = {
+  id: 'admin',
+  labelAr: 'إدارة المعرض',
+  icon: Shield,
+};
 
 export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
   activeTab,
@@ -49,8 +63,12 @@ export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
   adminManager,
   hiddenCount,
   galleryCount,
+  isAdminUser = false,
   hfPoolMonitor,
 }) => {
+  const visibleTabs = isAdminUser
+    ? [...SUB_WINDOW_TABS, ADMIN_MODERATION_TAB]
+    : SUB_WINDOW_TABS;
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
@@ -104,13 +122,13 @@ export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
           </div>
         </div>
 
-        {/* 5 Isolated Sub-Windows + Gallery Tab */}
+        {/* 5 Isolated Sub-Windows + Session Gallery + Public Explore + Admin Moderation */}
         <div
           role="tablist"
           aria-label="نوافذ استوديو الفيديو الذكي"
-          className="nl-studio-glass-surface flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl"
+          className="nl-studio-glass-surface flex flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap items-center gap-1.5 p-1.5 rounded-2xl"
         >
-          {SUB_WINDOW_TABS.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isSelected =
               activeTab === tab.id ||
@@ -122,7 +140,7 @@ export const AiVideoHeader: React.FC<AiVideoHeaderProps> = ({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onSelectTab(tab.id)}
-                className={`inline-flex flex-1 min-w-[135px] items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 min-w-max md:flex-1 md:min-w-[130px] items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
                     ? 'nl-studio-glass-btn-primary text-white shadow-md'
                     : 'text-white/75 hover:bg-white/[0.05] hover:text-white'

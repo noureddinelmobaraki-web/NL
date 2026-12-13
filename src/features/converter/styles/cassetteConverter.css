@@ -28,6 +28,7 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   color: var(--nlc-ink);
+  background-color: #ffffff;
   font-family: var(--nlc-font-sans);
   direction: ltr;
   text-align: left;
@@ -633,11 +634,46 @@
   border-bottom: 1px solid #111111;
 }
 
-@media (max-width: 640px) {
+[data-nl-skin='cassette-futurism-converter'] .nlc-mobile-upload-btn {
+  margin-top: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 24px;
+  background: #111111;
+  color: #ffffff;
+  border: 1px solid #111111;
+  border-radius: 10px;
+  font-family: var(--nlc-font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+[data-nl-skin='cassette-futurism-converter'] .nlc-mobile-upload-btn:active {
+  opacity: 0.84;
+  transform: none;
+}
+
+@media (max-width: 767px) {
   [data-nl-skin='cassette-futurism-converter'] .nlc-topbar {
-    height: 48px;
-    padding: 0 12px;
+    padding: max(40px, calc(env(safe-area-inset-top) + 34px)) 14px 8px;
+    height: auto;
     gap: 8px;
+  }
+
+  [data-nl-skin='cassette-futurism-converter'] .nlc-dropzone,
+  [data-nl-skin='cassette-futurism-converter'] .nlc-dropzone:active,
+  [data-nl-skin='cassette-futurism-converter'] .nlc-dropzone:focus,
+  [data-nl-skin='cassette-futurism-converter'] .nlc-dropzone:focus-visible {
+    background-color: transparent !important;
+    -webkit-tap-highlight-color: transparent !important;
+    outline: none !important;
+    cursor: default;
   }
 
   [data-nl-skin='cassette-futurism-converter'] .nlc-icon-btn {
