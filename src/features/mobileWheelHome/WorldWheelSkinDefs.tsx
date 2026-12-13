@@ -130,7 +130,51 @@ export const WorldWheelSkinDefs = memo(function WorldWheelSkinDefs() {
         <circle cx="44" cy="12" r="2.2" fill="#d94b2b" fillOpacity="0.75" />
       </pattern>
 
-      {/* 5. Editorial Default (Pages Not Yet Redesigned) */}
+      {/* 5. Cassette Futurism Retro Hardware (Tools & Converter / /converter/) */}
+      <pattern
+        id="mwh-skin-pat-cassette-retro"
+        width="56"
+        height="56"
+        patternUnits="userSpaceOnUse"
+      >
+        <rect width="56" height="56" fill="#e6e2d8" />
+        {/* Machined calibration hairline grid */}
+        <path
+          d="M 14 0 L 14 56 M 28 0 L 28 56 M 42 0 L 42 56 M 0 28 L 56 28"
+          stroke="#1c1b18"
+          strokeOpacity="0.09"
+          strokeWidth="0.75"
+        />
+        {/* Signal Vermilion hardware registration stripe */}
+        <rect x="0" y="0" width="56" height="3.2" fill="#b53508" fillOpacity="0.9" />
+        {/* Recessed VFD phosphor monitor mini-window */}
+        <rect
+          x="6"
+          y="9"
+          width="24"
+          height="11"
+          rx="1.5"
+          fill="#19201b"
+          stroke="#6e685c"
+          strokeWidth="1"
+        />
+        <rect x="9" y="13" width="12" height="2" rx="0.5" fill="#5ce6a0" fillOpacity="0.9" />
+        <rect x="23" y="13" width="4" height="2" rx="0.5" fill="#f5a623" fillOpacity="0.88" />
+        {/* Twin cassette spool rings */}
+        <circle cx="14" cy="40" r="6" fill="#d8d3c6" stroke="#6e685c" strokeWidth="1" />
+        <circle cx="14" cy="40" r="2.2" fill="#1c1b18" fillOpacity="0.72" />
+        <circle cx="38" cy="40" r="6" fill="#d8d3c6" stroke="#6e685c" strokeWidth="1" />
+        <circle cx="38" cy="40" r="2.2" fill="#1c1b18" fillOpacity="0.72" />
+        {/* Ruler calibration ticks */}
+        <path
+          d="M 36 12 L 36 17 M 40 14 L 40 17 M 44 12 L 44 17 M 48 14 L 48 17 M 52 12 L 52 17"
+          stroke="#59544b"
+          strokeWidth="0.9"
+          strokeOpacity="0.65"
+        />
+      </pattern>
+
+      {/* 6. Editorial Default (Pages Not Yet Redesigned) */}
       <pattern
         id="mwh-skin-pat-editorial-default"
         width="36"

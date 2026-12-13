@@ -74,7 +74,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
     } else {
       setDraftUrl('');
       setDraftMediaType('image');
-      setDraftVeilOpacity(pageId === 'magazines' ? 0.78 : 0.42);
+      setDraftVeilOpacity(
+        pageId === 'converter' ? 0.84 : pageId === 'magazines' ? 0.78 : 0.42,
+      );
     }
   };
 
@@ -479,24 +481,28 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'magazines'
-                ? 'Live Minimal-Retro Preview'
-                : selectedPageId === 'art'
-                  ? 'Live Gallery Zine Preview'
-                  : selectedPageId === 'chat'
-                    ? 'Live Neo-Brutalist Preview'
-                    : 'Live Prism Glass Preview'}
+              {selectedPageId === 'converter'
+                ? 'Live Cassette Futurism Preview'
+                : selectedPageId === 'magazines'
+                  ? 'Live Minimal-Retro Preview'
+                  : selectedPageId === 'art'
+                    ? 'Live Gallery Zine Preview'
+                    : selectedPageId === 'chat'
+                      ? 'Live Neo-Brutalist Preview'
+                      : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'magazines'
-                  ? 'Default Archival Newsprint'
-                  : selectedPageId === 'art'
-                    ? 'Default Archival Grid'
-                    : selectedPageId === 'chat'
-                      ? 'Default Paper & Micro-Dot'
-                      : 'Default Optical Backdrop'}
+                : selectedPageId === 'converter'
+                  ? 'Default Warm Putty Hardware'
+                  : selectedPageId === 'magazines'
+                    ? 'Default Archival Newsprint'
+                    : selectedPageId === 'art'
+                      ? 'Default Archival Grid'
+                      : selectedPageId === 'chat'
+                        ? 'Default Paper & Micro-Dot'
+                        : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -504,18 +510,52 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <PageSkinBackdrop
               pageId={selectedPageId}
               variant={
-                selectedPageId === 'magazines'
-                  ? 'minimal-retro-paper'
-                  : selectedPageId === 'chat' || selectedPageId === 'art'
-                    ? 'neobrutal-paper'
-                    : 'prism-crystal-light'
+                selectedPageId === 'converter'
+                  ? 'cassette-putty'
+                  : selectedPageId === 'magazines'
+                    ? 'minimal-retro-paper'
+                    : selectedPageId === 'chat' || selectedPageId === 'art'
+                      ? 'neobrutal-paper'
+                      : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode
             />
 
             {/* Sample Skin Workstation Card inside Preview */}
-            {selectedPageId === 'magazines' ? (
+            {selectedPageId === 'converter' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4 text-[#1C1B18]">
+                <div className="flex items-center justify-between rounded-[4px] border border-[#6E685C] bg-[#F2EFE9] px-3 py-2 shadow-[inset_0_1px_0_#FAF8F4,0_2px_0_#B9B2A3]">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#17663D]" />
+                    <span className="text-xs font-bold tracking-tight">NL CONVERTER DECK</span>
+                  </div>
+                  <span className="font-mono text-[10px] font-bold text-[#4B473F]">
+                    READY · 6 TOOLS
+                  </span>
+                </div>
+
+                <div className="rounded-[4px] border border-[#1C1B18] bg-[#19201B] px-3 py-2 font-mono text-[10px] text-[#5CE6A0] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65)]">
+                  <div className="flex items-center justify-between text-[9px] text-[#F5A623]">
+                    <span>NEMOTRON 3 ULTRA 550B</span>
+                    <span>VFD READY</span>
+                  </div>
+                  <div className="mt-1 truncate">&gt; Convert clip.mov to 720p MP4</div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-[4px] border border-[#B9B2A3] bg-[#D8D3C6] p-3 shadow-[inset_0_2px_5px_rgba(28,27,24,0.16)]">
+                  <div>
+                    <div className="text-[11px] font-bold">INSERT MEDIA OR DROP FILE</div>
+                    <div className="font-mono text-[9px] text-[#59544B]">
+                      LOCAL ENGINE · ZERO UPLOAD
+                    </div>
+                  </div>
+                  <span className="rounded-[4px] border border-[#7E2304] bg-[#B53508] px-2.5 py-1.5 font-mono text-[9px] font-bold text-[#FAF8F4] shadow-[0_2px_0_#6B1D03]">
+                    UPLOAD
+                  </span>
+                </div>
+              </div>
+            ) : selectedPageId === 'magazines' ? (
               <div className="relative z-10 flex h-full flex-col justify-between p-4">
                 <div className="flex items-center justify-between rounded-[3px] border border-[#1D232A] bg-[#FBF9F4] px-3 py-2 text-[#1D232A] shadow-[2px_2px_0_rgba(29,35,42,0.85)]">
                   <div className="flex items-center gap-2">
@@ -638,13 +678,15 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ) : (
               <span>
                 No custom background published for {selectedPageId}. Using{' '}
-                {selectedPageId === 'magazines'
-                  ? 'default archival newsprint & editorial grid'
-                  : selectedPageId === 'art'
-                    ? 'default archival paper & gallery grid'
-                    : selectedPageId === 'chat'
-                      ? 'default warm paper & micro-dot canvas'
-                      : 'default daylight caustics'}
+                {selectedPageId === 'converter'
+                  ? 'default warm ABS putty & machined calibration grid'
+                  : selectedPageId === 'magazines'
+                    ? 'default archival newsprint & editorial grid'
+                    : selectedPageId === 'art'
+                      ? 'default archival paper & gallery grid'
+                      : selectedPageId === 'chat'
+                        ? 'default warm paper & micro-dot canvas'
+                        : 'default daylight caustics'}
                 .
               </span>
             )}

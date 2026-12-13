@@ -12,6 +12,7 @@ export type WorldSkinPreviewId =
   | 'neobrutal-tactical' // /chat/ (Tactical Editorial Neo-Brutalism)
   | 'neobrutal-gallery'  // /art/ (Gallery Zine / Museum Poster Neo-Brutalism)
   | 'minimal-retro'      // /magazines/ (Minimal-Retro Hybrid)
+  | 'cassette-retro'     // /converter/ (Cassette Futurism Retro Hardware)
   | 'editorial-default'; // Clean tactile default for pages not yet redesigned
 
 export interface WorldSkinPreviewMeta {
@@ -49,6 +50,12 @@ export const WORLD_SKIN_META: Record<WorldSkinPreviewId, WorldSkinPreviewMeta> =
     dryInkFill: '#f4f1ea',
     accentInk: '#b9381c',
   },
+  'cassette-retro': {
+    id: 'cassette-retro',
+    svgPatternId: 'mwh-skin-pat-cassette-retro',
+    dryInkFill: '#e6e2d8',
+    accentInk: '#b53508',
+  },
   'editorial-default': {
     id: 'editorial-default',
     svgPatternId: 'mwh-skin-pat-editorial-default',
@@ -63,6 +70,7 @@ export const ITEM_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
   chat: 'neobrutal-tactical',
   'photos-museums': 'neobrutal-gallery',
   magazines: 'minimal-retro',
+  converter: 'cassette-retro',
 };
 
 /** Slice-level representative skin map for the outer radial wheel wedges & world headers */
@@ -70,6 +78,7 @@ export const SLICE_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
   'ai-tools': 'prism-crystal',
   art: 'neobrutal-gallery',
   read: 'minimal-retro',
+  'browser-tools': 'cassette-retro',
 };
 
 export function resolveItemSkin(itemId: string): WorldSkinPreviewId {

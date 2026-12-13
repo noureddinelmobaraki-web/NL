@@ -82,9 +82,9 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
   },
   {
     id: 'converter',
-    label: 'Media Converter',
+    label: 'Universal Converter',
     route: '/converter/',
-    skinLabel: 'Future Page Skin',
+    skinLabel: 'Cassette Futurism (Retro)',
   },
   {
     id: 'poetry',

@@ -21,7 +21,8 @@ import {
 export type PageSkinBackdropVariant =
   | 'prism-crystal-light'
   | 'neobrutal-paper'
-  | 'minimal-retro-paper';
+  | 'minimal-retro-paper'
+  | 'cassette-putty';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -48,6 +49,70 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
     : 'fixed inset-0 z-0 pointer-events-none overflow-hidden select-none';
+
+  // Cassette Futurism Warm ABS Putty Hardware variant (/converter)
+  if (variant === 'cassette-putty') {
+    const hardwareGridImage =
+      'linear-gradient(to right, rgba(28, 27, 24, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(28, 27, 24, 0.045) 1px, transparent 1px)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="cassette-putty"
+          className={positionClass}
+          style={{
+            backgroundColor: '#E6E2D8',
+            backgroundImage: hardwareGridImage,
+            backgroundSize: '24px 24px',
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.84);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="cassette-putty"
+        className={positionClass}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Warm ABS Putty Hardware Veil + Machined 24px Calibration Grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(230, 226, 216, ${veilOpacity})`,
+            backgroundImage: hardwareGridImage,
+            backgroundSize: '24px 24px',
+          }}
+        />
+      </div>
+    );
+  }
 
   // Minimal-Retro Hybrid Archival Newsprint variant (Magazines Archive)
   if (variant === 'minimal-retro-paper') {

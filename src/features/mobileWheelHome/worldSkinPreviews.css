@@ -32,6 +32,18 @@
   color: #b9381c;
 }
 
+.mwh-wedge-icon-slot.is-active[data-skin-preview='cassette-retro'] .mwh-wedge-count {
+  color: #b53508;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='cassette-retro'] .mwh-wedge-count {
+  color: #b53508;
+}
+
+.mwh-wedge-icon-slot.is-active[data-skin-preview='cassette-retro'] .mwh-wedge-count {
+  color: #b53508;
+}
+
 /* ── Layering Guarantees for Sub-Header, Cards & Grouped Mini Cards ─────── */
 
 .mwh-sub-header[data-skin-preview],
@@ -316,7 +328,75 @@
 }
 
 /* ==========================================================================
-   SKIN 5: EDITORIAL DEFAULT (Unmodified Destinations)
+   SKIN 5: CASSETTE FUTURISM RETRO HARDWARE (/converter/ & Tools)
+   ========================================================================== */
+
+.mwh-sub-header[data-skin-preview='cassette-retro'],
+.mwh-card[data-skin-preview='cassette-retro'],
+.mwh-ios-mini[data-skin-preview='cassette-retro'] {
+  background: #e6e2d8;
+  color: #1c1b18;
+}
+
+.mwh-sub-header[data-skin-preview='cassette-retro']::before,
+.mwh-card[data-skin-preview='cassette-retro']::before,
+.mwh-ios-mini[data-skin-preview='cassette-retro']::before {
+  background-color: #e6e2d8;
+  background-image:
+    linear-gradient(to bottom, #b53508 0px, #b53508 3px, transparent 3px),
+    linear-gradient(
+      to left,
+      #19201b 0px,
+      #19201b 16px,
+      #6e685c 16px,
+      #6e685c 17.5px,
+      transparent 17.5px
+    ),
+    linear-gradient(
+      to left,
+      transparent 4px,
+      #5ce6a0 4px,
+      #5ce6a0 7px,
+      transparent 7px
+    ),
+    repeating-linear-gradient(
+      to right,
+      rgba(28, 27, 24, 0.08) 0px,
+      rgba(28, 27, 24, 0.08) 1px,
+      transparent 1px,
+      transparent 18px
+    );
+  background-size: 100% 100%, 100% 100%, 100% 24px, 100% 100%;
+  background-position: 0 0, 0 0, 0 50%, 0 0;
+  background-repeat: no-repeat, no-repeat, no-repeat, repeat;
+}
+
+.mwh-sub-header[data-skin-preview='cassette-retro']::after,
+.mwh-card[data-skin-preview='cassette-retro']::after,
+.mwh-ios-mini[data-skin-preview='cassette-retro']::after {
+  background: linear-gradient(
+    90deg,
+    rgba(242, 239, 233, 0.92) 0%,
+    rgba(242, 239, 233, 0.72) 70%,
+    rgba(242, 239, 233, 0.08) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(250, 248, 244, 0.9), inset 0 0 0 1.5px rgba(110, 104, 92, 0.55);
+}
+
+.mwh-card[data-skin-preview='cassette-retro'] .mwh-card-title,
+.mwh-sub-header[data-skin-preview='cassette-retro'] .mwh-sub-title,
+.mwh-ios-mini[data-skin-preview='cassette-retro'] .mwh-ios-mini-label {
+  color: #1c1b18;
+  font-weight: 700;
+}
+
+.mwh-card[data-skin-preview='cassette-retro'] .mwh-card-sub,
+.mwh-sub-header[data-skin-preview='cassette-retro'] .mwh-sub-tagline {
+  color: #4b473f;
+}
+
+/* ==========================================================================
+   SKIN 6: EDITORIAL DEFAULT (Unmodified Destinations)
    ========================================================================== */
 
 .mwh-sub-header[data-skin-preview='editorial-default']::before,
