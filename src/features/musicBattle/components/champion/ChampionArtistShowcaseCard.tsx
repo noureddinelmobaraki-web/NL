@@ -25,6 +25,7 @@ import {
   ChromeChampionSparkles,
   HardwareRivetCorners,
 } from '../chrome/Y2kChromeMotifs';
+import { CountryFlagBadge } from '../common/CountryFlagBadge';
 
 const CHAMPION_METAL_SHEEN_URL =
   'https://images.unsplash.com/photo-1786870376519-7987d1c29755?fm=webp&q=75&w=960&auto=format&fit=crop';
@@ -270,6 +271,7 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
   artistProfile,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+  const [portraitBadgeFailed, setPortraitBadgeFailed] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'working' | 'done'>('idle');
 
@@ -314,7 +316,19 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
     if (ok) setTimeout(() => setExportState('idle'), 2400);
   };
 
-  const activeCoverUrl = (!imgFailed && champion.coverUrl) || artistProfile?.thumbUrl || undefined;
+  const isArtistMode = champion.competitorType === 'artist';
+  const isAlbumMode = champion.competitorType === 'album';
+  const championModeBadge = isArtistMode
+    ? 'ARTIST CHAMPION'
+    : isAlbumMode
+      ? 'ALBUM CHAMPION'
+      : 'TRACK CHAMPION';
+
+  const activeCoverUrl = isArtistMode
+    ? (!imgFailed && (champion.artistPortraitUrl || champion.coverUrl)) ||
+      artistProfile?.thumbUrl ||
+      undefined
+    : (!imgFailed && champion.coverUrl) || artistProfile?.thumbUrl || undefined;
   const activeBackdropUrl =
     !backdropFailed && artistProfile?.backdropUrl ? artistProfile.backdropUrl : null;
 
@@ -361,12 +375,13 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#21394e] border border-[#c9a14a] text-[#f5e3b0] font-bold tracking-wider">
               <Crown className="w-4 h-4 text-[#e8c670]" strokeWidth={1.75} aria-hidden="true" />
-              <span>CHAMPION CROWNED</span>
+              <span>{championModeBadge}</span>
             </span>
 
             <div className="flex flex-wrap items-center gap-2 text-[#466178] tabular-nums font-semibold">
-              <span className="text-[#20627a]">
-                {session.config.countryCode.toUpperCase()}
+              <span className="inline-flex items-center gap-1.5 text-[#20627a]">
+                <CountryFlagBadge code={session.config.countryCode} size="sm" />
+                <span>{session.config.countryCode.toUpperCase()}</span>
               </span>
               <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
               <span>{genreLabel}</span>
@@ -376,7 +391,7 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] gap-6 items-center">
-            <div className="w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border-2 border-[#c9a14a] bg-[#1a3044] shadow-[0_14px_34px_rgba(33,57,78,0.26)] shrink-0">
+            <div className="relative w-56 h-56 md:w-60 md:h-60 mx-auto rounded-2xl overflow-hidden border-2 border-[#c9a14a] bg-[#1a3044] shadow-[0_14px_34px_rgba(33,57,78,0.26)] shrink-0">
               {activeCoverUrl && !imgFailed ? (
                 <img
                   src={activeCoverUrl}
@@ -385,7 +400,7 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                   decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
-                  className="w-full h-full object-cover"
+                  className={`w-full h-full object-cover ${isArtistMode ? 'object-top' : ''}`}
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#e8c670]">
@@ -393,14 +408,39 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                   <span className="text-xs font-mono text-[#e5f4fa]">CHAMPION</span>
                 </div>
               )}
+
+              {isAlbumMode ? <span className="mb-album-jewel-sheen" aria-hidden="true" /> : null}
+
+              {!isArtistMode && champion.artistPortraitUrl && !portraitBadgeFailed ? (
+                <span className="mb-artist-portrait-badge" aria-hidden="true">
+                  <img
+                    src={champion.artistPortraitUrl}
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setPortraitBadgeFailed(true)}
+                    className="w-full h-full object-cover object-top"
+                  />
+                </span>
+              ) : null}
             </div>
 
             <div className="space-y-4 text-center md:text-left min-w-0">
               <div className="space-y-1">
                 <h2 className="mb-chromatic-title text-3xl sm:text-4xl leading-tight text-balance">
-                  {champion.artistName}
+                  {isAlbumMode ? champion.title : champion.artistName}
                 </h2>
-                <p className="text-base sm:text-lg text-[#20627a] font-semibold truncate">{champion.title}</p>
+                <p className="text-base sm:text-lg text-[#20627a] font-semibold inline-flex items-center justify-center md:justify-start gap-2 max-w-full">
+                  <CountryFlagBadge code={champion.countryCode} size="sm" />
+                  <span className="truncate">
+                    {isArtistMode
+                      ? `${champion.countryCode}${champion.debutYear ? ` · Since ${champion.debutYear}` : ''}`
+                      : isAlbumMode
+                        ? `${champion.artistName}${champion.albumTrackCount ? ` · ${champion.albumTrackCount} Tracks` : ''}`
+                        : champion.title}
+                  </span>
+                </p>
               </div>
 
               <ArtistProfileEnrichmentSection artistProfile={artistProfile} />

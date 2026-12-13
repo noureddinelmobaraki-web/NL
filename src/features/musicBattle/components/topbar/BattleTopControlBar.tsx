@@ -9,9 +9,8 @@ import {
   Trophy as PhosphorTrophy,
 } from '@phosphor-icons/react';
 import { Search, X } from 'lucide-react';
-import { BATTLE_ERA_PRESETS, getBattleEraPresetById } from '../../data/battleEras';
-import { BATTLE_GENRES } from '../../data/battleGenres';
 import type { BattleArenaView, BattleStageFlow } from '../../hooks/useMusicBattleArena';
+import type { AtlasManifest } from '../../services/musicAtlasClient';
 import type {
   BattleChampionshipSession,
   BattleCountryEntry,
@@ -21,6 +20,8 @@ import type {
 } from '../../types/battleTypes';
 import { BattleOptionsMenu } from './BattleOptionsMenu';
 import { CountrySelectorMenu } from './CountrySelectorMenu';
+import { EraSelectorMenu } from './EraSelectorMenu';
+import { GenreSelectorMenu } from './GenreSelectorMenu';
 
 export interface BattleTopControlBarProps {
   countries: readonly BattleCountryEntry[];
@@ -31,6 +32,7 @@ export interface BattleTopControlBarProps {
   stageFlow: BattleStageFlow;
   session: BattleChampionshipSession | null;
   currentMatchup: BattleMatchup | null;
+  atlasManifest?: AtlasManifest | null;
   sfxMuted: boolean;
   autoHandoff: boolean;
   onUpdateConfig: (partial: Partial<BattleSessionConfig>) => void;
@@ -77,6 +79,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
   stageFlow,
   session,
   currentMatchup,
+  atlasManifest = null,
   sfxMuted,
   autoHandoff,
   onUpdateConfig,
@@ -169,7 +172,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             <div
               role="dialog"
               aria-label="Arena filters and options"
-              className="nl-mb-popover absolute left-0 mt-2 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl p-4 space-y-3 z-50"
+              className="nl-mb-popover nl-mb-chrome-popover absolute left-0 mt-2 w-[348px] max-w-[calc(100vw-2rem)] rounded-2xl p-4 space-y-3 z-50"
             >
               <div className="flex items-center justify-between border-b border-[#9cb0c5]/60 pb-2">
                 <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#20627a]">
@@ -182,16 +185,16 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
 
               <form onSubmit={handleSearchSubmit} className="relative">
                 <Search
-                  className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-3.5 h-3.5 text-[#466178] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
                   type="text"
                   value={draftSearch}
                   onChange={(e) => setDraftSearch(e.target.value)}
-                  placeholder="Battle any artist or track..."
+                  placeholder="Battle any artist, album, or track..."
                   aria-label="Search artist, track, or vibe"
-                  className="w-full min-h-[38px] pl-9 pr-8 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#f5f347]"
+                  className="w-full min-h-[38px] pl-9 pr-8 rounded-xl bg-white border border-[#9cb0c5] text-xs text-[#162736] placeholder:text-[#5d778f] focus:outline-none focus:border-[#20627a]"
                 />
                 {draftSearch || searchTerm ? (
                   <button
@@ -201,7 +204,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
                       onSubmitSearch('');
                     }}
                     aria-label="Clear search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#466178] hover:text-[#162736] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -212,45 +215,29 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
                 <CountrySelectorMenu
                   countries={countries}
                   selectedCode={config.countryCode}
+                  atlasManifest={atlasManifest}
                   onSelect={(countryCode) => onUpdateConfig({ countryCode })}
                 />
 
-                <label className="relative flex-1 min-w-[125px]">
-                  <span className="sr-only">Genre</span>
-                  <select
-                    value={config.genreId}
-                    onChange={(e) => onUpdateConfig({ genreId: e.target.value })}
-                    aria-label="Select battle genre"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs text-slate-100 focus:outline-none focus:border-[#f5f347] cursor-pointer"
-                  >
-                    {BATTLE_GENRES.map((genre) => (
-                      <option key={genre.id} value={genre.id} className="bg-[#09070f] text-slate-100">
-                        {genre.labelEn}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="flex-1 min-w-[132px]">
+                  <GenreSelectorMenu
+                    selectedGenreId={config.genreId}
+                    onSelect={(genreId) => onUpdateConfig({ genreId })}
+                    fullWidth
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="relative flex-1 min-w-[120px]">
-                  <span className="sr-only">Era</span>
-                  <select
-                    value={config.eraPreset ?? 'all'}
-                    onChange={(e) => {
-                      const preset = getBattleEraPresetById(e.target.value);
-                      onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter });
-                    }}
-                    aria-label="Select generation or decade"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-xs text-slate-100 focus:outline-none focus:border-[#f5f347] cursor-pointer"
-                  >
-                    {BATTLE_ERA_PRESETS.map((era) => (
-                      <option key={era.id} value={era.id} className="bg-[#09070f] text-slate-100">
-                        {era.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="flex-1 min-w-[124px]">
+                  <EraSelectorMenu
+                    selectedEraId={config.eraPreset}
+                    onSelect={(preset) =>
+                      onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter })
+                    }
+                    fullWidth
+                  />
+                </div>
 
                 <BattleOptionsMenu
                   config={config}

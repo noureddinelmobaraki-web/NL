@@ -1,4 +1,9 @@
-import { assignInitialNewcomerElo, drawWithPots } from '../selection';
+import {
+  assignInitialNewcomerElo,
+  createFreshDrawSeed,
+  drawWithPots,
+  type SeenRecencyMap,
+} from '../selection';
 import type {
   BattleChampionshipRunSummary,
   BattleChampionshipSession,
@@ -36,6 +41,7 @@ export { getKnockoutRoundLabel };
 export interface CreateChampionshipOptions {
   recentPairKeys?: readonly string[];
   seed?: number;
+  seenRecency?: SeenRecencyMap;
 }
 
 export interface RecordMatchWinnerMeta {
@@ -75,7 +81,7 @@ export function createChampionshipSession(
   const nowIso = new Date().toISOString();
   const roster = resolvePlayableRoster(config, rawRoster);
   const recentKeys = [...(options?.recentPairKeys ?? [])];
-  const seed = options?.seed ?? Date.now();
+  const seed = options?.seed ?? createFreshDrawSeed();
   const sessionId = `mb-${config.leagueSlug}-${Date.now().toString(36)}`;
 
   if (roster.length < 2) {
@@ -93,6 +99,8 @@ export function createChampionshipSession(
         ? drawWithPots(calibratedRoster, {
             bracketSize: config.bracketSize,
             drawSeed: seed,
+            seenRecency: options?.seenRecency,
+            scope: config.scope,
           }).seededRoster
         : sortBySeedPriority(calibratedRoster).slice(0, config.bracketSize);
     const bracketSize = nextPowerOfTwo(seeded.length, config.bracketSize);

@@ -766,7 +766,178 @@
   color: #ffffff;
 }
 
-/* ── 7. Mobile (<= 767px) Stacking & Touch Targets ──────────────────────── */
+/* ── 7. Brushed-Chrome Dropdowns, Mode Selector, Portraits & Album Sheen ── */
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-trigger {
+  background: linear-gradient(180deg, #f4f8fc 0%, #d3dfe9 100%);
+  border: 1px solid #8fa6bc;
+  color: #162736;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 2px 6px rgba(22, 39, 54, 0.1);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-trigger:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #dce7f2 100%);
+  border-color: #20627a;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-popover {
+  background: linear-gradient(180deg, rgba(249, 252, 255, 0.98) 0%, rgba(226, 235, 244, 0.98) 100%);
+  border: 1.5px solid #8fa6bc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 22px 46px rgba(22, 39, 54, 0.24);
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-option {
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid transparent;
+  color: #162736;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-option:hover {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #9cb0c5;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-option[data-selected="true"] {
+  background: linear-gradient(180deg, #e0f1f8 0%, #cde6f2 100%);
+  border-color: #20627a;
+  color: #102434;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-chip {
+  background: linear-gradient(180deg, #f3f7fb 0%, #d8e3ed 100%);
+  border: 1px solid #9cb0c5;
+  color: #233c50;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-chip:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #e1ebf3 100%);
+  border-color: #20627a;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .nl-mb-chrome-chip[data-active="true"] {
+  background: linear-gradient(180deg, #27455e 0%, #193044 100%);
+  border-color: #66c5e0;
+  color: #e5f4fa;
+  box-shadow: inset 0 1px 0 rgba(124, 211, 232, 0.42);
+}
+
+/* 3-Way Tournament Mode Segmented Control */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented {
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #cddae5;
+  border: 1px solid #8fa6bc;
+  box-shadow: inset 0 2px 5px rgba(22, 39, 54, 0.14);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-family: var(--mb-font-display);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #2a4459;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn:hover {
+  color: #162736;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn[data-active="true"] {
+  background: linear-gradient(180deg, #27455e 0%, #193044 100%);
+  color: #e5f4fa;
+  border: 1px solid #66c5e0;
+  box-shadow:
+    inset 0 1px 0 rgba(124, 211, 232, 0.48),
+    0 3px 10px rgba(22, 39, 54, 0.24);
+}
+
+/* Framed Metallic Artist Portrait Badge Overlay (Track & Album Modes) */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-artist-portrait-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 14px;
+  z-index: 6;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid rgba(244, 248, 252, 0.92);
+  background: linear-gradient(155deg, #27455e 0%, #162a3d 100%);
+  box-shadow:
+    0 0 0 1px rgba(32, 98, 122, 0.65),
+    0 6px 14px rgba(10, 22, 34, 0.46);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-artist-portrait-monogram {
+  font-family: var(--mb-font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #e5f4fa;
+}
+
+/* Jewel-Case Chrome Sheen Overlay for Album Mode */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-album-jewel-sheen {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.08) 4%,
+      rgba(15, 28, 40, 0.22) 6%,
+      transparent 9%
+    ),
+    linear-gradient(
+      132deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.04) 26%,
+      transparent 44%
+    );
+}
+
+/* 3-Track Audition Switcher Pills */
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-audition-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-audition-pills .mb-track-pill {
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── 8. Mobile (<= 767px) Stacking & Touch Targets ──────────────────────── */
 @media (max-width: 767px) {
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-duel-deck-frame {
     padding: 12px;
@@ -779,6 +950,19 @@
 
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap {
     display: none;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-artist-portrait-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    left: 8px;
+    bottom: 12px;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn {
+    padding: 0 10px;
+    font-size: 0.75rem;
   }
 
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-topbar {
@@ -803,7 +987,7 @@
   }
 }
 
-/* ── 8. Reduced Motion Discipline ───────────────────────────────────────── */
+/* ── 9. Reduced Motion Discipline ───────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap[data-playing="true"] .mb-holo-disc-svg,
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-orbit-spin {
@@ -813,7 +997,8 @@
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-holo-disc-wrap,
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter,
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow,
-  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick {
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn {
     transition: none !important;
   }
 }

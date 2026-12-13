@@ -1,18 +1,29 @@
 import React, { useState } from 'react';
-import { Eye, EyeSlash, Play as PhosphorPlay, Sword } from '@phosphor-icons/react';
-import { RotateCcw } from 'lucide-react';
-import { BATTLE_ERA_PRESETS, getBattleEraPresetById } from '../../data/battleEras';
-import { BATTLE_GENRES } from '../../data/battleGenres';
+import {
+  Eye,
+  EyeSlash,
+  MicrophoneStage,
+  MusicNotes,
+  Play as PhosphorPlay,
+  Sword,
+  VinylRecord,
+} from '@phosphor-icons/react';
+import { CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
 import type { BattleArenaStatus } from '../../hooks/useMusicBattleArena';
+import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogTypes';
+import type { AtlasManifest } from '../../services/musicAtlasClient';
 import type {
   BattleBracketSize,
   BattleChampionshipSession,
+  BattleCompetitorScope,
   BattleCountryEntry,
   BattleDurationTierSec,
   BattleSessionConfig,
 } from '../../types/battleTypes';
 import { HardwareRivetCorners } from '../chrome/Y2kChromeMotifs';
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
+import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
+import { GenreSelectorMenu } from '../topbar/GenreSelectorMenu';
 
 const CHROME_WAVE_SHEEN_URL =
   'https://images.unsplash.com/photo-1786800185510-ee94f5d27f9b?fm=webp&q=75&w=960&auto=format&fit=crop';
@@ -24,6 +35,8 @@ export interface BattleIntroSplashProps {
   errorMessage: string | null;
   eraExpandedNotice: string | null;
   session: BattleChampionshipSession | null;
+  atlasManifest?: AtlasManifest | null;
+  insufficientPool?: InsufficientVerifiedPoolInfo | null;
   onUpdateConfig: (partial: Partial<BattleSessionConfig>) => void;
   onEnterArena: () => void;
   onRestart: () => void;
@@ -46,6 +59,27 @@ const FAN_CARDS: readonly {
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
 
+const MODE_OPTIONS: readonly {
+  value: BattleCompetitorScope;
+  label: string;
+  statLabel: string;
+  nounPlural: string;
+}[] = [
+  { value: 'track', label: 'Tracks', statLabel: 'TRACKS', nounPlural: 'tracks' },
+  { value: 'artist', label: 'Artists', statLabel: 'ARTISTS', nounPlural: 'artists' },
+  { value: 'album', label: 'Albums', statLabel: 'ALBUMS', nounPlural: 'studio albums' },
+];
+
+function renderModeIcon(scope: BattleCompetitorScope) {
+  if (scope === 'artist') {
+    return <MicrophoneStage size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+  }
+  if (scope === 'album') {
+    return <VinylRecord size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+  }
+  return <MusicNotes size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+}
+
 export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   countries,
   config,
@@ -53,6 +87,8 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   errorMessage,
   eraExpandedNotice,
   session,
+  atlasManifest = null,
+  insufficientPool = null,
   onUpdateConfig,
   onEnterArena,
   onRestart,
@@ -63,12 +99,22 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const totalDuels = Math.max(1, effectiveSize - 1);
   const canEnter = status === 'ready' && Boolean(session);
 
+  const activeMode =
+    MODE_OPTIONS.find((item) => item.value === config.scope) ?? MODE_OPTIONS[0];
+
+  const selectedCountry = countries.find((c) => c.code === config.countryCode);
+  const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
+
   const statBoxes = [
-    { value: effectiveSize, label: 'TRACKS' },
+    { value: effectiveSize, label: activeMode.statLabel },
     { value: 4, label: 'DIVISIONS' },
     { value: totalDuels, label: 'DUELS' },
     { value: 1, label: 'CROWN' },
   ];
+
+  const showWidenEra = Boolean(insufficientPool?.hasYearFilter || config.yearFilter);
+  const showAllGenresInCountry =
+    config.countryCode !== 'ALL' && config.genreId !== 'all';
 
   return (
     <section
@@ -119,9 +165,9 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
           </div>
 
           <p className="relative z-10 max-w-xl text-sm sm:text-base text-[#d2e9f4] leading-relaxed text-balance">
-            {effectiveSize} tracks are in. Nobody knows the order. Each duel plays{' '}
-            {config.durationTierSec}s of both tracks, and you decide who goes through, all the way to
-            the final.
+            {effectiveSize} {activeMode.nounPlural} are in. Nobody knows the order. Each duel plays{' '}
+            {config.durationTierSec}s from both corners, and you decide who advances all the way to
+            the crown.
           </p>
         </div>
 
@@ -142,99 +188,105 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
           ))}
         </div>
 
+        {/* Pre-Battle Setup Console */}
         <div
           aria-label="Pre-battle tournament setup"
-          className="mb-glass rounded-2xl p-3.5 sm:p-4 w-full max-w-3xl flex flex-wrap items-center justify-center gap-2.5"
+          className="mb-glass rounded-2xl p-3.5 sm:p-4 w-full max-w-3xl flex flex-col items-center gap-3"
         >
-          <CountrySelectorMenu
-            countries={countries}
-            selectedCode={config.countryCode}
-            onSelect={(countryCode) => onUpdateConfig({ countryCode })}
-          />
-
-          <label className="relative shrink-0">
-            <span className="sr-only">Genre</span>
-            <select
-              value={config.genreId}
-              onChange={(e) => onUpdateConfig({ genreId: e.target.value })}
-              aria-label="Select battle genre"
-              className="mb-chrome-select min-h-[40px] max-w-[168px] px-3 pr-7 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:border-[#20627a] cursor-pointer"
-            >
-              {BATTLE_GENRES.map((genre) => (
-                <option key={genre.id} value={genre.id}>
-                  {genre.labelEn}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="relative shrink-0">
-            <span className="sr-only">Generation / Decade</span>
-            <select
-              value={config.eraPreset ?? 'all'}
-              onChange={(e) => {
-                const preset = getBattleEraPresetById(e.target.value);
-                onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter });
-              }}
-              aria-label="Select generation or decade"
-              className="mb-chrome-select min-h-[40px] max-w-[144px] px-3 pr-7 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:border-[#20627a] cursor-pointer"
-            >
-              {BATTLE_ERA_PRESETS.map((era) => (
-                <option key={era.id} value={era.id}>
-                  {era.shortLabel}
-                </option>
-              ))}
-            </select>
-          </label>
-
+          {/* 3-Way Tournament Mode Segmented Control */}
           <div
-            className="mb-segmented shrink-0"
+            className="mb-mode-segmented w-full sm:w-auto"
             role="group"
-            aria-label="Bracket size"
+            aria-label="Tournament mode"
           >
-            {INTRO_BRACKET_SIZES.map((size) => (
-              <button
-                key={size}
-                type="button"
-                aria-pressed={config.bracketSize === size}
-                onClick={() => onUpdateConfig({ bracketSize: size })}
-              >
-                {size}
-              </button>
-            ))}
+            {MODE_OPTIONS.map((mode) => {
+              const active = config.scope === mode.value;
+              return (
+                <button
+                  key={mode.value}
+                  type="button"
+                  aria-pressed={active}
+                  data-active={active ? 'true' : 'false'}
+                  onClick={() => onUpdateConfig({ scope: mode.value })}
+                  className="mb-mode-segmented-btn"
+                >
+                  {renderModeIcon(mode.value)}
+                  <span>{mode.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div
-            className="mb-segmented shrink-0"
-            role="group"
-            aria-label="Listen gate duration"
-          >
-            {INTRO_GATE_DURATIONS.map((sec) => (
-              <button
-                key={sec}
-                type="button"
-                aria-pressed={config.durationTierSec === sec}
-                onClick={() => onUpdateConfig({ durationTierSec: sec })}
-              >
-                {sec}s
-              </button>
-            ))}
-          </div>
+          {/* Primary Market / Genre / Era Filters */}
+          <div className="w-full flex flex-wrap items-center justify-center gap-2.5">
+            <CountrySelectorMenu
+              countries={countries}
+              selectedCode={config.countryCode}
+              atlasManifest={atlasManifest}
+              onSelect={(countryCode) => onUpdateConfig({ countryCode })}
+            />
 
-          <button
-            type="button"
-            aria-pressed={config.blindMode}
-            data-active={config.blindMode ? 'true' : 'false'}
-            onClick={() => onUpdateConfig({ blindMode: !config.blindMode })}
-            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {config.blindMode ? (
-              <EyeSlash size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-            ) : (
-              <Eye size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-            )}
-            <span>Blind Audio</span>
-          </button>
+            <GenreSelectorMenu
+              selectedGenreId={config.genreId}
+              onSelect={(genreId) => onUpdateConfig({ genreId })}
+            />
+
+            <EraSelectorMenu
+              selectedEraId={config.eraPreset}
+              onSelect={(preset) =>
+                onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter })
+              }
+            />
+
+            <div
+              className="mb-segmented shrink-0"
+              role="group"
+              aria-label="Bracket size"
+            >
+              {INTRO_BRACKET_SIZES.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={config.bracketSize === size}
+                  onClick={() => onUpdateConfig({ bracketSize: size })}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+
+            <div
+              className="mb-segmented shrink-0"
+              role="group"
+              aria-label="Listen gate duration"
+            >
+              {INTRO_GATE_DURATIONS.map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  aria-pressed={config.durationTierSec === sec}
+                  onClick={() => onUpdateConfig({ durationTierSec: sec })}
+                >
+                  {sec}s
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              aria-pressed={config.blindMode}
+              data-active={config.blindMode ? 'true' : 'false'}
+              onClick={() => onUpdateConfig({ blindMode: !config.blindMode })}
+              className="mb-topbar-pill inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {config.blindMode ? (
+                <EyeSlash size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+              ) : (
+                <Eye size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+              )}
+              <span>Blind Audio</span>
+            </button>
+          </div>
         </div>
 
         {eraExpandedNotice ? (
@@ -246,27 +298,56 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
         {status === 'error' ? (
           <div
             role="alert"
-            className="mb-glass rounded-2xl p-5 max-w-lg w-full flex flex-col items-center gap-3 border border-[#b8295b]/50"
+            className="mb-glass rounded-2xl p-5 max-w-xl w-full flex flex-col items-center gap-3.5 border border-[#b8295b]/50"
           >
             <Sword size={26} weight="duotone" className="text-[#b8295b]" aria-hidden="true" />
-            <p className="text-sm text-[#162736] leading-relaxed">
-              {errorMessage ?? 'Could not fetch enough playable tracks for this configuration.'}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-[#162736] leading-relaxed">
+                {errorMessage ?? 'Could not fetch enough verified contenders for this configuration.'}
+              </p>
+              {insufficientPool ? (
+                <p className="text-xs font-mono text-[#466178]">
+                  Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
+                  {insufficientPool.requiredCount}) — foreign storefront tracks are strictly blocked.
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {showWidenEra ? (
+                <button
+                  type="button"
+                  onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-[#20627a] text-white font-bold text-xs cursor-pointer hover:bg-[#174c60] transition-colors"
+                >
+                  <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <span>Widen Era (All-Time)</span>
+                </button>
+              ) : null}
+              {showAllGenresInCountry ? (
+                <button
+                  type="button"
+                  onClick={() => onUpdateConfig({ genreId: 'all' })}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-[#20627a] text-white font-bold text-xs cursor-pointer hover:bg-[#174c60] transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                  <span>All Genres in {selectedCountryLabel}</span>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={onRestart}
-                className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full bg-[#20627a] text-white font-bold text-xs uppercase cursor-pointer"
+                className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full text-xs font-semibold cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
                 <span>Retry Draw</span>
               </button>
               <button
                 type="button"
                 onClick={onBroadenFilters}
-                className="mb-topbar-pill inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full text-xs font-semibold cursor-pointer"
+                className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full text-xs font-semibold cursor-pointer"
               >
-                <span>Broaden to Global</span>
+                <Globe className="w-3.5 h-3.5 text-[#20627a]" strokeWidth={1.8} aria-hidden="true" />
+                <span>Switch to Global Arena</span>
               </button>
             </div>
           </div>

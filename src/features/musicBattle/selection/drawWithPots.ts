@@ -1,16 +1,33 @@
-import type { BattleBracketSize, BattleCompetitor } from '../types/battleTypes';
+import type {
+  BattleBracketSize,
+  BattleCompetitor,
+  BattleCompetitorScope,
+} from '../types/battleTypes';
 import { normalizeArtistName } from './normalizeArtistName';
 import { computeSeedScore } from './popularityAndSeeding';
+import type { SeenRecencyMap } from './seenHistoryDeck';
 
 export interface FairDrawOptions {
   bracketSize: BattleBracketSize;
   drawSeed?: number;
   enableDarkHorse?: boolean;
+  seenRecency?: SeenRecencyMap;
+  scope?: BattleCompetitorScope;
 }
 
 export interface FairDrawResult {
   seededRoster: BattleCompetitor[];
   pots: [BattleCompetitor[], BattleCompetitor[], BattleCompetitor[], BattleCompetitor[]];
+  usedDealtShoe?: boolean;
+}
+
+export function createFreshDrawSeed(): number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] || 1;
+  }
+  return ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1;
 }
 
 export function mulberry32(seed: number): () => number {
@@ -33,12 +50,18 @@ function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
   return arr;
 }
 
-export function getMaxTracksPerArtist(_bracketSize: BattleBracketSize): number {
-  return 1;
+export function getMaxTracksPerArtist(
+  bracketSize: BattleBracketSize,
+  scope: BattleCompetitorScope = 'track',
+): number {
+  if (scope === 'artist') return 1;
+  if (scope === 'album') return bracketSize >= 16 ? 2 : 1;
+  return bracketSize >= 16 ? 2 : 1;
 }
 
 /**
- * Prevents the same artist from meeting in Round 1 by swapping within the same pot.
+ * Prevents the same artist from meeting in Round 1 by swapping within the same pot
+ * (or nearest non-conflicting slot).
  */
 export function repairSameArtistProximity(
   seeded: BattleCompetitor[],
@@ -56,6 +79,7 @@ export function repairSameArtistProximity(
     const potStart = potIndex * potSize;
     const potEnd = Math.min(arr.length, potStart + potSize);
 
+    let swapped = false;
     for (let j = potStart; j < potEnd; j += 1) {
       if (j === i || j === i + 1) continue;
       const partnerIdx = j % 2 === 0 ? j + 1 : j - 1;
@@ -65,19 +89,93 @@ export function repairSameArtistProximity(
         (!partner || !sameArtist(arr[i + 1], partner))
       ) {
         [arr[i + 1], arr[j]] = [arr[j], arr[i + 1]];
+        swapped = true;
         break;
+      }
+    }
+
+    if (!swapped) {
+      for (let j = 0; j < arr.length; j += 1) {
+        if (j === i || j === i + 1) continue;
+        const partnerIdx = j % 2 === 0 ? j + 1 : j - 1;
+        const partner = arr[partnerIdx];
+        if (
+          !sameArtist(arr[i], arr[j]) &&
+          (!partner || !sameArtist(arr[i + 1], partner))
+        ) {
+          [arr[i + 1], arr[j]] = [arr[j], arr[i + 1]];
+          break;
+        }
       }
     }
   }
   return arr;
 }
 
+function getRecencyMultiplier(distance: number | undefined): number {
+  if (!distance || distance <= 0) return 1.0;
+  if (distance === 1) return 0.05;
+  if (distance === 2) return 0.16;
+  if (distance <= 4) return 0.42;
+  return 0.72;
+}
+
+function getArtistCooldownMultiplier(distance: number | undefined): number {
+  if (!distance || distance <= 0) return 1.0;
+  if (distance === 1) return 0.35;
+  if (distance === 2) return 0.62;
+  return 0.85;
+}
+
+function computeTierPopularityWeight(item: BattleCompetitor, rankIndex: number, total: number): number {
+  const ratio = total > 1 ? rankIndex / (total - 1) : 0;
+  // 4 popularity tiers: Headliners (4.0), Core Hits (2.6), Deep Cuts (1.6), Gems (1.0)
+  let tierWeight = 1.0;
+  if (ratio < 0.25) tierWeight = 4.0;
+  else if (ratio < 0.5) tierWeight = 2.6;
+  else if (ratio < 0.75) tierWeight = 1.6;
+  const popBoost = typeof item.popularityIndex === 'number' ? 0.6 + (item.popularityIndex / 100) * 0.8 : 1.0;
+  return Math.max(0.05, tierWeight * popBoost);
+}
+
+/**
+ * Efraimidis-Spirakis weighted sampling without replacement (`u^(1/w)`).
+ */
+function weightedSampleWithoutReplacement(
+  ranked: readonly BattleCompetitor[],
+  count: number,
+  rng: () => number,
+  seenRecency?: SeenRecencyMap,
+): BattleCompetitor[] {
+  const scored = ranked.map((item, idx) => {
+    const baseWeight = computeTierPopularityWeight(item, idx, ranked.length);
+    const itemDist = seenRecency?.itemRecency.get(item.id);
+    const artistKey = normalizeArtistName(item.artistName);
+    const artistDist = artistKey ? seenRecency?.artistRecency.get(artistKey) : undefined;
+    const weight = Math.max(
+      0.001,
+      baseWeight * getRecencyMultiplier(itemDist) * getArtistCooldownMultiplier(artistDist),
+    );
+    const u = Math.max(1e-7, Math.min(1 - 1e-7, rng()));
+    const esKey = Math.pow(u, 1 / weight);
+    return { item, esKey };
+  });
+
+  scored.sort((a, b) => b.esKey - a.esKey);
+  return scored.slice(0, count).map((entry) => entry.item);
+}
+
 export function drawWithPots(
   roster: readonly BattleCompetitor[],
   options: FairDrawOptions,
 ): FairDrawResult {
-  const rng = mulberry32(options.drawSeed ?? 20261210);
-  const maxPerArtist = getMaxTracksPerArtist(options.bracketSize);
+  const resolvedSeed =
+    typeof options.drawSeed === 'number' && Number.isFinite(options.drawSeed)
+      ? options.drawSeed
+      : createFreshDrawSeed();
+  const rng = mulberry32(resolvedSeed);
+  const scope = options.scope ?? roster[0]?.competitorType ?? 'track';
+  const maxPerArtist = getMaxTracksPerArtist(options.bracketSize, scope);
 
   const ranked = [...roster].sort((a, b) => {
     const scoreDiff = computeSeedScore(b) - computeSeedScore(a);
@@ -103,11 +201,49 @@ export function drawWithPots(
   }
 
   const targetCount = Math.min(options.bracketSize, ranked.length);
-  const selected = capped.slice(0, targetCount);
+  const seenRecency = options.seenRecency;
+  const hasSeenHistory = Boolean(seenRecency && seenRecency.totalRecordedDraws > 0);
+
+  let selected: BattleCompetitor[] = [];
+  let usedDealtShoe = false;
+
+  if (hasSeenHistory && seenRecency) {
+    const unseen = capped.filter((item) => !seenRecency.itemRecency.has(item.id));
+    if (unseen.length <= targetCount) {
+      // Dealt Shoe mode: deal ALL unseen items first, then oldest-seen items cleanly
+      usedDealtShoe = true;
+      const seenItems = capped
+        .filter((item) => seenRecency.itemRecency.has(item.id))
+        .sort((a, b) => {
+          const distA = seenRecency.itemRecency.get(a.id) ?? 0;
+          const distB = seenRecency.itemRecency.get(b.id) ?? 0;
+          if (distB !== distA) return distB - distA;
+          return computeSeedScore(b) - computeSeedScore(a);
+        });
+      const shuffledUnseen = deterministicShuffle(unseen, rng);
+      const neededFromSeen = Math.max(0, targetCount - shuffledUnseen.length);
+      selected = [...shuffledUnseen, ...seenItems.slice(0, neededFromSeen)];
+    } else {
+      // Fresh weighted draw from unseen pool first (still applies artist cooldown)
+      selected = weightedSampleWithoutReplacement(unseen, targetCount, rng, seenRecency);
+    }
+  } else if (capped.length > targetCount) {
+    selected = weightedSampleWithoutReplacement(capped, targetCount, rng, undefined);
+  } else {
+    selected = capped.slice(0, targetCount);
+  }
 
   // Dark Horse slot: replace last slot with a fresh mid-table contender if available
-  if (options.enableDarkHorse !== false && selected.length >= 8 && capped.length > targetCount) {
-    const darkHorsePool = capped.slice(targetCount, targetCount + 12);
+  if (
+    !usedDealtShoe &&
+    options.enableDarkHorse !== false &&
+    selected.length >= 8 &&
+    capped.length > targetCount
+  ) {
+    const selectedIds = new Set(selected.map((c) => c.id));
+    const darkHorsePool = capped
+      .filter((c) => !selectedIds.has(c.id))
+      .slice(0, 12);
     if (darkHorsePool.length > 0) {
       const picked = darkHorsePool[Math.floor(rng() * darkHorsePool.length)];
       selected[selected.length - 1] = { ...picked, isDarkHorse: true };
@@ -116,14 +252,23 @@ export function drawWithPots(
 
   // If still short of targetCount, top up from overflow
   if (selected.length < targetCount) {
-    selected.push(...overflow.slice(0, targetCount - selected.length));
+    const selectedIds = new Set(selected.map((c) => c.id));
+    const extras = overflow.filter((c) => !selectedIds.has(c.id));
+    selected.push(...extras.slice(0, targetCount - selected.length));
   }
 
-  const potSize = Math.max(1, Math.ceil(selected.length / 4));
-  const pot1 = selected.slice(0, potSize); // Pot 1 keeps canonical top order
-  const pot2 = deterministicShuffle(selected.slice(potSize, potSize * 2), rng);
-  const pot3 = deterministicShuffle(selected.slice(potSize * 2, potSize * 3), rng);
-  const pot4 = deterministicShuffle(selected.slice(potSize * 3), rng);
+  // Re-order selected pool by seed score before splitting into 4 balanced pots
+  const seedOrdered = [...selected].sort((a, b) => {
+    const diff = computeSeedScore(b) - computeSeedScore(a);
+    if (diff !== 0) return diff;
+    return a.id.localeCompare(b.id);
+  });
+
+  const potSize = Math.max(1, Math.ceil(seedOrdered.length / 4));
+  const pot1 = deterministicShuffle(seedOrdered.slice(0, potSize), rng);
+  const pot2 = deterministicShuffle(seedOrdered.slice(potSize, potSize * 2), rng);
+  const pot3 = deterministicShuffle(seedOrdered.slice(potSize * 2, potSize * 3), rng);
+  const pot4 = deterministicShuffle(seedOrdered.slice(potSize * 3), rng);
 
   const combined = [...pot1, ...pot2, ...pot3, ...pot4].map((item, idx) => ({
     ...item,
@@ -134,5 +279,6 @@ export function drawWithPots(
   return {
     seededRoster: repaired,
     pots: [pot1, pot2, pot3, pot4],
+    usedDealtShoe,
   };
 }

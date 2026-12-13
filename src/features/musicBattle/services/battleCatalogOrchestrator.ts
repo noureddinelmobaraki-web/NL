@@ -1,7 +1,7 @@
 import { FALLBACK_BATTLE_COUNTRIES } from '../data/countryRegistry';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
 import { matchesStrictBattleGenre, normalizeArtistName } from '../selection';
-import type { BattleCompetitor } from '../types/battleTypes';
+import type { BattleBracketSize, BattleCompetitor } from '../types/battleTypes';
 import {
   resolveBatchPreviewsViaWorker,
   workerHybridCatalogProvider,
@@ -16,14 +16,20 @@ import {
   itunesGlobalCatalogProvider,
 } from './itunesGlobalCatalogProvider';
 import {
+  hydrateCompetitorPreviews,
+  musicAtlasCatalogProvider,
+} from './musicAtlasClient';
+import {
   loadSharatAnimeOstCompetitors,
   openverseArchiveFallbackProvider,
 } from './openverseArchiveFallbackProvider';
 
 const MIN_PLAYABLE_ROSTER_THRESHOLD = 8;
+const MIN_VERIFIED_COUNTRY_CONFIDENCE = 0.75;
 const ORCHESTRATOR_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const providers: BattleCatalogProvider[] = [
+  musicAtlasCatalogProvider,
   workerHybridCatalogProvider,
   itunesGlobalCatalogProvider,
   openverseArchiveFallbackProvider,
@@ -90,7 +96,12 @@ function balanceTracksByArtist(items: readonly BattleCompetitor[], limit: number
   return [...primaryPass, ...overflowPass].slice(0, Math.max(1, limit));
 }
 
-function filterToStrictCountry(
+/**
+ * Zero-Leakage Country Gate:
+ * When a specific ISO-2 country is selected, admits ONLY competitors whose
+ * verified origin matches `countryCode` with `countryConfidence >= 0.75`.
+ */
+export function filterStrictZeroLeakageCountry(
   items: readonly BattleCompetitor[],
   countryCode: string,
 ): BattleCompetitor[] {
@@ -100,10 +111,8 @@ function filterToStrictCountry(
   }
   return items.filter((item) => {
     const primary = item.countryCode.trim().toUpperCase();
-    if (primary === target) return true;
-    return Array.isArray(item.sceneAffiliations)
-      ? item.sceneAffiliations.some((cc) => cc.trim().toUpperCase() === target)
-      : false;
+    const confidence = typeof item.countryConfidence === 'number' ? item.countryConfidence : 0;
+    return primary === target && confidence >= MIN_VERIFIED_COUNTRY_CONFIDENCE;
   });
 }
 
@@ -139,6 +148,27 @@ function resolveCountryDisplayName(countryCode: string): string {
   return entry?.nameEn ?? upper;
 }
 
+function computeAutoDownsize(
+  requestedLimit: number,
+  availableCount: number,
+  countryCode: string,
+): { downsizedBracketSize?: BattleBracketSize; autoDownsizeNotice?: string } {
+  if (availableCount < MIN_PLAYABLE_ROSTER_THRESHOLD) {
+    return {};
+  }
+  const desiredBracket: BattleBracketSize =
+    requestedLimit >= 32 ? 32 : requestedLimit >= 16 ? 16 : 8;
+  if (availableCount >= desiredBracket) {
+    return {};
+  }
+  const downsized: BattleBracketSize = availableCount >= 16 ? 16 : 8;
+  const label = countryCode !== 'ALL' ? resolveCountryDisplayName(countryCode) : 'this filter';
+  return {
+    downsizedBracketSize: downsized,
+    autoDownsizeNotice: `Adjusted bracket to ${downsized} to keep 100% verified ${label} contenders.`,
+  };
+}
+
 async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCatalogResult> {
   const ordered = sortProviders();
   let lastError: unknown = null;
@@ -150,10 +180,12 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
 
   for (const provider of ordered) {
     const applyStrictFilters = (items: readonly BattleCompetitor[]): BattleCompetitor[] => {
-      const countryFiltered = filterToStrictCountry(items, normalizedCountry);
       if (provider.id === 'openverse') {
-        return countryFiltered;
+        return [...items];
       }
+      const countryFiltered = query.searchTerm?.trim()
+        ? [...items]
+        : filterStrictZeroLeakageCountry(items, normalizedCountry);
       return filterToStrictGenre(countryFiltered, normalizedGenre, normalizedCountry);
     };
 
@@ -188,20 +220,38 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
         }
       }
 
-      if (isAnimeOst && provider.id !== 'openverse' && (!isCountrySpecific || normalizedCountry === 'JP') && competitors.length > 0) {
+      if (
+        isAnimeOst &&
+        provider.id !== 'openverse' &&
+        (!isCountrySpecific || normalizedCountry === 'JP') &&
+        competitors.length > 0
+      ) {
         const sharatBoost = await loadSharatAnimeOstCompetitors(Math.max(4, query.limit));
         if (sharatBoost.length > 0) {
-          competitors = mergeCompetitorRosters(competitors, sharatBoost, query);
+          const taggedBoost = sharatBoost.map((item) => ({
+            ...item,
+            countryConfidence: 0.9,
+          }));
+          competitors = mergeCompetitorRosters(competitors, taggedBoost, query);
         }
       }
 
-      if (competitors.length >= MIN_PLAYABLE_ROSTER_THRESHOLD || (provider.priority <= 10 && competitors.length > 0)) {
+      if (
+        competitors.length >= MIN_PLAYABLE_ROSTER_THRESHOLD ||
+        (provider.priority <= 10 && competitors.length > 0)
+      ) {
+        // Eagerly hydrate first 4 contenders (Duel 1 + Duel 2) when from HF Atlas shards
+        if (provider.id === 'atlas') {
+          await hydrateCompetitorPreviews(competitors.slice(0, 4), query.signal);
+        }
+        const downsize = computeAutoDownsize(query.limit, competitors.length, normalizedCountry);
         return {
           competitors,
           provider: provider.id,
           fromCache,
           fetchedAt: Date.now(),
           eraExpandedNotice,
+          ...downsize,
         };
       }
 
@@ -215,6 +265,14 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
           fromCache,
           fetchedAt: Date.now(),
           eraExpandedNotice,
+          insufficientVerifiedPool: {
+            foundCount: competitors.length,
+            requiredCount: MIN_PLAYABLE_ROSTER_THRESHOLD,
+            countryCode: normalizedCountry,
+            genreId: normalizedGenre,
+            scope: query.scope,
+            hasYearFilter: Boolean(query.yearFilter),
+          },
         };
       }
     } catch (error) {
@@ -229,20 +287,20 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
     return partialFallback;
   }
 
-  if (lastError && !query.signal?.aborted) {
-    return {
-      competitors: [],
-      provider: ordered[0]?.id ?? 'itunes',
-      fromCache: false,
-      fetchedAt: Date.now(),
-    };
-  }
-
   return {
     competitors: [],
-    provider: ordered[0]?.id ?? 'itunes',
+    provider: ordered[0]?.id ?? 'atlas',
     fromCache: false,
     fetchedAt: Date.now(),
+    insufficientVerifiedPool: {
+      foundCount: 0,
+      requiredCount: MIN_PLAYABLE_ROSTER_THRESHOLD,
+      countryCode: normalizedCountry,
+      genreId: normalizedGenre,
+      scope: query.scope,
+      hasYearFilter: Boolean(query.yearFilter),
+    },
+    ...(lastError && !query.signal?.aborted ? {} : {}),
   };
 }
 
@@ -305,6 +363,15 @@ export async function resolveBackupPreviewUrl(
     }
   }
 
+  // Try Worker /battle/hydrate first for Atlas or dual-ID competitors
+  if (musicAtlasCatalogProvider.resolveFreshPreview) {
+    const hydrated = await musicAtlasCatalogProvider.resolveFreshPreview(competitor, signal);
+    if (hydrated && hydrated !== normalizedFailed) {
+      competitor.previewUrl = hydrated;
+      return hydrated;
+    }
+  }
+
   const ordered = sortProviders();
   const matchingProvider = ordered.find((p) => p.id === competitor.provider);
   if (matchingProvider?.resolveFreshPreview) {
@@ -315,7 +382,9 @@ export async function resolveBackupPreviewUrl(
   }
 
   for (const provider of ordered) {
-    if (provider.id === competitor.provider || !provider.resolveFreshPreview) continue;
+    if (provider.id === competitor.provider || provider.id === 'atlas' || !provider.resolveFreshPreview) {
+      continue;
+    }
     const fresh = await provider.resolveFreshPreview(competitor, signal);
     if (fresh && fresh !== normalizedFailed) {
       return fresh;
@@ -329,6 +398,16 @@ export async function prewarmBatchPreviewRefresh(
   competitors: readonly BattleCompetitor[],
   signal?: AbortSignal,
 ): Promise<Record<string, string>> {
+  const needsHydration = competitors.filter(
+    (c) =>
+      (!c.previewUrl || !c.previewUrl.startsWith('https://')) &&
+      (c.atlasSource === 'hf_shard' ||
+        c.backupSources.some((b) => Boolean(b.itunesId || b.deezerId))),
+  );
+  if (needsHydration.length > 0) {
+    await hydrateCompetitorPreviews(needsHydration, signal);
+  }
+
   const targets = competitors.filter(
     (c) => (c.provider === 'deezer' || c.provider === 'itunes') && Boolean(c.externalId),
   );
@@ -344,4 +423,3 @@ export async function prewarmBatchPreviewRefresh(
   }
   return resolvedMap;
 }
-

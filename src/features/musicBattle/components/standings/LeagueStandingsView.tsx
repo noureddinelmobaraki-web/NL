@@ -11,6 +11,7 @@ import type {
   BattleChampionshipSession,
   BattleStandingRow,
 } from '../../types/battleTypes';
+import { CountryFlagBadge } from '../common/CountryFlagBadge';
 
 export interface LeagueStandingsViewProps {
   session: BattleChampionshipSession | null;
@@ -27,10 +28,11 @@ const FILTER_OPTIONS: readonly { id: StandingsFilter; label: string }[] = [
   { id: 'relegation', label: 'Relegation Risk' },
 ];
 
-const StandingsRowCover: React.FC<{ coverUrl?: string; title: string }> = ({
-  coverUrl,
-  title,
-}) => {
+const StandingsRowCover: React.FC<{
+  coverUrl?: string;
+  title: string;
+  isPortrait?: boolean;
+}> = ({ coverUrl, title, isPortrait = false }) => {
   const [failed, setFailed] = useState(false);
 
   if (!coverUrl || failed) {
@@ -49,7 +51,9 @@ const StandingsRowCover: React.FC<{ coverUrl?: string; title: string }> = ({
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className="w-9 h-9 rounded-lg object-cover border border-white/10 shrink-0"
+      className={`w-9 h-9 rounded-lg object-cover border border-white/10 shrink-0 ${
+        isPortrait ? 'object-top' : ''
+      }`}
     />
   );
 };
@@ -62,6 +66,10 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
         ? 'bg-rose-400'
         : 'bg-slate-600';
   const diffLabel = row.voteDiff > 0 ? `+${row.voteDiff}` : String(row.voteDiff);
+  const isArtist = row.competitor.competitorType === 'artist';
+  const thumbUrl = isArtist
+    ? row.competitor.artistPortraitUrl || row.competitor.coverUrl
+    : row.competitor.coverUrl;
 
   return (
     <tr className="hover:bg-white/[0.04] transition-colors">
@@ -73,15 +81,20 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
       </td>
       <td className="py-2.5 px-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <StandingsRowCover coverUrl={row.competitor.coverUrl} title={row.competitor.title} />
+          <StandingsRowCover
+            coverUrl={thumbUrl}
+            title={row.competitor.title}
+            isPortrait={isArtist}
+          />
           <div className="min-w-0">
             <div className="font-semibold text-white truncate max-w-[220px]">
-              {row.competitor.title}
+              {isArtist ? row.competitor.artistName : row.competitor.title}
             </div>
             <div className="text-xs text-slate-400 flex items-center gap-1.5 truncate max-w-[220px]">
               <span className="truncate">{row.competitor.artistName}</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
-              <span className="font-mono text-[11px] text-amber-300 shrink-0">
+              <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
+              <span className="font-mono text-[11px] font-semibold text-[#20627a] shrink-0">
                 {row.competitor.countryCode}
               </span>
             </div>
@@ -174,14 +187,25 @@ const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ t
           className="flex flex-col items-center gap-2 min-w-0 text-center"
         >
           <div className="flex flex-col items-center gap-1.5 min-w-0 w-full px-1">
-            <StandingsRowCover coverUrl={row.competitor.coverUrl} title={row.competitor.title} />
+            <StandingsRowCover
+              coverUrl={
+                row.competitor.competitorType === 'artist'
+                  ? row.competitor.artistPortraitUrl || row.competitor.coverUrl
+                  : row.competitor.coverUrl
+              }
+              title={row.competitor.title}
+              isPortrait={row.competitor.competitorType === 'artist'}
+            />
             <div className="text-xs sm:text-sm font-bold text-white truncate max-w-full">
-              {row.competitor.title}
+              {row.competitor.competitorType === 'artist'
+                ? row.competitor.artistName
+                : row.competitor.title}
             </div>
-            <div className="text-[11px] text-slate-400 truncate max-w-full">
-              {row.competitor.artistName}
+            <div className="text-[11px] text-slate-400 inline-flex items-center justify-center gap-1 max-w-full">
+              <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
+              <span className="truncate">{row.competitor.artistName}</span>
             </div>
-            <div className="font-mono tabular-nums text-xs font-bold text-amber-300">
+            <div className="font-mono tabular-nums text-xs font-bold text-[#20627a]">
               {Math.round(row.competitor.eloRating)} ELO
             </div>
           </div>

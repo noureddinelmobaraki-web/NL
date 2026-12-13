@@ -219,6 +219,27 @@ export default {
       }
       return withCache(request, env, ctx, 86400, () => handleBattleArtistProfile(reqUrl, env));
     }
+
+    if (path === "/battle/manifest" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 3600, () => handleBattleAtlasManifest(env));
+    }
+
+    if (path === "/battle/shard" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 21600, () => handleBattleAtlasShard(reqUrl, env));
+    }
+
+    if (path === "/battle/hydrate" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return handleBattleHydrate(reqUrl, ctx);
+    }
     if (path.startsWith("/api/site-backgrounds/media/")) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -45890,18 +45911,291 @@ async function handleBattleCatalog(reqUrl) {
     country,
   );
 
+  const hasCountrySeeds =
+    country !== "ALL" && getWorkerSeedsForCountryGenre(country, genre).length > 0;
+  const annotated = merged.slice(0, limit).map((item) => {
+    if (country === "ALL") {
+      return item;
+    }
+    if (!q && hasCountrySeeds && isWorkerArtistVerifiedForCountry(item.artistName, country, genre)) {
+      return { ...item, countryCode: country, countryConfidence: 0.8 };
+    }
+    if (!q && !hasCountrySeeds) {
+      return { ...item, countryConfidence: 0.1 };
+    }
+    return item;
+  });
+
   return jsonResponse(
     {
       ok: true,
       provider: "worker_hybrid",
       country,
       genre,
-      total: merged.length,
-      items: merged.slice(0, limit),
+      total: annotated.length,
+      items: annotated,
     },
     200,
     900,
   );
+}
+
+const DEFAULT_HF_ATLAS_DATASET = "Nordinegb/nl-music-atlas";
+
+function resolveSafeAtlasDataset(env) {
+  const candidate = String(env?.HF_MUSIC_ATLAS_DATASET || DEFAULT_HF_ATLAS_DATASET).trim();
+  if (/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(candidate)) {
+    return candidate;
+  }
+  return DEFAULT_HF_ATLAS_DATASET;
+}
+
+async function handleBattleAtlasManifest(env) {
+  const dataset = resolveSafeAtlasDataset(env);
+  const url = `https://huggingface.co/datasets/${dataset}/resolve/main/manifest.json`;
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: { Accept: "application/json", "User-Agent": "NLMusicAtlasWorker/1.0" },
+      },
+      6000,
+    );
+    if (res.status === 404) {
+      return jsonResponse({ ok: false, error: "manifest_not_found", dataset }, 404, 300);
+    }
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: "upstream_manifest_error", status: res.status }, 502, 60);
+    }
+    const text = await res.text();
+    return new Response(text, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "manifest_timeout" }, 504, 30);
+  }
+}
+
+async function handleBattleAtlasShard(reqUrl, env) {
+  const type = String(reqUrl.searchParams.get("type") || "").trim().toLowerCase();
+  const rawKey = String(reqUrl.searchParams.get("key") || "").trim();
+  const rawV = String(reqUrl.searchParams.get("v") || "").trim();
+
+  if (rawV && !/^\d{1,12}$/.test(rawV)) {
+    return jsonResponse({ ok: false, error: "invalid_version" }, 400, 60);
+  }
+
+  let shardPath = "";
+  let safeKey = "";
+  if (type === "country") {
+    safeKey = rawKey.toUpperCase();
+    if (!/^[A-Z]{2}$/.test(safeKey)) {
+      return jsonResponse({ ok: false, error: "invalid_country_key" }, 400, 60);
+    }
+    shardPath = `shards/countries/${safeKey}.json`;
+  } else if (type === "genre") {
+    safeKey = rawKey.toLowerCase();
+    if (!/^[a-z_]{2,24}$/.test(safeKey)) {
+      return jsonResponse({ ok: false, error: "invalid_genre_key" }, 400, 60);
+    }
+    shardPath = `shards/genres/${safeKey}.json`;
+  } else if (type === "global") {
+    safeKey = "all";
+    if (rawKey && rawKey.toLowerCase() !== "all") {
+      return jsonResponse({ ok: false, error: "invalid_global_key" }, 400, 60);
+    }
+    shardPath = "shards/global/all.json";
+  } else {
+    return jsonResponse({ ok: false, error: "invalid_shard_type" }, 400, 60);
+  }
+
+  const dataset = resolveSafeAtlasDataset(env);
+  const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${shardPath}`;
+
+  try {
+    const res = await fetchWithTimeout(
+      url,
+      {
+        method: "GET",
+        headers: { Accept: "application/json", "User-Agent": "NLMusicAtlasWorker/1.0" },
+      },
+      7000,
+    );
+    if (res.status === 404) {
+      return jsonResponse({ ok: false, error: "shard_not_found", type, key: safeKey }, 404, 300);
+    }
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: "upstream_shard_error", status: res.status }, 502, 60);
+    }
+    const text = await res.text();
+    return new Response(text, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=21600, stale-while-revalidate=86400",
+        "Access-Control-Allow-Origin": "*",
+      },
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "shard_timeout" }, 504, 30);
+  }
+}
+
+async function readInternalPreviewCache(providerShort, id) {
+  if (typeof caches === "undefined" || !caches.default) return null;
+  try {
+    const cacheKey = new Request(`https://nl-preview-cache.internal/v1/${providerShort}/${id}`);
+    const match = await caches.default.match(cacheKey);
+    if (!match) return null;
+    const body = await match.json().catch(() => null);
+    if (body && typeof body.previewUrl === "string" && body.previewUrl.startsWith("https://")) {
+      return body.previewUrl;
+    }
+  } catch {
+    // Ignore cache read error
+  }
+  return null;
+}
+
+function writeInternalPreviewCache(ctx, providerShort, id, previewUrl, ttlSec) {
+  if (typeof caches === "undefined" || !caches.default) return;
+  const cacheKey = new Request(`https://nl-preview-cache.internal/v1/${providerShort}/${id}`);
+  const payload = new Response(JSON.stringify({ previewUrl }), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${ttlSec}`,
+    },
+  });
+  const writePromise = caches.default.put(cacheKey, payload).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(writePromise);
+  }
+}
+
+async function handleBattleHydrate(reqUrl, ctx) {
+  const rawIds = String(reqUrl.searchParams.get("ids") || "").trim();
+  if (!rawIds || rawIds.length > 1200) {
+    return jsonResponse({ ok: false, error: "invalid_ids" }, 400, 0);
+  }
+
+  const pairTokens = Array.from(
+    new Set(
+      rawIds
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ).slice(0, 16);
+
+  const parsedPairs = [];
+  for (const token of pairTokens) {
+    if (token.length > 64 || !/^(?:(?:it|dz):\d{1,16})(?:\|(?:it|dz):\d{1,16})?$/.test(token)) {
+      continue;
+    }
+    let itId = null;
+    let dzId = null;
+    for (const part of token.split("|")) {
+      if (part.startsWith("it:")) itId = part.slice(3);
+      else if (part.startsWith("dz:")) dzId = part.slice(3);
+    }
+    if (itId || dzId) {
+      parsedPairs.push({ key: token, itId, dzId });
+    }
+  }
+
+  if (parsedPairs.length === 0) {
+    return jsonResponse({ ok: true, resolved: {} }, 200, 0);
+  }
+
+  const resolved = {};
+  const unresolvedAfterCache = [];
+
+  await Promise.all(
+    parsedPairs.map(async (pair) => {
+      if (pair.itId) {
+        const cachedIt = await readInternalPreviewCache("it", pair.itId);
+        if (cachedIt) {
+          resolved[pair.key] = { previewUrl: cachedIt, provider: "itunes" };
+          return;
+        }
+      }
+      if (pair.dzId) {
+        const cachedDz = await readInternalPreviewCache("dz", pair.dzId);
+        if (cachedDz) {
+          resolved[pair.key] = { previewUrl: cachedDz, provider: "deezer" };
+          return;
+        }
+      }
+      unresolvedAfterCache.push(pair);
+    }),
+  );
+
+  // Single batched iTunes lookup for all uncached itIds
+  const itIdsToFetch = Array.from(
+    new Set(unresolvedAfterCache.map((p) => p.itId).filter(Boolean)),
+  );
+  if (itIdsToFetch.length > 0) {
+    try {
+      const lookupUrl = `https://itunes.apple.com/lookup?id=${itIdsToFetch.join(",")}`;
+      const res = await fetchWithTimeout(lookupUrl, { method: "GET" }, 2400);
+      if (res.ok) {
+        const data = await res.json();
+        const rows = Array.isArray(data?.results) ? data.results : [];
+        const byTrackId = new Map();
+        for (const row of rows) {
+          const tid = row?.trackId ? String(row.trackId) : "";
+          const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
+          if (tid && preview.startsWith("https://")) {
+            byTrackId.set(tid, preview);
+            writeInternalPreviewCache(ctx, "it", tid, preview, 86400);
+          }
+        }
+        for (const pair of unresolvedAfterCache) {
+          if (!resolved[pair.key] && pair.itId && byTrackId.has(pair.itId)) {
+            resolved[pair.key] = {
+              previewUrl: byTrackId.get(pair.itId),
+              provider: "itunes",
+            };
+          }
+        }
+      }
+    } catch {
+      // Fall through to parallel Deezer fallback
+    }
+  }
+
+  // Parallel Deezer fallback (1800ms timeout) for any still-unresolved pairs with a dzId
+  const dzFallbackPairs = unresolvedAfterCache.filter(
+    (p) => !resolved[p.key] && Boolean(p.dzId),
+  );
+  if (dzFallbackPairs.length > 0) {
+    await Promise.allSettled(
+      dzFallbackPairs.map(async (pair) => {
+        try {
+          const url = `https://api.deezer.com/track/${encodeURIComponent(pair.dzId)}`;
+          const res = await fetchWithTimeout(url, { method: "GET" }, 1800);
+          if (!res.ok) return;
+          const track = await res.json();
+          const preview = typeof track?.preview === "string" ? track.preview.trim() : "";
+          if (preview.startsWith("https://")) {
+            resolved[pair.key] = { previewUrl: preview, provider: "deezer" };
+            writeInternalPreviewCache(ctx, "dz", pair.dzId, preview, 720);
+          }
+        } catch {
+          // Ignore individual Deezer timeout
+        }
+      }),
+    );
+  }
+
+  return jsonResponse({ ok: true, resolved }, 200, 0);
 }
 
 async function handleBattleResolvePreview(reqUrl) {

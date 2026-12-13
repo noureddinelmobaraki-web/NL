@@ -264,7 +264,7 @@ export function isArtistVerifiedForCountry(
 ): boolean {
   const allCountrySeeds = getAllSeededArtistsForCountry(countryCode);
   if (allCountrySeeds.length === 0) {
-    return true;
+    return false;
   }
 
   const normalizedGenre = genreId.trim().toLowerCase() || 'all';

@@ -7,12 +7,18 @@ import {
   Pause as PhosphorPause,
   Play as PhosphorPlay,
 } from '@phosphor-icons/react';
-import { Check } from 'lucide-react';
+import { Check, Loader2 } from 'lucide-react';
 import type { BattleSide } from '../../audio/DualBattleAudioDeck';
+import { getBattleGenreById } from '../../data/battleGenres';
 import type { ListenGateResult } from '../../engine/ratingEngine';
 import type { AudioWarmStatus } from '../../preload/BattleAudioPrewarmer';
-import type { BattleCompetitor, BattleDurationTierSec } from '../../types/battleTypes';
+import type {
+  BattleBackupSource,
+  BattleCompetitor,
+  BattleDurationTierSec,
+} from '../../types/battleTypes';
 import { HolographicContenderDisc } from '../chrome/Y2kChromeMotifs';
+import { CountryFlagBadge } from '../common/CountryFlagBadge';
 
 const BLIND_DISC_TEXTURE_URL =
   'https://images.pexels.com/photos/5473308/pexels-photo-5473308.jpeg?auto=compress&cs=tinysrgb&w=640';
@@ -36,6 +42,7 @@ export interface BattleContenderCardProps {
   voteUnlocked?: boolean;
   spotlightState?: FighterSpotlightState;
   onSelectSignatureTrack?: (previewUrl: string) => void;
+  onSelectAuditionTrack?: (source: BattleBackupSource) => Promise<void> | void;
   onRevealCorner?: () => void;
   onTogglePlay: () => void;
   onVote: () => void;
@@ -45,9 +52,19 @@ function formatSeconds(ms: number): string {
   return (Math.max(0, ms) / 1000).toFixed(1);
 }
 
+function getArtistMonogram(artistName: string): string {
+  const cleaned = artistName.trim();
+  if (!cleaned) return 'NL';
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
 function buildVoteCtaLabel(
   side: BattleSide,
-  artistName: string,
+  competitor: BattleCompetitor,
   blindMode: boolean,
   isRevealed: boolean,
   voteUnlocked: boolean,
@@ -58,9 +75,12 @@ function buildVoteCtaLabel(
     return 'Tap to Reveal Blue Corner';
   }
   if (voteUnlocked) {
-    return blindMode
-      ? `Vote ${side === 'A' ? 'Red' : 'Blue'} Corner`
-      : `Vote ${artistName}`;
+    if (blindMode) {
+      return `Vote ${side === 'A' ? 'Red' : 'Blue'} Corner`;
+    }
+    const targetName =
+      competitor.competitorType === 'album' ? competitor.title : competitor.artistName;
+    return `Vote ${targetName}`;
   }
   if (remainingSelfMs > 0) {
     return `Listen ${formatSeconds(remainingSelfMs)}s to Unlock`;
@@ -68,6 +88,41 @@ function buildVoteCtaLabel(
   const otherCorner = side === 'A' ? 'Blue Corner' : 'Red Corner';
   return `Waiting for ${otherCorner} (${formatSeconds(remainingOtherMs)}s)`;
 }
+
+const ArtistPortraitBadgeOverlay: React.FC<{
+  portraitUrl?: string;
+  artistName: string;
+}> = ({ portraitUrl, artistName }) => {
+  const [portraitFailed, setPortraitFailed] = useState(false);
+
+  useEffect(() => {
+    setPortraitFailed(false);
+  }, [portraitUrl]);
+
+  return (
+    <span
+      className="mb-artist-portrait-badge"
+      title={artistName}
+      aria-hidden="true"
+    >
+      {portraitUrl && !portraitFailed ? (
+        <img
+          src={portraitUrl}
+          alt=""
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setPortraitFailed(true)}
+          className="w-full h-full object-cover object-top"
+        />
+      ) : (
+        <span className="mb-artist-portrait-monogram">
+          {getArtistMonogram(artistName)}
+        </span>
+      )}
+    </span>
+  );
+};
 
 const ContenderArtworkStage: React.FC<{
   side: BattleSide;
@@ -99,13 +154,20 @@ const ContenderArtworkStage: React.FC<{
   const [imgFailed, setImgFailed] = useState(false);
   const [blindTexFailed, setBlindTexFailed] = useState(false);
 
+  const isArtistMode = competitor.competitorType === 'artist';
+  const isAlbumMode = competitor.competitorType === 'album';
+  const primaryHeroUrl = isArtistMode
+    ? competitor.artistPortraitUrl || competitor.coverUrl
+    : competitor.coverUrl;
+
   useEffect(() => {
     setImgFailed(false);
-  }, [competitor.id, competitor.coverUrl]);
+  }, [competitor.id, primaryHeroUrl]);
 
   const isRed = side === 'A';
   const cornerLabel = isRed ? 'RED CORNER' : 'BLUE CORNER';
   const accentTextClass = isRed ? 'text-[#e879a0]' : 'text-[#7cd3e8]';
+  const showPortraitOverlay = !blindMode && !isArtistMode;
 
   if (!isRevealed) {
     return (
@@ -163,22 +225,38 @@ const ContenderArtworkStage: React.FC<{
               Revealed after voting
             </span>
           </div>
-        ) : competitor.coverUrl && !imgFailed ? (
+        ) : primaryHeroUrl && !imgFailed ? (
           <img
-            src={competitor.coverUrl}
-            alt={`${competitor.title} by ${competitor.artistName}`}
+            src={primaryHeroUrl}
+            alt={
+              isArtistMode
+                ? `${competitor.artistName} artist portrait`
+                : `${competitor.title} by ${competitor.artistName}`
+            }
             loading="eager"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="mb-photo-img"
+            className={`mb-photo-img ${isArtistMode ? 'object-top' : ''}`}
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#a5d2e3]">
-            <Disc size={46} weight="duotone" className={accentTextClass} aria-hidden="true" />
-            <span className="text-[11px] text-[#a5d2e3]">Audio Preview</span>
+            {isArtistMode ? (
+              <span className="w-16 h-16 rounded-2xl bg-[#27455e] border border-[#66c5e0]/60 flex items-center justify-center font-display text-2xl font-bold text-[#e5f4fa]">
+                {getArtistMonogram(competitor.artistName)}
+              </span>
+            ) : (
+              <Disc size={46} weight="duotone" className={accentTextClass} aria-hidden="true" />
+            )}
+            <span className="text-[11px] text-[#a5d2e3]">
+              {isArtistMode ? competitor.artistName : 'Audio Preview'}
+            </span>
           </div>
         )}
+
+        {!blindMode && isAlbumMode ? (
+          <span className="mb-album-jewel-sheen" aria-hidden="true" />
+        ) : null}
 
         <span className="mb-corner-overlay">
           <span>
@@ -188,7 +266,17 @@ const ContenderArtworkStage: React.FC<{
         </span>
 
         {!blindMode ? (
-          <span className="mb-country-overlay">{competitor.countryCode}</span>
+          <span className="mb-country-overlay inline-flex items-center gap-1.5">
+            <CountryFlagBadge code={competitor.countryCode} size="sm" />
+            <span>{competitor.countryCode}</span>
+          </span>
+        ) : null}
+
+        {showPortraitOverlay ? (
+          <ArtistPortraitBadgeOverlay
+            portraitUrl={competitor.artistPortraitUrl}
+            artistName={competitor.artistName}
+          />
         ) : null}
 
         <span
@@ -244,6 +332,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   voteUnlocked,
   spotlightState,
   onSelectSignatureTrack,
+  onSelectAuditionTrack,
   onRevealCorner,
   onTogglePlay,
   onVote,
@@ -257,18 +346,55 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const resolvedState: FighterSpotlightState =
     spotlightState ?? (isPlaying ? 'playing' : 'idle');
 
-  const signatureTracks = (competitor.signatureTracks ?? []).slice(0, 3);
-  const defaultSigUrl =
-    competitor.previewUrl ?? competitor.signatureTracks?.[0]?.previewUrl ?? '';
-  const [selectedSigUrl, setSelectedSigUrl] = useState<string>(defaultSigUrl);
+  const isArtistMode = competitor.competitorType === 'artist';
+  const isAlbumMode = competitor.competitorType === 'album';
+  const auditionList: BattleBackupSource[] = (
+    competitor.auditionTracks?.length
+      ? competitor.auditionTracks
+      : competitor.signatureTracks ?? []
+  ).slice(0, 3);
+
+  const [activeAuditionIdx, setActiveAuditionIdx] = useState<number>(0);
+  const [hydratingIdx, setHydratingIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    setSelectedSigUrl(defaultSigUrl);
-  }, [competitor.id, defaultSigUrl]);
+    setActiveAuditionIdx(0);
+    setHydratingIdx(null);
+  }, [competitor.id]);
+
+  const handleSelectAudition = async (source: BattleBackupSource, idx: number): Promise<void> => {
+    setActiveAuditionIdx(idx);
+    if (onSelectAuditionTrack) {
+      setHydratingIdx(idx);
+      try {
+        await onSelectAuditionTrack(source);
+      } finally {
+        setHydratingIdx((curr) => (curr === idx ? null : curr));
+      }
+      return;
+    }
+    if (source.previewUrl && onSelectSignatureTrack) {
+      onSelectSignatureTrack(source.previewUrl);
+    }
+  };
+
+  const genreLabel = getBattleGenreById(competitor.primaryGenre ?? 'all').labelEn;
+
+  const headingTitle = !isRevealed
+    ? 'MYSTERY CONTENDER'
+    : blindMode
+      ? isArtistMode
+        ? 'Hidden Artist'
+        : isAlbumMode
+          ? 'Hidden Album'
+          : 'Hidden Track'
+      : isArtistMode
+        ? competitor.artistName
+        : competitor.title;
 
   const ctaLabel = buildVoteCtaLabel(
     side,
-    competitor.artistName,
+    competitor,
     blindMode,
     isRevealed,
     canVote,
@@ -276,12 +402,16 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
     remainingOtherMs,
   );
 
+  const showAuditionSwitcher =
+    isRevealed && !blindMode && (isArtistMode || isAlbumMode) && auditionList.length > 1;
+
   return (
     <article
       className="mb-fighter"
       data-side={isSideA ? 'a' : 'b'}
       data-state={resolvedState}
       data-paused={!isPlaying ? 'true' : 'false'}
+      data-mode={competitor.competitorType}
     >
       <ContenderArtworkStage
         side={side}
@@ -299,27 +429,49 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
       />
 
       <div className="mb-card-info">
-        <h2 className="mb-fighter-name truncate">
-          {!isRevealed
-            ? 'MYSTERY CONTENDER'
-            : blindMode
-              ? 'Hidden Track'
-              : competitor.title}
-        </h2>
+        <h2 className="mb-fighter-name truncate">{headingTitle}</h2>
 
-        <p className="mb-fighter-sub truncate">
-          {!isRevealed
-            ? 'Waiting for Red Corner preview...'
-            : blindMode
-              ? 'Hidden Artist'
-              : `${competitor.artistName} · ${competitor.countryCode}`}
+        <p className="mb-fighter-sub flex items-center gap-1.5 min-w-0">
+          {!isRevealed ? (
+            <span className="truncate">Waiting for Red Corner preview...</span>
+          ) : blindMode ? (
+            <span className="truncate">Hidden Contender</span>
+          ) : isArtistMode ? (
+            <>
+              <CountryFlagBadge code={competitor.countryCode} size="sm" />
+              <span className="truncate">
+                {competitor.countryCode} · {genreLabel}
+                {competitor.debutYear ? ` · Since ${competitor.debutYear}` : ''}
+              </span>
+            </>
+          ) : isAlbumMode ? (
+            <>
+              <CountryFlagBadge code={competitor.countryCode} size="sm" />
+              <span className="truncate">
+                {competitor.artistName}
+                {competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}
+                {competitor.albumTrackCount ? ` · ${competitor.albumTrackCount} Tracks` : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <CountryFlagBadge code={competitor.countryCode} size="sm" />
+              <span className="truncate">
+                {competitor.artistName} · {competitor.countryCode}
+              </span>
+            </>
+          )}
         </p>
 
         <div className="mb-meta-line">
           <span className="truncate">
             {!isRevealed
               ? 'Blue Corner'
-              : `Elo ${Math.round(competitor.eloRating)}${!blindMode && competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}`}
+              : `Elo ${Math.round(competitor.eloRating)}${
+                  !blindMode && !isAlbumMode && competitor.releaseYear
+                    ? ` · ${competitor.releaseYear}`
+                    : ''
+                }`}
           </span>
 
           <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
@@ -356,24 +508,35 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         </div>
       </div>
 
-      {isRevealed && !blindMode && competitor.competitorType === 'artist' && signatureTracks.length > 1 ? (
-        <div className="mb-track-pills" role="group" aria-label="Signature tracks">
-          {signatureTracks.map((track, idx) => {
-            const url = track.previewUrl ?? '';
-            const activePill = Boolean(url && url === selectedSigUrl);
+      {showAuditionSwitcher ? (
+        <div
+          className="mb-track-pills mb-audition-pills"
+          role="group"
+          aria-label={isAlbumMode ? 'Album audition tracks' : 'Artist signature tracks'}
+        >
+          {auditionList.map((track, idx) => {
+            const activePill = idx === activeAuditionIdx;
+            const isHydrating = hydratingIdx === idx;
+            const fallbackLabel = isAlbumMode
+              ? idx === 0
+                ? 'Lead'
+                : `Track ${idx + 1}`
+              : `Hit ${idx + 1}`;
             return (
               <button
                 key={`${track.provider}-${track.externalId}-${idx}`}
                 type="button"
-                className="mb-track-pill"
+                className="mb-track-pill inline-flex items-center justify-center gap-1"
                 data-active={activePill ? 'true' : 'false'}
-                onClick={() => {
-                  if (!url) return;
-                  setSelectedSigUrl(url);
-                  onSelectSignatureTrack?.(url);
-                }}
+                aria-pressed={activePill}
+                disabled={isHydrating}
+                title={track.title ?? fallbackLabel}
+                onClick={() => void handleSelectAudition(track, idx)}
               >
-                {track.title ?? `Track ${idx + 1}`}
+                {isHydrating ? (
+                  <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                ) : null}
+                <span className="truncate">{track.title ?? fallbackLabel}</span>
               </button>
             );
           })}

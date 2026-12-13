@@ -33,17 +33,29 @@ import {
   type RoundReadinessStatus,
 } from '../preload/RoundLookaheadPipeline';
 import {
+  createFreshDrawSeed,
+  getSeenRecency,
+  recordDrawnTournament,
+} from '../selection';
+import {
   fetchBattleArtistProfile,
   getCachedBattleArtistProfile,
   type BattleArtistProfile,
 } from '../services/battleApiClient';
 import { fetchBattleRoster } from '../services/battleCatalogOrchestrator';
+import type { InsufficientVerifiedPoolInfo } from '../services/battleCatalogTypes';
 import {
   computeNextLocalStats,
   syncRunToSupabaseIfEligible,
   syncVoteToSupabaseIfEligible,
 } from '../services/battleCloudSync';
+import {
+  fetchAtlasManifest,
+  hydrateBackupSourcePreview,
+  type AtlasManifest,
+} from '../services/musicAtlasClient';
 import type {
+  BattleBackupSource,
   BattleChampionshipSession,
   BattleCompetitor,
   BattleCountryEntry,
@@ -113,6 +125,7 @@ function useArenaRosterLoader(
   setSession: React.Dispatch<React.SetStateAction<BattleChampionshipSession | null>>,
   setStatus: React.Dispatch<React.SetStateAction<BattleArenaStatus>>,
   setErrorMessage: React.Dispatch<React.SetStateAction<string | null>>,
+  setInsufficientPool: React.Dispatch<React.SetStateAction<InsufficientVerifiedPoolInfo | null>>,
   setEraExpandedNotice: React.Dispatch<React.SetStateAction<string | null>>,
   setLastVoteFeedback: React.Dispatch<React.SetStateAction<BattleVoteFeedback | null>>,
   setLastAdvanceSummary: React.Dispatch<React.SetStateAction<BattleAdvanceSummary | null>>,
@@ -127,6 +140,7 @@ function useArenaRosterLoader(
     const activeConfig = configRef.current;
     setStatus('loading');
     setErrorMessage(null);
+    setInsufficientPool(null);
     setEraExpandedNotice(null);
     setLastVoteFeedback(null);
     setLastAdvanceSummary(null);
@@ -146,20 +160,55 @@ function useArenaRosterLoader(
         if (result.competitors.length < 8) {
           setSession(null);
           setStatus('error');
+          setInsufficientPool(
+            result.insufficientVerifiedPool ?? {
+              foundCount: result.competitors.length,
+              requiredCount: 8,
+              countryCode: activeConfig.countryCode,
+              genreId: activeConfig.genreId,
+              scope: activeConfig.scope,
+              hasYearFilter: Boolean(activeConfig.yearFilter),
+            },
+          );
+          const noun =
+            activeConfig.scope === 'artist'
+              ? 'artists'
+              : activeConfig.scope === 'album'
+                ? 'albums'
+                : 'tracks';
           const foundPrefix =
             result.competitors.length > 0
-              ? `Only ${result.competitors.length} verified playable ${result.competitors.length === 1 ? 'track' : 'tracks'} matched this strict genre and country filter (8 required for a bracket).`
-              : 'Not enough verified playable tracks matched this strict genre and country filter.';
+              ? `Only ${result.competitors.length} verified ${noun} matched this strict country and genre filter (8 required).`
+              : `No verified ${noun} matched this strict country and genre filter yet.`;
           setErrorMessage(
-            `${foundPrefix} Try widening the era/decade filter or choosing a different genre or country.`,
+            `${foundPrefix} Widen Era or Genre while keeping your country locked, or switch to the Global Arena.`,
           );
           return;
         }
-        setEraExpandedNotice(result.eraExpandedNotice ?? null);
-        const nextSession = createChampionshipSession(configRef.current, result.competitors, {
+        const combinedNotice = [result.eraExpandedNotice, result.autoDownsizeNotice]
+          .filter(Boolean)
+          .join(' ');
+        setEraExpandedNotice(combinedNotice || null);
+
+        const effectiveConfig: BattleSessionConfig = result.downsizedBracketSize
+          ? { ...configRef.current, bracketSize: result.downsizedBracketSize }
+          : configRef.current;
+        const seenRecency = getSeenRecency(
+          effectiveConfig.scope,
+          effectiveConfig.countryCode,
+          effectiveConfig.genreId,
+        );
+        const nextSession = createChampionshipSession(effectiveConfig, result.competitors, {
           recentPairKeys: loadRecentPairCooldowns(),
-          seed: Date.now(),
+          seed: createFreshDrawSeed(),
+          seenRecency,
         });
+        recordDrawnTournament(
+          effectiveConfig.scope,
+          effectiveConfig.countryCode,
+          effectiveConfig.genreId,
+          nextSession.roster,
+        );
         saveActiveBattleSession(nextSession);
         setSession(nextSession);
         setStatus('ready');
@@ -190,6 +239,7 @@ function useArenaRosterLoader(
     setSession,
     setStatus,
     setErrorMessage,
+    setInsufficientPool,
     setEraExpandedNotice,
     setLastVoteFeedback,
     setLastAdvanceSummary,
@@ -239,6 +289,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const [session, setSession] = useState<BattleChampionshipSession | null>(null);
   const [status, setStatus] = useState<BattleArenaStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [insufficientPool, setInsufficientPool] = useState<InsufficientVerifiedPoolInfo | null>(null);
+  const [atlasManifest, setAtlasManifest] = useState<AtlasManifest | null>(null);
   const [eraExpandedNotice, setEraExpandedNotice] = useState<string | null>(null);
   const [localStats, setLocalStats] = useState<BattleUserStats>(() => loadLocalBattleStats());
   const [activeView, setActiveView] = useState<BattleArenaView>('arena');
@@ -264,6 +316,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const {
     playSide: deckPlaySide,
     toggleSide: deckToggleSide,
+    switchSidePreview: deckSwitchSidePreview,
     pause: deckPause,
     stopAll: deckStopAll,
     gateStatus: deckGateStatus,
@@ -278,6 +331,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     setSession,
     setStatus,
     setErrorMessage,
+    setInsufficientPool,
     setEraExpandedNotice,
     setLastVoteFeedback,
     setLastAdvanceSummary,
@@ -287,6 +341,9 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     let active = true;
     void loadBattleCountries().then((list) => {
       if (active && list.length > 0) setCountries(list);
+    });
+    void fetchAtlasManifest().then((manifest) => {
+      if (active && manifest) setAtlasManifest(manifest);
     });
     const unsub = subscribeLookaheadReadiness(() => setReadinessTick((t) => t + 1));
     return () => {
@@ -486,13 +543,24 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     [session, currentMatchup, deckGateStatus.valid, deckListenAMs, deckListenBMs, deckStopAll, config.blindMode],
   );
 
+  const selectAuditionTrack = useCallback(
+    async (side: BattleSide, source: BattleBackupSource) => {
+      const url = await hydrateBackupSourcePreview(source);
+      if (url && deckSwitchSidePreview) {
+        battleSfxSynth.playSwitchSide();
+        await deckSwitchSidePreview(side, url);
+      }
+    },
+    [deckSwitchSidePreview],
+  );
+
   return {
     countries, config, searchTerm, session, currentMatchup, championArtistProfile, readiness, status, errorMessage,
-    eraExpandedNotice, localStats, activeView, stageFlow, sfxMuted, autoHandoff, fullPreviewEnabled,
+    insufficientPool, atlasManifest, eraExpandedNotice, localStats, activeView, stageFlow, sfxMuted, autoHandoff, fullPreviewEnabled,
     lastVoteFeedback, lastAdvanceSummary, deck,
     updateConfig, submitSearch, restartChampionship, exitToIntro,
     enterArenaFromIntro, beginTournamentFromDraw, completeRoundSplash, advanceToNextDuel,
-    playSide, toggleSide, pauseAudio, voteWinner,
+    playSide, toggleSide, selectAuditionTrack, pauseAudio, voteWinner,
     toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, setActiveView, setStageFlow,
   };
 }

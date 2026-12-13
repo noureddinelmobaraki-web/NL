@@ -1,4 +1,5 @@
 import type {
+  BattleBracketSize,
   BattleCompetitor,
   BattleCompetitorScope,
   BattleProvider,
@@ -15,12 +16,24 @@ export interface BattleCatalogQuery {
   signal?: AbortSignal;
 }
 
+export interface InsufficientVerifiedPoolInfo {
+  foundCount: number;
+  requiredCount: number;
+  countryCode: string;
+  genreId: string;
+  scope: BattleCompetitorScope;
+  hasYearFilter: boolean;
+}
+
 export interface BattleCatalogResult {
   competitors: BattleCompetitor[];
   provider: BattleProvider;
   fromCache: boolean;
   fetchedAt: number;
   eraExpandedNotice?: string;
+  downsizedBracketSize?: BattleBracketSize;
+  autoDownsizeNotice?: string;
+  insufficientVerifiedPool?: InsufficientVerifiedPoolInfo;
 }
 
 export interface BattleCatalogProvider {

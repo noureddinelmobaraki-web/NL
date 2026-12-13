@@ -6,4 +6,5 @@ export * from './resolveCountry';
 export * from './eligibility';
 export * from './popularityAndSeeding';
 export * from './drawWithPots';
+export * from './seenHistoryDeck';
 export * from './selectSignatureTracks';

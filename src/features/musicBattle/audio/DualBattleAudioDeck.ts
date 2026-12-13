@@ -373,6 +373,25 @@ export class DualBattleAudioDeck {
     else void this.playSide(side);
   }
 
+  async switchSidePreview(side: BattleSide, previewUrl: string): Promise<void> {
+    if (this.disposed || !this.matchup) return;
+    const clean = previewUrl.trim();
+    if (!clean.startsWith('https://')) return;
+    const targetEl = this.getSideElement(side);
+    const competitor = this.getSideCompetitor(side);
+    if (!targetEl || !competitor) return;
+    competitor.previewUrl = clean;
+    try {
+      targetEl.pause();
+      targetEl.src = clean;
+      targetEl.currentTime = 0;
+      targetEl.load();
+    } catch {
+      // Ignore jsdom media load errors
+    }
+    await this.playSide(side);
+  }
+
   stopAll(): void {
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
@@ -431,11 +450,15 @@ export function useDualBattleAudioDeck(matchup: BattleMatchup | null, options: D
 
   const playSide = useCallback((side: BattleSide) => void deckRef.current?.playSide(side), []);
   const toggleSide = useCallback((side: BattleSide) => deckRef.current?.toggleSide(side), []);
+  const switchSidePreview = useCallback(
+    (side: BattleSide, previewUrl: string) => deckRef.current?.switchSidePreview(side, previewUrl),
+    [],
+  );
   const pause = useCallback(() => deckRef.current?.pause(), []);
   const stopAll = useCallback(() => deckRef.current?.stopAll(), []);
 
   return useMemo(
-    () => ({ ...snapshot, playSide, toggleSide, pause, stopAll }),
-    [snapshot, playSide, toggleSide, pause, stopAll],
+    () => ({ ...snapshot, playSide, toggleSide, switchSidePreview, pause, stopAll }),
+    [snapshot, playSide, toggleSide, switchSidePreview, pause, stopAll],
   );
 }

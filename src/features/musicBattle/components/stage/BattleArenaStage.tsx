@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw, SkipForward, Swords } from 'lucide-react';
+import { CalendarRange, Globe, Layers, RotateCcw, SkipForward, Swords } from 'lucide-react';
 import { NlStagLoader } from '../../../../components/common/NlStagLoader';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { getBattleGenreById } from '../../data/battleGenres';
@@ -12,7 +12,10 @@ import type {
 } from '../../hooks/useMusicBattleArena';
 import type { RoundReadinessStatus } from '../../preload/RoundLookaheadPipeline';
 import type { BattleArtistProfile } from '../../services/battleApiClient';
+import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogTypes';
+import type { AtlasManifest } from '../../services/musicAtlasClient';
 import type {
+  BattleBackupSource,
   BattleChampionshipSession,
   BattleCompetitor,
   BattleCountryEntry,
@@ -51,6 +54,8 @@ export interface BattleArenaStageProps {
   stageFlow: BattleStageFlow;
   lastVoteFeedback: BattleVoteFeedback | null;
   lastAdvanceSummary: BattleAdvanceSummary | null;
+  atlasManifest?: AtlasManifest | null;
+  insufficientPool?: InsufficientVerifiedPoolInfo | null;
   onUpdateConfig: (partial: Partial<BattleSessionConfig>) => void;
   onEnterArenaFromIntro: () => void;
   onBeginTournamentFromDraw: () => void;
@@ -59,6 +64,7 @@ export interface BattleArenaStageProps {
   onPlaySide: (side: BattleSide) => void;
   onToggleSide: (side: BattleSide) => void;
   onPauseAudio: () => void;
+  onSelectAuditionTrack?: (side: BattleSide, source: BattleBackupSource) => Promise<void> | void;
   onVoteWinner: (winnerId: string, options?: VoteWinnerOptions) => void;
   onRestart: () => void;
   onViewPath: () => void;
@@ -134,39 +140,86 @@ function useArenaKeyboardShortcuts(
 }
 
 const ArenaUnavailableState: React.FC<{
+  countries: readonly BattleCountryEntry[];
+  config: BattleSessionConfig;
   errorMessage: string | null;
+  insufficientPool: InsufficientVerifiedPoolInfo | null;
+  onUpdateConfig: (partial: Partial<BattleSessionConfig>) => void;
   onRestart: () => void;
   onBroadenFilters: () => void;
-}> = ({ errorMessage, onRestart, onBroadenFilters }) => (
-  <section aria-label="Arena unavailable" className="max-w-lg mx-auto px-4 py-14">
-    <div className="nl-mb-card text-center items-center gap-4 py-8">
-      <Swords className="w-9 h-9 text-[#f5f347]" aria-hidden="true" />
-      <div className="space-y-1.5">
-        <h2 className="text-lg font-semibold text-white">Roster Unavailable</h2>
-        <p className="text-sm text-slate-300 leading-relaxed">
-          {errorMessage ?? 'Could not fetch enough playable tracks for this arena configuration.'}
-        </p>
+}> = ({
+  countries,
+  config,
+  errorMessage,
+  insufficientPool,
+  onUpdateConfig,
+  onRestart,
+  onBroadenFilters,
+}) => {
+  const countryLabel =
+    countries.find((c) => c.code === config.countryCode)?.nameEn ?? config.countryCode;
+  const showWidenEra = Boolean(insufficientPool?.hasYearFilter || config.yearFilter);
+  const showAllGenres = config.countryCode !== 'ALL' && config.genreId !== 'all';
+
+  return (
+    <section aria-label="Arena unavailable" className="max-w-xl mx-auto px-4 py-14">
+      <div className="mb-glass rounded-3xl text-center flex flex-col items-center gap-4 p-7 sm:p-8 border border-[#9cb0c5]">
+        <Swords className="w-9 h-9 text-[#b8295b]" aria-hidden="true" />
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-display font-bold text-[#162736]">
+            Verified Roster Unavailable
+          </h2>
+          <p className="text-sm text-[#466178] leading-relaxed">
+            {errorMessage ?? 'Could not fetch enough verified contenders for this arena configuration.'}
+          </p>
+          {insufficientPool ? (
+            <p className="text-xs font-mono text-[#466178]">
+              Found {insufficientPool.foundCount} of {insufficientPool.requiredCount} required — foreign storefront tracks are never mixed in.
+            </p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          {showWidenEra ? (
+            <button
+              type="button"
+              onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
+              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[#20627a] text-white font-bold text-xs hover:bg-[#174c60] transition-colors cursor-pointer"
+            >
+              <CalendarRange className="w-4 h-4" aria-hidden="true" />
+              <span>Widen Era</span>
+            </button>
+          ) : null}
+          {showAllGenres ? (
+            <button
+              type="button"
+              onClick={() => onUpdateConfig({ genreId: 'all' })}
+              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[#20627a] text-white font-bold text-xs hover:bg-[#174c60] transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4" aria-hidden="true" />
+              <span>All Genres in {countryLabel}</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onRestart}
+            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full font-semibold text-xs transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            <span>Retry</span>
+          </button>
+          <button
+            type="button"
+            onClick={onBroadenFilters}
+            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full font-semibold text-xs transition-colors cursor-pointer"
+          >
+            <Globe className="w-4 h-4 text-[#20627a]" aria-hidden="true" />
+            <span>Switch to Global Arena</span>
+          </button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-        <button
-          type="button"
-          onClick={onRestart}
-          className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[#f5f347] text-[#09070f] font-bold text-sm hover:brightness-105 transition-colors cursor-pointer"
-        >
-          <RotateCcw className="w-4 h-4" aria-hidden="true" />
-          <span>Retry</span>
-        </button>
-        <button
-          type="button"
-          onClick={onBroadenFilters}
-          className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium transition-colors cursor-pointer"
-        >
-          <span>Broaden to Global</span>
-        </button>
-      </div>
-    </div>
-  </section>
-);
+    </section>
+  );
+};
 
 export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   countries,
@@ -180,6 +233,8 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   stageFlow,
   lastVoteFeedback,
   lastAdvanceSummary,
+  atlasManifest = null,
+  insufficientPool = null,
   onUpdateConfig,
   onEnterArenaFromIntro,
   onBeginTournamentFromDraw,
@@ -188,6 +243,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   onPlaySide,
   onToggleSide,
   onPauseAudio,
+  onSelectAuditionTrack,
   onVoteWinner,
   onRestart,
   onViewPath,
@@ -297,6 +353,8 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         errorMessage={errorMessage}
         eraExpandedNotice={eraExpandedNotice}
         session={session}
+        atlasManifest={atlasManifest}
+        insufficientPool={insufficientPool}
         onUpdateConfig={onUpdateConfig}
         onEnterArena={onEnterArenaFromIntro}
         onRestart={onRestart}
@@ -316,7 +374,11 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   if (status === 'error' || !session) {
     return (
       <ArenaUnavailableState
+        countries={countries}
+        config={config}
         errorMessage={errorMessage}
+        insufficientPool={insufficientPool}
+        onUpdateConfig={onUpdateConfig}
         onRestart={onRestart}
         onBroadenFilters={onBroadenFilters}
       />
@@ -419,6 +481,13 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         <span className="px-2.5 py-0.5 rounded-full bg-[#21394e] text-[#e5f4fa] border border-[#66c5e0] font-bold">
           {session.config.durationTierSec}s Gate
         </span>
+        <span className="px-2.5 py-0.5 rounded-full bg-[#d7e3ee] text-[#162736] border border-[#9cb0c5] font-semibold uppercase">
+          {session.config.scope === 'artist'
+            ? 'Artist Mode'
+            : session.config.scope === 'album'
+              ? 'Album Mode'
+              : 'Track Mode'}
+        </span>
         {session.config.blindMode ? (
           <>
             <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
@@ -456,6 +525,11 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
             isRevealed={true}
             voteUnlocked={voteUnlocked}
             spotlightState={stateA}
+            onSelectAuditionTrack={
+              onSelectAuditionTrack
+                ? (source) => onSelectAuditionTrack('A', source)
+                : undefined
+            }
             onTogglePlay={() => onToggleSide('A')}
             onVote={() =>
               onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
@@ -485,6 +559,11 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
             voteUnlocked={voteUnlocked}
             spotlightState={stateB}
             onRevealCorner={handleRevealBlue}
+            onSelectAuditionTrack={
+              onSelectAuditionTrack
+                ? (source) => onSelectAuditionTrack('B', source)
+                : undefined
+            }
             onTogglePlay={() => {
               if (!blueRevealed) handleRevealBlue();
               else onToggleSide('B');

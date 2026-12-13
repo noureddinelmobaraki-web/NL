@@ -4,6 +4,7 @@ import {
 } from '../engine/championshipEngine';
 import { fetchBattleArtistProfile } from '../services/battleApiClient';
 import { prewarmBatchPreviewRefresh } from '../services/battleCatalogOrchestrator';
+import { hydrateCompetitorPreviews } from '../services/musicAtlasClient';
 import type {
   BattleChampionshipSession,
   BattleCompetitor,
@@ -121,12 +122,27 @@ function scheduleBackgroundWork(task: () => void): () => void {
 }
 
 function prewarmMatchupImmediate(matchup: BattleMatchup): void {
-  const covers = [matchup.competitorA.coverUrl, matchup.competitorB.coverUrl];
-  void predecodeBatch(covers, 'high').then(() => {
+  const images = [
+    matchup.competitorA.coverUrl,
+    matchup.competitorB.coverUrl,
+    matchup.competitorA.artistPortraitUrl,
+    matchup.competitorB.artistPortraitUrl,
+  ];
+  void predecodeBatch(images, 'high').then(() => {
     emitLookaheadListeners();
   });
-  void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorA, 'immediate');
-  void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorB, 'immediate');
+  const unhydrated = [matchup.competitorA, matchup.competitorB].filter(
+    (c) => !c.previewUrl || !c.previewUrl.startsWith('https://'),
+  );
+  if (unhydrated.length > 0) {
+    void hydrateCompetitorPreviews(unhydrated).finally(() => {
+      void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorA, 'immediate');
+      void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorB, 'immediate');
+    });
+  } else {
+    void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorA, 'immediate');
+    void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorB, 'immediate');
+  }
 }
 
 function isFinalRoundMatchup(
@@ -205,11 +221,19 @@ export function syncSessionLookahead(session: BattleChampionshipSession): void {
           emitLookaheadListeners();
         });
       }
+      if (competitor.artistPortraitUrl) {
+        void predecodeImage(competitor.artistPortraitUrl, 'low');
+      }
     }
 
-    const deezerUpcoming = upcomingCompetitors.filter((c) => c.provider === 'deezer');
-    if (deezerUpcoming.length > 0) {
-      void prewarmBatchPreviewRefresh(deezerUpcoming)
+    const needsPreviewRefresh = upcomingCompetitors.filter(
+      (c) =>
+        c.provider === 'deezer' ||
+        !c.previewUrl ||
+        !c.previewUrl.startsWith('https://'),
+    );
+    if (needsPreviewRefresh.length > 0) {
+      void prewarmBatchPreviewRefresh(needsPreviewRefresh)
         .catch(() => {})
         .finally(() => {
           if (localVersion !== syncVersion) return;

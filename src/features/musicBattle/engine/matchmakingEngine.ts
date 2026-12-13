@@ -80,12 +80,70 @@ function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompe
   return artists;
 }
 
+function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompetitor[] {
+  const preExpanded = items.filter((item) => item.competitorType === 'album');
+  if (preExpanded.length > 0) {
+    const dedup = new Map<string, BattleCompetitor>();
+    for (const item of preExpanded) {
+      if (!dedup.has(item.id)) {
+        dedup.set(item.id, {
+          ...item,
+          competitorType: 'album',
+          backupSources: [...item.backupSources],
+          recentForm: [...item.recentForm],
+        });
+      }
+    }
+    return [...dedup.values()];
+  }
+
+  const grouped = new Map<string, BattleCompetitor[]>();
+  for (const item of items) {
+    const albumName = (item.albumTitle || '').trim();
+    if (!albumName) continue;
+    const key = `${normalizeArtistName(item.artistName) || item.id}::${albumName.toLowerCase()}`;
+    const bucket = grouped.get(key);
+    if (bucket) bucket.push(item);
+    else grouped.set(key, [item]);
+  }
+
+  const albums: BattleCompetitor[] = [];
+  for (const bucket of grouped.values()) {
+    const sorted = [...bucket].sort((a, b) => b.eloRating - a.eloRating);
+    const lead = sorted[0];
+    const auditionSources = sorted.slice(0, 3).map(toBackupSource);
+    albums.push({
+      ...lead,
+      id: `album:${lead.artistExternalId ?? normalizeArtistName(lead.artistName)}:${(lead.albumTitle ?? lead.title).toLowerCase().replace(/\s+/g, '_')}`,
+      competitorType: 'album',
+      title: lead.albumTitle ?? lead.title,
+      albumTrackCount: lead.albumTrackCount ?? Math.max(sorted.length, 6),
+      backupSources: auditionSources,
+      signatureTracks: auditionSources,
+      auditionTracks: auditionSources,
+      recentForm: [...lead.recentForm],
+    });
+  }
+  return albums;
+}
+
 export function buildTrackVsArtistRoster(
   items: readonly BattleCompetitor[],
   scope: BattleCompetitorScope,
 ): BattleCompetitor[] {
   if (scope === 'artist') {
+    const preExpanded = items.filter((item) => item.competitorType === 'artist');
+    if (preExpanded.length === items.length && preExpanded.length > 0) {
+      return preExpanded.map((item) => ({
+        ...item,
+        backupSources: [...item.backupSources],
+        recentForm: [...item.recentForm],
+      }));
+    }
     return buildArtistScopeRoster(items);
+  }
+  if (scope === 'album') {
+    return buildAlbumScopeRoster(items);
   }
   return buildTrackScopeRoster(items);
 }

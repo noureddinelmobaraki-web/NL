@@ -9,6 +9,7 @@ import type {
   BattlePathMatchRecord,
 } from '../../types/battleTypes';
 import { RoundProgressRibbon } from '../stage/BattleStageChrome';
+import { CountryFlagBadge } from '../common/CountryFlagBadge';
 
 export interface SymmetricalTournamentBracketProps {
   session: BattleChampionshipSession;
@@ -55,8 +56,12 @@ function resolveRoundShortTitle(remainingCompetitors: number): string {
 
 const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor }) => {
   const [failed, setFailed] = useState(false);
+  const isArtist = competitor.competitorType === 'artist';
+  const imgUrl = isArtist
+    ? competitor.artistPortraitUrl || competitor.coverUrl
+    : competitor.coverUrl;
 
-  if (!competitor.coverUrl || failed) {
+  if (!imgUrl || failed) {
     return (
       <span className="w-5 h-5 rounded bg-black/30 inline-flex items-center justify-center shrink-0">
         <Disc3 className="w-3 h-3" aria-hidden="true" />
@@ -66,13 +71,15 @@ const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor 
 
   return (
     <img
-      src={competitor.coverUrl}
+      src={imgUrl}
       alt={competitor.artistName}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className="w-5 h-5 rounded object-cover shrink-0 border border-black/25"
+      className={`w-5 h-5 rounded object-cover shrink-0 border border-black/25 ${
+        isArtist ? 'object-top' : ''
+      }`}
     />
   );
 };
@@ -86,7 +93,10 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
     );
   }
 
-  const label = slot.competitor?.artistName ?? slot.fallbackName ?? 'Contender';
+  const label =
+    slot.competitor?.competitorType === 'album'
+      ? slot.competitor.title
+      : slot.competitor?.artistName ?? slot.fallbackName ?? 'Contender';
 
   return (
     <div
@@ -97,6 +107,9 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
     >
       {slot.competitor ? <MiniSlotCover competitor={slot.competitor} /> : null}
       <span className="truncate flex-1">{label}</span>
+      {slot.competitor?.countryCode ? (
+        <CountryFlagBadge code={slot.competitor.countryCode} size="sm" />
+      ) : null}
     </div>
   );
 };

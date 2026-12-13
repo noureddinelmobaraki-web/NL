@@ -51,7 +51,16 @@ const MAX_L1_CACHE_ENTRIES = 40;
 const SESSION_CACHE_PREFIX = 'nl_mb_cat_v2:';
 const FETCH_TIMEOUT_MS = 8000;
 const MAX_FANOUT_QUERIES = 3;
-const MAX_SEEDED_ARTIST_QUERIES = 8;
+const SEEDED_ROTATION_BATCH_SIZE = 12;
+
+function shuffleSeeds<T>(items: readonly T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 const l1Cache = new Map<string, CacheEnvelope>();
 
@@ -99,24 +108,23 @@ function buildSearchSpecs(query: BattleCatalogQuery): {
   if (code !== 'ALL' && code.length === 2) {
     const artistSeeds = getSeedArtistsForCountryGenre(code, genre);
     if (artistSeeds.length > 0) {
+      const rotated = shuffleSeeds(artistSeeds).slice(
+        0,
+        Math.min(artistSeeds.length, SEEDED_ROTATION_BATCH_SIZE),
+      );
       return {
-        specs: artistSeeds
-          .slice(0, MAX_SEEDED_ARTIST_QUERIES)
-          .map((term) => ({ term, byArtistTerm: true })),
+        specs: rotated.map((term) => ({ term, byArtistTerm: true })),
         usedSeededArtists: true,
       };
     }
-  }
-
-  const baseTerms = GENRE_SEARCH_TERMS[genre] ?? GENRE_SEARCH_TERMS.all;
-  if (code !== 'ALL' && code.length === 2) {
+    // Unseeded country: do NOT query foreign storefront charts as verified locals
     return {
-      specs: [`${baseTerms[0]} ${code}`, baseTerms[1] ?? baseTerms[0]]
-        .slice(0, MAX_FANOUT_QUERIES)
-        .map((term) => ({ term, byArtistTerm: false })),
+      specs: [],
       usedSeededArtists: false,
     };
   }
+
+  const baseTerms = GENRE_SEARCH_TERMS[genre] ?? GENRE_SEARCH_TERMS.all;
   return {
     specs: [...baseTerms]
       .slice(0, MAX_FANOUT_QUERIES)
@@ -125,8 +133,9 @@ function buildSearchSpecs(query: BattleCatalogQuery): {
   };
 }
 
-function makeCacheKey(query: BattleCatalogQuery, storefront: string, specs: readonly SearchSpec[]): string {
+function makeCacheKey(query: BattleCatalogQuery, storefront: string, _specs: readonly SearchSpec[]): string {
   const yf = query.yearFilter ? `${query.yearFilter.from}-${query.yearFilter.to}` : 'any';
+  const customSearch = (query.searchTerm ?? '').trim().toLowerCase();
   return [
     storefront,
     query.countryCode.toUpperCase(),
@@ -134,7 +143,7 @@ function makeCacheKey(query: BattleCatalogQuery, storefront: string, specs: read
     query.scope,
     query.limit,
     yf,
-    specs.map((s) => s.term).join('|').toLowerCase(),
+    customSearch,
   ].join('::');
 }
 
@@ -336,6 +345,9 @@ function normalizeTrackItem(
     primaryGenre: resolvedGenre.superGenre,
     subgenre: resolvedGenre.subgenre,
     genreConfidence: resolvedGenre.confidence,
+    countryConfidence:
+      normalizedCountry === 'ALL' ? 1.0 : enforceCountrySeeds ? 0.75 : 0.1,
+    atlasSource: 'itunes_live',
   });
 }
 
@@ -369,6 +381,9 @@ export async function fetchItunesCatalogWithMeta(
 ): Promise<{ items: BattleCompetitor[]; fromCache: boolean }> {
   const storefront = resolveStorefront(query.countryCode);
   const { specs, usedSeededArtists } = buildSearchSpecs(query);
+  if (specs.length === 0) {
+    return { items: [], fromCache: false };
+  }
   const cacheKey = makeCacheKey(query, storefront, specs);
 
   const cached = readFromCache(cacheKey);

@@ -145,11 +145,26 @@ function normalizeWorkerCatalogItem(
       : undefined;
 
   const rawCountryCode = (raw.countryCode?.trim() || fallbackCountryCode || 'ALL').toUpperCase();
+  const rawWorkerConfidence =
+    typeof (raw as { countryConfidence?: number }).countryConfidence === 'number'
+      ? (raw as { countryConfidence?: number }).countryConfidence
+      : undefined;
   const resolvedCountry = resolveCountry(
     [{ source: 'chart', countryCode: rawCountryCode }],
     rawCountryCode,
   );
   const countryCode = resolvedCountry.primaryCountry;
+  const verifiedSeeded =
+    countryCode !== 'ALL' &&
+    isArtistVerifiedForCountry(artistName, countryCode, raw.primaryGenre || 'all');
+  const computedCountryConfidence =
+    rawWorkerConfidence !== undefined
+      ? rawWorkerConfidence
+      : countryCode === 'ALL'
+        ? 1.0
+        : verifiedSeeded
+          ? 0.8
+          : 0.1;
   const resolvedGenre = resolveGenre(
     raw.primaryGenre
       ? [{ source: provider === 'itunes' ? 'apple' : 'deezer', rawLabel: raw.primaryGenre }]
@@ -205,12 +220,13 @@ function normalizeWorkerCatalogItem(
     primaryGenre: resolvedGenre.superGenre,
     subgenre: resolvedGenre.subgenre,
     genreConfidence: resolvedGenre.confidence,
-    countryConfidence: resolvedCountry.confidence,
+    countryConfidence: computedCountryConfidence,
     sceneAffiliations: resolvedCountry.sceneAffiliations,
     lineCode: resolvedCountry.lineCode,
     lineColor: resolvedCountry.lineColor,
     chartRankApple,
     chartRankDeezer,
+    atlasSource: 'worker_live',
     isExplicit: typeof raw.isExplicit === 'boolean' ? raw.isExplicit : undefined,
   });
 }
