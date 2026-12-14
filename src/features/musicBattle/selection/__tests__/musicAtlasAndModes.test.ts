@@ -6,13 +6,16 @@ import {
   expandShardToCompetitors,
   type AtlasShardPayload,
 } from '../../services/musicAtlasClient';
-import type { BattleCompetitor } from '../../types/battleTypes';
+import { createChampionshipSession } from '../../engine/championshipEngine';
+import type { BattleCompetitor, BattleSessionConfig } from '../../types/battleTypes';
 import { drawWithPots } from '../drawWithPots';
 import {
   clearSeenHistory,
+  getRecentOpeningDuelIds,
   getSeenRecency,
   makeSeenDeckKey,
   recordDrawnTournament,
+  recordOpeningDuelIds,
 } from '../seenHistoryDeck';
 
 function makeCompetitor(overrides: Partial<BattleCompetitor> = {}): BattleCompetitor {
@@ -319,6 +322,50 @@ describe('Anti-Repeat Seen History Deck & Dealt Shoe Mode', () => {
         drawn.seededRoster[i + 1].artistName,
       );
     }
+  });
+
+  it('avoids repeating the previous tournament opening duel when creating a new session', () => {
+    const roster: BattleCompetitor[] = Array.from({ length: 8 }, (_, idx) =>
+      makeCompetitor({
+        id: `open-${idx + 1}`,
+        title: `Opening Track ${idx + 1}`,
+        artistName: `Opening Artist ${idx + 1}`,
+        eloRating: 1600 - idx * 10,
+      }),
+    );
+
+    const config: BattleSessionConfig = {
+      leagueSlug: 'ly-all',
+      leagueTitleEn: 'Libya Arena',
+      leagueTitleAr: 'ليبيا',
+      format: 'knockout',
+      scope: 'track',
+      durationTierSec: 5,
+      bracketSize: 8,
+      countryCode: 'LY',
+      genreId: 'all',
+      blindMode: false,
+    };
+
+    const firstSession = createChampionshipSession(config, roster, { seed: 555 });
+    const firstDuel = firstSession.roundMatchups[0];
+    expect(firstDuel).toBeDefined();
+
+    recordOpeningDuelIds('track', 'LY', 'all', [
+      firstDuel.competitorA.id,
+      firstDuel.competitorB.id,
+    ]);
+    const recentOpening = getRecentOpeningDuelIds('track', 'LY', 'all');
+    expect(recentOpening).toContain(firstDuel.competitorA.id);
+    expect(recentOpening).toContain(firstDuel.competitorB.id);
+
+    const secondSession = createChampionshipSession(config, roster, {
+      seed: 555,
+      recentOpeningDuelIds: recentOpening,
+    });
+    const secondDuel = secondSession.roundMatchups[0];
+    expect(recentOpening).not.toContain(secondDuel.competitorA.id);
+    expect(recentOpening).not.toContain(secondDuel.competitorB.id);
   });
 });
 

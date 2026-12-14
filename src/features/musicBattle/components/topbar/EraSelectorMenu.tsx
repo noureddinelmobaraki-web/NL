@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { CalendarRange, Check, ChevronDown } from 'lucide-react';
 import {
   BATTLE_ERA_PRESETS,
   getBattleEraPresetById,
   type BattleEraPreset,
 } from '../../data/battleEras';
+import { BattleMenuPortal } from './BattleMenuPortal';
 
 export interface EraSelectorMenuProps {
   selectedEraId?: string | null;
@@ -18,44 +19,15 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
   fullWidth = false,
 }) => {
   const [open, setOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const activeEra = useMemo(() => getBattleEraPresetById(selectedEraId), [selectedEraId]);
 
-  const toggleOpen = (): void => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next && rootRef.current && typeof window !== 'undefined') {
-        const rect = rootRef.current.getBoundingClientRect();
-        setOpenUpward(window.innerHeight - rect.bottom < 280);
-      }
-      return next;
-    });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: MouseEvent): void => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
   return (
-    <div ref={rootRef} className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`}>
+    <div className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`}>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={toggleOpen}
+        onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select generation or decade: ${activeEra.labelEn}`}
@@ -73,13 +45,18 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
         />
       </button>
 
-      {open ? (
+      <BattleMenuPortal
+        open={open}
+        triggerRef={triggerRef}
+        onClose={() => setOpen(false)}
+        width={252}
+        align="right"
+        maxHeightPx={360}
+      >
         <div
           role="listbox"
           aria-label="Select generation or decade"
-          className={`nl-mb-popover nl-mb-chrome-popover absolute left-0 sm:right-0 sm:left-auto ${
-            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
-          } w-[244px] max-w-[calc(100vw-1.5rem)] max-h-[min(320px,46dvh)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1 z-[90]`}
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1"
         >
           {BATTLE_ERA_PRESETS.map((era) => {
             const isSelected = era.id === activeEra.id;
@@ -112,7 +89,7 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
             );
           })}
         </div>
-      ) : null}
+      </BattleMenuPortal>
     </div>
   );
 };

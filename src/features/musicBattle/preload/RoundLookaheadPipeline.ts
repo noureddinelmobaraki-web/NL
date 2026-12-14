@@ -138,6 +138,7 @@ function prewarmMatchupImmediate(matchup: BattleMatchup): void {
     void hydrateCompetitorPreviews(unhydrated).finally(() => {
       void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorA, 'immediate');
       void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorB, 'immediate');
+      emitLookaheadListeners();
     });
   } else {
     void battleAudioPrewarmer.prewarmCompetitor(matchup.competitorA, 'immediate');

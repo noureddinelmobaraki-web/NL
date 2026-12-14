@@ -240,22 +240,33 @@
   position: relative;
   overflow: hidden;
   border-radius: 10px 28px 10px 10px;
-  background: linear-gradient(150deg, #193e59 0%, #21394e 60%, #162a3d 100%);
+  background:
+    radial-gradient(85% 65% at 15% 0%, rgba(102, 197, 224, 0.24), transparent 62%),
+    radial-gradient(70% 60% at 92% 95%, rgba(184, 41, 91, 0.16), transparent 64%),
+    linear-gradient(150deg, #193e59 0%, #21394e 58%, #15283a 100%);
   border: 1.5px solid #66c5e0;
   box-shadow:
     inset 0 2px 14px rgba(7, 17, 27, 0.62),
     0 10px 24px rgba(22, 39, 54, 0.2);
 }
 
-[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-fan-card {
-  background: linear-gradient(155deg, #27455e 0%, #172b3e 100%);
-  border: 1.5px solid rgba(124, 211, 232, 0.68);
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-showcase-card {
+  background: linear-gradient(155deg, #27455e 0%, #15283b 100%);
+  border: 1.5px solid rgba(124, 211, 232, 0.7);
   color: #e5f4fa;
   box-shadow: 0 12px 24px rgba(10, 22, 34, 0.48);
 }
 
-[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-fan-card[data-corner="red"] {
-  border-color: rgba(235, 114, 154, 0.8);
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-showcase-card[data-corner="red"] {
+  border-color: rgba(235, 114, 154, 0.82);
+}
+
+[data-nl-skin="y2k-chrome-signal-mesh"] .mb-bracket-zoom-bar {
+  background: linear-gradient(180deg, rgba(247, 250, 253, 0.94) 0%, rgba(223, 233, 242, 0.92) 100%);
+  border: 1px solid #9cb0c5;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 6px 16px rgba(22, 39, 54, 0.12);
 }
 
 [data-nl-skin="y2k-chrome-signal-mesh"] .mb-chrome-stat-cell {
@@ -1005,7 +1016,12 @@
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-fighter,
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-cta-yellow,
   [data-nl-skin="y2k-chrome-signal-mesh"] .mb-btn-pick,
-  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn {
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-mode-segmented-btn,
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-showcase-card {
     transition: none !important;
+  }
+
+  [data-nl-skin="y2k-chrome-signal-mesh"] .mb-intro-shimmer-card {
+    animation: none !important;
   }
 }

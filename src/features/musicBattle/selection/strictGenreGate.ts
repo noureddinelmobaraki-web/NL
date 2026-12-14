@@ -34,10 +34,18 @@ const ARAB_ORIENTAL_ALLOWED_SUBGENRES = new Set([
   'pop_arabic',
 ]);
 
+const HIPHOP_RAP_POSITIVE_RE =
+  /\b(hip[\s-]?hop|rap|trap|drill|grime|boom[\s-]?bap|hiphop_rap|darija\s+rap|french\s+rap|uk\s+rap)\b/i;
+
+const HIPHOP_RAP_EXCLUDED_RE =
+  /\b(chaabi|shaabi|rai|raï|tarab|arabic\s+pop|arab_oriental|pop_arabic|pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter|rock|rock_alt|electronic|r\s*&\s*b|rnb|rnb_soul|soul|afrobeat|afrobeats|latin|reggaeton|anime_ost)\b/i;
+
 export type StrictGenreGateCandidate = Pick<
   BattleCompetitor,
   'primaryGenre' | 'subgenre' | 'genreConfidence' | 'artistName' | 'countryCode'
->;
+> & {
+  genres?: readonly string[];
+};
 
 function normalizeRawGenreLabel(rawLabel: string): string {
   return rawLabel
@@ -73,6 +81,35 @@ export function matchesStrictBattleGenre(
   const rawPrimary = (item.primaryGenre || '').trim();
   const lowerPrimary = rawPrimary.toLowerCase();
   const existingSubgenre = (item.subgenre || '').trim().toLowerCase();
+
+  // Negative Exclusion Rule for hiphop_rap:
+  // If explicit non-rap genre metadata is present on the item itself, strictly reject
+  // unless the item's own primary genre is unambiguously Hip-Hop/Rap.
+  const hasExplicitConfidence =
+    typeof item.genreConfidence !== 'number' || item.genreConfidence >= 0.5;
+  if (requested === 'hiphop_rap' && hasExplicitConfidence) {
+    const primaryIsExplicitRap =
+      lowerPrimary === 'hiphop_rap' || HIPHOP_RAP_POSITIVE_RE.test(rawPrimary);
+    const primaryIsExcluded =
+      !primaryIsExplicitRap &&
+      Boolean(rawPrimary) &&
+      !GENERIC_GENRE_LABELS.has(lowerPrimary) &&
+      HIPHOP_RAP_EXCLUDED_RE.test(rawPrimary);
+    if (primaryIsExcluded) {
+      return false;
+    }
+    if (!primaryIsExplicitRap && existingSubgenre && HIPHOP_RAP_EXCLUDED_RE.test(existingSubgenre)) {
+      return false;
+    }
+    if (
+      !primaryIsExplicitRap &&
+      Array.isArray(item.genres) &&
+      item.genres.length > 0 &&
+      item.genres.some((g) => HIPHOP_RAP_EXCLUDED_RE.test(g) && !HIPHOP_RAP_POSITIVE_RE.test(g))
+    ) {
+      return false;
+    }
+  }
 
   // Missing, generic, or explicitly low-confidence genre -> trust only curated genre-specific lead artist seeds
   if (

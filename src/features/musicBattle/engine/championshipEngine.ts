@@ -40,6 +40,7 @@ export { getKnockoutRoundLabel };
 
 export interface CreateChampionshipOptions {
   recentPairKeys?: readonly string[];
+  recentOpeningDuelIds?: readonly string[];
   seed?: number;
   seenRecency?: SeenRecencyMap;
 }
@@ -82,7 +83,8 @@ export function createChampionshipSession(
   const roster = resolvePlayableRoster(config, rawRoster);
   const recentKeys = [...(options?.recentPairKeys ?? [])];
   const seed = options?.seed ?? createFreshDrawSeed();
-  const sessionId = `mb-${config.leagueSlug}-${Date.now().toString(36)}`;
+  const sessionNonce = createFreshDrawSeed().toString(36).slice(0, 5);
+  const sessionId = `mb-${config.leagueSlug}-${Date.now().toString(36)}-${sessionNonce}`;
 
   if (roster.length < 2) {
     return {
@@ -98,7 +100,7 @@ export function createChampionshipSession(
       calibratedRoster.length >= 8
         ? drawWithPots(calibratedRoster, {
             bracketSize: config.bracketSize,
-            drawSeed: seed,
+            drawSeed: options?.seed,
             seenRecency: options?.seenRecency,
             scope: config.scope,
           }).seededRoster
@@ -106,12 +108,54 @@ export function createChampionshipSession(
     const bracketSize = nextPowerOfTwo(seeded.length, config.bracketSize);
     const slots = buildCanonicalSeedOrder(bracketSize).map((idx) => seeded[idx] ?? null);
     let activeRoundNumber = 1;
-    let built = buildRoundFromSlots(slots, activeRoundNumber);
+    let built = buildRoundFromSlots(slots, activeRoundNumber, sessionId);
     while (built.matchups.length === 0 && built.autoWinners.size > 1) {
       const nextSlots = Array.from({ length: built.slotCount }, (_, i) => built.autoWinners.get(i) ?? null);
       activeRoundNumber += 1;
-      built = buildRoundFromSlots(nextSlots, activeRoundNumber);
+      built = buildRoundFromSlots(nextSlots, activeRoundNumber, sessionId);
     }
+
+    // Opening-Duel Anti-Repeat: avoid opening with a competitor from the previous tournament's Duel 1
+    const recentOpeningSet = new Set(options?.recentOpeningDuelIds ?? []);
+    if (recentOpeningSet.size > 0 && built.matchups.length >= 2) {
+      const firstMatch = built.matchups[0];
+      const repeatsOpening =
+        recentOpeningSet.has(firstMatch.competitorA.id) ||
+        recentOpeningSet.has(firstMatch.competitorB.id);
+      if (repeatsOpening) {
+        const swapIdx = built.matchups.findIndex(
+          (m, idx) =>
+            idx > 0 &&
+            !recentOpeningSet.has(m.competitorA.id) &&
+            !recentOpeningSet.has(m.competitorB.id),
+        );
+        const fallbackIdx =
+          swapIdx > 0
+            ? swapIdx
+            : built.matchups.findIndex(
+                (m, idx) =>
+                  idx > 0 &&
+                  !(
+                    recentOpeningSet.has(m.competitorA.id) &&
+                    recentOpeningSet.has(m.competitorB.id)
+                  ),
+              );
+        if (fallbackIdx > 0) {
+          const target = built.matchups[fallbackIdx];
+          built.matchups[0] = {
+            ...target,
+            slotIndex: firstMatch.slotIndex,
+            matchId: firstMatch.matchId,
+          };
+          built.matchups[fallbackIdx] = {
+            ...firstMatch,
+            slotIndex: target.slotIndex,
+            matchId: target.matchId,
+          };
+        }
+      }
+    }
+
     return {
       sessionId, config, roster: seeded, activeRoundNumber, roundMatchups: built.matchups, currentMatchIndex: 0,
       rounds: [{ roundNumber: activeRoundNumber, label: getKnockoutRoundLabel(built.slotCount * 2), matches: [], totalSlots: built.slotCount }],

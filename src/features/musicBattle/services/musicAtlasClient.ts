@@ -2,6 +2,8 @@ import {
   assignInitialNewcomerElo,
   extractPrimaryArtistName,
   isCollabTrack,
+  isValidAlbumOrEp,
+  matchesStrictBattleGenre,
   normalizeArtistName,
   resolveCityLineBadge,
 } from '../selection';
@@ -51,6 +53,7 @@ export interface AtlasAlbumNode {
   a: string;
   y?: number;
   tc?: number;
+  rt?: string;
   g?: string;
   dz?: string;
   it?: string;
@@ -189,7 +192,7 @@ function getBackupSourcePairKey(source: BattleBackupSource): string | null {
   return buildHydratePairKey(itId, dzId);
 }
 
-function getCompetitorPairKey(competitor: BattleCompetitor): string | null {
+export function getCompetitorPairKey(competitor: BattleCompetitor): string | null {
   let itId = competitor.provider === 'itunes' ? competitor.externalId : undefined;
   let dzId = competitor.provider === 'deezer' ? competitor.externalId : undefined;
   for (const b of competitor.backupSources) {
@@ -201,6 +204,19 @@ function getCompetitorPairKey(competitor: BattleCompetitor): string | null {
     }
   }
   return buildHydratePairKey(itId, dzId);
+}
+
+export function hasPlayableOrHydratableAudio(competitor: BattleCompetitor): boolean {
+  if (competitor.previewUrl && competitor.previewUrl.startsWith('https://')) {
+    return true;
+  }
+  if (competitor.itunesPreviewUrl && competitor.itunesPreviewUrl.startsWith('https://')) {
+    return true;
+  }
+  if (competitor.deezerPreviewUrl && competitor.deezerPreviewUrl.startsWith('https://')) {
+    return true;
+  }
+  return getCompetitorPairKey(competitor) !== null;
 }
 
 async function fetchJsonWithTimeout<T>(
@@ -543,13 +559,41 @@ function matchesYearWindow(
   return year >= yearFilter.from && year <= yearFilter.to;
 }
 
-function matchesGenreFilter(
-  genres: readonly string[],
-  genreId: string,
+function matchesItemStrictGenre(
+  itemPrimaryGenre: string | undefined,
+  artistGenres: readonly string[],
+  targetGenre: string,
+  artistName: string,
+  countryCode: string,
 ): boolean {
-  const clean = genreId.trim().toLowerCase();
-  if (!clean || clean === 'all') return true;
-  return genres.some((g) => g.trim().toLowerCase() === clean);
+  const cleanTarget = targetGenre.trim().toLowerCase();
+  if (!cleanTarget || cleanTarget === 'all') return true;
+
+  const cleanItemGenre = (itemPrimaryGenre || '').trim();
+  const cleanArtistGenres = artistGenres.map((g) => g.trim()).filter(Boolean);
+
+  // Per-item genre takes precedence. Only inherit artist.g[0] when item genre is missing
+  // and the artist's primary genre is unambiguous (avoid leaking Chaabi/Pop tracks via secondary tags).
+  const effectivePrimary = cleanItemGenre || cleanArtistGenres[0] || '';
+  const allGenres = cleanItemGenre ? [cleanItemGenre] : cleanArtistGenres;
+
+  if (
+    !matchesStrictBattleGenre(
+      {
+        primaryGenre: effectivePrimary,
+        genres: allGenres,
+        genreConfidence: effectivePrimary ? 0.95 : 0.25,
+        artistName,
+        countryCode,
+      },
+      cleanTarget,
+      countryCode,
+    )
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 export interface ExpandShardOptions {
@@ -593,11 +637,18 @@ export function expandShardToCompetitors(
       if (!artist || !artistPassesCountry(artist)) continue;
       if (!track.it && !track.dz) continue;
 
-      const trackGenres = [
-        ...(track.g ? [track.g] : []),
-        ...(Array.isArray(artist.g) ? artist.g : []),
-      ];
-      if (!matchesGenreFilter(trackGenres, targetGenre)) continue;
+      const artistGenres = Array.isArray(artist.g) ? artist.g : [];
+      if (
+        !matchesItemStrictGenre(
+          track.g,
+          artistGenres,
+          targetGenre,
+          artist.n,
+          artist.cc.toUpperCase(),
+        )
+      ) {
+        continue;
+      }
       if (!matchesYearWindow(track.y, options.yearFilter)) continue;
 
       if (
@@ -619,46 +670,48 @@ export function expandShardToCompetitors(
       const badge = resolveCityLineBadge(artist.cc);
       const collab = Boolean(track.isCollab || isCollabTrack(track.t, artist.n));
 
-      out.push(
-        assignInitialNewcomerElo({
-          id: `atlas:t:${shard.key}:${tid}`,
-          provider: primarySource.provider,
-          externalId: primarySource.externalId,
-          backupSources: [primarySource],
-          competitorType: 'track',
-          title: track.t,
-          artistName: primaryArtistName,
-          artistExternalId: artist.dz ?? artist.it,
-          artistPortraitUrl,
-          albumTitle: album?.t,
-          debutYear: artist.y0,
-          releaseYear: track.y ?? album?.y,
-          countryCode: artist.cc.toUpperCase(),
-          countryConfidence: artist.cf,
-          coverUrl,
-          eloRating: 1500,
-          rd: 350,
-          matchesPlayed: 0,
-          wins: 0,
-          draws: 0,
-          losses: 0,
-          votesFor: 0,
-          votesAgainst: 0,
-          division: 1,
-          recentForm: [],
-          isActive: true,
-          isPinned: false,
-          isrc: track.isrc,
-          primaryGenre: track.g ?? artist.g?.[0] ?? 'pop',
-          genreConfidence: 0.95,
-          popularityIndex: track.pop ?? artist.pop ?? 65,
-          isExplicit: track.exp,
-          isCollab: collab,
-          atlasSource: 'hf_shard',
-          lineCode: badge?.lineCode,
-          lineColor: badge?.lineColor,
-        }),
-      );
+      const candidate = assignInitialNewcomerElo({
+        id: `atlas:t:${shard.key}:${tid}`,
+        provider: primarySource.provider,
+        externalId: primarySource.externalId,
+        backupSources: [primarySource],
+        competitorType: 'track',
+        title: track.t,
+        artistName: primaryArtistName,
+        artistExternalId: artist.dz ?? artist.it,
+        artistPortraitUrl,
+        albumTitle: album?.t,
+        debutYear: artist.y0,
+        releaseYear: track.y ?? album?.y,
+        countryCode: artist.cc.toUpperCase(),
+        countryConfidence: artist.cf,
+        coverUrl,
+        eloRating: 1500,
+        rd: 350,
+        matchesPlayed: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        votesFor: 0,
+        votesAgainst: 0,
+        division: 1,
+        recentForm: [],
+        isActive: true,
+        isPinned: false,
+        isrc: track.isrc,
+        primaryGenre: track.g ?? artist.g?.[0] ?? 'pop',
+        genreConfidence: 0.95,
+        popularityIndex: track.pop ?? artist.pop ?? 65,
+        isExplicit: track.exp,
+        isCollab: collab,
+        atlasSource: 'hf_shard',
+        lineCode: badge?.lineCode,
+        lineColor: badge?.lineColor,
+      });
+
+      if (hasPlayableOrHydratableAudio(candidate)) {
+        out.push(candidate);
+      }
     }
     return out;
   }
@@ -667,14 +720,24 @@ export function expandShardToCompetitors(
     for (const [aid, artist] of Object.entries(artists)) {
       if (!artistPassesCountry(artist)) continue;
       const artistGenres = Array.isArray(artist.g) ? artist.g : [];
-      if (!matchesGenreFilter(artistGenres, targetGenre)) continue;
+      if (
+        !matchesItemStrictGenre(
+          artistGenres[0],
+          artistGenres,
+          targetGenre,
+          artist.n,
+          artist.cc.toUpperCase(),
+        )
+      ) {
+        continue;
+      }
 
       const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
       if (searchNeedle && !primaryArtistName.toLowerCase().includes(searchNeedle)) {
         continue;
       }
 
-      // Gather up to 3 signature tracks for this artist, prioritizing solo hits over collabs
+      // Gather up to 5 signature tracks for round-to-round rotation, prioritizing solo hits over collabs
       const sigIds = Array.isArray(artist.sig) ? artist.sig : [];
       const candidateTrackIds = [
         ...sigIds,
@@ -696,7 +759,7 @@ export function expandShardToCompetitors(
         if (!tr || (!tr.it && !tr.dz)) continue;
         if (!leadTrack) leadTrack = tr;
         auditionSources.push(buildTrackBackupSource(tid, tr));
-        if (auditionSources.length >= 3) break;
+        if (auditionSources.length >= 5) break;
       }
 
       if (!leadTrack || auditionSources.length === 0) continue;
@@ -707,42 +770,44 @@ export function expandShardToCompetitors(
       const fallbackTrackCover = expandAtlasImageToken(leadTrack.img, 'cover');
       const primarySource = auditionSources[0];
 
-      out.push(
-        assignInitialNewcomerElo({
-          id: `atlas:a:${shard.key}:${aid}`,
-          provider: primarySource.provider,
-          externalId: primarySource.externalId,
-          backupSources: auditionSources,
-          signatureTracks: auditionSources,
-          auditionTracks: auditionSources,
-          competitorType: 'artist',
-          title: primaryArtistName,
-          artistName: primaryArtistName,
-          artistExternalId: artist.dz ?? artist.it,
-          artistPortraitUrl,
-          debutYear: artist.y0,
-          releaseYear: effectiveYear,
-          countryCode: artist.cc.toUpperCase(),
-          countryConfidence: artist.cf,
-          coverUrl: artistPortraitUrl ?? fallbackTrackCover,
-          eloRating: 1500,
-          rd: 350,
-          matchesPlayed: 0,
-          wins: 0,
-          draws: 0,
-          losses: 0,
-          votesFor: 0,
-          votesAgainst: 0,
-          division: 1,
-          recentForm: [],
-          isActive: true,
-          isPinned: false,
-          primaryGenre: artistGenres[0] ?? leadTrack.g ?? 'pop',
-          genreConfidence: 0.95,
-          popularityIndex: artist.pop ?? leadTrack.pop ?? 70,
-          atlasSource: 'hf_shard',
-        }),
-      );
+      const candidate = assignInitialNewcomerElo({
+        id: `atlas:a:${shard.key}:${aid}`,
+        provider: primarySource.provider,
+        externalId: primarySource.externalId,
+        backupSources: auditionSources,
+        signatureTracks: auditionSources,
+        auditionTracks: auditionSources.slice(0, 3),
+        competitorType: 'artist',
+        title: primaryArtistName,
+        artistName: primaryArtistName,
+        artistExternalId: artist.dz ?? artist.it,
+        artistPortraitUrl,
+        debutYear: artist.y0,
+        releaseYear: effectiveYear,
+        countryCode: artist.cc.toUpperCase(),
+        countryConfidence: artist.cf,
+        coverUrl: artistPortraitUrl ?? fallbackTrackCover,
+        eloRating: 1500,
+        rd: 350,
+        matchesPlayed: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        votesFor: 0,
+        votesAgainst: 0,
+        division: 1,
+        recentForm: [],
+        isActive: true,
+        isPinned: false,
+        primaryGenre: artistGenres[0] ?? leadTrack.g ?? 'pop',
+        genreConfidence: 0.95,
+        popularityIndex: artist.pop ?? leadTrack.pop ?? 70,
+        atlasSource: 'hf_shard',
+      });
+
+      if (hasPlayableOrHydratableAudio(candidate)) {
+        out.push(candidate);
+      }
     }
     return out;
   }
@@ -752,11 +817,21 @@ export function expandShardToCompetitors(
     const artist = artists[album.a];
     if (!artist || !artistPassesCountry(artist)) continue;
 
-    const albumGenres = [
-      ...(album.g ? [album.g] : []),
-      ...(Array.isArray(artist.g) ? artist.g : []),
-    ];
-    if (!matchesGenreFilter(albumGenres, targetGenre)) continue;
+    // Strictly reject singles and releases under 4 tracks in Albums/EPs mode
+    if (!isValidAlbumOrEp(album.t, album.tc, album.rt)) continue;
+
+    const artistGenres = Array.isArray(artist.g) ? artist.g : [];
+    if (
+      !matchesItemStrictGenre(
+        album.g,
+        artistGenres,
+        targetGenre,
+        artist.n,
+        artist.cc.toUpperCase(),
+      )
+    ) {
+      continue;
+    }
     if (!matchesYearWindow(album.y, options.yearFilter)) continue;
 
     if (
@@ -779,7 +854,7 @@ export function expandShardToCompetitors(
       const tr = tracks[tid];
       if (!tr || (!tr.it && !tr.dz)) continue;
       auditionSources.push(buildTrackBackupSource(tid, tr));
-      if (auditionSources.length >= 3) break;
+      if (auditionSources.length >= 5) break;
     }
     if (auditionSources.length === 0) continue;
 
@@ -791,44 +866,47 @@ export function expandShardToCompetitors(
       artistPortraitUrl;
     const primarySource = auditionSources[0];
 
-    out.push(
-      assignInitialNewcomerElo({
-        id: `atlas:al:${shard.key}:${alid}`,
-        provider: primarySource.provider,
-        externalId: primarySource.externalId,
-        backupSources: auditionSources,
-        signatureTracks: auditionSources,
-        auditionTracks: auditionSources,
-        competitorType: 'album',
-        title: album.t,
-        artistName: primaryArtistName,
-        artistExternalId: artist.dz ?? artist.it,
-        artistPortraitUrl,
-        albumTitle: album.t,
-        albumTrackCount: album.tc,
-        debutYear: artist.y0,
-        releaseYear: album.y,
-        countryCode: artist.cc.toUpperCase(),
-        countryConfidence: artist.cf,
-        coverUrl,
-        eloRating: 1500,
-        rd: 350,
-        matchesPlayed: 0,
-        wins: 0,
-        draws: 0,
-        losses: 0,
-        votesFor: 0,
-        votesAgainst: 0,
-        division: 1,
-        recentForm: [],
-        isActive: true,
-        isPinned: false,
-        primaryGenre: album.g ?? artist.g?.[0] ?? 'pop',
-        genreConfidence: 0.95,
-        popularityIndex: album.pop ?? artist.pop ?? 68,
-        atlasSource: 'hf_shard',
-      }),
-    );
+    const candidate = assignInitialNewcomerElo({
+      id: `atlas:al:${shard.key}:${alid}`,
+      provider: primarySource.provider,
+      externalId: primarySource.externalId,
+      backupSources: auditionSources,
+      signatureTracks: auditionSources,
+      auditionTracks: auditionSources.slice(0, 3),
+      competitorType: 'album',
+      title: album.t,
+      artistName: primaryArtistName,
+      artistExternalId: artist.dz ?? artist.it,
+      artistPortraitUrl,
+      albumTitle: album.t,
+      albumTrackCount: album.tc,
+      recordType: album.rt,
+      debutYear: artist.y0,
+      releaseYear: album.y,
+      countryCode: artist.cc.toUpperCase(),
+      countryConfidence: artist.cf,
+      coverUrl,
+      eloRating: 1500,
+      rd: 350,
+      matchesPlayed: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      votesFor: 0,
+      votesAgainst: 0,
+      division: 1,
+      recentForm: [],
+      isActive: true,
+      isPinned: false,
+      primaryGenre: album.g ?? artist.g?.[0] ?? 'pop',
+      genreConfidence: 0.95,
+      popularityIndex: album.pop ?? artist.pop ?? 68,
+      atlasSource: 'hf_shard',
+    });
+
+    if (hasPlayableOrHydratableAudio(candidate)) {
+      out.push(candidate);
+    }
   }
 
   return out;

@@ -10,6 +10,7 @@ import {
   computeSeedScore,
   drawWithPots,
   filterEligibleCompetitors,
+  isValidAlbumOrEp,
   makeCanonicalTrackKey,
   matchesStrictBattleGenre,
   normalizeArtistName,
@@ -370,5 +371,48 @@ describe('Music Battle Selection Engine', () => {
     });
 
     expect(filtered.map((c) => c.id)).toEqual(['rap-1', 'rap-2']);
+  });
+
+  it('rejects singles from Albums/EPs mode and excludes Chaabi, Pop, and Rai metadata from hiphop_rap', () => {
+    expect(isValidAlbumOrEp('Hit Track - Single', 6, 'album')).toBe(false);
+    expect(isValidAlbumOrEp('Hit Track (Single)', 8, 'album')).toBe(false);
+    expect(isValidAlbumOrEp('Solo Cut', 5, 'single')).toBe(false);
+    expect(isValidAlbumOrEp('Short Release', 3, 'album')).toBe(false);
+    expect(isValidAlbumOrEp('Valid Four-Track EP', 4, 'ep')).toBe(true);
+    expect(isValidAlbumOrEp('Full Studio Album', 12, 'album')).toBe(true);
+
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Chaabi', artistName: 'ElGrandeToto', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Rai', artistName: 'Cheb Khaled', countryCode: 'DZ' },
+        'hiphop_rap',
+        'DZ',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        { primaryGenre: 'Arabic Pop', artistName: 'Saad Lamjarred', countryCode: 'MA' },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'Pop',
+          genres: ['Pop', 'Hip-Hop/Rap'],
+          artistName: 'Crossover Star',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
   });
 });

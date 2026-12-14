@@ -403,6 +403,68 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
     expect(nowPlayingBus.get()).toBeNull();
   });
 
+  it('reloads audio when a new tournament reuses matchId with different competitors and clears state on resetForNewSession', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+    const compA1 = makeCompetitor(10);
+    const compB1 = makeCompetitor(11);
+    const compA2 = makeCompetitor(20);
+    const compB2 = makeCompetitor(21);
+
+    const deck = new DualBattleAudioDeck({
+      durationTierSec: 5,
+      blindMode: false,
+    });
+
+    deck.loadMatchup({
+      matchId: 'r1-s0',
+      roundNumber: 1,
+      roundLabel: 'Quarterfinals',
+      slotIndex: 0,
+      competitorA: compA1,
+      competitorB: compB1,
+    });
+
+    await deck.playSide('A');
+    expect(nowPlayingBus.get()?.title).toBe(compA1.title);
+
+    deck.resetForNewSession();
+    expect(deck.getSnapshot().matchId).toBe('');
+    expect(nowPlayingBus.get()).toBeNull();
+
+    // Load a different pair reusing the exact same matchId without early-returning
+    deck.loadMatchup({
+      matchId: 'r1-s0',
+      roundNumber: 1,
+      roundLabel: 'Quarterfinals',
+      slotIndex: 0,
+      competitorA: compA2,
+      competitorB: compB2,
+    });
+
+    await deck.playSide('A');
+    expect(nowPlayingBus.get()?.title).toBe(compA2.title);
+    expect(nowPlayingBus.get()?.subtitle).toBe(compA2.artistName);
+
+    // Even without calling resetForNewSession, different competitors with identical matchId must reload
+    const compA3 = makeCompetitor(30);
+    const compB3 = makeCompetitor(31);
+    deck.loadMatchup({
+      matchId: 'r1-s0',
+      roundNumber: 1,
+      roundLabel: 'Quarterfinals',
+      slotIndex: 0,
+      competitorA: compA3,
+      competitorB: compB3,
+    });
+
+    await deck.playSide('A');
+    expect(nowPlayingBus.get()?.title).toBe(compA3.title);
+
+    deck.dispose();
+  });
+
   it('triggers battleSfxSynth safely without throwing and contains zero emojis in Stage 04 files', () => {
     expect(() => {
       battleSfxSynth.setMuted(false);

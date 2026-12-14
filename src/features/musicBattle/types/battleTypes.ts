@@ -16,7 +16,7 @@ export type BattleFormat =
 
 export type BattleDurationTierSec = 5 | 10 | 15;
 
-export type BattleBracketSize = 8 | 16 | 32 | 64;
+export type BattleBracketSize = 8 | 16 | 32 | 64 | 128;
 
 export type BattleProvider =
   | 'atlas'
@@ -67,6 +67,7 @@ export interface BattleCompetitor {
   artistPortraitUrl?: string;
   albumTitle?: string;
   albumTrackCount?: number;
+  recordType?: string;
   debutYear?: number;
   releaseYear?: number;
   countryCode: string;
@@ -89,6 +90,7 @@ export interface BattleCompetitor {
   isPinned: boolean;
   signatureTracks?: BattleBackupSource[];
   auditionTracks?: BattleBackupSource[];
+  playedTrackIds?: string[];
   atlasSource?: 'hf_shard' | 'worker_live' | 'itunes_live';
   isrc?: string;
   primaryGenre?: string;

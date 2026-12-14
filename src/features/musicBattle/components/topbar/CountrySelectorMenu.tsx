@@ -4,12 +4,14 @@ import { filterBattleCountries } from '../../data/countryRegistry';
 import type { AtlasManifest } from '../../services/musicAtlasClient';
 import type { BattleCountryEntry, BattleRegion } from '../../types/battleTypes';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
+import { BattleMenuPortal } from './BattleMenuPortal';
 
 export interface CountrySelectorMenuProps {
   countries: readonly BattleCountryEntry[];
   selectedCode: string;
   onSelect: (code: string) => void;
   atlasManifest?: AtlasManifest | null;
+  fullWidth?: boolean;
 }
 
 const REGION_OPTIONS: readonly { id: BattleRegion; label: string }[] = [
@@ -26,24 +28,13 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
   selectedCode,
   onSelect,
   atlasManifest = null,
+  fullWidth = false,
 }) => {
   const [open, setOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
   const [query, setQuery] = useState('');
   const [region, setRegion] = useState<BattleRegion>('ALL');
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  const toggleOpen = (): void => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next && rootRef.current && typeof window !== 'undefined') {
-        const rect = rootRef.current.getBoundingClientRect();
-        setOpenUpward(window.innerHeight - rect.bottom < 280);
-      }
-      return next;
-    });
-  };
 
   const selectedCountry = useMemo(
     () =>
@@ -76,26 +67,10 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    inputRef.current?.focus();
-
-    const handlePointerDown = (event: MouseEvent): void => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   const renderCountryRow = (country: BattleCountryEntry) => {
@@ -150,37 +125,47 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
   };
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
+    <div className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`}>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={toggleOpen}
+        onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select country: ${selectedCountry.nameEn}`}
-        className="nl-mb-chrome-trigger inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
+        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a] ${
+          fullWidth ? 'w-full' : ''
+        }`}
       >
-        <CountryFlagBadge code={selectedCountry.code} size="sm" label={selectedCountry.nameEn} />
-        <span className="font-mono font-bold text-[#20627a] text-xs">
-          {selectedCountry.code}
-        </span>
-        <span className="hidden sm:inline max-w-[118px] truncate text-[#162736]">
-          {selectedCountry.nameEn}
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <CountryFlagBadge code={selectedCountry.code} size="sm" label={selectedCountry.nameEn} />
+          <span className="font-mono font-bold text-[#20627a] text-xs shrink-0">
+            {selectedCountry.code}
+          </span>
+          <span className={`${fullWidth ? 'inline' : 'hidden sm:inline max-w-[118px]'} truncate text-[#162736]`}>
+            {selectedCountry.nameEn}
+          </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#466178] transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#466178] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
 
-      {open ? (
+      <BattleMenuPortal
+        open={open}
+        triggerRef={triggerRef}
+        onClose={() => setOpen(false)}
+        width={332}
+        align="left"
+        maxHeightPx={380}
+      >
         <div
           role="dialog"
           aria-label="Select battle market"
-          className={`nl-mb-popover nl-mb-chrome-popover absolute left-0 sm:right-0 sm:left-auto ${
-            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
-          } w-[320px] max-w-[calc(100vw-1.5rem)] max-h-[min(320px,46dvh)] overflow-y-auto overscroll-contain rounded-2xl p-3 z-[90]`}
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-3 flex flex-col"
         >
-          <div className="relative mb-2.5">
+          <div className="relative mb-2.5 shrink-0">
             <Search
               className="w-3.5 h-3.5 text-[#466178] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
@@ -205,7 +190,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap gap-1 mb-2.5" role="group" aria-label="Filter by region">
+          <div className="flex flex-wrap gap-1 mb-2.5 shrink-0" role="group" aria-label="Filter by region">
             {REGION_OPTIONS.map((item) => {
               const active = region === item.id;
               return (
@@ -225,7 +210,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           <div
             role="listbox"
             aria-label="Countries"
-            className="max-h-[min(196px,28dvh)] overflow-y-auto overscroll-contain space-y-1 pr-0.5"
+            className="max-h-[min(240px,38dvh)] overflow-y-auto overscroll-contain space-y-1 pr-0.5"
           >
             {filteredCountries.length === 0 ? (
               <div className="text-xs text-[#466178] text-center py-6 flex flex-col items-center gap-1.5">
@@ -248,7 +233,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
             )}
           </div>
         </div>
-      ) : null}
+      </BattleMenuPortal>
     </div>
   );
 };

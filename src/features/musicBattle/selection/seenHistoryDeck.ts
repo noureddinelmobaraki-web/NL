@@ -2,9 +2,11 @@ import type { BattleCompetitor, BattleCompetitorScope } from '../types/battleTyp
 import { normalizeArtistName } from './normalizeArtistName';
 
 const STORAGE_KEY = 'nl_battle_seen_deck_v1';
+const OPENING_DUEL_STORAGE_KEY = 'nl_battle_opening_duel_v1';
 const MAX_DRAW_HISTORY_PER_BUCKET = 8;
 const MAX_STORED_BUCKETS = 12;
-const MAX_ITEMS_PER_DRAW = 32;
+const MAX_ITEMS_PER_DRAW = 128;
+const MAX_OPENING_DUEL_IDS = 6;
 
 interface SeenDrawRecord {
   items: string[];
@@ -13,6 +15,7 @@ interface SeenDrawRecord {
 }
 
 type SeenDeckStore = Record<string, SeenDrawRecord[]>;
+type OpeningDuelStore = Record<string, string[]>;
 
 export interface SeenRecencyMap {
   /** Maps competitor ID -> 1-based draw distance (1 = last tournament, 2 = two ago, ...). */
@@ -48,7 +51,7 @@ function readStore(): SeenDeckStore {
 function writeStore(store: SeenDeckStore): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    // Prune oldest buckets so localStorage footprint stays compact (<= ~4 KB)
+    // Prune oldest buckets so localStorage footprint stays compact
     const entries = Object.entries(store);
     if (entries.length > MAX_STORED_BUCKETS) {
       entries.sort((a, b) => {
@@ -67,6 +70,61 @@ function writeStore(store: SeenDeckStore): void {
   } catch {
     // Ignore quota/private-mode storage errors
   }
+}
+
+function readOpeningDuelStore(): OpeningDuelStore {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(OPENING_DUEL_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as OpeningDuelStore;
+  } catch {
+    return {};
+  }
+}
+
+function writeOpeningDuelStore(store: OpeningDuelStore): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(OPENING_DUEL_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore quota/private-mode storage errors
+  }
+}
+
+export function recordOpeningDuelIds(
+  scope: BattleCompetitorScope,
+  countryCode: string,
+  genreId: string,
+  ids: readonly string[],
+): void {
+  const cleanIds = ids.map((id) => id.trim()).filter(Boolean);
+  if (cleanIds.length === 0) return;
+  const key = makeSeenDeckKey(scope, countryCode, genreId);
+  const store = readOpeningDuelStore();
+  const prev = Array.isArray(store[key]) ? store[key] : [];
+  const merged: string[] = [];
+  for (const id of [...cleanIds, ...prev]) {
+    if (!merged.includes(id)) {
+      merged.push(id);
+    }
+    if (merged.length >= MAX_OPENING_DUEL_IDS) break;
+  }
+  store[key] = merged;
+  writeOpeningDuelStore(store);
+}
+
+export function getRecentOpeningDuelIds(
+  scope: BattleCompetitorScope,
+  countryCode: string,
+  genreId: string,
+): string[] {
+  const key = makeSeenDeckKey(scope, countryCode, genreId);
+  const store = readOpeningDuelStore();
+  const list = store[key];
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
 }
 
 export function recordDrawnTournament(
@@ -138,12 +196,18 @@ export function clearSeenHistory(deckKey?: string): void {
   try {
     if (!deckKey) {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(OPENING_DUEL_STORAGE_KEY);
       return;
     }
     const store = readStore();
     if (deckKey in store) {
       delete store[deckKey];
       writeStore(store);
+    }
+    const openingStore = readOpeningDuelStore();
+    if (deckKey in openingStore) {
+      delete openingStore[deckKey];
+      writeOpeningDuelStore(openingStore);
     }
   } catch {
     // Ignore storage errors

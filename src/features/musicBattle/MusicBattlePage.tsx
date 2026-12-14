@@ -79,6 +79,8 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   );
   const activeGenreLabel = activeGenre.labelEn;
 
+  const isIntroLobby = arena.activeView === 'arena' && arena.stageFlow === 'intro';
+
   return (
     <StudioGlassShell
       studioTone="musicBattle"
@@ -92,7 +94,11 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
         <PageSkinBackdrop pageId="music-battle" variant="y2k-chrome" />
-        <div className="mb-shell relative z-10 w-full max-w-[1320px] mx-auto flex flex-col gap-4">
+        <div
+          className={`mb-shell relative z-10 w-full mx-auto flex flex-col gap-4 ${
+            isIntroLobby ? 'mb-shell--lobby max-w-[1680px]' : 'max-w-[1320px]'
+          }`}
+        >
           <BattleTopControlBar
             countries={arena.countries}
             config={arena.config}

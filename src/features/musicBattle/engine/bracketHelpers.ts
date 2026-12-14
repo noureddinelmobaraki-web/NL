@@ -1,4 +1,5 @@
 import type {
+  BattleBackupSource,
   BattleBracketSize,
   BattleChampionshipSession,
   BattleCompetitor,
@@ -10,6 +11,8 @@ import type {
 
 export function getKnockoutRoundLabel(remainingCompetitors: number): string {
   switch (remainingCompetitors) {
+    case 128:
+      return 'Round of 128';
     case 64:
       return 'Round of 64';
     case 32:
@@ -48,21 +51,101 @@ export function buildCanonicalSeedOrder(size: number): number[] {
   return order;
 }
 
+function getBackupTrackKey(source: Pick<BattleBackupSource, 'externalId' | 'previewUrl'>): string {
+  return (source.externalId || source.previewUrl || '').trim();
+}
+
+/**
+ * Rotates an advancing artist/album competitor to an unplayed track from their
+ * `signatureTracks` / `auditionTracks` pool so advancing winners showcase a fresh
+ * hit in the next round instead of repeating the same snippet all tournament.
+ */
+export function rotateCompetitorTrackForNextRound(
+  competitor: BattleCompetitor,
+): BattleCompetitor {
+  const rawPool: BattleBackupSource[] = [
+    ...(competitor.signatureTracks ?? []),
+    ...(competitor.auditionTracks ?? []),
+  ];
+
+  const distinctPool: BattleBackupSource[] = [];
+  const seenKeys = new Set<string>();
+  for (const track of rawPool) {
+    const key = getBackupTrackKey(track);
+    if (!key || seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    distinctPool.push(track);
+  }
+
+  if (distinctPool.length < 2) {
+    return competitor;
+  }
+
+  const currentKey = (competitor.externalId || competitor.previewUrl || '').trim();
+  const playedSet = new Set<string>(competitor.playedTrackIds ?? []);
+  if (currentKey) {
+    playedSet.add(currentKey);
+  }
+
+  let nextTrack = distinctPool.find((track) => {
+    const k = getBackupTrackKey(track);
+    return k && !playedSet.has(k);
+  });
+
+  if (!nextTrack) {
+    // All distinct tracks used: cycle fresh while avoiding immediate back-to-back repeat
+    playedSet.clear();
+    if (currentKey) playedSet.add(currentKey);
+    nextTrack =
+      distinctPool.find((track) => getBackupTrackKey(track) !== currentKey) ??
+      distinctPool[0];
+  }
+
+  const nextKey = getBackupTrackKey(nextTrack);
+  if (!nextTrack || (nextKey && nextKey === currentKey)) {
+    return competitor;
+  }
+
+  const reorderedBackups = [
+    nextTrack,
+    ...competitor.backupSources.filter((b) => getBackupTrackKey(b) !== nextKey),
+  ];
+
+  const preservePortraitCover =
+    competitor.competitorType === 'artist' && Boolean(competitor.artistPortraitUrl);
+
+  return {
+    ...competitor,
+    provider: nextTrack.provider,
+    externalId: nextTrack.externalId,
+    previewUrl: nextTrack.previewUrl,
+    itunesPreviewUrl: nextTrack.itunesPreviewUrl,
+    deezerPreviewUrl: nextTrack.deezerPreviewUrl,
+    coverUrl: preservePortraitCover
+      ? competitor.artistPortraitUrl
+      : nextTrack.coverUrl ?? competitor.coverUrl,
+    backupSources: reorderedBackups,
+    playedTrackIds: Array.from(playedSet),
+  };
+}
+
 export function buildRoundFromSlots(
   slots: readonly (BattleCompetitor | null)[],
   roundNumber: number,
+  matchIdPrefix = '',
 ): { matchups: BattleMatchup[]; autoWinners: Map<number, BattleCompetitor>; slotCount: number } {
   const totalSlots = Math.max(1, Math.floor(slots.length / 2));
   const label = getKnockoutRoundLabel(slots.length);
   const matchups: BattleMatchup[] = [];
   const autoWinners = new Map<number, BattleCompetitor>();
+  const prefix = matchIdPrefix ? `${matchIdPrefix}-` : '';
 
   for (let slotIndex = 0; slotIndex < totalSlots; slotIndex += 1) {
     const a = slots[slotIndex * 2] ?? null;
     const b = slots[slotIndex * 2 + 1] ?? null;
     if (a && b) {
       matchups.push({
-        matchId: `r${roundNumber}-s${slotIndex}`,
+        matchId: `${prefix}r${roundNumber}-s${slotIndex}`,
         roundNumber,
         roundLabel: label,
         slotIndex,
@@ -206,10 +289,21 @@ export function advanceKnockoutRound(
     };
   }
 
+  // Rotate each advancing winner to a fresh unplayed signature/audition track for the next round
+  const rotatedWinners = new Map<number, BattleCompetitor>();
+  const rotatedById = new Map<string, BattleCompetitor>();
+  for (const [slot, winner] of slotWinners.entries()) {
+    const rotated = rotateCompetitorTrackForNextRound(winner);
+    rotatedWinners.set(slot, rotated);
+    rotatedById.set(rotated.id, rotated);
+  }
+
+  const nextRoster = updatedRoster.map((c) => rotatedById.get(c.id) ?? c);
+
   let nextRoundNumber = session.activeRoundNumber + 1;
   let nextSlots: Array<BattleCompetitor | null> = Array.from(
     { length: totalSlots },
-    (_, i) => slotWinners.get(i) ?? null,
+    (_, i) => rotatedWinners.get(i) ?? null,
   );
   let built = buildRoundFromSlots(nextSlots, nextRoundNumber);
 
@@ -222,7 +316,7 @@ export function advanceKnockoutRound(
   if (built.matchups.length === 0) {
     return {
       ...session,
-      roster: [...updatedRoster],
+      roster: nextRoster,
       activeRoundNumber: nextRoundNumber,
       roundMatchups: [],
       currentMatchIndex: 0,
@@ -237,7 +331,7 @@ export function advanceKnockoutRound(
 
   return {
     ...session,
-    roster: [...updatedRoster],
+    roster: nextRoster,
     activeRoundNumber: nextRoundNumber,
     roundMatchups: built.matchups,
     currentMatchIndex: 0,

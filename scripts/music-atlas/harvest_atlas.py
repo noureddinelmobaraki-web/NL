@@ -340,6 +340,35 @@ def name_similarity(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, na, nb).ratio()
 
 
+SINGLE_RELEASE_TITLE_RE = re.compile(
+    r"(?:\s-\s*single\b|\(\s*single\s*\)|\[\s*single\s*\]|\bsingle\s+version\b)",
+    flags=re.IGNORECASE,
+)
+
+HIPHOP_EXCLUDED_LABEL_RE = re.compile(
+    r"\b(chaabi|shaabi|rai|raï|tarab|arabic\s+pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def is_valid_album_or_ep(
+    title: str,
+    track_count: int | None = None,
+    record_type: str | None = None,
+) -> bool:
+    clean_title = (title or "").strip()
+    if not clean_title:
+        return False
+    clean_type = (record_type or "").strip().lower()
+    if clean_type == "single":
+        return False
+    if SINGLE_RELEASE_TITLE_RE.search(clean_title):
+        return False
+    if isinstance(track_count, int) and track_count > 0:
+        return track_count >= 4
+    return clean_type in ("album", "ep")
+
+
 def is_noise_title(title: str) -> bool:
     return bool(NOISE_TITLE_RE.search(title or ""))
 
@@ -384,14 +413,35 @@ def fuse_canonical_genres(
     country_code: str,
 ) -> list[str]:
     scores: dict[str, int] = {}
+    explicit_rap_signal = False
+    explicit_non_rap_mena_signal = False
+
     for gid in deezer_genre_ids:
         mapped = DEEZER_GENRE_ID_MAP.get(gid)
         if mapped:
             scores[mapped] = scores.get(mapped, 0) + 2
+            if mapped == "hiphop_rap":
+                explicit_rap_signal = True
     for label in raw_labels:
+        if HIPHOP_EXCLUDED_LABEL_RE.search(label or ""):
+            explicit_non_rap_mena_signal = True
         mapped = map_raw_genre_to_canonical(label)
         if mapped:
             scores[mapped] = scores.get(mapped, 0) + 1
+            if mapped == "hiphop_rap":
+                explicit_rap_signal = True
+
+    # Negative exclusion guard: do not let weak/stray hiphop_rap tags co-tag
+    # artists whose dominant metadata is Chaabi/Rai/Tarab/Gnawa/Pop.
+    if (
+        "hiphop_rap" in scores
+        and explicit_non_rap_mena_signal
+        and scores.get("hiphop_rap", 0) < max(scores.get("arab_oriental", 0), scores.get("pop", 0))
+    ):
+        scores.pop("hiphop_rap", None)
+    elif "hiphop_rap" in scores and not explicit_rap_signal:
+        scores.pop("hiphop_rap", None)
+
     if not scores:
         if country_code in MENA_COUNTRY_CODES:
             return ["arab_oriental"]
@@ -933,18 +983,22 @@ LIMIT {limit}
                     al_title = (al.get("title") or "").strip()
                     if not al_title or is_noise_title(al_title):
                         continue
-                    rec_type = (al.get("record_type") or "").lower()
+                    rec_type = (al.get("record_type") or "").strip().lower()
                     nb_tracks = int(al.get("nb_tracks") or 0)
-                    if rec_type != "album" and nb_tracks < 5:
+                    if not is_valid_album_or_ep(al_title, nb_tracks, rec_type):
                         continue
                     gid = al.get("genre_id")
+                    al_genre: str | None = None
                     if isinstance(gid, int) and gid > 0:
                         dz_genre_ids.append(gid)
+                        al_genre = DEEZER_GENRE_ID_MAP.get(gid)
                     artist_albums_raw.append(
                         {
                             "title": al_title,
                             "y": parse_year(al.get("release_date")),
-                            "tc": max(nb_tracks, 5),
+                            "tc": nb_tracks,
+                            "rt": rec_type or None,
+                            "g": al_genre,
                             "dz": str(al.get("id") or "") or None,
                             "it": None,
                             "img": extract_deezer_image_token(
@@ -1003,15 +1057,22 @@ LIMIT {limit}
                         continue
                     al_title = (row.get("collectionName") or "").strip()
                     tc = int(row.get("trackCount") or 0)
-                    if not al_title or tc < 5 or is_noise_title(al_title):
+                    col_type = (row.get("collectionType") or "").strip().lower()
+                    if not al_title or is_noise_title(al_title):
                         continue
+                    if not is_valid_album_or_ep(al_title, tc, col_type or "album"):
+                        continue
+                    al_genre: str | None = None
                     if row.get("primaryGenreName"):
                         raw_genres.append(str(row["primaryGenreName"]))
+                        al_genre = map_raw_genre_to_canonical(str(row["primaryGenreName"]))
                     artist_albums_raw.append(
                         {
                             "title": al_title,
                             "y": parse_year(row.get("releaseDate")),
                             "tc": tc,
+                            "rt": "ep" if tc < 7 else "album",
+                            "g": al_genre,
                             "dz": None,
                             "it": str(row.get("collectionId") or "") or None,
                             "img": extract_itunes_image_token(
@@ -1229,6 +1290,12 @@ LIMIT {limit}
                     break
                 if akey in album_by_norm:
                     continue
+                if not is_valid_album_or_ep(
+                    al_data.get("title", ""),
+                    al_data.get("tc"),
+                    al_data.get("rt"),
+                ):
+                    continue
                 aud_tracks = list(album_to_track_ids.get(akey, []))
                 for fallback_tid in artist_track_ids:
                     if len(aud_tracks) >= 3:
@@ -1244,11 +1311,13 @@ LIMIT {limit}
                     "t": al_data["title"],
                     "a": aid,
                     "tc": al_data["tc"],
-                    "g": primary_genre,
+                    "g": al_data.get("g") or primary_genre,
                     "pop": al_data["pop"],
                     "lead": aud_tracks[0],
                     "aud": aud_tracks[:3],
                 }
+                if al_data.get("rt"):
+                    al_record["rt"] = al_data["rt"]
                 if al_data.get("y"):
                     al_record["y"] = al_data["y"]
                     years_seen.append(al_data["y"])

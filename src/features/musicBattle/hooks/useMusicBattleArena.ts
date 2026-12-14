@@ -33,9 +33,10 @@ import {
   type RoundReadinessStatus,
 } from '../preload/RoundLookaheadPipeline';
 import {
-  createFreshDrawSeed,
+  getRecentOpeningDuelIds,
   getSeenRecency,
   recordDrawnTournament,
+  recordOpeningDuelIds,
 } from '../selection';
 import {
   fetchBattleArtistProfile,
@@ -52,6 +53,7 @@ import {
 import {
   fetchAtlasManifest,
   hydrateBackupSourcePreview,
+  hydrateCompetitorPreviews,
   type AtlasManifest,
 } from '../services/musicAtlasClient';
 import type {
@@ -113,7 +115,7 @@ function buildInitialConfig(initialLeagueSlug?: string): BattleSessionConfig {
 
 function resolveRosterLimit(config: BattleSessionConfig): number {
   if (config.format === 'knockout' || config.format === 'year_cup') {
-    return Math.min(64, Math.max(16, config.bracketSize));
+    return Math.min(128, Math.max(16, config.bracketSize));
   }
   return config.format === 'season_league' ? 16 : 24;
 }
@@ -200,9 +202,14 @@ function useArenaRosterLoader(
           effectiveConfig.countryCode,
           effectiveConfig.genreId,
         );
+        const recentOpeningDuelIds = getRecentOpeningDuelIds(
+          effectiveConfig.scope,
+          effectiveConfig.countryCode,
+          effectiveConfig.genreId,
+        );
         const nextSession = createChampionshipSession(effectiveConfig, result.competitors, {
           recentPairKeys: loadRecentPairCooldowns(),
-          seed: createFreshDrawSeed(),
+          recentOpeningDuelIds,
           seenRecency,
         });
         recordDrawnTournament(
@@ -211,6 +218,16 @@ function useArenaRosterLoader(
           effectiveConfig.genreId,
           nextSession.roster,
         );
+        const openingDuel = getCurrentMatchup(nextSession);
+        if (openingDuel) {
+          recordOpeningDuelIds(
+            effectiveConfig.scope,
+            effectiveConfig.countryCode,
+            effectiveConfig.genreId,
+            [openingDuel.competitorA.id, openingDuel.competitorB.id],
+          );
+          void hydrateCompetitorPreviews([openingDuel.competitorA, openingDuel.competitorB]);
+        }
         saveActiveBattleSession(nextSession);
         setSession(nextSession);
         setStatus('ready');
@@ -321,6 +338,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     switchSidePreview: deckSwitchSidePreview,
     pause: deckPause,
     stopAll: deckStopAll,
+    resetForNewSession: deckResetForNewSession,
     gateStatus: deckGateStatus,
     listenAMs: deckListenAMs,
     listenBMs: deckListenBMs,
@@ -389,7 +407,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         partial.yearFilter !== undefined;
 
       if (reloadsRoster) {
-        deckStopAll();
+        deckResetForNewSession();
         resetLookaheadPipeline();
         battleAudioPrewarmer.disposeAll();
         setStageFlow((prev) => (prev === 'intro' ? 'intro' : 'bracket_draw'));
@@ -401,21 +419,21 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         return next;
       });
     },
-    [deckStopAll],
+    [deckResetForNewSession],
   );
 
   const submitSearch = useCallback(
     (term: string) => {
-      deckStopAll();
+      deckResetForNewSession();
       resetLookaheadPipeline();
       battleAudioPrewarmer.disposeAll();
       setSearchTerm(term.trim());
     },
-    [deckStopAll],
+    [deckResetForNewSession],
   );
 
   const restartChampionship = useCallback(() => {
-    deckStopAll();
+    deckResetForNewSession();
     resetLookaheadPipeline();
     battleAudioPrewarmer.disposeAll();
     clearActiveBattleSession();
@@ -423,26 +441,35 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     setStageFlow('intro');
     setLastAdvanceSummary(null);
     setReloadNonce((n) => n + 1);
-  }, [deckStopAll]);
+  }, [deckResetForNewSession]);
 
   const exitToIntro = useCallback(() => {
-    deckStopAll();
+    deckResetForNewSession();
     resetLookaheadPipeline();
     battleAudioPrewarmer.disposeAll();
     setActiveView('arena');
     setStageFlow('intro');
-  }, [deckStopAll]);
+  }, [deckResetForNewSession]);
 
   const enterArenaFromIntro = useCallback(() => {
     if (status !== 'ready' || !session) return;
-    deckStopAll();
+    deckResetForNewSession();
+    const opening = getCurrentMatchup(session);
+    if (opening) {
+      void hydrateCompetitorPreviews([opening.competitorA, opening.competitorB]);
+    }
     syncSessionLookahead(session);
     setActiveView('arena');
     setStageFlow('bracket_draw');
-  }, [deckStopAll, session, status]);
+  }, [deckResetForNewSession, session, status]);
 
   const beginTournamentFromDraw = useCallback(() => {
     if (!session) return;
+    const opening = getCurrentMatchup(session);
+    if (opening) {
+      void hydrateCompetitorPreviews([opening.competitorA, opening.competitorB]);
+    }
+    syncSessionLookahead(session);
     setActiveView('arena');
     setStageFlow('round_splash');
   }, [session]);
@@ -531,6 +558,15 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
       const playedInRound = completedRound?.matches.length ?? 1;
       const totalInRound = completedRound?.totalSlots ?? session.roundMatchups.length;
       const enteringNewRound = !updatedSession.isComplete && updatedSession.activeRoundNumber !== prevRoundNumber;
+
+      if (enteringNewRound && updatedSession.roundMatchups.length > 0) {
+        // Hydrate newly rotated tracks for advancing winners in the next round
+        const nextRoundCompetitors: BattleCompetitor[] = [];
+        for (const m of updatedSession.roundMatchups.slice(0, 6)) {
+          nextRoundCompetitors.push(m.competitorA, m.competitorB);
+        }
+        void hydrateCompetitorPreviews(nextRoundCompetitors);
+      }
 
       setLastAdvanceSummary({
         winner: resolvedWinner,

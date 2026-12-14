@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Disc3, Play, Trophy } from 'lucide-react';
+import { Disc3, Maximize2, Play, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import { getKnockoutRoundLabel } from '../../engine/championshipEngine';
 import type { BattleAdvanceSummary } from '../../hooks/useMusicBattleArena';
@@ -46,6 +46,7 @@ function resolveSlotTone(halfSide: 'left' | 'right', roundNumber: number, totalR
 
 function resolveRoundShortTitle(remainingCompetitors: number): string {
   const full = getKnockoutRoundLabel(remainingCompetitors);
+  if (full === 'Round of 128') return 'RO128';
   if (full === 'Round of 64') return 'RO64';
   if (full === 'Round of 32') return 'RO32';
   if (full === 'Round of 16') return 'RO16';
@@ -324,7 +325,21 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     : 'WINNER';
 
   const isCompactBracket = tree.bracketSize >= 32;
-  const colMatchGapClass = isCompactBracket ? 'gap-1.5' : 'gap-2.5';
+  const isMegaBracket = tree.bracketSize >= 64;
+  const defaultFitZoom = tree.bracketSize >= 128 ? 0.68 : tree.bracketSize >= 64 ? 0.84 : 1;
+  const [zoom, setZoom] = useState<number>(defaultFitZoom);
+
+  useEffect(() => {
+    setZoom(defaultFitZoom);
+  }, [defaultFitZoom]);
+
+  const handleZoomOut = (): void =>
+    setZoom((prev) => Math.max(0.45, Math.round((prev - 0.15) * 100) / 100));
+  const handleZoomIn = (): void =>
+    setZoom((prev) => Math.min(1.35, Math.round((prev + 0.15) * 100) / 100));
+  const handleZoomFit = (): void => setZoom(defaultFitZoom);
+
+  const colMatchGapClass = tree.bracketSize >= 128 ? 'gap-1' : isCompactBracket ? 'gap-1.5' : 'gap-2.5';
   const sectionPaddingClass =
     mode === 'path'
       ? 'w-full max-w-[1440px] mx-auto px-1 sm:px-3 py-2 flex flex-col items-center gap-3'
@@ -377,11 +392,61 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
         </header>
       ) : null}
 
+      {isMegaBracket ? (
+        <div
+          className="mb-bracket-zoom-bar inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl"
+          role="toolbar"
+          aria-label="Bracket zoom controls"
+        >
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#466178] px-1">
+            {tree.bracketSize}-Seed Tree
+          </span>
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            aria-label="Zoom out bracket"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 rounded-lg cursor-pointer"
+          >
+            <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <span className="font-mono text-xs font-bold tabular-nums min-w-[46px] text-center text-[#162736]">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            aria-label="Zoom in bracket"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 rounded-lg cursor-pointer"
+          >
+            <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleZoomFit}
+            aria-label="Fit bracket to screen"
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg text-xs font-mono font-bold cursor-pointer"
+          >
+            <Maximize2 className="w-3 h-3" aria-hidden="true" />
+            <span>Fit</span>
+          </button>
+        </div>
+      ) : null}
+
       <div
-        className="mb-sym-bracket-scroll"
+        className={`mb-sym-bracket-scroll ${isMegaBracket ? 'max-h-[70dvh] overflow-auto' : ''}`}
         data-bracket-size={String(tree.bracketSize)}
       >
-        <div className="mb-sym-bracket-grid">
+        <div
+          className="mb-sym-bracket-grid"
+          style={
+            isMegaBracket
+              ? {
+                  transform: `scale(${zoom})`,
+                  transformOrigin: 'top left',
+                }
+              : undefined
+          }
+        >
           {tree.leftColumns.map((col) => (
             <div key={`left-${col.roundNumber}`} className="mb-sym-col">
               <div className="mb-sym-col-label">{col.label}</div>

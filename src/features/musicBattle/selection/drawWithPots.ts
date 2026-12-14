@@ -41,7 +41,18 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
+export function createCryptoRng(): () => number {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const buf = new Uint32Array(1);
+    return () => {
+      crypto.getRandomValues(buf);
+      return buf[0] / 4294967296;
+    };
+  }
+  return () => Math.random();
+}
+
+export function fisherYatesShuffle<T>(items: readonly T[], rng: () => number): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -60,8 +71,8 @@ export function getMaxTracksPerArtist(
 }
 
 /**
- * Prevents the same artist from meeting in Round 1 by swapping within the same pot
- * (or nearest non-conflicting slot).
+ * Prevents the same artist from meeting in Round 1 or sharing the same early
+ * quadrant whenever possible by swapping across pots/halves.
  */
 export function repairSameArtistProximity(
   seeded: BattleCompetitor[],
@@ -73,6 +84,7 @@ export function repairSameArtistProximity(
   const sameArtist = (a: BattleCompetitor, b: BattleCompetitor) =>
     normalizeArtistName(a.artistName) === normalizeArtistName(b.artistName);
 
+  // Pass 1: Eliminate any immediate Round 1 pair clashes
   for (let i = 0; i + 1 < arr.length; i += 2) {
     if (!sameArtist(arr[i], arr[i + 1])) continue;
     const potIndex = Math.floor((i + 1) / potSize);
@@ -109,22 +121,54 @@ export function repairSameArtistProximity(
       }
     }
   }
+
+  // Pass 2: Push duplicate artist appearances into opposite halves when possible
+  const half = Math.floor(arr.length / 2);
+  if (half >= 4) {
+    const firstPositions = new Map<string, number>();
+    for (let i = 0; i < arr.length; i += 1) {
+      const key = normalizeArtistName(arr[i].artistName);
+      if (!key) continue;
+      const prevIdx = firstPositions.get(key);
+      if (prevIdx === undefined) {
+        firstPositions.set(key, i);
+        continue;
+      }
+      const sameHalf = (prevIdx < half && i < half) || (prevIdx >= half && i >= half);
+      if (!sameHalf) continue;
+      const targetStart = i < half ? half : 0;
+      const targetEnd = i < half ? arr.length : half;
+      const myPartner = arr[i % 2 === 0 ? i + 1 : i - 1];
+      for (let j = targetStart; j < targetEnd; j += 1) {
+        const candPartner = arr[j % 2 === 0 ? j + 1 : j - 1];
+        const candKey = normalizeArtistName(arr[j].artistName);
+        if (
+          candKey !== key &&
+          (!myPartner || !sameArtist(arr[j], myPartner)) &&
+          (!candPartner || !sameArtist(arr[i], candPartner))
+        ) {
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+          break;
+        }
+      }
+    }
+  }
+
   return arr;
 }
 
-function getRecencyMultiplier(distance: number | undefined): number {
+function getRecencyDecayWeight(distance: number | undefined): number {
   if (!distance || distance <= 0) return 1.0;
-  if (distance === 1) return 0.05;
-  if (distance === 2) return 0.16;
-  if (distance <= 4) return 0.42;
-  return 0.72;
+  // Exponential recency penalty for items seen in the last 1-3 tournaments:
+  // weight = 1 / (1 + 2.5 * recencyScore)
+  const recencyScore = distance <= 3 ? Math.pow(2, 3 - distance) : 1 / distance;
+  return 1 / (1 + 2.5 * recencyScore);
 }
 
 function getArtistCooldownMultiplier(distance: number | undefined): number {
   if (!distance || distance <= 0) return 1.0;
-  if (distance === 1) return 0.35;
-  if (distance === 2) return 0.62;
-  return 0.85;
+  const recencyScore = distance <= 3 ? (4 - distance) * 0.6 : 0.25;
+  return 1 / (1 + 1.5 * recencyScore);
 }
 
 function computeTierPopularityWeight(item: BattleCompetitor, rankIndex: number, total: number): number {
@@ -154,7 +198,7 @@ function weightedSampleWithoutReplacement(
     const artistDist = artistKey ? seenRecency?.artistRecency.get(artistKey) : undefined;
     const weight = Math.max(
       0.001,
-      baseWeight * getRecencyMultiplier(itemDist) * getArtistCooldownMultiplier(artistDist),
+      baseWeight * getRecencyDecayWeight(itemDist) * getArtistCooldownMultiplier(artistDist),
     );
     const u = Math.max(1e-7, Math.min(1 - 1e-7, rng()));
     const esKey = Math.pow(u, 1 / weight);
@@ -169,13 +213,13 @@ export function drawWithPots(
   roster: readonly BattleCompetitor[],
   options: FairDrawOptions,
 ): FairDrawResult {
-  const resolvedSeed =
-    typeof options.drawSeed === 'number' && Number.isFinite(options.drawSeed)
-      ? options.drawSeed
-      : createFreshDrawSeed();
-  const rng = mulberry32(resolvedSeed);
+  const hasExplicitSeed =
+    typeof options.drawSeed === 'number' && Number.isFinite(options.drawSeed);
+  const rng = hasExplicitSeed
+    ? mulberry32(options.drawSeed as number)
+    : createCryptoRng();
   const scope = options.scope ?? roster[0]?.competitorType ?? 'track';
-  const maxPerArtist = getMaxTracksPerArtist(options.bracketSize, scope);
+  const targetCount = Math.min(options.bracketSize, roster.length);
 
   const ranked = [...roster].sort((a, b) => {
     const scoreDiff = computeSeedScore(b) - computeSeedScore(a);
@@ -184,7 +228,15 @@ export function drawWithPots(
     return a.id.localeCompare(b.id);
   });
 
-  // Enforce max-per-artist cap before picking bracket slots
+  // Strict artist separation: max 1 track per primary artist whenever unique artists >= targetCount
+  const uniqueArtistCount = new Set(
+    ranked.map((item) => normalizeArtistName(item.artistName) || item.id),
+  ).size;
+  const maxPerArtist =
+    uniqueArtistCount >= targetCount
+      ? 1
+      : getMaxTracksPerArtist(options.bracketSize, scope);
+
   const artistCounts = new Map<string, number>();
   const capped: BattleCompetitor[] = [];
   const overflow: BattleCompetitor[] = [];
@@ -200,7 +252,6 @@ export function drawWithPots(
     }
   }
 
-  const targetCount = Math.min(options.bracketSize, ranked.length);
   const seenRecency = options.seenRecency;
   const hasSeenHistory = Boolean(seenRecency && seenRecency.totalRecordedDraws > 0);
 
@@ -220,7 +271,7 @@ export function drawWithPots(
           if (distB !== distA) return distB - distA;
           return computeSeedScore(b) - computeSeedScore(a);
         });
-      const shuffledUnseen = deterministicShuffle(unseen, rng);
+      const shuffledUnseen = fisherYatesShuffle(unseen, rng);
       const neededFromSeen = Math.max(0, targetCount - shuffledUnseen.length);
       selected = [...shuffledUnseen, ...seenItems.slice(0, neededFromSeen)];
     } else {
@@ -265,10 +316,10 @@ export function drawWithPots(
   });
 
   const potSize = Math.max(1, Math.ceil(seedOrdered.length / 4));
-  const pot1 = deterministicShuffle(seedOrdered.slice(0, potSize), rng);
-  const pot2 = deterministicShuffle(seedOrdered.slice(potSize, potSize * 2), rng);
-  const pot3 = deterministicShuffle(seedOrdered.slice(potSize * 2, potSize * 3), rng);
-  const pot4 = deterministicShuffle(seedOrdered.slice(potSize * 3), rng);
+  const pot1 = fisherYatesShuffle(seedOrdered.slice(0, potSize), rng);
+  const pot2 = fisherYatesShuffle(seedOrdered.slice(potSize, potSize * 2), rng);
+  const pot3 = fisherYatesShuffle(seedOrdered.slice(potSize * 2, potSize * 3), rng);
+  const pot4 = fisherYatesShuffle(seedOrdered.slice(potSize * 3), rng);
 
   const combined = [...pot1, ...pot2, ...pot3, ...pot4].map((item, idx) => ({
     ...item,

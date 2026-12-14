@@ -217,15 +217,30 @@ function computeAutoDownsize(
     return {};
   }
   const desiredBracket: BattleBracketSize =
-    requestedLimit >= 32 ? 32 : requestedLimit >= 16 ? 16 : 8;
+    requestedLimit >= 128
+      ? 128
+      : requestedLimit >= 64
+        ? 64
+        : requestedLimit >= 32
+          ? 32
+          : requestedLimit >= 16
+            ? 16
+            : 8;
   if (availableCount >= desiredBracket) {
     return {};
   }
-  const downsized: BattleBracketSize = availableCount >= 16 ? 16 : 8;
+  const downsized: BattleBracketSize =
+    availableCount >= 64
+      ? 64
+      : availableCount >= 32
+        ? 32
+        : availableCount >= 16
+          ? 16
+          : 8;
   const label = countryCode !== 'ALL' ? resolveCountryDisplayName(countryCode) : 'this filter';
   return {
     downsizedBracketSize: downsized,
-    autoDownsizeNotice: `Adjusted bracket to ${downsized} to keep 100% verified ${label} contenders.`,
+    autoDownsizeNotice: `Adjusted bracket to ${downsized} (${availableCount} verified ${label} contenders available).`,
   };
 }
 

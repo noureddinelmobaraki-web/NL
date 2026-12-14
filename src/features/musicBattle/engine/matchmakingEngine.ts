@@ -1,6 +1,7 @@
 import {
   extractPrimaryArtistName,
   isCollabTrack,
+  isValidAlbumOrEp,
   makeCanonicalTrackKey,
   normalizeArtistName,
   selectSignatureTracks,
@@ -111,6 +112,9 @@ function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
   if (preExpanded.length > 0) {
     const dedup = new Map<string, BattleCompetitor>();
     for (const item of preExpanded) {
+      if (!isValidAlbumOrEp(item.albumTitle ?? item.title, item.albumTrackCount, item.recordType)) {
+        continue;
+      }
       const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
       if (!dedup.has(item.id)) {
         dedup.set(item.id, {
@@ -145,18 +149,30 @@ function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
       return b.eloRating - a.eloRating;
     });
     const lead = sorted[0];
+    const albumTitle = (lead.albumTitle ?? lead.title).trim();
+    const resolvedTrackCount =
+      typeof lead.albumTrackCount === 'number' && lead.albumTrackCount > 0
+        ? lead.albumTrackCount
+        : sorted.length >= 4
+          ? sorted.length
+          : undefined;
+    if (!isValidAlbumOrEp(albumTitle, resolvedTrackCount, lead.recordType)) {
+      continue;
+    }
+
     const cleanArtist = extractPrimaryArtistName(lead.artistName) || lead.artistName;
-    const auditionSources = sorted.slice(0, 3).map(toBackupSource);
+    const auditionSources = sorted.slice(0, 5).map(toBackupSource);
     albums.push({
       ...lead,
-      id: `album:${lead.artistExternalId ?? normalizeArtistName(cleanArtist)}:${(lead.albumTitle ?? lead.title).toLowerCase().replace(/\s+/g, '_')}`,
+      id: `album:${lead.artistExternalId ?? normalizeArtistName(cleanArtist)}:${albumTitle.toLowerCase().replace(/\s+/g, '_')}`,
       competitorType: 'album',
       artistName: cleanArtist,
-      title: lead.albumTitle ?? lead.title,
-      albumTrackCount: lead.albumTrackCount ?? Math.max(sorted.length, 6),
+      title: albumTitle,
+      albumTitle,
+      albumTrackCount: resolvedTrackCount,
       backupSources: auditionSources,
       signatureTracks: auditionSources,
-      auditionTracks: auditionSources,
+      auditionTracks: auditionSources.slice(0, 3),
       recentForm: [...lead.recentForm],
     });
   }

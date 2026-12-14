@@ -15,6 +15,7 @@ import type {
   BattleCountryEntry,
   BattleSessionConfig,
 } from '../../types/battleTypes';
+import { buildRoundFromSlots } from '../bracketHelpers';
 import {
   buildChampionshipRunSummary,
   computeStandings,
@@ -287,6 +288,83 @@ describe('championshipEngine', () => {
     }
     expect(duel.history).toHaveLength(3);
     expect(duel.champion).not.toBeNull();
+  });
+
+  it('supports 64 and 128 brackets with Round of 64 / Round of 128 labels and rotates advancing artists to a new signature track', () => {
+    expect(getKnockoutRoundLabel(64)).toBe('Round of 64');
+    expect(getKnockoutRoundLabel(128)).toBe('Round of 128');
+
+    const roster64 = Array.from({ length: 64 }, (_, idx) =>
+      makeCompetitor({ id: `b64-${idx + 1}`, eloRating: 1650 - idx }),
+    );
+    const round64 = buildRoundFromSlots(roster64, 1, 'sess64');
+    expect(round64.matchups).toHaveLength(32);
+    expect(round64.matchups[0].roundLabel).toBe('Round of 64');
+
+    const roster128 = Array.from({ length: 128 }, (_, idx) =>
+      makeCompetitor({ id: `b128-${idx + 1}`, eloRating: 1750 - idx }),
+    );
+    const round128 = buildRoundFromSlots(roster128, 1, 'sess128');
+    expect(round128.matchups).toHaveLength(64);
+    expect(round128.matchups[0].roundLabel).toBe('Round of 128');
+
+    const artistRoster = Array.from({ length: 4 }, (_, idx) =>
+      makeCompetitor({
+        id: `art-${idx + 1}`,
+        competitorType: 'artist',
+        artistName: `Headliner ${idx + 1}`,
+        title: `Track A ${idx + 1}`,
+        externalId: `trk-a-${idx + 1}`,
+        previewUrl: `https://cdn.example.com/a-${idx + 1}.mp3`,
+        artistPortraitUrl: `https://cdn.example.com/portrait-${idx + 1}.jpg`,
+        signatureTracks: [
+          {
+            provider: 'deezer',
+            externalId: `trk-a-${idx + 1}`,
+            title: `Track A ${idx + 1}`,
+            previewUrl: `https://cdn.example.com/a-${idx + 1}.mp3`,
+            coverUrl: `https://cdn.example.com/cov-a-${idx + 1}.jpg`,
+          },
+          {
+            provider: 'deezer',
+            externalId: `trk-b-${idx + 1}`,
+            title: `Track B ${idx + 1}`,
+            previewUrl: `https://cdn.example.com/b-${idx + 1}.mp3`,
+            coverUrl: `https://cdn.example.com/cov-b-${idx + 1}.jpg`,
+          },
+        ],
+      }),
+    );
+
+    let session = createChampionshipSession(
+      makeConfig({ format: 'knockout', scope: 'artist', bracketSize: 8 }),
+      artistRoster,
+      { seed: 1234 },
+    );
+
+    const r1Match0 = getCurrentMatchup(session)!;
+    const winner0InitialTrackId = r1Match0.competitorA.externalId;
+    const winner0InitialPreview = r1Match0.competitorA.previewUrl;
+    const winner0Portrait = r1Match0.competitorA.artistPortraitUrl;
+    session = recordMatchWinner(session, r1Match0.competitorA.id, {
+      listenAMs: 5000,
+      listenBMs: 5000,
+    }).session;
+
+    const r1Match1 = getCurrentMatchup(session)!;
+    session = recordMatchWinner(session, r1Match1.competitorA.id, {
+      listenAMs: 5000,
+      listenBMs: 5000,
+    }).session;
+
+    const r2Match = getCurrentMatchup(session)!;
+    expect(r2Match.roundNumber).toBe(2);
+    expect(r2Match.competitorA.id).toBe(r1Match0.competitorA.id);
+    expect(r2Match.competitorA.externalId).not.toBe(winner0InitialTrackId);
+    expect(r2Match.competitorA.previewUrl).not.toBe(winner0InitialPreview);
+    expect(r2Match.competitorA.backupSources[0]?.externalId).toBe(r2Match.competitorA.externalId);
+    expect(r2Match.competitorA.playedTrackIds).toContain(winner0InitialTrackId);
+    expect(r2Match.competitorA.artistPortraitUrl).toBe(winner0Portrait);
   });
 });
 

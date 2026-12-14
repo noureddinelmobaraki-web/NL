@@ -14,6 +14,10 @@
     gap: 14px;
   }
 
+  .nl-mb-root .mb-shell.mb-shell--lobby {
+    max-width: 1680px;
+  }
+
   /* 1. Clutter-Free Broadcast Topbar */
   .nl-mb-root .mb-topbar {
     position: sticky;
@@ -198,47 +202,66 @@
     box-shadow: 0 0 10px var(--mb-red-glow);
   }
 
-  /* 3. Stage 1 — Intro Hero Live Artist Showcase Cards */
-  .nl-mb-root .mb-intro-fan {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px 8px 18px;
-    perspective: 960px;
+  /* 3. Stage 1 — Intro Hero Editorial Live Artist Showcase Grid */
+  .nl-mb-root .mb-intro-showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(124px, 1fr));
+    gap: 12px;
+    width: 100%;
+    align-items: stretch;
   }
 
-  .nl-mb-root .mb-intro-fan-card {
+  @media (min-width: 640px) {
+    .nl-mb-root .mb-intro-showcase-grid {
+      grid-template-columns: repeat(3, minmax(132px, 1fr));
+      gap: 14px;
+    }
+  }
+
+  .nl-mb-root .mb-intro-showcase-card {
     position: relative;
-    width: clamp(66px, 12.2vw, 112px);
+    width: 100%;
+    min-width: 124px;
     aspect-ratio: 3 / 4;
-    border-radius: 14px;
+    border-radius: 16px;
     overflow: hidden;
-    padding: 0;
     display: flex;
     align-items: flex-end;
-    justify-content: center;
-    background:
-      linear-gradient(160deg, rgba(24, 19, 42, 0.94), rgba(9, 7, 15, 0.98));
-    margin-inline: clamp(-10px, -1.1vw, -3px);
-    transition: transform 0.34s var(--mb-ease-snap), opacity 0.28s ease;
+    justify-content: flex-start;
+    background: linear-gradient(155deg, rgba(28, 52, 74, 0.94), rgba(11, 24, 36, 0.98));
+    transition: opacity 450ms ease-out, transform 450ms ease-out, box-shadow 260ms ease;
     user-select: none;
   }
 
-  .nl-mb-root .mb-intro-fan-card[data-flipping="true"] {
-    opacity: 0.42;
-    transform: rotateY(22deg) scale(0.94) !important;
+  .nl-mb-root .mb-intro-showcase-card[data-swapping="true"] {
+    opacity: 0.16;
+    transform: scale(0.96);
   }
 
-  .nl-mb-root .mb-intro-fan-card[data-corner="red"] {
-    border: 2px solid var(--mb-red);
-    color: var(--mb-red);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65), 0 0 24px -6px var(--mb-red-glow);
+  .nl-mb-root .mb-intro-showcase-card[data-corner="red"] {
+    border: 1.5px solid var(--mb-red);
+    box-shadow: 0 14px 28px rgba(7, 17, 27, 0.52);
   }
 
-  .nl-mb-root .mb-intro-fan-card[data-corner="blue"] {
-    border: 2px solid var(--mb-blue);
-    color: var(--mb-blue);
-    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.65), 0 0 24px -6px var(--mb-blue-glow);
+  .nl-mb-root .mb-intro-showcase-card[data-corner="blue"] {
+    border: 1.5px solid var(--mb-blue);
+    box-shadow: 0 14px 28px rgba(7, 17, 27, 0.52);
+  }
+
+  .nl-mb-root .mb-intro-shimmer-card {
+    background: linear-gradient(
+      110deg,
+      rgba(27, 50, 71, 0.9) 20%,
+      rgba(56, 98, 130, 0.52) 48%,
+      rgba(27, 50, 71, 0.9) 76%
+    );
+    background-size: 220% 100%;
+    animation: mbShowcaseShimmer 1.8s ease-in-out infinite;
+  }
+
+  @keyframes mbShowcaseShimmer {
+    0% { background-position: 100% 50%; }
+    100% { background-position: -100% 50%; }
   }
 
   /* 4. Stage 2 — Symmetrical Knockout Bracket Tree */
@@ -290,7 +313,8 @@
   }
 
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-bracket-grid,
-  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-bracket-grid {
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-bracket-grid,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-bracket-grid {
     gap: clamp(4px, 0.65vw, 9px);
   }
 
@@ -300,17 +324,24 @@
     gap: 4px;
   }
 
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-col {
+    width: clamp(84px, 8.2vw, 134px);
+    gap: 3px;
+  }
+
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-col--center,
-  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-col--center {
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-col--center,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-col--center {
     width: clamp(110px, 11vw, 166px);
     gap: 8px;
   }
 
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-match,
-  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-match {
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-match,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-match {
     padding: 3px;
-    gap: 3px;
-    border-radius: 9px;
+    gap: 2px;
+    border-radius: 8px;
   }
 
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-slot,
@@ -322,13 +353,23 @@
     border-radius: 6px;
   }
 
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-slot {
+    min-height: 21px;
+    padding: 1.5px 5px;
+    font-size: 10px;
+    gap: 4px;
+    border-radius: 5px;
+  }
+
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-slot-q,
-  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-slot-q {
-    font-size: 13px;
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-slot-q,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-slot-q {
+    font-size: 12px;
   }
 
   .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-trophy-bloom,
-  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-trophy-bloom {
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-trophy-bloom,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="128"] .mb-sym-trophy-bloom {
     width: 48px;
     height: 48px;
   }

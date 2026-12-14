@@ -4,6 +4,10 @@ import { nowPlayingBus } from '../../../audio/nowPlayingBus';
 import { validateListenGate, type ListenGateResult } from '../engine/ratingEngine';
 import { battleAudioPrewarmer } from '../preload/BattleAudioPrewarmer';
 import { resolveBackupPreviewUrl } from '../services/battleCatalogOrchestrator';
+import {
+  getCompetitorPairKey,
+  hydratePairIdsViaWorker,
+} from '../services/musicAtlasClient';
 import type {
   BattleCompetitor,
   BattleDurationTierSec,
@@ -44,6 +48,42 @@ function buildEmptySnapshot(durationTierSec: BattleDurationTierSec): DualDeckSna
   };
 }
 
+function buildCompositeMatchupKey(matchup: BattleMatchup | null): string | null {
+  if (!matchup) return null;
+  return [
+    matchup.matchId,
+    matchup.competitorA.id,
+    matchup.competitorA.externalId,
+    matchup.competitorA.previewUrl ?? '',
+    matchup.competitorB.id,
+    matchup.competitorB.externalId,
+    matchup.competitorB.previewUrl ?? '',
+  ].join('::');
+}
+
+function resolveDesiredPreviewUrl(competitor: BattleCompetitor | null): string {
+  if (!competitor) return '';
+  const direct =
+    competitor.previewUrl?.trim() ||
+    competitor.itunesPreviewUrl?.trim() ||
+    competitor.deezerPreviewUrl?.trim();
+  if (direct && direct.startsWith('https://')) {
+    return direct;
+  }
+  const primaryBackup = competitor.backupSources[0];
+  const primaryUrl =
+    primaryBackup?.previewUrl?.trim() ||
+    primaryBackup?.itunesPreviewUrl?.trim() ||
+    primaryBackup?.deezerPreviewUrl?.trim();
+  if (primaryUrl && primaryUrl.startsWith('https://')) {
+    return primaryUrl;
+  }
+  const anyBackup = competitor.backupSources.find((b) =>
+    Boolean(b.previewUrl?.startsWith('https://')),
+  );
+  return anyBackup?.previewUrl?.trim() ?? '';
+}
+
 function findYoutubeFallbackId(competitor: BattleCompetitor | null): string | null {
   if (!competitor) return null;
   if (competitor.provider === 'youtube') {
@@ -60,6 +100,8 @@ function findYoutubeFallbackId(competitor: BattleCompetitor | null): string | nu
 
 export class DualBattleAudioDeck {
   private matchup: BattleMatchup | null = null;
+  private loadedMatchupKey: string | null = null;
+  private loadGeneration = 0;
   private options: DualDeckOptions;
   private audioA: HTMLAudioElement | null = null;
   private audioB: HTMLAudioElement | null = null;
@@ -123,13 +165,16 @@ export class DualBattleAudioDeck {
 
   loadMatchup(matchup: BattleMatchup | null): void {
     if (this.disposed) return;
-    if (matchup && this.matchup?.matchId === matchup.matchId) return;
+    const nextKey = buildCompositeMatchupKey(matchup);
+    if (nextKey !== null && this.loadedMatchupKey === nextKey) return;
 
+    this.loadGeneration += 1;
     this.stopTick();
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
     this.pauseElement(this.audioB);
     this.matchup = matchup;
+    this.loadedMatchupKey = nextKey;
     this.activeSide = null;
     this.playing = false;
     this.buffering = false;
@@ -147,10 +192,47 @@ export class DualBattleAudioDeck {
 
     this.audioA = battleAudioPrewarmer.acquireAudioElement(matchup.competitorA);
     this.audioB = battleAudioPrewarmer.acquireAudioElement(matchup.competitorB);
+    this.bindCompetitorToElement(this.audioA, matchup.competitorA);
+    this.bindCompetitorToElement(this.audioB, matchup.competitorB);
     this.resetElementPosition(this.audioA);
     this.resetElementPosition(this.audioB);
     this.syncMutedToElements();
     this.emit();
+  }
+
+  private bindCompetitorToElement(
+    el: HTMLAudioElement | null,
+    competitor: BattleCompetitor,
+  ): void {
+    if (!el) return;
+    const desiredUrl = resolveDesiredPreviewUrl(competitor);
+    const identityMismatch = el.dataset.competitorId !== competitor.id;
+    const srcMismatch = Boolean(desiredUrl && el.src !== desiredUrl);
+    el.dataset.competitorId = competitor.id;
+    if (desiredUrl && (identityMismatch || srcMismatch)) {
+      this.pauseElement(el);
+      el.src = desiredUrl;
+      try {
+        el.load();
+      } catch {
+        // Ignore load() errors in jsdom
+      }
+    } else if (!desiredUrl && identityMismatch) {
+      this.clearElementMedia(el);
+      el.dataset.competitorId = competitor.id;
+    }
+  }
+
+  private clearElementMedia(el: HTMLAudioElement | null): void {
+    if (!el) return;
+    this.pauseElement(el);
+    try {
+      el.removeAttribute('src');
+      el.src = '';
+      el.load();
+    } catch {
+      // Ignore media teardown errors in jsdom
+    }
   }
 
   private resetElementPosition(el: HTMLAudioElement | null): void {
@@ -281,8 +363,44 @@ export class DualBattleAudioDeck {
     });
   }
 
+  private async hydrateExactCompetitorAudio(
+    competitor: BattleCompetitor,
+    excludeUrl?: string,
+  ): Promise<string | null> {
+    const pairKey = getCompetitorPairKey(competitor);
+    if (!pairKey) return null;
+    const resolved = await hydratePairIdsViaWorker([pairKey]);
+    const entry = resolved[pairKey];
+    if (!entry) return null;
+
+    if (entry.itunesPreviewUrl?.startsWith('https://')) {
+      competitor.itunesPreviewUrl = entry.itunesPreviewUrl;
+    } else if (entry.provider === 'itunes' && entry.previewUrl.startsWith('https://')) {
+      competitor.itunesPreviewUrl = entry.previewUrl;
+    }
+    if (entry.deezerPreviewUrl?.startsWith('https://')) {
+      competitor.deezerPreviewUrl = entry.deezerPreviewUrl;
+    } else if (entry.provider === 'deezer' && entry.previewUrl.startsWith('https://')) {
+      competitor.deezerPreviewUrl = entry.previewUrl;
+    }
+
+    const candidates = [
+      entry.previewUrl,
+      competitor.itunesPreviewUrl,
+      competitor.deezerPreviewUrl,
+    ].filter((u): u is string => Boolean(u && u.startsWith('https://')));
+
+    const chosen =
+      candidates.find((u) => !excludeUrl || u !== excludeUrl) ?? candidates[0] ?? null;
+    if (chosen) {
+      competitor.previewUrl = chosen;
+    }
+    return chosen;
+  }
+
   async playSide(side: BattleSide): Promise<void> {
     if (this.disposed || !this.matchup) return;
+    const gen = this.loadGeneration;
     const targetEl = this.getSideElement(side);
     const otherEl = this.getSideElement(side === 'A' ? 'B' : 'A');
     const competitor = this.getSideCompetitor(side);
@@ -293,13 +411,28 @@ export class DualBattleAudioDeck {
     this.pauseElement(otherEl);
     this.syncMutedToElements();
 
-    // Synchronously verify element belongs to the active competitor and matches desiredUrl before calling play()
-    const desiredUrl =
-      competitor?.previewUrl?.trim() ||
-      competitor?.itunesPreviewUrl?.trim() ||
-      competitor?.deezerPreviewUrl?.trim() ||
-      competitor?.backupSources.find((b) => b.previewUrl?.startsWith('https://'))?.previewUrl?.trim() ||
-      '';
+    this.activeSide = side;
+    this.errorSide = null;
+    this.playing = true;
+    this.buffering = true;
+    this.publishNowPlaying();
+    this.startTick();
+    this.emit();
+
+    // Synchronously verify element belongs to the active competitor and has a valid URL.
+    // If missing or previously errored, immediately hydrate exact it:<itunesId>|dz:<deezerId> pair.
+    let desiredUrl = resolveDesiredPreviewUrl(competitor);
+    if (competitor && (!desiredUrl || targetEl.error)) {
+      const hydrated = await this.hydrateExactCompetitorAudio(
+        competitor,
+        targetEl.error ? targetEl.currentSrc || targetEl.src : undefined,
+      );
+      if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
+      if (hydrated) {
+        desiredUrl = hydrated;
+      }
+    }
+
     targetEl.preload = 'auto';
     if (
       competitor &&
@@ -318,23 +451,18 @@ export class DualBattleAudioDeck {
       targetEl.dataset.competitorId = competitor.id;
     }
 
-    this.activeSide = side;
-    this.errorSide = null;
-    this.playing = true;
     this.buffering = targetEl.readyState < 2;
-    this.publishNowPlaying();
-    this.startTick();
     this.emit();
 
     try {
       const playPromise = targetEl.play();
       if (playPromise && typeof playPromise.then === 'function') await playPromise;
-      if (this.disposed || this.activeSide !== side) return;
+      if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
       this.buffering = targetEl.readyState < 2;
       this.publishNowPlaying();
       this.emit();
     } catch (err) {
-      if (this.disposed || this.activeSide !== side) return;
+      if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
 
       const errName =
         err instanceof Error
@@ -356,16 +484,19 @@ export class DualBattleAudioDeck {
 
       if (competitor) {
         const failedSrc = targetEl.currentSrc || targetEl.src || competitor.previewUrl;
-        const backupUrl = await resolveBackupPreviewUrl(competitor, failedSrc);
-        if (this.disposed || this.activeSide !== side) return;
+        const backupUrl =
+          (await resolveBackupPreviewUrl(competitor, failedSrc)) ??
+          (await this.hydrateExactCompetitorAudio(competitor, failedSrc));
+        if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
         if (backupUrl && backupUrl !== failedSrc) {
           try {
+            competitor.previewUrl = backupUrl;
             targetEl.src = backupUrl;
             targetEl.dataset.competitorId = competitor.id;
             targetEl.load();
             const retryPromise = targetEl.play();
             if (retryPromise && typeof retryPromise.then === 'function') await retryPromise;
-            if (this.disposed || this.activeSide !== side) return;
+            if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
             this.buffering = targetEl.readyState < 2;
             this.errorSide = null;
             this.publishNowPlaying();
@@ -416,9 +547,11 @@ export class DualBattleAudioDeck {
     const competitor = this.getSideCompetitor(side);
     if (!targetEl || !competitor) return;
     competitor.previewUrl = clean;
+    this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
     try {
       targetEl.pause();
       targetEl.src = clean;
+      targetEl.dataset.competitorId = competitor.id;
       targetEl.currentTime = 0;
       targetEl.load();
     } catch {
@@ -428,6 +561,8 @@ export class DualBattleAudioDeck {
   }
 
   stopAll(): void {
+    this.loadGeneration += 1;
+    this.loadedMatchupKey = null;
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
     this.pauseElement(this.audioB);
@@ -442,9 +577,30 @@ export class DualBattleAudioDeck {
     this.emit();
   }
 
+  resetForNewSession(): void {
+    this.loadGeneration += 1;
+    this.stopTick();
+    this.youtubeFallback.stop();
+    this.clearElementMedia(this.audioA);
+    this.clearElementMedia(this.audioB);
+    this.audioA = null;
+    this.audioB = null;
+    this.matchup = null;
+    this.loadedMatchupKey = null;
+    this.activeSide = null;
+    this.playing = false;
+    this.buffering = false;
+    this.listenAMs = 0;
+    this.listenBMs = 0;
+    this.errorSide = null;
+    nowPlayingBus.clear('musicBattle');
+    audioManager.releaseExclusive(EXCL_REASON);
+    this.emit();
+  }
+
   dispose(): void {
     if (this.disposed) return;
-    this.stopAll();
+    this.resetForNewSession();
     this.youtubeFallback.dispose();
     this.disposed = true;
     this.unsubExternal?.();
@@ -491,9 +647,18 @@ export function useDualBattleAudioDeck(matchup: BattleMatchup | null, options: D
   );
   const pause = useCallback(() => deckRef.current?.pause(), []);
   const stopAll = useCallback(() => deckRef.current?.stopAll(), []);
+  const resetForNewSession = useCallback(() => deckRef.current?.resetForNewSession(), []);
 
   return useMemo(
-    () => ({ ...snapshot, playSide, toggleSide, switchSidePreview, pause, stopAll }),
-    [snapshot, playSide, toggleSide, switchSidePreview, pause, stopAll],
+    () => ({
+      ...snapshot,
+      playSide,
+      toggleSide,
+      switchSidePreview,
+      pause,
+      stopAll,
+      resetForNewSession,
+    }),
+    [snapshot, playSide, toggleSide, switchSidePreview, pause, stopAll, resetForNewSession],
   );
 }

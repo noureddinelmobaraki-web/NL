@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronDown,
   Eye,
@@ -16,6 +16,7 @@ import type {
   BattleFormat,
   BattleSessionConfig,
 } from '../../types/battleTypes';
+import { BattleMenuPortal } from './BattleMenuPortal';
 
 export interface BattleOptionsMenuProps {
   config: BattleSessionConfig;
@@ -39,7 +40,7 @@ const FORMAT_OPTIONS: readonly { value: BattleFormat; label: string; short: stri
   { value: 'year_cup', label: 'Year Cup', short: 'YR' },
 ];
 
-const BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64];
+const BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 
 const SCOPE_OPTIONS: readonly { value: BattleCompetitorScope; label: string }[] = [
   { value: 'track', label: 'Tracks' },
@@ -143,7 +144,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
     <div
       role="dialog"
       aria-label="Arena Options"
-      className="nl-mb-popover nl-mb-chrome-popover fixed right-4 top-16 w-[332px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 space-y-4 z-[80]"
+      className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 space-y-4"
     >
       <div className="space-y-1.5">
         <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
@@ -284,7 +285,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
           <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
             Bracket Size
           </span>
-          <div className="grid grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-5 gap-1.5">
             {BRACKET_SIZES.map((size) => {
               const active = config.bracketSize === size;
               return (
@@ -318,23 +319,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
 
 export const BattleOptionsMenu: React.FC<BattleOptionsMenuProps> = (props) => {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: MouseEvent): void => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const { config } = props;
   const formatMeta = FORMAT_OPTIONS.find((item) => item.value === config.format) ?? FORMAT_OPTIONS[0];
@@ -344,8 +329,9 @@ export const BattleOptionsMenu: React.FC<BattleOptionsMenuProps> = (props) => {
       : `${config.durationTierSec}s · ${formatMeta.short}`;
 
   return (
-    <div ref={rootRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
@@ -360,7 +346,16 @@ export const BattleOptionsMenu: React.FC<BattleOptionsMenuProps> = (props) => {
         />
       </button>
 
-      {open ? <OptionsPopoverContent {...props} /> : null}
+      <BattleMenuPortal
+        open={open}
+        triggerRef={triggerRef}
+        onClose={() => setOpen(false)}
+        width={344}
+        align="right"
+        maxHeightPx={560}
+      >
+        <OptionsPopoverContent {...props} />
+      </BattleMenuPortal>
     </div>
   );
 };

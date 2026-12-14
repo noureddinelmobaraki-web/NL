@@ -25,6 +25,8 @@ interface ItunesSearchTrackRaw {
   trackId?: number;
   artistName?: string;
   collectionName?: string;
+  collectionType?: string;
+  trackCount?: number;
   trackName?: string;
   trackViewUrl?: string;
   collectionViewUrl?: string;
@@ -108,7 +110,8 @@ function buildSearchSpecs(query: BattleCatalogQuery): {
   if (code !== 'ALL' && code.length === 2) {
     const artistSeeds = getSeedArtistsForCountryGenre(code, genre);
     if (artistSeeds.length > 0) {
-      const rotated = shuffleSeeds(artistSeeds).slice(
+      const [anchorSeed, ...restSeeds] = artistSeeds;
+      const rotated = [anchorSeed, ...shuffleSeeds(restSeeds)].slice(
         0,
         Math.min(artistSeeds.length, SEEDED_ROTATION_BATCH_SIZE),
       );
@@ -289,13 +292,17 @@ function normalizeTrackItem(
     [{ source: 'apple', rawLabel: raw.primaryGenreName || '' }],
     normalizedCountry,
   );
+  const rawGenreLabel = raw.primaryGenreName?.trim() || '';
+  const confidentPrimaryGenre =
+    resolvedGenre.confidence >= 0.5 ? resolvedGenre.superGenre : undefined;
   const normalizedGenre = genreId.trim().toLowerCase() || 'all';
   if (
     normalizedGenre !== 'all' &&
     !matchesStrictBattleGenre(
       {
-        primaryGenre: resolvedGenre.superGenre,
-        subgenre: resolvedGenre.subgenre,
+        primaryGenre: rawGenreLabel || confidentPrimaryGenre,
+        subgenre: resolvedGenre.confidence >= 0.5 ? resolvedGenre.subgenre : undefined,
+        genres: rawGenreLabel ? [rawGenreLabel] : undefined,
         genreConfidence: resolvedGenre.confidence,
         artistName,
         countryCode: normalizedCountry,
@@ -318,6 +325,7 @@ function normalizeTrackItem(
         title,
         previewUrl,
         coverUrl,
+        itunesId: externalId,
       },
     ],
     competitorType: 'track',
@@ -325,11 +333,17 @@ function normalizeTrackItem(
     artistName,
     artistExternalId: raw.artistId ? String(raw.artistId) : undefined,
     albumTitle: raw.collectionName?.trim(),
+    albumTrackCount:
+      typeof raw.trackCount === 'number' && Number.isFinite(raw.trackCount) && raw.trackCount > 0
+        ? raw.trackCount
+        : undefined,
+    recordType: raw.collectionType?.trim().toLowerCase(),
     releaseYear,
     countryCode: normalizedCountry,
     coverUrl,
     storeUrl: raw.trackViewUrl ?? raw.collectionViewUrl,
     previewUrl,
+    itunesPreviewUrl: previewUrl,
     eloRating: 1500,
     rd: 350,
     matchesPlayed: 0,
@@ -342,8 +356,8 @@ function normalizeTrackItem(
     recentForm: [],
     isActive: true,
     isPinned: false,
-    primaryGenre: resolvedGenre.superGenre,
-    subgenre: resolvedGenre.subgenre,
+    primaryGenre: confidentPrimaryGenre,
+    subgenre: resolvedGenre.confidence >= 0.5 ? resolvedGenre.subgenre : undefined,
     genreConfidence: resolvedGenre.confidence,
     countryConfidence:
       normalizedCountry === 'ALL' ? 1.0 : enforceCountrySeeds ? 0.75 : 0.1,

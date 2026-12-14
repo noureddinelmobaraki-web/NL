@@ -17,8 +17,36 @@ export interface EligibilityOptions {
   allowVersionNoise?: boolean;
 }
 
+export const SINGLE_RELEASE_TITLE_RE =
+  /(?:\s-\s*single\b|\(\s*single\s*\)|\[\s*single\s*\]|\bsingle\s+version\b)/i;
+
 export function isVersionNoiseTitle(title: string): boolean {
   return VERSION_NOISE_RE.test(title);
+}
+
+export function isValidAlbumOrEp(
+  title: string,
+  trackCount?: number,
+  recordType?: string,
+): boolean {
+  const cleanTitle = (title || '').trim();
+  if (!cleanTitle) return false;
+
+  const cleanType = (recordType || '').trim().toLowerCase();
+  if (cleanType === 'single') {
+    return false;
+  }
+
+  if (SINGLE_RELEASE_TITLE_RE.test(cleanTitle)) {
+    return false;
+  }
+
+  if (typeof trackCount === 'number' && Number.isFinite(trackCount) && trackCount > 0) {
+    return trackCount >= 4;
+  }
+
+  // When trackCount is missing or 0, allow only if recordType explicitly confirms album or ep
+  return cleanType === 'album' || cleanType === 'ep';
 }
 
 function getBestChartRank(item: BattleCompetitor): number {
@@ -45,6 +73,12 @@ export function filterEligibleCompetitors(
     if (!item.isActive) continue;
     if (!item.previewUrl || !item.previewUrl.startsWith('https://')) continue;
     if (!allowVersionNoise && isVersionNoiseTitle(item.title)) continue;
+    if (
+      item.competitorType === 'album' &&
+      !isValidAlbumOrEp(item.albumTitle ?? item.title, item.albumTrackCount, item.recordType)
+    ) {
+      continue;
+    }
     if (explicitPolicy === 'exclude' && item.isExplicit) continue;
     if (yearFilter) {
       if (typeof item.releaseYear !== 'number') continue;
