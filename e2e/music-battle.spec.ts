@@ -285,7 +285,7 @@ test.describe('NL Music Battle Arena E2E', () => {
 
     await expect(page.getByText('Blind Contender A')).toBeVisible();
     await expect(page.getByText('Hidden Track').first()).toBeVisible();
-    await expect(page.getByText('Hidden Artist').first()).toBeVisible();
+    await expect(page.getByText('Hidden Contender').first()).toBeVisible();
     await expect(page.getByText('5s Gate', { exact: true }).first()).toBeVisible();
 
     // Skip to the vote and lock Winner -> Bracket Advance ("GOES THROUGH" + "NEXT DUEL")
