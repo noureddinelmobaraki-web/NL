@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev binaryen
+          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev binaryen zip
 
           # Match wasm-bindgen-cli version to Cargo.lock when present
           WBG_VER=""
@@ -95,49 +95,54 @@ jobs:
         run: |
           set -euo pipefail
           export RUSTFLAGS="--cfg=web_sys_unstable_apis"
+          export PHOTOCRAFT_WEB_WASM_OPT_CONVERGE=0
           cd /tmp/photocraft
 
           DIST_DIR=""
-          if [ -x packaging/web/build.sh ]; then
-            echo "Running official packaging/web/build.sh..."
-            bash packaging/web/build.sh
+          if [ -f packaging/web/package.sh ]; then
+            echo "Running official packaging/web/package.sh..."
+            bash packaging/web/package.sh
           elif [ -f packaging/web/build.sh ]; then
-            echo "Running packaging/web/build.sh via bash..."
+            echo "Running packaging/web/build.sh..."
             bash packaging/web/build.sh
-          elif [ -f packaging/web/build-web.sh ]; then
-            echo "Running packaging/web/build-web.sh..."
-            bash packaging/web/build-web.sh
-          elif [ -f packaging/web/Trunk.toml ]; then
-            echo "Running trunk build in packaging/web..."
-            (cd packaging/web && trunk build --release --public-url "./")
-          elif [ -f Trunk.toml ]; then
-            echo "Running trunk build in repo root..."
-            trunk build --release --public-url "./"
+          elif [ -f apps/photocraft-web/Trunk.toml ]; then
+            echo "Running trunk build in apps/photocraft-web..."
+            (cd apps/photocraft-web && trunk build --release --public-url "./")
           else
-            echo "Running cargo/trunk web build fallback..."
             WEB_CRATE_DIR="$(find . -maxdepth 3 -name 'Trunk.toml' -printf '%h\n' | head -n 1 || true)"
             if [ -n "$WEB_CRATE_DIR" ]; then
               (cd "$WEB_CRATE_DIR" && trunk build --release --public-url "./")
             else
-              echo "::error::Could not locate packaging/web build script or Trunk.toml in storytold/photocraft"
+              echo "::error::Could not locate packaging/web/package.sh or Trunk.toml in storytold/photocraft"
               exit 1
             fi
           fi
 
-          # Locate the generated dist folder containing index.html
-          for candidate in \
-            /tmp/photocraft/packaging/web/dist \
-            /tmp/photocraft/dist \
-            /tmp/photocraft/target/web \
-            /tmp/photocraft/web/dist; do
-            if [ -f "$candidate/index.html" ]; then
+          # 1. Official package.sh assembled static site (contains index.html + boot loader + app/parts.txt)
+          for candidate in /tmp/photocraft/target/web-package/photocraft-web-*; do
+            if [ -d "$candidate" ] && [ -f "$candidate/index.html" ]; then
               DIST_DIR="$candidate"
               break
             fi
           done
 
+          # 2. Fallback to direct Trunk output directories
           if [ -z "$DIST_DIR" ]; then
-            INDEX_FOUND="$(find /tmp/photocraft -maxdepth 4 -path '*/dist/index.html' | head -n 1 || true)"
+            for candidate in \
+              /tmp/photocraft/dist/web \
+              /tmp/photocraft/packaging/web/dist \
+              /tmp/photocraft/dist \
+              /tmp/photocraft/target/web \
+              /tmp/photocraft/web/dist; do
+              if [ -f "$candidate/index.html" ]; then
+                DIST_DIR="$candidate"
+                break
+              fi
+            done
+          fi
+
+          if [ -z "$DIST_DIR" ]; then
+            INDEX_FOUND="$(find /tmp/photocraft -maxdepth 5 -name 'index.html' \( -path '*/web-package/*' -o -path '*/dist/*' \) | head -n 1 || true)"
             if [ -n "$INDEX_FOUND" ]; then
               DIST_DIR="$(dirname "$INDEX_FOUND")"
             fi
