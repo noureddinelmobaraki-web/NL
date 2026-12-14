@@ -46741,25 +46741,48 @@ function getPhotoCraftCacheControl(cleanPath) {
   const lower = cleanPath.toLowerCase();
   if (
     lower === "index.html" ||
+    lower.endsWith(".html") ||
+    lower.endsWith(".htm") ||
     lower === "parts.txt" ||
     lower === "app/parts.txt" ||
+    lower === "photocraft-web.js" ||
+    lower === "app/photocraft-web.js" ||
     lower === "build-meta.json" ||
-    lower.endsWith(".html")
+    lower === "fonts/manifest.txt" ||
+    lower.endsWith("/manifest.txt") ||
+    lower.startsWith("app/snippets/") ||
+    lower.startsWith("snippets/")
   ) {
-    return "public, max-age=300, stale-while-revalidate=86400";
+    return "no-cache";
   }
   if (
+    /\.part-[0-9a-zA-Z]+$/i.test(lower) ||
+    /^photocraft-web-boot-[a-z0-9._-]+\.js$/i.test(lower) ||
+    /^photocraft-web-boot-[a-z0-9._-]+_bg\.wasm$/i.test(lower) ||
     lower.endsWith(".wasm") ||
-    lower.endsWith(".js") ||
-    lower.endsWith(".mjs") ||
-    /\.part-[0-9a-zA-Z]+$/i.test(lower)
+    lower.endsWith(".ttf") ||
+    lower.endsWith(".woff2") ||
+    lower.endsWith(".woff") ||
+    /-[0-9a-f]{8,}\.(?:m?js|css)$/i.test(lower)
   ) {
     return "public, max-age=31536000, immutable";
   }
-  return "public, max-age=86400, stale-while-revalidate=604800";
+  return "no-cache";
 }
 
 async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
+  if (reqUrl.pathname === "/photocraft-assets") {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        Location: `${reqUrl.origin}/photocraft-assets/${reqUrl.search || ""}`,
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+      },
+    });
+  }
+
   let rawTail = reqUrl.pathname.replace(/^\/photocraft-assets\/?/, "");
   try {
     rawTail = decodeURIComponent(rawTail);
@@ -46776,7 +46799,7 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
   const segments = cleanPath.split("/");
   if (
     segments.length === 0 ||
-    segments.length > 6 ||
+    segments.length > 10 ||
     segments.some((seg) => !seg || seg === "." || seg === ".." || !PHOTOCRAFT_ASSET_SEGMENT_RE.test(seg))
   ) {
     return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
@@ -46785,6 +46808,8 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
   const dataset = getHfPhotoCraftDataset(env);
   const upstreamUrl = `https://huggingface.co/datasets/${dataset}/resolve/main/${cleanPath}`;
   const cacheControl = getPhotoCraftCacheControl(cleanPath);
+  const isImmutable = cacheControl.includes("immutable");
+  const isPartFile = /\.part-[0-9a-zA-Z]+$/i.test(cleanPath);
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
   const cacheKey = new Request(
@@ -46792,7 +46817,7 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
     { method: "GET" },
   );
 
-  if (cache && request.method === "GET") {
+  if (isImmutable && cache && request.method === "GET") {
     const cached = await cache.match(cacheKey);
     if (cached) {
       return cached;
@@ -46802,6 +46827,9 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
   const headers = {
     "User-Agent": PHOTOLAB_USER_AGENT,
   };
+  if (isPartFile) {
+    headers["Accept-Encoding"] = "identity";
+  }
   const hfReadToken = getHfReadToken(env);
   if (hfReadToken) {
     headers.Authorization = `Bearer ${hfReadToken}`;
@@ -46827,6 +46855,7 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
           "Content-Type": "application/json; charset=utf-8",
           "Cache-Control": "no-store",
           "Access-Control-Allow-Origin": "*",
+          "Cross-Origin-Resource-Policy": "cross-origin",
         },
       },
     );
@@ -46845,9 +46874,15 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
   outHeaders.set("Cache-Control", cacheControl);
   outHeaders.set("Access-Control-Allow-Origin", "*");
   outHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  outHeaders.set("Cross-Origin-Resource-Policy", "cross-origin");
   outHeaders.set("X-Content-Type-Options", "nosniff");
+  if (isPartFile) {
+    outHeaders.delete("Content-Encoding");
+  }
   const contentLength = upstream.headers.get("content-length");
-  if (contentLength) {
+  if (contentLength && !isPartFile) {
+    outHeaders.set("Content-Length", contentLength);
+  } else if (contentLength && isPartFile && !upstream.headers.get("content-encoding")) {
     outHeaders.set("Content-Length", contentLength);
   }
   const etag = upstream.headers.get("etag");
@@ -46860,7 +46895,7 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
     headers: outHeaders,
   });
 
-  if (cache && request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
+  if (isImmutable && cache && request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(cache.put(cacheKey, response.clone()));
   }
 

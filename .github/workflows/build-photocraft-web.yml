@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'GitHub release tag of storytold/photocraft (use "latest" for newest release, or e.g. "v0.24.6" / "v0.23.1")'
+        description: 'GitHub release tag of storytold/photocraft (default "v0.23.1" verified stable; or "latest")'
         required: false
-        default: 'latest'
+        default: 'v0.23.1'
         type: string
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
       - name: Download, extract, and verify official photocraft-web release
         id: fetch
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'latest' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v0.23.1' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
@@ -57,9 +57,9 @@ jobs:
           ZIP_PATH = Path("/tmp/photocraft-web.zip")
           EXTRACT_ROOT = Path("/tmp/photocraft-dist")
 
-          requested_tag = (os.environ.get("RELEASE_TAG") or "latest").strip()
+          requested_tag = (os.environ.get("RELEASE_TAG") or "v0.23.1").strip()
           if not requested_tag:
-              requested_tag = "latest"
+              requested_tag = "v0.23.1"
 
           if requested_tag == "latest":
               api_url = "https://api.github.com/repos/storytold/photocraft/releases/latest"
@@ -160,6 +160,12 @@ jobs:
 
           site_root = site_root.resolve()
           print(f"Resolved PhotoCraft web site root: {site_root}")
+
+          root_snippets = site_root / "snippets"
+          app_snippets = site_root / "app" / "snippets"
+          if root_snippets.is_dir() and not app_snippets.exists():
+              shutil.copytree(root_snippets, app_snippets)
+              print("Copied root snippets/ into app/snippets/ (upstream #17118 workaround).")
 
           # Strict pre-publish audit
           required_files = [
