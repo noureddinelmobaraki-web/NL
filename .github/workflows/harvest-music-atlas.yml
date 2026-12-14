@@ -1,7 +1,7 @@
 name: Harvest NL Music Atlas
 on:
   schedule:
-    - cron: '17 3,15 * * *'
+    - cron: '17 */4 * * *'
   workflow_dispatch:
     inputs:
       countries:
@@ -11,7 +11,7 @@ on:
       batch_size:
         description: 'Batch size for rotating country mode'
         required: false
-        default: '10'
+        default: '4'
 permissions:
   contents: read
 concurrency:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   harvest:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v5
@@ -31,9 +31,9 @@ jobs:
       - name: Harvest Music Atlas Shards
         run: |
           if [ -n "${{ github.event.inputs.countries }}" ]; then
-            python3 scripts/music-atlas/harvest_atlas.py --countries "${{ github.event.inputs.countries }}"
+            python3 scripts/music-atlas/harvest_atlas.py --countries "${{ github.event.inputs.countries }}" --max-minutes 45
           else
-            python3 scripts/music-atlas/harvest_atlas.py --batch-size "${{ github.event.inputs.batch_size || '10' }}"
+            python3 scripts/music-atlas/harvest_atlas.py --batch-size "${{ github.event.inputs.batch_size || '4' }}" --max-minutes 45
           fi
         env:
           HF_TOKEN: ${{ secrets.HF_ATLAS_WRITE_TOKEN || secrets.HF_TOKEN }}

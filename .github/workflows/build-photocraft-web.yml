@@ -20,7 +20,7 @@ jobs:
   build-and-publish:
     name: Compile PhotoCraft WASM & Publish to HF Dataset
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
       - name: Checkout NL repository
@@ -55,6 +55,11 @@ jobs:
         with:
           workspaces: /tmp/photocraft -> target
           cache-on-failure: true
+
+      - name: Install prebuilt trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
 
       - name: Install trunk and matching wasm-bindgen-cli
         run: |

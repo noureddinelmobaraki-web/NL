@@ -1253,9 +1253,16 @@ LIMIT {limit}
         )
         print(f"[atlas] Uploaded {len(harvested_codes)} country shards to {self.dataset_id}")
 
-    def run(self, explicit_countries: list[str] | None, batch_size: int) -> None:
+    def run(
+        self,
+        explicit_countries: list[str] | None,
+        batch_size: int,
+        max_minutes: float = 45.0,
+    ) -> None:
+        started_at = time.monotonic()
         all_codes = load_target_countries()
         state = self.pull_existing_state()
+        cursor = 0
 
         if explicit_countries:
             batch = [c for c in explicit_countries if len(c) == 2 and c.isalpha()]
@@ -1263,7 +1270,6 @@ LIMIT {limit}
             cursor = int(state.get("cursor") or 0) % max(1, len(all_codes))
             rotated = all_codes[cursor:] + all_codes[:cursor]
             batch = rotated[: max(1, batch_size)]
-            state["cursor"] = (cursor + len(batch)) % max(1, len(all_codes))
 
         countries_dir = self.out_dir / "shards" / "countries"
         meta_dir = self.out_dir / "meta"
@@ -1272,6 +1278,16 @@ LIMIT {limit}
 
         harvested: list[str] = []
         for iso2 in batch:
+            if harvested and max_minutes > 0:
+                elapsed_sec = time.monotonic() - started_at
+                if elapsed_sec >= max_minutes * 60.0:
+                    print(
+                        f"[atlas] Soft time budget reached after {elapsed_sec / 60.0:.1f}m; "
+                        f"stopping batch early to upload {len(harvested)} completed shards.",
+                        flush=True,
+                    )
+                    break
+
             print(f"[atlas] Harvesting {iso2}...", flush=True)
             shard = self.enrich_country_shard(iso2)
             out_path = countries_dir / f"{iso2}.json"
@@ -1292,17 +1308,21 @@ LIMIT {limit}
                 flush=True,
             )
 
-        (meta_dir / "build-state.json").write_text(
-            json.dumps(state, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
-        manifest = self.rebuild_rollups_and_manifest()
-        print(
-            f"[atlas] Manifest built: {len(manifest['countries'])} countries, "
-            f"{manifest['global']['tracks']} global tracks.",
-            flush=True,
-        )
-        self.push_to_huggingface(harvested)
+        if not explicit_countries:
+            state["cursor"] = (cursor + len(harvested)) % max(1, len(all_codes))
+
+        if harvested:
+            (meta_dir / "build-state.json").write_text(
+                json.dumps(state, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            manifest = self.rebuild_rollups_and_manifest()
+            print(
+                f"[atlas] Manifest built: {len(manifest['countries'])} countries, "
+                f"{manifest['global']['tracks']} global tracks.",
+                flush=True,
+            )
+            self.push_to_huggingface(harvested)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -1318,6 +1338,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default="",
         help="Comma-separated ISO-2 country codes (e.g. MA,LY,EG,JP). Overrides rotating mode.",
+    )
+    parser.add_argument(
+        "--max-minutes",
+        type=float,
+        default=45.0,
+        help="Soft time budget in minutes before stopping the batch and uploading completed shards (0 disables).",
     )
     parser.add_argument(
         "--out-dir",
@@ -1351,7 +1377,11 @@ def main(argv: list[str] | None = None) -> int:
         dataset_id=args.dataset,
         dry_run=args.dry_run,
     )
-    harvester.run(explicit_countries=explicit, batch_size=args.batch_size)
+    harvester.run(
+        explicit_countries=explicit,
+        batch_size=args.batch_size,
+        max_minutes=args.max_minutes,
+    )
     return 0
 
 
