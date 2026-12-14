@@ -177,14 +177,38 @@ export function useMobileWheelNavigation(): MobileWheelNavigation {
         case 'openSub':
           app.openSub();
           break;
-        case 'openVidEdit':
-          app.openVidEdit();
+        case 'openVideoLab':
+          app.openVideoLab();
           break;
-        case 'openAudioEdit':
-          app.openAudioEdit();
+        case 'openAudioLab':
+          app.openAudioLab();
           break;
-        case 'openDesign':
-          app.openDesign();
+        case 'openDesignLab':
+          app.openDesignLab();
+          break;
+        case 'openMotionLab':
+          app.openMotionLab();
+          break;
+        case 'openVectorLab':
+          app.openVectorLab();
+          break;
+        case 'openPdfLab':
+          app.openPdfLab();
+          break;
+        case 'openDeckLab':
+          app.openDeckLab();
+          break;
+        case 'openSheetLab':
+          app.openSheetLab();
+          break;
+        case 'openWordLab':
+          app.openWordLab();
+          break;
+        case 'openCadLab':
+          app.openCadLab();
+          break;
+        case 'openThreeDLab':
+          app.openThreeDLab();
           break;
         case 'openBgRe':
           app.openBgRe();

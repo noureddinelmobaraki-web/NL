@@ -79,12 +79,28 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'converter' });
     case 'openBgRe':
       return buildNlUrl({ page: 'bgRe' });
-    case 'openVidEdit':
-      return buildNlUrl({ page: 'vidEdit' });
-    case 'openAudioEdit':
-      return buildNlUrl({ page: 'audioEdit' });
-    case 'openDesign':
-      return buildNlUrl({ page: 'design' });
+    case 'openVideoLab':
+      return buildNlUrl({ page: 'videoLab' });
+    case 'openAudioLab':
+      return buildNlUrl({ page: 'audioLab' });
+    case 'openDesignLab':
+      return buildNlUrl({ page: 'designLab' });
+    case 'openMotionLab':
+      return buildNlUrl({ page: 'motionLab' });
+    case 'openVectorLab':
+      return buildNlUrl({ page: 'vectorLab' });
+    case 'openPdfLab':
+      return buildNlUrl({ page: 'pdfLab' });
+    case 'openDeckLab':
+      return buildNlUrl({ page: 'deckLab' });
+    case 'openSheetLab':
+      return buildNlUrl({ page: 'sheetLab' });
+    case 'openWordLab':
+      return buildNlUrl({ page: 'wordLab' });
+    case 'openCadLab':
+      return buildNlUrl({ page: 'cadLab' });
+    case 'openThreeDLab':
+      return buildNlUrl({ page: 'threeDLab' });
     case 'openXp':
       return buildNlUrl({ page: 'xp' });
     case 'openRetro':

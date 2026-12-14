@@ -7,6 +7,7 @@
  */
 
 import type { PageId } from '../../context/navigationController';
+import { CRAFT_SUITE_APPS } from '../craftSuite/craftSuiteRegistry';
 
 export interface CanonicalPageEntry {
   canonicalId: string;
@@ -227,21 +228,20 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'converter',
     aliases: ['converter', 'convert', 'files', 'محول_الملفات', 'المحول'],
   },
-  {
-    canonicalId: 'vid_edit',
-    page: 'vidEdit',
-    aliases: ['vid_edit', 'videdit', 'video_editor', 'مونتاج', 'تعديل_الفيديو'],
-  },
-  {
-    canonicalId: 'audio_edit',
-    page: 'audioEdit',
-    aliases: ['audio_edit', 'audioedit', 'audio_editor', 'تعديل_الصوت', 'هندسة_صوتية', 'استوديو_الصوت'],
-  },
-  {
-    canonicalId: 'design',
-    page: 'design',
-    aliases: ['design', 'canvas', 'التصميم', 'تصميم'],
-  },
+  ...CRAFT_SUITE_APPS.map((app): CanonicalPageEntry => ({
+    canonicalId: app.slug.replace(/-/g, '_'),
+    page: app.pageId,
+    aliases: Array.from(
+      new Set([
+        ...app.aliases,
+        app.slug,
+        app.slug.replace(/-/g, '_'),
+        app.craftSlug,
+        app.label,
+        app.labelAr,
+      ]),
+    ),
+  })),
   {
     canonicalId: 'chat',
     page: 'chat',
@@ -524,7 +524,6 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'sub.start-cloud-render',
   'sub.start-trial-render',
   'converter.start',
-  'videdit.open-export',
   'call.toggle-camera',
   'call.end',
   'call.minimize',

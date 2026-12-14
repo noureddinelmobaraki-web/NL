@@ -1,10 +1,15 @@
 // src/components/launcher/launcher.config.ts
 // Data-driven config for the launcher (midnight default mode only).
 
+import {
+  CRAFT_SUITE_APPS,
+  type CraftSuiteOpenHandler,
+} from '../../features/craftSuite/craftSuiteRegistry';
+
 export const LAUNCHER_ENABLED = true;
 
 export type LauncherAction =
-  | { kind: 'open'; handler: 'openMusic' | 'openMusicBattle' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openPhotoLab' | 'openChat' | 'openVidEdit' | 'openAudioEdit' | 'openDesign' | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' | 'openAiStyleLab' }
+  | { kind: 'open'; handler: 'openMusic' | 'openMusicBattle' | 'openMovies' | 'openTv' | 'openAnime' | 'openCartoon' | 'openSharat' | 'openNoir' | 'openCommercials' | 'openXp' | 'openRetro' | 'openGames' | 'openAccounts' | 'openSub' | 'openTxtToAudio' | 'openBgRe' | 'openAiImages' | 'openPhotoLab' | 'openChat' | CraftSuiteOpenHandler | 'openConverter' | 'openCall' | 'openAiVideo' | 'openVoiceCloning' | 'openAiMusic' | 'openAiStyleLab' }
   | { kind: 'auth' }
   | { kind: 'home' };
 
@@ -69,9 +74,12 @@ export const LAUNCHER: Category[] = [
           { id: 'ai-images', label: 'AI Images', icon: 'image-plus', action: { kind: 'open', handler: 'openAiImages' } },
           { id: 'photo-lab', label: 'PhotoLab', icon: 'layers', action: { kind: 'open', handler: 'openPhotoLab' } },
           { id: 'chat', label: 'Chat', icon: 'message-square', action: { kind: 'open', handler: 'openChat' } },
-          { id: 'vid-edit', label: 'Vid Edit', icon: 'clapperboard', action: { kind: 'open', handler: 'openVidEdit' } },
-          { id: 'audio-edit', label: 'Audio Edit', icon: 'sliders-horizontal', action: { kind: 'open', handler: 'openAudioEdit' } },
-          { id: 'design', label: 'Design', icon: 'layout-template', action: { kind: 'open', handler: 'openDesign' } },
+          ...CRAFT_SUITE_APPS.map((app): LeafItem => ({
+            id: app.slug,
+            label: app.label,
+            icon: app.icon,
+            action: { kind: 'open', handler: app.openHandler },
+          })),
           { id: 'converter', label: 'Converter', icon: 'arrow-left-right', action: { kind: 'open', handler: 'openConverter' } },
           { id: 'call', label: 'Call', icon: 'phone', action: { kind: 'open', handler: 'openCall' } },
           { id: 'ai-video', label: 'AI Video', icon: 'video', action: { kind: 'open', handler: 'openAiVideo' } },

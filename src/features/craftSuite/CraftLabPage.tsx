@@ -1,0 +1,277 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * Full-Screen NL Craft Lab Host (`100vw x 100dvh`).
+ * Renders the WebAssembly/WebGPU Craft application directly edge-to-edge with
+ * Admin PageSkinBackdrop support, bilingual status screens, and a minimal
+ * corner utility pill (Reload, Renderer Mode, Back to Home).
+ */
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Cpu,
+  Home,
+  Loader2,
+  Monitor,
+  RefreshCw,
+} from 'lucide-react';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
+import {
+  CRAFT_APP_BY_PAGE_ID,
+  type CraftSuitePageId,
+} from './craftSuiteRegistry';
+import {
+  getCraftAppIframeUrl,
+  probeCraftApp,
+  type CraftAppStatus,
+  type CraftRendererMode,
+} from './services/craftSuiteService';
+
+export interface CraftLabPageProps {
+  appId: CraftSuitePageId;
+  onClose?: () => void;
+}
+
+const RENDERER_CYCLE: readonly CraftRendererMode[] = ['auto', 'webgl', 'cpu'];
+
+const RENDERER_LABELS: Record<CraftRendererMode, string> = {
+  auto: 'Auto',
+  webgl: 'WebGL2',
+  cpu: 'CPU',
+};
+
+export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) => {
+  const app = CRAFT_APP_BY_PAGE_ID[appId];
+  const [status, setStatus] = useState<CraftAppStatus>('checking');
+  const [renderer, setRenderer] = useState<CraftRendererMode>('auto');
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const runProbe = useCallback(
+    (signal?: AbortSignal) => {
+      setStatus('checking');
+      void probeCraftApp(app.craftSlug, signal)
+        .then((nextStatus) => setStatus(nextStatus))
+        .catch(() => {
+          /* aborted */
+        });
+    },
+    [app.craftSlug],
+  );
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    runProbe(ctrl.signal);
+    return () => ctrl.abort();
+  }, [runProbe]);
+
+  const handleCycleRenderer = useCallback(() => {
+    setRenderer((prev) => {
+      const idx = RENDERER_CYCLE.indexOf(prev);
+      return RENDERER_CYCLE[(idx + 1) % RENDERER_CYCLE.length];
+    });
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  const handleReload = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+    runProbe();
+  }, [runProbe]);
+
+  const iframeUrl = getCraftAppIframeUrl(app.craftSlug, renderer);
+  const isRtl =
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('dir') === 'rtl';
+
+  return (
+    <div
+      data-nl-craft-lab={app.slug}
+      className="fixed inset-0 z-20 w-full h-[100dvh] overflow-hidden bg-[#111111] text-[#f5f1e8]"
+    >
+      <PageSkinBackdrop pageId={app.slug} variant="obsidian-studio" />
+
+      {status === 'ready' && (
+        <iframe
+          key={`${app.craftSlug}-${renderer}-${reloadNonce}`}
+          src={iframeUrl}
+          title={`${app.label} — ${app.craftSlug} WASM`}
+          className="relative z-10 w-full h-full border-0 block bg-[#1a1a1a]"
+          allow="clipboard-read; clipboard-write; fullscreen"
+        />
+      )}
+
+      {status === 'checking' && (
+        <div className="relative z-10 w-full h-full flex items-center justify-center p-6">
+          <div className="w-full max-w-md border border-white/15 bg-[#161616]/90 backdrop-blur-md p-7 shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#a3a3a3]">
+                  NL CRAFT SUITE / WASM
+                </p>
+                <h1 className="mt-1 text-xl font-bold tracking-tight text-white">
+                  {app.label}
+                  <span className="ms-2 text-sm font-normal text-[#b8b3a8]">
+                    {app.labelAr}
+                  </span>
+                </h1>
+              </div>
+              <span
+                className="h-2.5 w-2.5 shrink-0"
+                style={{ backgroundColor: app.accentHex }}
+                aria-hidden="true"
+              />
+            </div>
+
+            <div className="mt-6 flex items-center gap-3.5 text-sm text-[#e5e1d8]">
+              <Loader2
+                size={18}
+                className="animate-spin shrink-0"
+                style={{ color: app.accentHex }}
+              />
+              <div>
+                <p className="font-medium">
+                  Connecting to {app.craftSlug} WebAssembly engine...
+                </p>
+                <p className="mt-0.5 text-xs text-[#9ca3af]" dir="rtl">
+                  جاري تهيئة محرك {app.labelAr} في المتصفح...
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 font-mono text-[11px] text-[#9ca3af]">
+              <span>{app.craftRepo}</span>
+              <span>~{app.approxSizeMb} MB</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(status === 'not_synced' || status === 'unreachable') && (
+        <div className="relative z-10 w-full h-full flex items-center justify-center p-6">
+          <div className="w-full max-w-lg border border-white/15 bg-[#161616]/92 backdrop-blur-md p-7 shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+              <div>
+                <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#a3a3a3]">
+                  NL CRAFT SUITE / {app.craftSlug.toUpperCase()}
+                </p>
+                <h1 className="mt-1 text-2xl font-bold tracking-tight text-white">
+                  {app.label} — {app.labelAr}
+                </h1>
+              </div>
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center border border-white/15 bg-white/5"
+                style={{ color: app.accentHex }}
+              >
+                <AlertTriangle size={18} />
+              </span>
+            </div>
+
+            <div className="mt-5 space-y-3 text-sm leading-relaxed text-[#e5e1d8]">
+              {status === 'not_synced' ? (
+                <>
+                  <p>
+                    The <span className="font-mono text-white">{app.craftSlug}</span>{' '}
+                    WebAssembly bundle has not been synced to{' '}
+                    <span className="font-mono text-white">Nordinegb/nl-craft-suite</span>{' '}
+                    yet. Run the GitHub Action{' '}
+                    <span className="font-semibold text-white">Sync NL Craft Suite</span>{' '}
+                    with <span className="font-mono text-white">app: {app.craftSlug}</span>{' '}
+                    to publish it.
+                  </p>
+                  <p className="text-xs text-[#b8b3a8]" dir="rtl">
+                    حزمة <span className="font-mono">{app.craftSlug}</span> جاهزة للمزامنة عبر
+                    سير عمل GitHub Actions المسمى{' '}
+                    <span className="font-semibold text-white">Sync NL Craft Suite</span>{' '}
+                    باختيار <span className="font-mono">{app.craftSlug}</span> ليتم نشرها
+                    تلقائياً في <span className="font-mono">Nordinegb/nl-craft-suite</span>.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Could not reach the NL Craft asset edge proxy for{' '}
+                    <span className="font-mono text-white">{app.craftSlug}</span>. Verify
+                    your network connection and retry.
+                  </p>
+                  <p className="text-xs text-[#b8b3a8]" dir="rtl">
+                    تعذّر الاتصال بخادم أصول {app.labelAr} حالياً. تحقّق من الاتصال وأعد
+                    المحاولة.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
+              <button
+                type="button"
+                onClick={handleReload}
+                className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#111111] transition-transform duration-200 ease-out active:-translate-y-px cursor-pointer"
+                style={{ backgroundColor: app.accentHex }}
+              >
+                <RefreshCw size={14} />
+                <span>Retry / إعادة المحاولة</span>
+              </button>
+
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex min-h-[40px] items-center gap-2 border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-opacity duration-200 hover:bg-white/10 cursor-pointer"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Return Home / الرئيسية</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Compact Floating Corner Control Pill (away from top-center NotchIsland & app top menu) */}
+      <div
+        role="toolbar"
+        aria-label={`${app.label} engine controls`}
+        className={`fixed bottom-3 ${
+          isRtl ? 'left-3' : 'right-3'
+        } z-40 flex items-center gap-1 border border-white/15 bg-[#111111]/88 px-1.5 py-1 backdrop-blur-md shadow-lg`}
+      >
+        <button
+          type="button"
+          onClick={handleReload}
+          title="Reload Engine"
+          aria-label={`Reload ${app.label} engine`}
+          className="inline-flex h-8 w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+        >
+          <RefreshCw size={14} />
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCycleRenderer}
+          title={`Renderer: ${RENDERER_LABELS[renderer]} (click to switch Auto / WebGL2 / CPU)`}
+          aria-label={`Switch renderer mode, current ${RENDERER_LABELS[renderer]}`}
+          className="inline-flex h-8 items-center gap-1.5 px-2 font-mono text-[11px] text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+        >
+          {renderer === 'cpu' ? <Cpu size={13} /> : <Monitor size={13} />}
+          <span>{RENDERER_LABELS[renderer]}</span>
+        </button>
+
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            title="Back to Home"
+            aria-label="Back to Home"
+            className="inline-flex h-8 w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <Home size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default CraftLabPage;

@@ -8,10 +8,24 @@ import {
 import { parseNlLocation, buildNlUrl, VALID_ROUTE_ROOTS } from '../utils/nlRouter';
 
 describe('routeSeoMeta', () => {
-  it('defines complete SEO metadata for home and all 36 public routes', () => {
+  it('defines complete SEO metadata for home and all 49 public routes', () => {
     expect(SITE_DOMAIN).toBe('https://noureddinelmobaraki.pages.dev');
-    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(41);
+    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(49);
     expect(PUBLIC_ROUTE_SLUGS).toContain('photo-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('video-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('audio-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('design-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('motion-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('vector-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('pdf-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('deck-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('sheet-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('word-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('cad-lab');
+    expect(PUBLIC_ROUTE_SLUGS).toContain('3d-lab');
+    expect(PUBLIC_ROUTE_SLUGS).not.toContain('vid-edit');
+    expect(PUBLIC_ROUTE_SLUGS).not.toContain('audio-edit');
+    expect(PUBLIC_ROUTE_SLUGS).not.toContain('design');
     expect(PUBLIC_ROUTE_SLUGS).toContain('quran');
     expect(PUBLIC_ROUTE_SLUGS).toContain('manga');
     expect(PUBLIC_ROUTE_SLUGS).toContain('radio');
@@ -48,6 +62,24 @@ describe('routeSeoMeta', () => {
         pathname: '/photo-lab/',
       }),
     ).toBe('photo-lab');
+
+    expect(
+      resolveActiveSeoKey({
+        activeOverlayId: 'videoLab',
+        isSeriesOpen: false,
+        liquidGlassMode: 'orbs',
+        pathname: '/video-lab/',
+      }),
+    ).toBe('video-lab');
+
+    expect(
+      resolveActiveSeoKey({
+        activeOverlayId: 'threeDLab',
+        isSeriesOpen: false,
+        liquidGlassMode: 'orbs',
+        pathname: '/3d-lab/',
+      }),
+    ).toBe('3d-lab');
 
     expect(
       resolveActiveSeoKey({

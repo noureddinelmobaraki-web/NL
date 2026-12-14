@@ -178,18 +178,40 @@ interface AppContextType {
   isChatOpen: boolean;
   openChat: () => void;
   closeChat: () => void;
-  // ── استوديو مونتاج الفيديو Vid Edit ────────────────────────
-  isVidEditOpen: boolean;
-  openVidEdit: () => void;
-  closeVidEdit: () => void;
-  // ── استوديو هندسة وتحرير الصوت Audio Edit ──────────────────
-  isAudioEditOpen: boolean;
-  openAudioEdit: () => void;
-  closeAudioEdit: () => void;
-  // ── استوديو التصميم والعروض التقديمية Design ──────────────
-  isDesignOpen: boolean;
-  openDesign: () => void;
-  closeDesign: () => void;
+  // ── منظومة NL Craft Suite (11 استوديو WebAssembly كامل الشاشة) ─
+  isVideoLabOpen: boolean;
+  openVideoLab: () => void;
+  closeVideoLab: () => void;
+  isAudioLabOpen: boolean;
+  openAudioLab: () => void;
+  closeAudioLab: () => void;
+  isDesignLabOpen: boolean;
+  openDesignLab: () => void;
+  closeDesignLab: () => void;
+  isMotionLabOpen: boolean;
+  openMotionLab: () => void;
+  closeMotionLab: () => void;
+  isVectorLabOpen: boolean;
+  openVectorLab: () => void;
+  closeVectorLab: () => void;
+  isPdfLabOpen: boolean;
+  openPdfLab: () => void;
+  closePdfLab: () => void;
+  isDeckLabOpen: boolean;
+  openDeckLab: () => void;
+  closeDeckLab: () => void;
+  isSheetLabOpen: boolean;
+  openSheetLab: () => void;
+  closeSheetLab: () => void;
+  isWordLabOpen: boolean;
+  openWordLab: () => void;
+  closeWordLab: () => void;
+  isCadLabOpen: boolean;
+  openCadLab: () => void;
+  closeCadLab: () => void;
+  isThreeDLabOpen: boolean;
+  openThreeDLab: () => void;
+  closeThreeDLab: () => void;
   // ── محوّل الملفات والوسائط الشامل Converter ──────────────
   isConverterOpen: boolean;
   openConverter: () => void;
@@ -356,9 +378,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isAiImagesOpen = nav.activePage === 'aiImages';
   const isPhotoLabOpen = nav.activePage === 'photoLab';
   const isChatOpen = nav.activePage === 'chat';
-  const isVidEditOpen = nav.activePage === 'vidEdit';
-  const isAudioEditOpen = nav.activePage === 'audioEdit';
-  const isDesignOpen = nav.activePage === 'design';
+  const isVideoLabOpen = nav.activePage === 'videoLab';
+  const isAudioLabOpen = nav.activePage === 'audioLab';
+  const isDesignLabOpen = nav.activePage === 'designLab';
+  const isMotionLabOpen = nav.activePage === 'motionLab';
+  const isVectorLabOpen = nav.activePage === 'vectorLab';
+  const isPdfLabOpen = nav.activePage === 'pdfLab';
+  const isDeckLabOpen = nav.activePage === 'deckLab';
+  const isSheetLabOpen = nav.activePage === 'sheetLab';
+  const isWordLabOpen = nav.activePage === 'wordLab';
+  const isCadLabOpen = nav.activePage === 'cadLab';
+  const isThreeDLabOpen = nav.activePage === 'threeDLab';
   const isConverterOpen = nav.activePage === 'converter';
   const isCallOpen = nav.activePage === 'call';
   const isAiVideoOpen = nav.activePage === 'aiVideo';
@@ -599,9 +629,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'aiImages') { try { audioManager.releaseBg('aiImages_mode'); audioManager.releaseBg('ai_images_mode'); } catch {} }
     if (prev === 'photoLab') { try { audioManager.releaseBg('photoLab_mode'); audioManager.releaseBg('photo_lab_mode'); } catch {} }
     if (prev === 'chat') { try { audioManager.releaseBg('chat_mode'); } catch {} }
-    if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
-    if (prev === 'audioEdit') { try { audioManager.releaseBg('audioEdit_mode'); } catch {} }
-    if (prev === 'design') { try { audioManager.releaseBg('design_mode'); } catch {} }
+    if (
+      prev === 'videoLab' ||
+      prev === 'audioLab' ||
+      prev === 'designLab' ||
+      prev === 'motionLab' ||
+      prev === 'vectorLab' ||
+      prev === 'pdfLab' ||
+      prev === 'deckLab' ||
+      prev === 'sheetLab' ||
+      prev === 'wordLab' ||
+      prev === 'cadLab' ||
+      prev === 'threeDLab'
+    ) {
+      try { audioManager.releaseBg(`${prev}_mode`); } catch {}
+    }
     if (prev === 'converter') { try { audioManager.releaseBg('converter_mode'); } catch {} }
     if (prev === 'call') { try { audioManager.releaseBg('call_mode'); audioManager.releaseBg('call_page_open'); } catch {} }
     if (prev === 'aiVideo') { try { audioManager.releaseBg('aiVideo_mode'); } catch {} }
@@ -872,14 +914,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openChat = useCallback(() => navigateWithRoute('chat'), [navigateWithRoute]);
   const closeChat = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
-  const openVidEdit = useCallback(() => navigateWithRoute('vidEdit'), [navigateWithRoute]);
-  const closeVidEdit = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openVideoLab = useCallback(() => navigateWithRoute('videoLab'), [navigateWithRoute]);
+  const closeVideoLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
-  const openAudioEdit = useCallback(() => navigateWithRoute('audioEdit'), [navigateWithRoute]);
-  const closeAudioEdit = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openAudioLab = useCallback(() => navigateWithRoute('audioLab'), [navigateWithRoute]);
+  const closeAudioLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
-  const openDesign = useCallback(() => navigateWithRoute('design'), [navigateWithRoute]);
-  const closeDesign = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openDesignLab = useCallback(() => navigateWithRoute('designLab'), [navigateWithRoute]);
+  const closeDesignLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openMotionLab = useCallback(() => navigateWithRoute('motionLab'), [navigateWithRoute]);
+  const closeMotionLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openVectorLab = useCallback(() => navigateWithRoute('vectorLab'), [navigateWithRoute]);
+  const closeVectorLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openPdfLab = useCallback(() => navigateWithRoute('pdfLab'), [navigateWithRoute]);
+  const closePdfLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openDeckLab = useCallback(() => navigateWithRoute('deckLab'), [navigateWithRoute]);
+  const closeDeckLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openSheetLab = useCallback(() => navigateWithRoute('sheetLab'), [navigateWithRoute]);
+  const closeSheetLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openWordLab = useCallback(() => navigateWithRoute('wordLab'), [navigateWithRoute]);
+  const closeWordLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openCadLab = useCallback(() => navigateWithRoute('cadLab'), [navigateWithRoute]);
+  const closeCadLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
+  const openThreeDLab = useCallback(() => navigateWithRoute('threeDLab'), [navigateWithRoute]);
+  const closeThreeDLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
   const openConverter = useCallback(() => navigateWithRoute('converter'), [navigateWithRoute]);
   const closeConverter = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
@@ -1061,9 +1127,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiImagesOpen, openAiImages, closeAiImages,
       isPhotoLabOpen, openPhotoLab, closePhotoLab,
       isChatOpen, openChat, closeChat,
-      isVidEditOpen, openVidEdit, closeVidEdit,
-      isAudioEditOpen, openAudioEdit, closeAudioEdit,
-      isDesignOpen, openDesign, closeDesign,
+      isVideoLabOpen, openVideoLab, closeVideoLab,
+      isAudioLabOpen, openAudioLab, closeAudioLab,
+      isDesignLabOpen, openDesignLab, closeDesignLab,
+      isMotionLabOpen, openMotionLab, closeMotionLab,
+      isVectorLabOpen, openVectorLab, closeVectorLab,
+      isPdfLabOpen, openPdfLab, closePdfLab,
+      isDeckLabOpen, openDeckLab, closeDeckLab,
+      isSheetLabOpen, openSheetLab, closeSheetLab,
+      isWordLabOpen, openWordLab, closeWordLab,
+      isCadLabOpen, openCadLab, closeCadLab,
+      isThreeDLabOpen, openThreeDLab, closeThreeDLab,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,
       isAiVideoOpen, openAiVideo, closeAiVideo,
@@ -1105,9 +1179,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAiImagesOpen, openAiImages, closeAiImages,
       isPhotoLabOpen, openPhotoLab, closePhotoLab,
       isChatOpen, openChat, closeChat,
-      isVidEditOpen, openVidEdit, closeVidEdit,
-      isAudioEditOpen, openAudioEdit, closeAudioEdit,
-      isDesignOpen, openDesign, closeDesign,
+      isVideoLabOpen, openVideoLab, closeVideoLab,
+      isAudioLabOpen, openAudioLab, closeAudioLab,
+      isDesignLabOpen, openDesignLab, closeDesignLab,
+      isMotionLabOpen, openMotionLab, closeMotionLab,
+      isVectorLabOpen, openVectorLab, closeVectorLab,
+      isPdfLabOpen, openPdfLab, closePdfLab,
+      isDeckLabOpen, openDeckLab, closeDeckLab,
+      isSheetLabOpen, openSheetLab, closeSheetLab,
+      isWordLabOpen, openWordLab, closeWordLab,
+      isCadLabOpen, openCadLab, closeCadLab,
+      isThreeDLabOpen, openThreeDLab, closeThreeDLab,
       isConverterOpen, openConverter, closeConverter,
       isCallOpen, openCall, closeCall,
       isAiVideoOpen, openAiVideo, closeAiVideo,

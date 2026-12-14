@@ -8,8 +8,37 @@
  *   • Audiobooks (Listen orbit → listen + read)
  */
 
+import { CRAFT_SUITE_APPS } from '../../features/craftSuite/craftSuiteRegistry';
 import type { CapsuleId } from './engines/engineRegistry';
 import type { OpenHandler } from './graph.config';
+
+export function distributeOrbitAngles(
+  count: number,
+  startDeg: number,
+  sweepDeg: number,
+): number[] {
+  if (count <= 0) return [];
+  if (count === 1) return [startDeg];
+  const step = sweepDeg / (count - 1);
+  return Array.from({ length: count }, (_, idx) => Math.round(startDeg + idx * step));
+}
+
+function buildCraftSuiteSolarOrbs(): SolarOrbSpec[] {
+  const angles = distributeOrbitAngles(CRAFT_SUITE_APPS.length, -48, 200);
+  return CRAFT_SUITE_APPS.map((app, index) => ({
+    id: app.orbId,
+    label: app.label,
+    icon: app.icon,
+    animId: 'browser-tools',
+    primaryWedge: app.primaryWedge,
+    tethers: app.tethers as readonly CapsuleId[],
+    orbitRing: 3,
+    baseAngleDeg: angles[index],
+    orbitSpeed: -0.009,
+    warpStyle: 'sonic',
+    action: { kind: 'open', handler: app.openHandler },
+  }));
+}
 
 export type WarpStyle = 'pages' | 'iris' | 'sonic' | 'prism' | 'crt';
 
@@ -521,7 +550,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     action: { kind: 'open', handler: 'openAiStyleLab' },
   },
 
-  // ── Orbit 3 (Outer Ring: Browser Tools + Nostalgia — 6 orbs) ──
+  // ── Orbit 3 (Outer Ring: Browser Tools (11 Craft Labs + Converter + BG RE) + Nostalgia) ──
   {
     id: 'converter',
     label: 'Converter',
@@ -530,7 +559,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'browser-tools',
     tethers: ['browser-tools'],
     orbitRing: 3,
-    baseAngleDeg: -162,
+    baseAngleDeg: -168,
     orbitSpeed: -0.009,
     warpStyle: 'sonic',
     action: { kind: 'open', handler: 'openConverter' },
@@ -543,50 +572,12 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'browser-tools',
     tethers: ['browser-tools'],
     orbitRing: 3,
-    baseAngleDeg: -128,
+    baseAngleDeg: -146,
     orbitSpeed: -0.009,
     warpStyle: 'sonic',
     action: { kind: 'open', handler: 'openBgRe' },
   },
-  {
-    id: 'vid-edit',
-    label: 'Vid Edit',
-    icon: 'film',
-    animId: 'browser-tools',
-    primaryWedge: 'browser-tools',
-    tethers: ['browser-tools'],
-    orbitRing: 3,
-    baseAngleDeg: 106,
-    orbitSpeed: -0.009,
-    warpStyle: 'sonic',
-    action: { kind: 'open', handler: 'openVidEdit' },
-  },
-  {
-    id: 'audio-edit',
-    label: 'Audio Edit',
-    icon: 'sliders-horizontal',
-    animId: 'browser-tools',
-    primaryWedge: 'browser-tools',
-    tethers: ['browser-tools'],
-    orbitRing: 3,
-    baseAngleDeg: 138,
-    orbitSpeed: -0.009,
-    warpStyle: 'sonic',
-    action: { kind: 'open', handler: 'openAudioEdit' },
-  },
-  {
-    id: 'design',
-    label: 'Design',
-    icon: 'pen-tool',
-    animId: 'browser-tools',
-    primaryWedge: 'browser-tools',
-    tethers: ['browser-tools'],
-    orbitRing: 3,
-    baseAngleDeg: 74,
-    orbitSpeed: -0.009,
-    warpStyle: 'sonic',
-    action: { kind: 'open', handler: 'openDesign' },
-  },
+  ...buildCraftSuiteSolarOrbs(),
   {
     id: 'xp',
     label: 'Windows XP',
@@ -595,7 +586,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'nostalgia',
     tethers: ['nostalgia'],
     orbitRing: 3,
-    baseAngleDeg: -92,
+    baseAngleDeg: -124,
     orbitSpeed: -0.009,
     warpStyle: 'crt',
     action: { kind: 'open', handler: 'openXp' },
@@ -608,7 +599,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'nostalgia',
     tethers: ['nostalgia'],
     orbitRing: 3,
-    baseAngleDeg: 168,
+    baseAngleDeg: 170,
     orbitSpeed: -0.009,
     warpStyle: 'crt',
     action: { kind: 'open', handler: 'openRetro' },
@@ -621,7 +612,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'watch',
     tethers: ['watch', 'ai-tools'],
     orbitRing: 3,
-    baseAngleDeg: 20,
+    baseAngleDeg: -72,
     orbitSpeed: -0.009,
     warpStyle: 'iris',
     action: { kind: 'open', handler: 'openEarth' },
@@ -634,7 +625,7 @@ export const SOLAR_ORBS: readonly SolarOrbSpec[] = [
     primaryWedge: 'art',
     tethers: ['art', 'nostalgia'],
     orbitRing: 3,
-    baseAngleDeg: -42,
+    baseAngleDeg: -98,
     orbitSpeed: -0.009,
     warpStyle: 'pages',
     action: { kind: 'open', handler: 'openRoom' },

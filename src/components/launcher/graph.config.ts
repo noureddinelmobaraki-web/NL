@@ -8,6 +8,10 @@
 //   - A full URL  -> rendered as <img> (frutiger-aero CDN glass icons).
 //   - 'lucide:xxx' -> rendered as a lucide-react glyph fallback.
 
+import {
+  CRAFT_SUITE_APPS,
+  type CraftSuiteOpenHandler,
+} from "../../features/craftSuite/craftSuiteRegistry";
 import { buildNlUrl } from "../../utils/nlRouter";
 
 export type OpenHandler =
@@ -44,9 +48,7 @@ export type OpenHandler =
   | "openAiImages"
   | "openPhotoLab"
   | "openChat"
-  | "openVidEdit"
-  | "openAudioEdit"
-  | "openDesign"
+  | CraftSuiteOpenHandler
   | "openConverter"
   | "openCall"
   | "openAiVideo"
@@ -127,12 +129,28 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "photoLab" });
     case "openChat":
       return buildNlUrl({ page: "chat" });
-    case "openVidEdit":
-      return buildNlUrl({ page: "vidEdit" });
-    case "openAudioEdit":
-      return buildNlUrl({ page: "audioEdit" });
-    case "openDesign":
-      return buildNlUrl({ page: "design" });
+    case "openVideoLab":
+      return buildNlUrl({ page: "videoLab" });
+    case "openAudioLab":
+      return buildNlUrl({ page: "audioLab" });
+    case "openDesignLab":
+      return buildNlUrl({ page: "designLab" });
+    case "openMotionLab":
+      return buildNlUrl({ page: "motionLab" });
+    case "openVectorLab":
+      return buildNlUrl({ page: "vectorLab" });
+    case "openPdfLab":
+      return buildNlUrl({ page: "pdfLab" });
+    case "openDeckLab":
+      return buildNlUrl({ page: "deckLab" });
+    case "openSheetLab":
+      return buildNlUrl({ page: "sheetLab" });
+    case "openWordLab":
+      return buildNlUrl({ page: "wordLab" });
+    case "openCadLab":
+      return buildNlUrl({ page: "cadLab" });
+    case "openThreeDLab":
+      return buildNlUrl({ page: "threeDLab" });
     case "openConverter":
       return buildNlUrl({ page: "converter" });
     case "openCall":
@@ -403,24 +421,12 @@ export const ROOTS: GraphNode[] = [
             icon: "lucide:message-square",
             action: { kind: "open", handler: "openChat" },
           },
-          {
-            id: "vid-edit",
-            label: "Vid Edit",
-            icon: "lucide:clapperboard",
-            action: { kind: "open", handler: "openVidEdit" },
-          },
-          {
-            id: "audio-edit",
-            label: "Audio Edit",
-            icon: "lucide:sliders-horizontal",
-            action: { kind: "open", handler: "openAudioEdit" },
-          },
-          {
-            id: "design",
-            label: "Design",
-            icon: "lucide:layout-template",
-            action: { kind: "open", handler: "openDesign" },
-          },
+          ...CRAFT_SUITE_APPS.map((app): GraphNode => ({
+            id: app.slug,
+            label: app.label,
+            icon: `lucide:${app.icon}`,
+            action: { kind: "open", handler: app.openHandler },
+          })),
           {
             id: "converter",
             label: "Converter",

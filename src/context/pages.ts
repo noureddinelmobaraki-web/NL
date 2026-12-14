@@ -157,26 +157,82 @@ export const ChatPage = lazyWithRetry(
     })),
   'ChatPage',
 );
-export const VidEditPage = lazyWithRetry(
+export const VideoLabPage = lazyWithRetry(
   () =>
-    import('../features/vidEdit/VidEditPage').then((m) => ({
-      default: m.VidEditPage || m.default,
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.VideoLabPage,
     })),
-  'VidEditPage',
+  'VideoLabPage',
 );
-export const AudioEditPage = lazyWithRetry(
+export const AudioLabPage = lazyWithRetry(
   () =>
-    import('../features/audioEdit/AudioEditPage').then((m) => ({
-      default: m.AudioEditPage || m.default,
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.AudioLabPage,
     })),
-  'AudioEditPage',
+  'AudioLabPage',
 );
-export const DesignPage = lazyWithRetry(
+export const DesignLabPage = lazyWithRetry(
   () =>
-    import('../features/design/DesignPage').then((m) => ({
-      default: m.DesignPage || m.default,
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.DesignLabPage,
     })),
-  'DesignPage',
+  'DesignLabPage',
+);
+export const MotionLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.MotionLabPage,
+    })),
+  'MotionLabPage',
+);
+export const VectorLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.VectorLabPage,
+    })),
+  'VectorLabPage',
+);
+export const PdfLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.PdfLabPage,
+    })),
+  'PdfLabPage',
+);
+export const DeckLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.DeckLabPage,
+    })),
+  'DeckLabPage',
+);
+export const SheetLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.SheetLabPage,
+    })),
+  'SheetLabPage',
+);
+export const WordLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.WordLabPage,
+    })),
+  'WordLabPage',
+);
+export const CadLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.CadLabPage,
+    })),
+  'CadLabPage',
+);
+export const ThreeDLabPage = lazyWithRetry(
+  () =>
+    import('../features/craftSuite/craftLabPages').then((m) => ({
+      default: m.ThreeDLabPage,
+    })),
+  'ThreeDLabPage',
 );
 export const ConverterPage = lazyWithRetry(
   () =>
@@ -461,29 +517,93 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: ChatPage,
   },
-  vidEdit: {
-    id: 'vidEdit',
-    key: 'vid-edit-screen',
-    sectionName: 'vidEdit',
+  videoLab: {
+    id: 'videoLab',
+    key: 'video-lab-screen',
+    sectionName: 'videoLab',
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
-    component: VidEditPage,
+    component: VideoLabPage,
   },
-  audioEdit: {
-    id: 'audioEdit',
-    key: 'audio-edit-screen',
-    sectionName: 'audioEdit',
+  audioLab: {
+    id: 'audioLab',
+    key: 'audio-lab-screen',
+    sectionName: 'audioLab',
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
-    component: AudioEditPage,
+    component: AudioLabPage,
   },
-  design: {
-    id: 'design',
-    key: 'design-screen',
-    sectionName: 'design',
+  designLab: {
+    id: 'designLab',
+    key: 'design-lab-screen',
+    sectionName: 'designLab',
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
-    component: DesignPage,
+    component: DesignLabPage,
+  },
+  motionLab: {
+    id: 'motionLab',
+    key: 'motion-lab-screen',
+    sectionName: 'motionLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: MotionLabPage,
+  },
+  vectorLab: {
+    id: 'vectorLab',
+    key: 'vector-lab-screen',
+    sectionName: 'vectorLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: VectorLabPage,
+  },
+  pdfLab: {
+    id: 'pdfLab',
+    key: 'pdf-lab-screen',
+    sectionName: 'pdfLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: PdfLabPage,
+  },
+  deckLab: {
+    id: 'deckLab',
+    key: 'deck-lab-screen',
+    sectionName: 'deckLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: DeckLabPage,
+  },
+  sheetLab: {
+    id: 'sheetLab',
+    key: 'sheet-lab-screen',
+    sectionName: 'sheetLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: SheetLabPage,
+  },
+  wordLab: {
+    id: 'wordLab',
+    key: 'word-lab-screen',
+    sectionName: 'wordLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: WordLabPage,
+  },
+  cadLab: {
+    id: 'cadLab',
+    key: 'cad-lab-screen',
+    sectionName: 'cadLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: CadLabPage,
+  },
+  threeDLab: {
+    id: 'threeDLab',
+    key: '3d-lab-screen',
+    sectionName: 'threeDLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: ThreeDLabPage,
   },
   converter: {
     id: 'converter',

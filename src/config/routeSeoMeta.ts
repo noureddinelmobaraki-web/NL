@@ -7,6 +7,13 @@
  * whenever the user navigates between sections or tools inside the SPA.
  */
 
+import {
+  CRAFT_APP_BY_PAGE_ID,
+  CRAFT_SUITE_APPS,
+  isCraftSuitePageId,
+  type CraftSuiteSlug,
+} from '../features/craftSuite/craftSuiteRegistry';
+
 export const SITE_ORIGIN = 'https://noureddinelmobaraki.pages.dev';
 export const SITE_BASE = '';
 export const SITE_DOMAIN = SITE_ORIGIN;
@@ -25,9 +32,17 @@ export const PUBLIC_ROUTE_SLUGS = [
   'ai-images',
   'photo-lab',
   'txt-to-audio',
-  'vid-edit',
-  'audio-edit',
-  'design',
+  'video-lab',
+  'audio-lab',
+  'design-lab',
+  'motion-lab',
+  'vector-lab',
+  'pdf-lab',
+  'deck-lab',
+  'sheet-lab',
+  'word-lab',
+  'cad-lab',
+  '3d-lab',
   'converter',
   'sub',
   'chat',
@@ -82,6 +97,13 @@ function routeEntry(
   };
 }
 
+const CRAFT_SUITE_SEO_ENTRIES = Object.fromEntries(
+  CRAFT_SUITE_APPS.map((app) => [
+    app.slug,
+    routeEntry(app.slug, app.seoTitle, app.seoDescription),
+  ]),
+) as Record<CraftSuiteSlug, RouteSeoMeta>;
+
 export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
   home: {
     slug: '',
@@ -111,21 +133,7 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'تحويل النص إلى صوت بالذكاء الاصطناعي مجاناً | Free Text to Speech (TTS) — NL',
     'حوّل النصوص العربية والإنجليزية إلى صوت طبيعي احترافي مجاناً في المتصفح مع تنزيل فوري. Free browser-based AI Text-to-Speech studio with Arabic and English voices.',
   ),
-  'vid-edit': routeEntry(
-    'vid-edit',
-    'مونتاج الفيديو أونلاين مجاناً في المتصفح | Free Browser Video Editor — Vid Edit | NL',
-    'استوديو مونتاج وتعديل الفيديو أونلاين مجاناً بدون علامة مائية — قص، دمج، فلاتر وتصدير سريع من المتصفح. Free browser-based video editor with timeline & export.',
-  ),
-  'audio-edit': routeEntry(
-    'audio-edit',
-    'استوديو تعديل وهندسة الصوت أونلاين مجاناً | Free Browser Audio Editor — Audio Edit | NL',
-    'استوديو هندسة وتعديل الصوتيات مجاناً في المتصفح — قص ودمج، تبطيء وتسريع، تغيير الطبقة والصوت، مؤثرات احترافية 8D وصدى، وتصدير WAV/MP3/M4A بجودة استوديو. Free browser audio editor with WSOLA speed, pitch/formant shifting, FX rack & export.',
-  ),
-  design: routeEntry(
-    'design',
-    'استوديو التصميم والعروض التقديمية مجاناً | Free Online Design Studio — Design | NL',
-    'صمّم البوسترات، الشعارات، ومنشورات السوشيال ميديا مجاناً في المتصفح ببديل سريع لـ Canva. Free online graphic design and presentation studio in NL.',
-  ),
+  ...CRAFT_SUITE_SEO_ENTRIES,
   converter: routeEntry(
     'converter',
     'محوّل الملفات والوسائط الشامل مجاناً | Free File & Media Converter — Converter | NL',
@@ -308,6 +316,10 @@ export function resolveActiveSeoKey(params: {
   const { activeOverlayId, isSeriesOpen, liquidGlassMode, pathname } = params;
   if (!activeOverlayId) return 'home';
 
+  if (isCraftSuitePageId(activeOverlayId)) {
+    return CRAFT_APP_BY_PAGE_ID[activeOverlayId].slug;
+  }
+
   switch (activeOverlayId) {
     case 'bgRe':
       return 'bg-re';
@@ -317,12 +329,6 @@ export function resolveActiveSeoKey(params: {
       return 'photo-lab';
     case 'txtToAudio':
       return 'txt-to-audio';
-    case 'vidEdit':
-      return 'vid-edit';
-    case 'audioEdit':
-      return 'audio-edit';
-    case 'design':
-      return 'design';
     case 'converter':
       return 'converter';
     case 'sub':

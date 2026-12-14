@@ -252,6 +252,12 @@ export default {
       }
       return await handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx);
     }
+    if (path === "/craft-assets" || path.startsWith("/craft-assets/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
+      return await handleCraftSuiteAssetsProxy(request, reqUrl, env, ctx);
+    }
     if (!isAllowedCaller(request, env)) return jsonResponse({ error: "origin_not_allowed" }, 403);
 
     try {
@@ -5750,6 +5756,14 @@ function getHfPhotoCraftDataset(env) {
   const raw =
     env && typeof env.HF_PHOTOCRAFT_DATASET === "string" ? env.HF_PHOTOCRAFT_DATASET.trim() : "";
   return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_PHOTOCRAFT_DATASET;
+}
+
+const DEFAULT_HF_CRAFT_SUITE_DATASET = "Nordinegb/nl-craft-suite";
+
+function getHfCraftSuiteDataset(env) {
+  const raw =
+    env && typeof env.HF_CRAFT_SUITE_DATASET === "string" ? env.HF_CRAFT_SUITE_DATASET.trim() : "";
+  return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_CRAFT_SUITE_DATASET;
 }
 
 function getHfReadToken(env) {
@@ -46864,6 +46878,199 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
   if (!upstream.ok) {
     return jsonResponse(
       { ok: false, error: "photocraft_asset_not_found", status: upstream.status },
+      upstream.status === 404 ? 404 : 502,
+      0,
+    );
+  }
+
+  const outHeaders = new Headers();
+  outHeaders.set("Content-Type", getPhotoCraftContentType(cleanPath));
+  outHeaders.set("Cache-Control", cacheControl);
+  outHeaders.set("Access-Control-Allow-Origin", "*");
+  outHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  outHeaders.set("Cross-Origin-Resource-Policy", "cross-origin");
+  outHeaders.set("X-Content-Type-Options", "nosniff");
+  if (isPartFile) {
+    outHeaders.delete("Content-Encoding");
+  }
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength && !isPartFile) {
+    outHeaders.set("Content-Length", contentLength);
+  } else if (contentLength && isPartFile && !upstream.headers.get("content-encoding")) {
+    outHeaders.set("Content-Length", contentLength);
+  }
+  const etag = upstream.headers.get("etag");
+  if (etag) {
+    outHeaders.set("ETag", etag);
+  }
+
+  const response = new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: 200,
+    headers: outHeaders,
+  });
+
+  if (isImmutable && cache && request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+
+  return response;
+}
+
+const CRAFT_SUITE_ALLOWED_APPS = new Set([
+  "filmcraft",
+  "soundcraft",
+  "figcraft",
+  "effectcraft",
+  "vectorcraft",
+  "pdfcraft",
+  "deckcraft",
+  "gridcraft",
+  "wordcraft",
+  "cadcraft",
+  "texturecraft",
+]);
+
+function getCraftSuiteCacheControl(cleanPath) {
+  const lower = cleanPath.toLowerCase();
+  if (
+    lower === "index.html" ||
+    lower.endsWith(".html") ||
+    lower.endsWith(".htm") ||
+    lower === "parts.txt" ||
+    lower === "app/parts.txt" ||
+    lower === "build-meta.json" ||
+    lower === "fonts/manifest.txt" ||
+    lower.endsWith("/manifest.txt") ||
+    lower.startsWith("app/snippets/") ||
+    lower.startsWith("snippets/") ||
+    (/^app\/[^/]+\.m?js$/i.test(lower) && !/-[0-9a-f]{8,}\.m?js$/i.test(lower))
+  ) {
+    return "no-cache";
+  }
+  if (
+    /\.part-[0-9a-zA-Z]+$/i.test(lower) ||
+    /^[a-z0-9_-]+-boot-[a-z0-9._-]+\.(?:js|wasm)$/i.test(lower) ||
+    lower.endsWith(".wasm") ||
+    lower.endsWith(".ttf") ||
+    lower.endsWith(".woff2") ||
+    lower.endsWith(".woff") ||
+    /-[0-9a-f]{8,}\.(?:m?js|css)$/i.test(lower)
+  ) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "no-cache";
+}
+
+async function handleCraftSuiteAssetsProxy(request, reqUrl, env, ctx) {
+  const withoutPrefix = reqUrl.pathname.replace(/^\/craft-assets\/?/, "");
+  if (!withoutPrefix) {
+    return jsonResponse(
+      { ok: false, error: "missing_craft_app", allowed: Array.from(CRAFT_SUITE_ALLOWED_APPS) },
+      400,
+      0,
+    );
+  }
+
+  const slashIdx = withoutPrefix.indexOf("/");
+  const rawApp = (slashIdx === -1 ? withoutPrefix : withoutPrefix.slice(0, slashIdx)).toLowerCase();
+  if (!CRAFT_SUITE_ALLOWED_APPS.has(rawApp)) {
+    return jsonResponse({ ok: false, error: "invalid_craft_app" }, 404, 0);
+  }
+
+  // Trailing-slash redirect so relative URLs (./app/parts.txt, ./<app>-boot-*.js) resolve cleanly
+  if (reqUrl.pathname === `/craft-assets/${rawApp}`) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        Location: `${reqUrl.origin}/craft-assets/${rawApp}/${reqUrl.search || ""}`,
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+      },
+    });
+  }
+
+  let rawTail = slashIdx === -1 ? "" : withoutPrefix.slice(slashIdx + 1);
+  try {
+    rawTail = decodeURIComponent(rawTail);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  if (rawTail.includes("\\") || rawTail.includes("\0") || rawTail.includes("..")) {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  const trimmed = rawTail.replace(/^\/+/, "").replace(/\/+$/, "");
+  const cleanPath = trimmed || "index.html";
+  const segments = cleanPath.split("/");
+  if (
+    segments.length === 0 ||
+    segments.length > 10 ||
+    segments.some((seg) => !seg || seg === "." || seg === ".." || !PHOTOCRAFT_ASSET_SEGMENT_RE.test(seg))
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  const dataset = getHfCraftSuiteDataset(env);
+  const upstreamUrl = `https://huggingface.co/datasets/${dataset}/resolve/main/${rawApp}/${cleanPath}`;
+  const cacheControl = getCraftSuiteCacheControl(cleanPath);
+  const isImmutable = cacheControl.includes("immutable");
+  const isPartFile = /\.part-[0-9a-zA-Z]+$/i.test(cleanPath);
+
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = new Request(
+    `https://nl-craft-suite-cache.internal/${dataset}/${rawApp}/${cleanPath}`,
+    { method: "GET" },
+  );
+
+  if (isImmutable && cache && request.method === "GET") {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const headers = {
+    "User-Agent": PHOTOLAB_USER_AGENT,
+  };
+  if (isPartFile) {
+    headers["Accept-Encoding"] = "identity";
+  }
+  const hfReadToken = getHfReadToken(env);
+  if (hfReadToken) {
+    headers.Authorization = `Bearer ${hfReadToken}`;
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(upstreamUrl, {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers,
+      redirect: "follow",
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "craft_upstream_unreachable", app: rawApp }, 502, 0);
+  }
+
+  if (upstream.status === 404 && cleanPath === "index.html") {
+    return new Response(
+      JSON.stringify({ ok: false, code: "craft_app_not_synced_yet", app: rawApp }),
+      {
+        status: 404,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": "*",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+        },
+      },
+    );
+  }
+
+  if (!upstream.ok) {
+    return jsonResponse(
+      { ok: false, error: "craft_asset_not_found", app: rawApp, status: upstream.status },
       upstream.status === 404 ? 404 : 502,
       0,
     );

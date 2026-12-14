@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import { isAdmin } from '../../config/admin';
 import { isSupabaseConfigured, supabase } from '../../config/supabase';
 import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { CRAFT_SUITE_APPS } from '../craftSuite/craftSuiteRegistry';
 
 export type PageBackgroundMediaType = 'image' | 'video';
 
@@ -128,6 +129,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     route: '/room/',
     skinLabel: 'Future Page Skin',
   },
+  ...CRAFT_SUITE_APPS.map((app) => ({
+    id: app.slug,
+    label: `${app.label} (${app.craftSlug})`,
+    route: `${app.route}/`,
+    skinLabel: 'Obsidian Studio — Craft WASM',
+  })),
 ] as const;
 
 export const SITE_BACKGROUNDS_STORAGE_KEY = 'nl_site_backgrounds_registry_v1';

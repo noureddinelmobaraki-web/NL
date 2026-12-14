@@ -1,0 +1,309 @@
+name: Sync NL Craft Suite
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'Craft Suite WebAssembly app to sync (or "all" for all 11 apps)'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - filmcraft
+          - soundcraft
+          - figcraft
+          - effectcraft
+          - vectorcraft
+          - pdfcraft
+          - deckcraft
+          - gridcraft
+          - wordcraft
+          - cadcraft
+          - texturecraft
+      release_tag:
+        description: 'Release tag override (default "latest"; when a specific app is chosen, pin e.g. "v0.21.1")'
+        required: false
+        default: 'latest'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-craft-suite
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync Official Craft Suite WASM Releases to HF Dataset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout NL repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install huggingface_hub and requests
+        run: pip install --no-cache-dir huggingface_hub requests
+
+      - name: Download, audit, and publish Craft Suite bundles
+        env:
+          TARGET_APP: ${{ inputs.app || 'all' }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'latest' }}
+          GH_TOKEN: ${{ github.token }}
+          HF_TOKEN: ${{ secrets.HF_PHOTOCRAFT_WRITE_TOKEN || secrets.HF_TOKEN }}
+          HF_DATASET_ID: ${{ vars.HF_CRAFT_SUITE_DATASET || 'Nordinegb/nl-craft-suite' }}
+        run: |
+          python - <<'PY'
+          import datetime
+          import fnmatch
+          import json
+          import os
+          import re
+          import shutil
+          import sys
+          import zipfile
+          from pathlib import Path
+          import requests
+          from huggingface_hub import HfApi
+
+          ALL_APPS = [
+              "filmcraft",
+              "soundcraft",
+              "figcraft",
+              "effectcraft",
+              "vectorcraft",
+              "pdfcraft",
+              "deckcraft",
+              "gridcraft",
+              "wordcraft",
+              "cadcraft",
+              "texturecraft",
+          ]
+
+          USER_AGENT = "NL-CraftSuite-CI/1.0"
+          MAX_PART_BYTES = 24 * 1024 * 1024
+          WORK_ROOT = Path("/tmp/craft-suite")
+
+          hf_token = (os.environ.get("HF_TOKEN") or "").strip()
+          if not hf_token:
+              print("::error::Missing HF_PHOTOCRAFT_WRITE_TOKEN / HF_TOKEN secret.", file=sys.stderr)
+              sys.exit(1)
+
+          dataset_id = (os.environ.get("HF_DATASET_ID") or "Nordinegb/nl-craft-suite").strip()
+          selected_app = (os.environ.get("TARGET_APP") or "all").strip().lower()
+          requested_tag = (os.environ.get("RELEASE_TAG") or "latest").strip() or "latest"
+
+          if selected_app == "all":
+              apps_to_sync = list(ALL_APPS)
+          elif selected_app in ALL_APPS:
+              apps_to_sync = [selected_app]
+          else:
+              print(f"::error::Unsupported app selection: {selected_app}", file=sys.stderr)
+              sys.exit(1)
+
+          gh_token = (os.environ.get("GH_TOKEN") or "").strip()
+          api = HfApi(token=hf_token)
+          api.create_repo(
+              repo_id=dataset_id,
+              repo_type="dataset",
+              private=False,
+              exist_ok=True,
+          )
+
+          import_patterns = [
+              re.compile(r"""\bfrom\s+['"](\.\.?/[^'"]+)['"]"""),
+              re.compile(r"""\bimport\s*\(\s*['"](\.\.?/[^'"]+)['"]\s*\)"""),
+              re.compile(r"""\bimport\s+['"](\.\.?/[^'"]+)['"]"""),
+          ]
+
+          def github_get(url: str) -> requests.Response:
+              headers = {
+                  "User-Agent": USER_AGENT,
+                  "Accept": "application/vnd.github+json",
+              }
+              if gh_token:
+                  headers["Authorization"] = f"Bearer {gh_token}"
+              resp = requests.get(url, headers=headers, timeout=30)
+              if resp.status_code in (401, 403) and "Authorization" in headers:
+                  headers.pop("Authorization", None)
+                  resp = requests.get(url, headers=headers, timeout=30)
+              return resp
+
+          def sync_one(craft_slug: str) -> tuple[str, str, str]:
+              use_tag = "latest" if selected_app == "all" else requested_tag
+              if use_tag == "latest":
+                  api_url = f"https://api.github.com/repos/storytold/{craft_slug}/releases/latest"
+              else:
+                  api_url = f"https://api.github.com/repos/storytold/{craft_slug}/releases/tags/{use_tag}"
+
+              resp = github_get(api_url)
+              if resp.status_code != 200:
+                  raise RuntimeError(f"Release lookup failed ({resp.status_code}): {resp.text[:240]}")
+
+              release = resp.json()
+              tag_name = str(release.get("tag_name") or use_tag).strip()
+              assets = release.get("assets") or []
+
+              target_asset = None
+              for asset in assets:
+                  name = str(asset.get("name") or "")
+                  if fnmatch.fnmatch(name, f"{craft_slug}-web-*.zip") or fnmatch.fnmatch(name, "*-web-*.zip"):
+                      target_asset = asset
+                      break
+
+              if not target_asset:
+                  available = [str(a.get("name") or "") for a in assets]
+                  raise RuntimeError(f"No *-web-*.zip asset in {craft_slug} {tag_name}. Available: {available}")
+
+              asset_name = str(target_asset["name"])
+              download_url = str(target_asset["browser_download_url"])
+
+              app_work = WORK_ROOT / craft_slug
+              if app_work.exists():
+                  shutil.rmtree(app_work)
+              app_work.mkdir(parents=True, exist_ok=True)
+
+              zip_path = app_work / asset_name
+              extract_dir = app_work / "extracted"
+              extract_dir.mkdir(parents=True, exist_ok=True)
+
+              print(f"[{craft_slug}] Downloading {asset_name} ({tag_name})...")
+              with requests.get(
+                  download_url,
+                  headers={"User-Agent": USER_AGENT},
+                  stream=True,
+                  timeout=180,
+              ) as dl:
+                  dl.raise_for_status()
+                  with zip_path.open("wb") as out_f:
+                      for chunk in dl.iter_content(chunk_size=1024 * 1024):
+                          if chunk:
+                              out_f.write(chunk)
+
+              # Safe zip extraction (Zip Slip protection)
+              extract_resolved = extract_dir.resolve()
+              with zipfile.ZipFile(zip_path, "r") as zf:
+                  for member in zf.infolist():
+                      dest = (extract_dir / member.filename).resolve()
+                      if dest != extract_resolved and extract_resolved not in dest.parents:
+                          raise RuntimeError(f"Unsafe zip entry rejected: {member.filename}")
+                  zf.extractall(extract_dir)
+
+              # Resolve inner site root containing index.html
+              site_root = None
+              if (extract_dir / "index.html").is_file():
+                  site_root = extract_dir
+              else:
+                  candidates = sorted(
+                      p.parent for p in extract_dir.rglob("index.html") if p.is_file()
+                  )
+                  for cand in candidates:
+                      if (cand / "app" / "parts.txt").is_file():
+                          site_root = cand
+                          break
+                  if site_root is None and candidates:
+                      site_root = candidates[0]
+
+              if site_root is None or not (site_root / "index.html").is_file():
+                  raise RuntimeError("Extracted zip does not contain index.html")
+
+              site_root = site_root.resolve()
+
+              # Upstream #17118 / #10017 workaround: mirror root snippets/ into app/snippets/
+              root_snippets = site_root / "snippets"
+              app_snippets = site_root / "app" / "snippets"
+              if root_snippets.is_dir() and not app_snippets.exists():
+                  shutil.copytree(root_snippets, app_snippets)
+                  print(f"[{craft_slug}] Copied root snippets/ into app/snippets/ (#17118 workaround).")
+
+              # Audit app/parts.txt when present
+              parts_file = site_root / "app" / "parts.txt"
+              if parts_file.is_file():
+                  app_dir = (site_root / "app").resolve()
+                  part_names = []
+                  for raw_line in parts_file.read_text(encoding="utf-8").splitlines():
+                      line = raw_line.strip()
+                      if not line or line.startswith("#") or line.endswith("-parts 1") or line == "photocraft-parts 1":
+                          continue
+                      tokens = line.split()
+                      if len(tokens) == 2 and tokens[1].isdigit() and tokens[0].endswith("-parts"):
+                          continue
+                      part_names.append(tokens[0])
+                  for part_name in part_names:
+                      part_path = (app_dir / part_name).resolve()
+                      if app_dir not in part_path.parents and part_path != app_dir:
+                          raise RuntimeError(f"Invalid part path in app/parts.txt: {part_name}")
+                      if not part_path.is_file():
+                          raise RuntimeError(f"Missing WASM part listed in app/parts.txt: app/{part_name}")
+                      part_size = part_path.stat().st_size
+                      if part_size > MAX_PART_BYTES:
+                          raise RuntimeError(f"Part app/{part_name} exceeds 24 MiB ({part_size:,} bytes)")
+
+              # Audit relative ES module imports across all .js files
+              missing_imports = []
+              for js_file in sorted(site_root.rglob("*.js")):
+                  content = js_file.read_text(encoding="utf-8", errors="ignore")
+                  for pattern in import_patterns:
+                      for match in pattern.finditer(content):
+                          rel_spec = match.group(1).split("?", 1)[0].split("#", 1)[0]
+                          target = (js_file.parent / rel_spec).resolve()
+                          if site_root not in target.parents and target != site_root:
+                              missing_imports.append(f"{js_file.relative_to(site_root)} -> {rel_spec} (outside root)")
+                              continue
+                          if not target.is_file():
+                              missing_imports.append(f"{js_file.relative_to(site_root)} -> {rel_spec}")
+              if missing_imports:
+                  raise RuntimeError("Missing relative ES imports: " + "; ".join(missing_imports[:10]))
+
+              built_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+              build_meta = {
+                  "builtAt": built_at,
+                  "app": craft_slug,
+                  "releaseTag": tag_name,
+                  "assetName": asset_name,
+                  "source": "github-release",
+              }
+              (site_root / "build-meta.json").write_text(
+                  json.dumps(build_meta, indent=2) + "\n",
+                  encoding="utf-8",
+              )
+
+              print(f"[{craft_slug}] Uploading to {dataset_id}/{craft_slug}...")
+              api.upload_folder(
+                  folder_path=str(site_root),
+                  path_in_repo=craft_slug,
+                  repo_id=dataset_id,
+                  repo_type="dataset",
+                  delete_patterns=[f"{craft_slug}/**"],
+                  commit_message=f"chore(craft-suite): sync {craft_slug} {tag_name}",
+              )
+              return (craft_slug, tag_name, "OK")
+
+          results = []
+          failures = []
+          for slug in apps_to_sync:
+              try:
+                  results.append(sync_one(slug))
+              except Exception as exc:
+                  err_msg = str(exc)
+                  print(f"::error::[{slug}] Sync failed: {err_msg}", file=sys.stderr)
+                  results.append((slug, "-", f"FAIL: {err_msg}"))
+                  failures.append(slug)
+
+          print("\n=== NL Craft Suite Sync Summary ===")
+          print(f"{'APP':<16} {'RELEASE':<12} STATUS")
+          print("-" * 64)
+          for app_name, tag, status in results:
+              print(f"{app_name:<16} {tag:<12} {status}")
+
+          if failures:
+              print(f"\nFailed apps ({len(failures)}): {', '.join(failures)}", file=sys.stderr)
+              sys.exit(1)
+          PY

@@ -1,3 +1,16 @@
+import { CRAFT_SUITE_APPS } from '../../craftSuite/craftSuiteRegistry';
+
+const CRAFT_ORB_TO_PAGE: Record<string, string> = Object.fromEntries(
+  CRAFT_SUITE_APPS.map((app) => [app.orbId, app.pageId]),
+);
+
+const CRAFT_ALIAS_TO_ORB: Record<string, string> = Object.fromEntries(
+  CRAFT_SUITE_APPS.flatMap((app) => [
+    [app.slug, app.orbId],
+    [app.craftSlug, app.orbId],
+  ]),
+);
+
 export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   movies: 'movies',
   anime: 'anime',
@@ -30,9 +43,7 @@ export const ORB_ID_TO_PAGE_ID: Record<string, string> = {
   'ai-style-lab': 'aiStyleLab',
   converter: 'converter',
   'bg-re': 'bgRe',
-  'vid-edit': 'vidEdit',
-  'audio-edit': 'audioEdit',
-  design: 'design',
+  ...CRAFT_ORB_TO_PAGE,
   xp: 'xp',
   retro: 'retro',
   earth: 'earth',
@@ -45,6 +56,7 @@ export const PAGE_ID_TO_ORB_ID: Record<string, string> = Object.fromEntries(
 
 const ROUTE_ALIAS_TO_ORB_ID: Record<string, string> = {
   ...PAGE_ID_TO_ORB_ID,
+  ...CRAFT_ALIAS_TO_ORB,
   cinema: 'movies',
   art: 'photos-museums',
   albums: 'og-albums',
@@ -54,8 +66,9 @@ const ROUTE_ALIAS_TO_ORB_ID: Record<string, string> = {
   'bg-re': 'bg-re',
   'ai-images': 'ai-images',
   'photo-lab': 'photo-lab',
-  'vid-edit': 'vid-edit',
-  'audio-edit': 'audio-edit',
+  'vid-edit': 'video-lab',
+  'audio-edit': 'audio-lab',
+  design: 'design-lab',
   'ai-video': 'ai-video',
   'voice-cloning': 'voice-cloning',
   'ai-music': 'ai-music',

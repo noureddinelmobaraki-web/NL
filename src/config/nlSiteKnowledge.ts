@@ -86,13 +86,23 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
   ].join('\n'),
 
   creative_tools_media_design: [
-    'Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/audio-edit`, `/design`, `/converter`):',
+    'Creative Media, PhotoLab & NL Craft Suite (11 Full-Screen WASM Labs) (`/photo-lab`, `/video-lab`, `/audio-lab`, `/design-lab`, `/motion-lab`, `/vector-lab`, `/pdf-lab`, `/deck-lab`, `/sheet-lab`, `/word-lab`, `/cad-lab`, `/3d-lab`, `/sub`, `/bg-re`, `/txt-to-audio`, `/converter`):',
+    '- `/photo-lab`: Layered photo editor powered by PhotoCraft WASM/WebGPU plus 7 free AI tools (BG remove, subject mask, inpaint, outpaint, upscale, text-to-image, Openverse/Iconify search).',
+    '- **NL Craft Suite (11 Full-Screen WebAssembly / WebGPU Labs — 100% private in-browser):**',
+    '  - `/video-lab` (FilmCraft): Full-screen WASM/WebGPU multi-track video editor.',
+    '  - `/audio-lab` (SoundCraft): Full-screen WASM audio DAW & mastering studio.',
+    '  - `/design-lab` (FigCraft): Full-screen UI & layout design studio (open-source Figma alternative).',
+    '  - `/motion-lab` (EffectCraft): Full-screen motion graphics, keyframes & VFX compositing lab.',
+    '  - `/vector-lab` (VectorCraft): Full-screen vector illustration & SVG logo studio.',
+    '  - `/pdf-lab` (PdfCraft): Full-screen PDF editor, annotator & page organizer.',
+    '  - `/deck-lab` (DeckCraft): Full-screen slide deck & presentation studio.',
+    '  - `/sheet-lab` (GridCraft): Full-screen spreadsheet & formula engine.',
+    '  - `/word-lab` (WordCraft): Full-screen document processor & report editor.',
+    '  - `/cad-lab` (CadCraft): Full-screen precision 2D/3D CAD drafting studio.',
+    '  - `/3d-lab` (TextureCraft): Full-screen procedural 3D PBR material & texture studio.',
     '- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).',
     '- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.',
-    '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor, voice library, and **Speechify HD voices** (500K free chars/month multilingual & Arabic/English/French voices).',
-    '- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, live **HD/4K Stock B-Roll Video search (Pexels / Pixabay)** directly onto the timeline, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.',
-    '- `/audio-edit`: Pro in-browser Audio Edit Studio with high-DPI waveform editor, trim/cut & silence remover, WSOLA speed/time-stretch, pitch & formant voice shifting, modular mastering FX rack (EQ, compressor, reverb, delay, 8D, bass boost, vinyl), live mic recording, and WAV/MP3/M4A export.',
-    '- `/design`: Graphic design & presentation canvas studio with templates, live **HD Stock Photos & Vectors library (Unsplash / Pexels / Pixabay)** with 1-click canvas insert or background apply, fonts, snap guides, AI command dock, presenter mode, and export.',
+    '- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor, voice library, and **Speechify HD voices**.',
     '- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats, PLUS the **Live Currency Converter (`محوّل العملات الحي`)** supporting MAD, USD, EUR, SAR, AED, GBP and 150+ currencies.',
   ].join('\n'),
 
@@ -108,7 +118,7 @@ export const NL_SITE_SECTIONS: Record<SiteSectionId, string> = {
     'Culture, Literature, Art & Community Accounts (`/quran`, `/poetry`, `/art`, `/magazines`, `/books`, `/audiobooks`, `/accounts`, `/profile`):',
     '- `/quran`: Full 604-page Uthmani/Tajweed Madani Mushaf reader with authentic parchment spread, 5 classical Tafsirs (Ibn Kathir, Muyassar, Sa\'di, Jalalayn, Tabari), verse-by-verse reciters, 90+ language translations, Surah/Juz/Hizb navigation, Khatmah completion tracking, AND **Prayer Times, Hijri Calendar & Qibla Compass (`مواقيت الصلاة والقبلة`)**.',
     '- `/poetry`: Classical & modern Arabic poetry archive with poet medallions, full poem reader modal, and narrated poem audio player.',
-    '- `/art`: Art Hub featuring world museum collections, photography galleries, a dedicated **Stock & B-Roll HD Media Hub (Unsplash / Pexels / Pixabay)** for royalty-free photos & videos with 1-click handoff to `/design` and `/bg-re`, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
+    '- `/art`: Art Hub featuring world museum collections, photography galleries, a dedicated **Stock & B-Roll HD Media Hub (Unsplash / Pexels / Pixabay)** for royalty-free photos & videos with 1-click handoff to `/design-lab` and `/bg-re`, personal drawings/pixel art, color harmony extraction, and an Avatar Creator studio.',
     '- `/magazines`: Curated digital magazines reader with bookmarks.',
     '- `/books` & `/audiobooks`: Open-library books, manga reader, classical Arabic manuscripts/Turath spread viewer, TTS reader, and multi-chapter audiobooks with listening progress.',
     '- `/accounts` & `/profile`: Community directory of NL accounts, public profiles, personal showcase, favorite songs/movies, profile theme song, inbox notifications, and Letterboxd integration.',
@@ -238,19 +248,34 @@ export const NL_SITE_MAP_INDEX: readonly SiteMapIndexEntry[] = [
   },
   {
     id: 'creative_tools_media_design',
-    title: 'Creative Tools: Subtitles/Editorial, BG RE, TTS, VidEdit, AudioEdit, Design, Converter',
-    routes: ['/sub', '/bg-re', '/txt-to-audio', '/vid-edit', '/audio-edit', '/design', '/converter'],
-    summary: 'Subtitle & 18-mode Editorial Lyrics Studio (/sub), BG remover (/bg-re), Speechify HD TTS (/txt-to-audio), Video Editor with Stock B-Roll (/vid-edit), Pro Audio Editor (/audio-edit), Graphic Design with Stock Photos/Vectors (/design), Converter.',
+    title: 'Creative Tools & NL Craft Suite (11 WASM Labs): PhotoLab, VideoLab, AudioLab, DesignLab, MotionLab, VectorLab, PdfLab, DeckLab, SheetLab, WordLab, CadLab, 3DLab, Sub, BG RE, TTS, Converter',
+    routes: [
+      '/photo-lab', '/video-lab', '/audio-lab', '/design-lab', '/motion-lab', '/vector-lab',
+      '/pdf-lab', '/deck-lab', '/sheet-lab', '/word-lab', '/cad-lab', '/3d-lab',
+      '/sub', '/bg-re', '/txt-to-audio', '/converter',
+    ],
+    summary: 'PhotoLab (/photo-lab), 11 full-screen NL Craft Suite WASM/WebGPU labs (FilmCraft /video-lab, SoundCraft /audio-lab, FigCraft /design-lab, EffectCraft /motion-lab, VectorCraft /vector-lab, PdfCraft /pdf-lab, DeckCraft /deck-lab, GridCraft /sheet-lab, WordCraft /word-lab, CadCraft /cad-lab, TextureCraft /3d-lab), Subtitles/Editorial (/sub), BG RE (/bg-re), Speechify TTS (/txt-to-audio), Converter (/converter).',
     keywords: [
+      'photo-lab', 'photolab', 'photocraft', 'craft suite',
+      'video-lab', 'videolab', 'filmcraft', 'vid-edit', 'video editor', 'timeline', 'premiere',
+      'audio-lab', 'audiolab', 'soundcraft', 'audio-edit', 'audio editor', 'daw', 'audacity',
+      'design-lab', 'designlab', 'figcraft', 'design', 'figma', 'canva', 'ui design',
+      'motion-lab', 'motionlab', 'effectcraft', 'after effects', 'motion graphics', 'compositing', 'vfx',
+      'vector-lab', 'vectorlab', 'vectorcraft', 'illustrator', 'svg editor', 'vector',
+      'pdf-lab', 'pdflab', 'pdfcraft', 'pdf editor', 'acrobat',
+      'deck-lab', 'decklab', 'deckcraft', 'slides', 'powerpoint', 'keynote', 'presentation',
+      'sheet-lab', 'sheetlab', 'gridcraft', 'excel', 'spreadsheet', 'sheets',
+      'word-lab', 'wordlab', 'wordcraft', 'word', 'docs', 'document editor',
+      'cad-lab', 'cadlab', 'cadcraft', 'autocad', 'cad', 'blueprint',
+      '3d-lab', '3dlab', 'texturecraft', '3d', 'texture', 'pbr', 'substance',
       'sub', 'subtitle', 'subtitles', 'editorial', 'lyrics studio', 'karaoke', 'lrc', 'srt', 'ass',
       'bg-re', 'bg re', 'background remover', 'remove background', 'cutout',
       'txt-to-audio', 'tts', 'text to speech', 'voiceover', 'speechify',
-      'vid-edit', 'video editor', 'timeline', 'captions', 'b-roll', 'broll',
-      'audio-edit', 'audio editor', 'audio studio', 'pitch', 'tempo', 'reverb', '8d', 'slowed',
-      'design', 'canva', 'poster', 'canvas', 'stock', 'unsplash', 'pexels', 'pixabay',
       'converter', 'ffmpeg', 'convert', 'currency', 'exchange rate', 'mad', 'usd', 'eur',
       'أدوات', 'ادوات', 'إزالة الخلفية', 'ازالة الخلفية', 'تحويل نص لصوت', 'مونتاج', 'تعديل فيديو',
-      'تعديل الصوت', 'هندسة صوتية', 'تبطيء', 'تسريع', 'صدى', 'تغيير الصوت', 'صور ستوك', 'فيديو ستوك', 'خلفيات',
+      'تعديل الصوت', 'هندسة صوتية', 'ستوديو الفيديو', 'ستوديو الصوت', 'ستوديو التصميم', 'ستوديو الموشن',
+      'ستوديو الفيكتور', 'ستوديو PDF', 'ستوديو العروض', 'ستوديو الجداول', 'ستوديو المستندات', 'ستوديو الهندسة', 'ستوديو 3D',
+      'فيكتور', 'موشن', 'عروض تقديمية', 'جداول بيانات', 'اكسل', 'وورد', 'مستندات', 'اوتوكاد', 'رسم هندسي', 'خامات',
       'تصميم', 'محول', 'تحويل ملفات', 'تحويل العملات', 'محول العملات', 'اسعار الصرف', 'أسعار الصرف', 'الدرهم', 'ترجمة', 'كلمات الأغاني', 'ليريكس', 'استوديو',
     ],
   },
@@ -380,7 +405,7 @@ const CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|radio|earth|globe|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|earth|globe|maplibre|cesium|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|عين\s+الإله|عين\s+الاله|الكرة\s+الأرضية|الكوكب|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|earth|globe|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|photo-lab|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|bg-re|sub|txt-to-audio|video-lab|audio-lab|design-lab|motion-lab|vector-lab|pdf-lab|deck-lab|sheet-lab|word-lab|cad-lab|3d-lab|vid-edit|audio-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|earth|globe|maplibre|cesium|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|photo-lab|photocraft|video-lab|audio-lab|design-lab|motion-lab|vector-lab|pdf-lab|deck-lab|sheet-lab|word-lab|cad-lab|3d-lab|filmcraft|soundcraft|figcraft|effectcraft|vectorcraft|pdfcraft|deckcraft|gridcraft|wordcraft|cadcraft|texturecraft|vid-edit|audio-edit|txt-to-audio|ai-images|ai-video|voice-cloning|ai-music|ai-style-lab|style-lab|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|عين\s+الإله|عين\s+الاله|الكرة\s+الأرضية|الكوكب|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|تعديل\s+الصوت|هندسة\s+صوتية|إزالة\s+الخلفية|ازالة\s+الخلفية|استنساخ\s+الصوت|توليد\s+فيديو|توليد\s+أغاني|تأليف\s+موسيقى|تبديل\s+الوجه|بروفا\s+ملابس|مختبر\s+الهوية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|موشن|فيكتور|رسم\s+هندسي|عروض\s+تقديمية|جداول\s+بيانات|مستندات|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeForMatch(raw: string): string {
   return String(raw || '')

@@ -37,6 +37,10 @@ import {
   type PageBackgroundsRegistry,
 } from '../../../shared/pageBackgroundsClient';
 import { PageSkinBackdrop } from '../../../shared/PageSkinBackdrop';
+import {
+  CRAFT_APP_BY_SLUG,
+  type CraftSuiteSlug,
+} from '../../../craftSuite/craftSuiteRegistry';
 
 export interface AdminPageBackgroundsTabProps {
   adminEmail: string;
@@ -81,9 +85,11 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ? 0.78
             : pageId === 'music-battle'
               ? 0.74
-              : pageId === 'anime'
-                ? 0.62
-                : 0.42,
+              : pageId in CRAFT_APP_BY_SLUG
+                ? 0.68
+                : pageId === 'anime'
+                  ? 0.62
+                  : 0.42,
       );
     }
   };
@@ -202,6 +208,10 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
 
   const savedEntry = registry[selectedPageId] ?? null;
   const veilPercent = Math.round(clampVeilOpacity(draftVeilOpacity) * 100);
+  const activeCraftApp =
+    selectedPageId in CRAFT_APP_BY_SLUG
+      ? CRAFT_APP_BY_SLUG[selectedPageId as CraftSuiteSlug]
+      : null;
 
   return (
     <div dir="ltr" className="space-y-5 text-left">
@@ -489,40 +499,44 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'photo-lab'
-                ? 'Live Minimalism & Swiss Style Preview'
-                : selectedPageId === 'music-battle'
-                  ? 'Live Y2K Chrome Signal Mesh Preview'
-                  : selectedPageId === 'anime'
-                    ? 'Live Bossa Nova Lounge Preview'
-                    : selectedPageId === 'converter'
-                      ? 'Live Cassette Futurism Preview'
-                      : selectedPageId === 'magazines'
-                        ? 'Live Minimal-Retro Preview'
-                        : selectedPageId === 'art'
-                          ? 'Live Gallery Zine Preview'
-                          : selectedPageId === 'chat'
-                            ? 'Live Neo-Brutalist Preview'
-                            : 'Live Prism Glass Preview'}
+              {activeCraftApp
+                ? `Live Obsidian Studio Preview (${activeCraftApp.label})`
+                : selectedPageId === 'photo-lab'
+                  ? 'Live Minimalism & Swiss Style Preview'
+                  : selectedPageId === 'music-battle'
+                    ? 'Live Y2K Chrome Signal Mesh Preview'
+                    : selectedPageId === 'anime'
+                      ? 'Live Bossa Nova Lounge Preview'
+                      : selectedPageId === 'converter'
+                        ? 'Live Cassette Futurism Preview'
+                        : selectedPageId === 'magazines'
+                          ? 'Live Minimal-Retro Preview'
+                          : selectedPageId === 'art'
+                            ? 'Live Gallery Zine Preview'
+                            : selectedPageId === 'chat'
+                              ? 'Live Neo-Brutalist Preview'
+                              : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'photo-lab'
-                  ? 'Default Swiss Paper & 24px Hairline Grid'
-                  : selectedPageId === 'music-battle'
-                    ? 'Default Brushed Aluminum & Signal Mesh'
-                    : selectedPageId === 'anime'
-                      ? 'Default Copacabana Azul Noturno'
-                      : selectedPageId === 'converter'
-                        ? 'Default Warm Putty Hardware'
-                        : selectedPageId === 'magazines'
-                          ? 'Default Archival Newsprint'
-                          : selectedPageId === 'art'
-                            ? 'Default Archival Grid'
-                            : selectedPageId === 'chat'
-                              ? 'Default Paper & Micro-Dot'
-                              : 'Default Optical Backdrop'}
+                : activeCraftApp
+                  ? 'Default Obsidian Studio & 28px Grid'
+                  : selectedPageId === 'photo-lab'
+                    ? 'Default Swiss Paper & 24px Hairline Grid'
+                    : selectedPageId === 'music-battle'
+                      ? 'Default Brushed Aluminum & Signal Mesh'
+                      : selectedPageId === 'anime'
+                        ? 'Default Copacabana Azul Noturno'
+                        : selectedPageId === 'converter'
+                          ? 'Default Warm Putty Hardware'
+                          : selectedPageId === 'magazines'
+                            ? 'Default Archival Newsprint'
+                            : selectedPageId === 'art'
+                              ? 'Default Archival Grid'
+                              : selectedPageId === 'chat'
+                                ? 'Default Paper & Micro-Dot'
+                                : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -530,26 +544,63 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <PageSkinBackdrop
               pageId={selectedPageId}
               variant={
-                selectedPageId === 'photo-lab'
-                  ? 'swiss-grid-paper'
-                  : selectedPageId === 'music-battle'
-                    ? 'y2k-chrome'
-                    : selectedPageId === 'anime'
-                      ? 'bossa-nova-lounge'
-                      : selectedPageId === 'converter'
-                        ? 'cassette-putty'
-                        : selectedPageId === 'magazines'
-                          ? 'minimal-retro-paper'
-                          : selectedPageId === 'chat' || selectedPageId === 'art'
-                            ? 'neobrutal-paper'
-                            : 'prism-crystal-light'
+                activeCraftApp
+                  ? 'obsidian-studio'
+                  : selectedPageId === 'photo-lab'
+                    ? 'swiss-grid-paper'
+                    : selectedPageId === 'music-battle'
+                      ? 'y2k-chrome'
+                      : selectedPageId === 'anime'
+                        ? 'bossa-nova-lounge'
+                        : selectedPageId === 'converter'
+                          ? 'cassette-putty'
+                          : selectedPageId === 'magazines'
+                            ? 'minimal-retro-paper'
+                            : selectedPageId === 'chat' || selectedPageId === 'art'
+                              ? 'neobrutal-paper'
+                              : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode
             />
 
             {/* Sample Skin Workstation Card inside Preview */}
-            {selectedPageId === 'music-battle' ? (
+            {activeCraftApp ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4 text-zinc-100">
+                <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#141417]/90 px-3 py-2 backdrop-blur-md">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: activeCraftApp.accentHex }}
+                    />
+                    <span className="text-xs font-extrabold tracking-tight">
+                      NL {activeCraftApp.label}
+                    </span>
+                  </div>
+                  <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[9px] font-bold text-zinc-300">
+                    {activeCraftApp.craftSlug.toUpperCase()} · WASM
+                  </span>
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-white/10 bg-[#121216]/90 p-3.5 backdrop-blur-md">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white">{activeCraftApp.subtitle}</span>
+                    <span className="font-mono text-[10px] text-zinc-400">
+                      ~{activeCraftApp.approxSizeMb} MB
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full w-4/5 rounded-full"
+                      style={{ backgroundColor: activeCraftApp.accentHex }}
+                    />
+                  </div>
+                  <p className="m-0 text-[11px] text-zinc-400">
+                    Full-screen WebAssembly studio backdrop preview for {activeCraftApp.route}.
+                  </p>
+                </div>
+              </div>
+            ) : selectedPageId === 'music-battle' ? (
               <div className="relative z-10 flex h-full flex-col justify-between p-4 text-[#162736]">
                 <div className="flex items-center justify-between rounded-[6px_16px_6px_6px] border border-[#9cb0c5] bg-gradient-to-b from-[#edf2f7] to-[#d6e0ea] px-3 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_3px_10px_rgba(33,57,78,0.12)]">
                   <div className="flex items-center gap-2">
@@ -763,19 +814,21 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             ) : (
               <span>
                 No custom background published for {selectedPageId}. Using{' '}
-                {selectedPageId === 'music-battle'
-                  ? 'default brushed aluminum & Y2K signal mesh'
-                  : selectedPageId === 'anime'
-                    ? 'default Copacabana Azul Noturno & warm vinyl groove canvas'
-                    : selectedPageId === 'converter'
-                      ? 'default warm ABS putty & machined calibration grid'
-                      : selectedPageId === 'magazines'
-                        ? 'default archival newsprint & editorial grid'
-                        : selectedPageId === 'art'
-                          ? 'default archival paper & gallery grid'
-                          : selectedPageId === 'chat'
-                            ? 'default warm paper & micro-dot canvas'
-                            : 'default daylight caustics'}
+                {activeCraftApp
+                  ? 'default Obsidian Studio & 28px hairline grid'
+                  : selectedPageId === 'music-battle'
+                    ? 'default brushed aluminum & Y2K signal mesh'
+                    : selectedPageId === 'anime'
+                      ? 'default Copacabana Azul Noturno & warm vinyl groove canvas'
+                      : selectedPageId === 'converter'
+                        ? 'default warm ABS putty & machined calibration grid'
+                        : selectedPageId === 'magazines'
+                          ? 'default archival newsprint & editorial grid'
+                          : selectedPageId === 'art'
+                            ? 'default archival paper & gallery grid'
+                            : selectedPageId === 'chat'
+                              ? 'default warm paper & micro-dot canvas'
+                              : 'default daylight caustics'}
                 .
               </span>
             )}

@@ -57,7 +57,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
   savedIds,
   onToggleSave,
 }) => {
-  const { openBgRe, openDesign } = useAppContext();
+  const { openBgRe, openDesignLab } = useAppContext();
   const [mediaMode, setMediaMode] = useState<'photo' | 'video'>('photo');
   const [searchInput, setSearchInput] = useState(externalQuery || '');
   const [activeQuery, setActiveQuery] = useState(externalQuery || 'cinematic nature');
@@ -165,7 +165,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
       width: item.width,
       height: item.height,
     });
-    openDesign();
+    openDesignLab();
   };
 
   const handleSendToBgRe = async (item: StockMediaItem) => {

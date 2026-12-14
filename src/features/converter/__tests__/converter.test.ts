@@ -10,7 +10,7 @@ import { buildNlUrl, parseNlLocation } from '../../../utils/nlRouter';
 import { LAUNCHER } from '../../../components/launcher/launcher.config';
 import { ROOTS, getUrlForOpenHandler } from '../../../components/launcher/graph.config';
 import { PAGE_META, buildNotchDestinations } from '../../../components/notch/notch.constants';
-import { buildPdfFromPageJpegs } from '../../design/designExporter';
+import { buildPdfFromPageJpegs } from '../pdfBuilder';
 import {
   buildIcoBlobFromPngEntries,
   encodeImageDataToBmpBlob,

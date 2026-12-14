@@ -10,6 +10,7 @@
 import type React from 'react';
 import type { CinemaTab, PageId } from '../context/navigationController';
 import type { ArtTabId } from '../features/art/types/art.types';
+import { CRAFT_SUITE_APPS, type CraftSuitePageId } from '../features/craftSuite/craftSuiteRegistry';
 import type { LiquidGlassMode } from '../features/liquid-glass/stages/orbs/useQuadLensWebGL';
 
 export const VALID_ROUTE_ROOTS = [
@@ -57,6 +58,28 @@ export const VALID_ROUTE_ROOTS = [
   'vid-edit',
   'audio-edit',
   'design',
+  'video-lab',
+  'audio-lab',
+  'design-lab',
+  'motion-lab',
+  'vector-lab',
+  'pdf-lab',
+  'deck-lab',
+  'sheet-lab',
+  'word-lab',
+  'cad-lab',
+  '3d-lab',
+  'filmcraft',
+  'soundcraft',
+  'figcraft',
+  'effectcraft',
+  'vectorcraft',
+  'pdfcraft',
+  'deckcraft',
+  'gridcraft',
+  'wordcraft',
+  'cadcraft',
+  'texturecraft',
   'converter',
   'call',
   'ai-video',
@@ -200,16 +223,50 @@ const LEGACY_VIEW_MAP: Record<
   photocraft: { page: 'photoLab' },
   chat: { page: 'chat' },
   'ai-chat': { page: 'chat' },
-  'vid-edit': { page: 'vidEdit' },
-  videdit: { page: 'vidEdit' },
-  'video-editor': { page: 'vidEdit' },
-  'audio-edit': { page: 'audioEdit' },
-  audioedit: { page: 'audioEdit' },
-  'audio-editor': { page: 'audioEdit' },
-  'audio-studio': { page: 'audioEdit' },
-  design: { page: 'design' },
-  canva: { page: 'design' },
-  'studio-design': { page: 'design' },
+  'vid-edit': { page: 'videoLab' },
+  videdit: { page: 'videoLab' },
+  'video-editor': { page: 'videoLab' },
+  'video-lab': { page: 'videoLab' },
+  videolab: { page: 'videoLab' },
+  filmcraft: { page: 'videoLab' },
+  'audio-edit': { page: 'audioLab' },
+  audioedit: { page: 'audioLab' },
+  'audio-editor': { page: 'audioLab' },
+  'audio-studio': { page: 'audioLab' },
+  'audio-lab': { page: 'audioLab' },
+  audiolab: { page: 'audioLab' },
+  soundcraft: { page: 'audioLab' },
+  design: { page: 'designLab' },
+  canva: { page: 'designLab' },
+  'studio-design': { page: 'designLab' },
+  'design-lab': { page: 'designLab' },
+  designlab: { page: 'designLab' },
+  figcraft: { page: 'designLab' },
+  'motion-lab': { page: 'motionLab' },
+  motionlab: { page: 'motionLab' },
+  effectcraft: { page: 'motionLab' },
+  'vector-lab': { page: 'vectorLab' },
+  vectorlab: { page: 'vectorLab' },
+  vectorcraft: { page: 'vectorLab' },
+  'pdf-lab': { page: 'pdfLab' },
+  pdflab: { page: 'pdfLab' },
+  pdfcraft: { page: 'pdfLab' },
+  'deck-lab': { page: 'deckLab' },
+  decklab: { page: 'deckLab' },
+  deckcraft: { page: 'deckLab' },
+  'sheet-lab': { page: 'sheetLab' },
+  sheetlab: { page: 'sheetLab' },
+  gridcraft: { page: 'sheetLab' },
+  'word-lab': { page: 'wordLab' },
+  wordlab: { page: 'wordLab' },
+  wordcraft: { page: 'wordLab' },
+  'cad-lab': { page: 'cadLab' },
+  cadlab: { page: 'cadLab' },
+  cadcraft: { page: 'cadLab' },
+  '3d-lab': { page: 'threeDLab' },
+  '3dlab': { page: 'threeDLab' },
+  'three-d-lab': { page: 'threeDLab' },
+  texturecraft: { page: 'threeDLab' },
   converter: { page: 'converter' },
   convert: { page: 'converter' },
   call: { page: 'call' },
@@ -533,16 +590,26 @@ export function parseNlLocation(
       return { page: 'photoLab' };
     }
     if (root === 'chat') return { page: 'chat' };
-    if (root === 'vid-edit') return { page: 'vidEdit' };
-    if (
-      root === 'audio-edit' ||
-      root === 'audioedit' ||
-      root === 'audio-editor' ||
-      root === 'audio-studio'
-    ) {
-      return { page: 'audioEdit' };
+    // NL Craft Suite (11 full-screen WASM labs + legacy redirects /vid-edit, /audio-edit, /design)
+    const craftDirectMatch = CRAFT_SUITE_APPS.find(
+      (app) =>
+        root === app.slug ||
+        root === app.craftSlug ||
+        root === app.slug.replace(/-/g, '') ||
+        app.legacyRoutes.some((legacy) => legacy.replace(/^\//, '').toLowerCase() === root),
+    );
+    if (craftDirectMatch) {
+      return { page: craftDirectMatch.pageId };
     }
-    if (root === 'design') return { page: 'design' };
+    if (root === 'videdit' || root === 'video-editor') {
+      return { page: 'videoLab' };
+    }
+    if (root === 'audioedit' || root === 'audio-editor' || root === 'audio-studio') {
+      return { page: 'audioLab' };
+    }
+    if (root === 'three-d-lab') {
+      return { page: 'threeDLab' };
+    }
     if (root === 'converter') return { page: 'converter' };
     if (root === 'call') return { page: 'call' };
     if (root === 'ai-video' || root === 'aivideo' || root === 'video-ai') {
@@ -704,9 +771,12 @@ export function parseNlLocation(
     ['photolab', { page: 'photoLab', isLegacyQuery: true }],
     ['photocraft', { page: 'photoLab', isLegacyQuery: true }],
     ['chat', { page: 'chat', isLegacyQuery: true }],
-    ['vid-edit', { page: 'vidEdit', isLegacyQuery: true }],
-    ['audio-edit', { page: 'audioEdit', isLegacyQuery: true }],
-    ['design', { page: 'design', isLegacyQuery: true }],
+    ['vid-edit', { page: 'videoLab', isLegacyQuery: true }],
+    ['audio-edit', { page: 'audioLab', isLegacyQuery: true }],
+    ['design', { page: 'designLab', isLegacyQuery: true }],
+    ...CRAFT_SUITE_APPS.map(
+      (app): [string, ParsedNlRoute] => [app.slug, { page: app.pageId, isLegacyQuery: true }],
+    ),
     ['converter', { page: 'converter', isLegacyQuery: true }],
     ['call', { page: 'call', isLegacyQuery: true }],
     ['ai-video', { page: 'aiVideo', isLegacyQuery: true }],
@@ -864,9 +934,13 @@ export function buildNlUrl(route: NlRouteInput): string {
     aiImages: 'ai-images',
     photoLab: 'photo-lab',
     chat: 'chat',
-    vidEdit: 'vid-edit',
-    audioEdit: 'audio-edit',
-    design: 'design',
+    ...(CRAFT_SUITE_APPS.reduce(
+      (acc, app) => {
+        acc[app.pageId] = app.slug;
+        return acc;
+      },
+      {} as Record<CraftSuitePageId, string>,
+    )),
     converter: 'converter',
     call: 'call',
     aiVideo: 'ai-video',

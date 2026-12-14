@@ -106,15 +106,39 @@ export function useNotchNavigationActions({
     isChatOpen,
     openChat,
     closeChat,
-    isVidEditOpen,
-    openVidEdit,
-    closeVidEdit,
-    isAudioEditOpen,
-    openAudioEdit,
-    closeAudioEdit,
-    isDesignOpen,
-    openDesign,
-    closeDesign,
+    isVideoLabOpen,
+    openVideoLab,
+    closeVideoLab,
+    isAudioLabOpen,
+    openAudioLab,
+    closeAudioLab,
+    isDesignLabOpen,
+    openDesignLab,
+    closeDesignLab,
+    isMotionLabOpen,
+    openMotionLab,
+    closeMotionLab,
+    isVectorLabOpen,
+    openVectorLab,
+    closeVectorLab,
+    isPdfLabOpen,
+    openPdfLab,
+    closePdfLab,
+    isDeckLabOpen,
+    openDeckLab,
+    closeDeckLab,
+    isSheetLabOpen,
+    openSheetLab,
+    closeSheetLab,
+    isWordLabOpen,
+    openWordLab,
+    closeWordLab,
+    isCadLabOpen,
+    openCadLab,
+    closeCadLab,
+    isThreeDLabOpen,
+    openThreeDLab,
+    closeThreeDLab,
     isConverterOpen,
     openConverter,
     closeConverter,
@@ -219,12 +243,28 @@ export function useNotchNavigationActions({
                                     ? "aiImages"
                                     : isChatOpen
                                       ? "chat"
-                                      : isVidEditOpen
-                                        ? "vidEdit"
-                                        : isAudioEditOpen
-                                          ? "audioEdit"
-                                          : isDesignOpen
-                                          ? "design"
+                                      : isVideoLabOpen
+                                        ? "videoLab"
+                                        : isAudioLabOpen
+                                          ? "audioLab"
+                                          : isDesignLabOpen
+                                            ? "designLab"
+                                            : isMotionLabOpen
+                                              ? "motionLab"
+                                              : isVectorLabOpen
+                                                ? "vectorLab"
+                                                : isPdfLabOpen
+                                                  ? "pdfLab"
+                                                  : isDeckLabOpen
+                                                    ? "deckLab"
+                                                    : isSheetLabOpen
+                                                      ? "sheetLab"
+                                                      : isWordLabOpen
+                                                        ? "wordLab"
+                                                        : isCadLabOpen
+                                                          ? "cadLab"
+                                                          : isThreeDLabOpen
+                                                            ? "threeDLab"
                                           : isConverterOpen
                                             ? "converter"
                                             : isCallOpen
@@ -341,15 +381,39 @@ export function useNotchNavigationActions({
     isChatOpen,
     openChat,
     closeChat,
-    isVidEditOpen,
-    openVidEdit,
-    closeVidEdit,
-    isAudioEditOpen,
-    openAudioEdit,
-    closeAudioEdit,
-    isDesignOpen,
-    openDesign,
-    closeDesign,
+    isVideoLabOpen,
+    openVideoLab,
+    closeVideoLab,
+    isAudioLabOpen,
+    openAudioLab,
+    closeAudioLab,
+    isDesignLabOpen,
+    openDesignLab,
+    closeDesignLab,
+    isMotionLabOpen,
+    openMotionLab,
+    closeMotionLab,
+    isVectorLabOpen,
+    openVectorLab,
+    closeVectorLab,
+    isPdfLabOpen,
+    openPdfLab,
+    closePdfLab,
+    isDeckLabOpen,
+    openDeckLab,
+    closeDeckLab,
+    isSheetLabOpen,
+    openSheetLab,
+    closeSheetLab,
+    isWordLabOpen,
+    openWordLab,
+    closeWordLab,
+    isCadLabOpen,
+    openCadLab,
+    closeCadLab,
+    isThreeDLabOpen,
+    openThreeDLab,
+    closeThreeDLab,
     isConverterOpen,
     openConverter,
     closeConverter,

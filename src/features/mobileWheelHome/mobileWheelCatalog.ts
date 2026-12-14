@@ -1,4 +1,5 @@
 import type { OpenHandler } from '../../components/launcher/graph.config';
+import { CRAFT_SUITE_APPS } from '../craftSuite/craftSuiteRegistry';
 
 export interface MobileWheelItem {
   id: string;
@@ -136,22 +137,30 @@ export const MOBILE_WHEEL_SLICES: readonly MobileWheelSlice[] = [
   {
     id: 'browser-tools',
     title: 'Tools',
-    tagline: 'Browser Utilities',
+    tagline: 'Craft WASM Suite & Utilities',
     code: 'WORLD 07',
     icon: 'wrench',
     items: [
-      { id: 'vid-edit', label: 'Vid Edit', sub: 'Browser Timeline', icon: 'film', handler: 'openVidEdit', route: '/vid-edit' },
-      { id: 'audio-edit', label: 'Audio Edit', sub: 'Waveform Studio', icon: 'sliders-horizontal', handler: 'openAudioEdit', route: '/audio-edit' },
-      { id: 'design', label: 'Design', sub: 'Vector & Layout', icon: 'pen-tool', handler: 'openDesign', route: '/design' },
+      ...CRAFT_SUITE_APPS.map((app): MobileWheelItem => ({
+        id: app.orbId,
+        label: app.label,
+        sub: app.subtitle,
+        icon: app.icon,
+        handler: app.openHandler,
+        route: app.route,
+      })),
       { id: 'bg-re', label: 'BG RE', sub: 'Instant Cutout', icon: 'scissors', handler: 'openBgRe', route: '/bg-re' },
       { id: 'converter', label: 'Converter', sub: 'Universal Format Engine', icon: 'arrow-left-right', handler: 'openConverter', route: '/converter' },
     ],
     layout: [
-      { kind: 'single', id: 'vid-edit' },
-      { kind: 'single', id: 'audio-edit' },
-      { kind: 'single', id: 'design' },
-      { kind: 'single', id: 'bg-re' },
-      { kind: 'single', id: 'converter', span2: true },
+      { kind: 'single', id: 'video-lab' },
+      { kind: 'single', id: 'audio-lab' },
+      { kind: 'single', id: 'design-lab' },
+      { kind: 'group', title: 'Motion & 3D', ids: ['motion-lab', '3d-lab'] },
+      { kind: 'group', title: 'Vector & CAD', ids: ['vector-lab', 'cad-lab'] },
+      { kind: 'group', title: 'Docs & PDF', ids: ['pdf-lab', 'word-lab'] },
+      { kind: 'group', title: 'Decks & Sheets', ids: ['deck-lab', 'sheet-lab'] },
+      { kind: 'group', title: 'Quick Tools', ids: ['bg-re', 'converter'] },
     ],
   },
   {

@@ -25,7 +25,8 @@ export type PageSkinBackdropVariant =
   | 'swiss-grid-paper'
   | 'cassette-putty'
   | 'y2k-chrome'
-  | 'bossa-nova-lounge';
+  | 'bossa-nova-lounge'
+  | 'obsidian-studio';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -481,6 +482,74 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
             backgroundColor: `rgba(245, 241, 232, ${veilOpacity})`,
             backgroundImage: swissGridImage,
             backgroundSize: '24px 24px',
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Obsidian Studio architectural dark variant (NL Craft Suite full-screen labs)
+  if (variant === 'obsidian-studio') {
+    const obsidianGridImage =
+      'linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="obsidian-studio"
+          className={positionClass}
+          style={{
+            backgroundColor: '#111111',
+            backgroundImage: obsidianGridImage,
+            backgroundSize: '28px 28px',
+            ...mobileGpuLayerStyle,
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.68);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="obsidian-studio"
+        className={positionClass}
+        style={{
+          backgroundColor: '#111111',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(17, 17, 17, ${veilOpacity})`,
+            backgroundImage: obsidianGridImage,
+            backgroundSize: '28px 28px',
           }}
         />
       </div>

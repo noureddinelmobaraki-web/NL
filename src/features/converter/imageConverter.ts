@@ -9,7 +9,7 @@
  * (TIFF/TGA/PPM/PSD/HEIC), and animated GIF/WebP -> MP4/WebM/MOV video conversion.
  */
 
-import { buildPdfFromPageJpegs, type PdfPageJpegInput } from '../design/designExporter';
+import { buildPdfFromPageJpegs, type PdfPageJpegInput } from './pdfBuilder';
 import type {
   ConverterStageUpdate,
   ImageConversionOptions,

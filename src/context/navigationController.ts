@@ -1,4 +1,6 @@
-export type PageId = 'home' | 'games' | 'cinema' | 'anime' | 'cartoon' | 'sharat' | 'noir' | 'commercials' | 'art' | 'magazines' | 'manga' | 'poetry' | 'quran' | 'tv' | 'retro' | 'xp' | 'music' | 'musicBattle' | 'radio' | 'earth' | 'room' | 'accounts' | 'portrait' | 'liquidGlass' | 'sub' | 'txtToAudio' | 'bgRe' | 'aiImages' | 'photoLab' | 'chat' | 'vidEdit' | 'audioEdit' | 'design' | 'converter' | 'call' | 'aiVideo' | 'voiceCloning' | 'aiMusic' | 'aiStyleLab' | 'admin';
+import type { CraftSuitePageId } from '../features/craftSuite/craftSuiteRegistry';
+
+export type PageId = 'home' | 'games' | 'cinema' | 'anime' | 'cartoon' | 'sharat' | 'noir' | 'commercials' | 'art' | 'magazines' | 'manga' | 'poetry' | 'quran' | 'tv' | 'retro' | 'xp' | 'music' | 'musicBattle' | 'radio' | 'earth' | 'room' | 'accounts' | 'portrait' | 'liquidGlass' | 'sub' | 'txtToAudio' | 'bgRe' | 'aiImages' | 'photoLab' | 'chat' | CraftSuitePageId | 'converter' | 'call' | 'aiVideo' | 'voiceCloning' | 'aiMusic' | 'aiStyleLab' | 'admin';
 export type CinemaTab = 'movies' | 'series';
 
 export interface NavState {

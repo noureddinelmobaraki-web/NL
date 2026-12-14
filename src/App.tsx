@@ -154,12 +154,28 @@ function AppStageRouter() {
     closePhotoLab,
     isChatOpen,
     closeChat,
-    isVidEditOpen,
-    closeVidEdit,
-    isAudioEditOpen,
-    closeAudioEdit,
-    isDesignOpen,
-    closeDesign,
+    isVideoLabOpen,
+    closeVideoLab,
+    isAudioLabOpen,
+    closeAudioLab,
+    isDesignLabOpen,
+    closeDesignLab,
+    isMotionLabOpen,
+    closeMotionLab,
+    isVectorLabOpen,
+    closeVectorLab,
+    isPdfLabOpen,
+    closePdfLab,
+    isDeckLabOpen,
+    closeDeckLab,
+    isSheetLabOpen,
+    closeSheetLab,
+    isWordLabOpen,
+    closeWordLab,
+    isCadLabOpen,
+    closeCadLab,
+    isThreeDLabOpen,
+    closeThreeDLab,
     isConverterOpen,
     closeConverter,
     isCallOpen,
@@ -262,12 +278,28 @@ function AppStageRouter() {
                                         ? 'photoLab'
                                         : isChatOpen
                                         ? 'chat'
-                                        : isVidEditOpen
-                                          ? 'vidEdit'
-                                          : isAudioEditOpen
-                                            ? 'audioEdit'
-                                            : isDesignOpen
-                                            ? 'design'
+                                        : isVideoLabOpen
+                                          ? 'videoLab'
+                                          : isAudioLabOpen
+                                            ? 'audioLab'
+                                            : isDesignLabOpen
+                                              ? 'designLab'
+                                              : isMotionLabOpen
+                                                ? 'motionLab'
+                                                : isVectorLabOpen
+                                                  ? 'vectorLab'
+                                                  : isPdfLabOpen
+                                                    ? 'pdfLab'
+                                                    : isDeckLabOpen
+                                                      ? 'deckLab'
+                                                      : isSheetLabOpen
+                                                        ? 'sheetLab'
+                                                        : isWordLabOpen
+                                                          ? 'wordLab'
+                                                          : isCadLabOpen
+                                                            ? 'cadLab'
+                                                            : isThreeDLabOpen
+                                                              ? 'threeDLab'
                                             : isConverterOpen
                                               ? 'converter'
                                               : isCallOpen
@@ -383,12 +415,28 @@ function AppStageRouter() {
                                       ? { onClose: closePhotoLab }
                                       : activeOverlayId === 'chat'
                                       ? { onClose: closeChat }
-                                      : activeOverlayId === 'vidEdit'
-                                        ? { onClose: closeVidEdit }
-                                        : activeOverlayId === 'audioEdit'
-                                          ? { onClose: closeAudioEdit }
-                                          : activeOverlayId === 'design'
-                                          ? { onClose: closeDesign }
+                                      : activeOverlayId === 'videoLab'
+                                        ? { onClose: closeVideoLab }
+                                        : activeOverlayId === 'audioLab'
+                                          ? { onClose: closeAudioLab }
+                                          : activeOverlayId === 'designLab'
+                                            ? { onClose: closeDesignLab }
+                                            : activeOverlayId === 'motionLab'
+                                              ? { onClose: closeMotionLab }
+                                              : activeOverlayId === 'vectorLab'
+                                                ? { onClose: closeVectorLab }
+                                                : activeOverlayId === 'pdfLab'
+                                                  ? { onClose: closePdfLab }
+                                                  : activeOverlayId === 'deckLab'
+                                                    ? { onClose: closeDeckLab }
+                                                    : activeOverlayId === 'sheetLab'
+                                                      ? { onClose: closeSheetLab }
+                                                      : activeOverlayId === 'wordLab'
+                                                        ? { onClose: closeWordLab }
+                                                        : activeOverlayId === 'cadLab'
+                                                          ? { onClose: closeCadLab }
+                                                          : activeOverlayId === 'threeDLab'
+                                                            ? { onClose: closeThreeDLab }
                                           : activeOverlayId === 'converter'
                                             ? { onClose: closeConverter }
                                             : activeOverlayId === 'call'

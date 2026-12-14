@@ -47,7 +47,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
   const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
     openAiVideo?: () => void;
   };
-  const { openAudioEdit } = appCtx;
+  const { openAudioLab } = appCtx;
   const auth = useAuthOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
@@ -496,7 +496,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               onSelectJob={queueState.setActiveJobId}
               onRemoveJob={queueState.removeJob}
               onUpdateJobDuration={queueState.updateJobDuration}
-              onOpenAudioEdit={openAudioEdit}
+              onOpenAudioEdit={openAudioLab}
               onSendToAiVideoLipsync={() => {
                 if (typeof appCtx.openAiVideo === 'function') {
                   appCtx.openAiVideo();

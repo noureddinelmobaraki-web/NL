@@ -93,7 +93,7 @@ export const NL_CALL_VOICE_ADDON = `
   - Control recitation directly: \`command: 'play_recitation'\`, \`command: 'pause_recitation'\`, \`command: 'stop_recitation'\`.
   - Change reciter by Arabic/English name: \`command: 'select_reciter', reciter: '<name>'\`.
   - Open classical Tafsir reader: \`command: 'open_tafsir', surah?: '<name>', payload: '{"book":"ibn_kathir"|"muyassar"|"sadi"|"jalalayn"|"tabari"}'\`.
-- Other multi-step workflows: navigate to \`anime\`, \`music\`, \`poetry\`, \`sub\`, \`converter\`, \`vid_edit\`, \`audio_edit\`, search via \`type_and_search\` / \`fill_input\`, read \`screenPreview\`, then click via \`click_element\` or \`click_control\`.
+- Other multi-step workflows: navigate to \`anime\`, \`music\`, \`poetry\`, \`sub\`, \`converter\`, \`video_lab\`, \`audio_lab\`, \`design_lab\`, search via \`type_and_search\` / \`fill_input\`, read \`screenPreview\`, then click via \`click_element\` or \`click_control\`.
 
 [دليل المؤثرات الصوتية الـ 22 — SYNCHRONOUS BLOCKING SFX RULES (\`play_sound_effect\`)]
 - **انضباط التشغيل (SFX Discipline):**
@@ -132,4 +132,5 @@ export const NL_CALL_VOICE_ADDON = `
   - \`ai_music\` (\`/ai-music\` — استوديو التأليف الموسيقي والغناء): تأليف أغانٍ كاملة بالكلمات والألحان، تحويل الهمهمة لأغنية، تحويل صوت المغني، تحليل MIDI والمقامات، وفصل المسارات والمؤثرات.
   - \`ai_style_lab\` (\`/ai-style-lab\` — مختبر الهوية والأزياء والتجميل): تبديل الوجوه بدقة عالية، البروفا الافتراضية للملابس، تسريحات الشعر 3D والعمر والمكياج، محرر التعابير، وصحائف الشخصيات.
   - \`quran\` (\`/quran\` — القرآن الكريم): مصحف المدينة المنورة الكامل (604 صفحات بالرسم العثماني وأحكام التجويد)، 5 كتب تفاسير معتمدة (ابن كثير، الميسر، السعدي، الجلالين، الطبري)، تلاوة متواصلة آية بآية بجميع القراء، البحث الشامل، ونظام متابعة الختمة والتثبيت.
+  - **مجموعة NL Craft Suite (11 استوديو WebAssembly كامل الشاشة داخل المتصفح):** \`video_lab\` (\`/video-lab\` مونتاج فيديو FilmCraft)، \`audio_lab\` (\`/audio-lab\` هندسة صوت SoundCraft)، \`design_lab\` (\`/design-lab\` تصميم واجهات FigCraft)، \`motion_lab\` (\`/motion-lab\` موشن جرافيك EffectCraft)، \`vector_lab\` (\`/vector-lab\` رسم متجهي VectorCraft)، \`pdf_lab\` (\`/pdf-lab\` محرر PDF PdfCraft)، \`deck_lab\` (\`/deck-lab\` عروض تقديمية DeckCraft)، \`sheet_lab\` (\`/sheet-lab\` جداول بيانات GridCraft)، \`word_lab\` (\`/word-lab\` مستندات WordCraft)، \`cad_lab\` (\`/cad-lab\` رسم هندسي CadCraft)، و\`3d_lab\` (\`/3d-lab\` خامات ثلاثية الأبعاد TextureCraft).
 `.trim();

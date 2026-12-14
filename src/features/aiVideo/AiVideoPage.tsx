@@ -51,7 +51,7 @@ export interface AiVideoPageProps {
 }
 
 export function AiVideoPage({ onClose }: AiVideoPageProps) {
-  const { openVidEdit } = useAppContext();
+  const { openVideoLab } = useAppContext();
   const auth = useAuthOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
@@ -614,7 +614,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                         </button>
                         <button
                           type="button"
-                          onClick={openVidEdit}
+                          onClick={openVideoLab}
                           className="nl-studio-glass-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer"
                         >
                           <ArrowUpRight className="w-3 h-3" />
@@ -711,7 +711,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 activeJob={queueState.activeJob}
                 isAdminUser={isAdminUser}
                 onUpscaleVideo={(job) => void handleUpscaleCompletedVideo(job)}
-                onOpenVidEdit={openVidEdit}
+                onOpenVidEdit={openVideoLab}
                 onPublishToExplore={(job) => void handlePublishJobToExplore(job)}
                 isPublishing={
                   Boolean(queueState.activeJob) &&

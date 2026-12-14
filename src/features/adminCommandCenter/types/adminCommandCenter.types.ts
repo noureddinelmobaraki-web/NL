@@ -13,6 +13,7 @@ import type {
   UniversalVaultUserProfile,
 } from '../../universalVault/universalVaultTypes';
 import type { ProfileCoverPlaylist } from '../../account/utils/coverPlaylistTypes';
+import { CRAFT_SUITE_APPS } from '../../craftSuite/craftSuiteRegistry';
 
 export type AdminSectionId =
   | 'overview'
@@ -266,6 +267,10 @@ export const MAINTENANCE_SECTION_OPTIONS: readonly { id: string; labelAr: string
   { id: 'voiceCloning', labelAr: 'استنساخ الصوت AI' },
   { id: 'aiMusic', labelAr: 'الموسيقى الذكية AI' },
   { id: 'aiStyleLab', labelAr: 'مختبر الأزياء AI' },
+  ...CRAFT_SUITE_APPS.map((app) => ({
+    id: app.pageId,
+    labelAr: `${app.labelAr} (${app.label})`,
+  })),
 ] as const;
 
 /** Safe URL validator blocking javascript:, data:, vbscript: schemes. */

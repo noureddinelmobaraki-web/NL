@@ -39,7 +39,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
     openVoiceCloning?: () => void;
     openAiVideo?: () => void;
   };
-  const { openAudioEdit } = appCtx;
+  const { openAudioLab } = appCtx;
   const auth = useAuthOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
@@ -332,7 +332,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
         onSelectSubWindow={modelsState.setActiveSubWindow}
         completedSongsCount={completedCount}
         onOpenVoiceCloning={appCtx.openVoiceCloning}
-        onOpenAudioEdit={openAudioEdit}
+        onOpenAudioEdit={openAudioLab}
         onOpenHistory={() => setHistoryOpen(true)}
         onClose={onClose}
         adminManager={modelsState.adminManager}
@@ -411,7 +411,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               isAdminUser={isAdminUser}
               onSelectJob={queueState.setActiveJobId}
               onRemoveJob={queueState.removeJob}
-              onOpenAudioEdit={openAudioEdit}
+              onOpenAudioEdit={openAudioLab}
               onOpenAiVideo={appCtx.openAiVideo}
               onUseResultAsSourceAudio={(url, label) =>
                 void handleUseResultAsSourceAudio(url, label)

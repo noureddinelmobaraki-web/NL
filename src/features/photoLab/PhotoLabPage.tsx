@@ -209,46 +209,46 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
                 <span className="pl-grid-label hidden sm:inline">01 / STUDIO</span>
               </div>
             </div>
-          </div>
 
-          {/* Desktop Workspace Mode Switcher */}
-          <div className="hidden md:flex items-center border border-[rgba(17,17,17,0.18)] bg-white">
-            <button
-              type="button"
-              onClick={() => setWorkspaceMode('split')}
-              className={
-                workspaceMode === 'split'
-                  ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
-                  : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
-              }
-            >
-              <Columns2 size={14} />
-              <span>{isAr ? 'مقسم' : 'Split'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkspaceMode('canvas')}
-              className={
-                workspaceMode === 'canvas'
-                  ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
-                  : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
-              }
-            >
-              <Layers size={14} />
-              <span>{isAr ? 'اللوحة' : 'Canvas'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkspaceMode('ai')}
-              className={
-                workspaceMode === 'ai'
-                  ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
-                  : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
-              }
-            >
-              <SlidersHorizontal size={14} />
-              <span>{isAr ? 'أدوات AI' : 'AI Studio'}</span>
-            </button>
+            {/* Desktop Workspace Mode Switcher (placed beside brand to keep top-center clear for NotchIsland) */}
+            <div className="hidden md:flex items-center border border-[rgba(17,17,17,0.18)] bg-white shrink-0">
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode('split')}
+                className={
+                  workspaceMode === 'split'
+                    ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
+                    : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
+                }
+              >
+                <Columns2 size={14} />
+                <span>{isAr ? 'مقسم' : 'Split'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode('canvas')}
+                className={
+                  workspaceMode === 'canvas'
+                    ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
+                    : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
+                }
+              >
+                <Layers size={14} />
+                <span>{isAr ? 'اللوحة' : 'Canvas'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode('ai')}
+                className={
+                  workspaceMode === 'ai'
+                    ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs !border-0 !rounded-none'
+                    : 'pl-btn-ghost !min-h-[34px] !px-2.5 !text-xs'
+                }
+              >
+                <SlidersHorizontal size={14} />
+                <span>{isAr ? 'أدوات AI' : 'AI Studio'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Right Utility Actions */}

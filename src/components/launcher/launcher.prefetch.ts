@@ -98,14 +98,18 @@ export function warmLauncherAction(action: NodeAction): void {
     case 'openChat':
       void import('../../features/chat/ChatPage').catch(() => undefined);
       break;
-    case 'openVidEdit':
-      void import('../../features/vidEdit/VidEditPage').catch(() => undefined);
-      break;
-    case 'openAudioEdit':
-      void import('../../features/audioEdit/AudioEditPage').catch(() => undefined);
-      break;
-    case 'openDesign':
-      void import('../../features/design/DesignPage').catch(() => undefined);
+    case 'openVideoLab':
+    case 'openAudioLab':
+    case 'openDesignLab':
+    case 'openMotionLab':
+    case 'openVectorLab':
+    case 'openPdfLab':
+    case 'openDeckLab':
+    case 'openSheetLab':
+    case 'openWordLab':
+    case 'openCadLab':
+    case 'openThreeDLab':
+      void import('../../features/craftSuite/craftLabPages').catch(() => undefined);
       break;
     case 'openConverter':
       void import('../../features/converter/ConverterPage').catch(() => undefined);

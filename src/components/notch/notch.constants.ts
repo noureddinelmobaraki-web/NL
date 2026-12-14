@@ -21,9 +21,7 @@ import {
   Scissors,
   ImagePlus,
   MessageSquare,
-  Clapperboard,
   SlidersHorizontal,
-  LayoutTemplate,
   ArrowLeftRight,
   Phone,
   Video,
@@ -32,11 +30,37 @@ import {
   Radio,
   Swords,
   Flame,
+  PenTool,
+  Compass,
+  FileText,
+  Presentation,
+  Table2,
+  FileType,
+  Ruler,
+  Box,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SwitcherDest } from "./notch.types";
 import { buildNlUrl } from "../../utils/nlRouter";
 import { GodsEyeIcon } from "../../features/earth/components/GodsEyeIcon";
+import {
+  CRAFT_SUITE_APPS,
+  type CraftSuitePageId,
+} from "../../features/craftSuite/craftSuiteRegistry";
+
+const CRAFT_ICON_BY_NAME: Record<string, LucideIcon> = {
+  film: Film,
+  "sliders-horizontal": SlidersHorizontal,
+  "pen-tool": PenTool,
+  sparkles: Sparkles,
+  compass: Compass,
+  "file-text": FileText,
+  presentation: Presentation,
+  "table-2": Table2,
+  "file-type": FileType,
+  ruler: Ruler,
+  box: Box,
+};
 
 export type PageKey =
   | "home"
@@ -71,9 +95,7 @@ export type PageKey =
   | "bgRe"
   | "aiImages"
   | "chat"
-  | "vidEdit"
-  | "audioEdit"
-  | "design"
+  | CraftSuitePageId
   | "converter"
   | "call"
   | "aiVideo"
@@ -115,9 +137,16 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   bgRe: { icon: Scissors, accent: "#e5e7eb" },
   aiImages: { icon: ImagePlus, accent: "#f5f5f5" },
   chat: { icon: MessageSquare, accent: "#ffffff" },
-  vidEdit: { icon: Clapperboard, accent: "#ffffff" },
-  audioEdit: { icon: SlidersHorizontal, accent: "#a3e635" },
-  design: { icon: LayoutTemplate, accent: "#ffffff" },
+  ...(CRAFT_SUITE_APPS.reduce(
+    (acc, app) => {
+      acc[app.pageId] = {
+        icon: CRAFT_ICON_BY_NAME[app.icon] ?? Sparkles,
+        accent: app.accentHex,
+      };
+      return acc;
+    },
+    {} as Record<CraftSuitePageId, { icon: LucideIcon; accent: string }>,
+  )),
   converter: { icon: ArrowLeftRight, accent: "#ffffff" },
   call: { icon: Phone, accent: "#111827" },
   aiVideo: { icon: Video, accent: "#818cf8" },
@@ -212,15 +241,39 @@ export interface BuildNotchDestinationsArgs {
   isChatOpen?: boolean;
   openChat?: () => void;
   closeChat?: () => void;
-  isVidEditOpen?: boolean;
-  openVidEdit?: () => void;
-  closeVidEdit?: () => void;
-  isAudioEditOpen?: boolean;
-  openAudioEdit?: () => void;
-  closeAudioEdit?: () => void;
-  isDesignOpen?: boolean;
-  openDesign?: () => void;
-  closeDesign?: () => void;
+  isVideoLabOpen?: boolean;
+  openVideoLab?: () => void;
+  closeVideoLab?: () => void;
+  isAudioLabOpen?: boolean;
+  openAudioLab?: () => void;
+  closeAudioLab?: () => void;
+  isDesignLabOpen?: boolean;
+  openDesignLab?: () => void;
+  closeDesignLab?: () => void;
+  isMotionLabOpen?: boolean;
+  openMotionLab?: () => void;
+  closeMotionLab?: () => void;
+  isVectorLabOpen?: boolean;
+  openVectorLab?: () => void;
+  closeVectorLab?: () => void;
+  isPdfLabOpen?: boolean;
+  openPdfLab?: () => void;
+  closePdfLab?: () => void;
+  isDeckLabOpen?: boolean;
+  openDeckLab?: () => void;
+  closeDeckLab?: () => void;
+  isSheetLabOpen?: boolean;
+  openSheetLab?: () => void;
+  closeSheetLab?: () => void;
+  isWordLabOpen?: boolean;
+  openWordLab?: () => void;
+  closeWordLab?: () => void;
+  isCadLabOpen?: boolean;
+  openCadLab?: () => void;
+  closeCadLab?: () => void;
+  isThreeDLabOpen?: boolean;
+  openThreeDLab?: () => void;
+  closeThreeDLab?: () => void;
   isConverterOpen?: boolean;
   openConverter?: () => void;
   closeConverter?: () => void;
@@ -324,15 +377,39 @@ export function buildNotchDestinations({
   isChatOpen = false,
   openChat = () => {},
   closeChat = () => {},
-  isVidEditOpen = false,
-  openVidEdit = () => {},
-  closeVidEdit = () => {},
-  isAudioEditOpen = false,
-  openAudioEdit = () => {},
-  closeAudioEdit = () => {},
-  isDesignOpen = false,
-  openDesign = () => {},
-  closeDesign = () => {},
+  isVideoLabOpen = false,
+  openVideoLab = () => {},
+  closeVideoLab = () => {},
+  isAudioLabOpen = false,
+  openAudioLab = () => {},
+  closeAudioLab = () => {},
+  isDesignLabOpen = false,
+  openDesignLab = () => {},
+  closeDesignLab = () => {},
+  isMotionLabOpen = false,
+  openMotionLab = () => {},
+  closeMotionLab = () => {},
+  isVectorLabOpen = false,
+  openVectorLab = () => {},
+  closeVectorLab = () => {},
+  isPdfLabOpen = false,
+  openPdfLab = () => {},
+  closePdfLab = () => {},
+  isDeckLabOpen = false,
+  openDeckLab = () => {},
+  closeDeckLab = () => {},
+  isSheetLabOpen = false,
+  openSheetLab = () => {},
+  closeSheetLab = () => {},
+  isWordLabOpen = false,
+  openWordLab = () => {},
+  closeWordLab = () => {},
+  isCadLabOpen = false,
+  openCadLab = () => {},
+  closeCadLab = () => {},
+  isThreeDLabOpen = false,
+  openThreeDLab = () => {},
+  closeThreeDLab = () => {},
   isConverterOpen = false,
   openConverter = () => {},
   closeConverter = () => {},
@@ -646,33 +723,37 @@ export function buildNotchDestinations({
       isActive: isChatOpen,
       onClick: goto(isChatOpen, openChat, closeChat),
     },
-    {
-      id: "vid-edit",
-      label: "Vid Edit",
-      title: "Vid Edit — Pro Web Video Editor",
-      href: buildNlUrl({ page: "vidEdit" }),
-      icon: React.createElement(Clapperboard, { size: 16 }),
-      isActive: isVidEditOpen,
-      onClick: goto(isVidEditOpen, openVidEdit, closeVidEdit),
-    },
-    {
-      id: "audio-edit",
-      label: "Audio Edit",
-      title: "Audio Edit — Pro Audio Engineering & Effects Studio",
-      href: buildNlUrl({ page: "audioEdit" }),
-      icon: React.createElement(SlidersHorizontal, { size: 16 }),
-      isActive: isAudioEditOpen,
-      onClick: goto(isAudioEditOpen, openAudioEdit, closeAudioEdit),
-    },
-    {
-      id: "design",
-      label: "Design",
-      title: "Design — Graphic Design, Presentations, CV & Stickers",
-      href: buildNlUrl({ page: "design" }),
-      icon: React.createElement(LayoutTemplate, { size: 16 }),
-      isActive: isDesignOpen,
-      onClick: goto(isDesignOpen, openDesign, closeDesign),
-    },
+    ...(() => {
+      const craftStateById: Record<
+        CraftSuitePageId,
+        { isOpen: boolean; open: () => void; close: () => void }
+      > = {
+        videoLab: { isOpen: isVideoLabOpen, open: openVideoLab, close: closeVideoLab },
+        audioLab: { isOpen: isAudioLabOpen, open: openAudioLab, close: closeAudioLab },
+        designLab: { isOpen: isDesignLabOpen, open: openDesignLab, close: closeDesignLab },
+        motionLab: { isOpen: isMotionLabOpen, open: openMotionLab, close: closeMotionLab },
+        vectorLab: { isOpen: isVectorLabOpen, open: openVectorLab, close: closeVectorLab },
+        pdfLab: { isOpen: isPdfLabOpen, open: openPdfLab, close: closePdfLab },
+        deckLab: { isOpen: isDeckLabOpen, open: openDeckLab, close: closeDeckLab },
+        sheetLab: { isOpen: isSheetLabOpen, open: openSheetLab, close: closeSheetLab },
+        wordLab: { isOpen: isWordLabOpen, open: openWordLab, close: closeWordLab },
+        cadLab: { isOpen: isCadLabOpen, open: openCadLab, close: closeCadLab },
+        threeDLab: { isOpen: isThreeDLabOpen, open: openThreeDLab, close: closeThreeDLab },
+      };
+      return CRAFT_SUITE_APPS.map((app): SwitcherDest => {
+        const state = craftStateById[app.pageId];
+        const IconComp = CRAFT_ICON_BY_NAME[app.icon] ?? Sparkles;
+        return {
+          id: app.slug,
+          label: app.label,
+          title: `${app.label} — ${app.subtitle}`,
+          href: buildNlUrl({ page: app.pageId }),
+          icon: React.createElement(IconComp, { size: 16 }),
+          isActive: state.isOpen,
+          onClick: goto(state.isOpen, state.open, state.close),
+        };
+      });
+    })(),
     {
       id: "converter",
       label: "Converter",
@@ -733,7 +814,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (39)' },
+  { id: 'all', label: 'All (47)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -781,9 +862,19 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   bgRe:        { animatedIcon: 'scissors',            accent: '#e5e5ea', g1: '#475569', g2: '#94a3b8', cat: 'studio' },
   aiImages:    { animatedIcon: 'image',               accent: '#f472b6', g1: '#ec4899', g2: '#38bdf8', cat: 'studio' },
   chat:        { animatedIcon: 'message-square-text', accent: '#64d2ff', g1: '#3b82f6', g2: '#2dd4bf', cat: 'studio' },
-  vidEdit:     { animatedIcon: 'film',                accent: '#fb923c', g1: '#f97316', g2: '#ef4444', cat: 'studio' },
-  audioEdit:   { animatedIcon: 'sliders-horizontal',  accent: '#a3e635', g1: '#84cc16', g2: '#10b981', cat: 'studio' },
-  design:      { animatedIcon: 'pen-tool',            accent: '#c084fc', g1: '#7c3aed', g2: '#ec4899', cat: 'studio' },
+  ...(CRAFT_SUITE_APPS.reduce(
+    (acc, app) => {
+      acc[app.pageId] = {
+        animatedIcon: app.icon,
+        accent: app.accentHex,
+        g1: app.accentHex,
+        g2: '#38bdf8',
+        cat: 'studio',
+      };
+      return acc;
+    },
+    {} as Record<CraftSuitePageId, NotchVisualMeta>,
+  )),
   converter:   { animatedIcon: 'arrow-left-right',    accent: '#38bdf8', g1: '#0ea5e9', g2: '#a855f7', cat: 'studio' },
   call:         { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
   aiVideo:      { animatedIcon: 'film',                accent: '#818cf8', g1: '#6366f1', g2: '#22d3ee', cat: 'studio' },
@@ -796,8 +887,13 @@ const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
   'txt-to-audio': 'txtToAudio',
   'bg-re': 'bgRe',
   'ai-images': 'aiImages',
-  'vid-edit': 'vidEdit',
-  'audio-edit': 'audioEdit',
+  ...(CRAFT_SUITE_APPS.reduce(
+    (acc, app) => {
+      acc[app.slug] = app.pageId;
+      return acc;
+    },
+    {} as Record<string, PageKey>,
+  )),
   'ai-video': 'aiVideo',
   'voice-cloning': 'voiceCloning',
   'ai-music': 'aiMusic',

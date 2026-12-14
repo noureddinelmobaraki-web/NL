@@ -1,3 +1,5 @@
+import { CRAFT_SUITE_APPS } from '../../features/craftSuite/craftSuiteRegistry';
+
 export const ORB_JEWEL_COLORS: Record<string, string> = {
   // Watch orbit (7 distinct jewel tones)
   movies: '#ff1744',
@@ -34,12 +36,16 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   'voice-cloning': '#e11d48',
   'ai-music': '#10b981',
   'ai-style-lab': '#f472b6',
-  // Browser Tools (5 distinct jewel tones)
+  // Browser Tools (Converter, BG RE + 11 Craft Suite Labs)
   converter: '#ff4081',
   'bg-re': '#00b0ff',
-  'vid-edit': '#ff6d00',
-  'audio-edit': '#c6ff00',
-  design: '#d500f9',
+  ...CRAFT_SUITE_APPS.reduce(
+    (acc, app) => {
+      acc[app.orbId] = app.accentHex;
+      return acc;
+    },
+    {} as Record<string, string>,
+  ),
   // Nostalgia extras
   xp: '#00e676',
   retro: '#ff9100',

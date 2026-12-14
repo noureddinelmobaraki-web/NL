@@ -8,7 +8,7 @@
  * - Documents: Markdown (.md) <-> HTML (XSS-safe) <-> Plain Text (.txt) <-> RTF (.rtf) <-> Paginated PDF (.pdf)
  */
 
-import { buildPdfFromPageJpegs, type PdfPageJpegInput } from '../design/designExporter';
+import { buildPdfFromPageJpegs, type PdfPageJpegInput } from './pdfBuilder';
 import type { SubtitleDataTargetFormat, SubtitleFpsConvert } from './converter.types';
 import { getFileExtension } from './converter.types';
 
