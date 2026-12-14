@@ -254,7 +254,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await expect(enterButton).toBeEnabled({ timeout: 20000 });
 
     // Country selector on Pre-Battle Intro Setup Strip
-    await page.locator('button[aria-haspopup="listbox"]').click();
+    await page.locator('button[aria-haspopup="listbox"][aria-label^="Select country:"]').click();
     const countryDialog = page.locator('div[role="dialog"][aria-label="Select battle market"]');
     await expect(countryDialog).toBeVisible();
 
