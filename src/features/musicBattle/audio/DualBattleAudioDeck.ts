@@ -38,17 +38,19 @@ export interface DualDeckSnapshot {
   progressB: number;
   gateStatus: ListenGateResult;
   errorSide: BattleSide | null;
+  needsGestureSide: BattleSide | null;
 }
 
 const EXCL_REASON = 'excl_musicBattle';
 const TICK_INTERVAL_MS = 100;
-export const STALL_WATCHDOG_MS = 3500;
+export const STALL_WATCHDOG_MS = 6500;
 
 function buildEmptySnapshot(durationTierSec: BattleDurationTierSec): DualDeckSnapshot {
   return {
     matchId: '', activeSide: null, isPlaying: false, isBuffering: false,
     listenAMs: 0, listenBMs: 0, progressA: 0, progressB: 0,
     gateStatus: validateListenGate(0, 0, durationTierSec), errorSide: null,
+    needsGestureSide: null,
   };
 }
 
@@ -57,11 +59,7 @@ function buildCompositeMatchupKey(matchup: BattleMatchup | null): string | null 
   return [
     matchup.matchId,
     matchup.competitorA.id,
-    matchup.competitorA.externalId,
-    matchup.competitorA.previewUrl ?? '',
     matchup.competitorB.id,
-    matchup.competitorB.externalId,
-    matchup.competitorB.previewUrl ?? '',
   ].join('::');
 }
 
@@ -163,6 +161,7 @@ export class DualBattleAudioDeck {
     B: new Set<string>(),
   };
   private errorSide: BattleSide | null = null;
+  private needsGestureSide: BattleSide | null = null;
   private listeners = new Set<() => void>();
   private unsubExternal: (() => void) | null = null;
   private unsubMuted: (() => void) | null = null;
@@ -200,7 +199,7 @@ export class DualBattleAudioDeck {
     return {
       matchId: this.matchup?.matchId ?? '', activeSide: this.activeSide, isPlaying: this.playing,
       isBuffering: this.buffering, listenAMs: this.listenAMs, listenBMs: this.listenBMs,
-      progressA, progressB, errorSide: this.errorSide,
+      progressA, progressB, errorSide: this.errorSide, needsGestureSide: this.needsGestureSide,
       gateStatus: validateListenGate(this.listenAMs, this.listenBMs, this.options.durationTierSec),
     };
   }
@@ -215,7 +214,19 @@ export class DualBattleAudioDeck {
   loadMatchup(matchup: BattleMatchup | null): void {
     if (this.disposed) return;
     const nextKey = buildCompositeMatchupKey(matchup);
-    if (nextKey !== null && this.loadedMatchupKey === nextKey) return;
+    if (nextKey !== null && this.loadedMatchupKey === nextKey) {
+      // Same matchup hydrated or re-rendered in place: preserve playback, timers, and generation.
+      this.matchup = matchup;
+      if (matchup) {
+        if (this.activeSide !== 'A' && this.audioA && !this.audioA.src) {
+          this.bindCompetitorToElement(this.audioA, matchup.competitorA);
+        }
+        if (this.activeSide !== 'B' && this.audioB && !this.audioB.src) {
+          this.bindCompetitorToElement(this.audioB, matchup.competitorB);
+        }
+      }
+      return;
+    }
 
     this.loadGeneration += 1;
     this.clearStallWatchdog();
@@ -231,6 +242,7 @@ export class DualBattleAudioDeck {
     this.listenAMs = 0;
     this.listenBMs = 0;
     this.errorSide = null;
+    this.needsGestureSide = null;
     this.failoverInFlightSide = null;
     this.failedUrlsBySide = { A: new Set<string>(), B: new Set<string>() };
 
@@ -380,13 +392,11 @@ export class DualBattleAudioDeck {
       el.addEventListener('canplay', onReady);
       el.addEventListener('loadeddata', onReady);
       el.addEventListener('error', onMediaProblem);
-      el.addEventListener('stalled', onMediaProblem);
       this.cleanupMediaListeners = () => {
         el.removeEventListener('playing', onReady);
         el.removeEventListener('canplay', onReady);
         el.removeEventListener('loadeddata', onReady);
         el.removeEventListener('error', onMediaProblem);
-        el.removeEventListener('stalled', onMediaProblem);
       };
     }
 
@@ -402,7 +412,7 @@ export class DualBattleAudioDeck {
         ) {
           return;
         }
-        if (el.readyState < 2) {
+        if (el.readyState < 2 && el.currentTime === 0) {
           const stalledSrc = el.currentSrc || el.src || this.getSideCompetitor(side)?.previewUrl || '';
           void this.handlePlaybackFailover(side, gen, stalledSrc);
         }
@@ -590,7 +600,6 @@ export class DualBattleAudioDeck {
       if (!targetEl || !competitor || !isStillCurrent()) return false;
       try {
         competitor.previewUrl = candidateUrl;
-        this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
         this.pauseElement(targetEl);
         targetEl.src = candidateUrl;
         targetEl.dataset.competitorId = competitor.id;
@@ -603,12 +612,32 @@ export class DualBattleAudioDeck {
         if (!isStillCurrent()) return false;
         this.buffering = targetEl.readyState < 2;
         this.errorSide = null;
+        this.needsGestureSide = null;
         this.failoverInFlightSide = null;
         this.armStallWatchdog(side, targetEl, gen);
         this.publishNowPlaying();
         this.emit();
         return true;
-      } catch {
+      } catch (err) {
+        const errName =
+          err instanceof Error
+            ? err.name
+            : typeof err === 'object' && err !== null && 'name' in err
+              ? String((err as { name?: unknown }).name)
+              : '';
+        if (errName === 'NotAllowedError') {
+          // Keep newly resolved URL bound to the element so a single user tap starts audio immediately.
+          this.clearStallWatchdog();
+          this.stopTick();
+          this.playing = false;
+          this.buffering = false;
+          this.errorSide = null;
+          this.needsGestureSide = side;
+          this.failoverInFlightSide = null;
+          this.publishNowPlaying();
+          this.emit();
+          return true;
+        }
         failedUrls.add(candidateUrl);
         return false;
       }
@@ -691,6 +720,10 @@ export class DualBattleAudioDeck {
     const competitor = this.getSideCompetitor(side);
     if (!targetEl) return;
 
+    // Synchronously prime the target element inside the user gesture turn before any await.
+    targetEl.muted = audioManager.isMuted();
+    targetEl.preload = 'auto';
+
     audioManager.requestExclusive('musicBattle', EXCL_REASON);
     this.clearStallWatchdog();
     this.youtubeFallback.stop();
@@ -699,6 +732,7 @@ export class DualBattleAudioDeck {
 
     this.activeSide = side;
     this.errorSide = null;
+    this.needsGestureSide = null;
     this.playing = true;
     this.buffering = true;
     this.publishNowPlaying();
@@ -729,7 +763,6 @@ export class DualBattleAudioDeck {
           } else if (resolved.provider === 'deezer') {
             competitor.deezerPreviewUrl = resolved.previewUrl;
           }
-          this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
         }
       }
     }
@@ -765,6 +798,7 @@ export class DualBattleAudioDeck {
       const playPromise = targetEl.play();
       if (playPromise && typeof playPromise.then === 'function') await playPromise;
       if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
+      this.needsGestureSide = null;
       this.buffering = targetEl.readyState < 2;
       if (!this.buffering && this.stallTimer) {
         clearTimeout(this.stallTimer);
@@ -784,11 +818,20 @@ export class DualBattleAudioDeck {
 
       // Never trigger backup/failover swap on AbortError or browser autoplay policy NotAllowedError
       if (errName === 'AbortError' || errName === 'NotAllowedError') {
+        if (errName === 'NotAllowedError' && desiredUrl && targetEl.src !== desiredUrl) {
+          targetEl.src = desiredUrl;
+          try {
+            targetEl.load();
+          } catch {
+            // Ignore load() errors in jsdom
+          }
+        }
         this.clearStallWatchdog();
         this.stopTick();
         this.playing = false;
         this.buffering = false;
         this.errorSide = null;
+        this.needsGestureSide = errName === 'NotAllowedError' ? side : null;
         this.publishNowPlaying();
         this.emit();
         return;
@@ -806,6 +849,7 @@ export class DualBattleAudioDeck {
     this.pauseElement(this.audioB);
     this.playing = false;
     this.buffering = false;
+    this.needsGestureSide = null;
     this.stopTick();
     this.publishNowPlaying();
     this.emit();
@@ -850,6 +894,7 @@ export class DualBattleAudioDeck {
     this.activeSide = null;
     this.playing = false;
     this.buffering = false;
+    this.needsGestureSide = null;
     this.failoverInFlightSide = null;
     this.stopTick();
     nowPlayingBus.clear('musicBattle');
@@ -874,6 +919,7 @@ export class DualBattleAudioDeck {
     this.listenAMs = 0;
     this.listenBMs = 0;
     this.errorSide = null;
+    this.needsGestureSide = null;
     this.failoverInFlightSide = null;
     this.failedUrlsBySide = { A: new Set<string>(), B: new Set<string>() };
     nowPlayingBus.clear('musicBattle');

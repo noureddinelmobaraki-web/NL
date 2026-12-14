@@ -169,14 +169,14 @@ async function mockItunesBattleApi(
 }
 
 async function ensureSetupConsoleOpen(page: Page): Promise<void> {
+  await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 25000 });
   const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
-  if (await enterButton.isVisible({ timeout: 600 }).catch(() => false)) {
+  const tracksModeCard = page.getByRole('button', { name: /Select Tracks mode/i });
+  await tracksModeCard.or(enterButton).first().waitFor({ state: 'visible', timeout: 25000 });
+  if (await enterButton.isVisible()) {
     return;
   }
-  const tracksModeCard = page.getByRole('button', { name: /Select Tracks mode/i });
-  if (await tracksModeCard.isVisible({ timeout: 15000 }).catch(() => false)) {
-    await tracksModeCard.click();
-  }
+  await tracksModeCard.click();
   await expect(enterButton).toBeVisible({ timeout: 20000 });
 }
 

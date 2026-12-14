@@ -106,6 +106,7 @@ const FAN_MODE_CARDS: readonly {
   statLabel: string;
   nounPlural: string;
   rotationDeg: number;
+  offsetYPx: number;
 }[] = [
   {
     value: 'artist',
@@ -113,7 +114,8 @@ const FAN_MODE_CARDS: readonly {
     tagline: 'Catalog vs. Catalog',
     statLabel: 'ARTISTS',
     nounPlural: 'artists',
-    rotationDeg: -15,
+    rotationDeg: -7,
+    offsetYPx: 8,
   },
   {
     value: 'track',
@@ -121,7 +123,8 @@ const FAN_MODE_CARDS: readonly {
     tagline: 'Anthem vs. Anthem',
     statLabel: 'TRACKS',
     nounPlural: 'tracks',
-    rotationDeg: 5,
+    rotationDeg: 0,
+    offsetYPx: 0,
   },
   {
     value: 'album',
@@ -129,7 +132,8 @@ const FAN_MODE_CARDS: readonly {
     tagline: 'Record vs. Record',
     statLabel: 'ALBUMS',
     nounPlural: 'studio albums',
-    rotationDeg: 25,
+    rotationDeg: 7,
+    offsetYPx: 8,
   },
 ];
 
@@ -625,16 +629,16 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       <div className="gm-lobby-vignette" aria-hidden="true" />
 
       {/* Center Foreground */}
-      <div className="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-5 sm:gap-6">
+      <div className="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-3.5 sm:gap-4">
         {/* Hero Header */}
-        <header className="flex flex-col items-center gap-2">
-          <span className="gm-eyebrow text-[11px] font-semibold">
+        <header className="flex flex-col items-center gap-1.5">
+          <span className="gm-eyebrow text-[10px] sm:text-[11px] font-semibold">
             NOCTURNAL KNOCKOUT TOURNAMENT
           </span>
-          <h1 className="gm-display-title text-5xl sm:text-7xl xl:text-[84px]">
+          <h1 className="gm-display-title text-4xl sm:text-6xl xl:text-[76px]">
             MUSIC BATTLE
           </h1>
-          <p className="text-xs sm:text-sm text-[#C0C0C0] max-w-lg leading-relaxed">
+          <p className="text-xs sm:text-[13px] text-[#C0C0C0] max-w-lg leading-relaxed">
             Step into the obsidian arena. Audition both contenders, unlock the verdict, and crown a single champion.
           </p>
         </header>
@@ -681,11 +685,11 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             {lobbyStep === 'mode' ? (
               <motion.div
                 key="lobby-step-mode"
-                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                initial={{ opacity: 0, y: 12, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                exit={{ opacity: 0, y: -10, scale: 0.97 }}
                 transition={SPRING_TRANSITION}
-                className="w-full flex flex-col items-center gap-3"
+                className="w-full flex flex-col items-center gap-2.5"
               >
                 <span className="gm-eyebrow text-[10px] font-semibold">
                   SELECT YOUR DISCIPLINE
@@ -700,7 +704,12 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                       key={card.value}
                       type="button"
                       onClick={() => handleSelectFanMode(card.value)}
-                      style={{ '--r': card.rotationDeg } as React.CSSProperties}
+                      style={
+                        {
+                          '--r': card.rotationDeg,
+                          '--ty': card.offsetYPx,
+                        } as React.CSSProperties
+                      }
                       className="gm-glass-card group"
                       aria-label={`Select ${card.label} mode`}
                     >
@@ -710,7 +719,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                       <span className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/25 text-[#F5F5F5] group-hover:border-[#8B0000] transition-colors shrink-0">
                         {renderModeIcon(card.value, 32)}
                       </span>
-                      <div className="flex-1 sm:flex-none flex flex-col items-start sm:items-center gap-0.5">
+                      <div className="flex-1 sm:flex-none flex flex-col items-start sm:items-center gap-0.5 min-w-0">
                         <span className="text-base sm:text-lg font-semibold text-[#F5F5F5] tracking-tight">
                           {card.label}
                         </span>
@@ -726,12 +735,12 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             ) : (
               <motion.div
                 key="lobby-step-configure"
-                initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                exit={{ opacity: 0, y: -10, scale: 0.98 }}
                 transition={SPRING_TRANSITION}
                 aria-label="Pre-battle tournament setup"
-                className="gm-glass-panel w-full max-w-2xl p-4 sm:p-6 flex flex-col gap-4 text-left"
+                className="gm-glass-panel w-full max-w-2xl p-4 sm:p-5 flex flex-col gap-3.5 text-left"
               >
                 {/* Header Row: Active Mode + Change Mode */}
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C0C0C0]/18">

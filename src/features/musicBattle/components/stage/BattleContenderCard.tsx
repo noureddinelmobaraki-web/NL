@@ -28,6 +28,7 @@ export interface BattleContenderCardProps {
   isPlaying: boolean;
   isBuffering: boolean;
   hasError: boolean;
+  needsGestureRetry?: boolean;
   warmStatus: AudioWarmStatus;
   listenMs: number;
   progressPct: number;
@@ -127,6 +128,7 @@ const ContenderArtworkStage: React.FC<{
   isRevealed: boolean;
   isPlaying: boolean;
   isBuffering: boolean;
+  needsGestureRetry: boolean;
   isWinner: boolean;
   progressPct: number;
   onRevealCorner?: () => void;
@@ -138,6 +140,7 @@ const ContenderArtworkStage: React.FC<{
   isRevealed,
   isPlaying,
   isBuffering,
+  needsGestureRetry,
   isWinner,
   progressPct,
   onRevealCorner,
@@ -280,9 +283,11 @@ const ContenderArtworkStage: React.FC<{
 
       {/* Center / Bottom-Right Play Control */}
       <span
-        className={`absolute bottom-3.5 right-3.5 z-10 w-12 h-12 rounded-lg bg-[#101013]/88 border border-[#C0C0C0]/42 text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
-          isBuffering ? 'animate-pulse' : ''
-        }`}
+        className={`absolute bottom-3.5 right-3.5 z-10 w-12 h-12 rounded-lg bg-[#101013]/90 border text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
+          needsGestureRetry
+            ? 'border-[#b31212] ring-2 ring-[#8B0000]/65 shadow-[0_0_20px_rgba(139,0,0,0.55)]'
+            : 'border-[#C0C0C0]/42'
+        } ${isBuffering ? 'animate-pulse' : ''}`}
         aria-hidden="true"
       >
         {isPlaying ? (
@@ -346,6 +351,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   isPlaying,
   isBuffering,
   hasError,
+  needsGestureRetry = false,
   warmStatus: _warmStatus,
   listenMs,
   progressPct,
@@ -449,14 +455,18 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
           isRevealed={isRevealed}
           isPlaying={isPlaying}
           isBuffering={isBuffering}
+          needsGestureRetry={needsGestureRetry}
           isWinner={resolvedState === 'winner'}
           progressPct={progressPct}
           onRevealCorner={onRevealCorner}
           onTogglePlay={onTogglePlay}
         />
 
-        <div className="space-y-1.5 text-left">
-          <h2 className="text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight truncate">
+        <div className="space-y-1.5 text-left min-w-0">
+          <h2
+            title={headingTitle}
+            className="text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight truncate"
+          >
             {headingTitle}
           </h2>
 
@@ -508,6 +518,8 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
                 <span className="text-[#C0C0C0] font-semibold">Tap card to reveal</span>
               ) : hasError ? (
                 <span className="text-[#f87171] font-semibold">Tap art to retry</span>
+              ) : needsGestureRetry ? (
+                <span className="text-[#F5F5F5] font-semibold">Tap Play to start audio</span>
               ) : isBuffering ? (
                 <span className="text-[#F5F5F5] font-semibold">Buffering...</span>
               ) : (

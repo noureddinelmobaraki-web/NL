@@ -95,14 +95,18 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
     >
       <div
         data-nl-skin="gotico-moderno-arena"
-        className={`nl-mb-root relative w-full min-h-[100dvh] pt-[68px] pb-6 ${
-          isFullViewportBracket ? 'px-2 sm:px-4' : 'px-3 sm:px-6'
+        className={`nl-mb-root relative w-full min-h-[100dvh] pt-[64px] sm:pt-[68px] ${
+          isIntroLobby ? 'pb-3' : 'pb-6'
+        } ${
+          isFullViewportBracket ? 'px-2 sm:px-4' : 'px-3 sm:px-6 lg:px-8'
         }`}
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
         <PageSkinBackdrop pageId="music-battle" variant="obsidian-studio" />
         <div
-          className={`mb-shell relative z-10 w-full mx-auto flex flex-col gap-3 ${
+          className={`mb-shell relative z-10 w-full mx-auto flex flex-col ${
+            isIntroLobby ? 'gap-2' : 'gap-4'
+          } ${
             isFullWidthStage ? 'mb-shell--lobby max-w-none' : 'max-w-[1360px]'
           }`}
         >
@@ -127,7 +131,7 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
             onSelectView={arena.setActiveView}
           />
 
-          <main className="flex-1 w-full pb-8">
+          <main className={`flex-1 w-full ${isIntroLobby ? 'pb-0' : 'pb-8'}`}>
             {arena.activeView === 'arena' ? (
               <BattleArenaStage
                 countries={arena.countries}

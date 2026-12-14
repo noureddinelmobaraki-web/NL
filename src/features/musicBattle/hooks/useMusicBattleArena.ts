@@ -121,6 +121,51 @@ function resolveRosterLimit(config: BattleSessionConfig): number {
   return config.format === 'season_league' ? 16 : 24;
 }
 
+function resolveCompetitorTrackTitle(competitor: BattleCompetitor): string {
+  if (competitor.competitorType === 'track') return competitor.title;
+  const sources = [
+    ...(competitor.auditionTracks ?? []),
+    ...(competitor.signatureTracks ?? []),
+    ...competitor.backupSources,
+  ];
+  const active =
+    sources.find((s) => s.externalId === competitor.externalId && s.title) ??
+    sources.find((s) => Boolean(s.title));
+  return active?.title?.trim() ?? '';
+}
+
+async function eagerlyResolveMatchupAudio(
+  competitors: readonly BattleCompetitor[],
+  signal?: AbortSignal,
+): Promise<void> {
+  if (competitors.length === 0) return;
+  await hydrateCompetitorPreviews([...competitors], signal);
+  if (signal?.aborted) return;
+
+  await Promise.allSettled(
+    competitors.map(async (comp) => {
+      if (comp.previewUrl?.trim().startsWith('https://')) {
+        battleAudioPrewarmer.prewarmCompetitor(comp);
+        return;
+      }
+      const resolved = await resolveExactAudioViaWorker(
+        comp.artistName,
+        resolveCompetitorTrackTitle(comp),
+        comp.countryCode,
+        signal,
+      );
+      if (signal?.aborted || !resolved?.previewUrl?.startsWith('https://')) return;
+      comp.previewUrl = resolved.previewUrl;
+      if (resolved.provider === 'itunes') {
+        comp.itunesPreviewUrl = resolved.previewUrl;
+      } else if (resolved.provider === 'deezer') {
+        comp.deezerPreviewUrl = resolved.previewUrl;
+      }
+      battleAudioPrewarmer.prewarmCompetitor(comp);
+    }),
+  );
+}
+
 function useArenaRosterLoader(
   config: BattleSessionConfig,
   searchTerm: string,
@@ -227,7 +272,10 @@ function useArenaRosterLoader(
             effectiveConfig.genreId,
             [openingDuel.competitorA.id, openingDuel.competitorB.id],
           );
-          void hydrateCompetitorPreviews([openingDuel.competitorA, openingDuel.competitorB]);
+          void eagerlyResolveMatchupAudio(
+            [openingDuel.competitorA, openingDuel.competitorB],
+            controller.signal,
+          );
         }
         saveActiveBattleSession(nextSession);
         setSession(nextSession);
@@ -452,12 +500,27 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     setStageFlow('intro');
   }, [deckResetForNewSession]);
 
+  useEffect(() => {
+    if (
+      !currentMatchup ||
+      (stageFlow !== 'bracket_draw' && stageFlow !== 'round_splash' && stageFlow !== 'duel')
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    void eagerlyResolveMatchupAudio(
+      [currentMatchup.competitorA, currentMatchup.competitorB],
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [currentMatchup, stageFlow]);
+
   const enterArenaFromIntro = useCallback(() => {
     if (status !== 'ready' || !session) return;
     deckResetForNewSession();
     const opening = getCurrentMatchup(session);
     if (opening) {
-      void hydrateCompetitorPreviews([opening.competitorA, opening.competitorB]);
+      void eagerlyResolveMatchupAudio([opening.competitorA, opening.competitorB]);
     }
     syncSessionLookahead(session);
     setActiveView('arena');
@@ -468,7 +531,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     if (!session) return;
     const opening = getCurrentMatchup(session);
     if (opening) {
-      void hydrateCompetitorPreviews([opening.competitorA, opening.competitorB]);
+      void eagerlyResolveMatchupAudio([opening.competitorA, opening.competitorB]);
     }
     syncSessionLookahead(session);
     setActiveView('arena');

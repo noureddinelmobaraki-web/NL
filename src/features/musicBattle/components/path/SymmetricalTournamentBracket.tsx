@@ -119,13 +119,13 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
 
   return (
     <div
-      className={`gm-bracket-plate ${accentEdgeClass} ${stateClass} flex items-center gap-2 min-h-[34px] px-2.5 py-1 text-xs font-medium`}
+      className={`gm-bracket-plate ${accentEdgeClass} ${stateClass} flex items-center gap-2 min-h-[34px] min-w-0 px-2.5 py-1 text-xs font-medium`}
       data-tone={slot.tone}
       data-state={slot.state}
       title={slot.competitor ? `${slot.competitor.artistName} — ${slot.competitor.title}` : label}
     >
       {slot.competitor ? <MiniSlotCover competitor={slot.competitor} /> : null}
-      <span className="truncate flex-1">{label}</span>
+      <span className="truncate flex-1 min-w-0">{label}</span>
       {slot.competitor?.countryCode ? (
         <CountryFlagBadge code={slot.competitor.countryCode} size="sm" />
       ) : null}
@@ -571,7 +571,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className={`gm-bracket-stage relative w-full h-[calc(100dvh-190px)] min-h-[460px] overflow-hidden select-none touch-none ${
+        className={`gm-bracket-stage relative w-full h-[calc(100dvh-214px)] min-h-[420px] overflow-hidden select-none touch-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         data-bracket-size={String(tree.bracketSize)}

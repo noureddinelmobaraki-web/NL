@@ -766,4 +766,165 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
     expect(requestedUrls.some((u) => u.includes('country=fr'))).toBe(true);
     expect(requestedUrls.some((u) => u.includes('country=us'))).toBe(false);
   });
+
+  it('preserves active side A playback and listenAMs when loadMatchup is called after competitorB previewUrl hydrates', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+      const compA = makeCompetitor(70);
+      const compB = { ...makeCompetitor(71), previewUrl: '' };
+
+      const deck = new DualBattleAudioDeck({
+        durationTierSec: 5,
+        blindMode: false,
+      });
+
+      const initialMatchup = {
+        matchId: 'hydrate-preserve-1',
+        roundNumber: 1,
+        roundLabel: 'Quarterfinals',
+        slotIndex: 0,
+        competitorA: compA,
+        competitorB: compB,
+      };
+      deck.loadMatchup(initialMatchup);
+
+      const elA = battleAudioPrewarmer.acquireAudioElement(compA);
+      Object.defineProperty(elA, 'readyState', { value: 4, configurable: true });
+      Object.defineProperty(elA, 'paused', { value: false, configurable: true });
+
+      await deck.playSide('A');
+      await vi.advanceTimersByTimeAsync(1200);
+      const beforeHydrate = deck.getSnapshot();
+      expect(beforeHydrate.isPlaying).toBe(true);
+      expect(beforeHydrate.activeSide).toBe('A');
+      expect(beforeHydrate.listenAMs).toBeGreaterThan(0);
+
+      pauseSpy.mockClear();
+
+      // Simulate background hydration mutating competitorB.previewUrl and re-running loadMatchup
+      const updatedMatchup = {
+        ...initialMatchup,
+        competitorB: {
+          ...compB,
+          previewUrl: 'https://audio-ssl.itunes.apple.com/hydrated-b-71.m4a',
+        },
+      };
+      deck.loadMatchup(updatedMatchup);
+
+      const afterHydrate = deck.getSnapshot();
+      expect(afterHydrate.isPlaying).toBe(true);
+      expect(afterHydrate.activeSide).toBe('A');
+      expect(afterHydrate.listenAMs).toBe(beforeHydrate.listenAMs);
+      expect(pauseSpy).not.toHaveBeenCalledWith();
+
+      deck.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores transient stalled events on the active audio element without blacklisting or prematurely failing over', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+    const compA: BattleCompetitor = {
+      ...makeCompetitor(80),
+      provider: 'deezer',
+      previewUrl: 'https://cdnt-preview.dzcdn.net/working-80.mp3',
+      deezerPreviewUrl: 'https://cdnt-preview.dzcdn.net/working-80.mp3',
+      itunesPreviewUrl: 'https://audio-ssl.itunes.apple.com/alt-80.m4a',
+      backupSources: [],
+    };
+    const compB = makeCompetitor(81);
+
+    const deck = new DualBattleAudioDeck({
+      durationTierSec: 5,
+      blindMode: false,
+    });
+    deck.loadMatchup({
+      matchId: 'transient-stalled-1',
+      roundNumber: 1,
+      roundLabel: 'Quarterfinals',
+      slotIndex: 0,
+      competitorA: compA,
+      competitorB: compB,
+    });
+
+    const elA = battleAudioPrewarmer.acquireAudioElement(compA);
+    Object.defineProperty(elA, 'readyState', { value: 3, configurable: true });
+
+    await deck.playSide('A');
+    expect(elA.src).toBe('https://cdnt-preview.dzcdn.net/working-80.mp3');
+
+    // Fire transient browser stalled event — must NOT trigger failover or replace working src
+    elA.dispatchEvent(new Event('stalled'));
+    await Promise.resolve();
+
+    expect(elA.src).toBe('https://cdnt-preview.dzcdn.net/working-80.mp3');
+    expect(deck.getSnapshot().isPlaying).toBe(true);
+    expect(deck.getSnapshot().errorSide).toBeNull();
+
+    deck.dispose();
+  });
+
+  it('retains newly resolved audio src and exposes needsGestureSide when play rejects with NotAllowedError', async () => {
+    const notAllowed = new DOMException('Autoplay prevented', 'NotAllowedError');
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(notAllowed);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+    globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/battle/resolve-audio')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            provider: 'itunes',
+            previewUrl: 'https://audio-ssl.itunes.apple.com/resolved-90.m4a',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, resolved: {} }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    const compA: BattleCompetitor = {
+      ...makeCompetitor(90),
+      previewUrl: '',
+      itunesPreviewUrl: undefined,
+      deezerPreviewUrl: undefined,
+      backupSources: [],
+    };
+    const compB = makeCompetitor(91);
+
+    const deck = new DualBattleAudioDeck({
+      durationTierSec: 5,
+      blindMode: false,
+    });
+    deck.loadMatchup({
+      matchId: 'gesture-retry-1',
+      roundNumber: 1,
+      roundLabel: 'Quarterfinals',
+      slotIndex: 0,
+      competitorA: compA,
+      competitorB: compB,
+    });
+
+    const elA = battleAudioPrewarmer.acquireAudioElement(compA);
+    await deck.playSide('A');
+
+    expect(elA.src).toBe('https://audio-ssl.itunes.apple.com/resolved-90.m4a');
+    const snap = deck.getSnapshot();
+    expect(snap.isPlaying).toBe(false);
+    expect(snap.isBuffering).toBe(false);
+    expect(snap.errorSide).toBeNull();
+    expect(snap.needsGestureSide).toBe('A');
+
+    deck.dispose();
+  });
 });

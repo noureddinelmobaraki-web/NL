@@ -470,7 +470,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   return (
     <section
       aria-label="Active Music Duel"
-      className="max-w-[1080px] mx-auto w-full flex flex-col items-center gap-4 pt-1"
+      className="max-w-[1080px] mx-auto w-full flex flex-col items-center gap-4 pt-1.5 sm:pt-2"
       data-final={isFinalRound ? 'true' : 'false'}
     >
       {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
@@ -509,6 +509,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           isPlaying={deck.activeSide === 'A' && deck.isPlaying}
           isBuffering={deck.activeSide === 'A' && deck.isBuffering}
           hasError={deck.errorSide === 'A'}
+          needsGestureRetry={deck.needsGestureSide === 'A'}
           warmStatus={readiness.audioA}
           listenMs={deck.listenAMs}
           progressPct={deck.progressA}
@@ -542,6 +543,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           isPlaying={deck.activeSide === 'B' && deck.isPlaying}
           isBuffering={deck.activeSide === 'B' && deck.isBuffering}
           hasError={deck.errorSide === 'B'}
+          needsGestureRetry={deck.needsGestureSide === 'B'}
           warmStatus={readiness.audioB}
           listenMs={deck.listenBMs}
           progressPct={deck.progressB}

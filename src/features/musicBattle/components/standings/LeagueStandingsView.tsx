@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
+  Crown,
   Disc3,
   Swords,
   TrendingUp,
@@ -37,7 +38,7 @@ const StandingsRowCover: React.FC<{
 
   if (!coverUrl || failed) {
     return (
-      <span className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 inline-flex items-center justify-center text-slate-400 shrink-0">
+      <span className="w-9 h-9 rounded-lg bg-[#101013] border border-[#C0C0C0]/22 inline-flex items-center justify-center text-[#C0C0C0] shrink-0">
         <Disc3 className="w-4 h-4" aria-hidden="true" />
       </span>
     );
@@ -51,7 +52,7 @@ const StandingsRowCover: React.FC<{
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`w-9 h-9 rounded-lg object-cover border border-white/10 shrink-0 ${
+      className={`w-9 h-9 rounded-lg object-cover border border-[#C0C0C0]/24 shrink-0 ${
         isPortrait ? 'object-top' : ''
       }`}
     />
@@ -61,22 +62,23 @@ const StandingsRowCover: React.FC<{
 const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
   const zoneClass =
     row.zone === 'promotion'
-      ? 'bg-emerald-400'
+      ? 'bg-[#228B22]'
       : row.zone === 'relegation'
-        ? 'bg-rose-400'
-        : 'bg-slate-600';
+        ? 'bg-[#8B0000]'
+        : 'bg-[#C0C0C0]/30';
   const diffLabel = row.voteDiff > 0 ? `+${row.voteDiff}` : String(row.voteDiff);
   const isArtist = row.competitor.competitorType === 'artist';
   const thumbUrl = isArtist
     ? row.competitor.artistPortraitUrl || row.competitor.coverUrl
     : row.competitor.coverUrl;
+  const primaryTitle = isArtist ? row.competitor.artistName : row.competitor.title;
 
   return (
-    <tr className="hover:bg-white/[0.04] transition-colors">
-      <td className="py-2.5 pl-4 pr-2 font-mono tabular-nums text-slate-200">
+    <tr className="hover:bg-[#F5F5F5]/[0.04] transition-colors">
+      <td className="py-2.5 pl-4 pr-2 gm-mono-stat text-[#F5F5F5]">
         <div className="inline-flex items-center gap-2">
-          <span className={`w-1 h-5 rounded-full ${zoneClass}`} aria-hidden="true" />
-          <span>{row.rank}</span>
+          <span className={`w-1 h-5 rounded-sm ${zoneClass}`} aria-hidden="true" />
+          <span className="font-semibold">{row.rank}</span>
         </div>
       </td>
       <td className="py-2.5 px-3">
@@ -87,54 +89,59 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
             isPortrait={isArtist}
           />
           <div className="min-w-0">
-            <div className="font-semibold text-white truncate max-w-[220px]">
-              {isArtist ? row.competitor.artistName : row.competitor.title}
+            <div
+              title={primaryTitle}
+              className="font-semibold text-[#F5F5F5] truncate max-w-[220px]"
+            >
+              {primaryTitle}
             </div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 truncate max-w-[220px]">
+            <div className="text-xs text-[#C0C0C0] flex items-center gap-1.5 min-w-0 max-w-[220px]">
               <span className="truncate">{row.competitor.artistName}</span>
-              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-[#C0C0C0]/40" aria-hidden="true">
+                ·
+              </span>
               <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
-              <span className="font-mono text-[11px] font-semibold text-[#20627a] shrink-0">
+              <span className="gm-mono-stat text-[11px] font-semibold text-[#C0C0C0] shrink-0">
                 {row.competitor.countryCode}
               </span>
             </div>
           </div>
         </div>
       </td>
-      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-amber-200">
+      <td className="py-2.5 px-3 text-right gm-mono-stat font-semibold text-[#F5F5F5]">
         {Math.round(row.competitor.eloRating)}
       </td>
-      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-200">
+      <td className="py-2.5 px-3 text-right gm-mono-stat text-[#C0C0C0]">
         {row.competitor.wins} - {row.competitor.losses}
       </td>
-      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-white">
+      <td className="py-2.5 px-3 text-right gm-mono-stat font-bold text-[#F5F5F5]">
         {row.points}
       </td>
       <td
-        className={`py-2.5 px-3 text-right font-mono tabular-nums ${
+        className={`py-2.5 px-3 text-right gm-mono-stat font-semibold ${
           row.voteDiff > 0
-            ? 'text-emerald-300'
+            ? 'text-[#4ade80]'
             : row.voteDiff < 0
-              ? 'text-rose-300'
-              : 'text-slate-400'
+              ? 'text-[#f87171]'
+              : 'text-[#C0C0C0]/70'
         }`}
       >
         {diffLabel}
       </td>
       <td className="py-2.5 pl-3 pr-4 text-right">
-        <div className="inline-flex items-center justify-end gap-1 font-mono text-[11px] font-semibold">
+        <div className="inline-flex items-center justify-end gap-1 gm-mono-stat text-[11px] font-bold">
           {row.competitor.recentForm.length === 0 ? (
-            <span className="text-slate-500">-</span>
+            <span className="text-[#C0C0C0]/50">-</span>
           ) : (
             row.competitor.recentForm.slice(-5).map((res, idx) => (
               <span
                 key={`${row.competitor.id}-f-${idx}`}
-                className={`w-5 h-5 inline-flex items-center justify-center rounded ${
+                className={`w-5 h-5 inline-flex items-center justify-center rounded border ${
                   res === 'W'
-                    ? 'bg-emerald-500/20 text-emerald-300'
+                    ? 'bg-[#228B22]/28 border-[#228B22]/65 text-[#F5F5F5]'
                     : res === 'L'
-                      ? 'bg-rose-500/20 text-rose-300'
-                      : 'bg-white/10 text-slate-300'
+                      ? 'bg-[#8B0000]/35 border-[#8B0000]/70 text-[#F5F5F5]'
+                      : 'bg-[#1A1A1A] border-[#C0C0C0]/24 text-[#C0C0C0]'
                 }`}
               >
                 {res}
@@ -179,39 +186,65 @@ const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ t
   ];
 
   return (
-    <ol className="mb-podium" aria-label="Top 3 Podium">
-      {olympicOrder.map(({ row, place }) => (
-        <li
-          key={row.competitor.id}
-          data-place={place}
-          className="flex flex-col items-center gap-2 min-w-0 text-center"
-        >
-          <div className="flex flex-col items-center gap-1.5 min-w-0 w-full px-1">
-            <StandingsRowCover
-              coverUrl={
-                row.competitor.competitorType === 'artist'
-                  ? row.competitor.artistPortraitUrl || row.competitor.coverUrl
-                  : row.competitor.coverUrl
-              }
-              title={row.competitor.title}
-              isPortrait={row.competitor.competitorType === 'artist'}
-            />
-            <div className="text-xs sm:text-sm font-bold text-white truncate max-w-full">
-              {row.competitor.competitorType === 'artist'
-                ? row.competitor.artistName
-                : row.competitor.title}
+    <ol
+      className="grid grid-cols-3 items-end gap-2.5 sm:gap-4 max-w-2xl mx-auto pt-1"
+      aria-label="Top 3 Podium"
+    >
+      {olympicOrder.map(({ row, place }) => {
+        const isFirst = place === 1;
+        const isThird = place === 3;
+        const stepHeight = isFirst ? 'h-16 sm:h-20' : place === 2 ? 'h-12 sm:h-14' : 'h-10 sm:h-12';
+        const stepTone = isFirst
+          ? 'bg-gradient-to-b from-[#8B0000]/55 to-[#141418] border-[#C0C0C0]/42'
+          : isThird
+            ? 'bg-gradient-to-b from-[#480048]/55 to-[#141418] border-[#C0C0C0]/24'
+            : 'bg-gradient-to-b from-[#2a2a32]/80 to-[#141418] border-[#C0C0C0]/34';
+        const primaryName =
+          row.competitor.competitorType === 'artist'
+            ? row.competitor.artistName
+            : row.competitor.title;
+
+        return (
+          <li
+            key={row.competitor.id}
+            data-place={place}
+            className="flex flex-col items-center gap-2 min-w-0 text-center"
+          >
+            <div className="gm-glass-panel w-full p-2.5 sm:p-3 flex flex-col items-center gap-1.5 min-w-0">
+              {isFirst ? (
+                <Crown className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
+              ) : null}
+              <StandingsRowCover
+                coverUrl={
+                  row.competitor.competitorType === 'artist'
+                    ? row.competitor.artistPortraitUrl || row.competitor.coverUrl
+                    : row.competitor.coverUrl
+                }
+                title={row.competitor.title}
+                isPortrait={row.competitor.competitorType === 'artist'}
+              />
+              <div
+                title={primaryName}
+                className="text-xs sm:text-sm font-semibold text-[#F5F5F5] truncate max-w-full"
+              >
+                {primaryName}
+              </div>
+              <div className="text-[11px] text-[#C0C0C0] inline-flex items-center justify-center gap-1 max-w-full min-w-0">
+                <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
+                <span className="truncate">{row.competitor.artistName}</span>
+              </div>
+              <div className="gm-mono-stat text-[11px] font-bold text-[#F5F5F5]">
+                {Math.round(row.competitor.eloRating)} ELO
+              </div>
             </div>
-            <div className="text-[11px] text-slate-400 inline-flex items-center justify-center gap-1 max-w-full">
-              <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
-              <span className="truncate">{row.competitor.artistName}</span>
+            <div
+              className={`w-full ${stepHeight} rounded-lg border flex items-center justify-center gm-display-title text-2xl sm:text-3xl text-[#F5F5F5] ${stepTone}`}
+            >
+              {place}
             </div>
-            <div className="font-mono tabular-nums text-xs font-bold text-[#20627a]">
-              {Math.round(row.competitor.eloRating)} ELO
-            </div>
-          </div>
-          <div className="mb-podium-step">{place}</div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
     </ol>
   );
 };
@@ -234,14 +267,14 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
 
   if (!session) {
     return (
-      <section className="max-w-xl mx-auto px-4 py-14">
-        <div className="nl-mb-card items-center text-center gap-4 py-10">
-          <BarChart3 className="w-8 h-8 text-cyan-400" aria-hidden="true" />
-          <p className="text-sm text-slate-300">No active league roster available yet.</p>
+      <section className="max-w-xl mx-auto px-4 pt-12 pb-14">
+        <div className="gm-glass-panel flex flex-col items-center text-center gap-4 py-10 px-6">
+          <BarChart3 className="w-8 h-8 text-[#C0C0C0]" aria-hidden="true" />
+          <p className="text-sm text-[#C0C0C0]">No active league roster available yet.</p>
           <button
             type="button"
             onClick={onReturnToArena}
-            className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-xl bg-amber-400 text-slate-950 font-semibold text-sm cursor-pointer"
+            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-5 py-2 font-mono font-bold uppercase tracking-wider text-xs cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Return to Arena</span>
@@ -252,14 +285,17 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
   }
 
   return (
-    <section aria-label="League Standings" className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section
+      aria-label="League Standings"
+      className="max-w-6xl mx-auto w-full px-1 sm:px-2 pt-1 pb-6 space-y-5"
+    >
+      <div className="gm-glass-panel px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-cyan-400" aria-hidden="true" />
+          <h2 className="text-lg sm:text-xl font-bold text-[#F5F5F5] flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-[#C0C0C0]" aria-hidden="true" />
             <span>League Standings</span>
           </h2>
-          <p className="text-xs text-slate-400 font-mono tabular-nums">
+          <p className="text-xs text-[#C0C0C0] gm-mono-stat">
             {session.roster.length} Contenders · {session.history.length} Recorded Duels
           </p>
         </div>
@@ -267,47 +303,56 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
         <button
           type="button"
           onClick={onReturnToArena}
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs sm:text-sm font-medium text-white transition-colors cursor-pointer"
+          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
         >
-          <Swords className="w-4 h-4 text-amber-400" aria-hidden="true" />
+          <Swords className="w-4 h-4" aria-hidden="true" />
           <span>Return to Arena</span>
         </button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {FILTER_OPTIONS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                filter === item.id
-                  ? 'bg-amber-400/20 text-amber-200 border border-amber-400/45'
-                  : 'bg-white/[0.05] text-slate-300 border border-white/10 hover:bg-white/[0.09]'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Standings zone filters"
+        >
+          {FILTER_OPTIONS.map((item) => {
+            const active = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                data-active={active ? 'true' : 'false'}
+                onClick={() => setFilter(item.id)}
+                className="nl-mb-chrome-chip min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white/[0.05] border border-white/10">
+        <div
+          className="gm-glass-panel inline-flex items-center gap-1 p-1"
+          role="group"
+          aria-label="Sort standings"
+        >
           <button
             type="button"
+            aria-pressed={sortBy === 'points'}
+            data-active={sortBy === 'points' ? 'true' : 'false'}
             onClick={() => setSortBy('points')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              sortBy === 'points' ? 'bg-white/16 text-white' : 'text-slate-300 hover:text-white'
-            }`}
+            className="nl-mb-chrome-chip min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
           >
             Points
           </button>
           <button
             type="button"
+            aria-pressed={sortBy === 'elo'}
+            data-active={sortBy === 'elo' ? 'true' : 'false'}
             onClick={() => setSortBy('elo')}
-            className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              sortBy === 'elo' ? 'bg-white/16 text-white' : 'text-slate-300 hover:text-white'
-            }`}
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
           >
             <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Elo Rating</span>
@@ -319,11 +364,11 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
         <OlympicPodium topThree={baseStandings.slice(0, 3)} />
       ) : null}
 
-      <div className="nl-mb-standings-wrap rounded-2xl overflow-hidden border border-white/12 bg-slate-950/60">
+      <div className="gm-glass-panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[660px]">
             <thead>
-              <tr className="border-b border-white/10 text-[11px] font-mono text-slate-400">
+              <tr className="border-b border-[#C0C0C0]/18 bg-[#101013]/75 text-[11px] font-mono uppercase tracking-[0.14em] text-[#C0C0C0]">
                 <th className="py-3 pl-4 pr-2 w-14">#</th>
                 <th className="py-3 px-3">Contender</th>
                 <th className="py-3 px-3 text-right">ELO</th>
@@ -333,10 +378,10 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
                 <th className="py-3 pl-3 pr-4 text-right">FORM</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.06] text-xs sm:text-sm">
+            <tbody className="divide-y divide-[#C0C0C0]/12 text-xs sm:text-sm">
               {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={7} className="py-10 text-center text-[#C0C0C0]">
                     No contenders match this filter yet.
                   </td>
                 </tr>

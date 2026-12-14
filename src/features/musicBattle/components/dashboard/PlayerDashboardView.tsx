@@ -63,7 +63,7 @@ const RunHistoryItem: React.FC<{ run: BattleChampionshipRunSummary }> = ({ run }
   const dateLabel = run.createdAt ? run.createdAt.slice(0, 10) : '';
 
   return (
-    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10">
+    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/18 hover:border-[#C0C0C0]/34 transition-colors">
       <div className="flex items-center gap-3 min-w-0">
         {run.champion.coverUrl && !imgFailed ? (
           <img
@@ -73,26 +73,31 @@ const RunHistoryItem: React.FC<{ run: BattleChampionshipRunSummary }> = ({ run }
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-10 h-10 rounded-lg object-cover border border-white/10 shrink-0"
+            className="w-10 h-10 rounded-lg object-cover border border-[#C0C0C0]/24 shrink-0"
           />
         ) : (
-          <span className="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/10 inline-flex items-center justify-center text-amber-300 shrink-0">
+          <span className="w-10 h-10 rounded-lg bg-[#1A1A1A] border border-[#C0C0C0]/24 inline-flex items-center justify-center text-[#C0C0C0] shrink-0">
             <Disc3 className="w-4 h-4" aria-hidden="true" />
           </span>
         )}
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-white truncate">{run.champion.title}</div>
-          <div className="text-xs text-slate-400 truncate">
+          <div
+            title={run.champion.title}
+            className="text-sm font-semibold text-[#F5F5F5] truncate"
+          >
+            {run.champion.title}
+          </div>
+          <div className="text-xs text-[#C0C0C0] truncate">
             {run.champion.artistName} · {run.leagueSlug}
           </div>
         </div>
       </div>
 
-      <div className="text-right font-mono tabular-nums text-[11px] text-slate-300 shrink-0">
-        <div className="text-amber-300">
+      <div className="text-right gm-mono-stat text-[11px] text-[#C0C0C0] shrink-0">
+        <div className="text-[#F5F5F5] font-semibold uppercase">
           {run.format} · {run.durationTierSec}s
         </div>
-        <div className="text-slate-400">
+        <div>
           {run.totalMatches} duels · {dateLabel}
         </div>
       </div>
@@ -104,40 +109,44 @@ const GlobalLeaderboardCard: React.FC<{
   loading: boolean;
   entries: readonly GlobalLeaderboardRow[];
 }> = ({ loading, entries }) => (
-  <div className="nl-mb-dashboard-card rounded-2xl p-5 space-y-3.5">
-    <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-      <Trophy className="w-4 h-4 text-cyan-400" aria-hidden="true" />
+  <div className="gm-glass-panel p-5 space-y-3.5 border-t-2 border-t-[#480048]">
+    <h3 className="text-sm font-semibold text-[#F5F5F5] flex items-center gap-2">
+      <Trophy className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
       <span>Global Leaderboard</span>
     </h3>
 
     {loading ? (
-      <p className="text-xs text-slate-400 py-6 text-center">Loading global leaderboard...</p>
+      <p className="text-xs font-mono text-[#C0C0C0] py-6 text-center">
+        Loading global leaderboard...
+      </p>
     ) : entries.length === 0 ? (
-      <div className="py-8 px-4 text-center space-y-2 rounded-xl bg-white/[0.03] border border-white/10">
-        <Shield className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
-        <p className="text-xs text-slate-300">
+      <div className="py-8 px-4 text-center space-y-2 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/16">
+        <Shield className="w-6 h-6 text-[#C0C0C0] mx-auto" aria-hidden="true" />
+        <p className="text-xs text-[#C0C0C0]">
           Local Mode — Sign in to appear on Global Leaderboard
         </p>
       </div>
     ) : (
-      <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+      <div className="space-y-2 max-h-[380px] overflow-y-auto overscroll-contain pr-1">
         {entries.map((entry, idx) => (
           <div
             key={`${entry.username_slug ?? 'player'}-${idx}`}
-            className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs"
+            className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/16 text-xs"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="font-mono tabular-nums text-slate-400 w-5 shrink-0">#{idx + 1}</span>
+              <span className="gm-mono-stat text-[#C0C0C0] w-6 shrink-0 font-semibold">
+                #{idx + 1}
+              </span>
               <div className="min-w-0">
-                <div className="font-semibold text-white truncate">
+                <div className="font-semibold text-[#F5F5F5] truncate">
                   {entry.display_name || entry.username_slug || 'Arena Player'}
                 </div>
-                <div className="text-[11px] text-slate-400">
+                <div className="text-[11px] text-[#C0C0C0] truncate">
                   {entry.rank_tier || 'Rookie'} · {entry.championships_completed ?? 0} cups
                 </div>
               </div>
             </div>
-            <span className="font-mono tabular-nums font-semibold text-amber-300 shrink-0">
+            <span className="gm-mono-stat font-bold text-[#F5F5F5] shrink-0">
               {entry.battle_xp ?? 0} XP
             </span>
           </div>
@@ -198,24 +207,24 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
   }, []);
 
   const kpis = [
-    { label: 'Total Duels', value: localStats.totalDuels },
-    { label: 'Championships', value: localStats.championshipsCompleted },
-    { label: 'Best Streak', value: localStats.bestStreak },
-    { label: 'Upset Hits', value: localStats.upsetHits },
+    { label: 'Total Duels', value: localStats.totalDuels, accent: 'border-t-[#8B0000]' },
+    { label: 'Championships', value: localStats.championshipsCompleted, accent: 'border-t-[#228B22]' },
+    { label: 'Best Streak', value: localStats.bestStreak, accent: 'border-t-[#C0C0C0]/55' },
+    { label: 'Upset Hits', value: localStats.upsetHits, accent: 'border-t-[#480048]' },
   ];
 
   return (
     <section
       aria-label="Player Battle Dashboard"
-      className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6"
+      className="max-w-6xl mx-auto w-full px-1 sm:px-2 pt-1 pb-6 space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="gm-glass-panel px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <Award className="w-5 h-5 text-amber-400" aria-hidden="true" />
+          <h2 className="text-lg sm:text-xl font-bold text-[#F5F5F5] flex items-center gap-2">
+            <Award className="w-5 h-5 text-[#C0C0C0]" aria-hidden="true" />
             <span>Battle Career Dashboard</span>
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[#C0C0C0]">
             Track your arena rank progression, completed championships, and global standings.
           </p>
         </div>
@@ -223,26 +232,30 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
         <button
           type="button"
           onClick={onReturnToArena}
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs sm:text-sm font-medium text-white transition-colors cursor-pointer"
+          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
         >
-          <Swords className="w-4 h-4 text-amber-400" aria-hidden="true" />
+          <Swords className="w-4 h-4" aria-hidden="true" />
           <span>Return to Arena</span>
         </button>
       </div>
 
-      <div className="nl-mb-dashboard-card rounded-2xl p-5 space-y-3.5">
+      <div className="gm-glass-panel p-5 space-y-3.5 border-t-2 border-t-[#8B0000]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-amber-400/18 border border-amber-400/40 text-amber-300">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-[#8B0000]/32 border border-[#C0C0C0]/30 text-[#F5F5F5]">
               <Award className="w-5 h-5" aria-hidden="true" />
             </span>
             <div>
-              <div className="text-base sm:text-lg font-bold text-white">{localStats.rankTier}</div>
-              <div className="text-xs font-mono tabular-nums text-amber-300">{localStats.battleXp} XP</div>
+              <div className="text-base sm:text-lg font-bold text-[#F5F5F5]">
+                {localStats.rankTier}
+              </div>
+              <div className="text-xs gm-mono-stat font-semibold text-[#C0C0C0]">
+                {localStats.battleXp} XP
+              </div>
             </div>
           </div>
 
-          <div className="text-xs font-mono tabular-nums text-slate-300">
+          <div className="text-xs gm-mono-stat text-[#C0C0C0]">
             {rankProgress.nextTier
               ? `${rankProgress.xpToNext} XP to ${rankProgress.nextTier}`
               : 'Maximum Tier Reached'}
@@ -250,7 +263,7 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
         </div>
 
         <div
-          className="nl-mb-progress-track"
+          className="w-full h-2 rounded-full bg-[#101013] border border-[#C0C0C0]/20 overflow-hidden"
           role="progressbar"
           aria-label="Rank progression"
           aria-valuenow={rankProgress.progressPct}
@@ -258,34 +271,39 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
           aria-valuemax={100}
         >
           <div
-            className="nl-mb-progress-fill bg-amber-400"
-            style={{ transform: `scaleX(${rankProgress.progressPct / 100})` }}
+            className="h-full origin-left bg-gradient-to-r from-[#8B0000] to-[#b31212] transition-transform duration-300"
+            style={{ transform: `scaleX(${Math.max(0.02, rankProgress.progressPct / 100)})` }}
           />
         </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map((item) => (
-          <div key={item.label} className="nl-mb-dashboard-card rounded-2xl p-4 space-y-1">
-            <span className="text-xs text-slate-400">{item.label}</span>
-            <div className="text-2xl font-bold font-mono tabular-nums text-white">{item.value}</div>
+          <div
+            key={item.label}
+            className={`gm-glass-panel p-4 space-y-1 border-t-2 ${item.accent}`}
+          >
+            <span className="gm-eyebrow text-[10px] font-semibold block">{item.label}</span>
+            <div className="text-2xl font-bold gm-mono-stat text-[#F5F5F5]">{item.value}</div>
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="nl-mb-dashboard-card rounded-2xl p-5 space-y-3.5">
-          <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-            <History className="w-4 h-4 text-amber-400" aria-hidden="true" />
+        <div className="gm-glass-panel p-5 space-y-3.5 border-t-2 border-t-[#8B0000]">
+          <h3 className="text-sm font-semibold text-[#F5F5F5] flex items-center gap-2">
+            <History className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
             <span>Recent Championships</span>
           </h3>
 
           {runs.length === 0 ? (
-            <p className="text-xs text-slate-400 py-6 text-center">
-              Complete a championship in the Arena to archive your winners here.
-            </p>
+            <div className="py-8 px-4 text-center rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/16">
+              <p className="text-xs text-[#C0C0C0]">
+                Complete a championship in the Arena to archive your winners here.
+              </p>
+            </div>
           ) : (
-            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+            <div className="space-y-2 max-h-[380px] overflow-y-auto overscroll-contain pr-1">
               {runs.map((run) => (
                 <RunHistoryItem key={run.id} run={run} />
               ))}

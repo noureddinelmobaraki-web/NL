@@ -115,7 +115,7 @@ export const RoundProgressRibbon: React.FC<{
               type="button"
               onClick={onViewPath}
               data-state={stage.state}
-              className={`w-full rounded-md border px-2.5 py-1.5 flex flex-col gap-1 transition-colors cursor-pointer ${activeStyle}`}
+              className={`w-full rounded-md border px-2.5 py-1.5 flex flex-col gap-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C0C0C0] focus-visible:outline-offset-2 ${activeStyle}`}
             >
               <span className="flex items-center justify-between gap-1 font-mono text-[11px]">
                 <b className="font-bold tracking-wider">{stage.label}</b>

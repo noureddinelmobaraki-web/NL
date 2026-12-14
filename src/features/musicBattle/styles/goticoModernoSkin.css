@@ -54,13 +54,27 @@
 }
 
 /* ==========================================================================
-   Non-Intrusive Top HUD (Transparent Edge-Anchored Architectural Clusters)
+   Non-Intrusive Top HUD & Shell Width Overrides
+   Neutralizes legacy sticky .mb-topbar (musicBattle.arena.css) & 1680px cap
    ========================================================================== */
 
+[data-nl-skin="gotico-moderno-arena"] .mb-topbar,
 [data-nl-skin="gotico-moderno-arena"] .gm-top-hud {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  width: 100%;
+  z-index: 30;
   background: transparent;
   border: none;
   box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .mb-shell.mb-shell--lobby {
+  max-width: none !important;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn {
@@ -191,6 +205,15 @@
   transform: translateY(1px);
 }
 
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:focus-visible,
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option:focus-visible,
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:focus-visible,
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:focus-visible,
+[data-nl-skin="gotico-moderno-arena"] .gm-audition-pill:focus-visible {
+  outline: 2px solid var(--gm-silver);
+  outline-offset: 2px;
+}
+
 [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip[data-active="true"] {
   background: linear-gradient(180deg, rgba(139, 0, 0, 0.56), rgba(92, 0, 0, 0.84));
   border-color: rgba(245, 245, 245, 0.42);
@@ -214,7 +237,7 @@
 [data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:hover:not(:disabled) {
   background: linear-gradient(180deg, #b31212 0%, #960a0a 100%);
   border-color: rgba(245, 245, 245, 0.55);
-  transform: scale(1.03);
+  transform: scale(1.02);
   box-shadow: 0 16px 38px rgba(139, 0, 0, 0.54), inset 0 1px 0 rgba(245, 245, 245, 0.3);
 }
 
@@ -239,7 +262,7 @@
 [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:hover:not(:disabled) {
   background: linear-gradient(180deg, #2eb02e 0%, #249424 100%);
   border-color: rgba(245, 245, 245, 0.58);
-  transform: scale(1.03);
+  transform: scale(1.02);
   box-shadow: 0 14px 34px rgba(34, 139, 34, 0.52);
 }
 
@@ -261,14 +284,14 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-lobby-stage {
   position: relative;
-  min-height: calc(100dvh - 132px);
+  min-height: calc(100dvh - 122px);
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   background: transparent;
-  padding: 1.25rem 1rem 2rem;
+  padding: 0.35rem 0.5rem 0.9rem;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-lobby-vignette {
@@ -277,15 +300,15 @@
   pointer-events: none;
   z-index: 2;
   background: radial-gradient(
-    circle at 50% 45%,
+    ellipse 62% 58% at 50% 56%,
     rgba(72, 0, 72, 0.14) 0%,
-    rgba(10, 10, 14, 0.44) 48%,
-    rgba(10, 10, 14, 0.64) 84%
+    rgba(10, 10, 14, 0.38) 50%,
+    rgba(10, 10, 14, 0.62) 86%
   );
 }
 
 /* ==========================================================================
-   Pure GPU 3D Orbital Artist Ring (Full-Viewport Background Layer)
+   Pure GPU 3D Orbital Artist Ring (Anchored Around the 3 Glass Choice Cards)
    ========================================================================== */
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
@@ -294,26 +317,61 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-top: clamp(148px, 22vh, 232px);
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
-  perspective: var(--perspective, 1200px);
+  perspective: var(--perspective, 1400px);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
   --quantity: 10;
-  --w: clamp(112px, 10vw, 152px);
-  --h: clamp(156px, 14vw, 212px);
-  --translateZ: clamp(270px, 31vw, 460px);
-  --rotateX: -14deg;
-  --perspective: 1200px;
+  --w: clamp(148px, 12.5vw, 196px);
+  --h: clamp(208px, 17.5vw, 274px);
+  --translateZ: clamp(340px, 34vw, 520px);
+  --rotateX: -10deg;
+  --perspective: 1400px;
 
   position: relative;
   width: var(--w);
   height: var(--h);
   transform-style: preserve-3d;
-  animation: gmOrbitalSpin 28s linear infinite;
+  animation: gmOrbitalSpin 30s linear infinite;
   will-change: transform;
+}
+
+@media (max-width: 1279px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
+    padding-top: clamp(132px, 19vh, 190px);
+    perspective: 1250px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
+    --w: 136px;
+    --h: 190px;
+    --translateZ: 300px;
+    --rotateX: -11deg;
+    --perspective: 1250px;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
+    padding-top: 128px;
+    perspective: 960px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
+    --w: 108px;
+    --h: 152px;
+    --translateZ: 210px;
+    --rotateX: -10deg;
+    --perspective: 960px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card {
+    opacity: 0.55;
+  }
 }
 
 @keyframes gmOrbitalSpin {
@@ -330,12 +388,12 @@
   inset: 0;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(192, 192, 192, 0.24);
+  border: 1px solid rgba(192, 192, 192, 0.28);
   background: #141418;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(245, 245, 245, 0.14);
   transform: rotateY(calc((360deg / var(--quantity)) * var(--index))) translateZ(var(--translateZ));
   backface-visibility: visible;
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card::after {
@@ -344,9 +402,9 @@
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(16, 16, 19, 0.14) 0%,
-    rgba(16, 16, 19, 0.08) 45%,
-    rgba(16, 16, 19, 0.78) 100%
+    rgba(16, 16, 19, 0.12) 0%,
+    rgba(16, 16, 19, 0.06) 44%,
+    rgba(16, 16, 19, 0.76) 100%
   );
   pointer-events: none;
 }
@@ -402,7 +460,7 @@
 }
 
 /* ==========================================================================
-   Step 1: 3-Card Interactive Glass Fan (Artists / Tracks / Albums)
+   Step 1: 3-Card Interactive Glass Fan (Hit-Target Stable GPU Transforms)
    ========================================================================== */
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan {
@@ -410,55 +468,58 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem 0.5rem 1rem;
+  gap: clamp(12px, 1.8vw, 22px);
+  padding: 1.15rem 0.5rem 0.75rem;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
   position: relative;
-  width: clamp(168px, 22vw, 224px);
-  min-height: clamp(216px, 26vw, 268px);
-  padding: 1.35rem 1.15rem 1.15rem;
+  width: clamp(168px, 19vw, 220px);
+  min-height: clamp(206px, 23vh, 252px);
+  padding: 1.25rem 1.1rem 1.05rem;
   border-radius: 8px;
-  background: linear-gradient(165deg, rgba(32, 32, 38, 0.88) 0%, rgba(18, 18, 22, 0.92) 100%);
+  background: linear-gradient(165deg, rgba(30, 30, 36, 0.9) 0%, rgba(18, 18, 22, 0.94) 100%);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(192, 192, 192, 0.24);
-  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(245, 245, 245, 0.12);
+  border: 1px solid rgba(192, 192, 192, 0.26);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(245, 245, 245, 0.14);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
   text-align: center;
-  margin: 0 -28px;
-  transform: rotate(calc(var(--r, 0) * 1deg));
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), margin 320ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
+  transform: rotate(calc(var(--r, 0) * 1deg)) translateY(calc(var(--ty, 0) * 1px));
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
   cursor: pointer;
   z-index: 1;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:hover .gm-glass-card,
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:focus-within .gm-glass-card {
-  transform: rotate(0deg);
-  margin: 0 10px;
+  transform: rotate(0deg) translateY(0px);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
   z-index: 5;
-  transform: rotate(0deg) translateY(-10px) scale(1.03);
-  border-color: rgba(139, 0, 0, 0.82);
-  background: linear-gradient(165deg, rgba(44, 18, 22, 0.92) 0%, rgba(20, 20, 24, 0.95) 100%);
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.78), 0 0 28px rgba(139, 0, 0, 0.36), inset 0 1px 0 rgba(245, 245, 245, 0.18);
-  outline: none;
+  transform: rotate(0deg) translateY(-8px) scale(1.03);
+  border-color: rgba(166, 15, 15, 0.88);
+  background: linear-gradient(165deg, rgba(46, 18, 22, 0.94) 0%, rgba(20, 20, 24, 0.96) 100%);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.78), 0 0 28px rgba(139, 0, 0, 0.38), inset 0 1px 0 rgba(245, 245, 245, 0.2);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
+  outline: 2px solid var(--gm-silver);
+  outline-offset: 3px;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:active {
-  transform: rotate(0deg) translateY(-6px) scale(0.99);
+  transform: rotate(0deg) translateY(-4px) scale(0.99);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card-footer {
   width: 100%;
-  padding-top: 0.7rem;
+  padding-top: 0.65rem;
   border-top: 1px solid rgba(192, 192, 192, 0.16);
   font-family: var(--gm-font-mono);
   font-size: 0.72rem;
